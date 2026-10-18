@@ -2025,6 +2025,8 @@ touches and the files that touch them. It reads the range with git and writes no
   top level of the working folder.
 - Output: `risk areas: <area>, <area>` and then one `<area>: <path>` line for each file in each
   area (a file that fits two areas is listed under both), or the one line `no risk area matched`.
+- A design-token file (`designTokens.ts`, `design-tokens.scss`, `tokens.css`) does not count for the
+  `*token*` auth glob. Only that glob is cancelled: the same file under an `auth` folder is still auth.
   The exit code is 0 either way, so read the output, not the code.
 - Core areas, as globs in `constants.RISK_AREAS`, matched in lower case against the changed paths
   (renamed files by either path, deleted files too). Only paths are matched, never the lines of

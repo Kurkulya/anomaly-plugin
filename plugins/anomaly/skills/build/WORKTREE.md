@@ -6,3 +6,4 @@ Loaded only inside a worktree. Pass this recipe to the implementer too; the mess
 2. Check each commit before the next `git add`: `git log -1 --format=%s`. A hook rejection leaves its files staged: run `git reset -q`, fix the cause, stage again. [P15]
 3. To stage part of a file, write the hunks to a patch file with the Write tool, run `git apply --cached <patch file>`, then check `git diff --cached`. [N4]
 4. `.anomaly` lives in the main checkout: pass the CLI absolute paths. [O8]
+5. The shell's folder can reset to the main checkout: run repo scripts as `env -C <worktree> <command>` and git as `git -C <worktree>`; not the package tool's own `--cwd` flag, which can start a different tool version.

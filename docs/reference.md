@@ -1957,6 +1957,9 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 - With no `ci` adapter (absent, blank or a placeholder) both print `no CI gate` and exit 0,
   before anything else runs. A value that is not an accepted adapter (`glab`) is one `anomaly:`
   line and exit 2: the adapter is never guessed.
+- A repository with no `origin` remote (and no `--project`) prints `no CI gate: no origin remote`
+  and exits 0 without calling the CI tool, as `conduct` runs no CI step without a remote. An
+  `origin` on another host still asks for `--project`.
 - The CI tool (`glab api`) is called through one wrapper, `anomaly_loop/glab.py`, with
   argument lists and never a shell string; its JSON is read in Python. A commit or ref is
   resolved with git in `--repo` (default: the current folder), even when it is only digits;
@@ -1995,7 +1998,7 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 
 | Code | Meaning |
 |---|---|
-| 0 | every blocking job succeeded or was skipped (a job with `allow_failure` never blocks), or no CI gate |
+| 0 | every blocking job succeeded or was skipped (a job with `allow_failure` never blocks), or no CI gate (no adapter, or no `origin` remote) |
 | 1 | a blocking job did not succeed: it failed, was canceled, or is manual and holds the pipeline |
 | 2 | an error, as one `anomaly:` line: unknown adapter, a failure that is not the network, an answer in an unknown shape, a bad option or ref |
 | 3 | a job is still running (`ci watch`: still so at about the time limit; `ci log`: whenever a job is still running): run it again |

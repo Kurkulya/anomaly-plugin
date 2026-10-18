@@ -56,7 +56,7 @@ class SkillFileTest(unittest.TestCase):
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
     }
-    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 24   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05)
+    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 113   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18)
 
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))

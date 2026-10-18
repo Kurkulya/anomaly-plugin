@@ -2,7 +2,7 @@
 
 Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass the ticket and `seams.md` only, never the spec or stories file. [AC-86, K2]
 
-- Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Branch: <ticket branch> in <checkout>.
+- Ticket: <ticket path>. Its dated `Amended` lines are later decisions; when one contradicts a committed doc (design, requirements, an instruction file), update that doc in the same change. Branch: <ticket branch> in <checkout>.
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change.
@@ -16,4 +16,4 @@ Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a lin
 - Inside a worktree: <the WORKTREE.md recipe>.
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict, I38).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, report the new tip. [P8]
-- Send your report as your final message text, also after each follow-up. [I13]
+- Send your report as your final message text, also after each follow-up: at most 200 words (each change with `file:line`, test and gate results, open questions); put anything longer in <scratchpad>/report-<NN>.md and name the file. [I13]

@@ -89,7 +89,7 @@ class TicketTestCase(unittest.TestCase):
 class RegistryTest(TicketTestCase):
     def test_ticket_is_registered_once_and_lists_every_action(self):
         self.assertEqual(cli.COMMANDS.count('ticket'), 1)
-        actions = ('show', 'gate', 'set-status', 'result', 'reviewed', 'verified', 'adhoc', 'red', 'amend')
+        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['ticket', '--help'], environ={})
@@ -718,6 +718,20 @@ class ResultTest(TicketTestCase):
             f'Result: feat/x · {SHARED_IDS[0]} · Open: a nit')) \
             .replace('- [ ] AC-1', '- [x] AC-1').replace('- [ ] AC-2', '- [x] AC-2')
         self.assertEqual(self.read(path), expected)
+
+    def test_open_rewrites_only_the_open_items_of_a_done_ticket(self):
+        """A finish fix branch closes items after the merge; mr body must read what is still open."""
+        path = self.started_ticket()
+        self.run_ticket('result', str(path), '--branch', 'feat/x', *self.merge_args(), '--open', 'a nit; a stale doc',
+                        '--changed-lines', '7')
+        before = self.read(path)
+        code, out, err = self.run_ticket('open', str(path), 'a stale doc')
+        self.assertEqual((code, out, err), (0, '', ''))
+        self.assertEqual(self.read(path), before.replace('Open: a nit; a stale doc', 'Open: a stale doc'))
+
+    def test_open_refuses_a_ticket_that_is_not_done(self):
+        path = self.started_ticket()
+        self.assert_error(self.run_ticket('open', str(path), 'none'), 'done')
 
     def test_counts_that_were_not_given_are_left_out_and_open_is_none(self):
         """AC-94: a count flag that is not passed is not written as 0."""

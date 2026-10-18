@@ -96,6 +96,15 @@ class CoreAreaTest(RiskCase):
         self.change('src/auth/login.py', 'docs/notes.md')
         self.assertEqual(self.lines(), ['risk areas: auth', 'auth: src/auth/login.py'])
 
+    def test_design_token_files_are_not_auth(self):
+        self.change('src/constants/designTokens.ts', 'src/styles/tokens.css', 'src/theme/design-tokens.scss')
+        self.assertEqual(self.lines(), [NO_MATCH])
+
+    def test_a_token_file_that_is_not_a_design_token_or_lives_under_auth_is_still_auth(self):
+        self.change('src/api/tokenStore.ts', 'src/auth/designTokens.ts')
+        self.assertEqual(self.lines(), ['risk areas: auth', 'auth: src/api/tokenStore.ts',
+                                        'auth: src/auth/designTokens.ts'])
+
     def test_the_path_is_read_in_any_letter_case(self):
         self.change('src/Auth/LOGIN.TS')
         self.assertEqual(self.lines(), ['risk areas: auth', 'auth: src/Auth/LOGIN.TS'])

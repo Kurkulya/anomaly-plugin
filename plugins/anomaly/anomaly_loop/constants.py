@@ -307,3 +307,8 @@ RISK_AREAS = (
     ('network calls', ('*fetch*', '*axios*', '*http*', '*urllib*', '*requests*', '*socket*', '*grpc*')),
 )
 RISK_REPO_AREA = 'repo layer'        # the area of the globs `risk_patterns` adds; matched in the case written
+# core glob -> file-name globs that cancel it: a design-token file is not auth code. Only that glob is
+# cancelled, so src/auth/designTokens.ts still matches `*auth*`.
+RISK_GLOB_EXCEPTIONS = {
+    '*token*': ('*designtoken*', '*design-token*', '*design_token*', '*tokens.css', '*tokens.scss', '*tokens.less'),
+}

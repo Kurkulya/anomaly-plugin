@@ -22,6 +22,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <ticket> --home '$
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <ticket> '<claim and what is true now>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <file> --after <AC-n> '<text>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket open <ticket> '<still open, or none>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit> --stage conduct '<event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <tip> --max-min 30 --home '${user_config.home}' --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage conduct --session ${CLAUDE_SESSION_ID} --docs <unit> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
@@ -68,6 +69,6 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr verified <unit> <tip> --rep
 ## Finish: `frontier` says the unit is finished
 
 17. `anomaly:review` cumulative on `<base>...<branch>` in `<wt>`, "last review: yes". One ticket: skip. [O36c, AC-38]
-18. One fix branch off the tip (`branch` port, slug `<key>-fixes`), the `implementer` port on the `implement_wide` role, effort: every fix, and every open Low and Nit whose fix needs no decision; list the others to the user. Merge `--no-ff`; the message goes through a scratchpad file and `-F`. After the merge: `anomaly:review` delta on `<pre-merge tip>..<merge>` in `<wt>`, warm, "last review: yes"; it is the last round of step 17's review, so each agent tallies once, after it, over all its rounds, and the sum comes after. [O38, N9, AC-39]
+18. One fix branch off the tip (`branch` port, slug `<key>-fixes`), the `implementer` port on the `implement_wide` role, effort: every fix, and every open Low and Nit whose fix needs no decision; list the others to the user. Merge `--no-ff`; the message goes through a scratchpad file and `-F`. Then `ticket open` on each ticket whose `Open:` items it fixed, with what is still open. After the merge: `anomaly:review` delta on `<pre-merge tip>..<merge>` in `<wt>`, warm, "last review: yes"; it is the last round of step 17's review, so each agent tallies once, after it, over all its rounds, and the sum comes after. [O38, N9, AC-39]
 19. One full `command verify` in `<wt>`, foreground; the `ui_check` port (`browse` model and effort, the `app` lines) for UI ACs. With no Blocker or High open and green: `mr reviewed`, `mr verified` on the tip; else stop and report. [O39, AC-40]
 20. `anomaly:ship` for the ready gate, with the integration branch checked out in `<wt>`; list every proof that cannot run here to the user in chat. This run wrote no `worklog add` yet: write it now. Stop: ship offers `/anomaly:observe`. [O41, N15, O42, AC-32, AC-41]

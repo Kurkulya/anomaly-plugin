@@ -18,7 +18,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.ho
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket adhoc '<task>' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket set-status <ticket> in-progress
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket red <ticket> <sha> <test path> --repo <checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket red <ticket> <sha> <test paths> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket verified <ticket> <tip sha> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci log <integration tip> --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check pre-merge <ticket> --head <ticket tip> --repo <checkout>
@@ -53,7 +53,7 @@ Start as above, but:
 
 1. Dispatch the `test_writer` port for the stack, `implement` role, effort; core default brief: [TEST-WRITER.md](TEST-WRITER.md).
 2. Run it; confirm red for the right reason (a missing feature).
-3. Commit it alone, then `ticket red <sha> <path>`.
+3. Commit it alone; `ticket red <sha> <paths>`.
 
 Docs-only ticket: no red step; `ticket red --changed '<why>'`. A later test-file change: `ticket red --changed '<reason>'` first.
 

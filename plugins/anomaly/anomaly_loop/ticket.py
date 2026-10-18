@@ -9,6 +9,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   gate        exit 0 only when every blocker is `done` and the ticket is `ready-for-agent` (or `in-progress`)
   set-status  rewrite `Status:`; `in-progress` also writes `Metrics: started <t>`
   result      tick the ACs, write `Status: done`, `Result:` and `Metrics:`
+  open        rewrite the `Open:` items of a done ticket's `Result:` line (a fix branch closed some)
   reviewed    add or replace `Reviewed: <sha>`        (additive line)
   verified    add or replace `Verified: <sha>`        (additive line)
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
@@ -380,8 +381,9 @@ def record_sha(text, key, sha):
     return join_lines(lines)
 
 
-def record_red(text, sha, path):
-    """The text with `Red: <sha> · <test path>`, added or replaced. A `Red-changed:` reason covers only
+def record_red(text, sha, *paths):
+    """The text with `Red: <sha> · <test path>[ · <test path>…]`, added or replaced: one path for each
+    test file of the red commit. A `Red-changed:` reason covers only
     the edits after the red commit it was written for, so a sha that differs from the one already
     recorded, or a first `Red:` line, starts a new red step and removes the earlier `Red-changed:`
     lines (a note written for "no Red line" ends when the red commit arrives). The same sha again
@@ -391,7 +393,12 @@ def record_red(text, sha, path):
     current = parse(text).red
     if not current or not (current[0].startswith(sha) or sha.startswith(current[0])):
         remove_lines(lines, 'Red-changed')
-    put_line(lines, 'Red', f'{check_sha(sha)}{TICKET_FIELD_SEPARATOR}{require_one_line("the test path", path)}')
+    if not paths:
+        raise RecordError('give at least one test path')
+    named = [require_one_line('the test path', path) for path in paths]
+    if any(TICKET_FIELD_SEPARATOR.strip() in path for path in named):
+        raise RecordError(f'a test path may not hold {TICKET_FIELD_SEPARATOR.strip()!r}: it separates the paths')
+    put_line(lines, 'Red', TICKET_FIELD_SEPARATOR.join((check_sha(sha), *named)))
     return join_lines(lines)
 
 
@@ -440,6 +447,22 @@ def close(text, branch, merge, open_items, now, counts, acs=()):
     put_line(lines, 'Result', TICKET_FIELD_SEPARATOR.join((
         require_one_line('the branch', branch), check_sha(merge, 'the merge'),
         f'Open: {require_one_line("the open items", open_items)}')))
+    return join_lines(lines)
+
+
+def set_open(text, open_items):
+    """The text with the `Open:` items of a done ticket's `Result:` line replaced, the branch and the merge
+    kept: a fix branch after the merge closes items, and mr body reads what is still open from here."""
+    lines = split_lines(text)
+    require_status(lines)
+    parsed = parse(text)
+    if parsed.status != TICKET_STATUS_DONE:
+        raise RecordError(f'open rewrites a done ticket; this one is {parsed.status}')
+    found = OPEN_ITEMS.search(parsed.result)
+    if found is None:
+        raise RecordError('the Result: line has no Open: part')
+    items = require_one_line('the open items', open_items)
+    put_line(lines, 'Result', parsed.result[:found.start(1)] + items + parsed.result[found.end(1):])
     return join_lines(lines)
 
 
@@ -550,15 +573,17 @@ def register(commands, common):
     result.add_argument('--changed-lines', dest='changed_lines', type=records.count_option,
                         help='lines added plus deleted by the merge (default: counted by git)')
     result.add_argument('--repo', help=gitrepo.REPO_HELP)
+    opened = action('open', run_open, "rewrite the Open: items of a done ticket's Result: line")
+    opened.add_argument('items', help='what is still open, one line, or none')
     for name, key in (('reviewed', 'Reviewed'), ('verified', 'Verified')):
         sha = action(name, run_sha, f'add or replace the {key}: line')
         sha.set_defaults(key=key)
         sha.add_argument('sha', help='the head that was checked (a commit of --repo; written in full)')
         sha.add_argument('--repo', help=gitrepo.REPO_HELP)
-    red = action('red', run_red, 'write Red: <sha> · <test path> (the first one, or a different sha, '
+    red = action('red', run_red, 'write Red: <sha> · <test path>… (the first one, or a different sha, '
                                  'drops the earlier Red-changed: lines), or add Red-changed: <reason>')
     red.add_argument('sha', nargs='?', help='the red commit (a commit of --repo; written in full)')
-    red.add_argument('path', nargs='?', help='the acceptance test file')
+    red.add_argument('paths', nargs='*', metavar='path', help='each acceptance test file of the red commit')
     red.add_argument('--repo', help=gitrepo.REPO_HELP)
     red.add_argument('--changed', help='the reason the test file changed after its red commit')
     amended = action('amend', run_amend, 'add Amended <date>: <text> at the end of the file, or below an AC-n / D-n line',
@@ -640,15 +665,15 @@ def run_sha(args, environ):
 
 def run_red(args, environ):
     if args.changed is not None:
-        if args.sha or args.path:
-            raise RecordError('give either <sha> <path> or --changed <reason>, not both')
+        if args.sha or args.paths:
+            raise RecordError('give either <sha> <path>… or --changed <reason>, not both')
         if args.repo:
             raise RecordError('--repo has no use with --changed: it only names the repository of <sha>')
         edit(args.ticket, lambda text: record_red_changed(text, args.changed))
-    elif args.sha and args.path:
-        edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), args.path))
+    elif args.sha and args.paths:
+        edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), *args.paths))
     else:
-        raise RecordError('give <sha> <path>, or --changed <reason>')
+        raise RecordError('give <sha> <path>…, or --changed <reason>')
     return 0
 
 
@@ -663,6 +688,11 @@ def run_result(args, environ):
     edit(args.ticket, lambda text: close(text, args.branch, merge, args.open, args.now, counts, args.ac or ()))
     if not has_start:
         print(NO_START_WARNING)
+    return 0
+
+
+def run_open(args, environ):
+    edit(args.ticket, lambda text: set_open(text, args.items))
     return 0
 
 

@@ -1106,10 +1106,11 @@ state. They need no home and no profile, and a ticket is always named by its fil
 python plugins/anomaly/scripts/anomaly.py ticket show       <ticket>
 python plugins/anomaly/scripts/anomaly.py ticket gate       <ticket>
 python plugins/anomaly/scripts/anomaly.py ticket set-status <ticket> <status>
+python plugins/anomaly/scripts/anomaly.py ticket open       <ticket> <items>
 python plugins/anomaly/scripts/anomaly.py ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'
@@ -1144,6 +1145,9 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
+- `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
+  merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
+  ticket whose items it fixed, so `mr body` lists only what is still open.
 - `ticket result` closes a merged ticket: it ticks the ACs it names with `--ac` (default: those
   on `Covers:`), writes `Status: done`, `Result: <branch> · <merge sha> · Open: <items>` and
   `Metrics: started <t> · merged <t> · full suites <n> · type-checks <n> · reviewer passes <n> ·
@@ -1165,7 +1169,8 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   `Verified: <sha>` line. A ticket without them reads as before. The sha must name a commit in
   `--repo` (else the working folder), else the command exits 2 and the ticket stays as it was; a
   short id is written as the full 40-character one.
-- `ticket red` records the red step: `Red: <sha> · <test path>` (a second call replaces it). The
+- `ticket red` records the red step: `Red: <sha> · <test path>`, with one ` · <test path>` more for each
+  further test file of the red commit; `check pre-merge` checks each one (a second call replaces it). The
   sha follows the same rule as for `ticket reviewed` (a commit of `--repo`, written in full).
   A later change to that test file needs `ticket red <ticket> --changed <reason>`, which adds
   one more `Red-changed: <reason>` line (earlier reasons stay; it takes no `--repo`). A reason
@@ -1423,7 +1428,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
-    number.
+    number; `ticket open` keeps that text current after a fix branch.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`.
@@ -2025,6 +2030,8 @@ touches and the files that touch them. It reads the range with git and writes no
   top level of the working folder.
 - Output: `risk areas: <area>, <area>` and then one `<area>: <path>` line for each file in each
   area (a file that fits two areas is listed under both), or the one line `no risk area matched`.
+- A design-token file (`designTokens.ts`, `design-tokens.scss`, `tokens.css`) does not count for the
+  `*token*` auth glob. Only that glob is cancelled: the same file under an `auth` folder is still auth.
   The exit code is 0 either way, so read the output, not the code.
 - Core areas, as globs in `constants.RISK_AREAS`, matched in lower case against the changed paths
   (renamed files by either path, deleted files too). Only paths are matched, never the lines of

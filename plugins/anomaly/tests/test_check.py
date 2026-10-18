@@ -150,6 +150,19 @@ class PreMergeTest(CheckTestCase):
         code, out, err = self.check()
         self.assertEqual((code, err), (0, ''), out)
 
+    def test_a_red_commit_with_several_test_files_records_each_and_checks_each(self):
+        other = 'tests/test_other.py'
+        self.repo.write(other, 'other v1\n')
+        red = self.repo.commit([other], 'test: second red file', date(2026, 10, 3))
+        self.repo.write(other, 'other v2\n')
+        head = self.repo.commit([other], 'test: edit', date(2026, 10, 4))
+        self.record(reviewed=head, verified=head, red=False)
+        self.ticket_cmd('red', red, TEST_PATH, other)
+        self.assertIn(f'{TEST_PATH} · {other}', self.ticket.read_text(encoding='utf-8'))
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Test:') and other in lines[0], lines)
+
     def test_a_value_that_is_not_a_commit_id_says_so(self):
         self.record()
         self.ticket.write_text(self.ticket.read_text(encoding='utf-8').replace(

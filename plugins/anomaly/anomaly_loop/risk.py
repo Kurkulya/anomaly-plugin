@@ -11,7 +11,8 @@ repolayer.read). Only the changed paths are matched, never the content of the li
 A glob matches a path when it matches the whole repository-relative path (forward slashes) or the
 file name; a glob that ends in `/` means everything under that folder from the repository root.
 Core globs are written in lower case and matched against the path in lower case; repo-layer globs are
-matched in the case written. A renamed or copied file matches by either of its paths and is named by
+matched in the case written. A core glob does not count for a file whose name matches one of its
+constants.RISK_GLOB_EXCEPTIONS (design-token files for `*token*`). A renamed or copied file matches by either of its paths and is named by
 the new one; a deleted file counts as touched.
 
 Output: `risk areas: <area>, <area>` and then one `<area>: <path>` line for each file in each area (a
@@ -21,7 +22,7 @@ import fnmatch
 import re
 
 from . import gitrepo, paths, repolayer
-from .constants import RISK_AREAS, RISK_REPO_AREA
+from .constants import RISK_AREAS, RISK_GLOB_EXCEPTIONS, RISK_REPO_AREA
 from .files import RecordError
 
 NO_MATCH = 'no risk area matched'
@@ -36,6 +37,13 @@ def glob_matches(pattern, path):
     return fnmatch.fnmatchcase(path, pattern) or fnmatch.fnmatchcase(path.rsplit('/', 1)[-1], pattern)
 
 
+def core_glob_matches(pattern, path):
+    """glob_matches, unless the file name matches one of the glob's RISK_GLOB_EXCEPTIONS."""
+    name = path.rsplit('/', 1)[-1]
+    return (glob_matches(pattern, path)
+            and not any(fnmatch.fnmatchcase(name, cancel) for cancel in RISK_GLOB_EXCEPTIONS.get(pattern, ())))
+
+
 def match_areas(changes, repo_patterns):
     """[(area, [path, ...])] for the areas that have a changed file, the core areas first and the repo
     layer last; each path is listed once per area, in the order of `changes`."""
@@ -44,8 +52,9 @@ def match_areas(changes, repo_patterns):
     lowered = [(path, [name.lower() for name in names]) for path, names in named]
     found = []
     for area, patterns, ignore_case in rules:
+        matches = core_glob_matches if ignore_case else glob_matches
         files = [path for path, names in (lowered if ignore_case else named)
-                 if any(glob_matches(pattern, name) for name in names for pattern in patterns)]
+                 if any(matches(pattern, name) for name in names for pattern in patterns)]
         if files:
             found.append((area, files))
     return found

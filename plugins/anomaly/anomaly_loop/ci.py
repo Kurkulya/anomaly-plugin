@@ -3,7 +3,9 @@
 The port's adapter comes from ports.resolve (profile only). No adapter prints "no CI gate" and
 exits 0, before anything else runs; a value that is not in constants.CI_ADAPTERS is an error
 (never guessed). The CI tool is called only through glab.py, with argument lists, and its JSON is
-read here. A pipeline is found by commit (or ref) in the project of the `origin` remote, or, with
+read here. A repository with no `origin` remote prints "no CI gate: no origin remote" and exits 0,
+as conduct runs no CI step without a remote. A pipeline is found by commit (or ref) in the project
+of the `origin` remote, or, with
 `--pipeline`, by its number; the newest merge request pipeline of the commit wins over a newer
 branch pipeline, which runs only the static checks. `ci watch` reports job statuses; the failure
 lines of a job trace are read only through `ci log`.
@@ -30,6 +32,7 @@ from . import constants, gitrepo, glab, paths, ports
 from .files import RecordError
 
 NO_GATE = 'no CI gate'
+NO_REMOTE = f'{NO_GATE}: no origin remote'
 ACTIVE = frozenset({'created', 'pending', 'running', 'preparing', 'waiting_for_resource', 'scheduled'})
 WORKING = frozenset({'pending', 'running', 'preparing', 'waiting_for_resource'})   # a runner has or wants the job
 SETTLED_OK = frozenset({'success', 'skipped'})   # a settled job that does not block, with allow_failure aside
@@ -39,7 +42,7 @@ RUNNER_STAMP = re.compile(r'^\S+Z \d+[OE] ?')     # the runner's timestamp and s
 FAILURE_LINE = re.compile(r' FAIL |Failed Tests|Test Files |Tests {2}|✘|\d+\) \[|ERROR: Job failed')
 
 EXIT_CODES = f"""exit codes:
-  {constants.CI_PASSED}  every blocking job succeeded (or was skipped); also: no CI gate
+  {constants.CI_PASSED}  every blocking job succeeded (or was skipped); also: no CI gate (no adapter, or no origin remote)
   {constants.CI_FAILED}  a blocking job did not succeed: it failed, was canceled, or is manual and holds the pipeline
   2  an error: one `anomaly:` line (unknown adapter, a tool failure that is not the network, an unknown answer)
   {constants.CI_RUNNING}  a job is still running: run the command again
@@ -50,6 +53,10 @@ EXIT_CODES = f"""exit codes:
 
 class NoPipeline(Exception):
     """The commit has no pipeline yet."""
+
+
+class NoRemote(Exception):
+    """The repository has no `origin` remote, so no CI runs for it."""
 
 
 def is_active(jobs):
@@ -94,12 +101,15 @@ def failure_lines(trace):
 
 def remote_project(repo):
     """The `group/project` path of the repository's `origin` remote when it is on gitlab.com (never printed with
-    the URL); no origin, another host or a URL with no host is the error that asks for `--project`."""
+    the URL); no origin is NoRemote (nothing to gate); another host or a URL with no host is the error that asks
+    for `--project`."""
     try:
         found = gitrepo.origin_host_project(repo)
     except gitrepo.GitError:
-        found = None
-    if found is None or found[0] != glab.HOST:
+        found = ('', '')
+    if found is None:
+        raise NoRemote(NO_REMOTE)
+    if found[0] != glab.HOST:
         raise gitrepo.GitError('cannot read the project from the origin remote: pass --project <group/project>')
     return found[1]
 
@@ -182,6 +192,9 @@ def gate(args, environ, polls, failures):
     except NoPipeline as error:
         print(error)
         return constants.CI_NO_PIPELINE
+    except NoRemote as error:
+        print(error)
+        return constants.CI_PASSED
 
 
 def run_watch(args, environ):

@@ -1109,7 +1109,7 @@ python plugins/anomaly/scripts/anomaly.py ticket set-status <ticket> <status>
 python plugins/anomaly/scripts/anomaly.py ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'
@@ -1165,7 +1165,8 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   `Verified: <sha>` line. A ticket without them reads as before. The sha must name a commit in
   `--repo` (else the working folder), else the command exits 2 and the ticket stays as it was; a
   short id is written as the full 40-character one.
-- `ticket red` records the red step: `Red: <sha> · <test path>` (a second call replaces it). The
+- `ticket red` records the red step: `Red: <sha> · <test path>`, with one ` · <test path>` more for each
+  further test file of the red commit; `check pre-merge` checks each one (a second call replaces it). The
   sha follows the same rule as for `ticket reviewed` (a commit of `--repo`, written in full).
   A later change to that test file needs `ticket red <ticket> --changed <reason>`, which adds
   one more `Red-changed: <reason>` line (earlier reasons stay; it takes no `--repo`). A reason

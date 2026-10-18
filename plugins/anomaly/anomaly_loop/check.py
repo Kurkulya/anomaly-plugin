@@ -62,28 +62,36 @@ def head_problem(repo, key, value, head, what='merged'):
 
 def acceptance_test_result(repo, parsed, head):
     """(problem, note) for the acceptance test rule: the file at the head equals the file at the
-    `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. At
-    most one of the two is set."""
+    `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. Each
+    test path of the line is checked; the first problem wins over any note. At most one of the two is set."""
     reasons = '; '.join(parsed.red_changed)
     if parsed.red is None:
         if parsed.red_changed:
             return None, f'note: no Red: line; the ticket says why: {reasons}'
         return ('Red: no Red: line; the acceptance test cannot be checked '
                 '(record the red commit with ticket red)'), None
-    sha, path = parsed.red
-    if not path:
+    sha, paths = parsed.red
+    if not paths:
         return f'Red: the line is not "<sha>{TICKET_FIELD_SEPARATOR}<test path>"', None
-    path = path.replace('\\', '/')
     red = ticket.named_commit(repo, sha)
     if red is None:
         return f'Red: {ticket.not_a_commit(sha)}', None
+    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), head, parsed.red_changed, reasons)
+               for path in paths.split(TICKET_FIELD_SEPARATOR)]
+    problems = [problem for problem, _ in results if problem]
+    notes = [note for _, note in results if note]
+    return (problems[0], None) if problems else (None, notes[0] if notes else None)
+
+
+def test_file_result(repo, red, path, head, red_changed, reasons):
+    """(problem, note) for one test path of the `Red:` line, as acceptance_test_result describes."""
     at_red = gitrepo.file_at(repo, red, path)
     if at_red is None:
         return f'Red: {path} is not in the red commit {gitrepo.short(red)}', None
     at_head = gitrepo.file_at(repo, head, path)
     if at_head == at_red:
         return None, None
-    if parsed.red_changed:
+    if red_changed:
         return None, f'note: {path} changed since its red commit {gitrepo.short(red)}; the ticket says why: {reasons}'
     what = 'is not in the head' if at_head is None else 'changed'
     return f'Test: {path} {what} since its red commit {gitrepo.short(red)} and the ticket has no Red-changed: line', None

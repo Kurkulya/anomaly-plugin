@@ -51,7 +51,7 @@
 | **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named. | |
 | **seam ledger** | A work unit's `seams.md` (`.anomaly/<work-unit>/seams.md`): one line per seam, `- <name> · <owner file> · replaces <old way> (ticket NN)`, naming the single owner of a rule, helper or constant; a second copy of an owned seam is a review High. Kept true after each merge by `seams prune` and `seams add`. | owner list, registry |
 | **term line** | A `T-n:` line in `decisions.md`: one settled term, its meaning and the words to avoid, waiting for the ticket that writes it into the glossary. | glossary entry (for the line) |
-| **red commit** | The commit that holds a ticket's acceptance test alone, before any code commit; recorded as `Red: <sha> · <test path>`. `check pre-merge` requires the test file to be unchanged since it, unless a `Red-changed:` line says why. | test commit |
+| **red commit** | The commit that holds a ticket's acceptance test alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. | test commit |
 | **plan gate** | The `spec` or `tickets` review mode that ends `specify` or `slice`; it stops only on a Blocker. | plan-sanity, claim check (for the whole gate) |
 | **frontier** | The tickets of a work unit whose blockers are all done, that are neither done nor in progress, and that wait for no person; only a `ready-for-agent` ticket counts. | queue, backlog (that is the anomaly list) |
 | **wave** | One round of frontier tickets run together, one after another or in parallel. | batch, round (that is a review round) |

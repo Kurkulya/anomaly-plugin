@@ -380,8 +380,9 @@ def record_sha(text, key, sha):
     return join_lines(lines)
 
 
-def record_red(text, sha, path):
-    """The text with `Red: <sha> · <test path>`, added or replaced. A `Red-changed:` reason covers only
+def record_red(text, sha, *paths):
+    """The text with `Red: <sha> · <test path>[ · <test path>…]`, added or replaced: one path for each
+    test file of the red commit. A `Red-changed:` reason covers only
     the edits after the red commit it was written for, so a sha that differs from the one already
     recorded, or a first `Red:` line, starts a new red step and removes the earlier `Red-changed:`
     lines (a note written for "no Red line" ends when the red commit arrives). The same sha again
@@ -391,7 +392,12 @@ def record_red(text, sha, path):
     current = parse(text).red
     if not current or not (current[0].startswith(sha) or sha.startswith(current[0])):
         remove_lines(lines, 'Red-changed')
-    put_line(lines, 'Red', f'{check_sha(sha)}{TICKET_FIELD_SEPARATOR}{require_one_line("the test path", path)}')
+    if not paths:
+        raise RecordError('give at least one test path')
+    named = [require_one_line('the test path', path) for path in paths]
+    if any(TICKET_FIELD_SEPARATOR.strip() in path for path in named):
+        raise RecordError(f'a test path may not hold {TICKET_FIELD_SEPARATOR.strip()!r}: it separates the paths')
+    put_line(lines, 'Red', TICKET_FIELD_SEPARATOR.join((check_sha(sha), *named)))
     return join_lines(lines)
 
 
@@ -555,10 +561,10 @@ def register(commands, common):
         sha.set_defaults(key=key)
         sha.add_argument('sha', help='the head that was checked (a commit of --repo; written in full)')
         sha.add_argument('--repo', help=gitrepo.REPO_HELP)
-    red = action('red', run_red, 'write Red: <sha> · <test path> (the first one, or a different sha, '
+    red = action('red', run_red, 'write Red: <sha> · <test path>… (the first one, or a different sha, '
                                  'drops the earlier Red-changed: lines), or add Red-changed: <reason>')
     red.add_argument('sha', nargs='?', help='the red commit (a commit of --repo; written in full)')
-    red.add_argument('path', nargs='?', help='the acceptance test file')
+    red.add_argument('paths', nargs='*', metavar='path', help='each acceptance test file of the red commit')
     red.add_argument('--repo', help=gitrepo.REPO_HELP)
     red.add_argument('--changed', help='the reason the test file changed after its red commit')
     amended = action('amend', run_amend, 'add Amended <date>: <text> at the end of the file, or below an AC-n / D-n line',
@@ -640,15 +646,15 @@ def run_sha(args, environ):
 
 def run_red(args, environ):
     if args.changed is not None:
-        if args.sha or args.path:
-            raise RecordError('give either <sha> <path> or --changed <reason>, not both')
+        if args.sha or args.paths:
+            raise RecordError('give either <sha> <path>… or --changed <reason>, not both')
         if args.repo:
             raise RecordError('--repo has no use with --changed: it only names the repository of <sha>')
         edit(args.ticket, lambda text: record_red_changed(text, args.changed))
-    elif args.sha and args.path:
-        edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), args.path))
+    elif args.sha and args.paths:
+        edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), *args.paths))
     else:
-        raise RecordError('give <sha> <path>, or --changed <reason>')
+        raise RecordError('give <sha> <path>…, or --changed <reason>')
     return 0
 
 

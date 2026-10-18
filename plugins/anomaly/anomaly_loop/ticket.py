@@ -9,6 +9,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   gate        exit 0 only when every blocker is `done` and the ticket is `ready-for-agent` (or `in-progress`)
   set-status  rewrite `Status:`; `in-progress` also writes `Metrics: started <t>`
   result      tick the ACs, write `Status: done`, `Result:` and `Metrics:`
+  open        rewrite the `Open:` items of a done ticket's `Result:` line (a fix branch closed some)
   reviewed    add or replace `Reviewed: <sha>`        (additive line)
   verified    add or replace `Verified: <sha>`        (additive line)
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
@@ -449,6 +450,22 @@ def close(text, branch, merge, open_items, now, counts, acs=()):
     return join_lines(lines)
 
 
+def set_open(text, open_items):
+    """The text with the `Open:` items of a done ticket's `Result:` line replaced, the branch and the merge
+    kept: a fix branch after the merge closes items, and mr body reads what is still open from here."""
+    lines = split_lines(text)
+    require_status(lines)
+    parsed = parse(text)
+    if parsed.status != TICKET_STATUS_DONE:
+        raise RecordError(f'open rewrites a done ticket; this one is {parsed.status}')
+    found = OPEN_ITEMS.search(parsed.result)
+    if found is None:
+        raise RecordError('the Result: line has no Open: part')
+    items = require_one_line('the open items', open_items)
+    put_line(lines, 'Result', parsed.result[:found.start(1)] + items + parsed.result[found.end(1):])
+    return join_lines(lines)
+
+
 def metric_counts(parsed):
     """{key: count} for the counts of METRIC_COUNTS (`suites`, `type_checks`, ...) that the `Metrics:` line of a
     parsed ticket holds; a count the line lacks is not in the result. The reader of what `close` writes."""
@@ -556,6 +573,8 @@ def register(commands, common):
     result.add_argument('--changed-lines', dest='changed_lines', type=records.count_option,
                         help='lines added plus deleted by the merge (default: counted by git)')
     result.add_argument('--repo', help=gitrepo.REPO_HELP)
+    opened = action('open', run_open, "rewrite the Open: items of a done ticket's Result: line")
+    opened.add_argument('items', help='what is still open, one line, or none')
     for name, key in (('reviewed', 'Reviewed'), ('verified', 'Verified')):
         sha = action(name, run_sha, f'add or replace the {key}: line')
         sha.set_defaults(key=key)
@@ -669,6 +688,11 @@ def run_result(args, environ):
     edit(args.ticket, lambda text: close(text, args.branch, merge, args.open, args.now, counts, args.ac or ()))
     if not has_start:
         print(NO_START_WARNING)
+    return 0
+
+
+def run_open(args, environ):
+    edit(args.ticket, lambda text: set_open(text, args.items))
     return 0
 
 

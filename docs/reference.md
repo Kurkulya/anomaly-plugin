@@ -1106,6 +1106,7 @@ state. They need no home and no profile, and a ticket is always named by its fil
 python plugins/anomaly/scripts/anomaly.py ticket show       <ticket>
 python plugins/anomaly/scripts/anomaly.py ticket gate       <ticket>
 python plugins/anomaly/scripts/anomaly.py ticket set-status <ticket> <status>
+python plugins/anomaly/scripts/anomaly.py ticket open       <ticket> <items>
 python plugins/anomaly/scripts/anomaly.py ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
@@ -1144,6 +1145,9 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
+- `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
+  merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
+  ticket whose items it fixed, so `mr body` lists only what is still open.
 - `ticket result` closes a merged ticket: it ticks the ACs it names with `--ac` (default: those
   on `Covers:`), writes `Status: done`, `Result: <branch> · <merge sha> · Open: <items>` and
   `Metrics: started <t> · merged <t> · full suites <n> · type-checks <n> · reviewer passes <n> ·
@@ -1424,7 +1428,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
-    number.
+    number; `ticket open` keeps that text current after a fix branch.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`.

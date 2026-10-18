@@ -110,6 +110,16 @@ class NoGateTest(CiCase):
         code, out, _ = self.ci('watch', 'no-such-ref', folder=outside)
         self.assertEqual((code, out.strip()), (0, 'no CI gate'))
 
+    def test_a_repo_with_no_origin_remote_is_no_ci_gate_without_calling_the_ci_tool(self):
+        self.set_ci()
+        self.repo.git('remote', 'remove', 'origin')
+        self.use_glab()
+        for action in ('watch', 'log'):
+            with self.subTest(action=action):
+                code, out, err = self.ci(action, 'HEAD')
+                self.assertEqual((code, out.strip(), err), (0, 'no CI gate: no origin remote', ''))
+        self.assertEqual(self.fake.calls, [])
+
     def test_an_unknown_adapter_is_one_anomaly_line_and_exit_2(self):
         self.set_ci('carrier-pigeon')
         for action in ('watch', 'log'):

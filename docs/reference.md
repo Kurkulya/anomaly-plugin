@@ -308,11 +308,13 @@ them to its core patterns.
 
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
 has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
-`repo` (`name`, `override`, `base`), `command`, then `app` and `risk` (only what the override file
-sets), then `model`. Sources: `core default`, `profile`, `core default + profile`, `override`,
-`core default + override`; the file a
-command came from, `override`, `guessed from <file>` or `unresolved`; for the name `origin`,
-`checkout` or `folder`; for the override file `found` or `absent`; for the base `override`,
+`repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
+override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key or
+`models`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
+here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
+what the override file sets), then `model`. Sources: `core default`, `profile`,
+`core default + profile`, `override`, `core default + override`; the file a command came from,
+`override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`; for the override file `found` or `absent`; for the base `override`,
 `git` or `core default`. With an empty profile, in a repository with no commands:
 
 ```

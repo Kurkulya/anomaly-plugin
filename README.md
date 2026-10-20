@@ -99,9 +99,10 @@ You start the first three stages by typing them; they are not in the skill list.
   branch pattern, merge request tool, models. Copy
   [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the
   skills still run and say which keys are missing.
+- **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
 
 The plugin itself holds no environment facts. Your own tools and names come in only through the
-profile.
+profile and the repo override files.
 
 ## Documentation
 

@@ -156,15 +156,18 @@ After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 There are nine required keys (`tracker` to `issue_source`) and twelve optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
-repo layer).
+repo layer). A repository's override file may set those port keys for that repository alone; the
+missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
 
 The pipeline reads environment values only through **ports**, never from its own text
 ([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a
-**core default** that works with an empty profile. An **adapter** is a profile value; one that
-is absent, blank or still a `<placeholder>` leaves the port on its core default, and the
-command never guesses one.
+**core default** that works with an empty profile. An **adapter** is the value of a port key in
+the profile or in the repository's override file ([ADR-0027](adr/0027-repo-override-file-sets-port-adapters.md)):
+a set override value wins over the profile, which wins over the core default. A value that is
+absent, blank or still a `<placeholder>` leaves the port on the next of these, and the command
+never guesses one.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
@@ -193,8 +196,8 @@ Extend: the adapter's source is listed after the repo's own docs. A per-stack po
 read as a stack); a stack named twice keeps its last value. A line without a stack, or a value
 written on the key line itself (`implementers: some-agent`), is the adapter of the port's line
 without a stack, which stands for every stack not named. A replace port takes one such line: with
-two or more, `ports` stops with one `anomaly:` line naming the profile key (other commands use the
-first line). An extend port lists every such line after the repo's own docs. The `models` and
+two or more, `ports` stops with one `anomaly:` line naming the key and its file, the profile or the
+override file (other commands use the first line). An extend port lists every such line after the repo's own docs. The `models` and
 `ui_check:` blocks follow the same `name: value` rule.
 
 **Model roles.** `models` maps each role to a model, and optionally an effort: a role value is
@@ -243,7 +246,7 @@ A command no tier names is printed as unresolved. Repository files are read as U
 order mark and CRLF lines are fine); a repository file that is not UTF-8, or a `package.json`
 that is not JSON, stops `ports` with one `anomaly:` line naming it. Reading the repo layer
 writes nothing, in the repository or in home. Precedence: repo layer > profile adapters > core
-defaults; the profile holds no commands.
+defaults; the profile holds no commands, and a port key the override file sets wins over the profile.
 
 `<repo>` is the last part of the `origin` remote URL without `.git`; without an `origin`, the
 folder name of the main checkout (so all worktrees of a repository share one file); outside
@@ -265,8 +268,22 @@ ui_check:
   login_redirect: <path the app redirects to for login>
 risk_patterns:
   - <extra risk pattern>
+# any port key of the Profile table, written as in profile.md, for example:
+mr_tool: <glab or gh>
+ci: <none, or the CI tool>
 ---
 ```
+
+A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
+`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `key_line`,
+`adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
+source `override` (replace port) or `core default + override` (add or extend port, which then
+lists the core default and only this value). The value `none`, in any case and in this file only,
+puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
+gate); no adapter can be named `none`. A per-stack key set here replaces the profile's whole value.
+`models` and the other profile keys are read from `profile.md` only. `ports` reads the file of the
+repository named by `--repo`; a command that resolves the ports without a folder reads the file
+of the current folder's repository.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
 branch `refs/remotes/origin/HEAD` points at (a clone sets it, `git remote set-head origin`
@@ -279,7 +296,8 @@ them to its core patterns.
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
 has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
 `repo` (`name`, `override`, `base`), `command`, then `app` and `risk` (only what the override file
-sets), then `model`. Sources: `core default`, `profile`, `core default + profile`; the file a
+sets), then `model`. Sources: `core default`, `profile`, `core default + profile`, `override`,
+`core default + override`; the file a
 command came from, `override`, `guessed from <file>` or `unresolved`; for the name `origin`,
 `checkout` or `folder`; for the override file `found` or `absent`; for the base `override`,
 `git` or `core default`. With an empty profile, in a repository with no commands:
@@ -336,7 +354,7 @@ Everything under `home`:
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
 | `profile.md` | the profile (see above) |
-| `repos/<repo>.md` | optional: the personal override file of one repository (see Ports and the repo layer); never committed to that repository |
+| `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `upstream/<signature>.defect.md`, `upstream/<signature>.tuning.md` | the issue text of an upstream report, written by `upstream defect` or `upstream tuning` (see Upstream reports) |
 

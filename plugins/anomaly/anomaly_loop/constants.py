@@ -249,6 +249,7 @@ APP_FACTS = ('port', 'width', 'theme_key', 'console_error', 'login_redirect')   
 RISK_PATTERNS_KEY = 'risk_patterns'  # override key: one `- <pattern>` line per extra risk pattern
 BASE_KEY = 'base'                    # override key: the base branch the integration branch is cut from
 DEFAULT_BASE_BRANCH = 'main'         # the base branch when neither the override file nor origin's HEAD names one
+UI_CHECK_KEY = 'ui_check'            # override key: the block of APP_FACTS lines
 
 # ---------- seeded-defect benchmark (`bench score`) ----------
 

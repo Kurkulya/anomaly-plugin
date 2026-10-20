@@ -24,7 +24,8 @@ constants.REPO_COMMANDS, a `ui_check:` block with one `fact: value` line per app
 (constants.APP_FACTS), and `risk_patterns:` with one `- <pattern>` line per extra risk pattern.
 It may also set the profile's adapter keys and `models` (constants.OVERRIDE_KEYS, ADR-0027), written
 as in profile.md; RepoLayer.adapters holds the ones it sets, and ports.merged lays them over the profile.
-A blank value or a template placeholder counts as not set (profile.is_set).
+A blank value or a template placeholder counts as not set (profile.is_set). Any other key is unknown:
+RepoLayer.unknown lists it, in file order, and nothing reads its value.
 
 The base branch (the branch `build` cuts the integration branch from): the override file's `base`
 key (constants.BASE_KEY), else the branch origin's HEAD points at (gitrepo.origin_default_branch),
@@ -43,7 +44,7 @@ from pathlib import Path
 from . import frontmatter, gitrepo, paths, profile
 from .constants import (APP_FACTS, BASE_KEY, BUILD_RUNNER_CODEGEN, DEFAULT_BASE_BRANCH, DEFAULT_PACKAGE_MANAGER,
                         EXPLICIT_SCRIPTS, FROZEN_INSTALLS, GUESSED_SCRIPTS, INSTRUCTION_FILES, LOCKFILES, MAKE_INSTALL_TARGETS,
-                        NO_LOCKFILE_INSTALL, OVERRIDE_KEYS, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY)
+                        NO_LOCKFILE_INSTALL, OVERRIDE_KEYS, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY, UI_CHECK_KEY)
 from .files import RecordError, read_input
 from .profile import one_line
 
@@ -52,6 +53,7 @@ UNRESOLVED = 'unresolved'
 GUESSED = 'guessed from'
 GIT = 'git'
 CORE_DEFAULT = 'core default'
+KNOWN_KEYS = (*REPO_COMMANDS, BASE_KEY, UI_CHECK_KEY, RISK_PATTERNS_KEY, *OVERRIDE_KEYS)   # the override file's keys
 LABEL_LINE = re.compile(r'\s*(?:[-*]\s+)?(?:\*\*)?(verify|e2e|install|codegen|hooks?[ _-]path)(?:\*\*)?\s*:'
                         r'\s*(?:\*\*)?\s*`([^`]+)`', re.IGNORECASE)
 MAKE_RULE = re.compile(r'([A-Za-z0-9][A-Za-z0-9_. -]*?)\s*::?(?!:?=)')
@@ -76,6 +78,7 @@ class RepoLayer:
     risk_patterns: tuple    # extra risk patterns from the override file
     override: dict = field(default_factory=dict, repr=False)   # the override file's fields
     adapters: dict = field(default_factory=dict)   # the constants.OVERRIDE_KEYS the override file sets -> value
+    unknown: tuple = ()     # the override file's keys that are not KNOWN_KEYS, in file order
     git_root: Path = None   # the git root, or None outside git
 
     @cached_property
@@ -103,13 +106,13 @@ def read(folder, home):
     name, name_source = repo_name(found, root)
     override_path = Path(home) / REPOS_DIR / f'{name}.md'
     override, override_found = read_override(override_path)
-    facts = frontmatter.nested(override.get('ui_check', ''))[0]
+    facts = frontmatter.nested(override.get(UI_CHECK_KEY, ''))[0]
     return RepoLayer(
         root=root, name=name, name_source=name_source, override_path=override_path, override_found=override_found,
         app={fact: Setting(one_line(facts[fact]), OVERRIDE) for fact in APP_FACTS if profile.is_set(facts.get(fact))},
         risk_patterns=tuple(item for item in frontmatter.items(override.get(RISK_PATTERNS_KEY, ''))
                             if profile.is_set(item)),
-        override=override, git_root=found,
+        override=override, git_root=found, unknown=tuple(key for key in override if key not in KNOWN_KEYS),
         adapters={key: override[key] for key in OVERRIDE_KEYS if profile.is_set(override.get(key))})
 
 

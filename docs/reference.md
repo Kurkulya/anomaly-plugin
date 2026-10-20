@@ -292,11 +292,11 @@ own and uses the line without a stack; a model role prints its core default with
 `review`. A line `none` without a stack drops the profile's lines without a stack and the other
 lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
 line): the port's line without a stack prints its core default with the source `override`, and
-the named stacks still merge. The key itself set to `none` drops the whole map: every stack or role takes its core
-default with the source `override`. The profile keys other than the port keys and `models` are read
-from `profile.md` only. `ports` reads the file of the
-repository named by `--repo`; a command that resolves the ports without a folder reads the file
-of the current folder's repository.
+the named stacks still merge. The key itself set to `none` drops the whole map: every stack or
+role takes its core default with the source `override`. The profile keys other than the port keys
+and `models` are read from `profile.md` only. `ports` reads the file of the repository named by
+`--repo`; a command that resolves the ports without a folder reads the file of the current
+folder's repository.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
 branch `refs/remotes/origin/HEAD` points at (a clone sets it, `git remote set-head origin`

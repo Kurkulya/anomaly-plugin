@@ -27,6 +27,8 @@ REDIRECTING_ENV = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')
 NOISE_PREFIXES = ('warning:', 'hint:')
 # scheme, user and password, host, port (only before a `/`), then the project path up to an optional `.git`
 REMOTE_URL = re.compile(r'(?:[A-Za-z][A-Za-z0-9+.-]*://)?(?:[^@/]*@)?([^:/@]+)(?::\d+(?=/))?[:/]+(.+?)(?:\.git)?/*')
+# a Windows drive path (`C:\work\x`, `C:/work/x`): one letter, `:`, then a slash; `a:owner/repo` is an ssh alias
+WINDOWS_DRIVE_PATH = re.compile(r'[A-Za-z]:[\\/]')
 REPO_HELP = 'a folder of the repository (default: the working folder)'   # every git --repo option; pkg-facts reads its folder as given
 PLUGIN_REPO_SKIPPED = ('plugin repository not found: plugin-skill churn and unused-skill checks are '
                        'skipped (set plugin_repo in the profile)')
@@ -134,7 +136,7 @@ def origin_host_project(repo):
     url = origin_url(repo)
     if not url:
         return None
-    found = REMOTE_URL.fullmatch(url)
+    found = None if WINDOWS_DRIVE_PATH.match(url) else REMOTE_URL.fullmatch(url)
     if found is None:
         raise GitError('cannot read the host and project of the origin remote')
     return found[1].lower(), found[2]

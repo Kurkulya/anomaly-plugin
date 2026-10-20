@@ -2644,7 +2644,9 @@ python -m unittest discover
 `tests/test_neutral.py` keeps the plugin free of environment facts: it fails when an identifier
 from your `profile.md` (an agent id, a tool or a dashed skill name) appears in a plugin file, or
 when a link names a host other than a reserved example host, and it runs every subcommand
-against a home with no profile. Without a profile the identifier check is skipped.
+against a home with no profile. It also takes the same identifiers from every `repos/*.md`
+override file in home. When neither the profile nor an override file gives one, the identifier
+check is skipped.
 
 `tests/test_pipeline_files.py` and `tests/test_cli.py` hold the static checks over the text of the
 pipeline (every skill except the four loop skills, its extra docs, the agent files and the files

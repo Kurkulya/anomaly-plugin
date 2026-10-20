@@ -2,8 +2,8 @@
 
 The environment names are never listed here, because that would put them into the plugin. The check
 instead reads the identifiers in the owner's real profile and repo override files (agent ids, tool and
-skill names written with '-' or ':') and looks for them in every plugin file. Without a profile that part is
-skipped; the host check needs no profile.
+skill names written with '-' or ':') and looks for them in every plugin file. When neither gives one, that part
+is skipped; the host check needs no profile.
 """
 import os
 import re
@@ -88,7 +88,7 @@ class EnvironmentNeutralTest(unittest.TestCase):
         home = paths.resolve_home(None, os.environ)
         markers = profile_markers(profile.load_profile(home).values, PLUGIN) | override_markers(home, PLUGIN)
         if not markers:
-            self.skipTest(f'no profile identifiers under {home}')
+            self.skipTest(f'no profile or override file identifiers under {home}')
         self.assertEqual(files_with(PLUGIN, markers), [])
 
     def test_only_reserved_example_hosts_appear_in_plugin_files(self):

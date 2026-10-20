@@ -98,10 +98,15 @@ def marker_hits(text, markers):
     return [marker for marker in sorted(markers) if marker in text]
 
 
+def override_files(home):
+    """The repo-layer files in home: `<home>/repos/*.md`."""
+    return (Path(home) / REPOS_DIR).glob('*.md')
+
+
 def repo_layer_names(home):
     """The names of the repositories that have a repo-layer file in home (`<home>/repos/<name>.md`): repository
     names are environment facts too."""
-    return {path.stem for path in (Path(home) / REPOS_DIR).glob('*.md')}
+    return {path.stem for path in override_files(home)}
 
 
 def override_markers(home, plugin_root):
@@ -109,7 +114,7 @@ def override_markers(home, plugin_root):
     its constants.OVERRIDE_KEYS are read, so of the 11 marker keys the 9 an override file may set give markers, by
     the same rules as in profile.md; its other keys give none."""
     found = set()
-    for path in (Path(home) / REPOS_DIR).glob('*.md'):
+    for path in override_files(home):
         override = repolayer.read_override(path)[0]
         found |= profile_markers({key: override[key] for key in OVERRIDE_KEYS if key in override}, plugin_root)
     return found

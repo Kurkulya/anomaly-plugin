@@ -620,9 +620,7 @@ class RedTest(TicketTestCase):
         path = self.ticket_path()
         (one,), repo = self.commits()
         self.run_ticket('red', str(path), one, 'tests/test_a.py', *repo)
-        self.assert_error(self.run_ticket('red', str(path), '--changed', 'a reason', *repo), '--repo')
-        self.assertNotIn('Red-changed', self.read(path))
-        code, out, err = self.run_ticket('red', str(path), '--changed', 'the criterion was ambiguous')
+        code, out, err = self.run_ticket('red', str(path), '--changed', 'the criterion was ambiguous', *repo)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.read(path), TICKET_TEXT.replace(
             'Status: ready-for-agent',

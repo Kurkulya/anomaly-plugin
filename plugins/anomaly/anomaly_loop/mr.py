@@ -417,7 +417,8 @@ def existing_mr(args, environ):
     repo = gitrepo.repo_for(args.repo)
     name = ports.adapter_name(ports.resolve(home, repo), 'mr', constants.MR_ADAPTERS, 'MR')
     if name is None:
-        raise RecordError('the mr port is on its core default: there is no MR tool to call (set mr_tool in the profile)')
+        raise RecordError('the mr port is on its core default: there is no MR tool to call '
+                          '(set mr_tool in the profile or in the repo override file, not to `none`)')
     link = read_state(found.state).get(MR_LABEL)
     if link is None:
         raise RecordError(f'{found.state}: no MR line; run `mr put {args.target}` first')

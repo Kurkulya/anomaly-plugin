@@ -255,8 +255,8 @@ def pick_unit(folders, branch, home, root):
     folder and picked_by are None when no unit is picked. `branch` is the current branch: '' outside a repository or
     on a detached head (then no branch match runs); `root` is the folder the `branch` port reads the repo layer of. A
     ticket or log.md that cannot be read is left out of the pick and named in `warnings`, only for the units not
-    picked: build names those of the picked unit itself. An override file the `branch` port cannot read skips the
-    pick by branch pattern and is named in `warnings` too."""
+    picked: build names those of the picked unit itself. An override file the `branch` port cannot read, or that git
+    fails to name, skips the pick by branch pattern and is named in `warnings` too."""
     skipped = {folder: [] for folder in folders}   # per unit, the texts of the files the pick left out
     port_warnings = []   # the override file of the `branch` port cannot be read or named
     if branch:

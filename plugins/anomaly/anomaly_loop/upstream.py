@@ -20,7 +20,8 @@ verify day; verdict.reading_lines: the metric and the guard before the fix and s
 When `plugin_repo` resolves to a checkout (gitrepo.plugin_repo), the command prints CHECKOUT_SET and exits 1 with
 nothing written: a checkout fixes the plugin through an MR. Else every run checks the report (checked_report, then
 check_report: each field, and the agent name of a per-dispatch reading, passes privacy.check_text and names no
-profile marker, scans.profile_markers, and no repo-layer name, scans.repo_layer_names; a hit refuses with no file
+profile marker, scans.profile_markers, no such marker of a repo override file, scans.override_markers, and no
+repo-layer name, scans.repo_layer_names; a hit refuses with no file
 written and nothing redacted), writes it to `<home>/upstream/<signature>.defect.md` or
 `<home>/upstream/<signature>.tuning.md` (a `Title:` line, a blank line, the body) and prints the path. The marker and
 repo-layer check (in any case) reads only the text from outside the CLI (the symptom, the rule, the reason, the
@@ -115,15 +116,17 @@ def check_report(context, fields, environ, label=LABEL):
     privacy.check_text, or when a field from outside the CLI (OUTSIDE_FIELDS: the symptom, the rule, the reason, the
     agent name of a per-dispatch reading, the installed version folder and the signature, not the title and target
     the CLI composes; an installed version that is a commit id, privacy.COMMIT_ID, holds no name and is skipped, so
-    a short repo-layer name such as `add` cannot match its hex) holds a profile marker (scans.profile_markers) or a
-    repo-layer name (scans.repo_layer_names) in any case, by scans.marker_hits on the text and the names case-folded
+    a short repo-layer name such as `add` cannot match its hex) holds a profile marker (scans.profile_markers), the
+    same marker from a repo override file (scans.override_markers) or a repo-layer name (scans.repo_layer_names) in
+    any case, by scans.marker_hits on the text and the names case-folded
     (marker_hits itself and the neutrality test stay case-sensitive: plugin files are text the plugin's own
     author writes, a report holds the user's words), a local path (LOCAL_PATH: `/x/y` or `~/` not right after a
     letter, digit, `_`, `.` or `/`, so also after a quote, a bracket or `=`, a drive `X:\\` or `X:/`, a `file://`,
     `smb://`, `nfs://`, `afp://` or `cifs://` link in any case, or a UNC path `\\\\host\\share\\...` or `//host/share/...` with no `scheme:` right before it;
     a slash inside a word such as `and/or`, the `//` of a link and any one-segment path are none, so a slash
     command such as `/compact` and a path such as `/etc` are allowed) or the OS user name (user_names)."""
-    names = scans.profile_markers(context.profile.values, context.plugin_root) | scans.repo_layer_names(context.home)
+    names = (scans.profile_markers(context.profile.values, context.plugin_root)
+             | scans.override_markers(context.home, context.plugin_root) | scans.repo_layer_names(context.home))
     folded = {name.casefold(): name for name in names}
     users = user_names(environ)
     for key, value in fields:

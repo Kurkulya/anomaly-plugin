@@ -1997,9 +1997,11 @@ python plugins/anomaly/scripts/anomaly.py ci watch <commit|ref> [--pipeline] [--
 python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>]
 ```
 
-- With no `ci` adapter (absent, blank or a placeholder) both print `no CI gate` and exit 0,
-  before anything else runs. A value that is not an accepted adapter (`glab`) is one `anomaly:`
-  line and exit 2: the adapter is never guessed.
+- A `--repo` that names no folder is checked first: one `anomaly: --repo is not a folder: <dir>`
+  line and exit 2. Then, with no `ci` adapter (absent, blank or a placeholder), both print
+  `no CI gate` and exit 0 before anything else runs, also in a folder outside git. A value that
+  is not an accepted adapter (`glab`) is one `anomaly:` line and exit 2: the adapter is never
+  guessed.
 - A repository with no `origin` remote (and no `--project`) prints `no CI gate: no origin remote`
   and exits 0 without calling the CI tool, as `conduct` runs no CI step without a remote. An
   `origin` on another host still asks for `--project`.

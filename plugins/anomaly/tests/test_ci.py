@@ -133,6 +133,8 @@ class NoGateTest(CiCase):
         folder in another repository."""
         write_text(self.home / 'repos' / 'project.md', '---\nci: carrier-pigeon\n---\n')
         assert_cli_error(self, self.ci('watch', 'HEAD'), 'carrier-pigeon', 'project.md')
+        with self.subTest('a --repo that names no folder is the git line, before the port is read'):
+            assert_cli_error(self, self.ci('watch', 'HEAD', folder=self.root / 'missing'), '--repo is not a folder')
 
 
 class WatchTest(CiCase):

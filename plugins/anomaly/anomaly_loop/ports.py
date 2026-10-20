@@ -2,26 +2,32 @@
 layer into the adapter of every port, the repo-layer commands and the model roles.
 
 resolve() returns that structure and render() turns it into lines; other commands call resolve(),
-port() and command(), never the printer. resolve() reads only the profile: the repo layer is read
-when `layer` or command() is first used, and its repository files only when a command is asked
-for, so a broken repository file cannot break a caller that needs only ports or risk patterns.
+port() and command(), never the printer. resolve() reads the profile and the repo layer's git facts
+and override file; the repository files only when a command is asked for, so a broken repository
+file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
-order inside the repo layer is in repolayer.py.
+order inside the repo layer is in repolayer.py. The override file may also set the adapter keys
+(constants.OVERRIDE_ADAPTER_KEYS, ADR-0027): merged() lays each value it sets over the profile's
+before the ports resolve, so a set override value wins, and the value `none` (any case, override
+file only) puts its port on the core default with the source `override`. A per-stack key the
+override file sets replaces the profile's whole value. Sources: `profile`, `core default + profile`,
+`override` and `core default + override`.
 
-A profile value that is absent, blank or a template placeholder (profile.is_set) leaves its
-port on the core default: an adapter is never guessed. Each port has one fixed mode
-(constants.PORTS):
-- replace: the profile value replaces the core default.
-- add: the profile's names (profile.list_names) are listed after the core default's.
-- extend: the profile's source is listed after the core default (the repo's own docs).
+A value that is absent, blank or a template placeholder (profile.is_set) leaves its
+port on the next value in precedence order, at last the core default: an adapter is never guessed.
+Each port has one fixed mode (constants.PORTS):
+- replace: the adapter value replaces the core default.
+- add: the value's names (profile.list_names) are listed after the core default's.
+- extend: the value's source is listed after the core default (the repo's own docs).
 A per-stack port reads one `stack: adapter` line per stack (frontmatter.nested: a space after the
 colon, so an id such as `pack:agent` is not read as a stack; a repeated stack keeps its last
 value); a line without a stack is the adapter of the base line, which stands for every stack the
 profile does not name. A replace port takes one such line: with more, resolve() keeps the first
-and records a problem, and `ports` refuses to print (one `anomaly:` line). The `models` key holds one `role: model`
-line per role; a role may be written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is
-`<model>` or `<model> <effort>`; any other shape is a problem too. A `review_*` role the profile leaves out takes
-the value of `review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
+and records a problem naming the key and its file, and `ports` refuses to print (one `anomaly:` line). The
+profile's `models` key (not read from the override file) holds one `role: model` line per role; a role may be
+written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is `<model>` or
+`<model> <effort>`; any other shape is a problem too. A `review_*` role the profile leaves out takes the value of
+`review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base), `command`, `app` and
@@ -30,12 +36,11 @@ Sections, in order: `port` (name, or name.stack), `repo` (name, override, base),
 import re
 import sys
 from dataclasses import dataclass
-from functools import cached_property
 from pathlib import Path
 
 from . import frontmatter, gitrepo, paths, profile, repolayer
-from .constants import (ADD, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, OVERRIDING_ENV, PER_STACK_PORTS,
-                        PORTS, REPLACE)
+from .constants import (ADD, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, OVERRIDE_NONE, OVERRIDING_ENV,
+                        PER_STACK_PORTS, PORTS, REPLACE)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
 from .repolayer import Setting
@@ -43,6 +48,8 @@ from .repolayer import Setting
 CORE = repolayer.CORE_DEFAULT
 PROFILE = 'profile'
 CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
+OVERRIDE = repolayer.OVERRIDE
+CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
 
 
 @dataclass(frozen=True)
@@ -50,7 +57,7 @@ class Port:
     name: str
     mode: str           # constants.REPLACE, ADD or EXTEND
     values: tuple       # the core default's items, the adapter, or both in mode order
-    source: str         # CORE, PROFILE or CORE_AND_PROFILE
+    source: str         # CORE, PROFILE, CORE_AND_PROFILE, OVERRIDE or CORE_AND_OVERRIDE
     stack: str = ''     # '' for the line that stands for every stack not named
 
     @property
@@ -67,23 +74,28 @@ class Resolution:
     ports: tuple                  # Port per table row; a per-stack port's stack lines follow its base line
     models: dict                  # role -> Setting
     home: Path
-    folder: Path                  # a folder of the repository whose layer `layer` reads
-    problems: tuple = ()          # profile mistakes `ports` refuses; the ports above keep a usable value
-
-    @cached_property
-    def layer(self):
-        """The repo layer (repolayer.RepoLayer), read on first use."""
-        return repolayer.read(self.folder, self.home)
+    folder: Path                  # a folder of the repository whose layer `layer` holds
+    layer: repolayer.RepoLayer    # the repo layer of `folder`; its repository files are read on first use of commands
+    problems: tuple = ()          # profile and override mistakes `ports` refuses; the ports above keep a usable value
 
 
 def resolve(home, folder=None):
-    """The ports and model roles from the profile in `home`, and the repo layer of the repository
-    that holds `folder` (default: the current folder), read on first use."""
-    values = profile.load_profile(home).values
-    lines, problems = resolve_ports(values)
+    """The ports and model roles from the profile in `home` with the adapter values of the override file of the
+    repository that holds `folder` (default: the current folder) laid over them (merged), and that repo layer."""
+    folder = Path(folder) if folder else Path.cwd()
+    layer = repolayer.read(folder, home)
+    values, origins = merged(profile.load_profile(home).values, layer)
+    lines, problems = resolve_ports(values, origins)
     models, model_problems = resolve_models(values)
-    return Resolution(ports=lines, models=models, home=Path(home),
-                      folder=Path(folder) if folder else Path.cwd(), problems=problems + model_problems)
+    return Resolution(ports=lines, models=models, home=Path(home), folder=folder, layer=layer,
+                      problems=problems + model_problems)
+
+
+def merged(values, layer):
+    """(values, origins): the profile `values` with each adapter value the override file of `layer` sets laid over
+    them, and origins mapping each such key to the override file. The one place of the precedence override >
+    profile > core default (ADR-0027); a blank or placeholder override value is not set (repolayer.read)."""
+    return {**values, **layer.adapters}, {key: layer.override_path for key in layer.adapters}
 
 
 def port(resolution, name, stack=''):
@@ -95,14 +107,14 @@ def port(resolution, name, stack=''):
 
 
 def key_line(home):
-    """The name of the ticket line that holds the key: the `key_line` port of the profile in `home`,
-    without one trailing colon (a profile `key_line: Jira:` names the line `Jira`)."""
+    """The name of the ticket line that holds the key: the `key_line` port resolved from `home` for
+    the current folder (resolve), without one trailing colon (a profile `key_line: Jira:` names the line `Jira`)."""
     return port(resolve(home), 'key_line').value.removesuffix(':')
 
 
 def adr_folder(home):
-    """The repo-relative folder that holds the ADRs: the `adr_folder` port of the profile in `home`, as written
-    (core default `docs/adr/`)."""
+    """The repo-relative folder that holds the ADRs: the `adr_folder` port resolved from `home` for the
+    current folder (resolve), as written (core default `docs/adr/`)."""
     return port(resolve(home), 'adr_folder').value
 
 
@@ -142,29 +154,39 @@ def command(resolution, name):
     return resolution.layer.commands[name]
 
 
-def resolve_ports(values):
-    """(ports, problems) from the profile values, in table order."""
+def resolve_ports(values, origins=None):
+    """(ports, problems) from the merged values, in table order; `origins` maps a key the override file set to that
+    file (merged), any other key is the profile's. An override value `none` (any case) puts its port on the core
+    default with the source `override`."""
+    origins = origins or {}
     lines, problems = [], []
     for name, mode, key, default in PORTS:
         value = values.get(key, '')
+        origin = origins.get(key)
+        if origin and one_line(value).lower() == OVERRIDE_NONE:
+            lines.append(Port(name, mode, default, OVERRIDE))
+            continue
         if name in PER_STACK_PORTS:
             base, stacks = stack_lines(value)
             if mode == REPLACE and len(base) > 1:
-                problems.append(f'profile key {key}: {len(base)} lines without a stack, but the {name} port '
-                                'takes one adapter per stack; name the stacks (`stack: adapter`)')
+                problems.append(f'{origin or PROFILE} key {key}: {len(base)} lines without a stack, but the {name} '
+                                'port takes one adapter per stack; name the stacks (`stack: adapter`)')
                 base = base[:1]
-            lines.append(combined(name, mode, default, base) if base else Port(name, mode, default, CORE))
-            lines += [combined(name, mode, default, (adapter,), stack) for stack, adapter in stacks.items()]
+            lines.append(combined(name, mode, default, base, origin=origin) if base
+                         else Port(name, mode, default, CORE))
+            lines += [combined(name, mode, default, (adapter,), stack, origin) for stack, adapter in stacks.items()]
             continue
         adapters = list_names(value) if mode == ADD else ((one_line(value),) if is_set(value) else ())
-        lines.append(combined(name, mode, default, adapters) if adapters else Port(name, mode, default, CORE))
+        lines.append(combined(name, mode, default, adapters, origin=origin) if adapters
+                     else Port(name, mode, default, CORE))
     return tuple(lines), tuple(problems)
 
 
-def combined(name, mode, default, adapters, stack=''):
+def combined(name, mode, default, adapters, stack='', origin=None):
+    """The Port of `adapters` from the profile, or from the override file when `origin` names it."""
     if mode == REPLACE:
-        return Port(name, mode, adapters, PROFILE, stack)
-    return Port(name, mode, default + adapters, CORE_AND_PROFILE, stack)
+        return Port(name, mode, adapters, OVERRIDE if origin else PROFILE, stack)
+    return Port(name, mode, default + adapters, CORE_AND_OVERRIDE if origin else CORE_AND_PROFILE, stack)
 
 
 def stack_lines(value):

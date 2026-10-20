@@ -22,6 +22,8 @@ A command that no source names stays unresolved.
 The override file is a frontmatter block (frontmatter.py): one key per name in
 constants.REPO_COMMANDS, a `ui_check:` block with one `fact: value` line per app fact
 (constants.APP_FACTS), and `risk_patterns:` with one `- <pattern>` line per extra risk pattern.
+It may also set the profile's adapter keys (constants.OVERRIDE_ADAPTER_KEYS, ADR-0027), written as
+in profile.md; RepoLayer.adapters holds the ones it sets, and ports.merged lays them over the profile.
 A blank value or a template placeholder counts as not set (profile.is_set).
 
 The base branch (the branch `build` cuts the integration branch from): the override file's `base`
@@ -41,7 +43,7 @@ from pathlib import Path
 from . import frontmatter, gitrepo, paths, profile
 from .constants import (APP_FACTS, BASE_KEY, BUILD_RUNNER_CODEGEN, DEFAULT_BASE_BRANCH, DEFAULT_PACKAGE_MANAGER,
                         EXPLICIT_SCRIPTS, FROZEN_INSTALLS, GUESSED_SCRIPTS, INSTRUCTION_FILES, LOCKFILES, MAKE_INSTALL_TARGETS,
-                        NO_LOCKFILE_INSTALL, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY)
+                        NO_LOCKFILE_INSTALL, OVERRIDE_ADAPTER_KEYS, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY)
 from .files import RecordError, read_input
 from .profile import one_line
 
@@ -74,6 +76,7 @@ class RepoLayer:
     risk_patterns: tuple    # extra risk patterns from the override file
     base: Setting           # the base branch, from the override file, git or the core default
     override: dict = field(default_factory=dict, repr=False)   # the override file's fields
+    adapters: dict = field(default_factory=dict)   # the constants.OVERRIDE_ADAPTER_KEYS the override file sets -> value
 
     @cached_property
     def commands(self):
@@ -99,7 +102,8 @@ def read(folder, home):
         app={fact: Setting(one_line(facts[fact]), OVERRIDE) for fact in APP_FACTS if profile.is_set(facts.get(fact))},
         risk_patterns=tuple(item for item in frontmatter.items(override.get(RISK_PATTERNS_KEY, ''))
                             if profile.is_set(item)),
-        base=base_branch(found, override), override=override)
+        base=base_branch(found, override), override=override,
+        adapters={key: override[key] for key in OVERRIDE_ADAPTER_KEYS if profile.is_set(override.get(key))})
 
 
 def base_branch(found, override):

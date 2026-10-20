@@ -200,6 +200,8 @@ PORTS = (
     ('upstream', REPLACE, 'upstream_tool', ('write the GitHub issue text to a file and print the search link',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
+OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # profile keys the repo override file may set (ADR-0027)
+OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
 MODELS_KEY = 'models'                # profile key: one `role: model [effort]` line per role
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),

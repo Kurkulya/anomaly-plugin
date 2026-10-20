@@ -144,16 +144,16 @@ def port(resolution, name, stack=''):
     return next((line for line in lines if line.stack == stack), lines[0])
 
 
-def key_line(home):
+def key_line(home, folder=None):
     """The name of the ticket line that holds the key: the `key_line` port resolved from `home` for
-    the current folder (resolve), without one trailing colon (a profile `key_line: Jira:` names the line `Jira`)."""
-    return port(resolve(home), 'key_line').value.removesuffix(':')
+    `folder` (resolve; default the current folder), without one trailing colon (a profile `key_line: Jira:` names the line `Jira`)."""
+    return port(resolve(home, folder), 'key_line').value.removesuffix(':')
 
 
-def adr_folder(home):
-    """The repo-relative folder that holds the ADRs: the `adr_folder` port resolved from `home` for the
-    current folder (resolve), as written (core default `docs/adr/`)."""
-    return port(resolve(home), 'adr_folder').value
+def adr_folder(home, folder=None):
+    """The repo-relative folder that holds the ADRs: the `adr_folder` port resolved from `home` for `folder`
+    (resolve; default the current folder), as written (core default `docs/adr/`)."""
+    return port(resolve(home, folder), 'adr_folder').value
 
 
 def core_default(name):

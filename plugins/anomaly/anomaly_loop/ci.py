@@ -1,11 +1,12 @@
 """`ci watch` and `ci log`: read the CI pipeline of a commit through the `ci` port.
 
-The port's adapter comes from ports.resolve (profile only). No adapter prints "no CI gate" and
-exits 0, before anything else runs; a value that is not in constants.CI_ADAPTERS is an error
-(never guessed). The CI tool is called only through glab.py, with argument lists, and its JSON is
-read here. A repository with no `origin` remote prints "no CI gate: no origin remote" and exits 0,
-as conduct runs no CI step without a remote. A pipeline is found by commit (or ref) in the project
-of the `origin` remote, or, with
+The port's adapter comes from ports.resolve for the --repo folder (its override file over the profile).
+A --repo that names no folder is an error first; then no adapter prints "no CI gate" and exits 0,
+before anything else runs (a folder outside git is fine); a value that is not in
+constants.CI_ADAPTERS is an error (never guessed). The CI tool is called only through glab.py, with
+argument lists, and its JSON is read here. A repository with no `origin` remote prints
+"no CI gate: no origin remote" and exits 0, as conduct runs no CI step without a remote. A pipeline
+is found by commit (or ref) in the project of the `origin` remote, or, with
 `--pipeline`, by its number; the newest merge request pipeline of the commit wins over a newer
 branch pipeline, which runs only the static checks. `ci watch` reports job statuses; the failure
 lines of a job trace are read only through `ci log`.
@@ -176,7 +177,7 @@ def look(args, environ, polls, failures):
 
 def gate(args, environ, polls, failures):
     """Run `look` when the `ci` port has an adapter; no adapter is "no CI gate"."""
-    resolution = ports.resolve(paths.resolve_home(args.home, environ))
+    resolution = ports.resolve(paths.resolve_home(args.home, environ), gitrepo.repo_for(args.repo, outside_git=True))
     if ports.adapter_name(resolution, 'ci', constants.CI_ADAPTERS, 'CI') is None:
         print(NO_GATE)
         return constants.CI_PASSED

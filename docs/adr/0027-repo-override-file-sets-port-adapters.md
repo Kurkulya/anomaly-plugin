@@ -36,7 +36,7 @@ The override file is already personal, per repository and outside the team repos
 
 ## Accepted risks
 
-- [ ] A caller that resolves the ports without its folder (`ci`, `lens`, `upstream`, `key_line`, `adr_folder`, and `mr` for a work unit) reads the override file of the cwd's repository, so `mr --repo X` run from another repository can mix that repository's adapters with X's, and says nothing (open anomaly `verify-command-depends-on-cwd`). Owner: VK · Revisit: 2027-01-20.
+- [ ] The two callers that have no folder of their own (`lens tally add`, `upstream`) read the override file of the cwd's repository, so run from another repository they take its `reviewers` or `upstream_tool`, and say nothing (open anomaly `verify-command-depends-on-cwd`). Owner: VK · Revisit: 2027-01-20.
 - [ ] This repo's metrics still use the profile's `ticket_key`, so its `no-ticket` keys are not counted as keys. Owner: VK · Revisit: 2027-01-20.
 - [ ] The markers of every override file apply to every upstream report, so a work repo's agent name also refuses a report about another repo that holds it. Owner: VK · Revisit: 2027-01-20.
 - [x] The known-key list must follow every new port key; a key added to `PORTS` but not to it prints as `repo unknown`. Closed by construction: the list follows `PORTS` through `constants.OVERRIDE_KEYS`. Owner: VK · Revisit: 2027-01-20.

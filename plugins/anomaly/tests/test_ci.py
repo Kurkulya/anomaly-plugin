@@ -128,6 +128,14 @@ class NoGateTest(CiCase):
                 assert_cli_error(self, (code, out, err), 'carrier-pigeon', 'glab')
                 self.assertEqual(out, '')
 
+    def test_the_adapter_of_the_override_file_of_the_repo_option_is_read(self):
+        """`ci` is only in `<home>/repos/<repo>.md` of the --repo repository, and the command runs from a working
+        folder in another repository."""
+        write_text(self.home / 'repos' / 'project.md', '---\nci: carrier-pigeon\n---\n')
+        assert_cli_error(self, self.ci('watch', 'HEAD'), 'carrier-pigeon', 'project.md')
+        with self.subTest('a --repo that names no folder is the git line, before the port is read'):
+            assert_cli_error(self, self.ci('watch', 'HEAD', folder=self.root / 'missing'), '--repo is not a folder')
+
 
 class WatchTest(CiCase):
     def setUp(self):

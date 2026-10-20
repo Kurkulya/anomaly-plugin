@@ -1452,10 +1452,9 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   the `--repo` repository; `ticket.load(path, ports.key_line(home, repo))`) that every keyed ticket
   shares; when the keyed tickets have different keys it is the unit folder name. A key of
   `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
-  first heading of
-  the AC file or the title of the ad-hoc ticket. The summary is cut at a word so the whole title is
-  under 70 characters; a summary with no word left after the cut is an error. The AC file is
-  `stories.md` (ADR-0011), as in `frontier`.
+  first heading of the AC file or the title of the ad-hoc ticket. The summary is cut at a word so
+  the whole title is under 70 characters; a summary with no word left after the cut is an error.
+  The AC file is `stories.md` (ADR-0011), as in `frontier`.
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
@@ -1930,10 +1929,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts
   any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
   `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
-  `ready-for-human` without
-  `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with a line number
-  (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port after `://`
-  or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
+  `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
+  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port
+  after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
   `@check.py:42`, or in a URL path right after the host (no port), such as
   `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the
   `warning:` prefix as for `check stories` (a clean run prints `slice check passed for <folder>`).

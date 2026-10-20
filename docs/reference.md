@@ -156,7 +156,7 @@ After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 There are nine required keys (`tracker` to `issue_source`) and twelve optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
-repo layer). A repository's override file may set those port keys for that repository alone; the
+repo layer). A repository's override file may set those port keys and `models` for that repository alone; the
 missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer

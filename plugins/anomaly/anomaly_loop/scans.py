@@ -1,12 +1,12 @@
 """Scans of the environment that tests and runtime checks share: the deny-shape matcher, the profile's environment markers,
-their match rule and the repo-layer names."""
+the same markers from the repo override files, their match rule and the repo-layer names."""
 import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import flags, frontmatter
-from .constants import REPOS_DIR
+from . import flags, frontmatter, repolayer
+from .constants import OVERRIDE_KEYS, REPOS_DIR
 
 MANAGED_DIRS = {   # as the Claude Code documentation on managed settings gives them
     'win32': Path('C:/Program Files/ClaudeCode'),            # documented, and read on this machine
@@ -98,7 +98,23 @@ def marker_hits(text, markers):
     return [marker for marker in sorted(markers) if marker in text]
 
 
+def override_files(home):
+    """The repo-layer files in home: `<home>/repos/*.md`."""
+    return (Path(home) / REPOS_DIR).glob('*.md')
+
+
 def repo_layer_names(home):
     """The names of the repositories that have a repo-layer file in home (`<home>/repos/<name>.md`): repository
     names are environment facts too."""
-    return {path.stem for path in (Path(home) / REPOS_DIR).glob('*.md')}
+    return {path.stem for path in override_files(home)}
+
+
+def override_markers(home, plugin_root):
+    """The profile_markers of every repo override file in home (`<home>/repos/*.md`, repolayer.read_override): only
+    its constants.OVERRIDE_KEYS are read, so of the 11 marker keys the 9 an override file may set give markers, by
+    the same rules as in profile.md; its other keys give none."""
+    found = set()
+    for path in override_files(home):
+        override = repolayer.read_override(path)[0]
+        found |= profile_markers({key: override[key] for key in OVERRIDE_KEYS if key in override}, plugin_root)
+    return found

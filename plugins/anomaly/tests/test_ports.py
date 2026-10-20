@@ -613,6 +613,15 @@ class RepoLayerTest(PortsCase):
         self.assertNotIn('implementer.go', found)   # AC-24
         self.assertEqual(found.get('implementer.flutter'), ('agent-f', 'profile'))
 
+    def test_an_override_none_line_without_a_stack_puts_that_line_on_the_core_default_and_merges_the_stacks(self):
+        """D-16: `none` is reserved, so it is never an adapter named `none`."""
+        self.write_profile('implementers:', '  agent-p', '  go: agent-g')
+        self.write_override('demo', 'implementers:', '  none', '  flutter: agent-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer'], (ports.core_default('implementer')[0], 'override'))
+        self.assertEqual(found.get('implementer.go'), ('agent-g', 'profile'))
+        self.assertEqual(found.get('implementer.flutter'), ('agent-x', 'override'))
+
     def test_an_override_model_role_none_prints_its_core_default_with_the_source_override(self):
         self.write_profile('models:', '  explore: haiku')
         self.write_override('demo', 'models:', '  explore: none')

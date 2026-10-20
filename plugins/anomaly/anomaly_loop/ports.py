@@ -111,7 +111,8 @@ def merged(values, layer):
 def merged_map(key, value, override, path, origins):
     """The map `value` of `key` with the set entries of `override` laid over it, recording each in `origins` under
     (key, entry): a named entry replaces the profile's, the value `none` (any case) removes it, and set lines
-    without a stack replace the profile's. A model role is named as resolve_models reads it (role_name)."""
+    without a stack (the entry '') replace the profile's, or remove them when one is `none`. A model role is
+    named as resolve_models reads it (role_name)."""
     name = role_name if key == MODELS_KEY else str
     entries, lines = map_entries(value, name)
     over, over_lines = map_entries(override, name)
@@ -124,7 +125,8 @@ def merged_map(key, value, override, path, origins):
                 entries[entry] = item
     over_lines = [line for line in over_lines if is_set(line)]
     if over_lines:
-        lines, origins[key, ''] = over_lines, path
+        none = any(one_line(line).lower() == OVERRIDE_NONE for line in over_lines)
+        lines, origins[key, ''] = [] if none else over_lines, path
     return '\n'.join([*lines, *(f'{entry}: {item}' for entry, item in entries.items())])
 
 
@@ -194,7 +196,7 @@ def command(resolution, name):
 def resolve_ports(values, origins=None):
     """(ports, problems) from the merged values, in table order; `origins` maps a key, or a (key, stack) of a
     per-stack port, the override file set to that file (merged), any other is the profile's. An override value
-    `none` (any case) puts its port on the core default with the source `override`."""
+    `none` (any case) puts its port, or the line without a stack, on the core default with the source `override`."""
     origins = origins or {}
     lines, problems = [], []
     for name, mode, key, default in PORTS:
@@ -210,8 +212,8 @@ def resolve_ports(values, origins=None):
                 problems.append(f'{origin or PROFILE} key {key}: {len(base)} lines without a stack, but the {name} '
                                 'port takes one adapter per stack; name the stacks (`stack: adapter`)')
                 base = base[:1]
-            lines.append(combined(name, mode, default, base, origin=origin) if base
-                         else Port(name, mode, default, CORE))
+            lines.append(combined(name, mode, default, base, origin=origin) if base   # no base with an origin: `none`
+                         else Port(name, mode, default, OVERRIDE if origin else CORE, reset=bool(origin)))
             lines += [combined(name, mode, default, (adapter,), stack, origins.get((key, stack)))
                       for stack, adapter in stacks.items()]
             continue

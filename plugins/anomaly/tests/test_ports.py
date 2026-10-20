@@ -454,17 +454,112 @@ class RepoLayerTest(PortsCase):
         self.repo.commit(['README.md'], 'docs: start', date(2026, 10, 1))
         worktree = self.root / 'demo-worktree'
         self.repo.git('worktree', 'add', '-q', '-b', 'side', str(worktree))
-        self.write_override('demo', 'verify: from-demo')
+        self.write_override('demo', 'verify: from-demo', 'mr_tool: mr-from-demo')
         result = self.ports(worktree)
         self.assertEqual(self.section(result, 'repo')['name'], ('demo', 'checkout'))
         self.assertEqual(self.section(result, 'command')['verify'], ('from-demo', 'override'))
+        self.assertEqual(self.section(result, 'port')['mr'], ('mr-from-demo', 'override'))   # AC-15
 
     def test_a_folder_outside_git_is_read_under_its_own_name(self):
         folder = self.root / 'plain'
         write_text(folder / 'Makefile', 'test:\n\techo ok\n')
+        self.write_profile('mr_tool: profile-mr')
         result = self.ports(folder)
         self.assertEqual(self.section(result, 'repo')['name'], ('plain', 'folder'))
         self.assertEqual(self.section(result, 'command')['verify'], ('make test', 'guessed from Makefile'))
+        self.assertEqual(self.section(result, 'port')['mr'], ('profile-mr', 'profile'))   # AC-16: no override file
+        self.write_override('plain', 'mr_tool: mr-from-plain')
+        self.assertEqual(self.section(self.ports(folder), 'port')['mr'], ('mr-from-plain', 'override'))   # AC-16
+
+    def test_an_override_adapter_beats_the_profile_value(self):
+        self.write_profile('mr_tool: profile-mr')
+        self.write_override('demo', 'mr_tool: override-mr')
+        self.assertEqual(self.section(self.ports(), 'port')['mr'], ('override-mr', 'override'))   # AC-1
+
+    def test_an_override_file_that_is_absent_or_leaves_the_key_out_keeps_the_profile_value(self):
+        self.write_profile('mr_tool: profile-mr')
+        self.assertEqual(self.section(self.ports(), 'port')['mr'], ('profile-mr', 'profile'))   # AC-2: no file
+        self.write_override('demo', 'verify: run-all')
+        self.assertEqual(self.section(self.ports(), 'port')['mr'], ('profile-mr', 'profile'))   # AC-2: key not set
+
+    def test_each_adapter_key_of_the_override_file_sets_its_port_line(self):
+        """AC-3: a replace port reads `override`; an add or extend port lists the core default, then the value."""
+        table = (('implementers', 'implementer', 'override-agent'), ('test_writers', 'test_writer', 'override-writer'),
+                 ('conventions', 'conventions', 'docs/override.md'), ('reviewers', 'reviewers', 'override-reviewer'),
+                 ('gather', 'gather', 'override-gather'), ('tracker', 'tracker', 'override-tracker'),
+                 ('issue_source', 'issue_source', 'override-issues'), ('ci', 'ci', 'override-ci'),
+                 ('mr_tool', 'mr', 'override-mr'), ('commit_style', 'commit', 'override-commit'),
+                 ('branch_pattern', 'branch', 'override-branch'), ('verify_ui', 'ui_check', 'override-ui'),
+                 ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'),
+                 ('upstream_tool', 'upstream', 'override-upstream'))
+        self.assertEqual({key for key, _, _ in table}, {key for _, _, key, _ in constants.PORTS})
+        modes = {name: mode for name, mode, _, _ in constants.PORTS}
+        for key, name, value in table:
+            with self.subTest(key=key):
+                self.write_override('demo', f'{key}: {value}')
+                found = self.section(self.ports(), 'port')[name]
+                if modes[name] == constants.REPLACE:
+                    self.assertEqual(found, (value, 'override'))
+                else:
+                    self.assertEqual(found, (', '.join((*ports.core_default(name), value)), 'core default + override'))
+
+    def test_an_add_or_extend_port_set_in_both_files_lists_the_core_default_then_only_the_override_value(self):
+        self.write_profile('reviewers: profile-reviewer', 'gather: profile-gather',
+                           'conventions: docs/profile.md')
+        self.write_override('demo', 'reviewers: override-reviewer', 'gather: override-gather',
+                            'conventions: docs/override.md')
+        found = self.section(self.ports(), 'port')
+        for key, value in (('reviewers', 'override-reviewer'), ('gather', 'override-gather'),
+                           ('conventions', 'docs/override.md')):   # AC-4
+            with self.subTest(port=key):
+                self.assertEqual(found[key], (', '.join((*ports.core_default(key), value)), 'core default + override'))
+                self.assertNotIn('profile', found[key][0])
+
+    def test_a_blank_or_placeholder_override_value_does_not_win_over_the_profile_or_the_core_default(self):
+        self.write_profile('ci: profile-ci', 'mr_tool: profile-mr', 'reviewers: profile-reviewer')
+        self.write_override('demo', 'ci: <ci tool>', 'mr_tool:', 'reviewers: <agent id>', 'gather: <skill>',
+                            'tracker:', 'branch_pattern: override-branch')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['branch'], ('override-branch', 'override'))   # the file is read; the lines below are not set
+        self.assertEqual(found['ci'], ('profile-ci', 'profile'))   # AC-5
+        self.assertEqual(found['mr'], ('profile-mr', 'profile'))
+        self.assertEqual(found['reviewers'], (f'{LENSES}, profile-reviewer', 'core default + profile'))
+        self.assertEqual(found['gather'][1], 'core default')
+        self.assertEqual(found['tracker'][1], 'core default')
+
+    def test_two_lines_without_a_stack_in_an_override_replace_port_are_refused_naming_the_file(self):
+        self.write_override('demo', 'implementers:', '  agent-a', '  agent-b')
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 2)   # AC-6
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('demo.md', err)
+        self.assertIn('implementers', err)
+        self.assertEqual(out, '')
+
+    def test_the_word_none_in_the_override_file_puts_a_port_back_on_its_core_default(self):
+        self.write_profile('ci: profile-ci', 'gather: profile-gather')
+        for word in ('none', 'None', 'NONE'):
+            with self.subTest(word=word):
+                self.write_override('demo', f'ci: {word}', f'gather: {word}')
+                found = self.section(self.ports(), 'port')
+                self.assertEqual(found['ci'], ('no CI gate', 'override'))   # AC-23
+                self.assertEqual(found['gather'], ("read the repo's code and docs", 'override'))
+
+    def test_an_override_none_counts_as_the_core_default_for_the_commands_that_read_the_port(self):
+        """D-16: `none` prints `[override]`, yet the commands see no adapter."""
+        self.write_profile('mr_tool: glab', 'ci: glab')
+        self.write_override('demo', 'mr_tool: none', 'ci: None')
+        resolution = ports.resolve(self.home, self.repo.root)
+        self.assertIsNone(ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR'))
+        self.assertTrue(ports.port(resolution, 'ci').is_default)
+
+    def test_an_unknown_override_adapter_is_an_error_naming_the_override_file(self):
+        self.write_override('demo', 'mr_tool: bogus')
+        with self.assertRaises(ports.RecordError) as caught:
+            ports.adapter_name(ports.resolve(self.home, self.repo.root), 'mr', constants.MR_ADAPTERS, 'MR')
+        self.assertIn(f"{self.home / 'repos' / 'demo.md'} key mr_tool: unknown MR adapter 'bogus'",
+                      str(caught.exception))
 
     def test_reading_the_repo_layer_writes_nothing_into_the_repository(self):
         for name, text in (('package.json', '{"scripts": {"test": "unit"}}'), ('Makefile', 'e2e:\n\tx\n'),

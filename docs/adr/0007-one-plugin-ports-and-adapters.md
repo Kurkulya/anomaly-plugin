@@ -1,6 +1,6 @@
 # ADR-0007: One plugin, one CLI, and thin ports for everything org-specific
 
-Status: Accepted · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
+Status: Accepted; partly superseded by [ADR-0027](0027-repo-override-file-sets-port-adapters.md) (adapters may also come from the repo override file) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
 
 ## Context
 

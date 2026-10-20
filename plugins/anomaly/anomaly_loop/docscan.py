@@ -224,7 +224,7 @@ def run_scan(args, environ):
     home = paths.resolve_home(args.home, environ)
     repo = gitrepo.repo_for(args.repo)
     touched = {change.path for change in gitrepo.changed_files(repo, risk.resolve_range(repo, args.range))}
-    adr_folder = ports.adr_folder(home)
+    adr_folder = ports.adr_folder(home, repo)
     findings = scan(repo, adr_folder, args.today)
     marked = [finding.path in touched for finding in findings]
     print(f'adr folder: {check.adr_folder_path(adr_folder)}')

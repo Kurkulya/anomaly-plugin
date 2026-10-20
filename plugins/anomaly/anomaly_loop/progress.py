@@ -29,9 +29,10 @@ object is schema 1; its keys, in this order:
               work-unit line, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   warnings    one text per ticket that cannot be loaded or classified; that ticket is left out; one text per file
               that cannot be read (`log.md`, `mr.md`, or a ticket or `log.md` the pick reads, which the pick then
-              leaves out) or a `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened
-              reads as missing); when several units match the branch, one text that names the units not picked; an
-              unfilled `--home` placeholder notice comes first (stdout holds only the JSON)
+              leaves out, or the override file the `branch` port reads, or a git failure naming it) or a
+              `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened reads as missing);
+              when several units match the branch, one text that names the units not picked; an unfilled `--home`
+              placeholder notice comes first (stdout holds only the JSON)
 
 A `--unit` value that check.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
 path other than `.anomaly/<name>`) prints only `schema`, `unit` (null) and `warnings`; so do no `.anomaly/`
@@ -254,17 +255,24 @@ def pick_unit(folders, branch, home, root):
     folder and picked_by are None when no unit is picked. `branch` is the current branch: '' outside a repository or
     on a detached head (then no branch match runs); `root` is the folder the `branch` port reads the repo layer of. A
     ticket or log.md that cannot be read is left out of the pick and named in `warnings`, only for the units not
-    picked: build names those of the picked unit itself."""
+    picked: build names those of the picked unit itself. An override file the `branch` port cannot read, or that git
+    fails to name, skips the pick by branch pattern and is named in `warnings` too."""
     skipped = {folder: [] for folder in folders}   # per unit, the texts of the files the pick left out
+    port_warnings = []   # the override file of the `branch` port cannot be read or named
     if branch:
         matches = [folder for folder in folders if has_base(folder, branch, skipped[folder])]
         if not matches:
-            pattern = ports.port(ports.resolve(home, root), BRANCH_PORT).value
+            try:
+                pattern = ports.port(ports.resolve(home, root), BRANCH_PORT).value
+            except READ_ERRORS + (gitrepo.GitError,) as error:   # git names the override file
+                pattern = ''
+                port_warnings.append(f'the {BRANCH_PORT} port cannot be read, the unit pick by branch pattern was '
+                                     f'skipped: {error}')
             matches = [folder for folder in folders if slug_branch(pattern, folder.name) == branch]
         if matches:
             times = {folder: newest_log_time(folder, skipped[folder]) for folder in matches}
             picked = max(matches, key=times.get)   # a tie: the first in name order
-            warnings = [text for folder in folders if folder != picked for text in skipped[folder]]
+            warnings = port_warnings + [text for folder in folders if folder != picked for text in skipped[folder]]
             others = [folder.name for folder in matches if folder != picked]
             if others:
                 warnings.append(f'{", ".join(others)} also match branch {branch}')
@@ -272,7 +280,7 @@ def pick_unit(folders, branch, home, root):
     times = {folder: time for folder in folders if (time := newest_log_time(folder, skipped[folder]))}
     newest_first = sorted(times, key=times.get, reverse=True)   # a tie: the first in name order (the sort is stable)
     picked = next((folder for folder in newest_first if is_unfinished(folder)), None)
-    warnings = [text for folder in folders if folder != picked for text in skipped[folder]]
+    warnings = port_warnings + [text for folder in folders if folder != picked for text in skipped[folder]]
     return picked, None if picked is None else PICKED_BY_NEWEST_LOG, warnings
 
 

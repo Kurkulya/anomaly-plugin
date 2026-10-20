@@ -200,7 +200,10 @@ PORTS = (
     ('upstream', REPLACE, 'upstream_tool', ('write the GitHub issue text to a file and print the search link',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
-MODELS_KEY = 'models'                # profile key: one `role: model [effort]` line per role
+OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
+OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
+MODELS_KEY = 'models'                # profile and repo override key: one `role: model [effort]` line per role
+OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY)   # every profile key the repo override file may set (ADR-0027)
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),
     ('implement', 'sonnet'),
@@ -214,7 +217,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('deep_analysis', 'opus'),
     ('browse', 'sonnet'),
 )
-MODEL_FALLBACKS = {                  # a role the profile leaves out takes the resolved value of the role named here
+MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',
     'review_feature': 'review',
     'review_security': 'review',
@@ -246,6 +249,7 @@ APP_FACTS = ('port', 'width', 'theme_key', 'console_error', 'login_redirect')   
 RISK_PATTERNS_KEY = 'risk_patterns'  # override key: one `- <pattern>` line per extra risk pattern
 BASE_KEY = 'base'                    # override key: the base branch the integration branch is cut from
 DEFAULT_BASE_BRANCH = 'main'         # the base branch when neither the override file nor origin's HEAD names one
+UI_CHECK_KEY = 'ui_check'            # override key: the block of APP_FACTS lines
 
 # ---------- seeded-defect benchmark (`bench score`) ----------
 

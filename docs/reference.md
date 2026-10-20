@@ -156,15 +156,18 @@ After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 There are nine required keys (`tracker` to `issue_source`) and twelve optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
-repo layer).
+repo layer). A repository's override file may set those port keys and `models` for that
+repository alone; the missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
 
 The pipeline reads environment values only through **ports**, never from its own text
 ([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a
-**core default** that works with an empty profile. An **adapter** is a profile value; one that
-is absent, blank or still a `<placeholder>` leaves the port on its core default, and the
-command never guesses one.
+**core default** that works with an empty profile. An **adapter** is the value of a port key in
+the profile or in the repository's override file ([ADR-0027](adr/0027-repo-override-file-sets-port-adapters.md)):
+a set override value wins over the profile, which wins over the core default. A value that is
+absent, blank or still a `<placeholder>` leaves the port on the next of these, and the command
+never guesses one.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
@@ -193,20 +196,22 @@ Extend: the adapter's source is listed after the repo's own docs. A per-stack po
 read as a stack); a stack named twice keeps its last value. A line without a stack, or a value
 written on the key line itself (`implementers: some-agent`), is the adapter of the port's line
 without a stack, which stands for every stack not named. A replace port takes one such line: with
-two or more, `ports` stops with one `anomaly:` line naming the profile key (other commands use the
-first line). An extend port lists every such line after the repo's own docs. The `models` and
+two or more, `ports` stops with one `anomaly:` line naming the key and its file, the profile or the
+override file (other commands use the first line). An extend port lists every such line after the repo's own docs. The `models` and
 `ui_check:` blocks follow the same `name: value` rule.
 
 **Model roles.** `models` maps each role to a model, and optionally an effort: a role value is
 `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
-one `anomaly:` line naming the role. Without the key: `explore` sonnet, `implement` sonnet,
-`implement_wide` opus, `digest` sonnet, `survey` sonnet, `review` opus, `deep_analysis` opus,
-`browse` sonnet. `review_code`, `review_feature` and `review_security` are optional per-lens
-roles: one the profile leaves out takes the value of `review` and prints the source of `review`
-too (`[profile]` when the profile sets only `review`). A model or effort change is a measured
-experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)). `ports` warns
-when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
+one `anomaly:` line naming the role and its file, the profile or the override file. Without the
+key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
+sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet. A repository's override file may set
+`models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
+the profile's (see the override file below). `review_code`, `review_feature` and
+`review_security` are optional per-lens roles: one left out takes the value of `review` and prints
+the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+`ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
@@ -243,7 +248,7 @@ A command no tier names is printed as unresolved. Repository files are read as U
 order mark and CRLF lines are fine); a repository file that is not UTF-8, or a `package.json`
 that is not JSON, stops `ports` with one `anomaly:` line naming it. Reading the repo layer
 writes nothing, in the repository or in home. Precedence: repo layer > profile adapters > core
-defaults; the profile holds no commands.
+defaults; the profile holds no commands, and a port key the override file sets wins over the profile.
 
 `<repo>` is the last part of the `origin` remote URL without `.git`; without an `origin`, the
 folder name of the main checkout (so all worktrees of a repository share one file); outside
@@ -265,8 +270,35 @@ ui_check:
   login_redirect: <path the app redirects to for login>
 risk_patterns:
   - <extra risk pattern>
+# any port key of the Profile table, or models, written as in profile.md, for example:
+mr_tool: <glab or gh>
+ci: <none, or the CI tool>
 ---
 ```
+
+A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
+`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `key_line`,
+`adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
+source `override` (replace port) or `core default + override` (add or extend port, which then
+lists the core default and only this value). The value `none`, in any case and in this file only,
+puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
+gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions` and
+`models` merge per entry: a stack or role named here replaces the profile's entry and prints
+`[override]` (`implementers:` `go: agent-x` keeps the profile's other stacks), the entries left out
+keep the profile's, a blank entry (`go:`) is not set, and lines without a stack replace the
+profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
+own and uses the line without a stack; a model role prints its core default with the source
+`override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
+`review`. A line `none` without a stack drops the profile's lines without a stack and the other
+lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
+line): the port's line without a stack prints its core default with the source `override`, and
+the named stacks still merge. The key itself set to `none` drops the whole map: every stack or
+role takes its core default with the source `override`. The profile keys other than the port keys
+and `models` are read from `profile.md` only. A command reads the file of the repository of the
+folder it works in: `ports`, `mr`, `ci` and `docs scan` that of `--repo`, `check stories` and
+`check slice` that of the work-unit folder, `ticket show` that of the ticket's folder. A command
+with no such folder (`lens tally add`, `upstream`) reads the file of the current folder's
+repository. A folder outside git reads the file of its own name, as above.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
 branch `refs/remotes/origin/HEAD` points at (a clone sets it, `git remote set-head origin`
@@ -278,11 +310,15 @@ them to its core patterns.
 
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
 has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
-`repo` (`name`, `override`, `base`), `command`, then `app` and `risk` (only what the override file
-sets), then `model`. Sources: `core default`, `profile`, `core default + profile`; the file a
-command came from, `override`, `guessed from <file>` or `unresolved`; for the name `origin`,
-`checkout` or `folder`; for the override file `found` or `absent`; for the base `override`,
-`git` or `core default`. With an empty profile, in a repository with no commands:
+`repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
+override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key or
+`models`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
+here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
+what the override file sets), then `model`. Sources: `core default`, `profile`,
+`core default + profile`, `override`, `core default + override`; the file a command came from,
+`override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
+for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
+an empty profile, in a repository with no commands:
 
 ```
 port implementer = general-purpose agent with the build brief [core default]
@@ -336,7 +372,7 @@ Everything under `home`:
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
 | `profile.md` | the profile (see above) |
-| `repos/<repo>.md` | optional: the personal override file of one repository (see Ports and the repo layer); never committed to that repository |
+| `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `upstream/<signature>.defect.md`, `upstream/<signature>.tuning.md` | the issue text of an upstream report, written by `upstream defect` or `upstream tuning` (see Upstream reports) |
 
@@ -985,8 +1021,11 @@ python plugins/anomaly/scripts/anomaly.py upstream tuning <signature> --home <di
   not come from the CLI (the symptom, rule, reason, an agent name in a reading, the version folder
   and the signature) also may not name a profile value or a repo-layer name (in any case), a
   local path or your OS user name (a generic account name such as `root`, `runner` or `ubuntu`,
-  or a name under 3 characters, is not checked). A hit refuses the report: nothing is redacted
-  and no file is written.
+  or a name under 3 characters, is not checked). A repo override file (`repos/<name>.md` in
+  home) counts like the profile for its `implementers`, `test_writers`, `conventions`,
+  `reviewers`, `gather`, `mr_tool`, `verify_ui`, `ci` and `upstream_tool`, by the same rules; its
+  other keys are not checked. A hit refuses the report: nothing is redacted and no file is
+  written. An override file that is not UTF-8 stops the command too, and nothing is written.
 - The command writes `upstream/<signature>.defect.md` or `upstream/<signature>.tuning.md` in
   home (a `Title:` line, a blank line, the body) and prints `report: <path>`. The target
   repository is the GitHub source of the installed copy's marketplace record, else the profile
@@ -1353,8 +1392,8 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   or `metrics.jsonl` is not UTF-8.
 - `warnings`: a list of texts, empty when all is well. Each of these gets one text:
   - a ticket that cannot be loaded or classified, which is left out;
-  - a file that cannot be read: `log.md`, `mr.md`, or a ticket or `log.md` that the unit pick reads
-    (the pick leaves it out);
+  - a file that cannot be read: `log.md`, `mr.md`, a ticket or `log.md` that the unit pick reads
+    (the pick leaves it out), or the override file the `branch` port reads, or a git failure naming it;
   - a `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened reads as
     missing, not as a warning);
   - several units that match the branch: one text names the units not picked.
@@ -1412,13 +1451,13 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 - **Title.** `<type>` is, for a work unit and an ad-hoc ticket alike, the part of the current
   branch name before the first `/` when that is an Angular type (`fix/widget` gives `fix`), else
   `feat`. The branch is read from the repository of `--repo`, so `mr body` needs a git repository for
-  both kinds of target. `<key>` of a unit is the key line (the line the `key_line` port names;
-  `ticket.load(path, ports.key_line(home))`) that every keyed ticket shares; when the keyed tickets
-  have different keys it is the unit folder name. A key of `no-ticket` counts as no key, and a unit
-  with no key at all gets `no-ticket`. `<summary>` is the first heading of
-  the AC file or the title of the ad-hoc ticket. The summary is cut at a word so the whole title is
-  under 70 characters; a summary with no word left after the cut is an error. The AC file is
-  `stories.md` (ADR-0011), as in `frontier`.
+  both kinds of target. `<key>` of a unit is the key line (the line the `key_line` port names for
+  the `--repo` repository; `ticket.load(path, ports.key_line(home, repo))`) that every keyed ticket
+  shares; when the keyed tickets have different keys it is the unit folder name. A key of
+  `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
+  first heading of the AC file or the title of the ad-hoc ticket. The summary is cut at a word so
+  the whole title is under 70 characters; a summary with no word left after the cut is an error.
+  The AC file is `stories.md` (ADR-0011), as in `frontier`.
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
@@ -1817,7 +1856,8 @@ file and git. `check pre-push` holds a push to the review and the verify of the 
 `check subagent-bash` is the check of the plugin's third hook (see The subagent Bash check).
 `seams prune` and `seams add` keep the seam ledger true after a merge. None of them
 needs a home or a profile; `check stories` and `check slice` read the `key_line` and `adr_folder`
-ports from the profile in `--home` when there is one.
+ports from `--home` when it holds them: the override file of the work-unit folder's repository,
+over the profile.
 
 ```
 python plugins/anomaly/scripts/anomaly.py check pre-merge <ticket> [--head <rev>] [--repo <dir>]
@@ -1871,9 +1911,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   (a bare name or a path; a unit is never the owner of its own item, also by its bare name),
   `ticket NN` (`tickets/NN-*.md` of the unit) or ``ticket NN of `<unit>` `` (that unit's
   `tickets/`; the form "in `<unit>`" fails), the path of a ticket file or an ADR file, or `ADR-NNNN`
-  (in the folder the `adr_folder` port names, core `docs/adr/`, read from the profile in `--home`, or in the
-  `adr/` of a unit folder; an `adr_folder` that is absolute, has `..`, is `.` or is a URL falls back to
-  `docs/adr/`); only the checkout
+  (in the folder the `adr_folder` port names, core `docs/adr/`, read from `--home` for the folder's
+  repository, or in the `adr/` of a unit folder; an `adr_folder` that is absolute, has `..`, is `.`
+  or is a URL falls back to `docs/adr/`); only the checkout
   counts, so an ADR on another branch fails, and any other file (a README, a skill) is no owner. A
   path with a root or a drive is no owner. A person or a skill needs the key. A work-unit folder
   that is not `<root>/.anomaly/<unit>` gets one layout error and no
@@ -1889,12 +1929,12 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md` in no
   ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
   `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
-  `key_line` port names, core `Key:`, read from the profile in `--home`; it accepts any word for
-  now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or `implement_wide`; a `Status:`
-  that is not a triage word or run state of `formats.md`, or `ready-for-human` without
-  `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with a line number
-  (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port after `://`
-  or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
+  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts
+  any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
+  `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
+  `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
+  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port
+  after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
   `@check.py:42`, or in a URL path right after the host (no port), such as
   `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the
   `warning:` prefix as for `check stories` (a clean run prints `slice check passed for <folder>`).
@@ -1952,16 +1992,19 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 ## CI
 
 `ci watch` and `ci log` read the CI pipeline of a commit through the `ci` port (see Ports and
-the repo layer). They need the profile only for that port, and they never write anything.
+the repo layer). They read home only for that port (the override file of the `--repo` repository,
+over the profile), and they never write anything.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ci watch <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>] [--max-min <n>]
 python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>]
 ```
 
-- With no `ci` adapter (absent, blank or a placeholder) both print `no CI gate` and exit 0,
-  before anything else runs. A value that is not an accepted adapter (`glab`) is one `anomaly:`
-  line and exit 2: the adapter is never guessed.
+- A `--repo` that names no folder is checked first: one `anomaly: --repo is not a folder: <dir>`
+  line and exit 2. Then, with no `ci` adapter (absent, blank or a placeholder), both print
+  `no CI gate` and exit 0 before anything else runs, also in a folder outside git. A value that
+  is not an accepted adapter (`glab`) is one `anomaly:` line and exit 2: the adapter is never
+  guessed.
 - A repository with no `origin` remote (and no `--project`) prints `no CI gate: no origin remote`
   and exits 0 without calling the CI tool, as `conduct` runs no CI step without a remote. An
   `origin` on another host still asks for `--project`.
@@ -2014,7 +2057,8 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 
 Four small commands serve the review and build skills: `risk`, `lens tally`, `worklog` and `log add`
 (which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
-profile; `lens tally add` reads the profile's `reviewers` only to learn the environment lens names.
+profile; `lens tally add` reads the `reviewers` port (the override file of the current folder's
+repository over the profile) only to learn the environment lens names.
 
 ### risk
 
@@ -2310,8 +2354,9 @@ decision.
   field uses its `Revisit:` front-block line (a line that starts with `Revisit:` above the first
   `## ` heading) when that line holds a date. A date before today is overdue; the day itself is
   not. An ADR whose status starts with `Superseded` is left out. The ADRs are the `NNNN-*.md`
-  files in the folder of the `adr_folder` port (read from the profile in `--home`; a value outside
-  the repo gives `docs/adr`, as in `check stories`) and in the `adr/` of every work-unit folder.
+  files in the folder of the `adr_folder` port (read from `--home` for the `--repo` repository: its
+  override file over the profile; a value outside the repo gives `docs/adr`, as in `check stories`)
+  and in the `adr/` of every work-unit folder.
 - `todo-unkeyed`: in any tracked text file, the word `TODO` that is not followed at once by the
   key `(<owner>, revisit YYYY-MM-DD)`. A key whose date is not a real date counts as no key. The
   word counts only where a deferral is written: as the first word of a comment (after `#`, `//`,
@@ -2599,7 +2644,9 @@ python -m unittest discover
 `tests/test_neutral.py` keeps the plugin free of environment facts: it fails when an identifier
 from your `profile.md` (an agent id, a tool or a dashed skill name) appears in a plugin file, or
 when a link names a host other than a reserved example host, and it runs every subcommand
-against a home with no profile. Without a profile the identifier check is skipped.
+against a home with no profile. It also takes the same identifiers from every `repos/*.md`
+override file in home. When neither the profile nor an override file gives one, the identifier
+check is skipped.
 
 `tests/test_pipeline_files.py` and `tests/test_cli.py` hold the static checks over the text of the
 pipeline (every skill except the four loop skills, its extra docs, the agent files and the files

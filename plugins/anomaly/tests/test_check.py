@@ -693,7 +693,8 @@ class CheckStoriesTest(unittest.TestCase):
         code, out, err = run()
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('decisions.md', out)
-        assert_cli_error(self, run_cli('check', 'stories', str(self.folder / 'missing')), 'missing')
+        missing = self.folder / 'missing'
+        assert_cli_error(self, run_cli('check', 'stories', str(missing)), f'anomaly: {missing}: not a folder\n')
 
     def test_the_adr_folder_port_names_the_folder_where_an_adr_owner_is_found(self):
         """AC-10, through the CLI: a profile `adr_folder: decisions/` makes `ADR-0003` resolve to
@@ -717,6 +718,17 @@ class CheckStoriesTest(unittest.TestCase):
             with self.subTest(owner=owner):
                 code, out, err = check(owner)
                 self.assertEqual((code, err), (0, ''), out)
+
+    def test_the_adr_folder_of_the_override_file_of_the_folders_repo_is_read_from_another_working_folder(self):
+        """AC-13: the `adr_folder` is only in `<home>/repos/<repo>.md` of the repo that holds the unit folder, and the
+        command runs from a working folder in another repository, so only the folder it checks names the repo."""
+        repo = GitFixture(self.root)
+        home = self.root / 'home'
+        write_text(home / 'repos' / f'{self.root.name}.md', '---\nadr_folder: decisions/\n---\n')
+        write_text(repo.root / 'decisions' / '0003-z.md', '# 3\n')
+        self.put(stories=GOOD_STORIES.replace('ticket 05', 'ADR-0003'), decisions=GOOD_DECISIONS)
+        code, out, err = run_cli('check', 'stories', str(self.folder), '--home', str(home))
+        self.assertEqual((code, err), (0, ''), out)
 
     def test_an_adr_folder_outside_the_repo_falls_back_to_the_core_folder(self):
         """ADR-0017's accepted risk: an absolute, `..`, `.` or URL value names no folder of the repo, so the
@@ -919,7 +931,8 @@ class CheckSliceTest(unittest.TestCase):
         self.assert_error('stories.md:', 'missing')
 
     def test_a_missing_folder_is_a_cli_error(self):
-        assert_cli_error(self, run_cli('check', 'slice', str(self.folder / 'missing')), 'missing')
+        missing = self.folder / 'missing'
+        assert_cli_error(self, run_cli('check', 'slice', str(missing)), f'anomaly: {missing}: not a folder\n')
 
     def test_an_empty_tests_or_key_value_is_an_error_on_its_own_line(self):
         for key, line in (('Tests', 7), ('Key', 6)):
@@ -967,6 +980,11 @@ class CheckSliceTest(unittest.TestCase):
                                           key_line='Story'))
         code, out, err = run()
         self.assertEqual((code, err), (0, ''), out)
+        with self.subTest('the override file of the folder (outside git: its own name) wins over the profile'):
+            write_text(home / 'profile.md', '---\nkey_line: Key\n---\n')
+            write_text(home / 'repos' / f'{self.folder.name}.md', '---\nkey_line: Story\n---\n')
+            code, out, err = run()
+            self.assertEqual((code, err), (0, ''), out)
 
     def test_ready_for_human_without_a_reason_is_an_error_quoting_the_value(self):
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human'))

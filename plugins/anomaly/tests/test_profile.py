@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import constants, profile
+from anomaly_loop import constants, ports, profile
 
 FULL = r"""---
 # comment lines are ignored
@@ -84,6 +84,20 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(message.startswith('profile: '))
         self.assertIn('glossary_file, ticket_key', message)
         self.assertNotIn('tracker,', message)
+
+    def test_a_required_key_that_only_an_override_file_sets_is_still_named_missing(self):
+        """AC-22 (D-8): the override value is read by `ports.resolve`, but never satisfies the profile's check."""
+        self.write('---\ntracker: x\nglossary_file: CONTEXT.md\nticket_key: PRJ\\d+\nbranch_pattern: b\n'
+                   'commit_style: c\nimplementers: i\nverify_ui: v\nissue_source: s\n---\n')
+        folder = self.home / 'demo'
+        folder.mkdir()
+        (self.home / 'repos').mkdir()
+        (self.home / 'repos' / 'demo.md').write_text('---\nmr_tool: override-mr\n---\n', encoding='utf-8', newline='\n')
+        resolution = ports.resolve(self.home, folder)
+        self.assertEqual(ports.port(resolution, 'mr').value, 'override-mr')   # the override is read ...
+        loaded = profile.load_profile(self.home)
+        self.assertEqual(loaded.missing, ['mr_tool'])   # ... and the profile is still incomplete
+        self.assertIn('missing keys: mr_tool', profile.missing_message(loaded))
 
     def test_absent_file_reports_every_key_and_the_expected_path(self):
         loaded = profile.load_profile(self.home)

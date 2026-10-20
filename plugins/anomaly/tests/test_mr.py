@@ -360,6 +360,14 @@ class BodyTest(UnitCase):
     def test_the_title_key_is_no_ticket_when_no_ticket_has_a_key(self):
         self.assert_title_key(('no-ticket', 'no-ticket', 'no-ticket'), 'no-ticket')
 
+    def test_the_title_key_is_read_from_the_line_the_override_file_of_the_repo_option_names(self):
+        """`key_line: Jira` is only in `<home>/repos/<repo>.md` of the --repo repository, and the command runs from a
+        working folder in another repository: no ticket has a `Jira:` line, so no ticket has a key."""
+        folder = self.unit()
+        write_text(self.home / 'repos' / f'{self.repo.root.name}.md', '---\nkey_line: Jira\n---\n')
+        title, _ = self.body_of(folder)
+        self.assertTrue(title.startswith('feat(no-ticket): '), title)
+
     def test_facts_come_from_the_files_and_merge_subjects_and_never_the_diff(self):
         """AC-37: a word only in a tracked source file, and one only in the subject of a commit inside a merged branch."""
         title, body = self.body_of(self.unit())
@@ -753,6 +761,17 @@ class GhPutTest(PutTests, PutSetup, MrCase):
         assert_cli_error(self, self.run_mr('put', folder))
         self.assert_no_tool_call()
         self.assertFalse((folder / 'mr.md').exists())
+
+    def test_show_calls_the_mr_tool_the_override_file_of_the_repo_option_names_over_the_profile(self):
+        """ADR-0027: `mr_tool: gh` is only in `<home>/repos/<repo>.md`; the profile names glab, which the github.com
+        origin would refuse. The repository is named by its origin remote."""
+        self.set_port('glab')
+        write_text(self.home / 'repos' / f"{PROJECT_PATH.split('/')[-1]}.md", '---\nmr_tool: gh\n---\n')
+        code, out, err = self.run_mr('show', self.unit(link=self.link))
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(self.link, out)
+        self.assertTrue(self.gh.records)
+        self.assertEqual(self.glab.records, [])
 
 
 class GlabPutTest(PutTests, PutSetup, MrCase):

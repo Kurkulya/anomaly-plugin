@@ -124,6 +124,18 @@ class ScanFindingsTest(DocsScanTestCase):
         with self.subTest('the count line is singular for one finding'):
             self.assertEqual(result[1].splitlines()[-1], 'docs scan: 1 finding, 0 in files the range changes')
 
+    def test_the_adr_folder_of_the_override_file_of_the_repo_option_moves_where_overdue_adrs_are_found(self):
+        """AC-25: the `adr_folder` is only in `<home>/repos/<repo>.md` of the `--repo` repository, and the command runs
+        from a working folder in another repository."""
+        write_text(self.home / 'repos' / f'{self.repo.root.name}.md', '---\nadr_folder: decisions/\n---\n')
+        base = self.commit({'docs/adr/0001-overdue.md': OVERDUE_ADR, 'decisions/0002-overdue.md': OVERDUE_ADR},
+                           'docs: plant', 1)
+        head = self.commit({'README.md': '# Demo\n'}, 'docs: readme', 2)
+
+        result = self.scan(f'{base}..{head}')
+
+        expected = [location_of(OVERDUE_ADR, 'Revisit-by: 2026-09-01', 'decisions/0002-overdue.md')]
+        self.assertEqual(self.locations(result), expected, result)
 
     def test_the_output_has_one_line_naming_the_resolved_adr_folder(self):
         """AC-50 (Amended, cumulative review): a port value that names no folder of the repo (a URL, `..`) is read as

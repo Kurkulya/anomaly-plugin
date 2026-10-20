@@ -17,7 +17,7 @@
 | **idea** | An assessed proposal from outside (a link, a text, an opinion) with a verdict: adopt, trial, park or reject. Not an anomaly. | suggestion |
 | **lens** | One reviewer, one review axis, or the interview's recommendations, whose findings or answers are counted as accepted, rejected or revised: the accepted ones whose fix or answer differed from the one proposed (at most the accepted count). | |
 | **needs-rework** | Computed flag on a target that changes or fails too often: redesign it, don't patch it. | |
-| **profile** | The environment mapping (tracker, glossary file, agents, MR tool) kept outside the plugin. | config |
+| **profile** | The environment mapping (tracker, glossary file, agents, MR tool) kept outside the plugin; a repo layer override file can set the port adapters for one repository. | config |
 | **home** | The folder that holds all durable loop data. | data dir |
 | **session kind** | `build`, `research`, `config`, `debug` or `unknown`. | session type |
 | **measure / observe / calibrate** | The loop: extract numbers / capture wins and problems / review, fix as experiments, verify. | retro (only as a trigger word) |
@@ -33,14 +33,14 @@
 | **log** | A work unit's `log.md`: events only, for people and agents, with no cost numbers. Written only by `anomaly log add`. | journal, digest |
 | **risk area** | A kind of change that makes the security review join a ticket's review: auth; input parsing and execution; secrets or config; dependencies; network calls (core globs in `constants.RISK_AREAS`), plus the extra `risk_patterns` of the repo layer. `risk <range>` names the matched areas and files. | security zone |
 | **port** | A named extension point of the pipeline with one fixed mode (add, extend or replace) and a core default that works with an empty profile. | hook (that is a Claude Code feature) |
-| **adapter** | The environment value or tool the profile injects into a port, such as an environment implementer agent or MR tool. | plugin, integration |
-| **core default** | What a port does when the profile names no adapter, written in the plugin's own words. | fallback |
+| **adapter** | The environment value or tool the profile, or a repository's override file, injects into a port, such as an environment implementer agent or MR tool. | plugin, integration |
+| **core default** | What a port does when neither the override file nor the profile names an adapter, or the override file sets `none`, written in the plugin's own words. | fallback |
 | **model role** | A kind of dispatch that the `models` key maps to one model, and optionally an effort. | role (alone), agent model |
 | **base branch** | The branch a work unit's integration branch is cut from: the repo layer's `base` key, else the branch `origin/HEAD` points at, else `main`. `ports` prints it as `repo base`. | a ticket's `Base:` line (that holds the **integration branch**) |
 | **ticket key** | The key line of a ticket: `Key: <KEY>` in core, or the line the `key_line` port names. It holds a tracker key or `no-ticket`. The `commit` and `branch` ports use it where their pattern holds `<key>`. Not the work-unit key. | ticket id, ticket number (that is the two-digit NN) |
 | **integration branch** | The one branch per work unit that each ticket branch merges into with `--no-ff`: the ticket's `Base:` line, else the `branch` port pattern with the work-unit key as slug. `build` never commits on it directly and never pushes it. | feature branch (that is a ticket's) |
 | **start branch** | The branch a light-path run starts from (the current head's branch) and merges back into. It stands in for the integration branch, which a light-path run does not create. | integration branch (that is a work unit's) |
-| **repo layer** | The commands a repository documents itself (scripts, build files, its own instructions), plus a personal override file in home; never committed to the repo. | repo config |
+| **repo layer** | The commands a repository documents itself (scripts, build files, its own instructions), plus a personal override file in home that can also set the repo's port adapters and model roles; never committed to the repo. | repo config, repo profile |
 | **invariant** | A pipeline rule no adapter can remove. **Enforced** when the CLI checks it from ticket files and git; **briefed** when it can only be asked for in an agent's brief. | guarantee |
 | **switch-over** | The experiment that replaces an old skill with its rewrite. It is due after `EXPERIMENT_CHECK_SESSIONS` sessions of its kind in which the new skill ran end to end with no fall-back (ADR-0013), with the guard not worse; then the old skill is deleted. | migration, cutover |
 | **fall-back** | A switch-over session that ran the new skill beside another build skill: it is in neither side of the comparison and is counted apart. | mixed session |

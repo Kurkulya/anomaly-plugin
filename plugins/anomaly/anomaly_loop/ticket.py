@@ -622,8 +622,9 @@ def print_blocker_warnings(path, parsed):
 
 
 def run_show(args, environ):
-    key_line = ports.key_line(paths.resolve_home(args.home, environ))
-    text, parsed = load(args.ticket, key_line)
+    text = read_text(args.ticket)   # a missing ticket is named before its folder is resolved
+    key_line = ports.key_line(paths.resolve_home(args.home, environ), Path(args.ticket).parent)
+    parsed = parse(text, slug=Path(args.ticket).stem, key_line=key_line)
     for line in state_lines(text, key_line):
         print(line)
     print_blocker_warnings(args.ticket, parsed)

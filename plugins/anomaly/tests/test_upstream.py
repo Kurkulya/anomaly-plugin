@@ -355,6 +355,38 @@ class RefusalTest(UpstreamCase):
                 self.assertEqual(self.tree(), before)
                 self.assertEqual(self.gh.records, [])
 
+    def test_an_implementers_value_set_only_in_an_override_file_refuses_the_text(self):
+        """AC-20 (D-5): `implementers` in `<home>/repos/<name>.md` gives the markers it gives in profile.md; home
+        has no profile, so only the override file can refuse."""
+        write_text(self.home / 'repos' / 'acme-shop.md', '---\nimplementers:\n  go: acme-go-agent\n---\n')
+        self.write_anomaly(summary='the acme-go-agent skips the check')
+        before = self.tree()
+        assert_cli_error(self, self.run_defect(), 'acme-go-agent')
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.gh.records, [])
+
+    def test_a_tracker_value_set_only_in_an_override_file_does_not_refuse_the_text(self):
+        """AC-21 (D-5): `tracker` in `<home>/repos/<name>.md` is not a marker key, so its value refuses nothing."""
+        write_text(self.home / 'repos' / 'acme-shop.md', '---\ntracker: acme-tracker\n---\n')
+        self.write_anomaly(summary='the check fails for acme-tracker twice')
+        self.report(self.run_ok(), title_of('observe'))
+
+    def test_an_upstream_repo_value_set_only_in_an_override_file_does_not_refuse_the_text(self):
+        """D-5 Amended: `upstream_repo` gives markers in profile.md, but an override file cannot set it, so its
+        value there refuses nothing."""
+        write_text(self.home / 'repos' / 'acme-shop.md', '---\nupstream_repo: acme-org/acme-x\n---\n')
+        self.write_anomaly(summary='the check fails for acme-org/acme-x twice')
+        self.report(self.run_ok(), title_of('observe'))
+
+    def test_an_override_file_that_is_not_utf8_stops_the_report_and_writes_nothing(self):
+        """User decision (cumulative review): the marker check fails closed on a file it cannot read."""
+        (self.home / 'repos').mkdir(parents=True, exist_ok=True)
+        (self.home / 'repos' / 'x.md').write_bytes(b'\xff\xfe---')
+        before = self.tree()
+        assert_cli_error(self, self.run_defect(), 'x.md', 'not UTF-8')
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.gh.records, [])
+
     def test_a_repo_layer_file_named_like_the_plugin_does_not_refuse_the_title_the_cli_writes(self):
         """D-12 Amended: the marker and repo-layer check reads only the symptom and the signature."""
         write_text(self.home / 'repos' / 'anomaly.md', '---\nverify: run-all\n---\n')

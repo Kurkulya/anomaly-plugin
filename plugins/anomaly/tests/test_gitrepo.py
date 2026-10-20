@@ -340,14 +340,15 @@ class RepoIdentityTest(RepoCase):
         for url, expected in (('git@github.com:owner/repo.git', ('github.com', 'owner/repo')),
                               ('https://Host.example.com/owner/repo', ('host.example.com', 'owner/repo')),
                               ('https://person:secret@example.com/group/sub/project.git/', ('example.com', 'group/sub/project')),
-                              ('ssh://git@git.example.invalid:2222/group/project.git', ('git.example.invalid', 'group/project'))):
+                              ('ssh://git@git.example.invalid:2222/group/project.git', ('git.example.invalid', 'group/project')),
+                              ('a:owner/repo', ('a', 'owner/repo'))):
             with self.subTest(url=url):
                 self.repo.git('remote', 'set-url', 'origin', url)
                 self.assertEqual(gitrepo.origin_host_project(self.repo.root), expected)
 
     def test_an_origin_url_with_no_host_is_a_git_error_that_does_not_show_the_url(self):
         self.repo.git('remote', 'add', 'origin', 'x')
-        for url in (str(self.root / 'upstream'), 'C:/work/upstream'):
+        for url in (str(self.root / 'upstream'), 'C:/work/upstream', 'C:\\work\\upstream'):
             with self.subTest(url=url):
                 self.repo.git('remote', 'set-url', 'origin', url)
                 with self.assertRaises(gitrepo.GitError) as caught:

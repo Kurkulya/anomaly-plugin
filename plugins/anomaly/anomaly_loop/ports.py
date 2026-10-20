@@ -7,11 +7,11 @@ and override file; the repository files only when a command is asked for, so a b
 file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
 order inside the repo layer is in repolayer.py. The override file may also set the adapter keys
-(constants.OVERRIDE_ADAPTER_KEYS, ADR-0027): merged() lays each value it sets over the profile's
-before the ports resolve, so a set override value wins, and the value `none` (any case, override
-file only) puts its port on the core default with the source `override`. A per-stack key the
-override file sets replaces the profile's whole value. Sources: `profile`, `core default + profile`,
-`override` and `core default + override`.
+and `models` (constants.OVERRIDE_KEYS, ADR-0027): merged() lays each value it sets over the
+profile's before the ports and models resolve, so a set override value wins, and the value `none` (any case,
+override file only) puts its port on the core default with the source `override`. A map key (MAP_KEYS)
+merges per entry: a named entry replaces the profile's, `none` removes it, unnamed entries keep the profile's.
+Sources: `profile`, `core default + profile`, `override` and `core default + override`.
 
 A value that is absent, blank or a template placeholder (profile.is_set) leaves its
 port on the next value in precedence order, at last the core default: an adapter is never guessed.
@@ -24,10 +24,10 @@ colon, so an id such as `pack:agent` is not read as a stack; a repeated stack ke
 value); a line without a stack is the adapter of the base line, which stands for every stack the
 profile does not name. A replace port takes one such line: with more, resolve() keeps the first
 and records a problem naming the key and its file, and `ports` refuses to print (one `anomaly:` line). The
-profile's `models` key (not read from the override file) holds one `role: model` line per role; a role may be
+`models` key (profile, then override per role) holds one `role: model` line per role; a role may be
 written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is `<model>` or
-`<model> <effort>`; any other shape is a problem too. A `review_*` role the profile leaves out takes the value of
-`review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
+`<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the
+value and source of `review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base), `command`, `app` and
@@ -50,6 +50,7 @@ PROFILE = 'profile'
 CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
+MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY)   # merged per entry
 
 
 @dataclass(frozen=True)
@@ -87,16 +88,52 @@ def resolve(home, folder=None):
     layer = repolayer.read(folder, home)
     values, origins = merged(profile.load_profile(home).values, layer)
     lines, problems = resolve_ports(values, origins)
-    models, model_problems = resolve_models(values)
+    models, model_problems = resolve_models(values, origins)
     return Resolution(ports=lines, models=models, home=Path(home), folder=folder, layer=layer,
                       problems=problems + model_problems)
 
 
 def merged(values, layer):
     """(values, origins): the profile `values` with each adapter value the override file of `layer` sets laid over
-    them, and origins mapping each such key to the override file. The one place of the precedence override >
-    profile > core default (ADR-0027); a blank or placeholder override value is not set (repolayer.read)."""
-    return {**values, **layer.adapters}, {key: layer.override_path for key in layer.adapters}
+    them. The one place of the precedence override > profile > core default (ADR-0027); a blank or placeholder
+    override value is not set (repolayer.read). A map key (MAP_KEYS) merges per entry (merged_map) unless the
+    override sets it to `none`. Origins map to the override file each key it sets whole, and each (key, entry)
+    it sets in a map, the entry '' standing for the lines without a stack."""
+    values, origins = dict(values), {}
+    for key, value in layer.adapters.items():
+        if key in MAP_KEYS and one_line(value).lower() != OVERRIDE_NONE:
+            values[key] = merged_map(key, values.get(key, ''), value, layer.override_path, origins)
+        else:
+            values[key], origins[key] = value, layer.override_path
+    return values, origins
+
+
+def merged_map(key, value, override, path, origins):
+    """The map `value` of `key` with the set entries of `override` laid over it, recording each in `origins` under
+    (key, entry): a named entry replaces the profile's, the value `none` (any case) removes it, and set lines
+    without a stack (the entry '') replace the profile's, or remove them when one is `none`. A model role is
+    named as resolve_models reads it (role_name)."""
+    name = role_name if key == MODELS_KEY else str
+    entries, lines = map_entries(value, name)
+    over, over_lines = map_entries(override, name)
+    for entry, item in over.items():
+        if is_set(item):
+            origins[key, entry] = path
+            if one_line(item).lower() == OVERRIDE_NONE:
+                entries.pop(entry, None)
+            else:
+                entries[entry] = item
+    over_lines = [line for line in over_lines if is_set(line)]
+    if over_lines:
+        none = any(one_line(line).lower() == OVERRIDE_NONE for line in over_lines)
+        lines, origins[key, ''] = [] if none else over_lines, path
+    return '\n'.join([*lines, *(f'{entry}: {item}' for entry, item in entries.items())])
+
+
+def map_entries(value, name):
+    """({name(entry): value}, lines without a name) of a map value (frontmatter.nested)."""
+    named, other = frontmatter.nested(value)
+    return {name(entry): item for entry, item in named.items()}, other
 
 
 def port(resolution, name, stack=''):
@@ -157,9 +194,9 @@ def command(resolution, name):
 
 
 def resolve_ports(values, origins=None):
-    """(ports, problems) from the merged values, in table order; `origins` maps a key the override file set to that
-    file (merged), any other key is the profile's. An override value `none` (any case) puts its port on the core
-    default with the source `override`."""
+    """(ports, problems) from the merged values, in table order; `origins` maps a key, or a (key, stack) of a
+    per-stack port, the override file set to that file (merged), any other is the profile's. An override value
+    `none` (any case) puts its port, or the line without a stack, on the core default with the source `override`."""
     origins = origins or {}
     lines, problems = [], []
     for name, mode, key, default in PORTS:
@@ -170,13 +207,15 @@ def resolve_ports(values, origins=None):
             continue
         if name in PER_STACK_PORTS:
             base, stacks = stack_lines(value)
+            origin = origins.get((key, ''))
             if mode == REPLACE and len(base) > 1:
                 problems.append(f'{origin or PROFILE} key {key}: {len(base)} lines without a stack, but the {name} '
                                 'port takes one adapter per stack; name the stacks (`stack: adapter`)')
                 base = base[:1]
-            lines.append(combined(name, mode, default, base, origin=origin) if base
-                         else Port(name, mode, default, CORE))
-            lines += [combined(name, mode, default, (adapter,), stack, origin) for stack, adapter in stacks.items()]
+            lines.append(combined(name, mode, default, base, origin=origin) if base   # no base with an origin: `none`
+                         else Port(name, mode, default, OVERRIDE if origin else CORE, reset=bool(origin)))
+            lines += [combined(name, mode, default, (adapter,), stack, origins.get((key, stack)))
+                      for stack, adapter in stacks.items()]
             continue
         adapters = list_names(value) if mode == ADD else ((one_line(value),) if is_set(value) else ())
         lines.append(combined(name, mode, default, adapters, origin=origin) if adapters
@@ -198,24 +237,32 @@ def stack_lines(value):
     return tuple(one_line(line) for line in other if is_set(line)), stacks
 
 
-def resolve_models(values):
-    """(models, problems) from the profile values: role -> Setting in MODEL_ROLES order. A value that is not
-    `<model>` or `<model> <effort>` is a problem and leaves its role on the default; a role that is not in
-    MODEL_ROLES is dropped."""
-    roles = {re.sub(r'[ _-]+', '_', role.lower()): one_line(model)
+def resolve_models(values, origins=None):
+    """(models, problems) from the merged values: role -> Setting in MODEL_ROLES order; `origins` maps `models`, or
+    a (`models`, role), the override file set to that file (merged), so the role prints the source `override` (its
+    core default when the override removed it with `none`). A value that is not `<model>` or `<model> <effort>` is
+    a problem naming its file and leaves its role on the default; a role that is not in MODEL_ROLES is dropped."""
+    origins = origins or {}
+    roles = {role_name(role): one_line(model)
              for role, model in frontmatter.nested(values.get(MODELS_KEY, ''))[0].items() if is_set(model)}
     own, problems = {}, []
     for role, default in MODEL_ROLES:
+        origin = origins.get((MODELS_KEY, role)) or origins.get(MODELS_KEY)
         if role in roles and not valid_model(roles[role]):
-            problems.append(f'profile key {MODELS_KEY}: {role}: {roles[role]!r} must be a model, or a model and '
-                            f'an effort ({", ".join(MODEL_EFFORTS)})')
+            problems.append(f'{origin or PROFILE} key {MODELS_KEY}: {role}: {roles[role]!r} must be a model, or a '
+                            f'model and an effort ({", ".join(MODEL_EFFORTS)})')
             del roles[role]
         if role in roles:
-            own[role] = Setting(roles[role], PROFILE)
+            own[role] = Setting(roles[role], OVERRIDE if origin else PROFILE)
         elif role not in MODEL_FALLBACKS:
-            own[role] = Setting(default, CORE)
+            own[role] = Setting(default, OVERRIDE if origin else CORE)
     models = {role: own[role] if role in own else own[MODEL_FALLBACKS[role]] for role, _ in MODEL_ROLES}
     return models, tuple(problems)
+
+
+def role_name(role):
+    """A model role as MODEL_ROLES names it: lower case, each run of spaces, `_` and `-` one `_`."""
+    return re.sub(r'[ _-]+', '_', role.lower())
 
 
 def valid_model(value):

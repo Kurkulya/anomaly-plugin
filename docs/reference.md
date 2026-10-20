@@ -203,13 +203,15 @@ override file (other commands use the first line). An extend port lists every su
 **Model roles.** `models` maps each role to a model, and optionally an effort: a role value is
 `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
-one `anomaly:` line naming the role. Without the key: `explore` sonnet, `implement` sonnet,
-`implement_wide` opus, `digest` sonnet, `survey` sonnet, `review` opus, `deep_analysis` opus,
-`browse` sonnet. `review_code`, `review_feature` and `review_security` are optional per-lens
-roles: one the profile leaves out takes the value of `review` and prints the source of `review`
-too (`[profile]` when the profile sets only `review`). A model or effort change is a measured
-experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)). `ports` warns
-when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
+one `anomaly:` line naming the role and its file, the profile or the override file. Without the
+key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
+sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet. A repository's override file may set
+`models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
+the profile's (see the override file below). `review_code`, `review_feature` and
+`review_security` are optional per-lens roles: one left out takes the value of `review` and prints
+the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+`ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
@@ -268,7 +270,7 @@ ui_check:
   login_redirect: <path the app redirects to for login>
 risk_patterns:
   - <extra risk pattern>
-# any port key of the Profile table, written as in profile.md, for example:
+# any port key of the Profile table, or models, written as in profile.md, for example:
 mr_tool: <glab or gh>
 ci: <none, or the CI tool>
 ---
@@ -280,10 +282,21 @@ A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
 puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
-gate); no adapter can be named `none`. A per-stack key set here replaces the profile's whole value.
-`models` and the other profile keys are read from `profile.md` only. `ports` reads the file of the
-repository named by `--repo`; a command that resolves the ports without a folder reads the file
-of the current folder's repository.
+gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions` and
+`models` merge per entry: a stack or role named here replaces the profile's entry and prints
+`[override]` (`implementers:` `go: agent-x` keeps the profile's other stacks), the entries left out
+keep the profile's, a blank entry (`go:`) is not set, and lines without a stack replace the
+profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
+own and uses the line without a stack; a model role prints its core default with the source
+`override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
+`review`. A line `none` without a stack drops the profile's lines without a stack and the other
+lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
+line): the port's line without a stack prints its core default with the source `override`, and
+the named stacks still merge. The key itself set to `none` drops the whole map: every stack or
+role takes its core default with the source `override`. The profile keys other than the port keys
+and `models` are read from `profile.md` only. `ports` reads the file of the repository named by
+`--repo`; a command that resolves the ports without a folder reads the file of the current
+folder's repository.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
 branch `refs/remotes/origin/HEAD` points at (a clone sets it, `git remote set-head origin`

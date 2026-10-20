@@ -561,6 +561,94 @@ class RepoLayerTest(PortsCase):
         self.assertIn(f"{self.home / 'repos' / 'demo.md'} key mr_tool: unknown MR adapter 'bogus'",
                       str(caught.exception))
 
+    def test_an_override_model_role_replaces_the_profile_role_and_leaves_the_others(self):
+        self.write_profile('models:', '  review: opus', '  explore: sonnet')
+        self.write_override('demo', 'models:', '  review: sonnet')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found['review'], ('sonnet', 'override'))   # AC-7
+        self.assertEqual(found['explore'], ('sonnet', 'profile'))
+
+    def test_a_lens_role_the_override_leaves_out_takes_the_value_and_source_of_the_merged_review(self):
+        self.write_profile('models:', '  review: opus', '  explore: sonnet')
+        self.write_override('demo', 'models:', '  review: sonnet')
+        found = self.section(self.ports(), 'model')
+        for role in REVIEW_LENSES:   # AC-8
+            with self.subTest(role=role):
+                self.assertEqual(found[role], ('sonnet', 'override'))
+
+    def test_an_override_implementer_replaces_that_stack_and_keeps_the_other_profile_stacks(self):
+        self.write_profile('implementers:', '  go: agent-g', '  flutter: agent-f')
+        self.write_override('demo', 'implementers:', '  go: agent-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer.go'], ('agent-x', 'override'))   # AC-9
+        self.assertEqual(found.get('implementer.flutter'), ('agent-f', 'profile'))
+
+    def test_a_blank_entry_in_an_override_map_keeps_the_profile_entry(self):
+        self.write_profile('implementers:', '  go: agent-g', '  flutter: agent-f', 'models:', '  review: opus')
+        self.write_override('demo', 'implementers:', '  go:', '  flutter: agent-x', 'models:', '  review:',
+                            '  explore: sonnet-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found.get('implementer.go'), ('agent-g', 'profile'))   # AC-10: a stack entry
+        self.assertEqual(found['implementer.flutter'], ('agent-x', 'override'))
+        models = self.section(self.ports(), 'model')
+        self.assertEqual(models['review'], ('opus', 'profile'))   # AC-10: a role entry
+        self.assertEqual(models['explore'], ('sonnet-x', 'override'))
+
+    def test_an_override_model_role_of_another_shape_is_one_error_line_naming_the_role_and_the_file(self):
+        self.write_override('demo', 'models:', '  implement: sonnet turbo')   # the other shapes: ModelRolesTest
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 2)   # AC-11
+        self.assertEqual(out, '')
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('implement', err)
+        self.assertIn('demo.md', err)
+
+    def test_an_override_map_entry_none_removes_the_profile_entry(self):
+        self.write_profile('implementers:', '  go: agent-g', '  flutter: agent-f')
+        self.write_override('demo', 'implementers:', '  go: none')
+        found = self.section(self.ports(), 'port')
+        self.assertNotIn('implementer.go', found)   # AC-24
+        self.assertEqual(found.get('implementer.flutter'), ('agent-f', 'profile'))
+
+    def test_an_override_line_without_a_stack_replaces_only_the_profile_line_without_a_stack(self):
+        self.write_profile('implementers:', '  agent-p', '  go: agent-g')
+        self.write_override('demo', 'implementers:', '  agent-o')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer'], ('agent-o', 'override'))
+        self.assertEqual(found.get('implementer.go'), ('agent-g', 'profile'))
+
+    def test_an_override_none_line_without_a_stack_puts_that_line_on_the_core_default_and_merges_the_stacks(self):
+        """D-16: `none` is reserved, so it is never an adapter named `none`."""
+        self.write_profile('implementers:', '  agent-p', '  go: agent-g')
+        self.write_override('demo', 'implementers:', '  none', '  flutter: agent-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer'], (ports.core_default('implementer')[0], 'override'))
+        self.assertEqual(found.get('implementer.go'), ('agent-g', 'profile'))
+        self.assertEqual(found.get('implementer.flutter'), ('agent-x', 'override'))
+
+    def test_an_override_model_role_none_prints_its_core_default_with_the_source_override(self):
+        self.write_profile('models:', '  explore: haiku')
+        self.write_override('demo', 'models:', '  explore: none')
+        self.assertEqual(self.section(self.ports(), 'model')['explore'], ('sonnet', 'override'))   # AC-24
+
+    def test_a_lens_role_none_in_the_override_takes_the_value_and_source_of_review(self):
+        self.write_profile('models:', *(f'  {role}: haiku' for role in REVIEW_LENSES))
+        self.write_override('demo', 'models:', '  review: sonnet', *(f'  {role}: none' for role in REVIEW_LENSES))
+        found = self.section(self.ports(), 'model')
+        for role in REVIEW_LENSES:   # AC-24
+            with self.subTest(role=role):
+                self.assertEqual(found[role], ('sonnet', 'override'))
+
+    def test_an_override_models_none_puts_every_role_on_its_core_default_with_the_source_override(self):
+        """D-16: `none` for the whole `models` key, as for a port key."""
+        self.write_profile('models:', '  explore: haiku', '  review: haiku')
+        self.write_override('demo', 'models: none')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found['explore'], ('sonnet', 'override'))
+        self.assertEqual(found['review'], ('opus', 'override'))
+        self.assertEqual(found['review_code'], ('opus', 'override'))
+
     def test_reading_the_repo_layer_writes_nothing_into_the_repository(self):
         for name, text in (('package.json', '{"scripts": {"test": "unit"}}'), ('Makefile', 'e2e:\n\tx\n'),
                            ('pubspec.yaml', 'name: demo\n'), ('CLAUDE.md', '- codegen: `gen`\n'),

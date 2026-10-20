@@ -101,7 +101,7 @@ def merged(values, layer):
     it sets in a map, the entry '' standing for the lines without a stack."""
     values, origins = dict(values), {}
     for key, value in layer.adapters.items():
-        if key in MAP_KEYS and one_line(value).lower() != OVERRIDE_NONE:
+        if key in MAP_KEYS and not is_none(value):
             values[key] = merged_map(key, values.get(key, ''), value, layer.override_path, origins)
         else:
             values[key], origins[key] = value, layer.override_path
@@ -119,13 +119,13 @@ def merged_map(key, value, override, path, origins):
     for entry, item in over.items():
         if is_set(item):
             origins[key, entry] = path
-            if one_line(item).lower() == OVERRIDE_NONE:
+            if is_none(item):
                 entries.pop(entry, None)
             else:
                 entries[entry] = item
     over_lines = [line for line in over_lines if is_set(line)]
     if over_lines:
-        none = any(one_line(line).lower() == OVERRIDE_NONE for line in over_lines)
+        none = any(is_none(line) for line in over_lines)
         lines, origins[key, ''] = [] if none else over_lines, path
     return '\n'.join([*lines, *(f'{entry}: {item}' for entry, item in entries.items())])
 
@@ -134,6 +134,11 @@ def map_entries(value, name):
     """({name(entry): value}, lines without a name) of a map value (frontmatter.nested)."""
     named, other = frontmatter.nested(value)
     return {name(entry): item for entry, item in named.items()}, other
+
+
+def is_none(value):
+    """Whether an override `value` is the reserved word `none` (constants.OVERRIDE_NONE, any case)."""
+    return one_line(value).lower() == OVERRIDE_NONE
 
 
 def port(resolution, name, stack=''):
@@ -202,7 +207,7 @@ def resolve_ports(values, origins=None):
     for name, mode, key, default in PORTS:
         value = values.get(key, '')
         origin = origins.get(key)
-        if origin and one_line(value).lower() == OVERRIDE_NONE:
+        if origin and is_none(value):
             lines.append(Port(name, mode, default, OVERRIDE, reset=True))
             continue
         if name in PER_STACK_PORTS:

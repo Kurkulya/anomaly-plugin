@@ -30,8 +30,8 @@ written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role valu
 value and source of `review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
-Sections, in order: `port` (name, or name.stack), `repo` (name, override, base), `command`, `app` and
-`risk` (only what the override file sets), `model`.
+Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
+unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`.
 """
 import re
 import sys
@@ -282,6 +282,7 @@ def render(resolution):
     lines.append(entry('repo', 'name', layer.name, layer.name_source))
     lines.append(entry('repo', 'override', str(layer.override_path), 'found' if layer.override_found else 'absent'))
     lines.append(entry('repo', 'base', layer.base.value, layer.base.source))
+    lines += [entry('repo', 'unknown', key, repolayer.OVERRIDE) for key in layer.unknown]
     lines += [entry('command', name, setting.value, setting.source) for name, setting in layer.commands.items()]
     lines += [entry('app', name, setting.value, setting.source) for name, setting in layer.app.items()]
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]

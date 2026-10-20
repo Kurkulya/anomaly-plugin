@@ -90,6 +90,7 @@ class PortTableTest(PortsCase):
         result = parse(out)
         self.assertEqual({key[0] for key in result}, {'port', 'repo', 'command', 'model'})
         self.assertNotIn('profile', out)
+        self.assertNotIn('repo unknown', out)   # AC-19: no override file
 
     def test_a_profile_adapter_replaces_the_core_default_in_a_replace_port(self):
         self.write_profile('implementers:', '  stack-a: agent-one', 'mr_tool: some-mr-skill', 'ci: some-ci-tool',
@@ -414,6 +415,33 @@ class RepoLayerTest(PortsCase):
         lines = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))[1].splitlines()
         self.assertEqual([line for line in lines if line.startswith('risk ')],
                          ['risk pattern = migrations/ [override]', 'risk pattern = deploy/*.yaml [override]'])
+
+    def test_an_unknown_override_key_prints_a_repo_unknown_line_after_repo_base_in_file_order(self):
+        """AC-17; the known keys of every kind (AC-19) print no line, and the exit code stays 0."""
+        self.write_override('demo', 'mr_tol: override-mr', 'verify: run-all', 'ci: override-ci', 'base: release',
+                            'models:', '  review: sonnet', 'ui_check:', '  port: 4000', 'risk_patterns:',
+                            '  - migrations/', 'extra_key: x', 'implementers:', '  stack-a: agent-a')
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        parse(out)   # every line, the new ones too, is in the ports shape
+        after = lines.index('repo base = release [override]') + 1
+        self.assertEqual(lines[after:after + 2], ['repo unknown = mr_tol [override]', 'repo unknown = extra_key [override]'])
+        self.assertEqual([line for line in lines if line.startswith('repo unknown ')], lines[after:after + 2])
+
+    def test_the_home_wide_keys_in_an_override_file_print_as_unknown_and_change_no_other_line(self):
+        """AC-18: the profile's own values for these keys stay the only ones a command reads."""
+        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'upstream_repo', 'glossary_file')
+        self.write_profile('ci: profile-ci', 'ticket_key: PKEY')
+        before = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))[1].splitlines()
+        self.write_override('demo', *(f'{key}: from-override' for key in home_wide))
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual([line for line in lines if line.startswith('repo unknown ')],
+                         [f'repo unknown = {key} [override]' for key in home_wide])
+        self.assertEqual([line for line in lines if not line.startswith(('repo unknown ', 'repo override '))],
+                         [line for line in before if not line.startswith('repo override ')])
 
     def test_the_repo_name_is_the_origin_name_else_the_checkout_folder(self):
         found = self.section(self.ports(), 'repo')

@@ -668,8 +668,6 @@ def run_red(args, environ):
     if args.changed is not None:
         if args.sha or args.paths:
             raise RecordError('give either <sha> <path>… or --changed <reason>, not both')
-        if args.repo:
-            raise RecordError('--repo has no use with --changed: it only names the repository of <sha>')
         edit(args.ticket, lambda text: record_red_changed(text, args.changed))
     elif args.sha and args.paths:
         edit(args.ticket, lambda text: record_red(text, commit_in_repo(args.repo, args.sha), *args.paths))

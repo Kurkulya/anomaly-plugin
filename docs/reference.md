@@ -1025,7 +1025,7 @@ python plugins/anomaly/scripts/anomaly.py upstream tuning <signature> --home <di
   home) counts like the profile for its `implementers`, `test_writers`, `conventions`,
   `reviewers`, `gather`, `mr_tool`, `verify_ui`, `ci` and `upstream_tool`, by the same rules; its
   other keys are not checked. A hit refuses the report: nothing is redacted and no file is
-  written.
+  written. An override file that is not UTF-8 stops the command too, and nothing is written.
 - The command writes `upstream/<signature>.defect.md` or `upstream/<signature>.tuning.md` in
   home (a `Title:` line, a blank line, the body) and prints `report: <path>`. The target
   repository is the GitHub source of the installed copy's marketplace record, else the profile

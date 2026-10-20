@@ -639,6 +639,14 @@ class RepoLayerTest(PortsCase):
         self.assertNotIn('implementer.go', found)   # AC-24
         self.assertEqual(found.get('implementer.flutter'), ('agent-f', 'profile'))
 
+    def test_an_override_map_entry_none_gives_the_stack_the_profile_line_without_a_stack(self):
+        """D-16: the stack takes the line without a stack, here the profile's; neither its own entry nor the core
+        default."""
+        self.write_profile('implementers:', '  acme-agent-p', '  go: acme-agent-g')
+        self.write_override('demo', 'implementers:', '  go: none')
+        go = ports.port(ports.resolve(self.home, self.repo.root), 'implementer', 'go')
+        self.assertEqual((go.value, go.source, go.stack), ('acme-agent-p', 'profile', ''))
+
     def test_an_override_line_without_a_stack_replaces_only_the_profile_line_without_a_stack(self):
         self.write_profile('implementers:', '  agent-p', '  go: agent-g')
         self.write_override('demo', 'implementers:', '  agent-o')

@@ -26,6 +26,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" digest --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --plugin-root "${CLAUDE_PLUGIN_ROOT}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" calibrate <action> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --plugin-root "${CLAUDE_PLUGIN_ROOT}" <options>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" upstream tuning|defect <signature> --home '${user_config.home}' --plugin-root "${CLAUDE_PLUGIN_ROOT}" [--comment <number> | --create]
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
 ```
 
 The `calibrate` actions:
@@ -125,7 +126,7 @@ For each problem, in order:
 
    | Home | When | How it lands |
    |---|---|---|
-   | the repository's lint rule, hook or CI job | a rule a machine can check | a change in that repository, committed in the profile's `commit_style`, on a branch named by `branch_pattern`, reviewed in an MR opened through the `mr_tool` adapter (`glab` or `gh`) |
+   | the repository's lint rule, hook or CI job | a rule a machine can check | a change in that repository, committed in the style of the `commit` port, on a branch named by the `branch` port, reviewed in an MR opened through the `mr` port's adapter (`glab` or `gh`) |
    | the conventions or the reviewer's rules | a rule that needs judgement | the same, in the repository that holds them |
    | a skill, agent or hook of this plugin | the loop itself | see step 5 |
    | the user's global configuration | how every session behaves | an edit in the user config folder |
@@ -134,10 +135,12 @@ For each problem, in order:
    | the user's own checklist or habit | something only the user can do | write it down for the user |
    | a team agreement | something other people must agree to | draft the message; the user sends it |
 
-   Code changes go to the agent the profile's `implementers` names for that stack; a user
-   interface change is checked with `verify_ui`; work items are drafted for the `tracker` and
-   requirements are read from `issue_source`. When a key is missing from the profile, ask the
-   user for that one fact instead of guessing. For a change to source code in a repository, show
+   Take the ports named here from the `port` lines of `ports --repo <checkout>` for that
+   repository: its override file can set them over the profile (ADR-0027). Code changes go to
+   the agent the `implementer` port names for that stack; a user interface change is checked
+   with `ui_check`; work items are drafted for the `tracker` and requirements are read from
+   `issue_source`. When the `port` lines do not resolve a value, ask the user for that one fact
+   instead of guessing. For a change to source code in a repository, show
    the plan of the change first, wait for the user's go, and write the failing test before the
    code.
 

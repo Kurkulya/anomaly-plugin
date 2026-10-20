@@ -762,6 +762,17 @@ class GhPutTest(PutTests, PutSetup, MrCase):
         self.assert_no_tool_call()
         self.assertFalse((folder / 'mr.md').exists())
 
+    def test_show_calls_the_mr_tool_the_override_file_of_the_repo_option_names_over_the_profile(self):
+        """ADR-0027: `mr_tool: gh` is only in `<home>/repos/<repo>.md`; the profile names glab, which the github.com
+        origin would refuse. The repository is named by its origin remote."""
+        self.set_port('glab')
+        write_text(self.home / 'repos' / f"{PROJECT_PATH.split('/')[-1]}.md", '---\nmr_tool: gh\n---\n')
+        code, out, err = self.run_mr('show', self.unit(link=self.link))
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(self.link, out)
+        self.assertTrue(self.gh.records)
+        self.assertEqual(self.glab.records, [])
+
 
 class GlabPutTest(PutTests, PutSetup, MrCase):
     ADAPTER = 'glab'

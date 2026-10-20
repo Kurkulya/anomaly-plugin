@@ -378,6 +378,15 @@ class RefusalTest(UpstreamCase):
         self.write_anomaly(summary='the check fails for acme-org/acme-x twice')
         self.report(self.run_ok(), title_of('observe'))
 
+    def test_an_override_file_that_is_not_utf8_stops_the_report_and_writes_nothing(self):
+        """User decision (cumulative review): the marker check fails closed on a file it cannot read."""
+        (self.home / 'repos').mkdir(parents=True, exist_ok=True)
+        (self.home / 'repos' / 'x.md').write_bytes(b'\xff\xfe---')
+        before = self.tree()
+        assert_cli_error(self, self.run_defect(), 'x.md', 'not UTF-8')
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.gh.records, [])
+
     def test_a_repo_layer_file_named_like_the_plugin_does_not_refuse_the_title_the_cli_writes(self):
         """D-12 Amended: the marker and repo-layer check reads only the symptom and the signature."""
         write_text(self.home / 'repos' / 'anomaly.md', '---\nverify: run-all\n---\n')

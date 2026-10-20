@@ -626,6 +626,15 @@ class RepoLayerTest(PortsCase):
             with self.subTest(role=role):
                 self.assertEqual(found[role], ('sonnet', 'override'))
 
+    def test_an_override_models_none_puts_every_role_on_its_core_default_with_the_source_override(self):
+        """D-16: `none` for the whole `models` key, as for a port key."""
+        self.write_profile('models:', '  explore: haiku', '  review: haiku')
+        self.write_override('demo', 'models: none')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found['explore'], ('sonnet', 'override'))
+        self.assertEqual(found['review'], ('opus', 'override'))
+        self.assertEqual(found['review_code'], ('opus', 'override'))
+
     def test_reading_the_repo_layer_writes_nothing_into_the_repository(self):
         for name, text in (('package.json', '{"scripts": {"test": "unit"}}'), ('Makefile', 'e2e:\n\tx\n'),
                            ('pubspec.yaml', 'name: demo\n'), ('CLAUDE.md', '- codegen: `gen`\n'),

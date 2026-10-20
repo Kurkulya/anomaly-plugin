@@ -294,9 +294,11 @@ lines without a stack in the same override block (`conventions:` `none` `docs/x.
 line): the port's line without a stack prints its core default with the source `override`, and
 the named stacks still merge. The key itself set to `none` drops the whole map: every stack or
 role takes its core default with the source `override`. The profile keys other than the port keys
-and `models` are read from `profile.md` only. `ports` reads the file of the repository named by
-`--repo`; a command that resolves the ports without a folder reads the file of the current
-folder's repository.
+and `models` are read from `profile.md` only. A command reads the file of the repository of the
+folder it works in: `ports`, `mr`, `ci` and `docs scan` that of `--repo`, `check stories` and
+`check slice` that of the work-unit folder, `ticket show` that of the ticket's folder. A command
+with no such folder (`lens tally add`, `upstream`) reads the file of the current folder's
+repository. A folder outside git reads the file of its own name, as above.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
 branch `refs/remotes/origin/HEAD` points at (a clone sets it, `git remote set-head origin`
@@ -1446,9 +1448,9 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 - **Title.** `<type>` is, for a work unit and an ad-hoc ticket alike, the part of the current
   branch name before the first `/` when that is an Angular type (`fix/widget` gives `fix`), else
   `feat`. The branch is read from the repository of `--repo`, so `mr body` needs a git repository for
-  both kinds of target. `<key>` of a unit is the key line (the line the `key_line` port names;
-  `ticket.load(path, ports.key_line(home))`) that every keyed ticket shares; when the keyed tickets
-  have different keys it is the unit folder name. A key of `no-ticket` counts as no key, and a unit
+  both kinds of target. `<key>` of a unit is the key line (the line the `key_line` port names for
+  the `--repo` repository; `ticket.load(path, ports.key_line(home, repo))`) that every keyed ticket
+  shares; when the keyed tickets have different keys it is the unit folder name. A key of `no-ticket` counts as no key, and a unit
   with no key at all gets `no-ticket`. `<summary>` is the first heading of
   the AC file or the title of the ad-hoc ticket. The summary is cut at a word so the whole title is
   under 70 characters; a summary with no word left after the cut is an error. The AC file is
@@ -1851,7 +1853,8 @@ file and git. `check pre-push` holds a push to the review and the verify of the 
 `check subagent-bash` is the check of the plugin's third hook (see The subagent Bash check).
 `seams prune` and `seams add` keep the seam ledger true after a merge. None of them
 needs a home or a profile; `check stories` and `check slice` read the `key_line` and `adr_folder`
-ports from the profile in `--home` when there is one.
+ports from `--home` when it holds them: the override file of the work-unit folder's repository,
+over the profile.
 
 ```
 python plugins/anomaly/scripts/anomaly.py check pre-merge <ticket> [--head <rev>] [--repo <dir>]
@@ -1905,7 +1908,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   (a bare name or a path; a unit is never the owner of its own item, also by its bare name),
   `ticket NN` (`tickets/NN-*.md` of the unit) or ``ticket NN of `<unit>` `` (that unit's
   `tickets/`; the form "in `<unit>`" fails), the path of a ticket file or an ADR file, or `ADR-NNNN`
-  (in the folder the `adr_folder` port names, core `docs/adr/`, read from the profile in `--home`, or in the
+  (in the folder the `adr_folder` port names, core `docs/adr/`, read from `--home` for the folder's repository, or in the
   `adr/` of a unit folder; an `adr_folder` that is absolute, has `..`, is `.` or is a URL falls back to
   `docs/adr/`); only the checkout
   counts, so an ADR on another branch fails, and any other file (a README, a skill) is no owner. A
@@ -1923,7 +1926,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md` in no
   ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
   `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
-  `key_line` port names, core `Key:`, read from the profile in `--home`; it accepts any word for
+  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts any word for
   now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or `implement_wide`; a `Status:`
   that is not a triage word or run state of `formats.md`, or `ready-for-human` without
   `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with a line number
@@ -1986,7 +1989,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 ## CI
 
 `ci watch` and `ci log` read the CI pipeline of a commit through the `ci` port (see Ports and
-the repo layer). They need the profile only for that port, and they never write anything.
+the repo layer). They read home only for that port (the override file of the `--repo` repository,
+over the profile), and they never write anything.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ci watch <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>] [--max-min <n>]
@@ -2344,8 +2348,9 @@ decision.
   field uses its `Revisit:` front-block line (a line that starts with `Revisit:` above the first
   `## ` heading) when that line holds a date. A date before today is overdue; the day itself is
   not. An ADR whose status starts with `Superseded` is left out. The ADRs are the `NNNN-*.md`
-  files in the folder of the `adr_folder` port (read from the profile in `--home`; a value outside
-  the repo gives `docs/adr`, as in `check stories`) and in the `adr/` of every work-unit folder.
+  files in the folder of the `adr_folder` port (read from `--home` for the `--repo` repository: its
+  override file over the profile; a value outside the repo gives `docs/adr`, as in `check stories`)
+  and in the `adr/` of every work-unit folder.
 - `todo-unkeyed`: in any tracked text file, the word `TODO` that is not followed at once by the
   key `(<owner>, revisit YYYY-MM-DD)`. A key whose date is not a real date counts as no key. The
   word counts only where a deferral is written: as the first word of a comment (after `#`, `//`,

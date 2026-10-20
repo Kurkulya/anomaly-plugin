@@ -7,7 +7,7 @@ and override file; the repository files only when a command is asked for, so a b
 file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
 order inside the repo layer is in repolayer.py. The override file may also set the adapter keys
-(constants.OVERRIDE_ADAPTER_KEYS) and `models` (ADR-0027): merged() lays each value it sets over the
+and `models` (constants.OVERRIDE_KEYS, ADR-0027): merged() lays each value it sets over the
 profile's before the ports and models resolve, so a set override value wins, and the value `none` (any case,
 override file only) puts its port on the core default with the source `override`. A map key (MAP_KEYS)
 merges per entry: a named entry replaces the profile's, `none` removes it, unnamed entries keep the profile's.

@@ -314,8 +314,9 @@ override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a 
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
 what the override file sets), then `model`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
-`override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`; for the override file `found` or `absent`; for the base `override`,
-`git` or `core default`. With an empty profile, in a repository with no commands:
+`override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
+for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
+an empty profile, in a repository with no commands:
 
 ```
 port implementer = general-purpose agent with the build brief [core default]

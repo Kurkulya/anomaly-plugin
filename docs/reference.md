@@ -203,15 +203,15 @@ override file (other commands use the first line). An extend port lists every su
 **Model roles.** `models` maps each role to a model, and optionally an effort: a role value is
 `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
-one `anomaly:` line naming the role and its file, the profile or the override file. Without the key: `explore` sonnet, `implement` sonnet,
-`implement_wide` opus, `digest` sonnet, `survey` sonnet, `review` opus, `deep_analysis` opus,
-`browse` sonnet. A repository's override file may set `models` too: a role it sets wins over the
-profile's role and prints `[override]`, the others keep the profile's (see the override file below).
-`review_code`, `review_feature` and `review_security` are optional per-lens
-roles: one left out takes the value of `review` and prints the source of `review`
-too (`[profile]` when the profile sets only `review`). A model or effort change is a measured
-experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)). `ports` warns
-when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
+one `anomaly:` line naming the role and its file, the profile or the override file. Without the
+key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
+sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet. A repository's override file may set
+`models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
+the profile's (see the override file below). `review_code`, `review_feature` and
+`review_security` are optional per-lens roles: one left out takes the value of `review` and prints
+the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+`ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
@@ -289,7 +289,9 @@ keep the profile's, a blank entry (`go:`) is not set, and lines without a stack 
 profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
 own and uses the line without a stack; a model role prints its core default with the source
 `override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
-`review`. The key itself set to `none` drops the whole map: every stack or role takes its core
+`review`. A line `none` without a stack drops the profile's lines without a stack: the port's line
+without a stack prints its core default with the source `override`, and the named stacks still
+merge. The key itself set to `none` drops the whole map: every stack or role takes its core
 default with the source `override`. The profile keys other than the port keys and `models` are read
 from `profile.md` only. `ports` reads the file of the
 repository named by `--repo`; a command that resolves the ports without a folder reads the file

@@ -595,16 +595,14 @@ class RepoLayerTest(PortsCase):
         self.assertEqual(models['explore'], ('sonnet-x', 'override'))
 
     def test_an_override_model_role_of_another_shape_is_one_error_line_naming_the_role_and_the_file(self):
-        for value in ('sonnet for contained tickets', 'sonnet turbo', 'opus high please'):
-            with self.subTest(value=value):
-                self.write_override('demo', 'models:', f'  implement: {value}')
-                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
-                self.assertEqual(code, 2)   # AC-11
-                self.assertEqual(out, '')
-                self.assertEqual(len(err.splitlines()), 1)
-                self.assertTrue(err.startswith('anomaly: '), err)
-                self.assertIn('implement', err)
-                self.assertIn('demo.md', err)
+        self.write_override('demo', 'models:', '  implement: sonnet turbo')   # the other shapes: ModelRolesTest
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 2)   # AC-11
+        self.assertEqual(out, '')
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('implement', err)
+        self.assertIn('demo.md', err)
 
     def test_an_override_map_entry_none_removes_the_profile_entry(self):
         self.write_profile('implementers:', '  go: agent-g', '  flutter: agent-f')
@@ -612,6 +610,13 @@ class RepoLayerTest(PortsCase):
         found = self.section(self.ports(), 'port')
         self.assertNotIn('implementer.go', found)   # AC-24
         self.assertEqual(found.get('implementer.flutter'), ('agent-f', 'profile'))
+
+    def test_an_override_line_without_a_stack_replaces_only_the_profile_line_without_a_stack(self):
+        self.write_profile('implementers:', '  agent-p', '  go: agent-g')
+        self.write_override('demo', 'implementers:', '  agent-o')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer'], ('agent-o', 'override'))
+        self.assertEqual(found.get('implementer.go'), ('agent-g', 'profile'))
 
     def test_an_override_none_line_without_a_stack_puts_that_line_on_the_core_default_and_merges_the_stacks(self):
         """D-16: `none` is reserved, so it is never an adapter named `none`."""

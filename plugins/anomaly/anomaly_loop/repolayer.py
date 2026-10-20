@@ -74,9 +74,15 @@ class RepoLayer:
     override_found: bool
     app: dict               # the ui_check app facts the override file sets -> Setting
     risk_patterns: tuple    # extra risk patterns from the override file
-    base: Setting           # the base branch, from the override file, git or the core default
     override: dict = field(default_factory=dict, repr=False)   # the override file's fields
     adapters: dict = field(default_factory=dict)   # the constants.OVERRIDE_ADAPTER_KEYS the override file sets -> value
+    git_root: Path = None   # the git root, or None outside git
+
+    @cached_property
+    def base(self):
+        """The base branch as a Setting (base_branch). Git is asked on first use, so a reader of the
+        ports runs no git call for it."""
+        return base_branch(self.git_root, self.override)
 
     @cached_property
     def commands(self):
@@ -87,7 +93,8 @@ class RepoLayer:
 
 def read(folder, home):
     """The repo layer of the repository that holds `folder` (a PathError when it is no folder). Only
-    git and the override file are read here; the repository files wait for `commands`."""
+    git (to name the override file) and the override file are read here; the base branch waits for
+    `base` and the repository files for `commands`."""
     folder = Path(folder)
     if not folder.is_dir():
         raise paths.PathError(f'repository folder not found: {folder}')
@@ -102,7 +109,7 @@ def read(folder, home):
         app={fact: Setting(one_line(facts[fact]), OVERRIDE) for fact in APP_FACTS if profile.is_set(facts.get(fact))},
         risk_patterns=tuple(item for item in frontmatter.items(override.get(RISK_PATTERNS_KEY, ''))
                             if profile.is_set(item)),
-        base=base_branch(found, override), override=override,
+        override=override, git_root=found,
         adapters={key: override[key] for key in OVERRIDE_ADAPTER_KEYS if profile.is_set(override.get(key))})
 
 

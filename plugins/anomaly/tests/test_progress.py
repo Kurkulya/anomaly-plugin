@@ -528,6 +528,17 @@ class EveryCaseTest(ProgressCase):
         report = self.pick()
         self.assertEqual((report['unit'], report['picked_by']), (self.ALPHA, 'newest-log'))
 
+    def test_an_override_file_that_is_not_utf8_is_a_warning_and_the_pick_goes_on(self):
+        """D-16: the branch matches no `Base:`, so the pick reads the `branch` port, whose override file cannot be
+        read; the newest log line decides."""
+        self.put_unit(self.ALPHA, self.OPEN, ['2026-10-01 09:00 build: started'])
+        self.on_branch('feat/other')
+        (self.home / 'repos').mkdir(parents=True)
+        (self.home / 'repos' / 'repo.md').write_bytes(self.NOT_UTF8)
+        report = self.pick()
+        self.assertEqual((report['unit'], report['picked_by']), (self.ALPHA, 'newest-log'))
+        self.assert_warned_about(report, 'repo.md')
+
     def test_a_gone_working_folder_with_no_repo_gives_unit_null_and_a_warning(self):
         """AC-17, D-16: with no `--repo` the start is the working folder, which no longer exists."""
         self.leave_a_gone_working_folder()

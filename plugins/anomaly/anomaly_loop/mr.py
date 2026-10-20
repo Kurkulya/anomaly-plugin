@@ -286,7 +286,6 @@ def locate(target):
 
 def run_body(args, environ):
     home = paths.resolve_home(args.home, environ)
-    key_line = ports.key_line(home)
     target = Path(args.target)
     docs_gate = None
     if args.docs_gate is not None:
@@ -294,8 +293,9 @@ def run_body(args, environ):
         privacy.check_text('mr body', '--docs-gate', docs_gate)
     found = locate(target)
     repo = gitrepo.repo_for(args.repo)
+    key_line = ports.key_line(home, repo)
     if found.unit:
-        parts = unit_parts(target, repo, ports.resolve(home), key_line, docs_gate)
+        parts = unit_parts(target, repo, ports.resolve(home, repo), key_line, docs_gate)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')

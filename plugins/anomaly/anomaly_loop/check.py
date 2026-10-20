@@ -935,7 +935,8 @@ def register(commands, common):
                      '— owner:) that is not in the checkout (a unit folder other than the checked one, ticket NN\n'
                      'or ticket NN of `<unit>` (never "in"),\n'
                      'ADR-NNNN or a ticket or ADR file path; an ADR is looked up in the folder the adr_folder\n'
-                     'port names, from the profile in --home, and in the adr/ of every unit folder)\n'
+                     'port names (the override file in --home of the checked folder\'s repo, over the profile)\n'
+                     'and in the adr/ of every unit folder)\n'
                      'and carries no TODO(<owner>, revisit YYYY-MM-DD) key with a real date, a work-unit folder\n'
                      'that is not <root>/.anomaly/<unit> (one error, no owner lookup).\n'
                      'Warnings: stories.md over 6 KB, decisions.md over 8 KB. Each is one line on stdout;\n'
@@ -948,7 +949,8 @@ def register(commands, common):
         help='exit 1 when the tickets of a work unit cannot be run by build',
         description=('Check the tickets/ of a work-unit folder against stories.md and docs/formats.md. Errors: an AC\n'
                      'in no ticket\'s Covers:, a ticket with no Status:, Blocked by:, Covers:, Tests: or key line\n'
-                     '(the line the key_line port names, from the profile in --home),\n'
+                     '(the line the key_line port names: the override file in --home of the folder\'s repo,\n'
+                     'over the profile),\n'
                      'a Status: that is no status word, a blocker with no ticket file or in a cycle, a path:NN\n'
                      'line anchor (not in a fenced block or a copied - D-n: line; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
@@ -986,12 +988,12 @@ def print_check(word, errors, warnings, folder):
 
 
 def run_stories(args, environ):
-    adr_folder = ports.adr_folder(paths.resolve_home(args.home, environ))
+    adr_folder = ports.adr_folder(paths.resolve_home(args.home, environ), args.folder)
     return print_check('stories', *stories(args.folder, adr_folder), args.folder)
 
 
 def run_slice(args, environ):
-    key_line = ports.key_line(paths.resolve_home(args.home, environ))
+    key_line = ports.key_line(paths.resolve_home(args.home, environ), args.folder)
     return print_check('slice', *slice(args.folder, key_line), args.folder)
 
 

@@ -128,6 +128,12 @@ class NoGateTest(CiCase):
                 assert_cli_error(self, (code, out, err), 'carrier-pigeon', 'glab')
                 self.assertEqual(out, '')
 
+    def test_the_adapter_of_the_override_file_of_the_repo_option_is_read(self):
+        """`ci` is only in `<home>/repos/<repo>.md` of the --repo repository, and the command runs from a working
+        folder in another repository."""
+        write_text(self.home / 'repos' / 'project.md', '---\nci: carrier-pigeon\n---\n')
+        assert_cli_error(self, self.ci('watch', 'HEAD'), 'carrier-pigeon', 'project.md')
+
 
 class WatchTest(CiCase):
     def setUp(self):

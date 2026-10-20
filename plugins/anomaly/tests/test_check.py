@@ -978,6 +978,11 @@ class CheckSliceTest(unittest.TestCase):
                                           key_line='Story'))
         code, out, err = run()
         self.assertEqual((code, err), (0, ''), out)
+        with self.subTest('the override file of the folder (outside git: its own name) wins over the profile'):
+            write_text(home / 'profile.md', '---\nkey_line: Key\n---\n')
+            write_text(home / 'repos' / f'{self.folder.name}.md', '---\nkey_line: Story\n---\n')
+            code, out, err = run()
+            self.assertEqual((code, err), (0, ''), out)
 
     def test_ready_for_human_without_a_reason_is_an_error_quoting_the_value(self):
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human'))

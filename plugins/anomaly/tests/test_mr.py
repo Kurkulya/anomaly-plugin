@@ -360,6 +360,14 @@ class BodyTest(UnitCase):
     def test_the_title_key_is_no_ticket_when_no_ticket_has_a_key(self):
         self.assert_title_key(('no-ticket', 'no-ticket', 'no-ticket'), 'no-ticket')
 
+    def test_the_title_key_is_read_from_the_line_the_override_file_of_the_repo_option_names(self):
+        """`key_line: Jira` is only in `<home>/repos/<repo>.md` of the --repo repository, and the command runs from a
+        working folder in another repository: no ticket has a `Jira:` line, so no ticket has a key."""
+        folder = self.unit()
+        write_text(self.home / 'repos' / f'{self.repo.root.name}.md', '---\nkey_line: Jira\n---\n')
+        title, _ = self.body_of(folder)
+        self.assertTrue(title.startswith('feat(no-ticket): '), title)
+
     def test_facts_come_from_the_files_and_merge_subjects_and_never_the_diff(self):
         """AC-37: a word only in a tracked source file, and one only in the subject of a commit inside a merged branch."""
         title, body = self.body_of(self.unit())

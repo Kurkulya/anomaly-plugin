@@ -1212,7 +1212,7 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   further test file of the red commit; `check pre-merge` checks each one (a second call replaces it). The
   sha follows the same rule as for `ticket reviewed` (a commit of `--repo`, written in full).
   A later change to that test file needs `ticket red <ticket> --changed <reason>`, which adds
-  one more `Red-changed: <reason>` line (earlier reasons stay; it takes no `--repo`). A reason
+  one more `Red-changed: <reason>` line (earlier reasons stay; it ignores `--repo`). A reason
   covers only the edits after the red commit it was written for, so the first `Red:` line (a note
   written for "no `Red:` line" ends when the red commit arrives) and a different sha remove the
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the

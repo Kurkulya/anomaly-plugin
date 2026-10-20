@@ -1450,8 +1450,9 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   `feat`. The branch is read from the repository of `--repo`, so `mr body` needs a git repository for
   both kinds of target. `<key>` of a unit is the key line (the line the `key_line` port names for
   the `--repo` repository; `ticket.load(path, ports.key_line(home, repo))`) that every keyed ticket
-  shares; when the keyed tickets have different keys it is the unit folder name. A key of `no-ticket` counts as no key, and a unit
-  with no key at all gets `no-ticket`. `<summary>` is the first heading of
+  shares; when the keyed tickets have different keys it is the unit folder name. A key of
+  `no-ticket` counts as no key, and a unit with no key at all gets `no-ticket`. `<summary>` is the
+  first heading of
   the AC file or the title of the ad-hoc ticket. The summary is cut at a word so the whole title is
   under 70 characters; a summary with no word left after the cut is an error. The AC file is
   `stories.md` (ADR-0011), as in `frontier`.
@@ -1908,9 +1909,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   (a bare name or a path; a unit is never the owner of its own item, also by its bare name),
   `ticket NN` (`tickets/NN-*.md` of the unit) or ``ticket NN of `<unit>` `` (that unit's
   `tickets/`; the form "in `<unit>`" fails), the path of a ticket file or an ADR file, or `ADR-NNNN`
-  (in the folder the `adr_folder` port names, core `docs/adr/`, read from `--home` for the folder's repository, or in the
-  `adr/` of a unit folder; an `adr_folder` that is absolute, has `..`, is `.` or is a URL falls back to
-  `docs/adr/`); only the checkout
+  (in the folder the `adr_folder` port names, core `docs/adr/`, read from `--home` for the folder's
+  repository, or in the `adr/` of a unit folder; an `adr_folder` that is absolute, has `..`, is `.`
+  or is a URL falls back to `docs/adr/`); only the checkout
   counts, so an ADR on another branch fails, and any other file (a README, a skill) is no owner. A
   path with a root or a drive is no owner. A person or a skill needs the key. A work-unit folder
   that is not `<root>/.anomaly/<unit>` gets one layout error and no
@@ -1926,9 +1927,10 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md` in no
   ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
   `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
-  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts any word for
-  now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or `implement_wide`; a `Status:`
-  that is not a triage word or run state of `formats.md`, or `ready-for-human` without
+  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts
+  any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
+  `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
+  `ready-for-human` without
   `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with a line number
   (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port after `://`
   or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
@@ -2054,7 +2056,8 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 
 Four small commands serve the review and build skills: `risk`, `lens tally`, `worklog` and `log add`
 (which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
-profile; `lens tally add` reads the profile's `reviewers` only to learn the environment lens names.
+profile; `lens tally add` reads the `reviewers` port (the override file of the current folder's
+repository over the profile) only to learn the environment lens names.
 
 ### risk
 

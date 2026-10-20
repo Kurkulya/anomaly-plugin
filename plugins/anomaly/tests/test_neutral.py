@@ -1,8 +1,8 @@
 """The plugin stays free of environment facts: they live only in the profile (ADR-0001).
 
 The environment names are never listed here, because that would put them into the plugin. The check
-instead reads the identifiers in the owner's real profile (agent ids, tool and skill names
-written with '-' or ':') and looks for them in every plugin file. Without a profile that part is
+instead reads the identifiers in the owner's real profile and repo override files (agent ids, tool and
+skill names written with '-' or ':') and looks for them in every plugin file. Without a profile that part is
 skipped; the host check needs no profile.
 """
 import os
@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from anomaly_loop import addenda, flags, paths, profile
-from anomaly_loop.scans import marker_hits, profile_markers
+from anomaly_loop.scans import marker_hits, override_markers, profile_markers
 from tests.fixtures import (BENCH, PLUGIN, GitFixture, plugin_files, run_cli, write_anomaly_with,
                             write_experiment_anomaly, write_text)
 
@@ -86,7 +86,7 @@ class ProfileMarkersTest(unittest.TestCase):
 class EnvironmentNeutralTest(unittest.TestCase):
     def test_no_identifier_from_the_owners_profile_appears_in_a_plugin_file(self):
         home = paths.resolve_home(None, os.environ)
-        markers = profile_markers(profile.load_profile(home).values, PLUGIN)
+        markers = profile_markers(profile.load_profile(home).values, PLUGIN) | override_markers(home, PLUGIN)
         if not markers:
             self.skipTest(f'no profile identifiers under {home}')
         self.assertEqual(files_with(PLUGIN, markers), [])

@@ -111,8 +111,8 @@ def repo_layer_names(home):
 
 def override_markers(home, plugin_root):
     """The profile_markers of every repo override file in home (`<home>/repos/*.md`, repolayer.read_override): only
-    its constants.OVERRIDE_KEYS are read, so of the 11 marker keys the 9 an override file may set give markers, by
-    the same rules as in profile.md; its other keys give none."""
+    its constants.OVERRIDE_KEYS are read, so only the marker keys among them give markers, by the same rules as in
+    profile.md; its other keys give none."""
     found = set()
     for path in override_files(home):
         override = repolayer.read_override(path)[0]

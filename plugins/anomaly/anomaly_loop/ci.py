@@ -29,7 +29,6 @@ import sys
 from urllib.parse import quote
 
 from . import constants, gitrepo, glab, paths, ports
-from .files import RecordError
 
 NO_GATE = 'no CI gate'
 NO_REMOTE = f'{NO_GATE}: no origin remote'
@@ -177,13 +176,10 @@ def look(args, environ, polls, failures):
 
 def gate(args, environ, polls, failures):
     """Run `look` when the `ci` port has an adapter; no adapter is "no CI gate"."""
-    adapter = ports.port(ports.resolve(paths.resolve_home(args.home, environ)), 'ci')
-    if adapter.is_default:
+    resolution = ports.resolve(paths.resolve_home(args.home, environ))
+    if ports.adapter_name(resolution, 'ci', constants.CI_ADAPTERS, 'CI') is None:
         print(NO_GATE)
         return constants.CI_PASSED
-    if adapter.value not in constants.CI_ADAPTERS:
-        raise RecordError(f'profile key ci: unknown CI adapter {adapter.value!r} '
-                          f'(accepted: {", ".join(constants.CI_ADAPTERS)})')
     try:
         return look(args, environ, polls, failures)
     except glab.CiUnreachable as error:

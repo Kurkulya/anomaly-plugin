@@ -546,6 +546,21 @@ class RepoLayerTest(PortsCase):
                 self.assertEqual(found['ci'], ('no CI gate', 'override'))   # AC-23
                 self.assertEqual(found['gather'], ("read the repo's code and docs", 'override'))
 
+    def test_an_override_none_counts_as_the_core_default_for_the_commands_that_read_the_port(self):
+        """D-16: `none` prints `[override]`, yet the commands see no adapter."""
+        self.write_profile('mr_tool: glab', 'ci: glab')
+        self.write_override('demo', 'mr_tool: none', 'ci: None')
+        resolution = ports.resolve(self.home, self.repo.root)
+        self.assertIsNone(ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR'))
+        self.assertTrue(ports.port(resolution, 'ci').is_default)
+
+    def test_an_unknown_override_adapter_is_an_error_naming_the_override_file(self):
+        self.write_override('demo', 'mr_tool: bogus')
+        with self.assertRaises(ports.RecordError) as caught:
+            ports.adapter_name(ports.resolve(self.home, self.repo.root), 'mr', constants.MR_ADAPTERS, 'MR')
+        self.assertIn(f"{self.home / 'repos' / 'demo.md'} key mr_tool: unknown MR adapter 'bogus'",
+                      str(caught.exception))
+
     def test_reading_the_repo_layer_writes_nothing_into_the_repository(self):
         for name, text in (('package.json', '{"scripts": {"test": "unit"}}'), ('Makefile', 'e2e:\n\tx\n'),
                            ('pubspec.yaml', 'name: demo\n'), ('CLAUDE.md', '- codegen: `gen`\n'),

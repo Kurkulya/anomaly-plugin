@@ -59,6 +59,7 @@ class Port:
     values: tuple       # the core default's items, the adapter, or both in mode order
     source: str         # CORE, PROFILE, CORE_AND_PROFILE, OVERRIDE or CORE_AND_OVERRIDE
     stack: str = ''     # '' for the line that stands for every stack not named
+    reset: bool = False   # the override file set `none`: the core default, printed with the source OVERRIDE
 
     @property
     def value(self):
@@ -66,7 +67,7 @@ class Port:
 
     @property
     def is_default(self):
-        return self.source == CORE
+        return self.source == CORE or self.reset
 
 
 @dataclass
@@ -128,14 +129,15 @@ def core_default(name):
 
 def adapter_name(resolution, name, adapters, kind):
     """The adapter the replace port `name` names, checked against `adapters` (the values that name a tool wrapper),
-    or None on the core default. An unknown value is a RecordError naming the profile key, the `kind` of adapter and
-    the accepted values."""
+    or None on the core default (an override `none` included). An unknown value is a RecordError naming the key and
+    its file (the profile, or the override file the value came from), the `kind` of adapter and the accepted values."""
     adapter = port(resolution, name)
     if adapter.is_default:
         return None
     if adapter.value not in adapters:
         key = next(key for port_name, _, key, _ in PORTS if port_name == name)
-        raise RecordError(f'profile key {key}: unknown {kind} adapter {adapter.value!r} '
+        where = resolution.layer.override_path if adapter.source in (OVERRIDE, CORE_AND_OVERRIDE) else PROFILE
+        raise RecordError(f'{where} key {key}: unknown {kind} adapter {adapter.value!r} '
                           f'(accepted: {", ".join(adapters)})')
     return adapter.value
 
@@ -164,7 +166,7 @@ def resolve_ports(values, origins=None):
         value = values.get(key, '')
         origin = origins.get(key)
         if origin and one_line(value).lower() == OVERRIDE_NONE:
-            lines.append(Port(name, mode, default, OVERRIDE))
+            lines.append(Port(name, mode, default, OVERRIDE, reset=True))
             continue
         if name in PER_STACK_PORTS:
             base, stacks = stack_lines(value)

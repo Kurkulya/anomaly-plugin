@@ -151,8 +151,14 @@ def port(resolution, name, stack=''):
 
 def key_line(home, folder=None):
     """The name of the ticket line that holds the key: the `key_line` port resolved from `home` for
-    `folder` (resolve; default the current folder), without one trailing colon (a profile `key_line: Jira:` names the line `Jira`)."""
-    return port(resolve(home, folder), 'key_line').value.removesuffix(':')
+    `folder` (resolve; default the current folder), as key_line_of reads it."""
+    return key_line_of(resolve(home, folder))
+
+
+def key_line_of(resolution):
+    """The name of the ticket line that holds the key: the `key_line` port of `resolution`, without one trailing
+    colon (a profile `key_line: Jira:` names the line `Jira`)."""
+    return port(resolution, 'key_line').value.removesuffix(':')
 
 
 def adr_folder(home, folder=None):

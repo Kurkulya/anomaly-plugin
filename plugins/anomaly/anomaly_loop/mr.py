@@ -293,13 +293,14 @@ def run_body(args, environ):
         privacy.check_text('mr body', '--docs-gate', docs_gate)
     found = locate(target)
     repo = gitrepo.repo_for(args.repo)
-    key_line = ports.key_line(home, repo)
+    resolution = ports.resolve(home, repo)
+    key_line = ports.key_line_of(resolution)
     if found.unit:
-        parts = unit_parts(target, repo, ports.resolve(home, repo), key_line, docs_gate)
+        parts = unit_parts(target, repo, resolution, key_line, docs_gate)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')
-        parts = adhoc_parts(target, repo, ports.resolve(home, repo), key_line)
+        parts = adhoc_parts(target, repo, resolution, key_line)
     text, body = render(*parts, args.draft)
     check_privacy('mr body', parts[0], body)
     size = len(body.encode('utf-8'))

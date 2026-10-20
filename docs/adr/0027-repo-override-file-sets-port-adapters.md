@@ -33,6 +33,7 @@ The override file is already personal, per repository and outside the team repos
 - Only `ports --repo` showing the override: `mr` would still run the profile's tool while `ports` names the override.
 - Every profile key overridable: `ticket_key` and `build_skills` are read with no repo, so a per-repo value has nothing to apply to.
 - A whole-map replace: a repo that overrides one stack would silently lose the others.
+- A notice when a command runs outside a repository and falls back to `profile.md`: outside a repository there is no override file to miss, so `profile.md` is the right answer, and a notice would print on every such run.
 
 ## Accepted risks
 

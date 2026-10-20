@@ -29,9 +29,10 @@ object is schema 1; its keys, in this order:
               work-unit line, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   warnings    one text per ticket that cannot be loaded or classified; that ticket is left out; one text per file
               that cannot be read (`log.md`, `mr.md`, or a ticket or `log.md` the pick reads, which the pick then
-              leaves out) or a `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened
-              reads as missing); when several units match the branch, one text that names the units not picked; an
-              unfilled `--home` placeholder notice comes first (stdout holds only the JSON)
+              leaves out, or the override file the `branch` port reads, or a git failure naming it) or a
+              `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened reads as missing);
+              when several units match the branch, one text that names the units not picked; an unfilled `--home`
+              placeholder notice comes first (stdout holds only the JSON)
 
 A `--unit` value that check.unit_folders gives no folder for (a name with no unit folder, `adhoc`, `.`, `..`, a
 path other than `.anomaly/<name>`) prints only `schema`, `unit` (null) and `warnings`; so do no `.anomaly/`
@@ -257,13 +258,13 @@ def pick_unit(folders, branch, home, root):
     picked: build names those of the picked unit itself. An override file the `branch` port cannot read skips the
     pick by branch pattern and is named in `warnings` too."""
     skipped = {folder: [] for folder in folders}   # per unit, the texts of the files the pick left out
-    port_warnings = []   # the override file of the `branch` port cannot be read
+    port_warnings = []   # the override file of the `branch` port cannot be read or named
     if branch:
         matches = [folder for folder in folders if has_base(folder, branch, skipped[folder])]
         if not matches:
             try:
                 pattern = ports.port(ports.resolve(home, root), BRANCH_PORT).value
-            except READ_ERRORS as error:
+            except READ_ERRORS + (gitrepo.GitError,) as error:   # git names the override file
                 pattern = ''
                 port_warnings.append(f'the {BRANCH_PORT} port cannot be read, the unit pick by branch pattern was '
                                      f'skipped: {error}')

@@ -1371,8 +1371,8 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   or `metrics.jsonl` is not UTF-8.
 - `warnings`: a list of texts, empty when all is well. Each of these gets one text:
   - a ticket that cannot be loaded or classified, which is left out;
-  - a file that cannot be read: `log.md`, `mr.md`, or a ticket or `log.md` that the unit pick reads
-    (the pick leaves it out);
+  - a file that cannot be read: `log.md`, `mr.md`, a ticket or `log.md` that the unit pick reads
+    (the pick leaves it out), or the override file the `branch` port reads, or a git failure naming it;
   - a `work-units.jsonl` or `metrics.jsonl` that is not UTF-8 (one that cannot be opened reads as
     missing, not as a warning);
   - several units that match the branch: one text names the units not picked.

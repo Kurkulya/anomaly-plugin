@@ -8,8 +8,9 @@ import os
 import re
 import unittest
 from datetime import date
+from unittest import mock
 
-from anomaly_loop import paths
+from anomaly_loop import gitrepo, paths
 from tests import test_worklog
 from tests.fixtures import PLUGIN, GitFixture, assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -538,6 +539,15 @@ class EveryCaseTest(ProgressCase):
         report = self.pick()
         self.assertEqual((report['unit'], report['picked_by']), (self.ALPHA, 'newest-log'))
         self.assert_warned_about(report, 'repo.md')
+
+    def test_a_git_failure_while_naming_the_override_file_is_a_warning_and_the_pick_goes_on(self):
+        """D-16: as above, but naming the override file fails in git."""
+        self.put_unit(self.ALPHA, self.OPEN, ['2026-10-01 09:00 build: started'])
+        self.on_branch('feat/other')
+        with mock.patch('anomaly_loop.ports.resolve', side_effect=gitrepo.GitError('git rev-parse failed: boom')):
+            report = self.pick()
+        self.assertEqual((report['unit'], report['picked_by']), (self.ALPHA, 'newest-log'))
+        self.assert_warned_about(report, 'git rev-parse failed: boom')
 
     def test_a_gone_working_folder_with_no_repo_gives_unit_null_and_a_warning(self):
         """AC-17, D-16: with no `--repo` the start is the working folder, which no longer exists."""

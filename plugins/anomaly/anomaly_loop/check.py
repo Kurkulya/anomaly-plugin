@@ -354,6 +354,15 @@ def logged_ac_ids(text):
     return ids, errors
 
 
+def unit_folder(folder):
+    """`folder` as a Path; a RecordError `<folder>: not a folder` when it is none (checked by stories and slice,
+    and by their commands before the ports resolve through it)."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise files.RecordError(f'{folder}: not a folder')
+    return folder
+
+
 def stories(folder, adr_folder=ADR_FOLDER_CORE):
     """(errors, warnings) for a work-unit folder, each a list of one-line strings; `adr_folder` is the folder
     where an ADR owner is looked up besides the adr/ of a unit folder. A missing
@@ -361,9 +370,7 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
     recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn. A folder that is not
     `<root>/.anomaly/<unit>` gets one layout error and no owner lookup, since `<root>` is found from that
     layout."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        raise files.RecordError(f'{folder}: not a folder')
+    folder = unit_folder(folder)
     errors, warnings = [], []
     in_layout = folder.resolve().parent.name in OWNER_HOME_DIRS
     if not in_layout:
@@ -600,9 +607,7 @@ def slice(folder, key_line=KEY_LINE_CORE):
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
     line anchor (fenced code blocks and copied `- D-n:` lines are not checked). A ticket over 5 KB only warns."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        raise files.RecordError(f'{folder}: not a folder')
+    folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
               for path in sorted(tickets_dir.glob('*.md')) if TICKET_NUMBER.match(path.name)]
@@ -988,12 +993,12 @@ def print_check(word, errors, warnings, folder):
 
 
 def run_stories(args, environ):
-    adr_folder = ports.adr_folder(paths.resolve_home(args.home, environ), args.folder)
+    adr_folder = ports.adr_folder(paths.resolve_home(args.home, environ), unit_folder(args.folder))
     return print_check('stories', *stories(args.folder, adr_folder), args.folder)
 
 
 def run_slice(args, environ):
-    key_line = ports.key_line(paths.resolve_home(args.home, environ), args.folder)
+    key_line = ports.key_line(paths.resolve_home(args.home, environ), unit_folder(args.folder))
     return print_check('slice', *slice(args.folder, key_line), args.folder)
 
 

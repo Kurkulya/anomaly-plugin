@@ -693,7 +693,8 @@ class CheckStoriesTest(unittest.TestCase):
         code, out, err = run()
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('decisions.md', out)
-        assert_cli_error(self, run_cli('check', 'stories', str(self.folder / 'missing')), 'missing')
+        missing = self.folder / 'missing'
+        assert_cli_error(self, run_cli('check', 'stories', str(missing)), f'anomaly: {missing}: not a folder\n')
 
     def test_the_adr_folder_port_names_the_folder_where_an_adr_owner_is_found(self):
         """AC-10, through the CLI: a profile `adr_folder: decisions/` makes `ADR-0003` resolve to
@@ -930,7 +931,8 @@ class CheckSliceTest(unittest.TestCase):
         self.assert_error('stories.md:', 'missing')
 
     def test_a_missing_folder_is_a_cli_error(self):
-        assert_cli_error(self, run_cli('check', 'slice', str(self.folder / 'missing')), 'missing')
+        missing = self.folder / 'missing'
+        assert_cli_error(self, run_cli('check', 'slice', str(missing)), f'anomaly: {missing}: not a folder\n')
 
     def test_an_empty_tests_or_key_value_is_an_error_on_its_own_line(self):
         for key, line in (('Tests', 7), ('Key', 6)):

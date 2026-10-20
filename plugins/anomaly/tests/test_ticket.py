@@ -203,6 +203,16 @@ class ShowTest(TicketTestCase):
         self.assertIn('Story: ABC-3', out)
         self.assertNotIn('Key: ABC-1', out)
 
+    def test_prints_the_line_that_the_key_line_of_the_override_file_of_the_tickets_repo_names(self):
+        """AC-14: `key_line` is only in `<home>/repos/<repo>.md` of the repo that holds the ticket, and the command
+        runs from a working folder in another repository, so only the ticket's path names the repo."""
+        GitFixture(self.root)
+        write_text(self.home / 'repos' / f'{self.root.name}.md', '---\nkey_line: Jira\n---\n')
+        path = self.ticket_path(TICKET_TEXT.replace('Key: no-ticket', 'Jira: ABC-3\nKey: ABC-1'))
+        out = self.run_ticket('show', str(path))[1].splitlines()
+        self.assertIn('Jira: ABC-3', out)
+        self.assertNotIn('Key: ABC-1', out)
+
 
 class GateTest(TicketTestCase):
     def write_blockers(self, **statuses):

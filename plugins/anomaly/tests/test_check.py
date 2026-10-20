@@ -718,6 +718,17 @@ class CheckStoriesTest(unittest.TestCase):
                 code, out, err = check(owner)
                 self.assertEqual((code, err), (0, ''), out)
 
+    def test_the_adr_folder_of_the_override_file_of_the_folders_repo_is_read_from_another_working_folder(self):
+        """AC-13: the `adr_folder` is only in `<home>/repos/<repo>.md` of the repo that holds the unit folder, and the
+        command runs from a working folder in another repository, so only the folder it checks names the repo."""
+        repo = GitFixture(self.root)
+        home = self.root / 'home'
+        write_text(home / 'repos' / f'{self.root.name}.md', '---\nadr_folder: decisions/\n---\n')
+        write_text(repo.root / 'decisions' / '0003-z.md', '# 3\n')
+        self.put(stories=GOOD_STORIES.replace('ticket 05', 'ADR-0003'), decisions=GOOD_DECISIONS)
+        code, out, err = run_cli('check', 'stories', str(self.folder), '--home', str(home))
+        self.assertEqual((code, err), (0, ''), out)
+
     def test_an_adr_folder_outside_the_repo_falls_back_to_the_core_folder(self):
         """ADR-0017's accepted risk: an absolute, `..`, `.` or URL value names no folder of the repo, so the
         lookup uses the core folder `docs/adr`; a relative value is normalized (no slash, no `./`)."""

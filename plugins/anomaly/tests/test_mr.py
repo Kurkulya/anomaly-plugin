@@ -150,6 +150,12 @@ class UnitCase(MrCase):
         self.make(folder, *flags)
         return self.read(folder / 'mr-body.md')
 
+    def finish(self, folder, *options):
+        """Write the unit's finish file through `mr finish`, the one writer of it; requires exit 0."""
+        code, out, err = run_cli('mr', 'finish', str(folder), *options, '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''), out)
+        return Path(out.strip())
+
 
 class BodyTest(UnitCase):
     def test_a_unit_with_every_fact_has_the_seven_sections_with_their_facts(self):
@@ -236,6 +242,56 @@ class BodyTest(UnitCase):
             self.assertNotIn(self.merges[0][:7], text)
             self.assertNotIn(short, text)
             self.assertNotIn('|', text)
+
+    def test_each_open_line_of_the_finish_file_is_a_finish_line_of_still_open_after_the_ticket_items(self):
+        """AC-7."""
+        folder = self.unit()
+        self.finish(folder, '--open', 'first finish leftover', '--breaking', 'unrelated change', '--open',
+                    'second finish leftover')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['still open'],
+                         [f'- {OPEN_ITEM} (ticket 01)', '- first finish leftover (finish)',
+                          '- second finish leftover (finish)'], body)
+
+    def test_a_finish_open_item_alone_makes_the_still_open_section(self):
+        """AC-7: every ticket says `Open: none`, so the finish item is the only line."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        self.finish(folder, '--open', 'only finish leftover')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body).get('still open'), ['- only finish leftover (finish)'], body)
+
+    def test_each_breaking_line_of_the_finish_file_is_a_line_of_breaking_changes_after_the_decision_items(self):
+        """AC-8: the finish lines have no suffix; an `Open:` line of the file does not reach this section."""
+        folder = self.unit()
+        self.finish(folder, '--breaking', 'first finish break', '--open', 'a finish leftover', '--breaking',
+                    'second finish break')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'],
+                         [*(f'- {line}' for line in BREAKING), '- first finish break', '- second finish break'], body)
+
+    def test_a_finish_item_loses_a_commit_id_and_a_pipe_like_a_ticket_item(self):
+        """AC-9: the full merge id, a 7-character id and `a|b` are written into a finish open and breaking item."""
+        short = '1a2b3c4'
+        folder = self.unit()
+        self.finish(folder, '--open', f'retry {self.merges[0]} and {short} fails', '--breaking', f'drops {short} for a|b')
+        title, body = self.body_of(folder)
+        found = sections(body)
+        self.assertIn('- retry and fails (finish)', found['still open'])
+        self.assertIn('- drops for a/b', found['breaking changes'])
+        for text in (title, body):
+            self.assertNotIn(self.merges[0][:7], text)
+            self.assertNotIn(short, text)
+            self.assertNotIn('|', text)
+
+    def test_with_no_finish_file_still_open_and_breaking_changes_hold_only_the_ticket_and_decision_items(self):
+        """AC-10: today's lines, exactly, and no `(finish)` anywhere."""
+        folder = self.unit()
+        self.assertFalse((folder / 'finish.md').exists())
+        _, body = self.body_of(folder)
+        found = sections(body)
+        self.assertEqual(found['still open'], [f'- {OPEN_ITEM} (ticket 01)'], body)
+        self.assertEqual(found['breaking changes'], [f'- {line}' for line in BREAKING], body)
+        self.assertNotIn('(finish)', body)
 
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
         """AC-36: only a line that starts as an attribution line is dropped."""

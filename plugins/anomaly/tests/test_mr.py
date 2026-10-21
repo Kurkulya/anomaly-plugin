@@ -412,6 +412,13 @@ class BodyTest(UnitCase):
         self.assertEqual(sections(body)['breaking changes'],
                          [*(f'- {line}' for line in BREAKING), '- a finish break'], body)
 
+    def test_a_break_repeated_in_decisions_alone_is_listed_as_often_as_it_is_written(self):
+        """AC-10: with no finish file, Breaking changes are the decisions.md lines as they are."""
+        folder = self.unit(breaking=(BREAKING[0], BREAKING[0]))
+        self.assertFalse((folder / 'finish.md').exists())
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'], [f'- {BREAKING[0]}', f'- {BREAKING[0]}'], body)
+
     def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_writes_no_body(self):
         """AC-6 (cumulative review): `mr body` refuses the link `mr finish` refuses."""
         folder = self.unit()

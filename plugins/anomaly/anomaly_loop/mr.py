@@ -50,6 +50,7 @@ lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket
 `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be a work unit folder (a folder in
 `.anomaly/`, not `adhoc`).
 """
+import errno
 import re
 import sys
 from importlib import import_module
@@ -64,6 +65,8 @@ BODY_FILE = 'mr-body.md'                 # in a work unit folder
 ADHOC_SUFFIX = '.mr-body.md'             # after the name of an ad-hoc ticket, beside it
 STATE_FILE = 'mr.md'                     # the MR link and the gate lines, in a work unit folder
 ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, beside it
+FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
+FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL = 'MR', 'Reviewed', 'Verified'
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
@@ -119,6 +122,16 @@ def register(commands, common):
         gate.add_argument('ref', help='a commit id, branch or tag; written as the full commit id')
         gate.add_argument('--repo', help=gitrepo.REPO_HELP)
         gate.set_defaults(handler=handler)
+    finish = actions.add_parser('finish', parents=[common],
+                                help='append one Open: or Breaking: line per item to finish.md, no line twice; '
+                                     'prints the file path')
+    finish.add_argument('target', help='a work-unit folder (writes finish.md in it)')
+    for option, help_text in (('--open', 'an item the finish leaves open'),
+                              ('--breaking', 'a breaking change approved during the finish')):
+        finish.add_argument(option, dest='items', action='append', metavar='ITEM',
+                            type=lambda item, option=option: (option, item),   # one list, in call order
+                            help=f'{help_text}, one line (repeatable); `{option}=<item>` when it starts with `-`')
+    finish.set_defaults(handler=run_finish)
 
 
 def plain(text):
@@ -462,3 +475,34 @@ def run_reviewed(args, environ):
 
 def run_verified(args, environ):
     return write_gate(args, VERIFIED_LABEL)
+
+
+# ---------- finish ----------
+
+def run_finish(args, environ):
+    lines = []
+    for option, item in args.items or []:   # every item is checked before anything is written
+        item = records.require_one_line(f'mr finish: {option}', item)
+        privacy.check_text('mr finish', option, item)
+        lines.append(f'{FINISH_LABELS[option]}: {item}')
+    if not lines:
+        raise RecordError('mr finish: give at least one --open or --breaking item')
+    if not locate(args.target).unit:
+        raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
+    path = Path(args.target) / FINISH_FILE
+    if path.is_symlink():
+        raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}')
+    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    ending = ticket.line_ending(present)
+    written = {body.strip() for body, _ in present}
+    new = [line for line in dict.fromkeys(lines) if line not in written]
+    if new:
+        separator = ending if present and not present[-1][1] else ''
+        try:
+            files.append_text(path, separator + ''.join(line + ending for line in new), no_follow=True)
+        except OSError as error:   # the file may have become a symlink since the check
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}') from None
+            raise
+    print(path)
+    return 0

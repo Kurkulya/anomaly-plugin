@@ -864,5 +864,113 @@ class GateLineTest(MrCase):
                 self.assertFalse((self.folder / 'mr.md').exists())
 
 
+class FinishTest(MrCase):
+    """`mr finish <work unit folder> --open '<item>' --breaking '<item>'` (mr-body-finish-results ticket 01): one
+    `Open: <item>` or `Breaking: <item>` line per item in `<folder>/finish.md`, nothing written on a refusal."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = self.repo.root / '.anomaly' / UNIT
+        write_text(self.folder / 'stories.md', '# A unit\n')
+        self.finish_file = self.folder / 'finish.md'
+
+    def finish(self, *options, target=None):
+        return run_cli('mr', 'finish', str(target or self.folder), *options, '--home', str(self.home))
+
+    def lines(self):
+        return self.finish_file.read_text(encoding='utf-8').splitlines()
+
+    def test_open_creates_the_file_appends_the_open_line_and_prints_the_path(self):
+        """AC-1."""
+        self.assertFalse(self.finish_file.exists())
+        code, out, err = self.finish('--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(str(self.finish_file), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
+        code, out, err = self.finish('--open', 'second item')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: second item'])
+
+    def test_breaking_and_several_options_are_written_in_the_order_given(self):
+        """AC-2."""
+        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open', '--breaking', BREAKING[1],
+                                     '--open', 'second open')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open', f'Breaking: {BREAKING[1]}',
+                                        'Open: second open'])
+
+    def test_a_call_with_no_option_is_refused_naming_both_options_and_writes_nothing(self):
+        """AC-3."""
+        assert_cli_error(self, self.finish(), '--open', '--breaking')
+        self.assertFalse(self.finish_file.exists())
+
+    def test_an_item_with_a_line_break_or_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
+        """AC-4: also when an earlier item of the same call is fine."""
+        cases = (('--open', 'first line\nsecond line'), ('--breaking', 'first line\nsecond line'),
+                 ('--open', PRIVACY_PROBLEMS[0]), ('--breaking', PRIVACY_PROBLEMS[1]))
+        for option, item in cases:
+            with self.subTest(option=option, item=item):
+                assert_cli_error(self, self.finish(option, item), option)
+                self.assertFalse(self.finish_file.exists())
+                assert_cli_error(self, self.finish('--open', OPEN_ITEM, option, item), option)
+                self.assertFalse(self.finish_file.exists())
+
+    def test_a_refused_call_leaves_the_lines_already_in_the_file_as_they_were(self):
+        """AC-4."""
+        self.assertEqual(self.finish('--open', OPEN_ITEM)[0], 0)
+        before = self.finish_file.read_bytes()
+        assert_cli_error(self, self.finish('--breaking', BREAKING[0], '--open', PRIVACY_PROBLEMS[0]), '--open')
+        self.assertEqual(self.finish_file.read_bytes(), before)
+
+    def test_a_line_already_in_the_file_or_given_earlier_in_the_call_is_not_written_again(self):
+        """AC-5."""
+        write_text(self.finish_file, f'Open: {OPEN_ITEM}\n')
+        code, out, err = self.finish('--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
+        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0], '--open', 'new item',
+                                     '--breaking', BREAKING[0], '--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: new item', f'Breaking: {BREAKING[0]}'])
+
+    def test_a_crlf_file_keeps_crlf_throughout_and_the_new_lines_end_with_crlf(self):
+        """D-8 (the `log add` line-ending rule): a CRLF file stays CRLF."""
+        self.finish_file.write_bytes(b'Open: old item\r\n')
+        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0])
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.finish_file.read_bytes(),
+                         f'Open: old item\r\nOpen: new item\r\nBreaking: {BREAKING[0]}\r\n'.encode())
+
+    def test_a_file_without_a_final_newline_gets_one_before_the_new_line_and_ends_with_one(self):
+        """D-8 (the `log add` line-ending rule): the old last line is not joined to the new one."""
+        self.finish_file.write_bytes(b'Open: old item')
+        code, out, err = self.finish('--open', 'new item')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\nOpen: new item\n')
+
+    def test_an_ad_hoc_ticket_and_a_missing_folder_are_refused_with_an_error(self):
+        """AC-6."""
+        code, out, err = run_cli('ticket', 'adhoc', 'make the widget list handle empty input', '--slug', 'fix-widget-list',
+                                 '--repo', str(self.repo.root), '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''))
+        ticket = Path(out.strip())
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=ticket), str(ticket))
+        self.assertEqual(list(ticket.parent.glob('*finish*')), [])
+        missing = self.root / 'missing'
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=missing), str(missing))
+        self.assertFalse(missing.exists())
+
+    def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
+        """AC-6."""
+        outside = self.root / 'outside.md'
+        write_text(outside, 'Open: elsewhere\n')
+        try:
+            os.symlink(outside, self.finish_file)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md')
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'Open: elsewhere\n')
+
+
 if __name__ == '__main__':
     unittest.main()

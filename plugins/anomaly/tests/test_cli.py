@@ -1997,5 +1997,19 @@ class AmendedLinesDocsTest(unittest.TestCase):
         self.assertRegex(text, r'lists? them in the handoff')
 
 
+class FinishFileAdrTest(unittest.TestCase):
+    """Mr-body-finish-results ticket 01, AC-19."""
+    ADRS = PLUGIN.parent.parent / 'docs' / 'adr'
+
+    def test_adr_0028_names_the_finish_file_and_its_only_writer(self):
+        if not self.ADRS.is_dir():
+            self.skipTest('no docs/adr two folders above the plugin: an installed copy, not the repository')
+        found = sorted(self.ADRS.glob('0028-*.md'))
+        self.assertEqual(len(found), 1, 'docs/adr/0028-*.md is missing')
+        text = found[0].read_text(encoding='utf-8')
+        self.assertIn('finish.md', text)
+        self.assertIn('mr finish', text)
+
+
 if __name__ == '__main__':
     unittest.main()

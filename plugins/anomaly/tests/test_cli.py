@@ -1686,7 +1686,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 71   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21)
+    SKILL_MAX_BYTES = 5 * 1024 + 96   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain

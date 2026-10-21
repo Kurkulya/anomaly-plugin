@@ -1,5 +1,6 @@
 """Reading and writing loop files: JSON lines, atomic whole-file writes and a raw `append_text` (UTF-8, no line
 ending translation); and the one reader of a UTF-8 text input (a record file, a batch, an option's file or stdin)."""
+import errno
 import json
 import os
 import sys
@@ -13,6 +14,10 @@ LOCK_POLL_SECONDS = 0.05
 class RecordError(ValueError):
     """A loop file or record that cannot be used as it is; the CLI prints it as `anomaly: ...`.
     Code outside this module uses it as records.RecordError."""
+
+
+class HardLinkError(OSError):
+    """append_text(single_link=True): the file has a second hard link, so the append would also change it there."""
 
 
 def read_input(source, keep_bom=False):
@@ -76,12 +81,26 @@ def append_line(path, obj):
         f.write(dump(obj) + '\n')
 
 
-def append_text(path, text, *, no_follow=False):
+def append_text(path, text, *, no_follow=False, single_link=False):
     """Add this text at the end of the file, as UTF-8 with no line ending translation; earlier bytes are
     never rewritten. The file and its missing parent folders are made. With no_follow, a path that is a
-    symlink is not opened (OSError, errno ELOOP) where the platform has os.O_NOFOLLOW."""
+    symlink is not opened (OSError, errno ELOOP) where the platform has os.O_NOFOLLOW. With single_link
+    (no_follow implied), an existing path is opened without O_CREAT and a missing one is made with O_EXCL, so
+    a symlink never makes its target; before the write the opened handle must be the file the path names
+    (same device and inode, else OSError errno ELOOP) and have one link (else HardLinkError)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if single_link:
+        flags = os.O_WRONLY | os.O_APPEND | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+        fd = os.open(path, flags if os.path.lexists(path) else flags | os.O_CREAT | os.O_EXCL, 0o666)
+        with os.fdopen(fd, 'ab') as f:
+            opened, named = os.fstat(fd), os.lstat(path)
+            if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
+                raise OSError(errno.ELOOP, 'the opened file is not the one the path names', str(path))
+            if opened.st_nlink > 1:
+                raise HardLinkError(errno.EMLINK, 'the file has a second hard link', str(path))
+            f.write(text.encode('utf-8'))
+        return
     if no_follow and hasattr(os, 'O_NOFOLLOW'):
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o666)
         with os.fdopen(fd, 'ab') as f:

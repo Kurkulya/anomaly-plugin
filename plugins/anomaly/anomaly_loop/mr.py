@@ -5,8 +5,9 @@
 Writes the MR body to a file (bodies go through files, ADR-0007). The file starts with `Title: <type>(<key>): <summary>`
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
 ad-hoc ticket gives the sibling file `<ticket name>.mr-body.md` in `.anomaly/adhoc/`; a file target outside that
-folder is refused. Facts come only from the ticket files, the AC file (`stories.md`, ADR-0011), `decisions.md`
-and, for an ad-hoc ticket, the commit subjects of its branch; never the diff.
+folder is refused. Facts come only from the ticket files, the AC file (`stories.md`, ADR-0011), `decisions.md`,
+the finish file (`finish.md`, written by `mr finish`) and the merge commit subjects of the branch, or, for an ad-hoc
+ticket, the subjects of the non-merge commits of its branch; never the diff.
 
 The title: the type is the part of the current branch name before the first `/` when it is an Angular type, else
 `feat` (for a work unit and an ad-hoc ticket alike); the key of a unit is the key every keyed ticket shares, the unit
@@ -16,11 +17,14 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets, with the missing ids), Still open (their `Open:` items), Breaking changes (the `- Breaking:` and
-`- D-n: Breaking:` lines of decisions.md), Tested, How to review. With `--draft` the body is two lines: the Why,
-then `Work in progress` (one line when there is no Why).
+by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
+marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
+`Breaking:` lines of finish.md), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
+then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
+oldest first; the base is the local ref `origin/<base>` when it exists, no fetch). With `--draft` the body is two
+lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
-subjects of the commits on the current branch that are not on the repo base).
+subjects of the non-merge commits on the current branch that are not on the repo base).
 
 A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
 `warning:` line and is still written. The file path is printed. The title or a body line with a privacy
@@ -31,6 +35,7 @@ problem (`privacy.privacy_problems`) is an error that names its section (`check_
   mr show <work unit folder | ad-hoc ticket> [--repo <dir>]
   mr reviewed <work unit folder> <ref> [--repo <dir>]
   mr verified <work unit folder> <ref> [--repo <dir>]
+  mr finish <work unit folder> (--open <item> | --breaking <item>)...
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
@@ -49,6 +54,10 @@ ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`, which h
 lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket reviewed`, `ticket verified`), so
 `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be a work unit folder (a folder in
 `.anomaly/`, not `adhoc`).
+
+`finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
+and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
+check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink are refused.
 """
 import errno
 import re

@@ -2494,7 +2494,7 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
-request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9 KB or less); the
+request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9515 bytes or less); the
 kickoff text `KICKOFF.md` (1 KB or less) is read only in chip mode, and the parallel text
 `PARALLEL.md` (3200 bytes or less) only after you pick a parallel wave. Its only pre-approved tool is
 the CLI.
@@ -2654,7 +2654,7 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build: 9269 bytes, conduct: 9 KB, review: 8216 bytes) and an agent
+  `SKILL.md` is 8 KB or less (build: 9269 bytes, conduct: 9515 bytes, review: 8216 bytes) and an agent
   file is 6 KB or less.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that

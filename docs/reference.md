@@ -2373,7 +2373,7 @@ decision.
   ignores, such as a local work-unit folder, exists in one checkout only, so it is live whether or
   not it is on disk), or when a tracked file or folder equals it or ends with `/<claim>` (whole path parts only, so `scripts/tool.py` is
   live for `tools/scripts/tool.py` and a bare `SKILL.md` is live when any tracked `SKILL.md`
-  exists). It is dead only when none of these holds. A claim is a backticked word that has no
+  exists), or when a claim with no extension in its last part has a tracked `<claim>.<ext>` or `<claim>/index.<ext>` (`./bootstrap` for `src/root/bootstrap.tsx`), or when a claim with no `.` has a first part found nowhere (beside the file, at the root, in a tracked path: a rule name such as `acme/no-raw-fetch`). It is dead only when none of these holds. A claim is a backticked word that starts with no `@` (a scoped package name) and has no
   space, glob, placeholder or colon character (a trailing `:12` or `:12-20` line cite is cut off
   first) and either holds a `/` or is a bare file name ending in `.md`, `.py`, `.json`, `.toml`,
   `.yml`, `.yaml`, `.sh` or `.txt`; or the target of a markdown link that is relative (a URL, an

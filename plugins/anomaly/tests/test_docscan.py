@@ -298,7 +298,8 @@ class PathLivenessTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = GitFixture(Path(tmp.name).resolve() / 'repo')
         files = {'tools/scripts/tool.py': 'X = 1\n', 'docs/deep/GUIDE.md': '# Guide\n', 'lib/vendor/a.txt': 'a\n',
-                 'sub/helper.py': 'X = 1\n', 'top.py': 'X = 1\n', 'README.md': '# Demo\n'}
+                 'sub/helper.py': 'X = 1\n', 'top.py': 'X = 1\n', 'README.md': '# Demo\n',
+                 'src/app.ts': 'x\n', 'src/root/bootstrap.tsx': 'x\n', 'src/lib/index.ts': 'x\n'}
         for relative, text in files.items():
             self.repo.write(relative, text)
         self.repo.commit(list(files), 'docs: plant', date(2026, 10, 1))
@@ -334,6 +335,24 @@ class PathLivenessTest(unittest.TestCase):
         the same line still is."""
         self.assertEqual(self.dead('CLAUDE.md', 'See `../../outside.md`, [up](../up.md) and `gone/missing.py`.'),
                          ['gone/missing.py does not exist'])
+
+    def test_a_claim_that_starts_with_an_at_sign_is_a_package_name_not_a_path(self):
+        self.assertEqual(self.dead('CLAUDE.md', 'Maps via `@vis.gl/react-google-maps`, `@hookform/resolvers` and `@/`.'),
+                         [])
+
+    def test_a_claim_with_no_dot_whose_first_part_is_found_nowhere_is_a_rule_name_not_a_path(self):
+        self.assertEqual(self.dead('CLAUDE.md',
+                                   'Rules `acme/no-raw-fetch`, `react/incompatible-library` and `react-hooks-js/`.'), [])
+
+    def test_a_module_name_without_an_extension_is_live_when_a_tracked_file_has_it_with_an_extension_or_as_index(self):
+        for path, claim in (('src/root/CLAUDE.md', './bootstrap'), ('CLAUDE.md', './bootstrap'),
+                            ('CLAUDE.md', 'src/lib')):
+            with self.subTest(path=path, claim=claim):
+                self.assertEqual(self.dead(path, f'Starts in `{claim}`.'), [])
+
+    def test_a_claim_under_a_tracked_folder_that_has_no_such_file_is_still_dead_with_or_without_a_dot(self):
+        self.assertEqual(self.dead('CLAUDE.md', 'Is `src/gone/file` and `src/gone.py`.'),
+                         ['src/gone/file does not exist', 'src/gone.py does not exist'])
 
     def test_a_path_that_git_ignores_is_live_whether_or_not_it_is_on_disk(self):
         """An ignored folder that is not a unit home is in one checkout only: a clone must not report it. Without the

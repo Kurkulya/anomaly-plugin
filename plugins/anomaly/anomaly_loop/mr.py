@@ -89,6 +89,7 @@ DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source o
 NO_OPEN = re.compile(r'none\.?', re.I)
 WHY_KEY = 'Why'
 WHAT_TO_BUILD_KEY = 'What to build'
+HOW_TO_REVIEW_LINE = 'Review the merge commits one at a time, in order:'
 
 
 def register(commands, common):
@@ -185,9 +186,10 @@ def tested_lines(merged, docs_gate, resolution):
     return facts(lines)
 
 
-def unit_parts(folder, repo, resolution, key_line, docs_gate):
+def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
-    title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket."""
+    title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
+    no section, so it does not read the merges of the branch."""
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
@@ -204,6 +206,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
     finish_path = folder / FINISH_FILE
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
@@ -213,8 +216,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
         ('Breaking changes', [f'- {fact}' for fact in facts([*(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
                                                               *ticket.values_of(finish, FINISH_LABELS['--breaking'])])]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
-        ('How to review', [f'Review the merge commits one at a time, in order: {", ".join(p.stem for p, _ in merged)}.']
-         if merged else []),
+        ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
     key = (next(iter(keys)) if len(keys) == 1 else folder.resolve().name) if keys else NO_KEY
@@ -237,6 +239,15 @@ def branch_type(repo):
 def branch_subjects(repo, base):
     """The subjects of the commits on the current branch that are not on `base`, oldest first, merges left out."""
     done = gitrepo.run(repo, 'log', '--no-merges', '--reverse', '--format=%s', '--end-of-options', f'{base}..HEAD')
+    return done.stdout.splitlines()
+
+
+def merge_subjects(repo, base):
+    """The subjects of the merge commits on the first-parent chain of the current branch that are not on the base,
+    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`."""
+    remote = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}')
+    done = gitrepo.run(repo, 'log', '--first-parent', '--merges', '--reverse', '--format=%s', '--end-of-options',
+                       f'{remote or base}..HEAD')
     return done.stdout.splitlines()
 
 
@@ -313,7 +324,7 @@ def run_body(args, environ):
     resolution = ports.resolve(home, repo)
     key_line = ports.key_line_of(resolution)
     if found.unit:
-        parts = unit_parts(target, repo, resolution, key_line, docs_gate)
+        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')

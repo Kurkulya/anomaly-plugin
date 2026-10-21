@@ -6,7 +6,7 @@ Writes the MR body to a file (bodies go through files, ADR-0007). The file start
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
 ad-hoc ticket gives the sibling file `<ticket name>.mr-body.md` in `.anomaly/adhoc/`; a file target outside that
 folder is refused. Facts come only from the ticket files, the AC file (`stories.md`, ADR-0011), `decisions.md`
-and, for an ad-hoc ticket, the commit subjects of its branch; never the diff.
+and the commit subjects of the branch (all of them for an ad-hoc ticket, the merge commits for a unit); never the diff.
 
 The title: the type is the part of the current branch name before the first `/` when it is an Angular type, else
 `feat` (for a work unit and an ad-hoc ticket alike); the key of a unit is the key every keyed ticket shares, the unit
@@ -17,7 +17,8 @@ at a word so the title is under 70 characters.
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets, with the missing ids), Still open (their `Open:` items), Breaking changes (the `- Breaking:` and
-`- D-n: Breaking:` lines of decisions.md), Tested, How to review. With `--draft` the body is two lines: the Why,
+`- D-n: Breaking:` lines of decisions.md), Tested, How to review (`merge_subjects`: the first-parent merge commits on `<base>..HEAD`, oldest first,
+where `<base>` is `origin/<repo base>` when that local ref exists). With `--draft` the body is two lines: the Why,
 then `Work in progress` (one line when there is no Why).
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
 subjects of the commits on the current branch that are not on the repo base).
@@ -89,6 +90,7 @@ DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source o
 NO_OPEN = re.compile(r'none\.?', re.I)
 WHY_KEY = 'Why'
 WHAT_TO_BUILD_KEY = 'What to build'
+HOW_TO_REVIEW_LINE = 'Review the merge commits one at a time, in order:'
 
 
 def register(commands, common):
@@ -204,6 +206,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
     finish_path = folder / FINISH_FILE
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    review = [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
@@ -213,8 +216,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
         ('Breaking changes', [f'- {fact}' for fact in facts([*(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
                                                               *ticket.values_of(finish, FINISH_LABELS['--breaking'])])]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
-        ('How to review', [f'Review the merge commits one at a time, in order: {", ".join(p.stem for p, _ in merged)}.']
-         if merged else []),
+        ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}
     key = (next(iter(keys)) if len(keys) == 1 else folder.resolve().name) if keys else NO_KEY
@@ -237,6 +239,15 @@ def branch_type(repo):
 def branch_subjects(repo, base):
     """The subjects of the commits on the current branch that are not on `base`, oldest first, merges left out."""
     done = gitrepo.run(repo, 'log', '--no-merges', '--reverse', '--format=%s', '--end-of-options', f'{base}..HEAD')
+    return done.stdout.splitlines()
+
+
+def merge_subjects(repo, base):
+    """The subjects of the merge commits on the first-parent chain of the current branch that are not on the base,
+    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`."""
+    remote = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}')
+    done = gitrepo.run(repo, 'log', '--first-parent', '--merges', '--reverse', '--format=%s', '--end-of-options',
+                       f'{remote or base}..HEAD')
     return done.stdout.splitlines()
 
 

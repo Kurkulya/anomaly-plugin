@@ -44,6 +44,11 @@ One line per entry, written after each round, settled items only. Numbers are ne
   counts, up to the first `. Why:` or `. Source:`. The owner is never a `D-n` (a bracketed `(D-n)` is allowed), and
   follows the same existence rule as an Out of scope owner.
 
+## finish.md
+
+Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
+or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
+
 ## Ticket
 
 One file per ticket, `tickets/NN-slug.md`. `slice` writes these lines:

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS
 
@@ -812,7 +812,7 @@ class PlanningDocsTest(unittest.TestCase):
 
     def test_the_formats_doc_defines_each_shared_shape(self):
         """AC-3: stories.md, the D-n and T-n lines, the ticket, the log.md line, the triage words, the
-        next-step offer, the ADR front block."""
+        next-step offer, the ADR front block; the finish.md lines (AC-18)."""
         text = self.doc_text(self.FORMATS)
         for token in ('## stories.md', '## decisions.md', '- D-n:', '- T-n:', 'Source:', 'Avoid:', 'Amended <date>:',
                       'Key:', 'no-ticket', 'Repro:', '## log.md', 'anomaly log add', 'ACs: AC-1',
@@ -820,6 +820,13 @@ class PlanningDocsTest(unittest.TestCase):
                       '/anomaly:<name>', '- Decision:', '- Revisit:', '## Out of scope', '(verbatim', '— owner:'):
             with self.subTest(token=token):
                 self.assertIn(token, text)
+        parts = text.split('## finish.md', 1)   # mr-body-finish-results ticket 05, AC-18: the finish file's shape
+        self.assertEqual(len(parts), 2, 'formats.md has no "## finish.md" section')
+        section = parts[1].split('\n## ', 1)[0]
+        for label in mr.FINISH_LABELS.values():
+            with self.subTest(finish_label=label):
+                self.assertIn(f'{label}:', section)
+        self.assertIn('mr finish', section)
 
     def test_the_formats_doc_names_the_key_line_through_the_key_line_port_not_as_jira(self):
         """AC-11: the ticket shape and its key-line rule name the `key_line` port (core line `Key:`). A `Jira:`
@@ -1679,7 +1686,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 71   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21)
+    SKILL_MAX_BYTES = 5 * 1024 + 96   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
@@ -1724,6 +1731,9 @@ class ShipSkillTest(unittest.TestCase):
         self.assertIsNone(self.TICKET_KEY.search(example), 'a ticket key')
         self.assertIsNone(re.search(r'https?://|@\w|\b[0-9a-f]{7,40}\b', example), 'a link, a mention or a commit id')
         self.assertIsNotNone(self.DOMAIN_WORDS.search(example), 'no word of a made-up everyday domain')
+        self.assertRegex(example, rf'(?m)^{re.escape(mr.HOW_TO_REVIEW_LINE)}\n- \S',
+                         'How to review is not the line of mr.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
+                         '(mr-body-finish-results ticket 05, AC-18)')
 
 
 class ConductSkillTest(unittest.TestCase):

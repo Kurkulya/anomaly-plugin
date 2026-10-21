@@ -1827,6 +1827,17 @@ class ConductSkillTest(unittest.TestCase):
         self.assertEqual(len(finish), 1, 'the command list has no single `mr finish` line')
         self.assertIn('<unit>', finish[0])
 
+    def test_the_finish_fix_branch_step_records_the_open_findings_of_the_delta_round_and_calls_nothing_when_empty(self):
+        """Mr-body-finish-results ticket 04, AC-17 (Amended 2026-10-21), by key tokens: a sentence of step 18 names the
+        delta round, its findings and `mr finish` together; and the step says no `mr finish` call when there is
+        no item and no break."""
+        step = ' '.join(next(line for line in self.text().splitlines() if 'One fix branch off the tip' in line).split())
+        sentences = [part for part in re.split(r'(?<=[.;:]) ', step) if 'delta' in part and 'mr finish' in part]
+        self.assertTrue(sentences, 'no sentence of step 18 names the delta round and `mr finish` together')
+        self.assertTrue(any('finding' in part for part in sentences), 'the delta round sentence names no findings')
+        self.assertRegex(step, r'(?i)\b(no|without|skip|none|nothing)\b[^.;\[]*`mr finish`|`mr finish`[^.;\[]*'
+                               r'\b(skip|none|nothing|no call)\b', 'step 18 does not say "no call" when nothing is left')
+
 
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`

@@ -1933,7 +1933,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
   `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
   `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
-  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port
+  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines and the indented `Amended` lines under them (a host:port
   after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
   `@check.py:42`, or in a URL path right after the host (no port), such as
   `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the

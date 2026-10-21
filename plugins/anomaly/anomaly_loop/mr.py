@@ -30,7 +30,7 @@ subjects of the non-merge commits on the current branch that are not on the repo
 A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
 `warning:` line and is still written. The file path is printed. The title or a body line with a privacy
 problem (`privacy.privacy_problems`) is an error that names its section (`check_privacy`); no file is written.
-A `finish.md` that is a symlink is refused.
+A `finish.md` that is a symlink or a hard link is refused.
 
   mr put <work unit folder | ad-hoc ticket> [--repo <dir>]
   mr ready <work unit folder | ad-hoc ticket> [--repo <dir>]
@@ -59,9 +59,10 @@ lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
-check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink are refused.
+check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
 """
 import errno
+import os
 import re
 import sys
 from importlib import import_module
@@ -79,6 +80,7 @@ ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, b
 FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
 FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
+FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL = 'MR', 'Reviewed', 'Verified'
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
@@ -218,9 +220,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     breaking = facts(DECISION_TAIL.sub('', found.group(1))
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
-    if finish_path.is_symlink():
-        raise RecordError(f'mr body: {FINISH_SYMLINK}: {finish_path}')
-    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    check_finish_file(finish_path, 'mr body')
+    finish =ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
@@ -513,6 +514,15 @@ def run_verified(args, environ):
 
 # ---------- finish ----------
 
+def check_finish_file(path, command):
+    """Refuse a finish.md that is a symlink or has a second hard link: `command` would read or write a file that may
+    lie outside the unit folder."""
+    if path.is_symlink():
+        raise RecordError(f'{command}: {FINISH_SYMLINK}: {path}')
+    if path.is_file() and os.lstat(path).st_nlink > 1:
+        raise RecordError(f'{command}: {FINISH_HARDLINK}: {path}')
+
+
 def run_finish(args, environ):
     lines = []
     for option, item in args.items or []:   # every item is checked before anything is written
@@ -524,9 +534,8 @@ def run_finish(args, environ):
     if not locate(args.target).unit:
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
-    if path.is_symlink():
-        raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    check_finish_file(path, 'mr finish')
+    present =ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]

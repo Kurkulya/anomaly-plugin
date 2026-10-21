@@ -130,7 +130,7 @@ def register(commands, common):
                               ('--breaking', 'a breaking change approved during the finish')):
         finish.add_argument(option, dest='items', action='append', metavar='ITEM',
                             type=lambda item, option=option: (option, item),   # one list, in call order
-                            help=f'{help_text}, one line (repeatable)')
+                            help=f'{help_text}, one line (repeatable); `{option}=<item>` when it starts with `-`')
     finish.set_defaults(handler=run_finish)
 
 

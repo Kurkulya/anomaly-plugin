@@ -19,7 +19,7 @@ A work unit body has these sections, each left out when it has no facts: Why (th
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
-`Breaking:` lines of finish.md, each break once), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
+`Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
 then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
@@ -214,7 +214,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     criteria = [f'{len(ids) - len(missing)} of {len(ids)} covered'
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
-    breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
+    breaking = facts(DECISION_TAIL.sub('', found.group(1))
+                     for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
     if finish_path.is_symlink():
         raise RecordError(f'mr body: {FINISH_SYMLINK}: {finish_path}')
@@ -226,9 +227,9 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
                        + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
-        ('Breaking changes', [f'- {fact}' for fact in dict.fromkeys(facts([
-            *(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
-            *ticket.values_of(finish, FINISH_LABELS['--breaking'])]))]),
+        ('Breaking changes', [f'- {fact}' for fact in [
+            *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
+                         if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]

@@ -1196,6 +1196,20 @@ class FinishTest(MrCase):
         assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), 'Open: elsewhere\n')
 
+    def test_the_append_refuses_a_handle_that_is_not_the_named_file_or_has_a_second_link_and_writes_nothing(self):
+        """Cumulative review: with no O_NOFOLLOW (Windows) a symlink is opened through, so the opened handle is
+        checked against the path after the open; a link made after the first check is refused there too."""
+        write_text(self.finish_file, 'Open: old item\n')
+        other = self.root / 'other.md'
+        write_text(other, 'other\n')
+        with mock.patch.object(mr.os, 'fstat', return_value=os.stat(other)):
+            with self.assertRaisesRegex(RecordError, 'finish.md is a symlink, refused'):
+                mr.append_finish(self.finish_file, 'Open: new item\n')
+        os.link(self.finish_file, self.root / 'second.md')
+        with self.assertRaisesRegex(RecordError, 'finish.md is a hard link, refused'):
+            mr.append_finish(self.finish_file, 'Open: new item\n')
+        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\n')
+
 
 if __name__ == '__main__':
     unittest.main()

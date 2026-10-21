@@ -283,6 +283,16 @@ class BodyTest(UnitCase):
             self.assertNotIn(short, text)
             self.assertNotIn('|', text)
 
+    def test_an_item_a_hand_edit_wrote_as_a_bold_label_is_not_written_again_and_is_listed_once(self):
+        """AC-5 and AC-7 (review Low): `mr finish` sees the item the body reader sees, whatever the label's markup."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        path = folder / 'finish.md'
+        write_text(path, '**Open:** hand item\n')
+        self.finish(folder, '--open', 'hand item')
+        self.assertEqual(path.read_text(encoding='utf-8'), '**Open:** hand item\n')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body).get('still open'), ['- hand item (finish)'], body)
+
     def test_with_no_finish_file_still_open_and_breaking_changes_hold_only_the_ticket_and_decision_items(self):
         """AC-10: today's lines, exactly, and no `(finish)` anywhere."""
         folder = self.unit()

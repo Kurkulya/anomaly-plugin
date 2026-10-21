@@ -2557,8 +2557,9 @@ the CLI.
   delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
   after it, over all its rounds), one full verify and the `ui_check` port, `mr reviewed` and
   `mr verified` on the tip, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
-  `finish.md`: `--open` for each item the fix branch or its delta round leaves open, `--breaking` for
-  each break the user approves during the finish; with no such item there is no call.
+  `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
+  ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
+  the finish; with no such item there is no call.
 
 ## The architecture skill
 

@@ -6,7 +6,7 @@ Writes the MR body to a file (bodies go through files, ADR-0007). The file start
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
 ad-hoc ticket gives the sibling file `<ticket name>.mr-body.md` in `.anomaly/adhoc/`; a file target outside that
 folder is refused. Facts come only from the ticket files, the AC file (`stories.md`, ADR-0011), `decisions.md`
-and the commit subjects of the branch (all of them for an ad-hoc ticket, the merge commits for a unit); never the diff.
+and, for an ad-hoc ticket, the commit subjects of its branch; never the diff.
 
 The title: the type is the part of the current branch name before the first `/` when it is an Angular type, else
 `feat` (for a work unit and an ad-hoc ticket alike); the key of a unit is the key every keyed ticket shares, the unit
@@ -17,8 +17,7 @@ at a word so the title is under 70 characters.
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets, with the missing ids), Still open (their `Open:` items), Breaking changes (the `- Breaking:` and
-`- D-n: Breaking:` lines of decisions.md), Tested, How to review (`merge_subjects`: the first-parent merge commits on `<base>..HEAD`, oldest first,
-where `<base>` is `origin/<repo base>` when that local ref exists). With `--draft` the body is two lines: the Why,
+`- D-n: Breaking:` lines of decisions.md), Tested, How to review. With `--draft` the body is two lines: the Why,
 then `Work in progress` (one line when there is no Why).
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
 subjects of the commits on the current branch that are not on the repo base).
@@ -187,9 +186,10 @@ def tested_lines(merged, docs_gate, resolution):
     return facts(lines)
 
 
-def unit_parts(folder, repo, resolution, key_line, docs_gate):
+def unit_parts(folder, repo, resolution, key_line, docs_gate, draft=False):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
-    title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket."""
+    title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
+    no section, so it does not read the merges of the branch."""
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
@@ -206,7 +206,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
     finish_path = folder / FINISH_FILE
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
-    review = [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
+    review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
@@ -324,7 +324,7 @@ def run_body(args, environ):
     resolution = ports.resolve(home, repo)
     key_line = ports.key_line_of(resolution)
     if found.unit:
-        parts = unit_parts(target, repo, resolution, key_line, docs_gate)
+        parts = unit_parts(target, repo, resolution, key_line, docs_gate, args.draft)
     else:
         if docs_gate is not None:
             raise RecordError('--docs-gate is for a work unit: the light-path body has no Tested section')

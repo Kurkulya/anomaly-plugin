@@ -221,7 +221,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
     check_finish_file(finish_path, 'mr body')
-    finish =ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
@@ -523,26 +523,6 @@ def check_finish_file(path, command):
         raise RecordError(f'{command}: {FINISH_HARDLINK}: {path}')
 
 
-def append_finish(path, text):
-    """Add `text` (UTF-8, no line ending translation) at the end of finish.md, made when missing, never through a
-    link: O_NOFOLLOW where the platform has it, and on every platform the opened handle must be the file `path` names
-    (same device and inode, which a symlink opened through is not) with one link, checked before the write."""
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
-    try:
-        fd = os.open(path, flags, 0o666)
-    except OSError as error:   # the file may have become a symlink since the check
-        if error.errno in (errno.ELOOP, errno.EMLINK):
-            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
-        raise
-    with os.fdopen(fd, 'ab') as handle:
-        opened, named = os.fstat(fd), os.lstat(path)
-        if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
-            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
-        if opened.st_nlink > 1:
-            raise RecordError(f'mr finish: {FINISH_HARDLINK}: {path}')
-        handle.write(text.encode('utf-8'))
-
-
 def run_finish(args, environ):
     lines = []
     for option, item in args.items or []:   # every item is checked before anything is written
@@ -555,12 +535,19 @@ def run_finish(args, environ):
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
     check_finish_file(path, 'mr finish')
-    present =ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
-        append_finish(path, separator + ''.join(line + ending for line in new))
+        try:
+            files.append_text(path, separator + ''.join(line + ending for line in new), single_link=True)
+        except files.HardLinkError:   # a link made since the check
+            raise RecordError(f'mr finish: {FINISH_HARDLINK}: {path}') from None
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
+            raise
     print(path)
     return 0

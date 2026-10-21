@@ -523,6 +523,26 @@ def check_finish_file(path, command):
         raise RecordError(f'{command}: {FINISH_HARDLINK}: {path}')
 
 
+def append_finish(path, text):
+    """Add `text` (UTF-8, no line ending translation) at the end of finish.md, made when missing, never through a
+    link: O_NOFOLLOW where the platform has it, and on every platform the opened handle must be the file `path` names
+    (same device and inode, which a symlink opened through is not) with one link, checked before the write."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    try:
+        fd = os.open(path, flags, 0o666)
+    except OSError as error:   # the file may have become a symlink since the check
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
+        raise
+    with os.fdopen(fd, 'ab') as handle:
+        opened, named = os.fstat(fd), os.lstat(path)
+        if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
+            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
+        if opened.st_nlink > 1:
+            raise RecordError(f'mr finish: {FINISH_HARDLINK}: {path}')
+        handle.write(text.encode('utf-8'))
+
+
 def run_finish(args, environ):
     lines = []
     for option, item in args.items or []:   # every item is checked before anything is written
@@ -541,11 +561,6 @@ def run_finish(args, environ):
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
-        try:
-            files.append_text(path, separator + ''.join(line + ending for line in new), no_follow=True)
-        except OSError as error:   # the file may have become a symlink since the check
-            if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
-            raise
+        append_finish(path, separator + ''.join(line + ending for line in new))
     print(path)
     return 0

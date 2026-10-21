@@ -1514,7 +1514,7 @@ python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc
 python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> [--open '<item>']... [--breaking '<item>']... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
 ```
 
 - **Adapter.** The `mr` port (profile key `mr_tool`) names the tool: `glab` or `gh`
@@ -2268,7 +2268,7 @@ python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [-
 python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> [--open '<item>']... [--breaking '<item>']... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
@@ -2482,7 +2482,7 @@ finds the root cause and changes no source.
 
 `anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
-`plugins/anomaly/skills/ship/SKILL.md` (5 KB or less); the docs gate `DOCS-GATE.md` (2 KB or less)
+`plugins/anomaly/skills/ship/SKILL.md` (5216 bytes or less); the docs gate `DOCS-GATE.md` (2 KB or less)
 is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
@@ -2665,7 +2665,7 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build: 9269 bytes, conduct: 9515 bytes, review: 8216 bytes) and an agent
+  `SKILL.md` is 8 KB or less (build: 9338 bytes, conduct: 9515 bytes, review: 8377 bytes) and an agent
   file is 6 KB or less.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that

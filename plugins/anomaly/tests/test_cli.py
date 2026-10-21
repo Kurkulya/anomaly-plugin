@@ -39,7 +39,7 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 53   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12)
+    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 122   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21)
     CONDUCT_SKILL_MAX_BYTES = 9 * 1024   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
@@ -56,7 +56,7 @@ class SkillFileTest(unittest.TestCase):
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
     }
-    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 113   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18)
+    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 185   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21)
 
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
@@ -1679,7 +1679,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024   # tighter than the 8 KB of the all-skills check
+    SKILL_MAX_BYTES = 5 * 1024 + 71   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain

@@ -12,7 +12,7 @@ The caller passes: mode, range (spec and tickets: the work-unit folder instead),
 
 ## The CLI calls
 
-One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home. Leave out `--ticket` with no ticket number. Always pass `--revised`, 0 included.
+One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Always pass `--revised`, 0 included.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> review --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --ticket <NN>

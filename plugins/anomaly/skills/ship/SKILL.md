@@ -73,5 +73,6 @@ Customers retype the same bread order each week and want one tap to repeat it.
 
 ## How to review
 
-Review the merge commits one at a time, in order: 01-reorder-button.
+Review the merge commits one at a time, in order:
+- chore(no-ticket): merge 01-reorder-button
 ```

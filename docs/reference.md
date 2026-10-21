@@ -1186,7 +1186,8 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   (a resumed ticket).
 - `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
   merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
-  ticket whose items it fixed, so `mr body` lists only what is still open.
+  ticket whose items it fixed, so `mr body` lists only what is still open. An item the finish itself
+  leaves open goes to `finish.md` through `mr finish`, not to a ticket.
 - `ticket result` closes a merged ticket: it ticks the ACs it names with `--ac` (default: those
   on `Covers:`), writes `Status: done`, `Result: <branch> · <merge sha> · Open: <items>` and
   `Metrics: started <t> · merged <t> · full suites <n> · type-checks <n> · reviewer passes <n> ·
@@ -1436,9 +1437,9 @@ lists of both objects.
 
 ## MR body
 
-`mr body` writes the body of a merge request to a file, from the files of the work, so the `ship` skill
-never writes it by hand (bodies go through files, ADR-0007). It writes the file and prints its path; it
-does not create or update the MR.
+`mr body` writes the body of a merge request to a file, from the files of the work and the merge
+commit subjects of the branch, so the `ship` skill never writes it by hand (bodies go through files,
+ADR-0007). It writes the file and prints its path; it does not create or update the MR.
 
 ```
 python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
@@ -1461,24 +1462,28 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
-  - What changed: one line per merged ticket, from its title (the merge subjects hold only
-    `merge <NN-slug>`, so they add nothing).
+  - What changed: one line per merged ticket, from its title (a merge subject names only its
+    branch, so it adds nothing to What changed; How to review lists each one).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
-    number; `ticket open` keeps that text current after a fix branch.
+    number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
+    `finish.md` (written by `mr finish`), marked `(finish)`.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
-    `Why:` or `Source:`.
+    `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
     `Metrics:` lines, summed (`ticket.metric_counts` reads them); `Docs gate: <text>` when
     `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
     `ci` port is on its core default.
-  - How to review: one line that names the merged tickets, in order, to review one merge commit at a
-    time. No commit id is printed. It is left out when no ticket is merged.
+  - How to review: the line `Review the merge commits one at a time, in order:`, then one
+    `- <subject>` line per merge commit on the first-parent chain of the current branch that is not
+    on the base, oldest first (`mr.merge_subjects`). The base is the local ref `origin/<repo base>`
+    when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
+    is no such merge commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
-  line `Work in progress`. It works for an ad-hoc ticket too.
+  line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
 - **Ad-hoc ticket.** The light-path body has two sections: Why (the ticket's
   `What to build:`, with the same capital first letter) and What changed (the subjects of the commits
   on the current branch of `--repo` that are not on the repo base, oldest first, merge commits left
@@ -1488,8 +1493,9 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   `privacy.COMMIT_ID`) that has a digit and a letter a-f loses that word, a `|` becomes `/`, and a
   fact that starts with `Co-Authored-By:` or `Generated with` is dropped. A body over 2.5 KB (2560 bytes, not counting the Title line) prints one `warning:` line on
   standard error and is still written.
-- Facts come only from the ticket files, the AC file, `decisions.md` and, for an ad-hoc ticket,
-  commit subjects; the diff is never read.
+- Facts come only from the ticket files, the AC file, `decisions.md`, `finish.md` and the merge
+  commit subjects of the branch, or, for an ad-hoc ticket, the subjects of its non-merge commits;
+  the diff is never read. A `finish.md` that is a symlink or a hard link is refused, as `mr finish` refuses it.
 - **Privacy.** The `Title:` line (section `title`) and every body line go through `privacy.privacy_problems` (a URL with a query string,
   an email address, a credential, pasted program output, a long opaque identifier). A problem is
   an error (exit 2) that names the section it is in, and no file is written. `mr put` runs the same
@@ -1499,7 +1505,9 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 
 The **MR** of a work unit (a pull request on GitHub) is opened and kept by the CLI, so no skill writes a
 tool call by hand. `mr put`, `ready` and `show` work on the MR; `mr reviewed` and `mr verified` record
-the gate lines.
+the gate lines; `mr finish` appends the finish results to `finish.md` in the work unit folder, one
+`Open:` or `Breaking:` line per item, no line twice (shape: `plugins/anomaly/docs/formats.md`); a
+`finish.md` that is a symlink or a hard link is refused.
 
 ```
 python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
@@ -1507,6 +1515,7 @@ python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc
 python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
 ```
 
 - **Adapter.** The `mr` port (profile key `mr_tool`) names the tool: `glab` or `gh`
@@ -2260,6 +2269,7 @@ python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [-
 python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
@@ -2473,7 +2483,7 @@ finds the root cause and changes no source.
 
 `anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
-`plugins/anomaly/skills/ship/SKILL.md` (5 KB or less); the docs gate `DOCS-GATE.md` (2 KB or less)
+`plugins/anomaly/skills/ship/SKILL.md` (5216 bytes or less); the docs gate `DOCS-GATE.md` (2 KB or less)
 is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
@@ -2493,7 +2503,7 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
-request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9 KB or less); the
+request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9515 bytes or less); the
 kickoff text `KICKOFF.md` (1 KB or less) is read only in chip mode, and the parallel text
 `PARALLEL.md` (3200 bytes or less) only after you pick a parallel wave. Its only pre-approved tool is
 the CLI.
@@ -2543,10 +2553,14 @@ the CLI.
   chip with the kickoff text, in a plain CLI session as the printed text.
 - **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
   unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
-  also takes every open Low and Nit finding whose fix needs no decision, a warm `anomaly:review`
+  also takes every open Low and Nit finding whose fix needs no decision, merged `--no-ff` with the
+  subject `chore(<scope>): merge <key>-fixes` (How to review lists it), a warm `anomaly:review`
   delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
   after it, over all its rounds), one full verify and the `ui_check` port, `mr reviewed` and
-  `mr verified` on the tip, then `anomaly:ship` for the ready gate.
+  `mr verified` on the tip, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
+  `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
+  ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
+  the finish; with no such item there is no call.
 
 ## The architecture skill
 
@@ -2653,7 +2667,7 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build: 9269 bytes, conduct: 9 KB, review: 8216 bytes) and an agent
+  `SKILL.md` is 8 KB or less (build: 9338 bytes, conduct: 9515 bytes, review: 8377 bytes) and an agent
   file is 6 KB or less.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that

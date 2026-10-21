@@ -1,7 +1,8 @@
 """Tests for `mr body <work unit folder | ad-hoc ticket>` (ticket 06), CLI in-process over a temporary git
 repository. The unit fixture is a folder `.anomaly/demo-unit/` with stories.md, decisions.md and three tickets;
-two tickets are merged with `--no-ff` merge commits whose subjects are `chore(<key>): merge <NN-slug>`, the third
-is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc` on a branch with three commits.
+two tickets are merged with `--no-ff` merge commits whose subjects are `chore(<key>): merge <NN-slug>` onto an
+integration branch cut from `main`, the third is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc`
+on a branch with three commits.
 
 The body file starts with a `Title: <type>(<key>): <summary>` line and a blank line; the sections are markdown
 headings (`## Why`, ...). Assertions name headings, ids and facts, never wording beyond what the ACs fix.
@@ -45,6 +46,13 @@ HEX_ID = re.compile(r'\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b')
 ATTRIBUTION = ('co-authored-by', 'generated with')
 TRAILER = 'Co-Authored-By: Helper <helper@example.invalid>'
 PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
+INTEGRATION = 'feat/widget-list-unit'   # the integration branch of the unit fixture, cut from main
+HOW_TO_REVIEW = 'Review the merge commits one at a time, in order:'
+TICKET_MERGES = (f'chore({KEY}): merge 01-alpha', f'chore({KEY}): merge 02-bravo')   # the subjects of the two ticket merges
+MAIN_MERGE = 'chore: merge main into the integration branch'
+SIDE_MERGE = 'chore: merge the side work'
+INNER_MERGE = 'chore: merge the inner work'   # a merge on the side branch, reached only through a second parent
+PLAIN_COMMIT = 'chore: plain commit on the integration branch'
 
 
 def sections(body):
@@ -91,18 +99,53 @@ class MrCase(unittest.TestCase):
 
 
 class UnitCase(MrCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git('checkout', '-q', '-b', INTEGRATION)
+
     def merge_ticket(self, number, slug):
-        """Merge a branch of one commit into main with a `chore(<key>): merge <NN-slug>` subject; returns the id."""
+        """Merge a branch of one commit into the integration branch with a `chore(<key>): merge <NN-slug>` subject;
+        returns the id."""
         branch = f'feat/{number}-{slug}'
         self.repo.git('checkout', '-q', '-b', branch)
         self.repo.write(f'src/{slug}.txt', f'{DIFF_WORD} in {slug}\n')
         self.repo.commit([f'src/{slug}.txt'], f'feat({KEY}): {INNER_WORD} {slug}\n\n{TRAILER}', DAY)
-        self.repo.git('checkout', '-q', 'main')
+        self.repo.git('checkout', '-q', INTEGRATION)
         self.repo.git('merge', '--no-ff', '-q', '-m', f'chore({KEY}): merge {number}-{slug}', '-m', TRAILER,
                       branch, when=DAY)
         merge = self.repo.git('rev-parse', 'HEAD').strip()
         self.merges.append(merge)
         return merge
+
+    def commit_file(self, name, message):
+        self.repo.write(f'src/{name}.txt', f'{name}\n')
+        self.repo.commit([f'src/{name}.txt'], message, DAY)
+
+    def side_merge(self, name, subject):
+        """Merge a branch of one commit into the integration branch with this subject; the integration branch stays
+        checked out."""
+        self.repo.git('checkout', '-q', '-b', f'feat/{name}')
+        self.commit_file(name, f'chore: work of {name}')
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', subject, f'feat/{name}', when=DAY)
+
+    def add_history(self):
+        """After the ticket merges, on the integration branch: a merge of `main` (which moved on), a plain commit, and
+        a merge of a side branch that holds a merge of its own (INNER_MERGE, reached only through a second parent)."""
+        self.repo.git('checkout', '-q', 'main')
+        self.commit_file('main-news', 'chore: advance main')
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', MAIN_MERGE, 'main', when=DAY)
+        self.commit_file('plain', PLAIN_COMMIT)
+        self.repo.git('checkout', '-q', '-b', 'feat/outer')
+        self.commit_file('outer-one', 'chore: outer work')
+        self.repo.git('checkout', '-q', '-b', 'feat/inner')
+        self.commit_file('inner', 'chore: inner work')
+        self.repo.git('checkout', '-q', 'feat/outer')
+        self.commit_file('outer-two', 'chore: more outer work')
+        self.repo.git('merge', '--no-ff', '-q', '-m', INNER_MERGE, 'feat/inner', when=DAY)
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', SIDE_MERGE, 'feat/outer', when=DAY)
 
     def ticket(self, number, slug, covers, ac_ids, status='ready-for-agent', title=None, key=KEY):
         text = slice_ticket(number, covers=covers, status=status, key=key,
@@ -150,10 +193,16 @@ class UnitCase(MrCase):
         self.make(folder, *flags)
         return self.read(folder / 'mr-body.md')
 
+    def finish(self, folder, *options):
+        """Write the unit's finish file through `mr finish`, the one writer of it; requires exit 0."""
+        code, out, err = run_cli('mr', 'finish', str(folder), *options, '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''), out)
+        return Path(out.strip())
+
 
 class BodyTest(UnitCase):
     def test_a_unit_with_every_fact_has_the_seven_sections_with_their_facts(self):
-        """AC-33."""
+        """AC-33; AC-11: How to review is the sentence, then the subject of each ticket merge, oldest first."""
         title, body = self.body_of(self.unit())
         found = sections(body)
         self.assertEqual([name for name in found if name in SECTIONS], SECTIONS, body)
@@ -172,8 +221,67 @@ class BodyTest(UnitCase):
         self.assertTrue(all(line in breaking for line in BREAKING), breaking)
         tested = ' '.join(found['tested'])
         self.assertIn('type-checks 2', tested)   # 1 on each of the two merged tickets
-        self.assertTrue(found['how to review'])
+        self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
         self.assertIn('no CI ran', body)
+
+    def test_how_to_review_lists_a_merge_of_main_and_not_a_plain_commit_or_a_merge_of_a_second_parent(self):
+        """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
+        merge of its own; only the merges on the first-parent chain are listed."""
+        folder = self.unit()
+        self.add_history()
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, MAIN_MERGE, SIDE_MERGE))], body)
+        self.assertNotIn(PLAIN_COMMIT, body)
+        self.assertNotIn(INNER_MERGE, body)
+
+    def test_how_to_review_is_left_out_when_the_range_holds_no_merge_commit(self):
+        """AC-14: the base is moved onto the ticket merges and one plain commit follows them."""
+        folder = self.unit()
+        self.repo.git('branch', '-f', 'main', INTEGRATION)
+        self.commit_file('plain', PLAIN_COMMIT)
+        _, body = self.body_of(folder)
+        self.assertNotIn('how to review', sections(body), body)
+        self.assertNotIn('Review the merge commits', body)
+        self.assertTrue(sections(body)['what changed'], body)
+
+    def test_how_to_review_counts_from_the_origin_ref_of_the_base_when_it_exists_else_from_the_base(self):
+        """AC-12: no `origin` ref, the base is `main` and both ticket merges are listed; with `refs/remotes/origin/main`
+        at the first ticket merge (local `main` stays behind it) only the second is."""
+        folder = self.unit()
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
+        self.repo.git('update-ref', 'refs/remotes/origin/main', self.merges[0])
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, f'- {TICKET_MERGES[1]}'], body)
+
+    def test_a_base_that_resolves_nowhere_is_refused_naming_how_to_review_and_the_base_and_writes_no_file(self):
+        """Ticket 03 open item: no `refs/remotes/origin/main` and no `main`; the error is the CLI's, not git's."""
+        folder = self.unit()
+        self.repo.git('branch', '-D', 'main')
+        result = self.run_body(folder)
+        assert_cli_error(self, result, 'How to review', 'main')
+        self.assertNotIn('git log', result[2])
+        self.assertFalse((folder / 'mr-body.md').exists())
+
+    def test_a_merge_subject_loses_a_commit_id_like_a_ticket_item(self):
+        """AC-15: a 7-character id in the subject of a merge."""
+        short = '1a2b3c4'
+        folder = self.unit()
+        self.side_merge('hexed', f'chore({KEY}): merge {short} work')
+        _, body = self.body_of(folder)
+        self.assertIn(f'- chore({KEY}): merge work', sections(body)['how to review'])
+        self.assertNotIn(short, body)
+
+    def test_a_merge_subject_with_a_privacy_problem_is_refused_naming_how_to_review_and_writes_no_file(self):
+        """AC-15: an email address, then a URL with a query string (the merge is amended between the two)."""
+        folder = self.unit()
+        self.side_merge('private', f'chore: {PRIVACY_PROBLEMS[0]}')
+        for index, problem in enumerate(PRIVACY_PROBLEMS):
+            with self.subTest(problem=problem):
+                if index:
+                    self.repo.git('commit', '--amend', '-q', '-m', f'chore: {problem}', when=DAY)
+                self.assert_refused_for_privacy(folder, 'how to review')
 
     def test_a_unit_with_no_open_item_and_no_breaking_line_leaves_those_sections_out(self):
         """AC-33: every Result line says `Open: none` and decisions.md has no `Breaking:` line."""
@@ -201,6 +309,14 @@ class BodyTest(UnitCase):
         self.assertEqual(len(body), 2, body)
         self.assertIn(WHY[1:], body[0])   # the first letter is a capital, see the capital-letter test
         self.assertTrue(body[1].startswith('Work in progress'), body)
+
+    def test_draft_does_not_read_the_history_of_the_branch(self):
+        """AC-16: the base branch is deleted, so no merge range resolves; the draft is still the two lines."""
+        folder = self.unit()
+        self.repo.git('branch', '-D', 'main')
+        self.make(folder, '--draft')
+        lines = (folder / 'mr-body.md').read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(lines[2:]), 2, lines)
 
     def test_the_why_starts_with_a_capital_letter_in_the_body_and_in_the_draft_and_the_rest_is_unchanged(self):
         """Dogfood finding 3: the `Why:` line of the AC file is lower case; the full body Why section and the first
@@ -236,6 +352,107 @@ class BodyTest(UnitCase):
             self.assertNotIn(self.merges[0][:7], text)
             self.assertNotIn(short, text)
             self.assertNotIn('|', text)
+
+    def test_each_open_line_of_the_finish_file_is_a_finish_line_of_still_open_after_the_ticket_items(self):
+        """AC-7."""
+        folder = self.unit()
+        self.finish(folder, '--open', 'first finish leftover', '--breaking', 'unrelated change', '--open',
+                    'second finish leftover')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['still open'],
+                         [f'- {OPEN_ITEM} (ticket 01)', '- first finish leftover (finish)',
+                          '- second finish leftover (finish)'], body)
+
+    def test_a_finish_open_item_alone_makes_the_still_open_section(self):
+        """AC-7: every ticket says `Open: none`, so the finish item is the only line."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        self.finish(folder, '--open', 'only finish leftover')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body).get('still open'), ['- only finish leftover (finish)'], body)
+
+    def test_each_breaking_line_of_the_finish_file_is_a_line_of_breaking_changes_after_the_decision_items(self):
+        """AC-8: the finish lines have no suffix; an `Open:` line of the file does not reach this section."""
+        folder = self.unit()
+        self.finish(folder, '--breaking', 'first finish break', '--open', 'a finish leftover', '--breaking',
+                    'second finish break')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'],
+                         [*(f'- {line}' for line in BREAKING), '- first finish break', '- second finish break'], body)
+
+    def test_a_finish_item_loses_a_commit_id_and_a_pipe_like_a_ticket_item(self):
+        """AC-9: the full merge id, a 7-character id and `a|b` are written into a finish open and breaking item."""
+        short = '1a2b3c4'
+        folder = self.unit()
+        self.finish(folder, '--open', f'retry {self.merges[0]} and {short} fails', '--breaking', f'drops {short} for a|b')
+        title, body = self.body_of(folder)
+        found = sections(body)
+        self.assertIn('- retry and fails (finish)', found['still open'])
+        self.assertIn('- drops for a/b', found['breaking changes'])
+        for text in (title, body):
+            self.assertNotIn(self.merges[0][:7], text)
+            self.assertNotIn(short, text)
+            self.assertNotIn('|', text)
+
+    def test_an_item_a_hand_edit_wrote_as_a_bold_label_is_not_written_again_and_is_listed_once(self):
+        """AC-5 and AC-7 (review Low): `mr finish` sees the item the body reader sees, whatever the label's markup."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        path = folder / 'finish.md'
+        write_text(path, '**Open:** hand item\n')
+        self.finish(folder, '--open', 'hand item')
+        self.assertEqual(path.read_text(encoding='utf-8'), '**Open:** hand item\n')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body).get('still open'), ['- hand item (finish)'], body)
+
+    def test_with_no_finish_file_still_open_and_breaking_changes_hold_only_the_ticket_and_decision_items(self):
+        """AC-10: today's lines, exactly, and no `(finish)` anywhere."""
+        folder = self.unit()
+        self.assertFalse((folder / 'finish.md').exists())
+        _, body = self.body_of(folder)
+        found = sections(body)
+        self.assertEqual(found['still open'], [f'- {OPEN_ITEM} (ticket 01)'], body)
+        self.assertEqual(found['breaking changes'], [f'- {line}' for line in BREAKING], body)
+        self.assertNotIn('(finish)', body)
+
+    def test_a_break_in_both_decisions_and_the_finish_file_is_listed_once(self):
+        """AC-8 (cumulative review): the first place it appears keeps its order."""
+        folder = self.unit()
+        self.finish(folder, '--breaking', BREAKING[0], '--breaking', 'a finish break')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'],
+                         [*(f'- {line}' for line in BREAKING), '- a finish break'], body)
+
+    def test_a_break_repeated_in_decisions_alone_is_listed_as_often_as_it_is_written(self):
+        """AC-10: with no finish file, Breaking changes are the decisions.md lines as they are."""
+        folder = self.unit(breaking=(BREAKING[0], BREAKING[0]))
+        self.assertFalse((folder / 'finish.md').exists())
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'], [f'- {BREAKING[0]}', f'- {BREAKING[0]}'], body)
+
+    def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_writes_no_body(self):
+        """AC-6 (cumulative review): `mr body` refuses the link `mr finish` refuses."""
+        folder = self.unit()
+        outside = self.root / 'outside.md'
+        write_text(outside, 'Open: elsewhere\n')
+        try:
+            os.symlink(outside, folder / 'finish.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.run_body(folder)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('finish.md is a symlink, refused', err)
+        self.assertFalse((folder / 'mr-body.md').exists())
+
+    def test_a_finish_file_with_a_second_hard_link_is_refused_by_finish_and_body_and_nothing_is_written(self):
+        """Cumulative review: a hard link would let `mr finish` write, and `mr body` read, a file outside the unit."""
+        folder = self.unit()
+        path = self.finish(folder, '--open', 'first finish leftover')
+        os.link(path, self.root / 'outside.md')
+        before = path.read_bytes()
+        assert_cli_error(self, run_cli('mr', 'finish', str(folder), '--open', 'second item', '--home', str(self.home)),
+                         'finish.md is a hard link, refused')
+        self.assertEqual(path.read_bytes(), before)
+        assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
+        self.assertFalse((folder / 'mr-body.md').exists())
 
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
         """AC-36: only a line that starts as an attribution line is dropped."""
@@ -334,7 +551,8 @@ class BodyTest(UnitCase):
         self.assertTrue(title.startswith(f'feat({expected}): '), title)
 
     def title_on_branch(self, branch):
-        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves main)."""
+        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves the
+        integration branch)."""
         folder = self.unit()
         self.repo.git('checkout', '-q', '-b', branch)
         title, _ = self.body_of(folder)
@@ -417,7 +635,12 @@ class AdhocCase(MrCase):
 
 class AdhocBodyTest(AdhocCase):
     def test_the_body_has_the_why_and_the_commit_subjects_in_a_sibling_file(self):
-        """AC-35."""
+        """AC-35; AC-16: a merge on the branch is not a What changed line and the body has no How to review."""
+        self.repo.git('checkout', '-q', '-b', 'fix/side-work')
+        self.repo.write('src/side.txt', 'side\n')
+        self.repo.commit(['src/side.txt'], 'fix(no-ticket): side work', DAY)
+        self.repo.git('checkout', '-q', 'fix/widget-list')
+        self.repo.git('merge', '--no-ff', '-q', '-m', 'chore(no-ticket): merge the side work', 'fix/side-work', when=DAY)
         self.make(self.ticket)
         self.assertEqual(self.body_file().parent.name, 'adhoc')
         self.assertTrue(self.body_file().is_file())
@@ -428,6 +651,8 @@ class AdhocBodyTest(AdhocCase):
         changed = ' '.join(found.get('what changed', []))
         self.assertTrue(all(subject in changed for subject in self.SUBJECTS), changed)
         self.assertNotIn('earlier main work on gadgets', body)
+        self.assertNotIn('how to review', found)
+        self.assertNotIn('merge the side work', body)
         self.assertFalse((self.ticket.parent / 'mr-body.md').exists())
 
     def test_the_light_path_body_holds_no_commit_id_table_row_or_attribution_line(self):
@@ -862,6 +1087,127 @@ class GateLineTest(MrCase):
             with self.subTest(action=action):
                 assert_cli_error(self, self.run_gate(action, 'no-such-ref'), 'no-such-ref')
                 self.assertFalse((self.folder / 'mr.md').exists())
+
+
+class FinishTest(MrCase):
+    """`mr finish <work unit folder> --open '<item>' --breaking '<item>'` (mr-body-finish-results ticket 01): one
+    `Open: <item>` or `Breaking: <item>` line per item in `<folder>/finish.md`, nothing written on a refusal."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = self.repo.root / '.anomaly' / UNIT
+        write_text(self.folder / 'stories.md', '# A unit\n')
+        self.finish_file = self.folder / 'finish.md'
+
+    def finish(self, *options, target=None):
+        return run_cli('mr', 'finish', str(target or self.folder), *options, '--home', str(self.home))
+
+    def lines(self):
+        return self.finish_file.read_text(encoding='utf-8').splitlines()
+
+    def test_open_creates_the_file_appends_the_open_line_and_prints_the_path(self):
+        """AC-1."""
+        self.assertFalse(self.finish_file.exists())
+        code, out, err = self.finish('--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(str(self.finish_file), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
+        code, out, err = self.finish('--open', 'second item')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: second item'])
+
+    def test_breaking_and_several_options_are_written_in_the_order_given(self):
+        """AC-2."""
+        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open', '--breaking', BREAKING[1],
+                                     '--open', 'second open')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open', f'Breaking: {BREAKING[1]}',
+                                        'Open: second open'])
+
+    def test_a_call_with_no_option_is_refused_naming_both_options_and_writes_nothing(self):
+        """AC-3."""
+        assert_cli_error(self, self.finish(), '--open', '--breaking')
+        self.assertFalse(self.finish_file.exists())
+
+    def test_an_item_with_a_line_break_or_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
+        """AC-4: also when an earlier item of the same call is fine."""
+        cases = (('--open', 'first line\nsecond line'), ('--breaking', 'first line\nsecond line'),
+                 ('--open', PRIVACY_PROBLEMS[0]), ('--breaking', PRIVACY_PROBLEMS[1]))
+        for option, item in cases:
+            with self.subTest(option=option, item=item):
+                assert_cli_error(self, self.finish(option, item), option)
+                self.assertFalse(self.finish_file.exists())
+                assert_cli_error(self, self.finish('--open', OPEN_ITEM, option, item), option)
+                self.assertFalse(self.finish_file.exists())
+
+    def test_a_refused_call_leaves_the_lines_already_in_the_file_as_they_were(self):
+        """AC-4."""
+        self.assertEqual(self.finish('--open', OPEN_ITEM)[0], 0)
+        before = self.finish_file.read_bytes()
+        assert_cli_error(self, self.finish('--breaking', BREAKING[0], '--open', PRIVACY_PROBLEMS[0]), '--open')
+        self.assertEqual(self.finish_file.read_bytes(), before)
+
+    def test_a_line_already_in_the_file_or_given_earlier_in_the_call_is_not_written_again(self):
+        """AC-5."""
+        write_text(self.finish_file, f'Open: {OPEN_ITEM}\n')
+        code, out, err = self.finish('--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
+        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0], '--open', 'new item',
+                                     '--breaking', BREAKING[0], '--open', OPEN_ITEM)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: new item', f'Breaking: {BREAKING[0]}'])
+
+    def test_a_crlf_file_keeps_crlf_throughout_and_the_new_lines_end_with_crlf(self):
+        """D-8 (the `log add` line-ending rule): a CRLF file stays CRLF."""
+        self.finish_file.write_bytes(b'Open: old item\r\n')
+        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0])
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.finish_file.read_bytes(),
+                         f'Open: old item\r\nOpen: new item\r\nBreaking: {BREAKING[0]}\r\n'.encode())
+
+    def test_a_file_without_a_final_newline_gets_one_before_the_new_line_and_ends_with_one(self):
+        """D-8 (the `log add` line-ending rule): the old last line is not joined to the new one."""
+        self.finish_file.write_bytes(b'Open: old item')
+        code, out, err = self.finish('--open', 'new item')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\nOpen: new item\n')
+
+    def test_an_ad_hoc_ticket_and_a_missing_folder_are_refused_with_an_error(self):
+        """AC-6."""
+        code, out, err = run_cli('ticket', 'adhoc', 'make the widget list handle empty input', '--slug', 'fix-widget-list',
+                                 '--repo', str(self.repo.root), '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''))
+        ticket = Path(out.strip())
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=ticket), str(ticket))
+        self.assertEqual(list(ticket.parent.glob('*finish*')), [])
+        missing = self.root / 'missing'
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=missing), str(missing))
+        self.assertFalse(missing.exists())
+
+    def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
+        """AC-6."""
+        outside = self.root / 'outside.md'
+        write_text(outside, 'Open: elsewhere\n')
+        try:
+            os.symlink(outside, self.finish_file)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md')
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'Open: elsewhere\n')
+
+    def test_a_link_made_after_the_check_is_refused_at_the_append_with_the_finish_errors_and_writes_nothing(self):
+        """Cumulative review: the check before the read is skipped, as when a link appears after it; the append's
+        own refusals (`files.append_text` with `single_link`) reach the user as the symlink and hard link errors."""
+        write_text(self.finish_file, 'Open: old item\n')
+        other = self.root / 'other.md'
+        write_text(other, 'other\n')
+        with mock.patch.object(mr, 'check_finish_file'):
+            with mock.patch.object(mr.files.os, 'fstat', return_value=os.stat(other)):
+                assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md is a symlink, refused')
+            os.link(self.finish_file, self.root / 'second.md')
+            assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md is a hard link, refused')
+        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\n')
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS
 
@@ -40,7 +40,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 122   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 299   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -812,7 +812,7 @@ class PlanningDocsTest(unittest.TestCase):
 
     def test_the_formats_doc_defines_each_shared_shape(self):
         """AC-3: stories.md, the D-n and T-n lines, the ticket, the log.md line, the triage words, the
-        next-step offer, the ADR front block."""
+        next-step offer, the ADR front block; the finish.md lines (AC-18)."""
         text = self.doc_text(self.FORMATS)
         for token in ('## stories.md', '## decisions.md', '- D-n:', '- T-n:', 'Source:', 'Avoid:', 'Amended <date>:',
                       'Key:', 'no-ticket', 'Repro:', '## log.md', 'anomaly log add', 'ACs: AC-1',
@@ -820,6 +820,13 @@ class PlanningDocsTest(unittest.TestCase):
                       '/anomaly:<name>', '- Decision:', '- Revisit:', '## Out of scope', '(verbatim', '— owner:'):
             with self.subTest(token=token):
                 self.assertIn(token, text)
+        parts = text.split('## finish.md', 1)   # mr-body-finish-results ticket 05, AC-18: the finish file's shape
+        self.assertEqual(len(parts), 2, 'formats.md has no "## finish.md" section')
+        section = parts[1].split('\n## ', 1)[0]
+        for label in mr.FINISH_LABELS.values():
+            with self.subTest(finish_label=label):
+                self.assertIn(f'{label}:', section)
+        self.assertIn('mr finish', section)
 
     def test_the_formats_doc_names_the_key_line_through_the_key_line_port_not_as_jira(self):
         """AC-11: the ticket shape and its key-line rule name the `key_line` port (core line `Key:`). A `Jira:`
@@ -1679,7 +1686,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 71   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21)
+    SKILL_MAX_BYTES = 5 * 1024 + 96   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
@@ -1724,6 +1731,9 @@ class ShipSkillTest(unittest.TestCase):
         self.assertIsNone(self.TICKET_KEY.search(example), 'a ticket key')
         self.assertIsNone(re.search(r'https?://|@\w|\b[0-9a-f]{7,40}\b', example), 'a link, a mention or a commit id')
         self.assertIsNotNone(self.DOMAIN_WORDS.search(example), 'no word of a made-up everyday domain')
+        self.assertRegex(example, rf'(?m)^{re.escape(mr.HOW_TO_REVIEW_LINE)}\n- \S',
+                         'How to review is not the line of mr.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
+                         '(mr-body-finish-results ticket 05, AC-18)')
 
 
 class ConductSkillTest(unittest.TestCase):
@@ -1811,6 +1821,32 @@ class ConductSkillTest(unittest.TestCase):
         self.assertIn('a nonzero exit neither stops the run nor prints a line', step)
         self.assertLess(step.index('measure --quiet'), step.index('conduct status'),
                         'step 13 names `measure --quiet` after `conduct status`')
+
+    def test_the_finish_fix_branch_step_names_the_merge_subject_and_runs_mr_finish_for_open_items_and_breaks(self):
+        """Mr-body-finish-results ticket 04, AC-17 (D-7), by key tokens: step 18 gives the merge the subject
+        `chore(<scope>): merge <key>-fixes`, and names `mr finish` with both options; the command list has the line."""
+        lines = self.text().splitlines()
+        step = ' '.join(next(line for line in lines if 'One fix branch off the tip' in line).split())
+        self.assertIn('chore(<scope>): merge <key>-fixes', step)
+        self.assertIn('mr finish', step)
+        for option in ('--open', '--breaking'):
+            with self.subTest(option=option):
+                self.assertIn(option, step)
+        calls = [line for line in lines if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')]
+        finish = [line for line in calls if ' mr finish ' in line]
+        self.assertEqual(len(finish), 1, 'the command list has no single `mr finish` line')
+        self.assertIn('<unit>', finish[0])
+
+    def test_the_finish_fix_branch_step_records_the_open_findings_of_the_delta_round_and_calls_nothing_when_empty(self):
+        """Mr-body-finish-results ticket 04, AC-17 (Amended 2026-10-21), by key tokens: a sentence of step 18 names the
+        delta round, its findings and `mr finish` together; and the step says no `mr finish` call when there is
+        no item and no break."""
+        step = ' '.join(next(line for line in self.text().splitlines() if 'One fix branch off the tip' in line).split())
+        sentences = [part for part in re.split(r'(?<=[.;:]) ', step) if 'delta' in part and 'mr finish' in part]
+        self.assertTrue(sentences, 'no sentence of step 18 names the delta round and `mr finish` together')
+        self.assertTrue(any('finding' in part for part in sentences), 'the delta round sentence names no findings')
+        self.assertRegex(step, r'(?i)\b(no|without|skip|none|nothing)\b[^.;\[]*`mr finish`|`mr finish`[^.;\[]*'
+                               r'\b(skip|none|nothing|no call)\b', 'step 18 does not say "no call" when nothing is left')
 
 
 class ModelPickSkillTest(unittest.TestCase):
@@ -1995,6 +2031,20 @@ class AmendedLinesDocsTest(unittest.TestCase):
         self.assertRegex(text, r'also when `?build`? is the caller')
         self.assertIn('a no writes none', text)
         self.assertRegex(text, r'lists? them in the handoff')
+
+
+class FinishFileAdrTest(unittest.TestCase):
+    """Mr-body-finish-results ticket 01, AC-19."""
+    ADRS = PLUGIN.parent.parent / 'docs' / 'adr'
+
+    def test_adr_0028_names_the_finish_file_and_its_only_writer(self):
+        if not self.ADRS.is_dir():
+            self.skipTest('no docs/adr two folders above the plugin: an installed copy, not the repository')
+        found = sorted(self.ADRS.glob('0028-*.md'))
+        self.assertEqual(len(found), 1, 'docs/adr/0028-*.md is missing')
+        text = found[0].read_text(encoding='utf-8')
+        self.assertIn('finish.md', text)
+        self.assertIn('mr finish', text)
 
 
 if __name__ == '__main__':

@@ -255,6 +255,15 @@ class BodyTest(UnitCase):
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, f'- {TICKET_MERGES[1]}'], body)
 
+    def test_a_base_that_resolves_nowhere_is_refused_naming_how_to_review_and_the_base_and_writes_no_file(self):
+        """Ticket 03 open item: no `refs/remotes/origin/main` and no `main`; the error is the CLI's, not git's."""
+        folder = self.unit()
+        self.repo.git('branch', '-D', 'main')
+        result = self.run_body(folder)
+        assert_cli_error(self, result, 'How to review', 'main')
+        self.assertNotIn('git log', result[2])
+        self.assertFalse((folder / 'mr-body.md').exists())
+
     def test_a_merge_subject_loses_a_commit_id_like_a_ticket_item(self):
         """AC-15: a 7-character id in the subject of a merge."""
         short = '1a2b3c4'

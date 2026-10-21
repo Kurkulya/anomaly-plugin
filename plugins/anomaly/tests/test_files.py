@@ -1,9 +1,11 @@
 """The exact-text reader and writer of files.py: no byte order mark removal on request, no line
 ending translation, whole-file replacement."""
+import errno
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import files
 
@@ -44,6 +46,39 @@ class ExactTextTest(unittest.TestCase):
         path.write_bytes(b'\xff\xfe\x00')
         with self.assertRaises(files.RecordError):
             files.read_input(path, keep_bom=True)
+
+    def test_append_text_with_single_link_refuses_a_handle_that_is_not_the_named_file_or_has_a_second_link(self):
+        """With no O_NOFOLLOW (Windows) a symlink is opened through, so with `single_link` the opened handle is checked
+        against the path after the open: another file is an OSError with errno ELOOP, a second hard link a
+        HardLinkError; neither writes."""
+        path = self.root / 'f.txt'
+        path.write_bytes(b'old\n')
+        other = self.root / 'other.txt'
+        other.write_bytes(b'other\n')
+        with mock.patch.object(files.os, 'fstat', return_value=os.stat(other)):
+            with self.assertRaises(OSError) as raised:
+                files.append_text(path, 'new\n', single_link=True)
+        self.assertEqual(raised.exception.errno, errno.ELOOP)
+        os.link(path, self.root / 'second.txt')
+        with self.assertRaises(files.HardLinkError):
+            files.append_text(path, 'new\n', single_link=True)
+        self.assertEqual((path.read_bytes(), other.read_bytes()), (b'old\n', b'other\n'))
+        files.append_text(self.root / 'g.txt', 'one\r\n', single_link=True)
+        files.append_text(self.root / 'g.txt', 'two\n', single_link=True)
+        self.assertEqual((self.root / 'g.txt').read_bytes(), b'one\r\ntwo\n')
+
+    def test_append_text_with_single_link_through_a_dangling_symlink_creates_no_target(self):
+        """With `single_link`, a missing file is made with O_EXCL and an existing path is opened without O_CREAT, so a
+        symlink to a missing file never makes that file, with or without O_NOFOLLOW."""
+        target = self.root / 'target.txt'
+        link = self.root / 'link.txt'
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        with self.assertRaises(OSError):
+            files.append_text(link, 'new\n', single_link=True)
+        self.assertFalse(target.exists())
 
 
 class LockTest(unittest.TestCase):

@@ -1438,9 +1438,8 @@ lists of both objects.
 ## MR body
 
 `mr body` writes the body of a merge request to a file, from the files of the work and the merge
-commit subjects of the branch, so the `ship` skill
-never writes it by hand (bodies go through files, ADR-0007). It writes the file and prints its path; it
-does not create or update the MR.
+commit subjects of the branch, so the `ship` skill never writes it by hand (bodies go through files,
+ADR-0007). It writes the file and prints its path; it does not create or update the MR.
 
 ```
 python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
@@ -1463,8 +1462,8 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 - **Work unit sections.** Each is left out when it has no facts, and they come in this order. Only the
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
-  - What changed: one line per merged ticket, from its title (the merge subjects hold only
-    `merge <NN-slug>`, so they add nothing).
+  - What changed: one line per merged ticket, from its title (a merge subject names only its
+    branch, so it adds nothing to What changed; How to review lists them).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`.
@@ -2553,7 +2552,8 @@ the CLI.
   chip with the kickoff text, in a plain CLI session as the printed text.
 - **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
   unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
-  also takes every open Low and Nit finding whose fix needs no decision, a warm `anomaly:review`
+  also takes every open Low and Nit finding whose fix needs no decision, merged `--no-ff` with the
+  subject `chore(<scope>): merge <key>-fixes` (How to review lists it), a warm `anomaly:review`
   delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
   after it, over all its rounds), one full verify and the `ui_check` port, `mr reviewed` and
   `mr verified` on the tip, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes

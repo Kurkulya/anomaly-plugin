@@ -221,7 +221,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
     check_finish_file(finish_path, 'mr body')
-    finish =ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
@@ -555,7 +555,7 @@ def run_finish(args, environ):
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
     check_finish_file(path, 'mr finish')
-    present =ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]

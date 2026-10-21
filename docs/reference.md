@@ -1481,7 +1481,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     `- <subject>` line per merge commit on the first-parent chain of the current branch that is not
     on the base, oldest first (`mr.merge_subjects`). The base is the local ref `origin/<repo base>`
     when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
-    is no such merge commit.
+    is no such merge commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
 - **Ad-hoc ticket.** The light-path body has two sections: Why (the ticket's

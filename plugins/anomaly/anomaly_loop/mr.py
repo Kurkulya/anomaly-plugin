@@ -21,7 +21,8 @@ by those tickets, with the missing ids), Still open (their `Open:` items, then t
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
 then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
-oldest first; the base is the local ref `origin/<base>` when it exists, no fetch). With `--draft` the body is two
+oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
+error). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
 subjects of the non-merge commits on the current branch that are not on the repo base).
@@ -259,10 +260,13 @@ def branch_subjects(repo, base):
 
 def merge_subjects(repo, base):
     """The subjects of the merge commits on the first-parent chain of the current branch that are not on the base,
-    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`."""
-    remote = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}')
+    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`; when
+    neither names a commit it is an error that names How to review and the base."""
+    start = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}') or gitrepo.resolve_commit(repo, base)
+    if start is None:
+        raise RecordError(f'How to review: neither refs/remotes/origin/{base} nor {base} names a commit in {repo}')
     done = gitrepo.run(repo, 'log', '--first-parent', '--merges', '--reverse', '--format=%s', '--end-of-options',
-                       f'{remote or base}..HEAD')
+                       f'{start}..HEAD')
     return done.stdout.splitlines()
 
 

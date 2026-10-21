@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS
 
@@ -820,6 +820,13 @@ class PlanningDocsTest(unittest.TestCase):
                       '/anomaly:<name>', '- Decision:', '- Revisit:', '## Out of scope', '(verbatim', '— owner:'):
             with self.subTest(token=token):
                 self.assertIn(token, text)
+        parts = text.split('## finish.md', 1)   # mr-body-finish-results ticket 05, AC-18: the finish file's shape
+        self.assertEqual(len(parts), 2, 'formats.md has no "## finish.md" section')
+        section = parts[1].split('\n## ', 1)[0]
+        for label in mr.FINISH_LABELS.values():
+            with self.subTest(finish_label=label):
+                self.assertIn(f'{label}:', section)
+        self.assertIn('mr finish', section)
 
     def test_the_formats_doc_names_the_key_line_through_the_key_line_port_not_as_jira(self):
         """AC-11: the ticket shape and its key-line rule name the `key_line` port (core line `Key:`). A `Jira:`
@@ -1724,6 +1731,9 @@ class ShipSkillTest(unittest.TestCase):
         self.assertIsNone(self.TICKET_KEY.search(example), 'a ticket key')
         self.assertIsNone(re.search(r'https?://|@\w|\b[0-9a-f]{7,40}\b', example), 'a link, a mention or a commit id')
         self.assertIsNotNone(self.DOMAIN_WORDS.search(example), 'no word of a made-up everyday domain')
+        self.assertRegex(example, rf'(?m)^{re.escape(mr.HOW_TO_REVIEW_LINE)}\n- \S',
+                         'How to review is not the line of mr.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
+                         '(mr-body-finish-results ticket 05, AC-18)')
 
 
 class ConductSkillTest(unittest.TestCase):

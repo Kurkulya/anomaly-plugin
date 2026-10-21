@@ -202,12 +202,16 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
+    finish_path = folder / FINISH_FILE
+    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
-                        if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]),
-        ('Breaking changes', [f'- {fact}' for fact in facts(DECISION_TAIL.sub('', found.group(1)) for found in breaking)]),
+                        if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
+                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
+        ('Breaking changes', [f'- {fact}' for fact in facts([*(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
+                                                              *ticket.values_of(finish, FINISH_LABELS['--breaking'])])]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
         ('How to review', [f'Review the merge commits one at a time, in order: {", ".join(p.stem for p, _ in merged)}.']
          if merged else []),

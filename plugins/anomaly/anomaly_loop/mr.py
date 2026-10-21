@@ -186,7 +186,7 @@ def tested_lines(merged, docs_gate, resolution):
     return facts(lines)
 
 
-def unit_parts(folder, repo, resolution, key_line, docs_gate, draft=False):
+def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
     no section, so it does not read the merges of the branch."""

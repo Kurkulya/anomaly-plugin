@@ -16,7 +16,7 @@ ADR-0011 lists the files of a work unit folder; ADR-0017 adds the files the MR u
 - Writer: `mr finish` only, the way `log add` is the one writer of `log.md`: each item one line, a privacy check per item, a symbolic link refused, a line already present not written again, the path printed. A call with no item, an ad-hoc ticket or a missing folder is an error.
 - Reader: `mr body` adds the `Open:` lines after the ticket items in Still open, with ` (finish)`, and the `Breaking:` lines after the `decisions.md` items, cleaned of commit ids as every fact is.
 - How to review: the line `Review the merge commits one at a time, in order:` and one `- <subject>` line per first-parent merge on `<base>..HEAD` of `--repo`, oldest first; `<base>` is `origin/<repo base>` when the local ref `refs/remotes/origin/<repo base>` exists, else the repo base; with no merge the section is left out.
-- Conduct step 18 names the finish merge subject `chore(<scope>): merge <key>-fixes` and runs `mr finish` for each such item.
+- Conduct step 18 names the finish merge subject `chore(<scope>): merge <key>-fixes` and runs `mr finish` for each such item and for each finding its delta round leaves open; no item, no call.
 
 ## Why
 

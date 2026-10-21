@@ -812,7 +812,7 @@ class PlanningDocsTest(unittest.TestCase):
 
     def test_the_formats_doc_defines_each_shared_shape(self):
         """AC-3: stories.md, the D-n and T-n lines, the ticket, the log.md line, the triage words, the
-        next-step offer, the ADR front block."""
+        next-step offer, the ADR front block; the finish.md lines (AC-18)."""
         text = self.doc_text(self.FORMATS)
         for token in ('## stories.md', '## decisions.md', '- D-n:', '- T-n:', 'Source:', 'Avoid:', 'Amended <date>:',
                       'Key:', 'no-ticket', 'Repro:', '## log.md', 'anomaly log add', 'ACs: AC-1',

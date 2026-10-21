@@ -1472,7 +1472,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     `finish.md` (written by `mr finish`), marked `(finish)`.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
-    `Why:` or `Source:`. Then each `Breaking:` line of `finish.md`.
+    `Why:` or `Source:`. Then each `Breaking:` line of `finish.md`. A break in both is listed once.
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
     `Metrics:` lines, summed (`ticket.metric_counts` reads them); `Docs gate: <text>` when
     `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
@@ -1495,7 +1495,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   standard error and is still written.
 - Facts come only from the ticket files, the AC file, `decisions.md`, `finish.md` and the merge
   commit subjects of the branch, or, for an ad-hoc ticket, the subjects of its non-merge commits;
-  the diff is never read.
+  the diff is never read. A `finish.md` that is a symlink is refused, as `mr finish` refuses it.
 - **Privacy.** The `Title:` line (section `title`) and every body line go through `privacy.privacy_problems` (a URL with a query string,
   an email address, a credential, pasted program output, a long opaque identifier). A problem is
   an error (exit 2) that names the section it is in, and no file is written. `mr put` runs the same

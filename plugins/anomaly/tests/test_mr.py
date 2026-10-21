@@ -1,7 +1,8 @@
 """Tests for `mr body <work unit folder | ad-hoc ticket>` (ticket 06), CLI in-process over a temporary git
 repository. The unit fixture is a folder `.anomaly/demo-unit/` with stories.md, decisions.md and three tickets;
 two tickets are merged with `--no-ff` merge commits whose subjects are `chore(<key>): merge <NN-slug>` onto an
-integration branch cut from `main`, the third is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc` on a branch with three commits.
+integration branch cut from `main`, the third is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc`
+on a branch with three commits.
 
 The body file starts with a `Title: <type>(<key>): <summary>` line and a blank line; the sections are markdown
 headings (`## Why`, ...). Assertions name headings, ids and facts, never wording beyond what the ACs fix.
@@ -300,6 +301,14 @@ class BodyTest(UnitCase):
         self.assertIn(WHY[1:], body[0])   # the first letter is a capital, see the capital-letter test
         self.assertTrue(body[1].startswith('Work in progress'), body)
 
+    def test_draft_does_not_read_the_history_of_the_branch(self):
+        """AC-16: the base branch is deleted, so no merge range resolves; the draft is still the two lines."""
+        folder = self.unit()
+        self.repo.git('branch', '-D', 'main')
+        self.make(folder, '--draft')
+        lines = (folder / 'mr-body.md').read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(lines[2:]), 2, lines)
+
     def test_the_why_starts_with_a_capital_letter_in_the_body_and_in_the_draft_and_the_rest_is_unchanged(self):
         """Dogfood finding 3: the `Why:` line of the AC file is lower case; the full body Why section and the first
         line of the draft body both start with its capital form."""
@@ -492,7 +501,8 @@ class BodyTest(UnitCase):
         self.assertTrue(title.startswith(f'feat({expected}): '), title)
 
     def title_on_branch(self, branch):
-        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves the integration branch)."""
+        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves the
+        integration branch)."""
         folder = self.unit()
         self.repo.git('checkout', '-q', '-b', branch)
         title, _ = self.body_of(folder)

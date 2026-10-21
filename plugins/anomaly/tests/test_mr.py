@@ -934,7 +934,7 @@ class FinishTest(MrCase):
         self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: new item', f'Breaking: {BREAKING[0]}'])
 
     def test_a_crlf_file_keeps_crlf_throughout_and_the_new_lines_end_with_crlf(self):
-        """AC-1 (Amended, review): the same line-ending rule as `log add`."""
+        """D-8 (the `log add` line-ending rule): a CRLF file stays CRLF."""
         self.finish_file.write_bytes(b'Open: old item\r\n')
         code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0])
         self.assertEqual((code, err), (0, ''), out)
@@ -942,7 +942,7 @@ class FinishTest(MrCase):
                          f'Open: old item\r\nOpen: new item\r\nBreaking: {BREAKING[0]}\r\n'.encode())
 
     def test_a_file_without_a_final_newline_gets_one_before_the_new_line_and_ends_with_one(self):
-        """AC-1 (Amended, review): the old last line is not joined to the new one."""
+        """D-8 (the `log add` line-ending rule): the old last line is not joined to the new one."""
         self.finish_file.write_bytes(b'Open: old item')
         code, out, err = self.finish('--open', 'new item')
         self.assertEqual((code, err), (0, ''), out)

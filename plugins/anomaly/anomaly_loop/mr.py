@@ -488,7 +488,7 @@ def run_finish(args, environ):
     for option, item in args.items or []:   # every item is checked before anything is written
         item = records.require_one_line(f'mr finish: {option}', item)
         privacy.check_text('mr finish', option, item)
-        lines.append(f'{FINISH_LABELS[option]}: {item}')
+        lines.append((option, item))
     if not lines:
         raise RecordError('mr finish: give at least one --open or --breaking item')
     if not locate(args.target).unit:
@@ -498,8 +498,8 @@ def run_finish(args, environ):
         raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}')
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
-    written = {body.strip() for body, _ in present}
-    new = [line for line in dict.fromkeys(lines) if line not in written]
+    written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
+    new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
         try:

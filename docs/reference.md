@@ -2539,8 +2539,8 @@ the CLI.
   wave.
 - **Go on or stop.** A sequential wave with no open decision and a tip that is not red goes straight
   on. It stops for a parallel pick, a scope change, a red tip and the ready gate. Past 200k tokens
-  of context it stops after the report and offers a fresh session: in the desktop app a chip with the
-  kickoff text, in a plain CLI session the printed text.
+  it asks after the report: go on here (first) or a fresh session, offered in the desktop app as a
+  chip with the kickoff text, in a plain CLI session as the printed text.
 - **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
   unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
   also takes every open Low and Nit finding whose fix needs no decision, a warm `anomaly:review`

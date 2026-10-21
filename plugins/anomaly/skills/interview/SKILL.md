@@ -11,7 +11,7 @@ Started by the user as `/anomaly:interview`; the model never starts it. [GM1, GW
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`.
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> interview --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

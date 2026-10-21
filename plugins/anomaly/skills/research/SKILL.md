@@ -12,7 +12,7 @@ file shape are in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md); this file does not rep
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `pkg-facts` takes one `<ecosystem>:<name>` per package, and `...` stands for more of them; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page.
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `pkg-facts` takes one `<ecosystem>:<name>` per package, and `...` stands for more of them; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> research --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

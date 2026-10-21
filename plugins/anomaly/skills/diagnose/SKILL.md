@@ -10,7 +10,7 @@ Changes no source; issue and log sources: read only. Bracket ids: rule trace. Sm
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. [as build N12] `<key>` is `<date>-<slug>`. Use one slug for `worklog start`, `--slug` and `worklog add`; if the stem `ticket adhoc` prints differs, use it for `worklog add`. [N3] `<checkout>` is the repo of the bug.
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home. [as build N12] `<key>` is `<date>-<slug>`. Use one slug for `worklog start`, `--slug` and `worklog add`; if the stem `ticket adhoc` prints differs, use it for `worklog add`. [N3] `<checkout>` is the repo of the bug.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> diagnose --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

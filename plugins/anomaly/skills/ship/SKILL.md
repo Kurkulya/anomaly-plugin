@@ -10,7 +10,7 @@ Explicit request only (user or `conduct`), draft or ready. `<target>`: a work un
 
 ## The CLI calls
 
-One plain command each, exactly this form: no chains, inline code or redirection. No `python`: try `python3`. `<checkout>`: the integration branch's (light path: the start branch's). [N12]
+One plain command each, exactly this form: no chains, inline code or redirection. No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home. `<checkout>`: the integration branch's (light path: the start branch's). [N12]
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> ship --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

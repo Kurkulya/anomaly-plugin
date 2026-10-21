@@ -12,7 +12,7 @@ Explicit request only. [AC-15] One work unit = one branch = one MR. [O2] State l
 
 ## The CLI calls
 
-One plain command each, exactly this form: no chains, inline code, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. [N12]
+One plain command each, exactly this form: no chains, inline code, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. The home value stays in single quotes: Claude Code leaves it unfilled in skill text (ADR-0001), and the CLI then falls back to the default home. [N12]
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> conduct --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

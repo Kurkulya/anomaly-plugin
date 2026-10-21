@@ -10,7 +10,7 @@ Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. `<checkout>` is the integration branch's checkout. Every `.anomaly` edit goes through the CLI, never Write, Edit or the shell, except the `<key>-repro` script `diagnose` writes. [N12, I39]
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<checkout>` is the integration branch's checkout. Every `.anomaly` edit goes through the CLI, never Write, Edit or the shell, except the `<key>-repro` script `diagnose` writes. [N12, I39]
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work-unit key> build --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

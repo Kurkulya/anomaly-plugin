@@ -41,6 +41,8 @@ TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a 
 SETTINGS_READER = 'anomaly_loop/scans.py'   # the one plugin file that names settings files to read them, never writes them or prints an allow rule (ADR-0023)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
+HOME_OPTION = "--home '${user_config.home}'"
+HOME_FALLBACK = 'falls back to the default home'
 FREE_TEXT_OPTION = re.compile(r"(?:\bticket adhoc|\bticket amend\s+\S+(?:\s+--after\s+\S+)?|--open|--changed|--name|--owner|--replaces)(?:\s+|=)(?=\S)(?!'<|--after\b|--from\s+(?:<[^>]*>|\S+)(?:\s+--[\w-]+\s+(?:<[^>]*>|\S+))*\s*$)")
 
 
@@ -191,6 +193,18 @@ def placeholder_hits(root):
             if '${' in line:
                 hits.append(f'{relative(root, path)}:{number}: unfilled placeholder')
     return sorted(hits)
+
+
+def home_fallback_hits(root):
+    """Skills whose SKILL.md has a CLI line with `--home '${user_config.home}'` but does not state the home
+    fallback (`falls back to the default home`, searched with its whitespace normalised, so a line wrap does not
+    hide it): Claude Code leaves the quoted value unfilled (ADR-0001) and the text must say what the script does."""
+    hits = []
+    for path in sorted((root / 'skills').glob('*/SKILL.md')):
+        text = ' '.join(path.read_text(encoding='utf-8', errors='ignore').split())
+        if HOME_OPTION in text and HOME_FALLBACK not in text:
+            hits.append(relative(root, path))
+    return hits
 
 
 def frontmatter_lines(lines):
@@ -537,6 +551,19 @@ class PlaceholderTest(TempPluginTest):
 
     def test_the_build_and_review_docs_of_this_plugin_hold_no_placeholder(self):
         self.assertEqual(placeholder_hits(PLUGIN), [])
+
+
+class HomeFallbackTest(TempPluginTest):
+    def test_a_skill_with_a_home_option_line_and_no_fallback_statement_is_reported_and_a_wrapped_statement_passes(self):
+        call = constants.CLI_COMMAND + " ports --home '${user_config.home}'"
+        plant(self.root, {
+            'skills/measure/SKILL.md': f'Quote it; the script then falls back to the\ndefault home.\n\n```\n{call}\n```\n',
+            'skills/build/SKILL.md': f'```\n{call}\n```\n',
+            'skills/review/SKILL.md': 'No home option here, and no statement.\n'})
+        self.assertEqual(home_fallback_hits(self.root), ['skills/build/SKILL.md'])
+
+    def test_every_skill_of_this_plugin_with_a_home_option_line_states_the_home_fallback(self):
+        self.assertEqual(home_fallback_hits(PLUGIN), [])
 
 
 class NoSettingsEditTest(TempPluginTest):

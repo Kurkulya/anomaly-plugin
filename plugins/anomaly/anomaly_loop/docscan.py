@@ -115,12 +115,13 @@ def deferral_findings(path, lines, today):
 
 
 def path_claims(line):
-    """The relative paths a line of a markdown file claims, once each, in order of appearance."""
+    """The relative paths a line of a markdown file claims, once each, in order of appearance. A word that starts
+    with `@` is no claim: it is a scoped package name or the `@/` import alias."""
     claims = []
     candidates = [(match.start(), LINE_NUMBER.sub('', match[1]), False) for match in SPAN.finditer(line)]
     candidates += [(match.start(), match[1].split('#', 1)[0].split('?', 1)[0], True) for match in LINK.finditer(line)]
     for _, target, is_link in sorted(candidates):
-        if not target or target[0] in '-/~#' or NOT_A_PATH.search(target) or target in claims:
+        if not target or target[0] in '-/~#@' or NOT_A_PATH.search(target) or target in claims:
             continue
         if is_link or '/' in target or BARE_FILE.fullmatch(target):
             claims.append(target)
@@ -147,16 +148,27 @@ def is_ignored(repo, full, is_folder):
 def exists(repo, folder, tracked, target):
     """True when `target` is live: it is at or under a unit home folder (check.OWNER_HOME_DIRS), or it is beside the
     file (in `folder`) or at the repo root, or git ignores it (a local folder is in one checkout only, so a clone
-    must not report it), or a tracked path is the claim or ends with it."""
+    must not report it), or a tracked path is the claim or ends with it, or a tracked path is the claim plus an
+    extension or the claim plus `/index` and an extension (a module name such as `./bootstrap`). A claim with no
+    `.` whose first part is found nowhere (beside the file, at the root, in a tracked path) is live too: it is a
+    rule name such as `acme/no-raw-fetch`, not a path."""
     clean = target.removeprefix('./').rstrip('/')
-    if clean.split('/', 1)[0] in check.OWNER_HOME_DIRS:
+    first = clean.split('/', 1)[0]
+    if first in check.OWNER_HOME_DIRS:
         return True   # a local work-unit folder: a clone has none of them
     try:
         if any((base / clean).exists() or is_ignored(repo, base / clean, target.endswith('/'))
                for base in dict.fromkeys((folder, repo))):   # one base for a CLAUDE.md at the root
             return True
+        if '.' not in clean and not (any((base / first).exists() for base in (folder, repo))
+                                     or tracked_match(tracked, first)):
+            return True
     except OSError:
         return False
+    if '.' not in clean.rsplit('/', 1)[-1]:
+        module = re.compile(rf'(?:.*/)?{re.escape(clean)}(?:/index)?\.[^/]+')
+        if any(module.fullmatch(path) for path in tracked):
+            return True
     return tracked_match(tracked, clean)
 
 

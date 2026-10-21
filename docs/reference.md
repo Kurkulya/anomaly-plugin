@@ -1933,7 +1933,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
   `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
   `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
-  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines (a host:port
+  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines and the indented `Amended` lines under them (a host:port
   after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
   `@check.py:42`, or in a URL path right after the host (no port), such as
   `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the
@@ -2373,7 +2373,7 @@ decision.
   ignores, such as a local work-unit folder, exists in one checkout only, so it is live whether or
   not it is on disk), or when a tracked file or folder equals it or ends with `/<claim>` (whole path parts only, so `scripts/tool.py` is
   live for `tools/scripts/tool.py` and a bare `SKILL.md` is live when any tracked `SKILL.md`
-  exists). It is dead only when none of these holds. A claim is a backticked word that has no
+  exists), or when a claim with no extension in its last part has a tracked `<claim>.<ext>` or `<claim>/index.<ext>` (`./bootstrap` for `src/root/bootstrap.tsx`), or when a claim with no `.` has a first part found nowhere (beside the file, at the root, in a tracked path: a rule name such as `acme/no-raw-fetch`). It is dead only when none of these holds. A claim is a backticked word that starts with no `@` (a scoped package name) and has no
   space, glob, placeholder or colon character (a trailing `:12` or `:12-20` line cite is cut off
   first) and either holds a `/` or is a bare file name ending in `.md`, `.py`, `.json`, `.toml`,
   `.yml`, `.yaml`, `.sh` or `.txt`; or the target of a markdown link that is relative (a URL, an
@@ -2539,8 +2539,8 @@ the CLI.
   wave.
 - **Go on or stop.** A sequential wave with no open decision and a tip that is not red goes straight
   on. It stops for a parallel pick, a scope change, a red tip and the ready gate. Past 200k tokens
-  of context it stops after the report and offers a fresh session: in the desktop app a chip with the
-  kickoff text, in a plain CLI session the printed text.
+  it asks after the report: go on here (first) or a fresh session, offered in the desktop app as a
+  chip with the kickoff text, in a plain CLI session as the printed text.
 - **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
   unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
   also takes every open Low and Nit finding whose fix needs no decision, a warm `anomaly:review`

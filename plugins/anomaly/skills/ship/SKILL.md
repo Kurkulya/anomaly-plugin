@@ -10,7 +10,7 @@ Explicit request only (user or `conduct`), draft or ready. `<target>`: a work un
 
 ## The CLI calls
 
-One plain command each, exactly this form: no chains, inline code or redirection. No `python`: try `python3`. `<checkout>`: the integration branch's (light path: the start branch's). [N12]
+One plain command each, exactly this form: no chains, inline code or redirection. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<checkout>`: the integration branch's (light path: the start branch's). [N12]
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> ship --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"

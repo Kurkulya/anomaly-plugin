@@ -922,6 +922,20 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith('tickets/01-first.md:13:'), errors)
 
+    def test_an_amended_line_under_a_copied_decision_line_or_under_another_such_amended_line_is_not_an_error(self):
+        body = ('\n- D-3: x. Why: y. Source: check.py:42\n  Amended 2026-10-12: moved. Source: ticket.py:480\n'
+                '  Amended 2026-10-13: moved again. Source: seams.py:62\n')
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+        self.assertEqual(self.slice(), ([], []))
+
+    def test_an_amended_line_under_no_decision_line_is_still_an_error_naming_the_line(self):
+        for label, body, line in (
+                ('under an AC line', '\n- [ ] AC-1: a criterion\n  Amended 2026-10-12: moved. Source: ticket.py:480\n', 10),
+                ('after a blank line', '\n- D-3: x. Why: y.\n\n  Amended 2026-10-12: moved. Source: ticket.py:480\n', 11)):
+            with self.subTest(label):
+                self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+                self.assert_error(f'01-first.md:{line}:', 'ticket.py:480', 'path')
+
     def test_an_unreadable_blocked_by_value_is_an_error_on_its_line(self):
         self.put('03-third', slice_ticket('03', covers='none', blocked='soon'))
         self.assert_error('03-third.md:4:', 'soon', 'Blocked by: none | 01, 03')

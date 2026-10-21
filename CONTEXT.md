@@ -66,3 +66,4 @@
 | **defect report** | The upstream report lane for a plugin fault, sent with no experiment. | bug report |
 | **tuning report** | The upstream report lane for a kept addendum, sent with its experiment result. | patch report |
 | **progress** | A work unit's current state in one report: its last ended stage, wave, tickets, MR gate and cost, for a UI to draw. `progress --json` prints it (ADR-0025). | status, dashboard, digest |
+| **finish fix branch** | The one branch `conduct` step 18 cuts off the integration tip for the fixes of the cumulative review, merged back with `--no-ff`. | fix group, fixes branch |

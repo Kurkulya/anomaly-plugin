@@ -40,7 +40,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 122   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 299   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -1811,6 +1811,32 @@ class ConductSkillTest(unittest.TestCase):
         self.assertIn('a nonzero exit neither stops the run nor prints a line', step)
         self.assertLess(step.index('measure --quiet'), step.index('conduct status'),
                         'step 13 names `measure --quiet` after `conduct status`')
+
+    def test_the_finish_fix_branch_step_names_the_merge_subject_and_runs_mr_finish_for_open_items_and_breaks(self):
+        """Mr-body-finish-results ticket 04, AC-17 (D-7), by key tokens: step 18 gives the merge the subject
+        `chore(<scope>): merge <key>-fixes`, and names `mr finish` with both options; the command list has the line."""
+        lines = self.text().splitlines()
+        step = ' '.join(next(line for line in lines if 'One fix branch off the tip' in line).split())
+        self.assertIn('chore(<scope>): merge <key>-fixes', step)
+        self.assertIn('mr finish', step)
+        for option in ('--open', '--breaking'):
+            with self.subTest(option=option):
+                self.assertIn(option, step)
+        calls = [line for line in lines if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')]
+        finish = [line for line in calls if ' mr finish ' in line]
+        self.assertEqual(len(finish), 1, 'the command list has no single `mr finish` line')
+        self.assertIn('<unit>', finish[0])
+
+    def test_the_finish_fix_branch_step_records_the_open_findings_of_the_delta_round_and_calls_nothing_when_empty(self):
+        """Mr-body-finish-results ticket 04, AC-17 (Amended 2026-10-21), by key tokens: a sentence of step 18 names the
+        delta round, its findings and `mr finish` together; and the step says no `mr finish` call when there is
+        no item and no break."""
+        step = ' '.join(next(line for line in self.text().splitlines() if 'One fix branch off the tip' in line).split())
+        sentences = [part for part in re.split(r'(?<=[.;:]) ', step) if 'delta' in part and 'mr finish' in part]
+        self.assertTrue(sentences, 'no sentence of step 18 names the delta round and `mr finish` together')
+        self.assertTrue(any('finding' in part for part in sentences), 'the delta round sentence names no findings')
+        self.assertRegex(step, r'(?i)\b(no|without|skip|none|nothing)\b[^.;\[]*`mr finish`|`mr finish`[^.;\[]*'
+                               r'\b(skip|none|nothing|no call)\b', 'step 18 does not say "no call" when nothing is left')
 
 
 class ModelPickSkillTest(unittest.TestCase):

@@ -27,7 +27,7 @@ You find defects in one diff, measured against the repo's own written rules and 
 6. Types and contracts: shapes match the documented contract; unchecked casts; null handling. [C5]
 7. Tests:
    - A claim, an edge case the spec names, or new pure logic with no test is Medium; so is a behaviour change with no test of that behaviour. [C6, T3]
-   - For each new or changed test, name the behaviour and why its layer is the cheapest that proves it. A test that repeats an existing test of the same behaviour is Medium. [T1]
+   - For each new or changed test, name the behaviour and why its layer is the cheapest that proves it. A test that repeats an existing test of the same behaviour is Medium. [T1] Before you call a test a duplicate, name one break in the code that the remaining tests still catch; with no such break, the test is not a duplicate.
    - Each deleted test names its cover by `file:line`, read at the branch tip. No cover, or a cover that proves less, is a Blocker. A characterization test deleted when its refactor ends is fine. [T2]
    - When a cover is disputed, propose a mutation probe as one plain command in the fix text. Never run it and never edit the checkout: `review` runs it on a scratchpad copy after the user's yes. [X3]
 8. Seams: read every seam ledger in the brief and the existing code. A second copy of a rule that a ledger line owns is High. Name each new single-owner seam for the ledger. [R6, I26]

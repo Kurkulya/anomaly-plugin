@@ -19,7 +19,7 @@ A work unit body has these sections, each left out when it has no facts: Why (th
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
-`Breaking:` lines of finish.md), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
+`Breaking:` lines of finish.md, each break once), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
 then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
@@ -29,6 +29,7 @@ subjects of the non-merge commits on the current branch that are not on the repo
 A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
 `warning:` line and is still written. The file path is printed. The title or a body line with a privacy
 problem (`privacy.privacy_problems`) is an error that names its section (`check_privacy`); no file is written.
+A `finish.md` that is a symlink is refused.
 
   mr put <work unit folder | ad-hoc ticket> [--repo <dir>]
   mr ready <work unit folder | ad-hoc ticket> [--repo <dir>]
@@ -76,6 +77,7 @@ STATE_FILE = 'mr.md'                     # the MR link and the gate lines, in a 
 ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, beside it
 FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
+FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL = 'MR', 'Reviewed', 'Verified'
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
@@ -214,6 +216,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
     finish_path = folder / FINISH_FILE
+    if finish_path.is_symlink():
+        raise RecordError(f'mr body: {FINISH_SYMLINK}: {finish_path}')
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
@@ -222,8 +226,9 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
                        + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
-        ('Breaking changes', [f'- {fact}' for fact in facts([*(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
-                                                              *ticket.values_of(finish, FINISH_LABELS['--breaking'])])]),
+        ('Breaking changes', [f'- {fact}' for fact in dict.fromkeys(facts([
+            *(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
+            *ticket.values_of(finish, FINISH_LABELS['--breaking'])]))]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
@@ -515,7 +520,7 @@ def run_finish(args, environ):
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
     if path.is_symlink():
-        raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}')
+        raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
@@ -526,7 +531,7 @@ def run_finish(args, environ):
             files.append_text(path, separator + ''.join(line + ending for line in new), no_follow=True)
         except OSError as error:   # the file may have become a symlink since the check
             if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}') from None
+                raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
             raise
     print(path)
     return 0

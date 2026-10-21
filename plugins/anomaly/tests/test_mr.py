@@ -404,6 +404,28 @@ class BodyTest(UnitCase):
         self.assertEqual(found['breaking changes'], [f'- {line}' for line in BREAKING], body)
         self.assertNotIn('(finish)', body)
 
+    def test_a_break_in_both_decisions_and_the_finish_file_is_listed_once(self):
+        """AC-8 (cumulative review): the first place it appears keeps its order."""
+        folder = self.unit()
+        self.finish(folder, '--breaking', BREAKING[0], '--breaking', 'a finish break')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['breaking changes'],
+                         [*(f'- {line}' for line in BREAKING), '- a finish break'], body)
+
+    def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_writes_no_body(self):
+        """AC-6 (cumulative review): `mr body` refuses the link `mr finish` refuses."""
+        folder = self.unit()
+        outside = self.root / 'outside.md'
+        write_text(outside, 'Open: elsewhere\n')
+        try:
+            os.symlink(outside, folder / 'finish.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.run_body(folder)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('finish.md is a symlink, refused', err)
+        self.assertFalse((folder / 'mr-body.md').exists())
+
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
         """AC-36: only a line that starts as an attribution line is dropped."""
         title = 'Show reports generated with the new engine'

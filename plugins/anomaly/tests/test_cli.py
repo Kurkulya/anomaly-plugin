@@ -1812,6 +1812,21 @@ class ConductSkillTest(unittest.TestCase):
         self.assertLess(step.index('measure --quiet'), step.index('conduct status'),
                         'step 13 names `measure --quiet` after `conduct status`')
 
+    def test_the_finish_fix_branch_step_names_the_merge_subject_and_runs_mr_finish_for_open_items_and_breaks(self):
+        """Mr-body-finish-results ticket 04, AC-17 (D-7), by key tokens: step 18 gives the merge the subject
+        `chore(<scope>): merge <key>-fixes`, and names `mr finish` with both options; the command list has the line."""
+        lines = self.text().splitlines()
+        step = ' '.join(next(line for line in lines if 'One fix branch off the tip' in line).split())
+        self.assertIn('chore(<scope>): merge <key>-fixes', step)
+        self.assertIn('mr finish', step)
+        for option in ('--open', '--breaking'):
+            with self.subTest(option=option):
+                self.assertIn(option, step)
+        calls = [line for line in lines if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')]
+        finish = [line for line in calls if ' mr finish ' in line]
+        self.assertEqual(len(finish), 1, 'the command list has no single `mr finish` line')
+        self.assertIn('<unit>', finish[0])
+
 
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`

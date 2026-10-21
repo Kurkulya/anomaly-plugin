@@ -1,7 +1,7 @@
 """Tests for `mr body <work unit folder | ad-hoc ticket>` (ticket 06), CLI in-process over a temporary git
 repository. The unit fixture is a folder `.anomaly/demo-unit/` with stories.md, decisions.md and three tickets;
-two tickets are merged with `--no-ff` merge commits whose subjects are `chore(<key>): merge <NN-slug>`, the third
-is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc` on a branch with three commits.
+two tickets are merged with `--no-ff` merge commits whose subjects are `chore(<key>): merge <NN-slug>` onto an
+integration branch cut from `main`, the third is not merged. The ad-hoc fixture is a ticket written by `ticket adhoc` on a branch with three commits.
 
 The body file starts with a `Title: <type>(<key>): <summary>` line and a blank line; the sections are markdown
 headings (`## Why`, ...). Assertions name headings, ids and facts, never wording beyond what the ACs fix.
@@ -45,6 +45,13 @@ HEX_ID = re.compile(r'\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b')
 ATTRIBUTION = ('co-authored-by', 'generated with')
 TRAILER = 'Co-Authored-By: Helper <helper@example.invalid>'
 PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
+INTEGRATION = 'feat/widget-list-unit'   # the integration branch of the unit fixture, cut from main
+HOW_TO_REVIEW = 'Review the merge commits one at a time, in order:'
+TICKET_MERGES = (f'chore({KEY}): merge 01-alpha', f'chore({KEY}): merge 02-bravo')   # the subjects of the two ticket merges
+MAIN_MERGE = 'chore: merge main into the integration branch'
+SIDE_MERGE = 'chore: merge the side work'
+INNER_MERGE = 'chore: merge the inner work'   # a merge on the side branch, reached only through a second parent
+PLAIN_COMMIT = 'chore: plain commit on the integration branch'
 
 
 def sections(body):
@@ -91,18 +98,53 @@ class MrCase(unittest.TestCase):
 
 
 class UnitCase(MrCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.git('checkout', '-q', '-b', INTEGRATION)
+
     def merge_ticket(self, number, slug):
-        """Merge a branch of one commit into main with a `chore(<key>): merge <NN-slug>` subject; returns the id."""
+        """Merge a branch of one commit into the integration branch with a `chore(<key>): merge <NN-slug>` subject;
+        returns the id."""
         branch = f'feat/{number}-{slug}'
         self.repo.git('checkout', '-q', '-b', branch)
         self.repo.write(f'src/{slug}.txt', f'{DIFF_WORD} in {slug}\n')
         self.repo.commit([f'src/{slug}.txt'], f'feat({KEY}): {INNER_WORD} {slug}\n\n{TRAILER}', DAY)
-        self.repo.git('checkout', '-q', 'main')
+        self.repo.git('checkout', '-q', INTEGRATION)
         self.repo.git('merge', '--no-ff', '-q', '-m', f'chore({KEY}): merge {number}-{slug}', '-m', TRAILER,
                       branch, when=DAY)
         merge = self.repo.git('rev-parse', 'HEAD').strip()
         self.merges.append(merge)
         return merge
+
+    def commit_file(self, name, message):
+        self.repo.write(f'src/{name}.txt', f'{name}\n')
+        self.repo.commit([f'src/{name}.txt'], message, DAY)
+
+    def side_merge(self, name, subject):
+        """Merge a branch of one commit into the integration branch with this subject; the integration branch stays
+        checked out."""
+        self.repo.git('checkout', '-q', '-b', f'feat/{name}')
+        self.commit_file(name, f'chore: work of {name}')
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', subject, f'feat/{name}', when=DAY)
+
+    def add_history(self):
+        """After the ticket merges, on the integration branch: a merge of `main` (which moved on), a plain commit, and
+        a merge of a side branch that holds a merge of its own (INNER_MERGE, reached only through a second parent)."""
+        self.repo.git('checkout', '-q', 'main')
+        self.commit_file('main-news', 'chore: advance main')
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', MAIN_MERGE, 'main', when=DAY)
+        self.commit_file('plain', PLAIN_COMMIT)
+        self.repo.git('checkout', '-q', '-b', 'feat/outer')
+        self.commit_file('outer-one', 'chore: outer work')
+        self.repo.git('checkout', '-q', '-b', 'feat/inner')
+        self.commit_file('inner', 'chore: inner work')
+        self.repo.git('checkout', '-q', 'feat/outer')
+        self.commit_file('outer-two', 'chore: more outer work')
+        self.repo.git('merge', '--no-ff', '-q', '-m', INNER_MERGE, 'feat/inner', when=DAY)
+        self.repo.git('checkout', '-q', INTEGRATION)
+        self.repo.git('merge', '--no-ff', '-q', '-m', SIDE_MERGE, 'feat/outer', when=DAY)
 
     def ticket(self, number, slug, covers, ac_ids, status='ready-for-agent', title=None, key=KEY):
         text = slice_ticket(number, covers=covers, status=status, key=key,
@@ -159,7 +201,7 @@ class UnitCase(MrCase):
 
 class BodyTest(UnitCase):
     def test_a_unit_with_every_fact_has_the_seven_sections_with_their_facts(self):
-        """AC-33."""
+        """AC-33; AC-11: How to review is the sentence, then the subject of each ticket merge, oldest first."""
         title, body = self.body_of(self.unit())
         found = sections(body)
         self.assertEqual([name for name in found if name in SECTIONS], SECTIONS, body)
@@ -178,8 +220,58 @@ class BodyTest(UnitCase):
         self.assertTrue(all(line in breaking for line in BREAKING), breaking)
         tested = ' '.join(found['tested'])
         self.assertIn('type-checks 2', tested)   # 1 on each of the two merged tickets
-        self.assertTrue(found['how to review'])
+        self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
         self.assertIn('no CI ran', body)
+
+    def test_how_to_review_lists_a_merge_of_main_and_not_a_plain_commit_or_a_merge_of_a_second_parent(self):
+        """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
+        merge of its own; only the merges on the first-parent chain are listed."""
+        folder = self.unit()
+        self.add_history()
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, MAIN_MERGE, SIDE_MERGE))], body)
+        self.assertNotIn(PLAIN_COMMIT, body)
+        self.assertNotIn(INNER_MERGE, body)
+
+    def test_how_to_review_is_left_out_when_the_range_holds_no_merge_commit(self):
+        """AC-14: the base is moved onto the ticket merges and one plain commit follows them."""
+        folder = self.unit()
+        self.repo.git('branch', '-f', 'main', INTEGRATION)
+        self.commit_file('plain', PLAIN_COMMIT)
+        _, body = self.body_of(folder)
+        self.assertNotIn('how to review', sections(body), body)
+        self.assertNotIn('Review the merge commits', body)
+        self.assertTrue(sections(body)['what changed'], body)
+
+    def test_how_to_review_counts_from_the_origin_ref_of_the_base_when_it_exists_else_from_the_base(self):
+        """AC-12: no `origin` ref, the base is `main` and both ticket merges are listed; with `refs/remotes/origin/main`
+        at the first ticket merge (local `main` stays behind it) only the second is."""
+        folder = self.unit()
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
+        self.repo.git('update-ref', 'refs/remotes/origin/main', self.merges[0])
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, f'- {TICKET_MERGES[1]}'], body)
+
+    def test_a_merge_subject_loses_a_commit_id_like_a_ticket_item(self):
+        """AC-15: a 7-character id in the subject of a merge."""
+        short = '1a2b3c4'
+        folder = self.unit()
+        self.side_merge('hexed', f'chore({KEY}): merge {short} work')
+        _, body = self.body_of(folder)
+        self.assertIn(f'- chore({KEY}): merge work', sections(body)['how to review'])
+        self.assertNotIn(short, body)
+
+    def test_a_merge_subject_with_a_privacy_problem_is_refused_naming_how_to_review_and_writes_no_file(self):
+        """AC-15: an email address, then a URL with a query string (the merge is amended between the two)."""
+        folder = self.unit()
+        self.side_merge('private', f'chore: {PRIVACY_PROBLEMS[0]}')
+        for index, problem in enumerate(PRIVACY_PROBLEMS):
+            with self.subTest(problem=problem):
+                if index:
+                    self.repo.git('commit', '--amend', '-q', '-m', f'chore: {problem}', when=DAY)
+                self.assert_refused_for_privacy(folder, 'how to review')
 
     def test_a_unit_with_no_open_item_and_no_breaking_line_leaves_those_sections_out(self):
         """AC-33: every Result line says `Open: none` and decisions.md has no `Breaking:` line."""
@@ -400,7 +492,7 @@ class BodyTest(UnitCase):
         self.assertTrue(title.startswith(f'feat({expected}): '), title)
 
     def title_on_branch(self, branch):
-        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves main)."""
+        """The title of a unit body made on `branch`, checked out after the unit is built (the build leaves the integration branch)."""
         folder = self.unit()
         self.repo.git('checkout', '-q', '-b', branch)
         title, _ = self.body_of(folder)
@@ -483,7 +575,12 @@ class AdhocCase(MrCase):
 
 class AdhocBodyTest(AdhocCase):
     def test_the_body_has_the_why_and_the_commit_subjects_in_a_sibling_file(self):
-        """AC-35."""
+        """AC-35; AC-16: a merge on the branch is not a What changed line and the body has no How to review."""
+        self.repo.git('checkout', '-q', '-b', 'fix/side-work')
+        self.repo.write('src/side.txt', 'side\n')
+        self.repo.commit(['src/side.txt'], 'fix(no-ticket): side work', DAY)
+        self.repo.git('checkout', '-q', 'fix/widget-list')
+        self.repo.git('merge', '--no-ff', '-q', '-m', 'chore(no-ticket): merge the side work', 'fix/side-work', when=DAY)
         self.make(self.ticket)
         self.assertEqual(self.body_file().parent.name, 'adhoc')
         self.assertTrue(self.body_file().is_file())
@@ -494,6 +591,8 @@ class AdhocBodyTest(AdhocCase):
         changed = ' '.join(found.get('what changed', []))
         self.assertTrue(all(subject in changed for subject in self.SUBJECTS), changed)
         self.assertNotIn('earlier main work on gadgets', body)
+        self.assertNotIn('how to review', found)
+        self.assertNotIn('merge the side work', body)
         self.assertFalse((self.ticket.parent / 'mr-body.md').exists())
 
     def test_the_light_path_body_holds_no_commit_id_table_row_or_attribution_line(self):

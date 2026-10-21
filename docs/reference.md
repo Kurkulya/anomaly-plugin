@@ -1463,7 +1463,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   tickets with `Status: done` count as merged.
   - Why: the `Why:` line of the AC file, its first letter a capital (the rest as written).
   - What changed: one line per merged ticket, from its title (a merge subject names only its
-    branch, so it adds nothing to What changed; How to review lists them).
+    branch, so it adds nothing to What changed; How to review lists each one).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`.

@@ -202,12 +202,16 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate):
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = [found for found in map(BREAKING_LINE.match, decisions.splitlines()) if found]
+    finish_path = folder / FINISH_FILE
+    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
-                        if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]),
-        ('Breaking changes', [f'- {fact}' for fact in facts(DECISION_TAIL.sub('', found.group(1)) for found in breaking)]),
+                        if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
+                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
+        ('Breaking changes', [f'- {fact}' for fact in facts([*(DECISION_TAIL.sub('', found.group(1)) for found in breaking),
+                                                              *ticket.values_of(finish, FINISH_LABELS['--breaking'])])]),
         ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
         ('How to review', [f'Review the merge commits one at a time, in order: {", ".join(p.stem for p, _ in merged)}.']
          if merged else []),
@@ -484,7 +488,7 @@ def run_finish(args, environ):
     for option, item in args.items or []:   # every item is checked before anything is written
         item = records.require_one_line(f'mr finish: {option}', item)
         privacy.check_text('mr finish', option, item)
-        lines.append(f'{FINISH_LABELS[option]}: {item}')
+        lines.append((option, item))
     if not lines:
         raise RecordError('mr finish: give at least one --open or --breaking item')
     if not locate(args.target).unit:
@@ -494,8 +498,8 @@ def run_finish(args, environ):
         raise RecordError(f'mr finish: {FINISH_FILE} is a symlink, refused: {path}')
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
-    written = {body.strip() for body, _ in present}
-    new = [line for line in dict.fromkeys(lines) if line not in written]
+    written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
+    new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
         try:

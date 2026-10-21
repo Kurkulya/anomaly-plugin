@@ -442,6 +442,18 @@ class BodyTest(UnitCase):
         self.assertIn('finish.md is a symlink, refused', err)
         self.assertFalse((folder / 'mr-body.md').exists())
 
+    def test_a_finish_file_with_a_second_hard_link_is_refused_by_finish_and_body_and_nothing_is_written(self):
+        """Cumulative review: a hard link would let `mr finish` write, and `mr body` read, a file outside the unit."""
+        folder = self.unit()
+        path = self.finish(folder, '--open', 'first finish leftover')
+        os.link(path, self.root / 'outside.md')
+        before = path.read_bytes()
+        assert_cli_error(self, run_cli('mr', 'finish', str(folder), '--open', 'second item', '--home', str(self.home)),
+                         'finish.md is a hard link, refused')
+        self.assertEqual(path.read_bytes(), before)
+        assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
+        self.assertFalse((folder / 'mr-body.md').exists())
+
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
         """AC-36: only a line that starts as an attribution line is dropped."""
         title = 'Show reports generated with the new engine'

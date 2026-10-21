@@ -1472,7 +1472,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     `finish.md` (written by `mr finish`), marked `(finish)`.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
-    `Why:` or `Source:`. Then each `Breaking:` line of `finish.md`. A break in both is listed once.
+    `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
     `Metrics:` lines, summed (`ticket.metric_counts` reads them); `Docs gate: <text>` when
     `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the

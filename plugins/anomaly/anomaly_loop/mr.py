@@ -21,7 +21,8 @@ by those tickets, with the missing ids), Still open (their `Open:` items, then t
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
 then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
-oldest first; the base is the local ref `origin/<base>` when it exists, no fetch). With `--draft` the body is two
+oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
+error). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
 subjects of the non-merge commits on the current branch that are not on the repo base).
@@ -29,7 +30,7 @@ subjects of the non-merge commits on the current branch that are not on the repo
 A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
 `warning:` line and is still written. The file path is printed. The title or a body line with a privacy
 problem (`privacy.privacy_problems`) is an error that names its section (`check_privacy`); no file is written.
-A `finish.md` that is a symlink is refused.
+A `finish.md` that is a symlink or a hard link is refused.
 
   mr put <work unit folder | ad-hoc ticket> [--repo <dir>]
   mr ready <work unit folder | ad-hoc ticket> [--repo <dir>]
@@ -58,9 +59,10 @@ lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
-check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink are refused.
+check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
 """
 import errno
+import os
 import re
 import sys
 from importlib import import_module
@@ -78,6 +80,7 @@ ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, b
 FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
 FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
+FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL = 'MR', 'Reviewed', 'Verified'
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
@@ -217,9 +220,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     breaking = facts(DECISION_TAIL.sub('', found.group(1))
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
-    if finish_path.is_symlink():
-        raise RecordError(f'mr body: {FINISH_SYMLINK}: {finish_path}')
-    finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    check_finish_file(finish_path, 'mr body')
+    finish =ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
@@ -259,10 +261,13 @@ def branch_subjects(repo, base):
 
 def merge_subjects(repo, base):
     """The subjects of the merge commits on the first-parent chain of the current branch that are not on the base,
-    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`."""
-    remote = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}')
+    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`; when
+    neither names a commit it is an error that names How to review and the base."""
+    start = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}') or gitrepo.resolve_commit(repo, base)
+    if start is None:
+        raise RecordError(f'How to review: neither refs/remotes/origin/{base} nor {base} names a commit in {repo}')
     done = gitrepo.run(repo, 'log', '--first-parent', '--merges', '--reverse', '--format=%s', '--end-of-options',
-                       f'{remote or base}..HEAD')
+                       f'{start}..HEAD')
     return done.stdout.splitlines()
 
 
@@ -509,6 +514,35 @@ def run_verified(args, environ):
 
 # ---------- finish ----------
 
+def check_finish_file(path, command):
+    """Refuse a finish.md that is a symlink or has a second hard link: `command` would read or write a file that may
+    lie outside the unit folder."""
+    if path.is_symlink():
+        raise RecordError(f'{command}: {FINISH_SYMLINK}: {path}')
+    if path.is_file() and os.lstat(path).st_nlink > 1:
+        raise RecordError(f'{command}: {FINISH_HARDLINK}: {path}')
+
+
+def append_finish(path, text):
+    """Add `text` (UTF-8, no line ending translation) at the end of finish.md, made when missing, never through a
+    link: O_NOFOLLOW where the platform has it, and on every platform the opened handle must be the file `path` names
+    (same device and inode, which a symlink opened through is not) with one link, checked before the write."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    try:
+        fd = os.open(path, flags, 0o666)
+    except OSError as error:   # the file may have become a symlink since the check
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
+        raise
+    with os.fdopen(fd, 'ab') as handle:
+        opened, named = os.fstat(fd), os.lstat(path)
+        if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
+            raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
+        if opened.st_nlink > 1:
+            raise RecordError(f'mr finish: {FINISH_HARDLINK}: {path}')
+        handle.write(text.encode('utf-8'))
+
+
 def run_finish(args, environ):
     lines = []
     for option, item in args.items or []:   # every item is checked before anything is written
@@ -520,19 +554,13 @@ def run_finish(args, environ):
     if not locate(args.target).unit:
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
-    if path.is_symlink():
-        raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}')
-    present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
+    check_finish_file(path, 'mr finish')
+    present =ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
-        try:
-            files.append_text(path, separator + ''.join(line + ending for line in new), no_follow=True)
-        except OSError as error:   # the file may have become a symlink since the check
-            if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
-            raise
+        append_finish(path, separator + ''.join(line + ending for line in new))
     print(path)
     return 0

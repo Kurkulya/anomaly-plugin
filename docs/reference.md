@@ -1481,7 +1481,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     `- <subject>` line per merge commit on the first-parent chain of the current branch that is not
     on the base, oldest first (`mr.merge_subjects`). The base is the local ref `origin/<repo base>`
     when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
-    is no such merge commit.
+    is no such merge commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
 - **Ad-hoc ticket.** The light-path body has two sections: Why (the ticket's
@@ -1495,7 +1495,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   standard error and is still written.
 - Facts come only from the ticket files, the AC file, `decisions.md`, `finish.md` and the merge
   commit subjects of the branch, or, for an ad-hoc ticket, the subjects of its non-merge commits;
-  the diff is never read. A `finish.md` that is a symlink is refused, as `mr finish` refuses it.
+  the diff is never read. A `finish.md` that is a symlink or a hard link is refused, as `mr finish` refuses it.
 - **Privacy.** The `Title:` line (section `title`) and every body line go through `privacy.privacy_problems` (a URL with a query string,
   an email address, a credential, pasted program output, a long opaque identifier). A problem is
   an error (exit 2) that names the section it is in, and no file is written. `mr put` runs the same
@@ -1506,7 +1506,8 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
 The **MR** of a work unit (a pull request on GitHub) is opened and kept by the CLI, so no skill writes a
 tool call by hand. `mr put`, `ready` and `show` work on the MR; `mr reviewed` and `mr verified` record
 the gate lines; `mr finish` appends the finish results to `finish.md` in the work unit folder, one
-`Open:` or `Breaking:` line per item, no line twice (shape: `plugins/anomaly/docs/formats.md`).
+`Open:` or `Breaking:` line per item, no line twice (shape: `plugins/anomaly/docs/formats.md`); a
+`finish.md` that is a symlink or a hard link is refused.
 
 ```
 python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]

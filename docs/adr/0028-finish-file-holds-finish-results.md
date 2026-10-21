@@ -33,6 +33,7 @@ The body must be true at the ready gate without a hand edit. A file that the CLI
 
 - [ ] A finish item cannot be removed or edited once written; a wrong line is fixed by hand in `finish.md`. Owner: VK · Revisit: 2027-01-21.
 - [ ] How to review is right only when `--repo` is at the integration tip, which ship and conduct state but `mr body` does not check. Owner: VK · Revisit: 2027-01-21.
+- [ ] A merge subject with a privacy problem makes `mr body` refuse the whole body, and a subject already pushed can only be fixed by rewriting history. Owner: VK · Revisit: 2027-01-21.
 
 ## Sources
 

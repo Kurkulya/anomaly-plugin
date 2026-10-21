@@ -255,6 +255,15 @@ class BodyTest(UnitCase):
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, f'- {TICKET_MERGES[1]}'], body)
 
+    def test_a_base_that_resolves_nowhere_is_refused_naming_how_to_review_and_the_base_and_writes_no_file(self):
+        """Ticket 03 open item: no `refs/remotes/origin/main` and no `main`; the error is the CLI's, not git's."""
+        folder = self.unit()
+        self.repo.git('branch', '-D', 'main')
+        result = self.run_body(folder)
+        assert_cli_error(self, result, 'How to review', 'main')
+        self.assertNotIn('git log', result[2])
+        self.assertFalse((folder / 'mr-body.md').exists())
+
     def test_a_merge_subject_loses_a_commit_id_like_a_ticket_item(self):
         """AC-15: a 7-character id in the subject of a merge."""
         short = '1a2b3c4'
@@ -431,6 +440,18 @@ class BodyTest(UnitCase):
         code, out, err = self.run_body(folder)
         self.assertEqual(code, 2, (out, err))
         self.assertIn('finish.md is a symlink, refused', err)
+        self.assertFalse((folder / 'mr-body.md').exists())
+
+    def test_a_finish_file_with_a_second_hard_link_is_refused_by_finish_and_body_and_nothing_is_written(self):
+        """Cumulative review: a hard link would let `mr finish` write, and `mr body` read, a file outside the unit."""
+        folder = self.unit()
+        path = self.finish(folder, '--open', 'first finish leftover')
+        os.link(path, self.root / 'outside.md')
+        before = path.read_bytes()
+        assert_cli_error(self, run_cli('mr', 'finish', str(folder), '--open', 'second item', '--home', str(self.home)),
+                         'finish.md is a hard link, refused')
+        self.assertEqual(path.read_bytes(), before)
+        assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
         self.assertFalse((folder / 'mr-body.md').exists())
 
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
@@ -1174,6 +1195,20 @@ class FinishTest(MrCase):
             self.skipTest(f'cannot make a symlink here: {error}')
         assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), 'Open: elsewhere\n')
+
+    def test_the_append_refuses_a_handle_that_is_not_the_named_file_or_has_a_second_link_and_writes_nothing(self):
+        """Cumulative review: with no O_NOFOLLOW (Windows) a symlink is opened through, so the opened handle is
+        checked against the path after the open; a link made after the first check is refused there too."""
+        write_text(self.finish_file, 'Open: old item\n')
+        other = self.root / 'other.md'
+        write_text(other, 'other\n')
+        with mock.patch.object(mr.os, 'fstat', return_value=os.stat(other)):
+            with self.assertRaisesRegex(RecordError, 'finish.md is a symlink, refused'):
+                mr.append_finish(self.finish_file, 'Open: new item\n')
+        os.link(self.finish_file, self.root / 'second.md')
+        with self.assertRaisesRegex(RecordError, 'finish.md is a hard link, refused'):
+            mr.append_finish(self.finish_file, 'Open: new item\n')
+        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\n')
 
 
 if __name__ == '__main__':

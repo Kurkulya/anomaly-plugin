@@ -207,6 +207,12 @@ class PathsFormTest(RiskCase):
                          ['risk areas: repo layer', 'repo layer: src/billing/invoice.py'])
         self.assertEqual(self.paths('docs/notes.md'), [NO_MATCH])
 
+    def test_a_windows_path_with_backslashes_matches_the_same_area_as_its_slash_form(self):
+        """Review round 2: a planned path may come from a Windows checkout; `app\\.env.local` is a secrets or config path."""
+        slash = self.paths('app/.env.local')
+        self.assertEqual(slash[0], 'risk areas: secrets or config')
+        self.assertEqual(self.paths('app\\.env.local')[0], slash[0])
+
 
 class ErrorTest(RiskCase):
     def test_a_range_that_does_not_resolve_is_one_anomaly_line(self):

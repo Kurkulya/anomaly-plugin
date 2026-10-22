@@ -2,7 +2,7 @@
 
 Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2]
 
-- Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass. Branch: <ticket branch> in <checkout>.
+- Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass; on the light path (no finish), update them in the same change. Branch: <ticket branch> in <checkout>.
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]

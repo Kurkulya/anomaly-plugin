@@ -2441,6 +2441,30 @@ class DocsAtFinishTest(unittest.TestCase):
                         'no line of feature.md raises a Medium for a doc that repeats a literal value a code file owns')
         self.assertRegex(' '.join(text.split()), r'(?i)replace the copy with a link to the owner')
 
+    def test_a_one_ticket_unit_skips_the_cumulative_review_only_when_the_docs_pass_made_no_commit(self):
+        """AC-26, Amended 2026-10-23 (user): step 17 no longer skips the review for one ticket; DOCS-PASS.md's main-window
+        section skips it only when the docs pass made no commit, and runs it when the pass made one."""
+        self.assertNotRegex(self.finish_text(), r'(?i)one ticket: no review')
+        text = ' '.join(self.DOCS_PASS.read_text(encoding='utf-8').split())
+        self.assertRegex(text, r'(?i)one ticket[^.]{0,60}\bno commit\b[^.]{0,30}\bskip\b[^.]{0,30}cumulative review')
+        self.assertRegex(text, r'(?i)made a commit[^.]{0,20}\brun it\b')
+
+    def test_the_implementer_brief_updates_docs_in_the_same_change_on_the_light_path(self):
+        """D-6, Amended 2026-10-23 (user): the light path has no finish, so its implementer updates docs in the same change."""
+        brief = SkillFileTest.BUILD_SKILL.parent / 'BRIEFS.md'
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', brief.read_text(encoding='utf-8'))]
+        self.assertTrue([item for item in items if re.search(r'(?i)\blight path\b[^.]{0,60}\bsame change\b', item)],
+                        'no implementer brief line updates docs in the same change on the light path')
+
+    def test_the_feature_reviewer_runs_docs_drift_in_cumulative_and_combined_mode(self):
+        """D-6, Amended 2026-10-23 (user): item 6 and the stale-doc High name the combined mode, which the light path uses."""
+        lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()]
+        for name, found in (('item 6', [line for line in lines if line.startswith('6. Docs drift')]),
+                            ('High', [line for line in lines if line.startswith('- High:')])):
+            with self.subTest(line=name):
+                self.assertEqual(len(found), 1)
+                self.assertRegex(found[0], r'(?i)\bcumulative and combined mode\b')
+
 
 class FinishFileAdrTest(unittest.TestCase):
     """Mr-body-finish-results ticket 01, AC-19."""

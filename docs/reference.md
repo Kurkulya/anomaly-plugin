@@ -1708,11 +1708,11 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 `anomaly:build` takes one ticket from a red acceptance test to a reviewed, verified commit merged
 `--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
 it, but it acts only on an explicit request from you or from `conduct`. Its text is
-`plugins/anomaly/skills/build/SKILL.md` (9269 bytes or less); four docs are loaded only when used: the
+`plugins/anomaly/skills/build/SKILL.md` (9491 bytes or less); five docs are loaded only when used: the
 implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch (3 KB and 2 KB
 or less), the worktree commit recipe `WORKTREE.md` (2 KB or less) inside a worktree, and the UI
 walkthrough `UI-CHECK.md` (3 KB or less) only when the UI step of the verify runs (`Tests:`
-says UI, or a UI ticket with no `Tests:` line); `build` starts the dev server before that
+says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` (3 KB or less) only for a ticket with a `look`, `measure` or `docs` AC; `build` starts the dev server before the UI
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
@@ -1726,16 +1726,16 @@ never the spec or stories file.
   with that merge; an existing ticket branch is reused, not created again.
 - **Light path.** A free-text task needs no ticket file: `ticket adhoc` writes one under
   `.anomaly/adhoc/`, and its file name without `.md` is the work-unit key. `build` branches from the
-  current head with the `branch` port, then follows the same red step and invariants, with one
+  current head with the `branch` port, then follows the same route and invariants, with one
   `anomaly:review` in combined mode, one verify and a `--no-ff` merge back into the starting
   branch. It writes no seam ledger lines. If the `branch` or `commit` port needs a `<key>`, it uses
   the port's no-ticket fallback (such as the word `no-ticket`) when the port defines one, else asks
   you for it and never guesses.
-- **Red first.** The `test_writer` port, never the implementer, writes the acceptance test,
+- **Red first**, for a ticket with a `behaviour` AC (an untagged AC is `behaviour`). The `test_writer` port, never the implementer, writes the acceptance test,
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
-  commits it alone and records it with `ticket red`.
+  commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
 - **Implement.** The `implementer` port gets the filled brief; follow-ups go to the same agent.
-- **Shared close**, in this order: `anomaly:review` (ticket mode), one full verify (`ticket
+- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close

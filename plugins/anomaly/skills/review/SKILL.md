@@ -37,7 +37,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 | spec | work-unit folder; no range, no diff | `anomaly:plan` in spec mode, lens `plan` | never |
 | tickets | work-unit folder; no range, no diff | `anomaly:plan` in tickets mode, lens `plan` | never |
 
-A docs-only diff (no source, config, script or test file) uses combined mode. [I22] Ticket or combined mode, when the ticket's `Tests:` line (`ticket show`) names `rule trace <brief path> <SKILL.md path>` (SKILL.md in the checkout; brief absolute or relative to the main checkout), also dispatches `anomaly:feature` in rules mode on that pair, budgets from the brief; its High findings go back to the caller, its counts join the `feature` lens. No rule trace: reviewed as before. [AC-1]
+Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff (no source, config, script or test file); ticket mode: any other ticket but the light path; `risk` adds security in both. [I22] Ticket or combined mode, when the ticket's `Tests:` line (`ticket show`) names `rule trace <brief path> <SKILL.md path>` (SKILL.md in the checkout; brief absolute or relative to the main checkout), also dispatches `anomaly:feature` in rules mode on that pair, budgets from the brief; its High findings go back to the caller, its counts join the `feature` lens. No rule trace: reviewed as before. [AC-1]
 
 ## Steps
 

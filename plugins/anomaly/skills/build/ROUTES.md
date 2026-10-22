@@ -1,0 +1,13 @@
+# Routes
+
+Loaded only for a ticket that covers a `look`, `measure` or `docs` AC. A route is the steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. An AC copy's tag is its kind (`- [ ] AC-n [look]:`); an untagged AC is `behaviour`. CLI calls here use the form of SKILL.md's CLI calls.
+
+- A `behaviour` AC: Red first, as in SKILL.md.
+- No `behaviour` AC: no red step, so no test-writer dispatch, no red commit and no `Red:` line. [AC-15]
+- `look` and `measure` ACs are proven with `ticket proof`, in Verify, before `check pre-merge`:
+  - `look`: Verify step 4 runs (the `ui_check` port); its report is `.anomaly/<unit>/proof/<NN>-look.md`. Only when that report has every `look` AC met, `ticket proof <ticket> look .anomaly/<unit>/proof/<NN>-look.md`.
+  - `measure`: take the measurement the AC names on the ticket tip. Only when the value meets the AC, `ticket proof <ticket> measure '<command>' '<value>'`.
+  - A `look` or `measure` AC not met is a real failure: the same agent fixes it, a delta round, verify again.
+  - After a conflict merge (Merge step 3), take the `look` and `measure` proofs again on the new ticket tip.
+- A `docs` AC needs no `Proof:` line; the review checks the doc it names.
+- Review: combined mode when every AC is `look` or `docs`; ticket mode for any other ticket; `risk` adds security in both, as review's Modes say. [AC-19]

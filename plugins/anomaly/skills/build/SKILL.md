@@ -6,7 +6,7 @@ allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
 
 # build
 
-Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams.md`, never the spec or stories. [AC-86]
+Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams.md`, never the spec or stories. [AC-86] `look`, `measure` or `docs` AC: [ROUTES.md](ROUTES.md).
 
 ## The CLI calls
 
@@ -49,13 +49,13 @@ Start as above, but:
 3. Start branch = the head's branch; read it for the integration branch, `<integration>` and `<checkout>` below (no step 6). Detached head, head on the base branch, or (resuming) off the start branch: ask the user. [I8] Ticket-branch slug and merge subject use the adhoc stem.
 4. Red first, Implement and the Shared close, with a combined review and no `seams prune` or `seams add`.
 
-## Red first, always [N7, AC-32]
+## Red first, for `behaviour` ACs [N7, AC-32]
 
 1. Dispatch the `test_writer` port for the stack, `implement` role, effort; core default brief: [TEST-WRITER.md](TEST-WRITER.md).
 2. Run it; confirm red for the right reason (a missing feature).
 3. Commit it alone; `ticket red <sha> <paths>`.
 
-Docs-only ticket: no red step; `ticket red --changed '<why>'`. A later test-file change: `ticket red --changed '<reason>'` first.
+Untagged docs-only: no red step; `ticket red --changed '<why>'`. A later test-file change: `ticket red --changed '<reason>'` first.
 
 ## Implement [I10-I14]
 
@@ -65,7 +65,7 @@ Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled
 
 Review → verify → CI check → merge → close. `conduct`'s parallel path enters here with a branch. [P7]
 
-**Review** [I20, I21]. `anomaly:review` in ticket mode (combined if docs-only) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
+**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
 
 **Verify**, after the last review fix (pending verdict, I15). Each step that applies:
 1. The agent's touched tests.
@@ -97,4 +97,4 @@ Only these ticket lines and `seams.md` change. [O47]
 
 ## Commits [I28, P14, P16, O24]
 
-The `commit` port format, atomic, no AI trailers. Write each commit or merge message with the Write tool to `msg-<NN>-<n>.txt` (light path: the adhoc stem for `<NN>`) in the session scratchpad, then `-F <file>`. Never `--no-verify`.
+The `commit` port format, atomic, no AI trailers. After the red commit: one commit per green step, code and docs together. Write each commit or merge message with the Write tool to `msg-<NN>-<n>.txt` (light path: the adhoc stem for `<NN>`) in the session scratchpad, then `-F <file>`. Never `--no-verify`.

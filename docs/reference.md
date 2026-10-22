@@ -1708,11 +1708,11 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 `anomaly:build` takes one ticket from a red acceptance test to a reviewed, verified commit merged
 `--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
 it, but it acts only on an explicit request from you or from `conduct`. Its text is
-`plugins/anomaly/skills/build/SKILL.md` (9269 bytes or less); four docs are loaded only when used: the
+`plugins/anomaly/skills/build/SKILL.md` (9491 bytes or less); five docs are loaded only when used: the
 implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch (3 KB and 2 KB
 or less), the worktree commit recipe `WORKTREE.md` (2 KB or less) inside a worktree, and the UI
 walkthrough `UI-CHECK.md` (3 KB or less) only when the UI step of the verify runs (`Tests:`
-says UI, or a UI ticket with no `Tests:` line); `build` starts the dev server before that
+says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` (3 KB or less) only for a ticket with a `look`, `measure` or `docs` AC; `build` starts the dev server before the UI
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
@@ -1726,16 +1726,16 @@ never the spec or stories file.
   with that merge; an existing ticket branch is reused, not created again.
 - **Light path.** A free-text task needs no ticket file: `ticket adhoc` writes one under
   `.anomaly/adhoc/`, and its file name without `.md` is the work-unit key. `build` branches from the
-  current head with the `branch` port, then follows the same red step and invariants, with one
+  current head with the `branch` port, then follows the same route and invariants, with one
   `anomaly:review` in combined mode, one verify and a `--no-ff` merge back into the starting
   branch. It writes no seam ledger lines. If the `branch` or `commit` port needs a `<key>`, it uses
   the port's no-ticket fallback (such as the word `no-ticket`) when the port defines one, else asks
   you for it and never guesses.
-- **Red first.** The `test_writer` port, never the implementer, writes the acceptance test,
+- **Red first**, for a ticket with a `behaviour` AC (an untagged AC is `behaviour`). The `test_writer` port, never the implementer, writes the acceptance test,
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
-  commits it alone and records it with `ticket red`.
+  commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
 - **Implement.** The `implementer` port gets the filled brief; follow-ups go to the same agent.
-- **Shared close**, in this order: `anomaly:review` (ticket mode), one full verify (`ticket
+- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
@@ -1759,7 +1759,7 @@ never the spec or stories file.
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (next
 section), and gives their findings back per axis: one heading per agent, as each agent reported
 them, never merged or re-ranked. The `build` and `conduct` skills call it, and you may too. Its
-text is `plugins/anomaly/skills/review/SKILL.md` (8216 bytes or less); the per-agent brief it fills,
+text is `plugins/anomaly/skills/review/SKILL.md` (8504 bytes or less); the per-agent brief it fills,
 `BRIEFS.md` (3 KB or less), is loaded at dispatch; its last section is for the main window.
 Its only pre-approved tool is the CLI.
 
@@ -1773,7 +1773,7 @@ The modes, in one line each (the full dispatch table is in
   round on `<old tip>..<new tip>`, with the conflicted files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
 - **cumulative**: the whole branch before the MR, all three reviewers.
-- **combined**: a docs-only diff or the light path, one code reviewer with the feature checklist.
+- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff or the light path, one code reviewer with the feature checklist.
 - **rules**: a rewritten skill checked against its rule ledger by the feature reviewer.
 - **`spec`** and **`tickets`** (the plan gate): the end of `specify` and `slice`. No range, no
   diff, no `risk`; the caller passes the work-unit folder and `anomaly:plan` checks it, counted
@@ -1781,7 +1781,7 @@ The modes, in one line each (the full dispatch table is in
   fix gets a delta round from the same agent, on the lines changed since its report.
 
 - It stops before any dispatch when the range does not resolve or the diff is empty. A docs-only
-  diff (no source, config, script or test file) uses combined mode.
+  diff (no source, config, script or test file), or a ticket whose ACs are all `look` or `docs`, uses combined mode.
 - The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round
@@ -2587,7 +2587,7 @@ the CLI.
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
   reused. `conduct` itself runs the red step: it starts the build worklog of each ticket
   (`worklog start <key> build --ticket <NN>`, so the later `worklog add` has a start time), sets it
-  in progress, then sends one message with one `test_writer` dispatch per ticket, commits each red
+  in progress, then sends one message with one `test_writer` dispatch per `par` ticket with a `behaviour` AC, commits each red
   test and runs `ticket red`. One more message sends one
   `implementer` agent per ticket with absolute paths; the agents only implement. Then, one branch
   at a time, `conduct` removes the agent's worktree, switches its own worktree to the ticket

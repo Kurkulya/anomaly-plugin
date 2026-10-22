@@ -51,7 +51,7 @@
 | **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named. | |
 | **seam ledger** | A work unit's `seams.md` (`.anomaly/<work-unit>/seams.md`): one line per seam, `- <name> · <owner file> · replaces <old way> (ticket NN)`, naming the single owner of a rule, helper or constant; a second copy of an owned seam is a review High. Kept true after each merge by `seams prune` and `seams add`. | owner list, registry |
 | **term line** | A `T-n:` line in `decisions.md`: one settled term, its meaning and the words to avoid, waiting for the ticket that writes it into the glossary. | glossary entry (for the line) |
-| **red commit** | The commit that holds a ticket's acceptance test alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. | test commit |
+| **red commit** | The commit that holds the acceptance test of a ticket with a `behaviour` AC alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. A ticket with no `behaviour` AC has none. | test commit |
 | **plan gate** | The `spec` or `tickets` review mode that ends `specify` or `slice`; it stops only on a Blocker. | plan-sanity, claim check (for the whole gate) |
 | **frontier** | The tickets of a work unit whose blockers are all done, that are neither done nor in progress, and that wait for no person; only a `ready-for-agent` ticket counts. | queue, backlog (that is the anomaly list) |
 | **wave** | One round of frontier tickets run together, one after another or in parallel. | batch, round (that is a review round) |
@@ -70,3 +70,4 @@
 | **proof kind** | What proves an AC: `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable). App output text is `behaviour`. An AC line carries it as a tag, `- AC-n [look]:`; an untagged AC is `behaviour` (ADR-0029). | claim type, AC type, text kind |
 | **explore** | The stage before specify where the user and one implementer find the answer by trying, with no tickets, tests, reviews or docs (ADR-0030). | spike, prototype stage |
 | **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |
+| **route** | The steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. | path (except the existing light path), flow |

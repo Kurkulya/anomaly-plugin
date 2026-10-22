@@ -1,8 +1,9 @@
 # Implementer brief
 
-Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass the ticket and `seams.md` only, never the spec or stories file. [AC-86, K2]
+Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2]
 
-- Ticket: <ticket path>. Its dated `Amended` lines are later decisions; when one contradicts a committed doc (design, requirements, an instruction file), update that doc in the same change. Branch: <ticket branch> in <checkout>.
+- Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass. Branch: <ticket branch> in <checkout>.
+- Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change.
@@ -12,7 +13,7 @@ Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a lin
 - Before you write what a tool checks or enforces, read its config or script and cite it. [X4]
 - A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used.
 - Edit files only with Edit or Write, never with a shell edit or a heredoc. Each command is one plain command: no chains, no inline code, no pipe into an interpreter. [X5, N12]
-- Commits: <commit port format>, atomic, no AI trailers. Write the message to <scratchpad>/msg-<NN>-<n>.txt with the Write tool, then commit with `-F <file>`. Never `--no-verify`. Never push. [I28, P14, P16]
+- Commits: <commit port format>, atomic, no AI trailers. After the red commit, one commit per green step, code and docs together. Write the message to <scratchpad>/msg-<NN>-<n>.txt with the Write tool, then commit with `-F <file>`. Never `--no-verify`. Never push. [I28, P14, P16]
 - Inside a worktree: <the WORKTREE.md recipe>.
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict, I38).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, report the new tip. [P8]

@@ -1766,7 +1766,7 @@ Its only pre-approved tool is the CLI.
 The modes, in one line each (the full dispatch table is in
 [SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
 
-- **ticket**: one ticket's diff with a `behaviour` AC, code and feature reviewers, security when `risk` matches.
+- **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
 - **delta**: after any fix round, every reviewer whose finding was fixed; after only Medium, Low or
   Nit fixes the main window keeps only Blocker and High, a new lower finding is `Open:`, no further
   round. After a conflict merge of the integration tip into the ticket branch, one `anomaly:code`

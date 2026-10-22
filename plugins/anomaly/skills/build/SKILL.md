@@ -6,7 +6,7 @@ allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
 
 # build
 
-Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams.md`, never the spec or stories. [AC-86] A `look`, `measure` or `docs` AC: [ROUTES.md](ROUTES.md).
+Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams.md`, never the spec or stories. [AC-86] `look`, `measure` or `docs` AC: [ROUTES.md](ROUTES.md).
 
 ## The CLI calls
 
@@ -55,7 +55,7 @@ Start as above, but:
 2. Run it; confirm red for the right reason (a missing feature).
 3. Commit it alone; `ticket red <sha> <paths>`.
 
-Untagged docs-only ticket: no red step; `ticket red --changed '<why>'`. A later test-file change: `ticket red --changed '<reason>'` first.
+Untagged docs-only: no red step; `ticket red --changed '<why>'`. A later test-file change: `ticket red --changed '<reason>'` first.
 
 ## Implement [I10-I14]
 
@@ -65,7 +65,7 @@ Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled
 
 Review → verify → CI check → merge → close. `conduct`'s parallel path enters here with a branch. [P7]
 
-**Review** [I20, I21]. `anomaly:review` in ticket mode (combined if docs-only) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
+**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
 
 **Verify**, after the last review fix (pending verdict, I15). Each step that applies:
 1. The agent's touched tests.

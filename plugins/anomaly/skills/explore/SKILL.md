@@ -25,7 +25,8 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` in full. `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`.
 2. With no `feedback` adapter (`port feedback` prints the core default value, `[core default]` or, after `feedback: none` in the override file, `[override]`) and no app `port` fact (no `app port` line): stop before the loop and ask the user for the command that shows the result, naming the repo override key `feedback`. Never guess a command.
-3. Once: `git -C <main> worktree add <wt> -b explore/<work unit> <start>`, the branch made from the repo base; `<wt>` beside `<main>`, named `<repo name>-explore-<work unit>`; `<start>` is `origin/<repo base>` (the `repo base` of `ports`) after `git fetch` (no remote: the local base). Existing: reuse the branch and its worktree. `<main>` stays on the base branch; work only in `<wt>`.
+3. Once: `git -C <main> worktree add <wt> -b explore/<work unit> <start>`, the branch made from the repo base; `<wt>` beside `<main>`, named `<repo name>-explore-<work unit>`; `<start>` is `origin/<repo base>` (the `repo base` of `ports`) after `git fetch` (no remote: the local base). Existing: reuse the branch and its worktree. `<main>` stays on the base branch; the code work is only in `<wt>`. Then `command install` from `ports`, once, in `<wt>`.
+4. Every `.anomaly/<work unit>/` path here is the unit folder by absolute path in the main checkout; it is not in the worktree.
 
 ## The loop
 

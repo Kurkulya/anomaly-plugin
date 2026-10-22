@@ -1,7 +1,8 @@
 """check: the invariants the pipeline enforces from ticket files and git, as one command.
 
   pre-merge   exit 0 only when `Reviewed:` and `Verified:` both name the head being merged and the
-              acceptance test is unchanged since its red commit (or the ticket notes why)
+              acceptance test is unchanged since its red commit (or the ticket notes why), or, for a
+              ticket with no behaviour AC, it has its `Proof:` lines
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
               work-unit folder, or in an ad-hoc ticket; each stale or missing line is one line, exit 1
   stories     exit 1 when stories.md or decisions.md of a work unit breaks the shapes in
@@ -19,7 +20,7 @@ warning as `warning: <file>: ...`; it exits 1 on any error, 0 otherwise (clean p
 `stories check passed` line), and 2 with one `anomaly:` line for a folder that is not there.
 
 The next two paragraphs are about pre-merge only. Each failed invariant is one line on stdout, named
-by its ticket line (`Reviewed:`, `Verified:`, `Red:`, `Test:`), and the exit code is 1, as for
+by its ticket line (`Reviewed:`, `Verified:`, `Red:`, `Test:`, `Proof:`), and the exit code is 1, as for
 `ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line and
 exit 2. Nothing is written but the index's file stats: `git update-index --refresh` runs first, so a
 file dirty by its stat only (for example a line-ending change) cannot make the merge that follows
@@ -33,6 +34,10 @@ A `Red-changed:` line excuses a change to the test file since the `Red:` commit,
 as a `note:` line. The ticket keeps no order between its lines, so `ticket red` removes the earlier
 `Red-changed:` lines when it records the first `Red:` line or a different sha: each reason covers
 only the edits after the red commit it was written for.
+
+A ticket with ACs and none of them `behaviour` (ticket.ac_kinds: an untagged copy is behaviour) needs
+no `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of look and measure its ACs
+use; `Proof: look wave <n>` counts as look.
 """
 import argparse
 import glob
@@ -63,11 +68,14 @@ def head_problem(repo, key, value, head, what='merged'):
 def acceptance_test_result(repo, parsed, head):
     """(problem, note) for the acceptance test rule: the file at the head equals the file at the
     `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. Each
-    test path of the line is checked; the first problem wins over any note. At most one of the two is set."""
+    test path of the line is checked; the first problem wins over any note. At most one of the two is set.
+    A ticket with ACs and no `behaviour` one needs no `Red:` line: a `Proof:` line stands in (proof_problem)."""
     reasons = '; '.join(parsed.red_changed)
     if parsed.red is None:
         if parsed.red_changed:
             return None, f'note: no Red: line; the ticket says why: {reasons}'
+        if parsed.ac_kinds and ticket.BEHAVIOUR not in parsed.ac_kinds:
+            return proof_problem(parsed), None
         return ('Red: no Red: line; the acceptance test cannot be checked '
                 '(record the red commit with ticket red)'), None
     sha, paths = parsed.red
@@ -81,6 +89,16 @@ def acceptance_test_result(repo, parsed, head):
     problems = [problem for problem, _ in results if problem]
     notes = [note for _, note in results if note]
     return (problems[0], None) if problems else (None, notes[0] if notes else None)
+
+
+def proof_problem(parsed):
+    """The problem of a ticket with no `behaviour` AC and no `Red:` line: no `Proof:` line for a look or measure
+    kind its ACs use (`Proof: look wave <n>` counts as look), else None. A docs AC needs no line."""
+    missing = [kind for kind in ticket.PROOF_LINE_KINDS if kind in parsed.ac_kinds and kind not in parsed.proof_kinds]
+    if not missing:
+        return None
+    return ('Proof: no ' + ' and no '.join(f'Proof: {kind} line' for kind in missing)
+            + '; a ticket with no behaviour AC needs one for each look and measure kind its ACs use (record it with ticket proof)')
 
 
 def test_file_result(repo, red, path, head, red_changed, reasons):
@@ -443,7 +461,7 @@ NUMBERED_ITEM = re.compile(r'\d+\.\s+\S')
 RESULT_WORD = re.compile(r':\s*(?:confirmed|refuted)\b', re.IGNORECASE)
 PROBE_WORD = re.compile(r'\bprobe\b', re.IGNORECASE)
 HYPOTHESES_MIN, HYPOTHESES_MAX = 3, 5
-CLI_LINES = ('Result', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed')   # written later by the CLI
+CLI_LINES = ('Result', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof')   # written later by the CLI
 
 
 def blocker_cycle(graph, start):
@@ -920,7 +938,9 @@ def register(commands, common):
                      'Each failed invariant is one line on stdout and the exit code is 1; an error is exit 2.\n'
                      'A Red-changed: line also excuses a missing Red: line (a docs-only ticket); the reason\n'
                      'is printed as a note: line. ticket red removes earlier Red-changed: lines when it\n'
-                     'records the first Red: line or a different sha. Nothing is written except the index\'s\n'
+                     'records the first Red: line or a different sha. A ticket with no behaviour AC needs no\n'
+                     'Red: line but a Proof: line (ticket proof) for each of look and measure its ACs use;\n'
+                     'Proof: look wave <n> counts. Nothing is written except the index\'s\n'
                      'file stats (git update-index --refresh runs first); run it in the checkout that will merge.'))
     merge.add_argument('ticket', help='path of the ticket file')
     merge.add_argument('--head', default='HEAD',

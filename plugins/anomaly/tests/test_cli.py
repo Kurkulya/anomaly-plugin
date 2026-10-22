@@ -963,6 +963,13 @@ class PlanningDocsTest(unittest.TestCase):
         self.assertIn('Repro: <command>', text)
         self.assertNotIn('(red now)', text)
 
+    def test_the_formats_doc_says_a_look_ac_names_its_explore_file_in_the_criterion_after_the_colon(self):
+        """Workflow-routes ticket 04, AC-10 and its Amended line (2026-10-23): the file is an `explore/<file>` path from a `Reference:` line."""
+        look = constants.PROOF_KINDS[1]
+        section = ' '.join(self.doc_text(self.FORMATS).split('## stories.md', 1)[1].split('## decisions.md', 1)[0].split())   # the section holds a fenced example with `##` lines
+        self.assertRegex(section, rf'(?s)\b{look}\b.{{0,300}}explore/<[^<>]+>')
+        self.assertRegex(section, r'(?i)\bafter the colon\b')
+
     def test_the_boundaries_doc_names_clear_the_three_stages_and_the_context_zone(self):
         """AC-4: /clear is never offered between interview, specify and slice; the ~150k zone."""
         text = self.doc_text(self.BOUNDARIES)
@@ -1553,6 +1560,19 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertTrue(reference, 'no line ties a look AC to explore.md')
         self.assertRegex(reference[0], r'Reference:?')
 
+    def test_it_reads_explore_md_before_it_writes_when_the_unit_has_one(self):
+        """Workflow-routes ticket 04, AC-10 Amended line: the read sits in the `## Before it writes` steps."""
+        section = self.text().split('## Before it writes', 1)[1].split('\n## ', 1)[0]
+        self.assertIn('explore.md', section)
+
+    def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
+        """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
+        kinds = '|'.join(constants.PROOF_KINDS)
+        fences = re.findall(r'(?ms)^```[a-z]*\n(.*?)^```', self.text())
+        examples = [block for block in fences if re.search(r'(?m)^.*\bAC-1\b', block)]
+        self.assertEqual(len(examples), 1, 'expected one fenced stories.md example holding AC-1')
+        self.assertRegex(examples[0], rf'(?m)^- AC-\d+ \[(?:{kinds})\]:')
+
     def test_it_never_writes_a_context_row_or_a_t_line(self):
         text = self.text()
         self.assertRegex(text, r'CONTEXT\.md')
@@ -1734,35 +1754,68 @@ class SliceSkillTest(unittest.TestCase):
         self.assertRegex(lowered, r'\badr\b')
         self.assertRegex(lowered, r'first ticket')
 
-    def items(self):
-        """Each list item of the slice skill (with its wrapped lines), whitespace folded."""
-        return [' '.join(item.split()) for item in re.split(r'\n(?=\s*(?:[-*] |\d+\. ))', self.text())]
+    KINDS = SKILL.parent / 'KINDS.md'
+    KINDS_MAX_BYTES = 2 * 1024   # the route grouping, risk and explore rules, loaded only when stories.md has a tag or explore.md exists
 
-    def test_it_puts_acs_into_one_ticket_when_they_share_a_route_and_their_touches_paths_share_a_parent_directory(self):
-        """Workflow-routes ticket 04, AC-13 (D-21)."""
+    def kinds_text(self):
+        """The slice skill's SKILL.md and KINDS.md as one text, since a kinds rule may live in either; fails while KINDS.md is missing."""
+        self.assertTrue(self.KINDS.is_file(), 'skills/slice/KINDS.md is missing')
+        return '\n'.join(path.read_text(encoding='utf-8') for path in (self.SKILL, self.KINDS))
+
+    def items(self):
+        """Each list item of the slice skill and KINDS.md (with its wrapped lines), whitespace folded."""
+        return [' '.join(item.split()) for item in re.split(r'\n(?=\s*(?:[-*] |\d+\. ))', self.kinds_text())]
+
+    def test_the_slice_skill_names_kinds_md_with_its_load_condition_and_kinds_md_fits_in_2_KB(self):
+        """Workflow-routes ticket 04, AC-13 and AC-14 Amended lines (2026-10-23): SKILL.md is near its cap, so the rules sit in KINDS.md."""
+        self.kinds_text()
+        self.assertLessEqual(self.KINDS.stat().st_size, self.KINDS_MAX_BYTES)
+        lines = [' '.join(line.split()) for line in self.text().splitlines() if self.KINDS.name in line]
+        self.assertTrue(lines, 'SKILL.md does not name KINDS.md')
+        self.assertTrue(any(re.search(r'(?i)\btag', line) and 'explore.md' in line for line in lines),
+                        'no SKILL.md line says KINDS.md is loaded when stories.md has a tag or explore.md exists')
+
+    def test_the_slice_skill_lists_the_risk_paths_call_in_its_cli_calls(self):
+        """Workflow-routes ticket 04, AC-13 Amended line: the call sits in the fenced CLI block, where the pipeline-files
+        parse check reads it."""
+        fences = re.findall(r'(?ms)^```[a-z]*\n(.*?)^```', self.text())
+        self.assertTrue(any(re.search(rf'{re.escape(constants.CLI_COMMAND)} risk\b[^\n]*--paths\b', block) for block in fences),
+                        'no fenced CLI call of slice runs `risk --paths`')
+
+    def test_slice_reads_explore_md_in_its_first_step_when_it_exists(self):
+        """Workflow-routes ticket 04, AC-14 Amended line."""
+        section = self.text().split('## Before it writes', 1)[1].split('\n## ', 1)[0]
+        first = next(line for line in section.splitlines() if line.startswith('1. '))
+        self.assertIn('explore.md', first)
+
+    def test_it_puts_acs_into_one_ticket_when_they_share_a_route_and_their_touches_paths_share_a_parent_directory_and_does_not_limit_a_ticket(self):
+        """Workflow-routes ticket 04, AC-13 (D-21) and its Amended line: a merge rule, not a limit."""
         rule = [item for item in self.items() if re.search(r'\broute\b', item) and re.search(r'(?i)parent director', item)]
         self.assertTrue(rule, 'no list item ties the route and the parent directory to one ticket')
         self.assertIn('Touches:', rule[0])
         self.assertRegex(rule[0], r'(?i)\b(?:same|share[sd]?)\b')
         self.assertRegex(rule[0], r'(?i)\bone ticket\b')
+        self.assertRegex(rule[0], r'(?i)\b(?:not|never|no)\b[^.;]{0,40}\blimit|\bmerge rule\b|more than one director')
 
     def test_it_gives_a_behaviour_ac_whose_paths_match_risk_its_own_ticket(self):
-        """Workflow-routes ticket 04, AC-13 (D-21)."""
+        """Workflow-routes ticket 04, AC-13 (D-21): the paths are matched with `risk --paths`."""
         behaviour = constants.PROOF_KINDS[0]
         rule = [item for item in self.items() if re.search(r'`?\brisk\b`?', item) and re.search(rf'\b{behaviour}\b', item)]
         self.assertTrue(rule, 'no list item names a behaviour AC and risk')
         self.assertRegex(rule[0], r'(?i)\bits own ticket\b|\bown ticket\b')
+        self.assertIn('risk --paths', rule[0])
 
-    def test_with_explore_md_ticket_01_is_a_look_route_ticket_that_brings_the_kept_look_files_and_blocks_the_tickets_that_touch_them(self):
-        """Workflow-routes ticket 04, AC-14 (D-23): one list item holds the rule."""
+    def test_with_explore_md_ticket_01_is_a_look_route_ticket_that_brings_the_kept_look_files_a_prefactor_follows_as_02_and_the_tickets_touching_them_are_blocked(self):
+        """Workflow-routes ticket 04, AC-14 (D-23) and its Amended line: the items that name explore hold the rule."""
         _, look, _, _ = constants.PROOF_KINDS
-        rule = [item for item in self.items() if 'explore.md' in item and re.search(rf'\b{look}\b', item)]
-        self.assertTrue(rule, 'no list item ties explore.md to a look-route ticket')
-        item = rule[0]
-        self.assertRegex(item, r'(?i)\b01\b|first ticket')
-        self.assertRegex(item, r'explore/<[^<>]+>')
-        self.assertRegex(item, r'(?i)\bkept\b')
-        self.assertRegex(item, r'(?i)\b(?:every|each|all)\b[^.]*\btouch\w*[^.]*\bblocked\b|\bblocked\b[^.]*\b(?:every|each|all)\b[^.]*\btouch')
+        rule = ' '.join(item for item in self.items() if 'explore' in item)
+        self.assertTrue(re.search(rf'\b{look}\b', rule), 'no list item ties explore to a look-route ticket')
+        self.assertRegex(rule, r'(?i)\b01\b')
+        self.assertRegex(rule, r'explore/<[^<>]+>')
+        self.assertRegex(rule, rf'(?i)\bcovers?\b[^.;]{{0,40}}\b{look}\b[^.;]{{0,20}}\bACs\b')
+        self.assertRegex(rule, r'(?i)\bprefactor\b[^.;]{0,60}\b02\b|\b02\b[^.;]{0,60}\bprefactor\b')
+        self.assertRegex(rule, r'git diff --name-only[^;\n]*Tip')
+        self.assertRegex(rule, r'(?i)\b(?:every|each|all)\b[^.]*\btouch\w*[^.]*\bblocked\b|\bblocked\b[^.]*\b(?:every|each|all)\b[^.]*\btouch')
 
     def test_it_writes_the_model_line_by_the_restates_and_seam_rule(self):
         """AC-13, D-14 (Amended 2026-10-10): one line of the skill holds the whole rule: `implement_wide` when the

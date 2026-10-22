@@ -67,3 +67,4 @@
 | **tuning report** | The upstream report lane for a kept addendum, sent with its experiment result. | patch report |
 | **progress** | A work unit's current state in one report: its last ended stage, wave, tickets, MR gate and cost, for a UI to draw. `progress --json` prints it (ADR-0025). | status, dashboard, digest |
 | **finish fix branch** | The one branch `conduct` step 18 cuts off the integration tip for the fixes of the cumulative review, merged back with `--no-ff`. | fix group, fixes branch |
+| **proof kind** | What proves an AC: `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable). App output text is `behaviour`. An AC line carries it as a tag, `- AC-n [look]:`; an untagged AC is `behaviour` (ADR-0029). | claim type, AC type, text kind |

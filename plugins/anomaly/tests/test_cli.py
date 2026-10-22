@@ -795,7 +795,7 @@ class PlanningDocsTest(unittest.TestCase):
     DOCS_DIR = PLUGIN / 'docs'
     FORMATS = DOCS_DIR / 'formats.md'
     BOUNDARIES = DOCS_DIR / 'boundaries.md'
-    DOC_BUDGETS = {FORMATS.name: 6 * 1024, BOUNDARIES.name: 2 * 1024}   # shared shapes; where each planning stage ends
+    DOC_BUDGETS = {FORMATS.name: 8 * 1024, BOUNDARIES.name: 2 * 1024}   # shared shapes; where each planning stage ends
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
     CONTEXT = PLUGIN.parent.parent / 'CONTEXT.md'
 

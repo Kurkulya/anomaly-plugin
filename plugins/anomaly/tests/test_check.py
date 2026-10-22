@@ -777,6 +777,24 @@ class CheckStoriesTest(unittest.TestCase):
         self.assertEqual((self.folder / 'stories.md').stat().st_size, 6 * 1024)
         self.assertEqual(self.stories(), ([], []))
 
+    def test_an_ac_line_may_carry_one_of_the_four_proof_kind_tags_or_none(self):
+        """AC-9: `- AC-n [behaviour|look|measure|docs]: ...` and an untagged line are accepted. A tag the line
+        reader skipped would leave AC-3 gone, which log.md:1 names, so a clean result also proves the id is read."""
+        for tag in ('behaviour', 'look', 'measure', 'docs'):
+            with self.subTest(tag=tag):
+                self.put(stories=GOOD_STORIES.replace('- AC-3: third', f'- AC-3 [{tag}]: third'))
+                self.assertEqual(self.stories(), ([], []))
+
+    def test_an_ac_line_with_another_bracket_word_is_an_error_naming_the_line_and_the_four_words(self):
+        """AC-9: any other word, or a tag of another shape, is refused with the stories.md line and every allowed
+        word named. The line still counts as AC-3, so log.md:1 does not name AC-3 as gone."""
+        for start in ('- AC-3 [looks]:', '- AC-3 [test]:', '- AC-3 [Behaviour]:', '- AC-3 [look][docs]:',
+                      '- AC-3 [look] :', '- AC-3[look]:', '- AC-3 look:'):
+            with self.subTest(start=start):
+                self.put(stories=GOOD_STORIES.replace('- AC-3:', start))
+                self.assert_error(12, 'behaviour', 'look', 'measure', 'docs', file_name='stories.md')
+                self.assertFalse([e for e in self.stories()[0] if e.startswith('log.md:1:')])
+
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',
                  tests='unit tests', body='', key_line='Key'):

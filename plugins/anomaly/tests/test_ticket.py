@@ -454,6 +454,15 @@ class AmendTest(TicketTestCase):
             '- [X] AC-3: not covered by this ticket\n',
             '- [X] AC-3: not covered by this ticket\nAmended 2026-10-04: AC-3 note\n'))
 
+    def test_after_an_ac_finds_a_ticket_ac_copy_that_carries_a_proof_kind_tag(self):
+        """AC-12: `- [ ] AC-n [look]: ...` is found by `--after AC-n`, and `AC-1` does not match `AC-10 [look]`."""
+        text = TICKET_TEXT.replace('- [ ] AC-1:', '- [ ] AC-10 [look]: tenth criterion\n- [ ] AC-1 [look]:')
+        path = self.ticket_path(text)
+        code, out, err = self.run_ticket('amend', str(path), '--after', 'AC-1', AMEND_NOTE)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), text.replace(
+            '- [ ] AC-1 [look]: first criterion\n', f'- [ ] AC-1 [look]: first criterion\nAmended 2026-10-04: {AMEND_NOTE}\n'))
+
     def test_the_after_help_names_ticket_files_too(self):
         """AC-28, D-23: the `--after` help of `ticket amend` names ticket files besides stories.md and decisions.md."""
         out = io.StringIO()
@@ -773,12 +782,13 @@ class ResultTest(TicketTestCase):
         self.assertEqual(self.read(path), before)
 
     def test_named_acs_are_the_only_ones_ticked(self):
-        path = self.started_ticket()
+        """AC-12: a copy that carries a proof-kind tag (`- [ ] AC-2 [look]:`) is ticked as an untagged one is."""
+        path = self.started_ticket(TICKET_TEXT.replace('- [ ] AC-2:', '- [ ] AC-2 [look]:'))
         self.run_ticket('result', str(path), '--branch', 'b', *self.merge_args(), '--changed-lines', '1',
                         '--ac', 'AC-2', '--ac', 'AC-3')
         text = self.read(path)
         self.assertIn('- [ ] AC-1', text)
-        self.assertIn('- [x] AC-2', text)
+        self.assertIn('- [x] AC-2 [look]:', text)
         self.assertIn('- [x] AC-3', text)
 
     def test_a_named_ac_that_has_no_checkbox_is_refused_and_nothing_changes(self):
@@ -1083,6 +1093,12 @@ class DraftCheckTest(unittest.TestCase):
     def test_a_draft_without_an_ac_is_refused(self):
         problems = self.check(draft_text().replace('- [ ] AC-1: the parser test passes ten runs in a row\n', ''))
         self.assertIn('AC', ' '.join(problems))
+
+    def test_a_draft_whose_only_ac_carries_a_proof_kind_tag_has_an_ac(self):
+        """AC-12: the AC copy `- [ ] AC-1 [look]: ...` counts as an acceptance criterion."""
+        text = draft_text().replace('- [ ] AC-1:', '- [ ] AC-1 [look]:')
+        self.assertIn('AC-1 [look]', text)
+        self.assertEqual(self.check(text), [])
 
     def test_a_status_other_than_ready_for_agent_is_refused(self):
         for status in ('in-progress', 'done', 'ready-for-human'):

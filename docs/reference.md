@@ -1759,21 +1759,21 @@ never the spec or stories file.
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (next
 section), and gives their findings back per axis: one heading per agent, as each agent reported
 them, never merged or re-ranked. The `build` and `conduct` skills call it, and you may too. Its
-text is `plugins/anomaly/skills/review/SKILL.md` (8216 bytes or less); the per-agent brief it fills,
+text is `plugins/anomaly/skills/review/SKILL.md` (8504 bytes or less); the per-agent brief it fills,
 `BRIEFS.md` (3 KB or less), is loaded at dispatch; its last section is for the main window.
 Its only pre-approved tool is the CLI.
 
 The modes, in one line each (the full dispatch table is in
 [SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
 
-- **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
+- **ticket**: one ticket's diff with a `behaviour` AC, code and feature reviewers, security when `risk` matches.
 - **delta**: after any fix round, every reviewer whose finding was fixed; after only Medium, Low or
   Nit fixes the main window keeps only Blocker and High, a new lower finding is `Open:`, no further
   round. After a conflict merge of the integration tip into the ticket branch, one `anomaly:code`
   round on `<old tip>..<new tip>`, with the conflicted files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
 - **cumulative**: the whole branch before the MR, all three reviewers.
-- **combined**: a docs-only diff or the light path, one code reviewer with the feature checklist.
+- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff or the light path, one code reviewer with the feature checklist.
 - **rules**: a rewritten skill checked against its rule ledger by the feature reviewer.
 - **`spec`** and **`tickets`** (the plan gate): the end of `specify` and `slice`. No range, no
   diff, no `risk`; the caller passes the work-unit folder and `anomaly:plan` checks it, counted
@@ -1781,7 +1781,7 @@ The modes, in one line each (the full dispatch table is in
   fix gets a delta round from the same agent, on the lines changed since its report.
 
 - It stops before any dispatch when the range does not resolve or the diff is empty. A docs-only
-  diff (no source, config, script or test file) uses combined mode.
+  diff (no source, config, script or test file), or a ticket whose ACs are all `look` or `docs`, uses combined mode.
 - The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round

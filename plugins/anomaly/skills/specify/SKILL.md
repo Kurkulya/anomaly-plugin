@@ -24,7 +24,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md`; with none, step 4 runs the `gather` port for every fact. [G27]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (none: step 4 runs the `gather` port for every fact) and any `explore.md`. [G27]
 2. Any `Open:` item in `decisions.md`: stop before it writes anything. Name each item, send the user back to `/anomaly:interview`, and write no `stories.md`, no `log.md` line, no ADR, and run no review. No open question reaches the gate.
 3. `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. [C20, C21] Make sure `.anomaly/` is in `.git/info/exclude`. [C17]
 4. A fact a story needs and `decisions.md` lacks: run the `gather` port (repo code and docs; adapters add tracker and backend lookups). A failed lookup is reported, never guessed. [JC2] Tracker lookups happen here only, none after. [C11] A long source page is summarized with a link; source ACs are kept verbatim or marked `not specified`. [JC4, JC5]
@@ -36,6 +36,7 @@ Write `.anomaly/<work unit>/stories.md` in the shape of [formats.md](../../docs/
 
 - One story per capability, in journey order. [TS9, FC6]
 - AC ids are continuous from AC-1 across all stories, never renumbered (formats.md). [C5]
+- Tag every AC with its proof kind, `behaviour`, `look`, `measure` or `docs`; with `explore.md`, a `look` AC names its `Reference:` file. [AC-10]
 - Source criteria first and verbatim; the skill's own ACs after them, one testable sentence each, no Given/When/Then, real error paths and not only the happy path. [C4, US13-17]
 - A changed or withdrawn AC follows the amend rule in formats.md. [N8]
 - Every Out of scope line names an owner after `— owner:` that holds the item: another unit, ticket or ADR, never a `D-n` (a bracketed `(D-n)` citation after the owner is allowed). The owner must exist in the checkout (a unit folder, `ticket NN`, `ADR-NNNN`) or carry `TODO(<owner>, revisit YYYY-MM-DD)`; a person or a skill needs the key. Never write a placeholder owner. If none is known, ask the user who owns it; if the user has none, offer the TODO key with an owner and a date, else keep the line with an empty owner, run `check stories` (it fails on that line) and stop before the gate. [N5]
@@ -50,11 +51,11 @@ Why: members trade seed packets without a spreadsheet.
 Rules for all stories: a packet has one owner at a time.
 
 ## 1. As a member, I want to list a packet, so that others can ask for it.
-- AC-1: A listing shows the plant name and the harvest year. (verbatim swap-rules page)
-- AC-2: A listing without a harvest year is refused with the missing field named.
+- AC-1 [behaviour]: A listing shows the plant name and the harvest year. (verbatim swap-rules page)
+- AC-2 [behaviour]: A listing without a harvest year is refused with the missing field named.
 
 ## 2. As a member, I want to ask for a packet, so that the owner can agree.
-- AC-3: An owner sees each open request on the packet.
+- AC-3 [behaviour]: An owner sees each open request on the packet.
 Amended 2026-03-09: a second request replaces the first — one request per member
 
 ## Out of scope

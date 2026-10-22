@@ -1,9 +1,11 @@
 """risk: which risk areas a range of changes touches, so the review knows whether security joins.
 
   risk <range> [--repo DIR]    print the matched areas and the matched files; nothing is written
+  risk --paths <path>... [--repo DIR]    the same, for planned paths: no range and no commit
 
 The range is `A..B` or `A...B` (both ends resolved through gitrepo.require_commit); the changed files
-come from gitrepo.changed_files. The areas are the core ones in constants.RISK_AREAS (auth; input
+come from gitrepo.changed_files. `--paths` takes repository-relative paths instead (a file need not
+exist; a backslash is read as a slash), each matched as one changed file, by the same match_areas. The areas are the core ones in constants.RISK_AREAS (auth; input
 parsing and execution; secrets or config; dependencies; network calls) and, as one more area named
 constants.RISK_REPO_AREA, the globs of the repo layer (`risk_patterns`, read through
 repolayer.read). Only the changed paths are matched, never the content of the lines.
@@ -79,7 +81,10 @@ def resolve_range(repo, spec):
 def register(commands, common):
     command = commands.add_parser('risk', parents=[common],
                                   help='print the risk areas and files a range of changes touches')
-    command.add_argument('range', metavar='range', help='A..B or A...B: commit ids, branches or tags')
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument('range', nargs='?', metavar='range', help='A..B or A...B: commit ids, branches or tags')
+    source.add_argument('--paths', nargs='+', metavar='path',
+                        help='planned repository-relative paths, matched by name (instead of a range)')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
     command.set_defaults(handler=run_risk)
 
@@ -87,7 +92,10 @@ def register(commands, common):
 def run_risk(args, environ):
     home = paths.resolve_home(args.home, environ)
     repo = gitrepo.repo_for(args.repo)
-    changes = gitrepo.changed_files(repo, resolve_range(repo, args.range))
+    if args.paths:
+        changes = [gitrepo.Change('A', path.replace('\\', '/')) for path in args.paths]
+    else:
+        changes = gitrepo.changed_files(repo, resolve_range(repo, args.range))
     for line in render(match_areas(changes, repolayer.read(repo, home).risk_patterns)):
         print(line)
     return 0

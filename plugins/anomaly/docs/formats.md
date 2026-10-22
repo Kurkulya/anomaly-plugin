@@ -32,7 +32,7 @@ Amended <date>: <what changed> — <why>
   automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc
   that is the deliverable); app output text is `behaviour`. An untagged AC counts as `behaviour`.
   `check stories` refuses any other word in the brackets, case included, and any other text before the
-  colon; the line still counts as that AC (ADR-0029).
+  colon; the line still counts as that AC (ADR-0029). With `explore.md`, a `look` AC names its reference file, the `explore/<file>` of a `Reference:` line, in the criterion, after the colon.
 - An Out of scope line needs the marker `— owner:`. Only the first `— owner:` starts the owner. It is a unit, ticket or ADR that holds the item, never a `D-n`; a `D-n` in brackets after it, such as `(D-3)`, is a citation and is allowed. A plain `owner:` elsewhere is ignored. The owner must exist in the checkout (a unit folder under `.anomaly/` other than this unit, written with or without backticks, bare or as a path; a ticket file of this unit as `ticket NN`, or of another unit as ``ticket NN of `<unit>` `` (the ticket is in that unit's `tickets/`; "in `<unit>`" names no ticket), or the path of a ticket or ADR file; an ADR file as `ADR-NNNN`, found in the folder the `adr_folder` port names (core `docs/adr/`) or in the `adr/` of a unit folder) or carry `TODO(<owner>, revisit YYYY-MM-DD)` with a real date. A unit is never the owner of its own item. A person or a skill needs the key; a placeholder is never an owner. `check stories` finds the owners from the folder `<root>/.anomaly/<unit>`; a work unit anywhere else gets one layout error.
 
 ## decisions.md

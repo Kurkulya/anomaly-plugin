@@ -17,6 +17,7 @@ One plain command each, exactly in this form: no chains, inline code, pipe into 
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> slice --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check slice <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" risk --paths <path> --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work unit folder> --stage slice '<text>' --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage slice --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
@@ -24,11 +25,11 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md` and `decisions.md` in full. No `stories.md`: stop and offer `/anomaly:specify <work unit>`. [T3] `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`. [C8]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md`, `decisions.md` and any `explore.md` in full; a proof-kind tag in `stories.md` or an `explore.md`: load [KINDS.md](KINDS.md). No `stories.md`: stop and offer `/anomaly:specify <work unit>`. [T3] `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`. [C8]
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. [T4] Read the code through the `gather` port; one search per ticket shows whether it is already built. [Q6]
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, one owning ticket per row. [N5]
 4. Draft the slices.
-   - A prefactor or a spike goes first; the tickets that need it are blocked by it. [T5]
+   - A prefactor or a spike goes first (with `explore.md`, after the look ticket 01: KINDS.md); the tickets that need it are blocked by it. [T5]
    - Each slice is vertical, through every layer, and checkable alone. [T6, T7]
    - A wide refactor: expand, migrate in batches, contract. [T10]
    - A docs repo: a slice is one complete change with its `Tests:` check. [N10]

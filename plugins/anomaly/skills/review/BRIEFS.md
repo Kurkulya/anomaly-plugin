@@ -17,7 +17,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 
 ## anomaly:feature
 
-- Ticket: <ticket path>, its dated `Amended` lines count as later decisions. Spec: <spec path>. Docs drift is in scope. [R7, I24]
+- Ticket: <ticket path>, its dated `Amended` lines are later decisions. Spec: <spec path>. Docs drift: cumulative only. [R7, I24]
 - Known items the implementer reported: <items>. [R7]
 - Ticket mode: the open tickets that will call the reviewed code: <paths>. [X1]
 - No-behaviour-change ticket (main window first clones the main checkout at the base into the session scratchpad; paste only what follows): base copy at <that path>, or propose the byte-diff commands. [X2]

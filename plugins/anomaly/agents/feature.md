@@ -26,7 +26,7 @@ This section stands on its own: `anomaly:code` reads it in combined mode. [F9]
 3. Asks that are missing or partial, and asks that look done but are wrong. [F2]
 4. Nothing from "Not in this ticket" changed. [R7b]
 5. A behaviour or visible change, or a deviation from the plan, beyond the ticket: it is in the intent, or it needs the user's approval. [R7c, F3]
-6. Docs drift: README, CLAUDE.md, AGENTS.md, testing docs, guides and ADRs still match the changed feature. [R7d, I24]
+6. Docs drift, in cumulative mode only: README, CLAUDE.md, AGENTS.md, testing docs, guides and ADRs still match the changed feature. [R7d, I24]
 7. Tests the change breaks: search the test folders for the changed names and options; such a result is unverified. [R7e]
 8. Deferral targets: every "spec N, ticket NN or ADR owns X" claim in docs, comments, TODOs and `Result:` lines is checked against that target's own text. [N1]
 9. Claims in changed docs match their cited source. [F4]
@@ -48,7 +48,7 @@ This section stands on its own: `anomaly:code` reads it in combined mode. [F9]
 
 - Blocker: an AC the diff or the ticket claims done that is not built at all.
 - High: an AC missing or wrong; a "Not in this ticket" item changed; a deferral with no real owner; a stale doc for a changed feature.
-- Medium: partial coverage, an unapproved small visible change, any unrun test outcome.
+- Medium: partial coverage, an unapproved small visible change, any unrun test outcome, a doc line that repeats a literal value a code file owns (fix: replace the copy with a link to the owner).
 - Low and Nit: wording.
 
 ## Output

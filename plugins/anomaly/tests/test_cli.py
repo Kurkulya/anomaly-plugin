@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shlex
 import tempfile
 import types
 import unittest
@@ -12,7 +13,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
-from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS
+from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, PLACEHOLDER
 
 FULL_PROFILE = """---
 tracker: local markdown files
@@ -493,27 +494,63 @@ class SkillFileTest(unittest.TestCase):
         red = skill.split('## Red first', 1)[1].split('\n## ', 1)[0]
         self.assertRegex(red, r'\bbehaviour\b', 'the Red first section does not limit the red step to behaviour ACs')
         text = self.build_routes_text()
-        blocks = [' '.join(block.split()) for block in text.split('\n\n')]
-        proof = [block for block in blocks if 'ticket proof' in block]
-        self.assertTrue(proof, 'no rule runs `ticket proof`')
-        self.assertTrue(any(re.search(rf'\b{look}\b', block) and re.search(rf'\b{measure}\b', block) for block in proof),
-                        'the `ticket proof` rule names no look and measure ACs')
+        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', text)]
+        parser = cli.build_parser()
+        for kind in (look, measure):
+            with self.subTest(kind=kind):
+                forms = [call for call in calls if re.match(rf'ticket proof \S+ {kind}\b', call)]
+                self.assertTrue(forms, f'no `ticket proof <ticket> {kind} …` call form')
+                for call in forms:   # each placeholder filled with 1, as the pipeline-files parse check does
+                    try:
+                        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
+                    except (cli.UsageError, ValueError):
+                        self.fail(f'the CLI parser refuses: {call}')
         flat = ' '.join(text.split())
         self.assertRegex(flat, r'(?i)(?:no|not|never|without|skip)[^.]{0,60}test.?writer|test.?writer[^.]{0,60}(?:not|never|skipped)')
         self.assertRegex(flat, r'(?i)\b(?:no|without|never)\b[^.]{0,40}`Red:`[^.]{0,5}line|`Red:` line[^.]{0,40}\b(?:not|never)\b')
 
-    def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_with_a_behaviour_ac_and_risk_adds_security_in_both(self):
-        """Workflow-routes ticket 03, AC-19 (D-8): one block of the review text holds the whole rule."""
-        _, look, _, docs = constants.PROOF_KINDS
-        behaviour = constants.PROOF_KINDS[0]
+    def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_for_any_other_ticket_and_risk_adds_security_in_both(self):
+        """Workflow-routes ticket 03, AC-19 (D-8) and its 2026-10-23 Amended line: one block of the review text holds the
+        rule; ticket mode is for any other ticket (all-measure and look plus measure too), not only one with a `behaviour` AC."""
+        behaviour, look, _, docs = constants.PROOF_KINDS
         blocks = [' '.join(block.split()) for block in self.review_text().split('\n\n')]
-        rule = [block for block in blocks if re.search(rf'\b{look}\b', block) and re.search(rf'\b{behaviour}\b', block)]
-        self.assertTrue(rule, 'no review block names both look and behaviour ACs')
+        rule = [block for block in blocks if re.search(rf'\b{look}\b', block) and 'combined' in block and 'ticket mode' in block]
+        self.assertTrue(rule, 'no review block names look ACs, combined mode and ticket mode')
         block = rule[0]
         self.assertRegex(block, rf'(?is)\b(?:{look}|{docs})\b[^.]*combined|combined[^.]*\b(?:{look}|{docs})\b')
-        self.assertRegex(block, rf'(?is)\ball\b[^.]*\b{look}\b|\b{look}\b[^.]*\bonly\b|\bonly\b[^.]*\b{look}\b')
-        self.assertRegex(block, rf'(?is)\b{behaviour}\b[^.]*ticket mode|ticket mode[^.]*\b{behaviour}\b')
+        self.assertRegex(block, rf'(?is)\b(?:all|every|only)\b[^.]*\b{look}\b')
+        self.assertRegex(block, r'(?is)ticket mode[^.]*any other ticket|any other ticket[^.]*ticket mode')
+        self.assertNotRegex(block, rf'(?is)(?:with|has|needs|having) an? `?{behaviour}`? AC[^.]{{0,40}}ticket mode|ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC')
         self.assertRegex(block, r'(?is)\b(?:risk|security)\b[^.]*\b(?:both|either)\b|\b(?:both|either)\b[^.]*\b(?:risk|security)\b')
+
+    def routes_sentences(self):
+        """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
+        parts = re.split(r'(?<=[.;])\s+|\n\s*[-*]\s|\n\n', self.build_routes_text())
+        return [' '.join(part.split()) for part in parts if part.strip()]
+
+    def test_routes_write_a_look_proof_only_when_every_look_ac_is_met_and_a_measure_proof_only_when_the_value_meets_the_ac_and_not_met_is_a_real_failure(self):
+        """Workflow-routes ticket 03, review round 1 (High): a proof line is never written for an AC that is not met;
+        not met goes back through the fix loop (same agent fixes, delta round, verify again)."""
+        _, look, measure, _ = constants.PROOF_KINDS
+        sentences = self.routes_sentences()
+        self.assertTrue(any(re.search(rf'\b{look}\b', s) and re.search(r'\bmet\b', s) and re.search(r'(?i)\b(?:every|all)\b', s)
+                            and re.search(r'(?i)\b(?:only|unless|never|not)\b', s) for s in sentences),
+                        'no rule says a look proof is written only when every look AC is met')
+        self.assertTrue(any(re.search(rf'\b{measure}\b', s) and re.search(r'(?i)\bvalue\b', s) and re.search(r'(?i)\bmeets?\b|\bmet\b', s)
+                            and re.search(r'(?i)\b(?:only|unless|never|not)\b', s) for s in sentences),
+                        'no rule says a measure proof is written only when the value meets the AC')
+        self.assertTrue(any(re.search(r'(?i)\bnot met\b|\bunmet\b|\bnot meet', s) and 'failure' in s and re.search(r'(?i)\bdelta\b|verify again|fixes', s) for s in sentences),
+                        'no rule says a not-met look or measure AC is a real failure that goes back to the fix loop')
+
+    def test_routes_take_the_look_and_measure_proofs_again_after_a_conflict_merge_gives_a_new_ticket_tip(self):
+        """Workflow-routes ticket 03, review round 1 (Low)."""
+        self.assertTrue(any(re.search(r'(?i)conflict', s) and re.search(r'(?i)\bproofs?\b', s) and re.search(r'(?i)\bagain\b|\bre-?(?:take|run|do|measure)', s)
+                            for s in self.routes_sentences()),
+                        'no rule retakes the look and measure proofs after a conflict merge')
+
+    def test_routes_name_the_look_report_path_under_proof(self):
+        """Workflow-routes ticket 03, review round 1: ticket 06's ui_check brief writes `.anomaly/<unit>/proof/<NN>-look.md`."""
+        self.assertRegex(self.BUILD_ROUTES.read_text(encoding='utf-8') if self.BUILD_ROUTES.is_file() else '', r'proof/[^\s`]*look')
 
     def test_the_implementer_brief_names_the_explore_branch_as_the_design_reference_and_keeps_look_code_but_rebuilds_behaviour_code(self):
         """Workflow-routes ticket 03, AC-20 (D-4) and its Amended line: with `explore.md` present the brief names its

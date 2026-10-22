@@ -1,7 +1,8 @@
 """check: the invariants the pipeline enforces from ticket files and git, as one command.
 
   pre-merge   exit 0 only when `Reviewed:` and `Verified:` both name the head being merged and the
-              acceptance test is unchanged since its red commit (or the ticket notes why)
+              acceptance test is unchanged since its red commit (or the ticket notes why), or, for a
+              ticket with no behaviour AC, it has its `Proof:` lines
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
               work-unit folder, or in an ad-hoc ticket; each stale or missing line is one line, exit 1
   stories     exit 1 when stories.md or decisions.md of a work unit breaks the shapes in

@@ -1887,7 +1887,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
-  is unchanged since its red commit. Every failed rule is one line on stdout, named by its ticket
+  is unchanged since its red commit, or, for a ticket with no `behaviour` AC, it has its `Proof:` lines.
+  Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
   not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for

@@ -1275,8 +1275,7 @@ class InterviewSkillTest(unittest.TestCase):
         with self.subTest('it is plain text, never AskUserQuestion, and comes after the confirm'):
             self.assertRegex(step, r'(?i)plain text|\btext\b')
             self.assertNotRegex(step, r'(?i)(?<!not )(?<!never )(?:with|using|via) AskUserQuestion')
-            self.assertIn('/anomaly:explore', close)
-            self.assertLess(close.index('AskUserQuestion'), close.index('/anomaly:explore'))
+            self.assertRegex(step, r'(?i)after the (?:yes|confirm)')
         with self.subTest('found by trying offers explore, known keeps specify, each with the work unit'):
             self.assertRegex(step, r'(?is)\btrying\b.{0,200}/anomaly:explore <work unit>|/anomaly:explore <work unit>.{0,200}\btrying\b')
             self.assertRegex(step, r'(?is)\bknown\b.{0,200}/anomaly:specify <work unit>|/anomaly:specify <work unit>.{0,200}\bknown\b')
@@ -1286,6 +1285,7 @@ class ExploreSkillTest(unittest.TestCase):
     """Workflow-routes ticket 07 (AC-3, AC-4, AC-6, AC-7, AC-8): the explore skill's text, by key tokens. The port line
     (AC-5) is a unit test in test_ports.py. The all-skills checks run over the folder once ALLOWED_TOOLS_SKILLS names it."""
     SKILL = PLUGIN / 'skills' / 'explore' / 'SKILL.md'
+    FORMATS = PLUGIN / 'docs' / 'formats.md'
     NEGATION = r'\b(?:never|no|not|without|nothing)\b'
 
     def text(self):
@@ -1320,7 +1320,7 @@ class ExploreSkillTest(unittest.TestCase):
         with self.subTest('no reviewer'):
             self.assertTrue(self.has_line(self.NEGATION, r'\breview(?:er|ers)?\b'))
         with self.subTest('no doc edit'):
-            self.assertTrue(self.has_line(self.NEGATION, r'\bdocs?\b'))
+            self.assertTrue(self.has_line(self.NEGATION, r'\bedit', r'\bdocs?\b'))
 
     def test_each_turn_hands_the_feedback_to_one_implementer_on_the_implement_role_and_shows_the_result_through_the_feedback_port(self):
         """AC-4 (D-24)."""
@@ -1347,11 +1347,15 @@ class ExploreSkillTest(unittest.TestCase):
         with self.subTest('D-n lines go to decisions.md with the next free number'):
             self.assertTrue(self.has_line(r'\bD-n\b', r'decisions\.md', r'\bappend'))
             self.assertRegex(text, r'(?i)next free|next number|next unused|lowest free')
-        with self.subTest('explore.md holds the branch, its tip sha and one line per reference file'):
-            self.assertIn('explore.md', text)
-            self.assertRegex(text, r'(?i)\btip\b')
-            self.assertRegex(text, r'(?i)\bsha\b')
-            self.assertRegex(text, r'(?i)one line per')
+        with self.subTest('the skill writes explore.md in the formats.md shape, which holds the branch, tip sha and reference lines'):
+            self.assertTrue(self.has_line(r'explore\.md', r'formats\.md'), 'no line links explore.md to formats.md')
+            self.assertTrue(self.FORMATS.is_file(), 'docs/formats.md is missing')
+            parts = self.FORMATS.read_text(encoding='utf-8').split('## explore.md', 1)
+            self.assertEqual(len(parts), 2, 'formats.md has no "## explore.md" section')
+            section = parts[1].split('\n## ', 1)[0]
+            self.assertRegex(section, r'(?m)^Branch: explore/<work unit>$')
+            self.assertRegex(section, r'(?im)^Tip: <sha>$')
+            self.assertRegex(section, r'(?i)one `?Reference:`? line per')
         with self.subTest('references are saved under the work unit\'s explore folder'):
             self.assertRegex(text, r'\.anomaly/<work unit>/explore/')
             self.assertRegex(text, r'(?i)screenshot')

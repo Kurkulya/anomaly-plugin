@@ -2466,8 +2466,8 @@ implementer find the answer by trying, before specify fixes it in ACs
 - Each loop turn hands the user's feedback to one agent through the `implementer` port on the
   `implement` model role, then shows the result through the `feedback` port.
 - When the `feedback` port has no adapter (`feedback: none` in the override file counts as none)
-  and the repo layer gives no app `port` fact, it stops
-  before the loop and asks the user for the feedback command, naming the override key `feedback`.
+  and the repo layer gives no app `port` fact, it stops before the loop and asks the user for the
+  feedback command, naming the override key `feedback`.
 - When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
   next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and
   saves each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.

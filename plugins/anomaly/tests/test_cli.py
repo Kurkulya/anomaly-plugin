@@ -2370,6 +2370,123 @@ class AmendedLinesDocsTest(unittest.TestCase):
         self.assertRegex(text, r'lists? them in the handoff')
 
 
+class DocsAtFinishTest(unittest.TestCase):
+    """Workflow-routes ticket 05 (AC-26 .. AC-28, D-6, D-7, D-13): one docs pass at conduct's finish before the cumulative
+    review, and the feature reviewer's docs drift in cumulative mode only, with the copy check. Key words only, so the
+    wording stays free; conduct's SKILL.md is at its byte cap, so the brief sits in DOCS-PASS.md."""
+    CONDUCT = ConductSkillTest.SKILL
+    DOCS_PASS = CONDUCT.parent / 'DOCS-PASS.md'
+    DOCS_PASS_MAX_BYTES = 2 * 1024   # the docs-pass brief, loaded only at the finish
+    FEATURE = AmendedLinesDocsTest.FEATURE
+    BRIEFS = AmendedLinesDocsTest.BRIEFS
+
+    def finish_text(self):
+        """The conduct SKILL.md text from the `## Finish` heading to the end, whitespace folded."""
+        text = self.CONDUCT.read_text(encoding='utf-8')
+        self.assertIn('\n## Finish', text, 'conduct SKILL.md has no Finish section')
+        return ' '.join(text.split('\n## Finish', 1)[1].split())
+
+    def test_the_finish_runs_one_docs_pass_through_the_implementer_port_before_the_cumulative_review(self):
+        """AC-26: the docs-pass step names the `implementer` port and comes before the cumulative review step."""
+        finish = self.finish_text()
+        found = re.search(r'(?i)\bdocs pass\b', finish)
+        self.assertIsNotNone(found, 'conduct Finish has no docs pass')
+        review = finish.find('`anomaly:review` cumulative')
+        self.assertGreater(review, -1, 'conduct Finish has no cumulative review step')
+        self.assertLess(found.start(), review, 'the docs pass comes after the cumulative review')
+        steps = re.split(r'\s(?=\d{1,2}\. [A-Z`])', finish)
+        step = next(text for text in steps if re.search(r'(?i)\bdocs pass\b', text))
+        self.assertIn('`implementer`', step, 'the docs-pass step does not name the `implementer` port')
+
+    def test_the_finish_names_the_docs_pass_brief_once_and_the_brief_holds_amended_d_n_restates_t_n_and_link_never_copy(self):
+        """AC-26 and its Amended line (2026-10-23), D-13, D-7: SKILL.md names DOCS-PASS.md on one line, in the Finish; the
+        brief lists the unit's `Amended` and `D-n` lines and each ticket's `Restates:` files and `T-n` term lines, and
+        says to link the owner of a fact, never copy it; the file fits its cap."""
+        self.assertTrue(self.DOCS_PASS.is_file(), 'skills/conduct/DOCS-PASS.md is missing')
+        about = named_once_about(self, self.CONDUCT.read_text(encoding='utf-8'), self.DOCS_PASS)
+        self.assertRegex(about, r'(?i)docs pass')
+        self.assertIn('Finish', about)
+        self.assertLessEqual(self.DOCS_PASS.stat().st_size, self.DOCS_PASS_MAX_BYTES)
+        text = ' '.join(self.DOCS_PASS.read_text(encoding='utf-8').split())
+        for token in ('Amended', 'D-n', 'Restates', 'T-n'):
+            with self.subTest(token=token):
+                self.assertIn(token, text)
+        self.assertRegex(text, r'(?i)\blink\b[^.]{0,40}\bowner\b')
+        self.assertRegex(text, r'(?i)\bnever copy\b')
+
+    def test_the_feature_reviewer_names_docs_drift_only_in_cumulative_mode_and_on_the_light_path(self):
+        """AC-27: every line of feature.md that names docs drift also names the cumulative mode."""
+        lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()
+                 if re.search(r'(?i)docs drift', line)]
+        self.assertTrue(lines, 'feature.md has no docs-drift item')
+        for line in lines:
+            with self.subTest(line=line[:60]):
+                self.assertRegex(line, r'(?i)\bcumulative\b')
+
+    def test_the_ticket_review_brief_no_longer_puts_docs_drift_in_scope_for_ticket_mode(self):
+        """AC-27, ticket-review half: no line of the anomaly:feature brief names docs drift without the cumulative mode."""
+        text = self.BRIEFS.read_text(encoding='utf-8')
+        section = text.split('\n## anomaly:feature', 1)[1].split('\n## ', 1)[0]
+        for line in section.splitlines():
+            if re.search(r'(?i)docs drift', line):
+                with self.subTest(line=line[:60]):
+                    self.assertRegex(line, r'(?i)\bcumulative\b')
+
+    def test_the_feature_reviewer_raises_a_medium_for_a_doc_that_repeats_a_literal_value_a_code_file_owns_and_the_fix_is_a_link(self):
+        """AC-28, D-7: a Medium finding for a doc line that repeats a literal value a code file owns; the fix is to
+        replace the copy with a link to the owner."""
+        text = self.FEATURE.read_text(encoding='utf-8')
+        lines = [' '.join(line.split()) for line in text.splitlines()]
+        self.assertTrue([line for line in lines if 'Medium' in line and re.search(r'(?i)\bliteral value\b[^.]*\bown', line)],
+                        'no line of feature.md raises a Medium for a doc that repeats a literal value a code file owns')
+        self.assertRegex(' '.join(text.split()), r'(?i)replace the copy with a link to the owner')
+
+    def test_a_one_ticket_unit_skips_the_cumulative_review_only_when_the_docs_pass_made_no_commit(self):
+        """AC-26, Amended 2026-10-23 (user): step 17 no longer skips the review for one ticket; DOCS-PASS.md's main-window
+        section skips it only when the docs pass made no commit, and runs it when the pass made one."""
+        self.assertNotRegex(self.finish_text(), r'(?i)one ticket: no review')
+        text = ' '.join(self.DOCS_PASS.read_text(encoding='utf-8').split())
+        self.assertRegex(text, r'(?i)one ticket[^.]{0,60}\bno commit\b[^.]{0,30}\bskip\b[^.]{0,30}cumulative review')
+        self.assertRegex(text, r'(?i)made a commit[^.]{0,20}\brun it\b')
+
+    def test_the_implementer_brief_updates_docs_in_the_same_change_on_the_light_path(self):
+        """D-6, Amended 2026-10-23 (user): the light path has no finish, so its implementer updates docs in the same change."""
+        brief = SkillFileTest.BUILD_SKILL.parent / 'BRIEFS.md'
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', brief.read_text(encoding='utf-8'))]
+        self.assertTrue([item for item in items if re.search(r'(?i)\blight path\b[^.]{0,60}\bsame change\b', item)],
+                        'no implementer brief line updates docs in the same change on the light path')
+
+    def test_the_feature_reviewer_runs_docs_drift_in_combined_mode_only_on_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user): item 6 and the stale-doc High run in combined mode only on the light
+        path; a look or docs ticket inside a unit, also reviewed in combined mode, is not checked for drift."""
+        lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()]
+        for name, found in (('item 6', [line for line in lines if line.startswith('6. Docs drift')]),
+                            ('High', [line for line in lines if line.startswith('- High:')])):
+            with self.subTest(line=name):
+                self.assertEqual(len(found), 1)
+                self.assertRegex(found[0], r'(?i)\bcombined mode on the light path\b')
+
+    def test_the_combined_mode_brief_line_says_whether_the_run_is_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user), review round 2 of ticket 05: docs drift runs in combined mode only on
+        the light path, so the anomaly:code brief's combined-mode line carries a light-path flag."""
+        section = self.BRIEFS.read_text(encoding='utf-8').split('\n## anomaly:code', 1)[1].split('\n## ', 1)[0]
+        combined = [line for line in section.splitlines() if line.startswith('- Combined mode:')]
+        self.assertEqual(len(combined), 1, 'the anomaly:code brief has no single combined-mode line')
+        self.assertRegex(combined[0], r'(?i)\blight path: <yes\|no>')
+
+    def test_the_docs_pass_brief_names_its_role_branch_merge_and_resume_lines(self):
+        """AC-26, review round 1 of ticket 05: the dispatch names `implement_wide` and effort; the main window skips the
+        pass on a `docs pass` log line, runs it on a `<key>-docs` branch merged `--no-ff`, and logs `docs pass none`
+        when the pass made no commit."""
+        text = self.DOCS_PASS.read_text(encoding='utf-8')
+        self.assertRegex(' '.join(text.split()), r'`implement_wide`[^.]{0,30}\beffort\b')
+        self.assertIn('\n## Main window', text, 'DOCS-PASS.md has no main-window section')
+        section = ' '.join(text.split('\n## Main window', 1)[1].split())
+        self.assertRegex(section, r'`docs pass` line[^.]{0,20}\bskip the pass\b')
+        self.assertRegex(section, r'`<key>-docs`[^.]{0,80}`--no-ff`')
+        self.assertIn('`docs pass none`', section)
+
+
 class FinishFileAdrTest(unittest.TestCase):
     """Mr-body-finish-results ticket 01, AC-19."""
     ADRS = PLUGIN.parent.parent / 'docs' / 'adr'

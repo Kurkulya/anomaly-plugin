@@ -242,6 +242,45 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('Red:'), lines)
 
+    def proof_ticket(self, kinds, *proofs):
+        """Rewrite the ticket with one AC per entry of `kinds` (None: an untagged copy) and one `Proof:` line
+        per entry of `proofs`, written as `ticket proof` writes them; no `Red:` line is recorded."""
+        acs = ''.join(f'- [ ] AC-{n}{"" if kind is None else f" [{kind}]"}: criterion {n}\n'
+                      for n, kind in enumerate(kinds, 1))
+        text = TICKET_TEXT.replace('Covers: AC-1', 'Covers: ' + ', '.join(f'AC-{n}' for n in range(1, len(kinds) + 1)))
+        text = text.replace('Status: in-progress\n', 'Status: in-progress\n' + ''.join(f'Proof: {p}\n' for p in proofs))
+        write_text(self.ticket, text.replace('- [ ] AC-1: a criterion\n', acs))
+        self.record(red=False)
+
+    def test_a_ticket_with_no_behaviour_ac_passes_with_a_proof_line_for_each_look_and_measure_kind_it_uses(self):
+        look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'
+        for kinds, proofs in ((('look',), (look,)), (('measure',), (measure,)), (('look', 'measure', 'look'), (look, measure)),
+                              (('look',), ('look wave 3',)), (('look', 'docs'), (look,)), (('docs',), ())):
+            with self.subTest(kinds=kinds, proofs=proofs):
+                self.proof_ticket(kinds, *proofs)
+                code, out, err = self.check()
+                self.assertEqual((code, err), (0, ''), out)
+
+    def test_a_ticket_with_no_behaviour_ac_fails_naming_the_proof_line_it_lacks(self):
+        look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'
+        for kinds, proofs, missing in ((('look',), (), 'Proof: look'), (('measure',), (look,), 'Proof: measure'),
+                                       (('look', 'measure'), (look,), 'Proof: measure'),
+                                       (('look', 'measure'), (measure,), 'Proof: look')):
+            with self.subTest(kinds=kinds, proofs=proofs):
+                self.proof_ticket(kinds, *proofs)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertIn(missing, lines[0])
+
+    def test_proof_lines_do_not_stand_in_for_red_when_an_ac_is_behaviour_or_untagged(self):
+        proofs = ('look reports/ui.md', 'measure wc -l a.py = 412')
+        for kinds in ((None,), ('behaviour',), ('behaviour', 'look', 'measure'), (None, 'look')):
+            with self.subTest(kinds=kinds):
+                self.proof_ticket(kinds, *proofs)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Red:'), lines)
+
     def test_a_deleted_test_file_fails_unless_the_ticket_notes_why(self):
         self.repo.git('rm', '-q', '--', TEST_PATH)
         self.repo.git('commit', '-q', '-m', 'test: remove', when=date(2026, 10, 3))

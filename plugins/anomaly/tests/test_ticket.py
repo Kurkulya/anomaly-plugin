@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import check, cli, privacy, ticket
-from anomaly_loop.constants import MODEL_ROLES, TICKET_TITLE_MAX_CHARS
+from anomaly_loop.constants import MODEL_ROLES, PROOF_KINDS, TICKET_TITLE_MAX_CHARS
 from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
 
 NOW_DATE = date(2026, 10, 4)
@@ -89,7 +89,7 @@ class TicketTestCase(unittest.TestCase):
 class RegistryTest(TicketTestCase):
     def test_ticket_is_registered_once_and_lists_every_action(self):
         self.assertEqual(cli.COMMANDS.count('ticket'), 1)
-        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'amend')
+        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'proof', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['ticket', '--help'], environ={})
@@ -714,6 +714,37 @@ class RedTest(TicketTestCase):
         self.assert_error(self.run_ticket('red', str(path), '--changed', ''))
         self.assert_error(self.run_ticket('red', str(path), '--changed', 'two\nlines'))
         self.assertEqual(self.read(path), TICKET_TEXT)
+
+
+class ProofTest(TicketTestCase):
+    """AC-16, AC-33 (CLI half): `ticket proof` writes the `Proof:` lines that stand in for `Red:` on a ticket
+    with no `behaviour` AC."""
+
+    def proof_lines(self, path):
+        return [line for line in self.read(path).splitlines() if line.startswith('Proof:')]
+
+    def test_look_writes_the_report_path_and_measure_writes_the_command_and_the_value(self):
+        path = self.ticket_path()
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/ui.md')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/ui.md'])
+        self.assertEqual(self.run_ticket('proof', str(path), 'measure', 'wc -l ticket.py', '412')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/ui.md', 'Proof: measure wc -l ticket.py = 412'])
+        self.assertEqual(self.read(path).replace('Proof: look reports/ui.md\n', '').replace(
+            'Proof: measure wc -l ticket.py = 412\n', ''), TICKET_TEXT)
+
+    def test_wave_writes_a_deferred_look_line_that_a_report_path_later_replaces(self):
+        path = self.ticket_path()
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', '--wave', '3')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look wave 3'])
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/wave-3.md')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/wave-3.md'])
+
+    def test_another_kind_is_refused_naming_the_allowed_ones_and_the_ticket_is_unchanged(self):
+        path = self.ticket_path()
+        for kind in (*(kind for kind in PROOF_KINDS if kind not in ('look', 'measure')), 'bogus'):
+            with self.subTest(kind=kind):
+                self.assert_error(self.run_ticket('proof', str(path), kind, 'reports/ui.md'), 'look', 'measure')
+                self.assertEqual(self.read(path), TICKET_TEXT)
 
 
 class ResultTest(TicketTestCase):

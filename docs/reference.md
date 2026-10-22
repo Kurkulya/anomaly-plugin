@@ -1240,7 +1240,8 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
 - `ticket amend` writes one dated `Amended <YYYY-MM-DD>: <text>` line, so a change to a ticket or a
   planning file needs no hand edit. The date is today's, from the CLI clock. Without `--after` the
   line goes at the end of the file (a ticket, or any markdown file). With `--after AC-n` (in
-  `stories.md`, or a ticket's checkbox line `- [ ] AC-n:` or `- [x] AC-n:`) or `--after D-n` (in
+  `stories.md`, or a ticket's checkbox line `- [ ] AC-n:` or `- [x] AC-n:`, each also with a
+  proof-kind tag such as `- [ ] AC-n [look]:`) or `--after D-n` (in
   `decisions.md`) it goes right below that list item, and below the `Amended` lines already under
   it, so the dated lines stay in order; it is indented like those lines, else by two spaces under a
   `D-n` and not at all under an `AC-n`. An id matches whole (`AC-1` is not the line of `AC-10`),
@@ -1285,7 +1286,7 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
   the exit code is 2.
 - After the ticket lines, one `warning:` line names each AC of the unit's AC file that no ticket's
   `Covers:` names. The file is `stories.md` (ADR-0011); the AC lines are read as `check stories`
-  reads them (`- AC-n:`), and the uncovered ACs are found by the same function as in `check slice`.
+  reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same function as in `check slice`.
   A unit with no `stories.md` gets one `warning:` line, not an error.
 
 ## Wave report
@@ -1909,7 +1910,10 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   does that).
 - `check stories` reads `stories.md`, `decisions.md` and `log.md` of a work-unit folder against the
   shapes in `plugins/anomaly/docs/formats.md`. Errors, each a line `<file>:<line>: ...` with the
-  allowed shape: a duplicate `AC-<n>` id; an AC id that an earlier `specify:` line of `log.md` named
+  allowed shape: a duplicate `AC-<n>` id; an AC line whose bracket word between the id and the colon
+  is not one of the proof kinds `behaviour`, `look`, `measure`, `docs` (`PROOF_KINDS` in
+  `anomaly_loop/constants.py`; case counts; an untagged line is fine and counts as `behaviour`, see
+  ADR-0029; the error names the line and the four words); an AC id that an earlier `specify:` line of `log.md` named
   (its text starts `ACs: AC-1, AC-2, …;`) and `stories.md` no longer holds (the error is
   `log.md:<line>` of the first `specify:` line that named it; a `specify:` line without that
   shape is an error too); a `- D-<n>:` line in `decisions.md` with no `Source:` (`T-n` lines need
@@ -1935,7 +1939,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   Nothing is written.
 - `check slice` reads `stories.md` and `tickets/NN-slug.md` of a work-unit folder, so a ticket set
   that `build` cannot run is caught by code before the plan gate. Errors, each a line
-  `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md` in no
+  `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md`, tagged
+  with a proof kind or not, in no
   ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
   `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
   `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts

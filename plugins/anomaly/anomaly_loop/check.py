@@ -42,7 +42,7 @@ import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from . import files, gitrepo, log, paths, ports, ticket
-from .constants import (KEY_LINE_CORE, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
+from .constants import (KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
 from .records import is_date
@@ -117,7 +117,7 @@ def pre_push(repo, gate_lines, head):
 
 STORIES_WARN_BYTES = 6 * 1024
 DECISIONS_WARN_BYTES = 8 * 1024
-AC_LINE = re.compile(r'^- (AC-\d+):')
+AC_LINE = re.compile(r'^- (AC-\d+)(?: \[([^\[\]]*)\])?:')   # (id, the proof-kind tag or None)
 D_LINE = re.compile(r'^- D-\d+:')
 SPECIFY_STAGE = 'specify'   # the stage of a log.md line (log.LINE) that names the AC ids
 SPECIFY_IDS = re.compile(r'ACs: ([^;]*);')   # the start of the text of a specify line
@@ -125,6 +125,7 @@ D_TOKEN = re.compile(r'\bD-\d+')
 BRACKETED = re.compile(r'\([^()]*\)|\[[^\[\]]*\]')
 # The shapes below are the exact text of docs/formats.md; a test holds them to it.
 AC_SHAPE = '- AC-1: <criterion>'
+AC_TAG_SHAPE = '- AC-1 [' + '|'.join(PROOF_KINDS) + ']: <criterion>'
 D_SHAPE = '- D-n: <decision>. Why: <one line>. Source: <where>'
 SPECIFY_SHAPE = 'ACs: AC-1, AC-2, …;'
 OWNER_SHAPE = '- <item> — owner: <unit, ticket or ADR>'
@@ -273,14 +274,18 @@ def owner_missing(shape):
 
 
 def ac_ids(text):
-    """(ids, errors) for the `- AC-n:` lines of stories.md: ids maps each AC id to the number of the first
-    line that holds it; a repeated id is an error. No owner is looked up."""
+    """(ids, errors) for the `- AC-n:` lines of stories.md, tagged (`- AC-n [look]:`) or not: ids maps each AC id
+    to the number of the first line that holds it; a repeated id and a tag that is no proof kind are errors. No owner
+    is looked up."""
     ids, errors = {}, []
     for number, line in enumerate(text.splitlines(), 1):
         match = AC_LINE.match(line)
         if not match:
             continue
-        ac = match.group(1)
+        ac, tag = match.groups()
+        if tag is not None and tag not in PROOF_KINDS:
+            errors.append(f'stories.md:{number}: [{tag}] is no proof kind; an AC carries one of '
+                          f'{", ".join(PROOF_KINDS)} or no tag ({AC_TAG_SHAPE})')
         if ac in ids:
             errors.append(f'stories.md:{number}: {ac} is already used on line {ids[ac]}; '
                           f'each AC id is unique ({AC_SHAPE})')

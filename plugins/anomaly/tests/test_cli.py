@@ -1676,7 +1676,7 @@ class SliceSkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, 6144)
+        self.assertLessEqual(self.SKILL.stat().st_size, 6 * 1024 + 102)   # +102: the route grouping and explore bring-in rules (workflow-routes ticket 04, 2026-10-23)
 
     def test_it_reads_stories_and_decisions_and_shows_a_numbered_list_for_approval_before_it_writes(self):
         """AC-22."""

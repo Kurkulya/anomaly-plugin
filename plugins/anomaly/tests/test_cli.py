@@ -1816,6 +1816,9 @@ class SliceSkillTest(unittest.TestCase):
         self.assertRegex(rule, rf'(?i)\bcovers?\b[^.;]{{0,40}}\b{look}\b[^.;]{{0,20}}\bACs\b')
         self.assertRegex(rule, r'(?i)\bprefactor\b[^.;]{0,60}\b02\b|\b02\b[^.;]{0,60}\bprefactor\b')
         self.assertRegex(rule, r'git diff --name-only[^;\n]*Tip')
+        self.assertRegex(rule, r'(?i)\bspike\b[^.;]{0,40}\b02\b')
+        self.assertRegex(rule, r'`<base>`[^.;]{0,80}origin/<repo base>')
+        self.assertRegex(rule, r'`What to build`[^.]*`Tip:`[^.]*`Touches:`')
         self.assertRegex(rule, r'(?i)\b(?:every|each|all)\b[^.]*\btouch\w*[^.]*\bblocked\b|\bblocked\b[^.]*\b(?:every|each|all)\b[^.]*\btouch')
 
     def test_it_writes_the_model_line_by_the_restates_and_seam_rule(self):

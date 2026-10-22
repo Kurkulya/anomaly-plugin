@@ -23,7 +23,7 @@
 | **measure / observe / calibrate** | The loop: extract numbers / capture wins and problems / review, fix as experiments, verify. | retro (only as a trigger word) |
 | **assess** | Judge a link, text or opinion against the backlog and the metrics, and keep the verdict as an idea. | review (that is calibrate) |
 | **nudge** | The one line a new session prints at most once per ISO week when an open problem has score 4 or more or an experiment is due. | reminder |
-| **stage** | One step of the feature pipeline, named by its skill: `interview`, `specify`, `slice`, `build`, `conduct`, `review`, `ship` (plus `diagnose` for bugs, and the audit stages `architecture`, `research`, `tests`). | phase (that is a delivery part of the rewrite) |
+| **stage** | One step of the feature pipeline, named by its skill: `interview`, `explore`, `specify`, `slice`, `build`, `conduct`, `review`, `ship` (plus `diagnose` for bugs, and the audit stages `architecture`, `research`, `tests`). | phase (that is a delivery part of the rewrite) |
 | **loop skill** | One of the four skills of the feedback loop: `measure`, `observe`, `calibrate`, `assess` (`LOOP_SKILLS` in `anomaly_loop/constants.py`). The pipeline's size and permission checks leave them out. | |
 | **pipeline skill** | Any plugin skill that is not a loop skill: the skill of one stage (`build`, `review` and the later ones). Its `SKILL.md`, extra docs and agent files get the static checks: size budgets, the one CLI pattern in `allowed-tools`, no command shape a deny rule matches. | workflow skill |
 | **work unit** | One piece of work that goes through the pipeline: a feature, kept in the folder `.anomaly/<work-unit>/` (ADR-0011), or one light-path (ad-hoc) ticket in `.anomaly/adhoc/`. Its tickets are in `tickets/`. `worklog add` records each stage run on it in `<home>/work-units.jsonl`. | job, task, issues (for tickets) |
@@ -68,3 +68,5 @@
 | **progress** | A work unit's current state in one report: its last ended stage, wave, tickets, MR gate and cost, for a UI to draw. `progress --json` prints it (ADR-0025). | status, dashboard, digest |
 | **finish fix branch** | The one branch `conduct` step 18 cuts off the integration tip for the fixes of the cumulative review, merged back with `--no-ff`. | fix group, fixes branch |
 | **proof kind** | What proves an AC: `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable). App output text is `behaviour`. An AC line carries it as a tag, `- AC-n [look]:`; an untagged AC is `behaviour` (ADR-0029). | claim type, AC type, text kind |
+| **explore** | The stage before specify where the user and one implementer find the answer by trying, with no tickets, tests, reviews or docs (ADR-0030). | spike, prototype stage |
+| **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |

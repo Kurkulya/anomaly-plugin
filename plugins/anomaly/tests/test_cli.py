@@ -2415,8 +2415,7 @@ class DocsAtFinishTest(unittest.TestCase):
         self.assertRegex(text, r'(?i)\bnever copy\b')
 
     def test_the_feature_reviewer_names_docs_drift_only_in_cumulative_mode(self):
-        """AC-27: every line of feature.md that names docs drift also names the cumulative mode (today item 6 of the
-        ticket-mode checklist names it with no mode)."""
+        """AC-27: every line of feature.md that names docs drift also names the cumulative mode."""
         lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()
                  if re.search(r'(?i)docs drift', line)]
         self.assertTrue(lines, 'feature.md has no docs-drift item')

@@ -41,7 +41,7 @@ When the user says "settled":
 
 1. Append each decision of the loop as a `D-n` line to `decisions.md` with the next free number and its `Source:`.
 2. Save each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.
-3. Write `.anomaly/<work unit>/explore.md`: the branch, its tip sha and one line per reference file.
+3. Write `.anomaly/<work unit>/explore.md` in the shape of [formats.md](../../docs/formats.md).
 4. `worklog add`, stage `explore`. End with the next-step line `/anomaly:specify <work unit>`.
 
 ## Stopped without settled

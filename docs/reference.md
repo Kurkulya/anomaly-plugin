@@ -1286,8 +1286,8 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
   the exit code is 2.
 - After the ticket lines, one `warning:` line names each AC of the unit's AC file that no ticket's
   `Covers:` names. The file is `stories.md` (ADR-0011); the AC lines are read as `check stories`
-  reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same function as in `check slice`.
-  A unit with no `stories.md` gets one `warning:` line, not an error.
+  reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same
+  function as in `check slice`. A unit with no `stories.md` gets one `warning:` line, not an error.
 
 ## Wave report
 
@@ -1941,19 +1941,18 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 - `check slice` reads `stories.md` and `tickets/NN-slug.md` of a work-unit folder, so a ticket set
   that `build` cannot run is caught by code before the plan gate. Errors, each a line
   `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md`, tagged
-  with a proof kind or not, in no
-  ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
-  `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
-  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts
-  any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
-  `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
-  `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
-  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines and the indented `Amended` lines under them (a host:port
-  after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
-  `@check.py:42`, or in a URL path right after the host (no port), such as
-  `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the
-  `warning:` prefix as for `check stories` (a clean run prints `slice check passed for <folder>`).
-  Nothing is written.
+  with a proof kind or not, in no ticket's `Covers:` (`Covers: none` is allowed); a ticket with no
+  `Status:`, `Blocked by:`, `Covers:`, `Tests:` or key line, or one with an empty value (the key
+  line is the line the `key_line` port names, core `Key:`, read from `--home` for the folder's
+  repository; it accepts any word for now, see ADR-0017, Revisit); an empty `Model:` or one other
+  than `implement` or `implement_wide`; a `Status:` that is not a triage word or run state of
+  `formats.md`, or `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a
+  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:`
+  lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
+  bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
+  URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).
+  Warning: a ticket over 5 KB. Exit codes and the `warning:` prefix as for `check stories` (a clean
+  run prints `slice check passed for <folder>`). Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
   `anomaly:survey`, it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",

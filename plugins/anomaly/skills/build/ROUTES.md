@@ -5,7 +5,8 @@ Loaded only for a ticket that covers a `look`, `measure` or `docs` AC. A route i
 - A `behaviour` AC: Red first, as in SKILL.md.
 - No `behaviour` AC: no red step, so no test-writer dispatch, no red commit and no `Red:` line. [AC-15]
 - `look` and `measure` ACs are proven with `ticket proof`, in Verify, before `check pre-merge`:
-  - `look`: Verify step 4 runs (the `ui_check` port); its report is `.anomaly/<unit>/proof/<NN>-look.md`. Only when that report has every `look` AC met, `ticket proof <ticket> look .anomaly/<unit>/proof/<NN>-look.md`.
+  - `look`: Verify step 4 runs (the `ui_check` port); its report is `.anomaly/<unit>/proof/<NN>-look.md`. Only when that report has every `look` AC met, `ticket proof <ticket> look .anomaly/<unit>/proof/<NN>-look.md`. The `ui_check` agent writes its report (here or in conduct's wave check) with the Write tool: an exception to SKILL.md's rule that every `.anomaly` edit goes through the CLI.
+  - `look` on a ticket of a parallel wave (`ticket show` has `Proof: look wave <n>`, which conduct writes with `ticket proof <ticket> look --wave <n>`): no `ui_check` of its own and no new proof, after a conflict merge too; conduct's one wave check writes the report path (conduct's WAVES.md).
   - `measure`: take the measurement the AC names on the ticket tip. Only when the value meets the AC, `ticket proof <ticket> measure '<command>' '<value>'`.
   - A `look` or `measure` AC not met is a real failure: the same agent fixes it, a delta round, verify again.
   - After a conflict merge (Merge step 3), take the `look` and `measure` proofs again on the new ticket tip.

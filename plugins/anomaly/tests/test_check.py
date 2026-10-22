@@ -777,6 +777,21 @@ class CheckStoriesTest(unittest.TestCase):
         self.assertEqual((self.folder / 'stories.md').stat().st_size, 6 * 1024)
         self.assertEqual(self.stories(), ([], []))
 
+    def test_an_ac_line_may_carry_one_of_the_four_proof_kind_tags_or_none(self):
+        """AC-9: `- AC-n [behaviour|look|measure|docs]: ...` and an untagged line are accepted. A tag the line
+        reader skipped would leave AC-3 gone, which log.md:1 names, so a clean result also proves the id is read."""
+        for tag in ('behaviour', 'look', 'measure', 'docs'):
+            with self.subTest(tag=tag):
+                self.put(stories=GOOD_STORIES.replace('- AC-3: third', f'- AC-3 [{tag}]: third'))
+                self.assertEqual(self.stories(), ([], []))
+
+    def test_an_ac_line_with_another_bracket_word_is_an_error_naming_the_line_and_the_four_words(self):
+        """AC-9: any other word is refused with the stories.md line and every allowed word named."""
+        for word in ('looks', 'test', 'Behaviour'):
+            with self.subTest(word=word):
+                self.put(stories=GOOD_STORIES.replace('- AC-3: third', f'- AC-3 [{word}]: third'))
+                self.assert_error(12, 'behaviour', 'look', 'measure', 'docs', file_name='stories.md')
+
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',
                  tests='unit tests', body='', key_line='Key'):
@@ -820,6 +835,18 @@ class CheckSliceTest(unittest.TestCase):
 
     def test_a_story_ac_in_no_covers_line_is_an_error_naming_the_story_line(self):
         self.put('02-second', slice_ticket('02', covers='none', blocked='01'))
+        self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
+
+    def test_a_ticket_copy_of_a_tagged_ac_passes_and_a_tagged_story_ac_is_still_found_when_no_ticket_covers_it(self):
+        """AC-12, AC-9: a ticket body line `- [ ] AC-n [look]: ...` raises no error. The tagged story line is read
+        as an AC: without a ticket that covers it, it is named (a line the reader skipped would never be named)."""
+        write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3: third', '- AC-3 [look]: third'))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='\n- [ ] AC-2 [look]: second criterion\n'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body='\n- [ ] AC-3 [look]: third criterion\n'))
+        self.assertEqual(self.slice(), ([], []))
+        self.put('02-second', slice_ticket('02', covers='none', blocked='01',
+                                           body='\n- [ ] AC-3 [look]: third criterion\n'))
         self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
 
     def test_each_missing_ticket_line_is_an_error_naming_the_file_and_the_allowed_values(self):

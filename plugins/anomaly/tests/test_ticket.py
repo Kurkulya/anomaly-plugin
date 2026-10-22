@@ -782,12 +782,13 @@ class ResultTest(TicketTestCase):
         self.assertEqual(self.read(path), before)
 
     def test_named_acs_are_the_only_ones_ticked(self):
-        path = self.started_ticket()
+        """AC-12: a copy that carries a proof-kind tag (`- [ ] AC-2 [look]:`) is ticked as an untagged one is."""
+        path = self.started_ticket(TICKET_TEXT.replace('- [ ] AC-2:', '- [ ] AC-2 [look]:'))
         self.run_ticket('result', str(path), '--branch', 'b', *self.merge_args(), '--changed-lines', '1',
                         '--ac', 'AC-2', '--ac', 'AC-3')
         text = self.read(path)
         self.assertIn('- [ ] AC-1', text)
-        self.assertIn('- [x] AC-2', text)
+        self.assertIn('- [x] AC-2 [look]:', text)
         self.assertIn('- [x] AC-3', text)
 
     def test_a_named_ac_that_has_no_checkbox_is_refused_and_nothing_changes(self):

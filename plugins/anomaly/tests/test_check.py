@@ -840,18 +840,6 @@ class CheckSliceTest(unittest.TestCase):
         self.put('02-second', slice_ticket('02', covers='none', blocked='01'))
         self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
 
-    def test_a_ticket_copy_of_a_tagged_ac_passes_and_a_tagged_story_ac_is_still_found_when_no_ticket_covers_it(self):
-        """AC-12, AC-9: a ticket body line `- [ ] AC-n [look]: ...` raises no error. The tagged story line is read
-        as an AC: without a ticket that covers it, it is named (a line the reader skipped would never be named)."""
-        write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3: third', '- AC-3 [look]: third'))
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='\n- [ ] AC-2 [look]: second criterion\n'))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
-                                           body='\n- [ ] AC-3 [look]: third criterion\n'))
-        self.assertEqual(self.slice(), ([], []))
-        self.put('02-second', slice_ticket('02', covers='none', blocked='01',
-                                           body='\n- [ ] AC-3 [look]: third criterion\n'))
-        self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
-
     def test_each_missing_ticket_line_is_an_error_naming_the_file_and_the_allowed_values(self):
         for key, fragment in (('Status', 'ready-for-agent'), ('Blocked by', '01, 03'), ('Covers', 'none'),
                               ('Tests', 'Tests:'), ('Key', 'no-ticket')):

@@ -281,8 +281,8 @@ ci: <none, or the CI tool>
 ```
 
 A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
-`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`,
-`key_line`, `adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
+`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
+`adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
 puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
@@ -2420,9 +2420,10 @@ ADRs are read from the working folder even when git ignores them.
 
 ## Planning formats
 
-The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets, `log.md`, triage
-words, the next-step offer, the ADR front block) in `plugins/anomaly/docs/formats.md`. Where each planning stage ends,
-and when `/clear` may be offered, is in `plugins/anomaly/docs/boundaries.md`.
+The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets,
+`log.md`, triage words, the next-step offer, the ADR front block) in
+`plugins/anomaly/docs/formats.md`. Where each planning stage ends, and when `/clear` may be offered,
+is in `plugins/anomaly/docs/boundaries.md`.
 
 ## The interview skill
 

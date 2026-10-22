@@ -1263,6 +1263,107 @@ class InterviewSkillTest(unittest.TestCase):
         section = text.split('## The interview skill', 1)[1].split('\n## ', 1)[0]
         self.assertIn('/anomaly:interview', section)
 
+    def test_the_close_asks_one_routing_question_in_plain_text_and_offers_explore_or_specify(self):
+        """Workflow-routes ticket 07, AC-1 and AC-2 (D-20): after the confirm, known or found by trying; plain text,
+        because AskUserQuestion stays the confirm's only use."""
+        close = self.text().split('\n## The close', 1)[1]
+        self.assertIn('\n5. ', close)
+        step = close[close.index('\n5. '):]
+        with self.subTest('the routing question asks whether the answer is known or found by trying'):
+            self.assertRegex(step, r'(?is)\bknown\b.{0,200}\btrying\b|\btrying\b.{0,200}\bknown\b')
+            self.assertRegex(step, r'(?i)\bquestion\b')
+        with self.subTest('it is plain text, never AskUserQuestion, and comes after the confirm'):
+            self.assertRegex(step, r'(?i)plain text|\btext\b')
+            self.assertNotRegex(step, r'(?i)(?<!not )(?<!never )(?:with|using|via) AskUserQuestion')
+            self.assertIn('/anomaly:explore', close)
+            self.assertLess(close.index('AskUserQuestion'), close.index('/anomaly:explore'))
+        with self.subTest('found by trying offers explore, known keeps specify, each with the work unit'):
+            self.assertRegex(step, r'(?is)\btrying\b.{0,200}/anomaly:explore <work unit>|/anomaly:explore <work unit>.{0,200}\btrying\b')
+            self.assertRegex(step, r'(?is)\bknown\b.{0,200}/anomaly:specify <work unit>|/anomaly:specify <work unit>.{0,200}\bknown\b')
+
+
+class ExploreSkillTest(unittest.TestCase):
+    """Workflow-routes ticket 07 (AC-3, AC-4, AC-6, AC-7, AC-8): the explore skill's text, by key tokens. The port line
+    (AC-5) is a unit test in test_ports.py. The all-skills checks run over the folder once ALLOWED_TOOLS_SKILLS names it."""
+    SKILL = PLUGIN / 'skills' / 'explore' / 'SKILL.md'
+    NEGATION = r'\b(?:never|no|not|without|nothing)\b'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/explore/SKILL.md is missing')
+        return self.SKILL.read_text(encoding='utf-8')
+
+    def has_line(self, *patterns):
+        """True when one line of the skill matches every pattern (case-insensitive)."""
+        return any(all(re.search(pattern, line, re.I) for pattern in patterns) for line in self.text().splitlines())
+
+    def test_the_explore_skill_is_slash_only_limited_to_the_cli_and_says_so_in_a_third_person_description(self):
+        fields = frontmatter.split(self.text())[0]
+        self.assertEqual(fields.get('name'), 'explore')
+        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
+        description = fields.get('description', '')
+        self.assertLessEqual(len(description), 250)
+        self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
+        self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
+        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
+
+    def test_it_works_on_a_branch_explore_slash_work_unit_made_from_the_repo_base(self):
+        """AC-3."""
+        text = self.text()
+        self.assertIn('explore/<work unit>', text)
+        self.assertTrue(self.has_line(r'explore/<work unit>', r'\bbase\b'), 'no line ties the branch to the repo base')
+
+    def test_it_never_dispatches_the_test_writer_or_a_reviewer_and_never_edits_a_doc(self):
+        """AC-3."""
+        with self.subTest('no test writer'):
+            self.assertTrue(self.has_line(self.NEGATION, r'test[- ]writer'))
+        with self.subTest('no reviewer'):
+            self.assertTrue(self.has_line(self.NEGATION, r'\breview(?:er|ers)?\b'))
+        with self.subTest('no doc edit'):
+            self.assertTrue(self.has_line(self.NEGATION, r'\bdocs?\b'))
+
+    def test_each_turn_hands_the_feedback_to_one_implementer_on_the_implement_role_and_shows_the_result_through_the_feedback_port(self):
+        """AC-4 (D-24)."""
+        text = self.text()
+        self.assertRegex(text, r'(?i)`implementer` port|\bimplementer\b[^\n]{0,40}\bport\b|\bport\b[^\n]{0,40}\bimplementer\b')
+        self.assertRegex(text, r'`implement` (?:model )?role|model (?:role )?`implement`(?!_)',
+                         'the implementer runs on the `implement` model role, not implement_wide')
+        self.assertTrue(self.has_line(r'`feedback`', r'\bport\b', r'\bshow|\bresult'),
+                        'no line shows the result through the `feedback` port')
+
+    def test_with_no_feedback_adapter_and_no_app_port_it_stops_before_the_loop_and_asks_for_the_command_naming_the_feedback_key(self):
+        """AC-6 (D-15)."""
+        text = self.text()
+        self.assertTrue(self.has_line(r'\bstop', r'`feedback`', r'\bcommand\b'),
+                        'no line stops and asks for the feedback command')
+        self.assertTrue(self.has_line(r'\boverride\b|\bkey\b', r'`feedback`'), 'the override key `feedback` is not named')
+        self.assertRegex(text, r'(?i)\bapp\b[^\n]{0,40}\bport\b|`port`', 'the app port fact is not named')
+        self.assertRegex(text, r'(?i)before the loop|before (?:the )?first (?:turn|round)|before (?:it )?start')
+
+    def test_on_settled_it_appends_d_lines_with_the_next_free_number_writes_explore_md_and_saves_the_references(self):
+        """AC-7 (D-25)."""
+        text = self.text()
+        self.assertIn('settled', text.lower())
+        with self.subTest('D-n lines go to decisions.md with the next free number'):
+            self.assertTrue(self.has_line(r'\bD-n\b', r'decisions\.md', r'\bappend'))
+            self.assertRegex(text, r'(?i)next free|next number|next unused|lowest free')
+        with self.subTest('explore.md holds the branch, its tip sha and one line per reference file'):
+            self.assertIn('explore.md', text)
+            self.assertRegex(text, r'(?i)\btip\b')
+            self.assertRegex(text, r'(?i)\bsha\b')
+            self.assertRegex(text, r'(?i)one line per')
+        with self.subTest('references are saved under the work unit\'s explore folder'):
+            self.assertRegex(text, r'\.anomaly/<work unit>/explore/')
+            self.assertRegex(text, r'(?i)screenshot')
+            self.assertRegex(text, r'(?i)probe')
+
+    def test_without_settled_it_writes_no_explore_md_and_specify_runs_as_today(self):
+        """AC-8."""
+        self.assertTrue(self.has_line(self.NEGATION, r'explore\.md', r'settled'),
+                        'no line says that without "settled" no explore.md is written')
+        self.assertTrue(self.has_line(r'specify', r'as today|as before|unchanged|as usual|still runs|runs as'),
+                        'no line says specify runs as it does today')
+
 
 class SpecifySkillTest(unittest.TestCase):
     """Workflow-plan ticket 09 (AC-19 to AC-21): the specify skill's text, by key tokens. The rule trace against

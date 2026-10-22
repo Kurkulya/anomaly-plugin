@@ -13,7 +13,7 @@ from tests.fixtures import GitFixture, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
-              'ci', 'mr', 'commit', 'branch', 'ui_check', 'key_line', 'adr_folder', 'upstream'}
+              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
 COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
 MODEL_ROLES = ('explore', 'implement', 'implement_wide', 'digest', 'survey', 'review', 'review_code',
@@ -69,6 +69,7 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['ci'][0], 'no CI gate')
         self.assertEqual(found['commit'][0], 'type(scope): summary')
         self.assertEqual(found['branch'][0], 'feat/<slug>')
+        self.assertIn('built-in browser preview', found['feedback'][0])   # workflow-routes ticket 07, AC-5
 
     def test_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
         found = self.section(self.ports(), 'port')
@@ -183,7 +184,7 @@ class ProfileKeysTest(unittest.TestCase):
         keys = {key for _, _, key, _ in constants.PORTS} | {constants.MODELS_KEY}
         new = keys - set(profile.PROFILE_KEYS)
         self.assertEqual(new, {'test_writers', 'conventions', 'reviewers', 'gather', 'ci', 'models',
-                               'key_line', 'adr_folder', 'upstream_tool'})
+                               'feedback', 'key_line', 'adr_folder', 'upstream_tool'})
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
@@ -518,6 +519,7 @@ class RepoLayerTest(PortsCase):
                  ('issue_source', 'issue_source', 'override-issues'), ('ci', 'ci', 'override-ci'),
                  ('mr_tool', 'mr', 'override-mr'), ('commit_style', 'commit', 'override-commit'),
                  ('branch_pattern', 'branch', 'override-branch'), ('verify_ui', 'ui_check', 'override-ui'),
+                 ('feedback', 'feedback', 'override-feedback'),
                  ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'),
                  ('upstream_tool', 'upstream', 'override-upstream'))
         self.assertEqual({key for key, _, _ in table}, {key for _, _, key, _ in constants.PORTS})

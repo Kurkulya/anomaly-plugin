@@ -5,7 +5,7 @@
 
 The range is `A..B` or `A...B` (both ends resolved through gitrepo.require_commit); the changed files
 come from gitrepo.changed_files. `--paths` takes repository-relative paths instead (a file need not
-exist), each matched as one changed file, by the same match_areas. The areas are the core ones in constants.RISK_AREAS (auth; input
+exist; a backslash is read as a slash), each matched as one changed file, by the same match_areas. The areas are the core ones in constants.RISK_AREAS (auth; input
 parsing and execution; secrets or config; dependencies; network calls) and, as one more area named
 constants.RISK_REPO_AREA, the globs of the repo layer (`risk_patterns`, read through
 repolayer.read). Only the changed paths are matched, never the content of the lines.
@@ -93,7 +93,7 @@ def run_risk(args, environ):
     home = paths.resolve_home(args.home, environ)
     repo = gitrepo.repo_for(args.repo)
     if args.paths:
-        changes = [gitrepo.Change('A', path) for path in args.paths]
+        changes = [gitrepo.Change('A', path.replace('\\', '/')) for path in args.paths]
     else:
         changes = gitrepo.changed_files(repo, resolve_range(repo, args.range))
     for line in render(match_areas(changes, repolayer.read(repo, home).risk_patterns)):

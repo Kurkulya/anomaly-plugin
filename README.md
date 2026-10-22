@@ -89,7 +89,8 @@ You start the first four stages by typing them; they are not in the skill list. 
 **Pipeline**
 
 1. Type `/anomaly:interview` and describe the idea.
-2. Type `/anomaly:specify`, then `/anomaly:slice`.
+2. Type the command the interview offers: `/anomaly:explore` when the answer is found by trying,
+   else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
 3. Ask Claude to conduct the work unit. Each ticket gets built and reviewed.
 4. Ask Claude to ship it.
 

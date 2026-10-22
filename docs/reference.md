@@ -2435,7 +2435,9 @@ turns an idea into settled decisions and terms by asking the user in rounds.
 - After each round it writes `D-n` lines (with a `Source:`) and `T-n` lines (settled terms) to
   `.anomaly/<work unit>/decisions.md`. It edits no other file and makes no commit.
 - It closes with a table of the decisions and one confirm question, writes an `interview` work-unit
-  line (`worklog add --stage interview`) and offers `/anomaly:specify`.
+  line (`worklog add --stage interview`), then asks one routing question in plain text: is the
+  answer known, or found by trying? Found by trying offers `/anomaly:explore`; known offers
+  `/anomaly:specify`.
 - The close table shows the counts of its recommendations accepted, rejected and revised.
   `/anomaly:specify` records them with `lens tally add --lens interview`.
 - No question or option offers to reopen a settled ADR or `D-n`, even when the idea asks for it; only

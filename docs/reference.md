@@ -2587,7 +2587,7 @@ the CLI.
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
   reused. `conduct` itself runs the red step: it starts the build worklog of each ticket
   (`worklog start <key> build --ticket <NN>`, so the later `worklog add` has a start time), sets it
-  in progress, then sends one message with one `test_writer` dispatch per ticket, commits each red
+  in progress, then sends one message with one `test_writer` dispatch per `par` ticket with a `behaviour` AC, commits each red
   test and runs `ticket red`. One more message sends one
   `implementer` agent per ticket with absolute paths; the agents only implement. Then, one branch
   at a time, `conduct` removes the agent's worktree, switches its own worktree to the ticket

@@ -2414,7 +2414,7 @@ class DocsAtFinishTest(unittest.TestCase):
         self.assertRegex(text, r'(?i)\blink\b[^.]{0,40}\bowner\b')
         self.assertRegex(text, r'(?i)\bnever copy\b')
 
-    def test_the_feature_reviewer_names_docs_drift_only_in_cumulative_mode(self):
+    def test_the_feature_reviewer_names_docs_drift_only_in_cumulative_mode_and_on_the_light_path(self):
         """AC-27: every line of feature.md that names docs drift also names the cumulative mode."""
         lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()
                  if re.search(r'(?i)docs drift', line)]
@@ -2456,14 +2456,27 @@ class DocsAtFinishTest(unittest.TestCase):
         self.assertTrue([item for item in items if re.search(r'(?i)\blight path\b[^.]{0,60}\bsame change\b', item)],
                         'no implementer brief line updates docs in the same change on the light path')
 
-    def test_the_feature_reviewer_runs_docs_drift_in_cumulative_and_combined_mode(self):
-        """D-6, Amended 2026-10-23 (user): item 6 and the stale-doc High name the combined mode, which the light path uses."""
+    def test_the_feature_reviewer_runs_docs_drift_in_combined_mode_only_on_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user): item 6 and the stale-doc High run in combined mode only on the light
+        path; a look or docs ticket inside a unit, also reviewed in combined mode, is not checked for drift."""
         lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()]
         for name, found in (('item 6', [line for line in lines if line.startswith('6. Docs drift')]),
                             ('High', [line for line in lines if line.startswith('- High:')])):
             with self.subTest(line=name):
                 self.assertEqual(len(found), 1)
-                self.assertRegex(found[0], r'(?i)\bcumulative and combined mode\b')
+                self.assertRegex(found[0], r'(?i)\bcombined mode on the light path\b')
+
+    def test_the_docs_pass_brief_names_its_role_branch_merge_and_resume_lines(self):
+        """AC-26, review round 1 of ticket 05: the dispatch names `implement_wide` and effort; the main window skips the
+        pass on a `docs pass` log line, runs it on a `<key>-docs` branch merged `--no-ff`, and logs `docs pass none`
+        when the pass made no commit."""
+        text = self.DOCS_PASS.read_text(encoding='utf-8')
+        self.assertRegex(' '.join(text.split()), r'`implement_wide`[^.]{0,30}\beffort\b')
+        self.assertIn('\n## Main window', text, 'DOCS-PASS.md has no main-window section')
+        section = ' '.join(text.split('\n## Main window', 1)[1].split())
+        self.assertRegex(section, r'`docs pass` line[^.]{0,20}\bskip the pass\b')
+        self.assertRegex(section, r'`<key>-docs`[^.]{0,80}`--no-ff`')
+        self.assertIn('`docs pass none`', section)
 
 
 class FinishFileAdrTest(unittest.TestCase):

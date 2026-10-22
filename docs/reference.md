@@ -1151,6 +1151,7 @@ python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--re
 python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
+python plugins/anomaly/scripts/anomaly.py ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'
 ```
@@ -1159,7 +1160,7 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Red`, `Red-changed`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Reviewed`, `Verified`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
@@ -1218,6 +1219,11 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   written for "no `Red:` line" ends when the red commit arrives) and a different sha remove the
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
+- `ticket proof` records the proof of a ticket with no `behaviour` AC, which has no red step (ADR-0029):
+  `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
+  `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
+  holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
+  wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
   checkout of the repository that holds `--repo` (else the working folder); a `--repo` that is a
   subfolder still gives the top folder, and a folder outside git is used as it is. Run in a linked
@@ -1883,8 +1889,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit. Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head), `Red:` (no `Red:` line, so the test cannot be checked) and `Test:` (the test file at the head
-  differs from the file at the `Red:` commit, or is gone). The exit code is 1, as for
+  not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
   `ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
@@ -1899,6 +1905,12 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   lines when it records the first `Red:` line or a different sha: each reason covers only the
   edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:` or `Verified:`. A test path
   written with backslashes is read with forward slashes.
+- A ticket with no `Red:` and no `Red-changed:` line whose AC checkboxes are all tagged `look`, `measure`
+  or `docs` (`- [ ] AC-n [look]:`; an untagged copy counts as `behaviour`, `ticket.ac_kinds`) needs no
+  `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of `look` and `measure` that its
+  ACs use, `Proof: look wave <n>` counting as `look`; a `docs` AC needs none. A missing one fails as one
+  `Proof:` line naming it (`check.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
+  still fails on `Red:`, `Proof:` lines or not.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
   `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every

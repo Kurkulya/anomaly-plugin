@@ -1256,7 +1256,7 @@ class DraftCheckTest(unittest.TestCase):
                 self.assertEqual(self.check(draft_text(hypotheses=section)), [])
 
     def test_a_line_the_cli_writes_later_is_refused(self):
-        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Red: e', 'Red-changed: f'):
+        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Red: e', 'Red-changed: f', 'Proof: look g'):
             with self.subTest(line=line):
                 problems = self.check(draft_text(extra=line + '\n'))
                 self.assertEqual(len(problems), 1, problems)

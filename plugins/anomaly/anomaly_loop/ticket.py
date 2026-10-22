@@ -43,7 +43,7 @@ from .records import require_one_line
 LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof', 'Result')
 HEADER_KEYS = (KEY_LINE_CORE, 'Covers', 'Blocked by', 'Tests', 'Model')   # where a line goes when none before it exists
 SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Reviewed', 'Verified',
-              'Red', 'Red-changed')   # Base: the work unit's integration branch, which build reads here;
+              'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
                                       # KEY_LINE_CORE marks the slot of the key line, shown under the `key_line` name
 IMPLEMENTER_ROLES = ('implement', 'implement_wide')   # the values of a ticket's `Model:` line: the implementer's model role
 MODEL_DEFAULT = IMPLEMENTER_ROLES[0]                  # a ticket without the line runs on this role

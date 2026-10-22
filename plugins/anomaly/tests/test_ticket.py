@@ -736,6 +736,7 @@ class ProofTest(TicketTestCase):
         path = self.ticket_path()
         self.assertEqual(self.run_ticket('proof', str(path), 'look', '--wave', '3')[::2], (0, ''))
         self.assertEqual(self.proof_lines(path), ['Proof: look wave 3'])
+        self.assertIn('Proof: look wave 3', self.run_ticket('show', str(path))[1].splitlines())   # an open wave proof shows
         self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/wave-3.md')[::2], (0, ''))
         self.assertEqual(self.proof_lines(path), ['Proof: look reports/wave-3.md'])
 

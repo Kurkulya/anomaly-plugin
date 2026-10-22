@@ -746,6 +746,15 @@ class ProofTest(TicketTestCase):
                 self.assert_error(self.run_ticket('proof', str(path), kind, 'reports/ui.md'), 'look', 'measure')
                 self.assertEqual(self.read(path), TICKET_TEXT)
 
+    def test_a_wave_off_look_or_a_wrong_number_of_values_is_refused_and_the_ticket_is_unchanged(self):
+        path = self.ticket_path()
+        for argv, fragment in ((('measure', '--wave', '3'), '--wave'), (('look', 'reports/ui.md', '--wave', '3'), '--wave'),
+                               (('look',), 'report path'), (('look', 'a', 'b'), 'report path'),
+                               (('measure', 'wc -l x'), 'the value')):
+            with self.subTest(argv=argv):
+                self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
 
 class ResultTest(TicketTestCase):
     def started_ticket(self, text=TICKET_TEXT):

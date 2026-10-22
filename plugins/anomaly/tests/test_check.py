@@ -260,6 +260,11 @@ class PreMergeTest(CheckTestCase):
                 self.proof_ticket(kinds, *proofs)
                 code, out, err = self.check()
                 self.assertEqual((code, err), (0, ''), out)
+        with self.subTest('an untagged AC example in a fenced code block is not an AC'):
+            self.proof_ticket(('look',), look)
+            write_text(self.ticket, self.ticket.read_text(encoding='utf-8') + '```\n- [ ] AC-9: an example\n```\n')
+            code, out, err = self.check()
+            self.assertEqual((code, err), (0, ''), out)
 
     def test_a_ticket_with_no_behaviour_ac_fails_naming_the_proof_line_it_lacks(self):
         look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'
@@ -274,7 +279,7 @@ class PreMergeTest(CheckTestCase):
 
     def test_proof_lines_do_not_stand_in_for_red_when_an_ac_is_behaviour_or_untagged(self):
         proofs = ('look reports/ui.md', 'measure wc -l a.py = 412')
-        for kinds in ((None,), ('behaviour',), ('behaviour', 'look', 'measure'), (None, 'look')):
+        for kinds in ((None,), ('behaviour',), ('behaviour', 'look', 'measure'), (None, 'look'), ('Look',)):
             with self.subTest(kinds=kinds):
                 self.proof_ticket(kinds, *proofs)
                 lines = self.problems(self.check())

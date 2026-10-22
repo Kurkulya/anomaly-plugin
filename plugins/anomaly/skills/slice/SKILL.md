@@ -28,7 +28,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. [T4] Read the code through the `gather` port; one search per ticket shows whether it is already built. [Q6]
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, one owning ticket per row. [N5]
 4. Draft the slices.
-   - A prefactor or a spike goes first; the tickets that need it are blocked by it. [T5]
+   - A prefactor or a spike goes first; the tickets that need it are blocked by it. With `explore.md`, 01 is a `look` ticket that brings the kept look files from `explore/<work unit>`; every ticket touching them is blocked by it. [T5, D-23]
    - Each slice is vertical, through every layer, and checkable alone. [T6, T7]
    - A wide refactor: expand, migrate in batches, contract. [T10]
    - A docs repo: a slice is one complete change with its `Tests:` check. [N10]
@@ -40,6 +40,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 
 - Self-contained: `build` reads only the ticket and `seams.md`. Copy every AC it covers, verbatim, and the `D-n` lines it needs. [N1, C4]
 - Every `Covers:` AC has a `Tests:` level; every story AC is in some `Covers:`. [N2, P5]
+- One ticket: ACs of one route whose `Touches:` share a parent directory; a `behaviour` AC whose paths match `risk` gets its own ticket. [D-21]
 - No line numbers: write no `path:NN` anchor outside a copied `- D-n:` line and fenced code. Use paths and symbols. A copied decision keeps its `Source:` word for word, `file:line` included. [N3, T17]
 - A prototype snippet that encodes a decision may go in fenced code. [T18]
 - `Status:` only `ready-for-agent`, or `ready-for-human` with its reason, for work only a person can do. [Q1, Q4, Q10]

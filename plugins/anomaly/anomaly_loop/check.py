@@ -117,7 +117,7 @@ def pre_push(repo, gate_lines, head):
 
 STORIES_WARN_BYTES = 6 * 1024
 DECISIONS_WARN_BYTES = 8 * 1024
-AC_LINE = re.compile(r'^- (AC-\d+)(?: \[([^\[\]]*)\])?:')   # (id, the proof-kind tag or None)
+AC_LINE = re.compile(r'^- (AC-\d+)(?!\d)([^:]*):')   # (id, the text before the colon: '' or a proof-kind tag)
 D_LINE = re.compile(r'^- D-\d+:')
 SPECIFY_STAGE = 'specify'   # the stage of a log.md line (log.LINE) that names the AC ids
 SPECIFY_IDS = re.compile(r'ACs: ([^;]*);')   # the start of the text of a specify line
@@ -275,17 +275,18 @@ def owner_missing(shape):
 
 def ac_ids(text):
     """(ids, errors) for the `- AC-n:` lines of stories.md, tagged (`- AC-n [look]:`) or not: ids maps each AC id
-    to the number of the first line that holds it; a repeated id and a tag that is no proof kind are errors. No owner
-    is looked up."""
+    to the number of the first line that holds it; a repeated id is an error, and so is any text between the id and the
+    colon that is not ` [<proof kind>]` (the line still counts as that AC). No owner is looked up."""
     ids, errors = {}, []
+    tags = ('', *(f' [{kind}]' for kind in PROOF_KINDS))
     for number, line in enumerate(text.splitlines(), 1):
         match = AC_LINE.match(line)
         if not match:
             continue
         ac, tag = match.groups()
-        if tag is not None and tag not in PROOF_KINDS:
-            errors.append(f'stories.md:{number}: [{tag}] is no proof kind; an AC carries one of '
-                          f'{", ".join(PROOF_KINDS)} or no tag ({AC_TAG_SHAPE})')
+        if tag not in tags:
+            errors.append(f'stories.md:{number}: "{tag.strip()}" after {ac} is no proof-kind tag; an AC carries one '
+                          f'of {", ".join(PROOF_KINDS)} or no tag ({AC_TAG_SHAPE})')
         if ac in ids:
             errors.append(f'stories.md:{number}: {ac} is already used on line {ids[ac]}; '
                           f'each AC id is unique ({AC_SHAPE})')

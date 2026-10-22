@@ -1910,10 +1910,11 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   does that).
 - `check stories` reads `stories.md`, `decisions.md` and `log.md` of a work-unit folder against the
   shapes in `plugins/anomaly/docs/formats.md`. Errors, each a line `<file>:<line>: ...` with the
-  allowed shape: a duplicate `AC-<n>` id; an AC line whose bracket word between the id and the colon
-  is not one of the proof kinds `behaviour`, `look`, `measure`, `docs` (`PROOF_KINDS` in
-  `anomaly_loop/constants.py`; case counts; an untagged line is fine and counts as `behaviour`, see
-  ADR-0029; the error names the line and the four words); an AC id that an earlier `specify:` line of `log.md` named
+  allowed shape: a duplicate `AC-<n>` id; an AC line whose text between the id and the colon is
+  not empty and not exactly ` [<proof kind>]`, a proof kind being `behaviour`, `look`, `measure` or
+  `docs` (`PROOF_KINDS` in `anomaly_loop/constants.py`; case counts; an untagged line is fine and
+  counts as `behaviour`, see ADR-0029; the error names the line and the four words, and the line
+  still counts as that AC); an AC id that an earlier `specify:` line of `log.md` named
   (its text starts `ACs: AC-1, AC-2, …;`) and `stories.md` no longer holds (the error is
   `log.md:<line>` of the first `specify:` line that named it; a `specify:` line without that
   shape is an error too); a `- D-<n>:` line in `decisions.md` with no `Source:` (`T-n` lines need

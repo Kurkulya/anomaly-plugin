@@ -285,6 +285,13 @@ class PreMergeTest(CheckTestCase):
                 lines = self.problems(self.check())
                 self.assertEqual(len(lines), 1, lines)
                 self.assertTrue(lines[0].startswith('Red:'), lines)
+        for tag in ('AC-1[look]', 'AC-1\t[look]', 'AC-1  [look]'):   # a tag is one space after the id, as in stories.md
+            with self.subTest(tag=tag):
+                self.proof_ticket(('look',), *proofs)
+                write_text(self.ticket, self.ticket.read_text(encoding='utf-8').replace('AC-1 [look]', tag))
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Red:'), lines)
 
     def test_a_deleted_test_file_fails_unless_the_ticket_notes_why(self):
         self.repo.git('rm', '-q', '--', TEST_PATH)

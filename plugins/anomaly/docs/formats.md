@@ -55,6 +55,19 @@ One line per entry, written after each round, settled items only. Numbers are ne
 Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
 or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
 
+## explore.md
+
+Written by `explore` only when the user says "settled", in the unit folder; its decisions go to `decisions.md`
+as `D-n` lines, never here. The reference files are under `explore/` beside it, git-excluded with `.anomaly/`.
+
+```
+Branch: explore/<work unit>
+Tip: <sha>
+Reference: explore/<file> — <what it shows>
+```
+
+One `Reference:` line per file: a screenshot or a probe output.
+
 ## Ticket
 
 One file per ticket, `tickets/NN-slug.md`. `slice` writes these lines:

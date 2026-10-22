@@ -21,7 +21,9 @@ reads the product work itself, only the transcripts and its own records.
 The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`) through its
 **stages**:
 
-1. **interview** turns an idea into settled decisions by asking you in rounds.
+1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is
+   found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until
+   you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
 4. **conduct** runs the tickets in waves through **build**, which takes one ticket from a red
@@ -63,8 +65,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
-`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:specify` and `/anomaly:slice` are
-slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
+`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -146,6 +148,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list |
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
+| `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -154,7 +157,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and twelve optional ones
+There are nine required keys (`tracker` to `issue_source`) and thirteen optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
 repo layer). A repository's override file may set those port keys and `models` for that
 repository alone; the missing keys are still counted from `profile.md` only.
@@ -185,6 +188,7 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
 | `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer |
+| `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
 | `upstream` | replace | `upstream_tool` | write the GitHub issue text to a file and print the search link (see Upstream reports) |
@@ -277,7 +281,7 @@ ci: <none, or the CI tool>
 ```
 
 A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
-`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `key_line`,
+`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
 `adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
@@ -333,6 +337,7 @@ port mr = print the MR body to paste [core default]
 port commit = type(scope): summary [core default]
 port branch = feat/<slug> [core default]
 port ui_check = built-in browser walkthrough of the ticket's UI ACs [core default]
+port feedback = built-in browser preview [core default]
 port key_line = Key [core default]
 port adr_folder = docs/adr/ [core default]
 port upstream = write the GitHub issue text to a file and print the search link [core default]
@@ -2415,9 +2420,10 @@ ADRs are read from the working folder even when git ignores them.
 
 ## Planning formats
 
-The planning skills share their file shapes (`stories.md`, `decisions.md`, tickets, `log.md`, triage
-words, the next-step offer, the ADR front block) in `plugins/anomaly/docs/formats.md`. Where each planning stage ends,
-and when `/clear` may be offered, is in `plugins/anomaly/docs/boundaries.md`.
+The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets,
+`log.md`, triage words, the next-step offer, the ADR front block) in
+`plugins/anomaly/docs/formats.md`. Where each planning stage ends, and when `/clear` may be offered,
+is in `plugins/anomaly/docs/boundaries.md`.
 
 ## The interview skill
 
@@ -2430,7 +2436,9 @@ turns an idea into settled decisions and terms by asking the user in rounds.
 - After each round it writes `D-n` lines (with a `Source:`) and `T-n` lines (settled terms) to
   `.anomaly/<work unit>/decisions.md`. It edits no other file and makes no commit.
 - It closes with a table of the decisions and one confirm question, writes an `interview` work-unit
-  line (`worklog add --stage interview`) and offers `/anomaly:specify`.
+  line (`worklog add --stage interview`), then asks one routing question in plain text: is the
+  answer known, or found by trying? Found by trying offers `/anomaly:explore`; known offers
+  `/anomaly:specify`. On stop it offers `/anomaly:specify`.
 - The close table shows the counts of its recommendations accepted, rejected and revised.
   `/anomaly:specify` records them with `lens tally add --lens interview`.
 - No question or option offers to reopen a settled ADR or `D-n`, even when the idea asks for it; only
@@ -2443,6 +2451,27 @@ turns an idea into settled decisions and terms by asking the user in rounds.
   when none is known, it asks, then recommends the key; only if the user declines does it write an
   `Open:` line and say that `/anomaly:specify` will stop on it). `Open:` holds only unanswered
   items, because it stops `/anomaly:specify`.
+
+## The explore skill
+
+`/anomaly:explore <work unit>` is slash-only (`disable-model-invocation: true`). The user and one
+implementer find the answer by trying, before specify fixes it in ACs
+([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
+
+- It works on a branch `explore/<work unit>` made from the repo base. It never dispatches the test
+  writer or a reviewer, and never edits a doc.
+- The branch lives in a worktree `<repo name>-explore-<work unit>` beside the main checkout, which
+  stays on the base; `command install` runs once in it. `.anomaly/` is git-excluded, and the unit's
+  files stay in the main checkout, not in the worktree.
+- Each loop turn hands the user's feedback to one agent through the `implementer` port on the
+  `implement` model role, then shows the result through the `feedback` port.
+- When the `feedback` port has no adapter (`feedback: none` in the override file counts as none)
+  and the repo layer gives no app `port` fact, it stops before the loop and asks the user for the
+  feedback command, naming the override key `feedback`.
+- When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
+  next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and
+  saves each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.
+- A user who stops without "settled" gets no `explore.md`, and specify then runs as today.
 
 ## The specify skill
 

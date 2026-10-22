@@ -5,7 +5,8 @@ A Claude Code plugin that helps you work better with Claude Code. It has two hal
 - **Feedback loop.** It measures your sessions, records what went wrong and what went well, and
   runs a weekly review. Every fix is an experiment, checked against the numbers later.
 - **Pipeline.** It takes one piece of work from an idea to a reviewed merge request that is
-  ready to merge: interview, specify, slice, build, ship.
+  ready to merge: interview, explore (when the answer is found by trying), specify, slice, build,
+  ship.
 
 Python standard library only, no install step. The loop reads only your session transcripts and
 its own records, never your product code.
@@ -54,17 +55,18 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | Stage | Skill | What it does |
 |---|---|---|
 | 1 | `/anomaly:interview` | Turns an idea into settled decisions by asking you in rounds. |
-| 2 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
-| 3 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
-| 4 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. |
-| 4 | `anomaly:build` | Takes one ticket from a red acceptance test to a reviewed, verified merge. |
-| 5 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
+| 2 | `/anomaly:explore` | Only when the answer is found by trying: you and one implementer loop on a throwaway branch until you say "settled". |
+| 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
+| 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
+| 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. |
+| 5 | `anomaly:build` | Takes one ticket from a red acceptance test to a reviewed, verified merge. |
+| 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer
 agents (code, feature, security, plan) and returns their findings. `anomaly:diagnose` finds a
 bug's root cause and leaves a ready ticket for `build`.
 
-You start the first three stages by typing them; they are not in the skill list. `build`,
+You start the first four stages by typing them; they are not in the skill list. `build`,
 `conduct` and `ship` act only when you ask for them.
 
 ### Audits
@@ -87,7 +89,8 @@ You start the first three stages by typing them; they are not in the skill list.
 **Pipeline**
 
 1. Type `/anomaly:interview` and describe the idea.
-2. Type `/anomaly:specify`, then `/anomaly:slice`.
+2. Type the command the interview offers: `/anomaly:explore` when the answer is found by trying,
+   else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
 3. Ask Claude to conduct the work unit. Each ticket gets built and reviewed.
 4. Ask Claude to ship it.
 

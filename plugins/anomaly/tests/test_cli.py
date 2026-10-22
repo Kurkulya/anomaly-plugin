@@ -2466,6 +2466,14 @@ class DocsAtFinishTest(unittest.TestCase):
                 self.assertEqual(len(found), 1)
                 self.assertRegex(found[0], r'(?i)\bcombined mode on the light path\b')
 
+    def test_the_combined_mode_brief_line_says_whether_the_run_is_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user), review round 2 of ticket 05: docs drift runs in combined mode only on
+        the light path, so the anomaly:code brief's combined-mode line carries a light-path flag."""
+        section = self.BRIEFS.read_text(encoding='utf-8').split('\n## anomaly:code', 1)[1].split('\n## ', 1)[0]
+        combined = [line for line in section.splitlines() if line.startswith('- Combined mode:')]
+        self.assertEqual(len(combined), 1, 'the anomaly:code brief has no single combined-mode line')
+        self.assertRegex(combined[0], r'(?i)\blight path: <yes\|no>')
+
     def test_the_docs_pass_brief_names_its_role_branch_merge_and_resume_lines(self):
         """AC-26, review round 1 of ticket 05: the dispatch names `implement_wide` and effort; the main window skips the
         pass on a `docs pass` log line, runs it on a `<key>-docs` branch merged `--no-ff`, and logs `docs pass none`

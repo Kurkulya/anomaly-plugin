@@ -21,7 +21,9 @@ reads the product work itself, only the transcripts and its own records.
 The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`) through its
 **stages**:
 
-1. **interview** turns an idea into settled decisions by asking you in rounds.
+1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is
+   found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until
+   you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
 4. **conduct** runs the tickets in waves through **build**, which takes one ticket from a red
@@ -63,8 +65,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
-`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:specify` and `/anomaly:slice` are
-slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
+`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -2418,7 +2420,7 @@ ADRs are read from the working folder even when git ignores them.
 
 ## Planning formats
 
-The planning skills share their file shapes (`stories.md`, `decisions.md`, tickets, `log.md`, triage
+The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets, `log.md`, triage
 words, the next-step offer, the ADR front block) in `plugins/anomaly/docs/formats.md`. Where each planning stage ends,
 and when `/clear` may be offered, is in `plugins/anomaly/docs/boundaries.md`.
 
@@ -2446,6 +2448,23 @@ turns an idea into settled decisions and terms by asking the user in rounds.
   when none is known, it asks, then recommends the key; only if the user declines does it write an
   `Open:` line and say that `/anomaly:specify` will stop on it). `Open:` holds only unanswered
   items, because it stops `/anomaly:specify`.
+
+## The explore skill
+
+`/anomaly:explore <work unit>` is slash-only (`disable-model-invocation: true`). The user and one
+implementer find the answer by trying, before specify fixes it in ACs
+([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
+
+- It works on a branch `explore/<work unit>` made from the repo base. It never dispatches the test
+  writer or a reviewer, and never edits a doc.
+- Each loop turn hands the user's feedback to one agent through the `implementer` port on the
+  `implement` model role, then shows the result through the `feedback` port.
+- When the `feedback` port has no adapter and the repo layer gives no app `port` fact, it stops
+  before the loop and asks the user for the feedback command, naming the override key `feedback`.
+- When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
+  next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and
+  saves each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.
+- A user who stops without "settled" gets no `explore.md`, and specify then runs as today.
 
 ## The specify skill
 

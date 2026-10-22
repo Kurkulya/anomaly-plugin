@@ -2438,7 +2438,7 @@ turns an idea into settled decisions and terms by asking the user in rounds.
 - It closes with a table of the decisions and one confirm question, writes an `interview` work-unit
   line (`worklog add --stage interview`), then asks one routing question in plain text: is the
   answer known, or found by trying? Found by trying offers `/anomaly:explore`; known offers
-  `/anomaly:specify`.
+  `/anomaly:specify`. On stop it offers `/anomaly:specify`.
 - The close table shows the counts of its recommendations accepted, rejected and revised.
   `/anomaly:specify` records them with `lens tally add --lens interview`.
 - No question or option offers to reopen a settled ADR or `D-n`, even when the idea asks for it; only
@@ -2460,9 +2460,13 @@ implementer find the answer by trying, before specify fixes it in ACs
 
 - It works on a branch `explore/<work unit>` made from the repo base. It never dispatches the test
   writer or a reviewer, and never edits a doc.
+- The branch lives in a worktree `<repo name>-explore-<work unit>` beside the main checkout, which
+  stays on the base; `command install` runs once in it. `.anomaly/` is git-excluded, and the unit's
+  files stay in the main checkout, not in the worktree.
 - Each loop turn hands the user's feedback to one agent through the `implementer` port on the
   `implement` model role, then shows the result through the `feedback` port.
-- When the `feedback` port has no adapter and the repo layer gives no app `port` fact, it stops
+- When the `feedback` port has no adapter (`feedback: none` in the override file counts as none)
+  and the repo layer gives no app `port` fact, it stops
   before the loop and asks the user for the feedback command, naming the override key `feedback`.
 - When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
   next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and

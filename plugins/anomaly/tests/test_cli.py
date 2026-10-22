@@ -55,6 +55,7 @@ class SkillFileTest(unittest.TestCase):
         'TEST-WRITER.md': 2 * 1024,   # the test-writer brief, loaded at dispatch
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
+        'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
     }
     REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 185   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21)
 
@@ -465,6 +466,90 @@ class SkillFileTest(unittest.TestCase):
         light_rule = next(line for line in light.splitlines() if '[I2]' in line)
         self.assertIn('no-ticket fallback', start_rule)
         self.assertIn('Start step 2', light_rule)
+
+    BUILD_ROUTES = BUILD_SKILL.parent / 'ROUTES.md'
+    BUILD_BRIEF = BUILD_SKILL.parent / 'BRIEFS.md'
+
+    def build_routes_text(self):
+        """The build skill's SKILL.md and ROUTES.md as one text, since a route rule may live in either; fails while ROUTES.md is missing."""
+        self.assertTrue(self.BUILD_ROUTES.is_file(), 'skills/build/ROUTES.md is missing')
+        return '\n'.join(path.read_text(encoding='utf-8') for path in (self.BUILD_SKILL, self.BUILD_ROUTES))
+
+    def test_the_build_skill_loads_routes_md_only_for_a_ticket_with_a_non_behaviour_ac(self):
+        """Workflow-routes ticket 03: SKILL.md is at its byte cap, so the route rules sit in ROUTES.md (existence, link and
+        budget are the doc-budget test above); the line that names it says when it is loaded."""
+        _, look, measure, docs = constants.PROOF_KINDS
+        lines = [' '.join(line.split()) for line in self.build_text().splitlines() if self.BUILD_ROUTES.name in line]
+        self.assertTrue(lines, 'SKILL.md does not name ROUTES.md')
+        self.assertTrue(any(re.search(rf'(?i)non-?behaviour|not `?behaviour|\b(?:{look}|{measure}|{docs})\b', line) for line in lines),
+                        'no SKILL.md line says ROUTES.md is for a ticket with a non-behaviour AC')
+
+    def test_build_runs_red_first_only_for_behaviour_acs_and_proves_look_and_measure_acs_with_ticket_proof_not_the_test_writer(self):
+        """Workflow-routes ticket 03, AC-15: the `## Red first` heading still follows `## Start` (the Start test above);
+        its section is limited to `behaviour` ACs, and a ticket with none runs `ticket proof`, dispatches no test writer
+        and writes no `Red:` line. The rule may sit in SKILL.md or in ROUTES.md."""
+        _, look, measure, _ = constants.PROOF_KINDS
+        skill = self.build_text()
+        red = skill.split('## Red first', 1)[1].split('\n## ', 1)[0]
+        self.assertRegex(red, r'\bbehaviour\b', 'the Red first section does not limit the red step to behaviour ACs')
+        text = self.build_routes_text()
+        blocks = [' '.join(block.split()) for block in text.split('\n\n')]
+        proof = [block for block in blocks if 'ticket proof' in block]
+        self.assertTrue(proof, 'no rule runs `ticket proof`')
+        self.assertTrue(any(re.search(rf'\b{look}\b', block) and re.search(rf'\b{measure}\b', block) for block in proof),
+                        'the `ticket proof` rule names no look and measure ACs')
+        flat = ' '.join(text.split())
+        self.assertRegex(flat, r'(?i)(?:no|not|never|without|skip)[^.]{0,60}test.?writer|test.?writer[^.]{0,60}(?:not|never|skipped)')
+        self.assertRegex(flat, r'(?i)\b(?:no|without|never)\b[^.]{0,40}`Red:`[^.]{0,5}line|`Red:` line[^.]{0,40}\b(?:not|never)\b')
+
+    def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_with_a_behaviour_ac_and_risk_adds_security_in_both(self):
+        """Workflow-routes ticket 03, AC-19 (D-8): one block of the review text holds the whole rule."""
+        _, look, _, docs = constants.PROOF_KINDS
+        behaviour = constants.PROOF_KINDS[0]
+        blocks = [' '.join(block.split()) for block in self.review_text().split('\n\n')]
+        rule = [block for block in blocks if re.search(rf'\b{look}\b', block) and re.search(rf'\b{behaviour}\b', block)]
+        self.assertTrue(rule, 'no review block names both look and behaviour ACs')
+        block = rule[0]
+        self.assertRegex(block, rf'(?is)\b(?:{look}|{docs})\b[^.]*combined|combined[^.]*\b(?:{look}|{docs})\b')
+        self.assertRegex(block, rf'(?is)\ball\b[^.]*\b{look}\b|\b{look}\b[^.]*\bonly\b|\bonly\b[^.]*\b{look}\b')
+        self.assertRegex(block, rf'(?is)\b{behaviour}\b[^.]*ticket mode|ticket mode[^.]*\b{behaviour}\b')
+        self.assertRegex(block, r'(?is)\b(?:risk|security)\b[^.]*\b(?:both|either)\b|\b(?:both|either)\b[^.]*\b(?:risk|security)\b')
+
+    def test_the_implementer_brief_names_the_explore_branch_as_the_design_reference_and_keeps_look_code_but_rebuilds_behaviour_code(self):
+        """Workflow-routes ticket 03, AC-20 (D-4) and its Amended line: with `explore.md` present the brief names its
+        `Branch:` and `Tip:` lines; look code is kept, behaviour code is rebuilt under the red test."""
+        _, look, _, _ = constants.PROOF_KINDS
+        behaviour = constants.PROOF_KINDS[0]
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', self.BUILD_BRIEF.read_text(encoding='utf-8'))]
+        explore = [item for item in items if 'explore.md' in item]
+        self.assertTrue(explore, 'the implementer brief does not name explore.md')
+        self.assertTrue(any('Branch:' in item and 'Tip:' in item and re.search(r'(?i)design reference', item) for item in explore),
+                        'no brief line names explore.md Branch: and Tip: as the design reference')
+        kept = [item for item in items if re.search(rf'\b{look}\b', item) and re.search(rf'\b{behaviour}\b', item)]
+        self.assertTrue(kept, 'no brief line says what happens to look code and to behaviour code')
+        self.assertRegex(kept[0], rf'(?is)\b{look}\b[^.]*\bkept?\b|\bkeep\b[^.]*\b{look}\b')
+        self.assertRegex(kept[0], rf'(?is)\b{behaviour}\b[^.]*\brebuil[dt]|\brebuil[dt][^.]*\b{behaviour}\b')
+        self.assertRegex(kept[0], r'(?i)red test')
+
+    def test_the_implementer_brief_edits_a_doc_only_when_a_docs_ac_names_it_and_leaves_other_doc_updates_to_the_finish(self):
+        """Workflow-routes ticket 03, AC-21 (D-27): the Ticket line's same-change doc update is reworded to the docs-AC rule."""
+        docs = constants.PROOF_KINDS[3]
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', self.BUILD_BRIEF.read_text(encoding='utf-8'))]
+        rule = [item for item in items if re.search(rf'\b{docs}\b', item) and re.search(r'(?i)\bfinish', item)]
+        self.assertTrue(rule, 'no brief line ties doc edits to a docs AC and the finish')
+        self.assertRegex(rule[0], rf'(?is)\b{docs}\b[^.]*\bAC\b|\bAC\b[^.]*\b{docs}\b')
+        self.assertRegex(rule[0], r'(?i)docs pass|other doc')
+        for item in items:
+            if 'same change' in item:
+                self.assertRegex(item, rf'\b{docs}\b', 'a brief line still orders a doc update in the same change with no docs AC')
+
+    def test_the_build_commits_section_says_one_commit_per_green_step_after_the_red_commit_with_the_code_and_its_docs_together(self):
+        """Workflow-routes ticket 03, AC-22 (D-12)."""
+        section = ' '.join(self.build_text().split('## Commits', 1)[1].split('\n## ', 1)[0].split())
+        self.assertRegex(section, r'(?i)one commit[^.]{0,40}\bgreen\b')
+        self.assertRegex(section, r'(?i)red commit')
+        self.assertRegex(section, r'(?is)\bcode\b[^.]{0,60}\bdocs\b')
+        self.assertRegex(section, r'(?i)\btogether\b|same commit')
 
 
 class ReferenceTest(unittest.TestCase):

@@ -59,6 +59,7 @@ class SkillFileTest(unittest.TestCase):
         'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
     }
     REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 312   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22)
+    SPECIFY_SKILL_MAX_BYTES = 8 * 1024 + 19   # specify only: the explore.md read and the tagged example ACs (workflow-routes ticket 04, 2026-10-23)
 
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
@@ -81,7 +82,7 @@ class SkillFileTest(unittest.TestCase):
         for path in self.skills():
             if path.parent.name not in constants.LOOP_SKILLS:
                 with self.subTest(skill=path.parent.name):
-                    cap = {'build': self.BUILD_SKILL_MAX_BYTES, 'conduct': self.CONDUCT_SKILL_MAX_BYTES, 'review': self.REVIEW_SKILL_MAX_BYTES}.get(path.parent.name, self.SKILL_MAX_BYTES)
+                    cap = {'build': self.BUILD_SKILL_MAX_BYTES, 'conduct': self.CONDUCT_SKILL_MAX_BYTES, 'review': self.REVIEW_SKILL_MAX_BYTES, 'specify': self.SPECIFY_SKILL_MAX_BYTES}.get(path.parent.name, self.SKILL_MAX_BYTES)
                     self.assertLessEqual(path.stat().st_size, cap)
         for path in self.agents():
             with self.subTest(agent=path.stem):
@@ -1530,7 +1531,7 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
+        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SPECIFY_SKILL_MAX_BYTES)
 
     def test_it_writes_stories_md_and_appends_cited_d_lines_from_decisions_md(self):
         """AC-19."""

@@ -74,4 +74,4 @@ Done when the frontier is empty and nothing is assumed silently. [GR8, CM1]
 2. Ask one confirm question, no icons, with AskUserQuestion, the only use of it; text everywhere else. Act on nothing before the yes. [GR9, K3, CM11]
 3. On "stop", keep an `Open:` list of the unanswered items only in `decisions.md`.
 4. `worklog add`, stage `interview`; leave out `--docs` when the work unit folder does not exist.
-5. After the yes, ask one routing question in plain text, not with AskUserQuestion: is the answer known, or found by trying? Found by trying: the next-step line is `/anomaly:explore <work unit>`; known: `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md). [CM3, CM2]
+5. After the yes, ask one routing question in plain text, not with AskUserQuestion: is the answer known, or found by trying? Found by trying: the next-step line is `/anomaly:explore <work unit>`; known: `/anomaly:specify <work unit>`. On stop: `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md). [CM3, CM2]

@@ -29,7 +29,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. [T4] Read the code through the `gather` port; one search per ticket shows whether it is already built. [Q6]
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, one owning ticket per row. [N5]
 4. Draft the slices.
-   - A prefactor or a spike goes first; the tickets that need it are blocked by it. [T5]
+   - A prefactor or a spike goes first (with `explore.md`, after the look ticket 01: KINDS.md); the tickets that need it are blocked by it. [T5]
    - Each slice is vertical, through every layer, and checkable alone. [T6, T7]
    - A wide refactor: expand, migrate in batches, contract. [T10]
    - A docs repo: a slice is one complete change with its `Tests:` check. [N10]

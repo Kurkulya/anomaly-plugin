@@ -658,7 +658,8 @@ model cost:
 - **Experiment results**: one line that counts the current experiments by result:
   `keep N · unproven N · revert N · inconclusive N · pending N` (`pending` is an experiment
   with no result yet). `unproven` is its own count and is never added to `keep`. A batch
-  experiment counts once (`records.one_per_batch`), while Experiments due lists each member. An
+  experiment counts once (`records.one_per_batch`, by an open member when it has one), while
+  Experiments due lists each member. An
   earlier experiment kept under `## Earlier experiments` is not counted.
 - **Tried and reverted**: experiments with the result `revert`: anomaly, target, metric,
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
@@ -889,12 +890,16 @@ declare that names only part of a batch whose experiment has no result yet. `fix
 member's signature records the same `fixed_by` and the status `fixed` in every member
 (`records.batch_members`), and a second `fix` is refused, so the batch's changes land as one ref.
 `verify` with any member judges the batch once: the primary metric over the sessions since the
-fix, and for `sightings since the fix`, and the fix-day sightings, those of every member
-(`own_sightings` in `anomaly_loop/verdict.py`). The result goes into every member, and a `revert`
-reopens each. `decide` writes your result into every member, once each one is due and beyond the
-numbers. Experiments due lists each member; one `verify` covers them all. A member closed as
-`wontfix` or `stale` after the declare (`close`, `close --stale`, or folded by `merge`) is no longer
-one: `fix`, `verify` and `decide` leave it as it is, and the others can be declared again without it.
+fix, and for `sightings since the fix`, and the fix-day sightings, those of every anomaly holding
+the batch id, a closed one too (`own_sightings` in `anomaly_loop/verdict.py`, through
+`records.same_batch_id`). The result goes into every member, and a `revert` reopens each. `decide`
+writes your result into every member, once each one is due and beyond the numbers. Experiments due
+lists each member; one `verify` covers them all. A member closed as `wontfix` or `stale` (`close`,
+`close --stale`, or folded by `merge`) keeps its `batch` id in its file but leaves the batch for every
+batch reader (`records.batch_members`): `fix`, `verify` and `decide` on the others leave it as it is,
+`verify` or `decide` on it judges it alone, the others can be declared again without it, and the
+counts take an open member as the batch's stand-in (`records.one_per_batch`). Its sightings after the
+fix still count for the batch verdict.
 
 **An addenda fix.** `fix --addendum '<rule>'`, given in place of `--ref`, makes the change
 itself: it appends the rule with its tag to the target's addenda file (see Addenda files), commits
@@ -938,7 +943,7 @@ matter). Fewer is better for all of them.
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, the rule `worklog report` uses, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
-| `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
+| `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
 

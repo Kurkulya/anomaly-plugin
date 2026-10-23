@@ -3275,5 +3275,86 @@ class BuildStopsTest(unittest.TestCase):
         self.assertRegex(waiting, r'\bbackground\b.{0,200}\bnever end your run\b', 'the waiting: bullet does not keep the run open while a background job runs')
 
 
+class AutoObserveTest(unittest.TestCase):
+    """Autopilot-runner ticket 10 (AC-31 to AC-36, D-8 and its Amended line, D-21): observe's auto mode in Capture, conduct's
+    Finish step 20, ship's step 9 offer and build's Close. The class sits at the end of the file so no line above it moves.
+    Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
+
+    def fold(self, text):
+        return ' '.join(text.replace('`', '').split()).lower()
+
+    def skill(self, name):
+        path = PLUGIN / 'skills' / name / 'SKILL.md'
+        self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
+        return path.read_text(encoding='utf-8')
+
+    def auto_mode(self):
+        """The folded, lower-cased text of observe's Capture from the first `auto mode` to the end of Capture."""
+        text = self.skill('observe')
+        self.assertIn('## Capture', text)
+        self.assertIn('## Note', text)
+        capture = self.fold(text[text.index('## Capture'):text.index('## Note')])
+        self.assertIn('auto mode', capture, 'observe SKILL.md Capture has no auto mode')
+        return capture[capture.index('auto mode'):]
+
+    def test_conduct_finish_runs_observe_capture_in_auto_mode_after_ship_from_the_runners_candidates_and_its_own_window(self):
+        """AC-31, D-8 Amended line, D-21: step 20 replaces the stop where ship offers `/anomaly:observe`."""
+        text = self.skill('conduct')
+        self.assertIn('\n20. ', text)
+        step = self.fold(text[text.index('\n20. '):])
+        self.assertRegex(step, r'\bobserve\b.{0,200}\bauto\b|\bauto\b.{0,200}\bobserve\b', 'step 20 does not run observe in auto mode')
+        self.assertRegex(step, r'\bafter\b.{0,40}\bship\b|\bship\b.{0,40}\bthen\b', 'step 20 does not run observe after ship')
+        self.assertRegex(step, r'\bcandidates?\b', 'step 20 does not work from the runners\' observe candidates')
+
+    def test_ship_step_nine_offers_observe_only_when_observe_offer_is_ask(self):
+        """AC-31, D-6, D-8: with `observe_offer` at `auto` ship offers nothing about `/anomaly:observe`."""
+        text = self.skill('ship')
+        self.assertIn('\n9. ', text)
+        step = self.fold(text[text.index('\n9. '):].split('\n\n', 1)[0])
+        self.assertIn('observe_offer', step, 'step 9 does not name the `observe_offer` stop')
+        self.assertRegex(step, r'\bobserve_offer\b.{0,40}\bask\b|\bask\b.{0,40}\bobserve_offer\b', 'step 9 does not tie the offer to `observe_offer` at `ask`')
+        self.assertRegex(step, r'\bonly\b', 'step 9 does not say the offer is made only then')
+
+    def test_auto_mode_records_signature_matches_and_new_candidates_backed_by_a_user_action_or_a_recorded_count_with_no_question(self):
+        """AC-32, D-8, D-21: a runner's candidate counts as evidence when it rests on a recorded count."""
+        auto = self.auto_mode()
+        self.assertRegex(auto, r'\bno question\b|\bwithout (?:a |any )?question\b|\bnever ask\b|\bdo not ask\b', 'auto mode does not record with no question')
+        self.assertRegex(auto, r'\bsignature\b.{0,200}\brecord\w*\b|\brecord\w*\b.{0,200}\bsignature\b', 'auto mode does not record every candidate that matches an existing signature')
+        self.assertRegex(auto, r'\buser action\b', 'auto mode does not name a user action as evidence for a new candidate')
+        self.assertRegex(auto, r'\brecorded count\b', 'auto mode does not name a recorded count as evidence for a new candidate')
+        self.assertRegex(auto, r'\brunners?\b.{0,200}\bcandidates?\b|\bcandidates?\b.{0,200}\brunners?\b', 'auto mode does not take the runners\' candidates')
+
+    def test_auto_mode_drops_impression_only_new_candidates_and_lists_the_dropped_ones_in_its_report(self):
+        """AC-33, D-8: the existing step 6 only lowers such a candidate to impact 1 or drops it."""
+        auto = self.auto_mode()
+        self.assertRegex(auto, r'\bimpression\b.{0,200}\bdrop\w*\b|\bdrop\w*\b.{0,200}\bimpression\b', 'auto mode does not drop a candidate that rests on the agent\'s impression')
+        self.assertRegex(auto, r'\b(?:list\w*|name\w*|show\w*)\b.{0,120}\bdropped\b.{0,120}\breport\b|\breport\b.{0,120}\b(?:list\w*|name\w*|show\w*)\b.{0,120}\bdropped\b',
+                         'auto mode does not list the dropped candidates in its report')
+
+    def test_auto_mode_writes_the_lens_stats_and_asks_one_question_only_for_memory_rows(self):
+        """AC-34, D-8: no table and no anomaly question in auto mode; the one question is about memory."""
+        auto = self.auto_mode()
+        self.assertRegex(auto, r'\blens\b', 'auto mode does not write the lens stats')
+        self.assertRegex(auto, r'\bone question\b.{0,120}\bmemory\b|\bmemory\b.{0,120}\bone question\b', 'auto mode does not ask one question only for memory rows')
+        self.assertRegex(auto, r'\bonly\b.{0,60}\bmemory\b|\bmemory\b.{0,60}\bonly\b', 'auto mode does not limit its question to memory rows')
+
+    def test_build_close_runs_auto_mode_after_a_last_ticket_close_only_when_the_user_called_build_directly(self):
+        """AC-35, D-8 Amended line: under conduct only conduct runs auto-observe, so a runner's build never does."""
+        text = self.skill('build')
+        self.assertIn('**Close**', text)
+        close = self.fold(text.split('**Close**', 1)[1].split('\n## ', 1)[0])
+        self.assertIn('auto mode', close, 'build Close does not run observe\'s auto mode')
+        self.assertRegex(close, r'\bauto mode\b.{0,300}\bdirectly\b|\bdirectly\b.{0,300}\bauto mode\b', 'build Close does not run auto mode only when the user called build directly')
+        self.assertRegex(close, r'\bauto mode\b.{0,300}\b(?:conduct|runner)\b|\b(?:conduct|runner)\b.{0,300}\bauto mode\b', 'build Close does not leave auto mode to conduct under a runner')
+        self.assertRegex(close, r'\bonly\b.{0,80}\bdirectly\b|\bdirectly\b.{0,80}\bonly\b', 'build Close does not say `only` for the direct call')
+
+    def test_a_text_observe_apply_refuses_is_reported_and_its_item_dropped_never_reworded_in_auto_mode(self):
+        """AC-36, D-8: no user to ask in auto mode; the existing rule to reword a refused text must not apply there."""
+        auto = self.auto_mode()
+        self.assertRegex(auto, r'\brefus\w*\b.{0,200}\breport\w*\b|\breport\w*\b.{0,200}\brefus\w*\b', 'auto mode does not report a text `observe apply` refuses')
+        self.assertRegex(auto, r'\brefus\w*\b.{0,200}\bdrop\w*\b|\bdrop\w*\b.{0,200}\brefus\w*\b', 'auto mode does not drop the item whose text was refused')
+        self.assertRegex(auto, r'\b(?:never|not|no)\b.{0,40}\breword\w*\b', 'auto mode does not forbid rewording a refused text')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -15,7 +15,7 @@ Conduct asked parallel or sequential before it applied the PARALLEL.md checklist
 - `conduct next` here returns `wave`, `fresh_session`, `ask_user` or `finish`; the action `done`, read from a `Ready:` line that `mr ready` writes, comes with the pilot (ADR-0036).
 - The six names, their defaults and the refusal of other names live in the CLI; `ports` prints each with its value and source.
 - `conduct next` reuses the readers of `progress` (ADR-0025). Its parallel check covers what code can see: touches that share a path and a `seams.md` owner edited by two tickets. The "medium or larger" rule stays a conduct judgement, since tickets carry no size line. The model passes its context estimate as `--context`, since no command measures context.
-- Breaking: with no key, conduct no longer asks the parallel pick, the context question or the last-ticket question, writes fact-only Amended lines without a yes, and observe records without its table.
+- Breaking: with no key, conduct no longer asks the parallel pick, the context question or the last-ticket question, writes fact-only Amended lines without a yes, and observe records without its table. Amended lines labelled `decision` no longer stop at each review's end under conduct; conduct asks them in one yes at its next real stop.
 
 ## Why
 

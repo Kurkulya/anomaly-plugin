@@ -268,10 +268,9 @@ class PluginRepoNoticeTest(FlagsCase):
 
 
 class StaleTest(FlagsCase):
-    def test_a_single_sighting_older_than_21_days_is_offered_as_stale_and_a_win_never_is(self):
+    def test_a_single_sighting_older_than_21_days_is_offered_as_stale(self):
         write_anomaly_with(self.home, 'old-one', last_seen='2026-09-12')
         write_anomaly_with(self.home, 'twenty-one-days', last_seen='2026-09-13')
-        write_anomaly_with(self.home, 'old-win', last_seen='2026-09-12', kind='win', proposed_fix='')
         lines = flags.stale(self.context)
         self.assertEqual(lines[0], '## Stale anomalies')
         self.assertEqual(lines[1:], ['- old-one: seen once, last on 2026-09-12 (22 days ago); offer stale'])

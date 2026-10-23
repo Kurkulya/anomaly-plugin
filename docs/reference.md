@@ -188,7 +188,7 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer. With `explore.md`, it compares each `look` AC's screen with its reference file, and it writes the `look` report under the unit's `proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
 | `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
@@ -1576,6 +1576,9 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   only: an ad-hoc ticket keeps its own `Reviewed:` and `Verified:` lines (`ticket reviewed`,
   `ticket verified`), so its `<name>.mr.md` holds only the `MR:` line, and the two actions refuse it
   and name those commands.
+- **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
+  `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
+  `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 
 ## Benchmark
 
@@ -2595,10 +2598,13 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
-request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9515 bytes or less); the
-kickoff text `KICKOFF.md` (1 KB or less) is read only in chip mode, and the parallel text
-`PARALLEL.md` (3200 bytes or less) only after you pick a parallel wave. Its only pre-approved tool is
-the CLI.
+request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
+kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
+`PARALLEL.md` only after you pick a parallel wave, the look-wave text `WAVES.md` only for a parallel
+wave with `look` tickets and at the finish of a unit with `look` ACs, and the docs-pass brief
+`DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
+`PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Start.** `worklog start`, `ports`, then `frontier` (its warnings are shown; blockers stop the
   run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
@@ -2627,29 +2633,43 @@ the CLI.
 - **Parallel pick.** A wave of two or more tickets with disjoint `Touches:` paths is the only wave
   that asks you a question: parallel or sequential. Any other wave is sequential and starts without
   one. After a parallel pick, `PARALLEL.md` marks each ticket `par` or `seq` (disjoint touches, no
-  shared `seams.md` owner, medium or larger, at most one UI check), builds a prep branch for a
+  shared `seams.md` owner, medium or larger; several `look` tickets may be `par`), builds a prep branch for a
   shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain worktree per
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
   reused. `conduct` itself runs the red step: it starts the build worklog of each ticket
   (`worklog start <key> build --ticket <NN>`, so the later `worklog add` has a start time), sets it
   in progress, then sends one message with one `test_writer` dispatch per `par` ticket with a `behaviour` AC, commits each red
-  test and runs `ticket red`. One more message sends one
+  test and runs `ticket red`; a `look` ticket gets `ticket proof <ticket> look --wave <n>` instead
+  of its own `ui_check`. One more message sends one
   `implementer` agent per ticket with absolute paths; the agents only implement. Then, one branch
   at a time, `conduct` removes the agent's worktree, switches its own worktree to the ticket
   branch and runs the close of `anomaly:build` (review, verify, CI check, merge) there, so the
   verify runs on the ticket's own code. The push, CI watch and report follow as in a sequential
   wave.
+- **Look waves** (`WAVES.md`, [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). After the merges of
+  a parallel wave with `look` tickets, one `ui_check` runs on the integration tip over every `look`
+  AC of the wave and writes `proof/wave-<n>-look.md` in the unit folder. Only a report with every
+  `look` AC met replaces each wave ticket's `Proof: look wave <n>` with its path (`ticket proof`).
+  Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
+  one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
+  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
 - **Go on or stop.** A sequential wave with no open decision and a tip that is not red goes straight
   on. It stops for a parallel pick, a scope change, a red tip and the ready gate. Past 200k tokens
   it asks after the report: go on here (first) or a fresh session, offered in the desktop app as a
   chip with the kickoff text, in a plain CLI session as the printed text.
-- **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
-  unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
+- **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
+  that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
+  the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or
+  `docs pass none`; a unit whose `log.md` has the line skips the pass). Then `anomaly:review` in
+  cumulative mode over the whole branch (skipped for a one-ticket unit only when the docs pass made
+  no commit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
   also takes every open Low and Nit finding whose fix needs no decision, merged `--no-ff` with the
   subject `chore(<scope>): merge <key>-fixes` (How to review lists it), a warm `anomaly:review`
   delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
-  after it, over all its rounds), one full verify and the `ui_check` port, `mr reviewed` and
-  `mr verified` on the tip, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
+  after it, over all its rounds), one full verify and the `ui_check` port (with `look` ACs: over
+  every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
+  `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
+  to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.

@@ -1942,6 +1942,17 @@ never the spec or stories file.
   you called it without saying "last review: yes" or "no", it asks at its close whether this is the
   session's last ticket and does the same on a yes. A `conduct` unit of more tickets sums in its
   cumulative review.
+  A Blocker or High still open after 2 fix rounds stops `build` at `high_cap` (its `user_stop` line
+  in `ports`): one more round, or a simpler design, which stops the ticket. At `auto` it runs one
+  more round, once per ticket, writes `auto: high_cap → one more round` with `log add`, and asks
+  you if a Blocker or High is still open after it. The full verify runs in the foreground; for a
+  `behaviour` ticket with UI ACs it runs in the background while the `ui_check` port, started at
+  the same time, runs, and `ticket verified` is written only when both pass. `look` ACs keep their
+  route: their own `ui_check`, or conduct's wave check for a ticket of a parallel wave. With
+  `last_ticket` at `auto`, `build` answers "last ticket of the session?" itself from `frontier`:
+  yes when it lists no startable ticket after this close (exit 1, only blocked tickets, counts as
+  none), else no, and it writes `auto: last_ticket → <yes|no>`. On the light path there is no
+  work-unit folder, so `high_cap` and `last_ticket` always ask.
 - Rules whose experiments are still running say "pending verdict", with no date: the
   review-before-verify order, the isolated re-run of failures in untouched files, the seam
   ledger steps and codegen after a tip merge.

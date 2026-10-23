@@ -39,7 +39,7 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 625   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23)
+    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1409   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise)
     CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1135   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
@@ -3199,6 +3199,80 @@ class AmendedFactLinesTest(unittest.TestCase):
                          'step 15 does not ask the held `decision` lines in one yes before the fresh-session card')
         self.assertRegex(step, r'\bnone held\b.{0,120}\bcard\b.{0,60}\bat once\b.{0,60}\bno question\b|\bno\b.{0,20}\bheld\b.{0,120}\bcard\b.{0,60}\bat once\b',
                          'step 15 does not show the card at once, with no question, when no decision line is held')
+
+
+class BuildStopsTest(unittest.TestCase):
+    """Autopilot-runner ticket 08 (AC-27, AC-28, D-11, D-12, D-47, D-66 and their Amended lines): build's own stops in SKILL.md,
+    the `high_cap` stop in Review, the background `command verify` beside the `ui_check` port in Verify, and the `last_ticket`
+    answer from `frontier` in Close step 6. The class sits at the end of the file so no line above it moves (docs cite
+    test_cli.py by line). Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def section(self, start, end):
+        """The folded, lower-cased text of build's SKILL.md from the `start` marker to the `end` marker, backticks removed."""
+        self.assertTrue(self.BUILD.is_file(), self.BUILD.relative_to(PLUGIN).as_posix())
+        text = self.BUILD.read_text(encoding='utf-8')
+        self.assertIn(start, text)
+        self.assertIn(end, text)
+        return ' '.join(text[text.index(start):text.index(end)].replace('`', '').split()).lower()
+
+    def test_review_stops_at_high_cap_after_two_fix_rounds_with_a_blocker_or_high_open_and_at_auto_runs_one_more_round_once_then_asks(self):
+        """AC-27, D-11, D-47: the stop sits in Review (before Verify); the ask offers one more round or a simpler design; at `auto`
+        the one extra round runs once, `log add` writes `auto: high_cap → …`, then the user is asked."""
+        review = self.section('**Review**', '**Verify**')
+        for token in ('high_cap', 'blocker or high', 'one more round', 'simpler design', 'log add'):
+            with self.subTest(token=token):
+                self.assertIn(token, review)
+        self.assertRegex(review, r'\b(?:2|two) fix rounds\b', 'Review does not name the stop after 2 fix rounds')
+        self.assertRegex(review, r'\bonce\b', 'Review does not say the extra round at `auto` runs once')
+        self.assertRegex(review, r'auto: high_cap →.{0,200}\bask', 'Review does not write the `auto: high_cap →` line before it asks')
+
+    def test_verify_for_a_behaviour_ticket_with_ui_acs_starts_command_verify_in_the_background_beside_ui_check_and_writes_ticket_verified_only_when_both_pass(self):
+        """AC-28, D-12: look ACs keep the wave check (ROUTES.md has the rule; Verify names the exception)."""
+        verify = self.section('**Verify**', '**CI check**')
+        for token in ('background', 'behaviour', 'command verify', 'ui_check', 'ticket verified'):
+            with self.subTest(token=token):
+                self.assertIn(token, verify)
+        self.assertRegex(verify, r'\bui acs?\b', 'Verify does not name a ticket with UI ACs')
+        self.assertRegex(verify, r'background.{0,200}\bui_check\b|\bui_check\b.{0,200}\bbackground\b',
+                         'Verify does not put the background `command verify` beside the `ui_check` port')
+        self.assertRegex(verify, r'\b(?:meanwhile|while|same time|parallel|concurrent\w*)\b', 'Verify does not say the two run together')
+        self.assertRegex(verify, r'ticket verified.{0,100}\bboth\b|\bboth\b.{0,100}ticket verified',
+                         'Verify does not write `ticket verified` only when both pass')
+        self.assertRegex(verify, r'\blook\b.{0,80}\bwave\b|\bwave\b.{0,80}\blook\b', 'Verify does not say `look` ACs keep the wave check')
+
+    def test_close_step_six_answers_last_ticket_of_the_session_from_frontier_when_last_ticket_is_auto_and_writes_the_auto_line(self):
+        """Ticket 08's Tests line (Close step 6), D-66, D-6: yes when `frontier` lists no startable ticket after this close,
+        else no; `log add` writes `auto: last_ticket → <yes|no>`."""
+        build = self.BUILD.read_text(encoding='utf-8')
+        self.assertIn('**Close**', build)
+        close = build.split('**Close**', 1)[1].split('\n## ', 1)[0]
+        items = [' '.join(item.replace('`', '').split()).lower() for item in re.split(r'\n(?=\d+\. )', close)[1:]]
+        item = next((item for item in items if 'last ticket of the session' in item), '')
+        self.assertTrue(item, 'no Close item asks "last ticket of the session?"')
+        for token in ('frontier', 'startable', 'log add'):
+            with self.subTest(token=token):
+                self.assertIn(token, item)
+        self.assertRegex(item, r'\blast_ticket (?:at |is )?auto\b', 'step 6 does not name the `last_ticket` stop at `auto`')
+        self.assertRegex(item, r'auto: last_ticket → <?yes\|no', 'step 6 does not write the `auto: last_ticket →` line with both answers')
+        self.assertRegex(item, r'\bexit 1\b', 'step 6 does not count `frontier` exit 1 (only blocked tickets) as none startable')
+        self.assertRegex(item, r'\bfrontier\b.{0,120}\bstartable\b|\bstartable\b.{0,120}\bfrontier\b',
+                         'step 6 does not answer from the startable tickets `frontier` lists')
+
+    def test_the_light_path_asks_at_high_cap_and_last_ticket(self):
+        """Ticket 08 review round 1 (Medium): the light path has no work-unit folder for `frontier` or `log add`, so both stops ask."""
+        light = self.section('## Light path', '## Red first')
+        self.assertRegex(light, r'\bhigh_cap\b.{0,30}\blast_ticket\b.{0,20}\bask\b', 'the Light path does not make `high_cap` and `last_ticket` ask')
+
+    def test_the_runner_waits_for_a_background_command_or_agent_it_started_and_never_ends_its_run_while_one_runs(self):
+        """Ticket 08 review round 1 (High), D-57 Amended line: build's background verify or review's background first round must not
+        end the runner's run with no hand-back (conduct/RUNNER.md item 5 would stop the wave)."""
+        runner = PLUGIN / 'agents' / 'runner.md'
+        self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
+        lines = [' '.join(line.replace('`', '').split()).lower() for line in runner.read_text(encoding='utf-8').splitlines()]
+        waiting = next((line for line in lines if line.startswith('- **waiting:')), '')
+        self.assertTrue(waiting, 'runner.md has no waiting: hand-back bullet')
+        self.assertRegex(waiting, r'\bbackground\b.{0,200}\bnever end your run\b', 'the waiting: bullet does not keep the run open while a background job runs')
 
 
 if __name__ == '__main__':

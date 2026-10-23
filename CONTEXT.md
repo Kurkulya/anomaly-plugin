@@ -72,3 +72,4 @@
 | **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |
 | **route** | The steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. | path (except the existing light path), flow |
 | **batch experiment** | One experiment for the fixes of one calibrate batch: each anomaly of the batch holds the same experiment block with one shared `batch` id, gets one fix and one verdict (ADR-0031). | wave (that is a round of tickets) |
+| **rule budget** | The `--budget` text `calibrate fix` needs when its commit adds more lines than it removes in a plugin `SKILL.md`: the line removed or merged, or why none can go. It is logged under the anomaly's `## Addenda log` (ADR-0031). | |

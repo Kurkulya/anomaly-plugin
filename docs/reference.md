@@ -440,8 +440,8 @@ Run the fast suite first.
   `## Earlier experiments` (result, the whole `fixed_by`, metric, guard, expectation, skill, reason),
   newest first, so a reverted attempt stays on record.
 - `## Addenda log` is written only by the CLI, one `- ` line per event, oldest first:
-  `dropped <date> · <reason>` from `calibrate drop`, and `upstream <date> · <number>` once a
-  report went upstream.
+  `dropped <date> · <reason>` from `calibrate drop`, `upstream <date> · <number>` once a
+  report went upstream, and `budget <date> · <text>` from `calibrate fix --budget` (see calibrate).
 
 Categories: `navigation`, `automated-checks`, `coding-standards`, `steering-files`,
 `tool-economy`, `no-ops`, `information-access`, `rework`, `late-catch`, `handoff-loss`,
@@ -788,7 +788,7 @@ as one experiment. A script does the ranking, the recording and the arithmetic:
 python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
 python plugins/anomaly/scripts/anomaly.py calibrate effort  --home <dir> --set <signature>=S|M|L [--set ...]
 python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
-python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>]
+python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
 python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s>
 python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert
 python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...]
@@ -843,7 +843,11 @@ expected effect, exactly one primary metric, exactly one guard, the session kind
 `late-catch sightings` or `interrupts`. `declare` refuses a second `--metric` or `--guard`, a
 missing guard, any other guard, an unknown metric name, a guard equal to the metric, a win, a
 closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
-result blank or `inconclusive`). It says how many sessions of the chosen kind ran in the last
+result blank or `inconclusive`). It also refuses any new experiment while more than
+`OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix recorded, a check date on
+or before today and no result (`records.is_due`, by date only, not the session trigger of Due),
+and names that count and the limit: verify or decide them first. A batch counts once, and a
+switch-over is left out, since its check date alone never makes it due. It says how many sessions of the chosen kind ran in the last
 28 days, and warns below 20, the number an experiment waits for (then leave the kind out). When
 the metric or the guard counts sightings and the backlog does not yet cover the 28 days before
 today, it names the first fix day that can be judged on them and suggests the `interrupts`
@@ -854,6 +858,15 @@ plugin folder or its checkout) needs `--approved`: the loop proposes changes to 
 applies them only after your explicit yes. After the change, `fix` writes `fixed_by` as
 `YYYY-MM-DD · <ref>` and sets the status to `fixed`. It refuses an experiment that `declare` did
 not write, and a `--date` before `declared_on`. A blank `check_by` becomes the fix day + 21 days.
+
+**The rule budget.** When `--ref` names a commit of the plugin checkout that adds more lines than
+it removes in any plugin `skills/<name>/SKILL.md` (the commit against its first parent, so a merge
+counts every change it brought), `fix` refuses it unless `--budget '<the line removed or merged, or
+why none can go>'` is given. The text passes the privacy checks and is logged as `budget <date> ·
+<text>` under `## Addenda log`, in every member of a batch. A ref that names no commit of the
+plugin checkout (a file, or a commit of another repository), or no plugin checkout at all, has no
+diff to count: the check is skipped and `fix` prints the `BUDGET_SKIPPED` line
+(`check_skill_budget` in `anomaly_loop/calibrate.py`).
 
 **A batch experiment** ([ADR-0031](adr/0031-one-experiment-per-calibrate-batch.md)). `declare`
 with several `--signature` values declares one experiment for the whole batch: each anomaly is

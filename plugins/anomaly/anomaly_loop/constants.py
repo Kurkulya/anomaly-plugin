@@ -184,9 +184,9 @@ SECURITY_REVIEWER = 'anomaly:security'   # the core security reviewer, as its to
 # (port, mode, profile key, core default items), in the order `ports` prints them. A port in
 # PER_STACK_PORTS reads one `stack: adapter` line per stack from its key.
 PORTS = (
-    ('implementer', REPLACE, 'implementers', ('general-purpose agent with the build brief',)),
+    ('implementer', REPLACE, 'implementers', ('anomaly:implement agent with the build brief',)),
     ('test_writer', REPLACE, 'test_writers',
-     ('a separate general-purpose dispatch with the test-writer brief, never the implementer',)),
+     ('anomaly:test-writer agent with the test-writer brief, never the implementer',)),
     ('conventions', EXTEND, 'conventions', ("the repo's own docs, only the sections the diff touches",)),
     ('reviewers', ADD, 'reviewers', ('anomaly:code', 'anomaly:feature', SECURITY_REVIEWER)),
     ('gather', ADD, 'gather', ("read the repo's code and docs",)),

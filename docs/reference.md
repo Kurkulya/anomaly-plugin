@@ -180,8 +180,8 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
 
 | Port | Mode | Profile key | Core default |
 |---|---|---|---|
-| `implementer` | replace, per stack | `implementers` | general-purpose agent with the build brief |
-| `test_writer` | replace, per stack | `test_writers` | a separate general-purpose dispatch with the test-writer brief, never the implementer |
+| `implementer` | replace, per stack | `implementers` | `anomaly:implement` agent with the build brief |
+| `test_writer` | replace, per stack | `test_writers` | `anomaly:test-writer` agent with the test-writer brief, never the implementer |
 | `conventions` | extend, per stack | `conventions` | the repo's own docs, only the sections the diff touches |
 | `reviewers` | add | `reviewers` | `anomaly:code`, `anomaly:feature`, `anomaly:security` |
 | `gather` | add | `gather` | read the repo's code and docs |
@@ -331,8 +331,8 @@ for the override file `found` or `absent`; for the base `override`, `git` or `co
 an empty profile, in a repository with no commands:
 
 ```
-port implementer = general-purpose agent with the build brief [core default]
-port test_writer = a separate general-purpose dispatch with the test-writer brief, never the implementer [core default]
+port implementer = anomaly:implement agent with the build brief [core default]
+port test_writer = anomaly:test-writer agent with the test-writer brief, never the implementer [core default]
 port conventions = the repo's own docs, only the sections the diff touches [core default]
 port reviewers = anomaly:code, anomaly:feature, anomaly:security [core default]
 port gather = read the repo's code and docs [core default]

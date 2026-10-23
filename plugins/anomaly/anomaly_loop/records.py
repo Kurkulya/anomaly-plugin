@@ -382,16 +382,25 @@ def batch_id(anomaly):
 
 
 def one_per_batch(anomalies):
-    """`anomalies` in their order, keeping only the first one of each batch id: one entry per experiment, so a
-    batch experiment counts once wherever experiments are counted (ADR-0031). An anomaly without a batch is kept."""
-    seen = set()
-    kept = []
+    """`anomalies` in their order, with one stand-in for each batch id at the place of its first member: one entry
+    per experiment, so a batch experiment counts once wherever experiments are counted (ADR-0031). The stand-in is
+    the first member not closed as `wontfix` or `stale`, or the first one when all are. An anomaly without a batch
+    is kept."""
+    anomalies = list(anomalies)
+    stand_in = {}
     for anomaly in anomalies:
         batch = batch_id(anomaly)
-        if batch and batch in seen:
-            continue
-        seen.add(batch)
-        kept.append(anomaly)
+        if batch and (batch not in stand_in
+                      or (stand_in[batch].status in LEFT_BATCH and anomaly.status not in LEFT_BATCH)):
+            stand_in[batch] = anomaly
+    seen, kept = set(), []
+    for anomaly in anomalies:
+        batch = batch_id(anomaly)
+        if not batch:
+            kept.append(anomaly)
+        elif batch not in seen:
+            seen.add(batch)
+            kept.append(stand_in[batch])
     return kept
 
 

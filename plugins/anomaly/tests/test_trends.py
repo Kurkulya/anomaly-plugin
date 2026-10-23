@@ -351,6 +351,14 @@ class ExperimentResultsTest(TrendsCase):
         self.assertEqual(self.section(), [
             '## Experiment results', '- keep 2 · unproven 0 · revert 0 · inconclusive 0 · pending 0'])
 
+    def test_a_batch_is_counted_by_an_open_member_when_the_first_one_read_is_closed(self):
+        write_experiment_anomaly(self.home, 'a-closed', result='', batch='batch-one', status='wontfix')
+        for signature in ('b-open', 'c-open'):
+            write_experiment_anomaly(self.home, signature, result='keep', batch='batch-one', status='fixed')
+        self.assertEqual([a.signature for a in self.ctx(today=TODAY).anomalies][0], 'a-closed')
+        self.assertEqual(self.section(), [
+            '## Experiment results', '- keep 1 · unproven 0 · revert 0 · inconclusive 0 · pending 0'])
+
     def test_an_archived_experiment_and_an_anomaly_without_experiment_are_not_counted(self):
         from anomaly_loop import records
         path = write_experiment_anomaly(self.home, 'retried', result='revert')

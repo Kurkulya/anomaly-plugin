@@ -3421,6 +3421,34 @@ class FinishFixesTest(unittest.TestCase):
         self.assertRegex(auto, r'\bwritten:.{0,40}\beach\b.{0,40}\btext\b', 'the auto-mode report has no `written:` line of each written text')
         self.assertIn('dropped:', auto)
 
+    CONDUCT = ConductSkillTest.SKILL
+
+    def test_conduct_step_14_sends_fresh_session_to_step_15_finish_to_finish_and_any_other_action_to_step_4(self):
+        """Ticket 05 Open (Medium): step 14 sent every action through steps 4 to 7, so a context stop or a finished unit ran a
+        claim check first."""
+        step = AmendedFactLinesTest.go_on_text(self).split('15. ', 1)[0]
+        self.assertRegex(step, r'conduct next\b.{0,40}\bfresh_session\b.{0,20}\bstep 15\b.{0,40}\bfinish\b.{0,20}\bfinish\b.{0,40}\belse\b.{0,20}\bstep 4\b',
+                         'step 14 does not route fresh_session to step 15, finish to Finish and the rest to step 4')
+
+    def test_conduct_names_the_next_real_stop_and_carries_held_decision_lines_into_the_kickoff_open_decisions(self):
+        """Ticket 07 Open: "next real stop" is the next stop that asks the user; a held `decision` Amended line reaches a
+        fresh session through KICKOFF.md; the `ticket amend --after` form takes a D-n too."""
+        self.assertRegex(AmendedFactLinesTest.go_on_text(self), r'\bnext real stop\b.{0,10}\b(?:one|the next)\b.{0,15}\bask(?:s|ing) the user\b',
+                         'step 14 does not say the next real stop is the next one that asks the user')
+        kickoff = next((line for line in self.fold(ConductSkillTest.KICKOFF).split('- ') if line.startswith('open decisions:')), '')
+        self.assertRegex(kickoff, r'\bheld\b.{0,20}\bdecision amended lines\b', "KICKOFF.md's open decisions do not carry the held `decision` Amended lines")
+        self.assertIn("ticket amend <file> --after <AC-n|D-n> '<text>'", self.CONDUCT.read_text(encoding='utf-8'))
+
+    def test_under_conduct_at_auto_ship_gives_no_clear_line_and_conduct_offers_clear_after_observe(self):
+        """Ticket 10 Open: ship's `/clear` came before conduct's auto mode asked its memory question."""
+        ship = (PLUGIN / 'skills' / 'ship' / 'SKILL.md').read_text(encoding='utf-8')
+        step = ' '.join(ship[ship.index('\n9. '):].split('\n\n', 1)[0].replace('`', '').split()).lower()
+        self.assertRegex(step, r'/clear\b.{0,20}\bnot if conduct\b.{0,80}\bobserve_offer\b.{0,20}\bauto\b',
+                         'ship step 9 still gives the `/clear` line when conduct called it at `auto`')
+        conduct = self.CONDUCT.read_text(encoding='utf-8')
+        finish = ' '.join(conduct[conduct.index('\n20. '):].replace('`', '').split()).lower()
+        self.assertRegex(finish, r'\bobserve auto mode\b.{0,80}/clear\b', 'conduct step 20 does not offer `/clear` after observe')
+
 
 if __name__ == '__main__':
     unittest.main()

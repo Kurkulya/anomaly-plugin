@@ -1506,8 +1506,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   checklist as far as code can see it: the rule "medium or larger" needs a size that tickets do not
   carry, so conduct may still move a `par` ticket to `seq`.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
-  outside brackets that has a `/`, ends in a file extension of two or more letters, or is a dotfile
-  such as `.gitignore`. A bracketed note is never read for paths. The seam rule is per `seams.md`
+  outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
+  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`
   line: two tickets clash when each touches an owner file of one line, the same file or two. Two
   touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
   the other ticket. The ledger lines are read with the `seams` readers.

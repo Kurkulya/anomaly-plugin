@@ -1547,6 +1547,8 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(touches('Touches: a/x.py, e.g. i.e. v1.2 and b.md.'), ('a/x.py', 'b.md'))   # prose is no path
         self.assertEqual(touches('Touches: `.gitignore`, .env.example and a/x.py (new)'),
                          ('.gitignore', '.env.example', 'a/x.py'))   # a dotfile is a path
+        self.assertEqual(touches('Touches: `Makefile`, main.c and `Dockerfile` (new)'),
+                         ('Makefile', 'main.c', 'Dockerfile'))   # a backticked capital word, a one-letter extension
         self.assertEqual(ticket.parse('# 03: T\n').touches, ())
 
     def test_result_plain_or_bold_with_open_text(self):

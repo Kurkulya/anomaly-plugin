@@ -385,6 +385,15 @@ class DeclareCommandTest(CalibrateCase):
                          'draft-two')
         self.assertEqual(self.files('draft-one', 'draft-two'), before)
 
+    def test_a_later_members_draft_is_no_conflict_when_the_options_give_every_value_it_differs_in(self):
+        write_experiment_anomaly(self.home, 'draft-two', metric='interrupts', guard='rework sightings',
+                                 fixed_by='', check_by='')
+        code, _, err = self.declare('--signature', 'draft-two')   # slow-check, first, has no draft
+        self.assertEqual((code, err), (0, ''))
+        first, second = self.anomaly('slow-check'), self.anomaly('draft-two')
+        self.assertEqual(first.experiment, second.experiment)
+        self.assertEqual(second.experiment.metric, 'active minutes')
+
     def test_a_switch_over_records_the_new_skill(self):
         write_build_skills_profile(self.home, 'implement, demo:build')
         code, out, err = self.declare('--kind', 'build', '--skill', 'demo:build')
@@ -791,13 +800,15 @@ class AddendumRemovalTest(CalibrateCase):
         addenda.append_line(path, 'Say which batch.', 'other-check', addenda.stamp(self.plugin / 'skills' / 'observe'))
         self.batch_members(target='anomaly:observe', metric='active minutes', guard='rework sightings', kind='build',
                            fixed_by='2026-09-20 · addenda/observe.md', check_by='2026-10-01', status='fixed')
-        code, out, err = self.cli('verify', '--signature', 'other-check')
+        code, out, err = self.cli('verify', '--signature', 'other-check')   # other-check comes first, slow-check after
         self.assertEqual((code, err), (0, ''))
         self.assertIn('result: revert', out)
+        for signature in ('slow-check', 'other-check'):   # the member verified through another one loses its line too
+            self.assertIsNone(addenda.tagged_line(path, signature), signature)
+        self.assertEqual(path.read_bytes(), rest.encode('utf-8'))
         for signature in ('slow-check', 'other-check'):
             anomaly = self.anomaly(signature)
             self.assertEqual((anomaly.experiment.result, anomaly.status), ('revert', 'reopened'), signature)
-        self.assertEqual(path.read_bytes(), rest.encode('utf-8'))
 
     def test_a_revert_from_decide_removes_the_line_tagged_with_that_signature_and_no_other(self):
         path, rest = seed_addenda_file(self.home, self.plugin, 'observe', 'slow-check')

@@ -3,7 +3,6 @@ import io
 import json
 import os
 import re
-import shlex
 import tempfile
 import types
 import unittest
@@ -13,7 +12,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
-from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, PLACEHOLDER
+from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
 tracker: local markdown files
@@ -501,11 +500,8 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 forms = [call for call in calls if re.match(rf'ticket proof \S+ {kind}\b', call)]
                 self.assertTrue(forms, f'no `ticket proof <ticket> {kind} …` call form')
-                for call in forms:   # each placeholder filled with 1, as the pipeline-files parse check does
-                    try:
-                        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
-                    except (cli.UsageError, ValueError):
-                        self.fail(f'the CLI parser refuses: {call}')
+                for call in forms:
+                    self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
         flat = ' '.join(text.split())
         self.assertRegex(flat, r'(?i)(?:no|not|never|without|skip)[^.]{0,60}test.?writer|test.?writer[^.]{0,60}(?:not|never|skipped)')
         self.assertRegex(flat, r'(?i)\b(?:no|without|never)\b[^.]{0,40}`Red:`[^.]{0,5}line|`Red:` line[^.]{0,40}\b(?:not|never)\b')
@@ -2611,11 +2607,8 @@ class LookWavesTest(unittest.TestCase):
             with self.subTest(form=name):
                 found = [call for call in calls if re.match(form, call)]
                 self.assertTrue(found, f'no `ticket proof <ticket> look ...` call with the {name} in the conduct docs')
-                for call in found:   # each placeholder filled with 1, as the pipeline-files parse check does
-                    try:
-                        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
-                    except (cli.UsageError, ValueError):
-                        self.fail(f'the CLI parser refuses: {call}')
+                for call in found:
+                    self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
         self.any_sentence((r'(?i)\breport\b', r'\bmet\b', r'(?i)\b(?:only|unless)\b', r'(?i)\b(?:every|all)\b', r'(?i)\bticket'),
                           'no rule writes the report path on each ticket only when every look AC is met')
         self.any_sentence((r'\bnot met\b', r'(?i)\bopen\b'), 'no rule leaves the wave proof open for a not-met report')

@@ -139,16 +139,20 @@ def cli_calls(root):
                 yield relative(root, path), number, command[len(constants.CLI_COMMAND):]
 
 
-def cli_parse_hits(root):
-    """CLI calls that the CLI's own parser refuses: an unknown command, action or option, or a missing
+def refused(parser, call):
+    """True when the CLI's own parser refuses the call: an unknown command, action or option, or a missing
     argument. Each `<placeholder>` is filled with 1, which every argument type takes."""
-    parser, hits = cli.build_parser(), set()
-    for name, number, call in cli_calls(root):
-        try:
-            parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
-        except (cli.UsageError, ValueError):
-            hits.add(f'{name}:{number}: does not parse')
-    return sorted(hits)
+    try:
+        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
+    except (cli.UsageError, ValueError):
+        return True
+    return False
+
+
+def cli_parse_hits(root):
+    """CLI calls that the CLI's own parser refuses (`refused`)."""
+    parser = cli.build_parser()
+    return sorted({f'{name}:{number}: does not parse' for name, number, call in cli_calls(root) if refused(parser, call)})
 
 
 def allowed_tools(skill_text):

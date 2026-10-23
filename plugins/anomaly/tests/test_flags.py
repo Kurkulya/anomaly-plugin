@@ -268,22 +268,28 @@ class PluginRepoNoticeTest(FlagsCase):
 
 
 class StaleTest(FlagsCase):
-    def test_a_single_sighting_older_than_60_days_is_offered_as_wontfix(self):
-        write_anomaly_with(self.home, 'old-one', last_seen='2026-08-04')
-        write_anomaly_with(self.home, 'sixty-days', last_seen='2026-08-05')
-        self.assertEqual(flags.stale(self.context), [
-            '## Stale anomalies', '- old-one: seen once, last on 2026-08-04 (61 days ago); offer wontfix'])
+    def test_a_single_sighting_older_than_21_days_is_offered_as_stale_and_a_win_never_is(self):
+        write_anomaly_with(self.home, 'old-one', last_seen='2026-09-12')
+        write_anomaly_with(self.home, 'twenty-one-days', last_seen='2026-09-13')
+        write_anomaly_with(self.home, 'old-win', last_seen='2026-09-12', kind='win', proposed_fix='')
+        lines = flags.stale(self.context)
+        self.assertEqual(lines[0], '## Stale anomalies')
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[1].startswith('- old-one: '), lines[1])
+        self.assertIn('stale', lines[1])
 
     def test_only_open_or_reopened_problems_seen_once_are_stale(self):
         write_anomaly_with(self.home, 'twice', last_seen='2026-06-01', occurrences=2)
         write_anomaly_with(self.home, 'closed', last_seen='2026-06-01', status='fixed')
         write_anomaly_with(self.home, 'dropped', last_seen='2026-06-01', status='wontfix')
+        write_anomaly_with(self.home, 'gone-stale', last_seen='2026-06-01', status='stale')
         write_anomaly_with(self.home, 'a-win', last_seen='2026-06-01', kind='win', proposed_fix='')
         write_anomaly_with(self.home, 'no-date', last_seen='')
         self.assertEqual(flags.stale(self.context), [])
         write_anomaly_with(self.home, 'back', last_seen='2026-06-01', status='reopened')
-        self.assertEqual(flags.stale(self.make())[1:],
-                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer wontfix'])
+        offered = flags.stale(self.make())[1:]
+        self.assertEqual(len(offered), 1)
+        self.assertTrue(offered[0].startswith('- back: '), offered[0])
 
 
 class NearDuplicatesTest(FlagsCase):

@@ -1355,12 +1355,16 @@ class HousekeepingCommandTest(CalibrateCase):
         self.assertIn('check_by', err)
         self.assertEqual(self.anomaly('slow-check').effort, '')
 
-    def test_close_marks_wontfix(self):
+    def test_close_marks_wontfix_and_with_stale_marks_stale(self):
         write_anomaly_with(self.home, 'lonely')
         code, out, _ = self.cli('close', '--signature', 'lonely')
         self.assertEqual(code, 0)
         self.assertEqual(self.anomaly('lonely').status, 'wontfix')
         self.assertEqual(self.cli('close', '--signature', 'lonely')[0], 2)
+        write_anomaly_with(self.home, 'old-one')
+        code, out, err = self.cli('close', '--signature', 'old-one', '--stale')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('old-one').status, 'stale')
 
     def test_merge_moves_the_sightings_and_closes_the_other_record(self):
         write_anomaly_with(self.home, 'keep-me', occurrences=2, impact=1,

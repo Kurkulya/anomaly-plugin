@@ -2864,9 +2864,12 @@ only at the Run step, and the docs-pass brief
   worktree as the checkout and "stop before Merge": its `anomaly:build` runs from the start through
   review, verify and the CI check there, and the runner hands back the ticket branch tip without
   merging, with its close-summary lines but the merge sha and its pending `decision` Amended
-  lines. A runner that falls back to an inline build makes the wave sequential. Then, one branch
-  at a time in `frontier` order, `conduct` removes the ticket's worktree and runs `anomaly:build`
-  from its Merge step in the integration worktree, passing those counts and lines for the close:
+  lines. When `ports` warns of the spawn depth, the wave runs sequentially; a runner that hands
+  back `stop: no Agent tool` has its worktree removed, the other runners go on, and its ticket is
+  built inline as a `seq` ticket. Then, one branch at a time in `frontier` order, `conduct`
+  removes the ticket's worktree and runs `anomaly:build` from its Merge step in the integration
+  worktree, passing the counts and summary lines for the close (the `decision` Amended lines wait
+  for `conduct`'s next stop):
   the CI check on the current integration tip, `check pre-merge`, the merge, then the close. A
   merge conflict goes back to that ticket's runner by agent ID, in its worktree added again with
   `command install`; it hands back the new tip, and the merge starts again from `check pre-merge`. The push, CI watch and report follow

@@ -2154,7 +2154,7 @@ class ConductSkillTest(unittest.TestCase):
     PARALLEL = SKILL.parent / 'PARALLEL.md'
     SKILL_MAX_BYTES = SkillFileTest.CONDUCT_SKILL_MAX_BYTES
     KICKOFF_MAX_BYTES = 1024
-    PARALLEL_MAX_BYTES = 3200
+    PARALLEL_MAX_BYTES = 3200 + 91   # +91: the runners' tip hand-back, the inline fallbacks and the merge's counts (autopilot-runner ticket 06, 2026-10-23)
 
     def text(self):
         self.assertTrue(self.SKILL.is_file(), 'skills/conduct/SKILL.md is missing')
@@ -3053,7 +3053,7 @@ class ParallelRunnersTest(unittest.TestCase):
         lines = self.items(self.RUNNER, numbered=False)
         self.assertNotIn('three hand-backs', ' '.join(lines))
         self.assertRegex(' '.join(lines), r'\b(?:four|fourth)\b')
-        self.assertIsNotNone(self.item_with(lines, self.STOP, r'\bpass\w* [^.;]{0,30}\bto build\b'), 'runner.md does not pass "stop before Merge" to build')
+        self.assertIsNotNone(self.item_with(lines, self.STOP, r'skill tool', r'\bpass\w* [^.;]{0,30}\bto build\b'), 'runner.md does not pass "stop before Merge" to build')
         self.assertIsNotNone(self.item_with(lines, self.STOP, r'\btip\b', self.NO_MERGE), 'runner.md has no hand-back of the branch tip with no merge')
 
     def test_the_conduct_runner_doc_does_not_stop_the_wave_on_the_stop_before_merge_hand_back(self):
@@ -3066,13 +3066,14 @@ class ParallelRunnersTest(unittest.TestCase):
     def test_the_branch_tip_hand_back_carries_the_close_summary_lines_without_the_merge_sha_and_conduct_passes_them_to_builds_close(self):
         """Amended 2026-10-23 (ticket 06 review, user): the runner's tip hand-back holds every `ticket result` count, the
         `Open:` items, the `auto:` lines, the stops, the observe candidates and the pending decision Amended lines, with no
-        merge sha; PARALLEL.md's merge step passes them to build's Close, so `ticket result` and the tally get real counts."""
+        merge sha; PARALLEL.md's merge step passes the counts and lines to build's Close, so `ticket result` and the tally get
+        real counts, and keeps the decision Amended lines for conduct's next stop (build's Close has no step for them, D-36)."""
         tip = self.item_with(self.items(self.RUNNER, numbered=False), self.STOP, r'\btip\b', self.NO_MERGE) or ''
         for token in ('without the merge sha', 'suites', 'type-checks', 'reviewer passes', 'highs', 'fix rounds', 'open:',
                       'auto:', 'stops you met', 'observe candidates', 'decision amended lines', "build's close"):
             with self.subTest(token=token):
                 self.assertIn(token, tip)
-        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'enter at merge', r'counts', r'decision amended lines', r'\bclose\b'),
+        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'enter at merge', r'counts and lines for its close', r'decision amended lines wait for conduct\'s next stop'),
                              'PARALLEL.md does not pass the hand-back counts and lines to build\'s Close')
 
     def test_builds_start_runs_worklog_start_in_step_1_before_ticket_set_status_in_step_5(self):

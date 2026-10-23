@@ -93,7 +93,7 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 3. `ticket result` with `--branch` and every count, 0 included (resuming: only the counts you know); `--open` lists flakes and kept findings, if any.
 4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--accepted 0 --rejected 1`, else `--accepted 1 --rejected 0`. Resuming (count unknown): add no line.
 5. `worklog add`.
-6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`last_ticket` `auto`: yes if `frontier` lists no startable ticket, exit 1 too; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`. Only if the user called you directly, not `conduct`: observe's auto mode.
+6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`last_ticket` `auto`: yes if `frontier` lists no startable ticket, exit 1 too; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`, and, only if the user called you directly (not `conduct`), `anomaly:observe` auto mode.
 
 Only these ticket lines and `seams.md` change. [O47]
 

@@ -13,6 +13,7 @@ Pick the mode from the user's words:
 
 - **capture** (default; "retro", "retrospective", "run the observe skill"): look back over a session.
 - **note** ("log this: ...", "note: ..."): one sighting, no analysis, no questions.
+- **auto** (a caller, `conduct` or `build`, says "auto mode"): Capture's Auto mode.
 - **lens stats** and **session kind**: small corrections, described near the end.
 
 ## The two commands
@@ -153,12 +154,13 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
 11. End with: how many were logged, anything `reopened:` or `wontfix:` (say so in plain words),
     the `commit:` line, and the `top:` lines as the three highest scores.
 
-Done when every candidate is recorded, written to memory, or dropped by the user.
+Done when every candidate is recorded, written to memory, or dropped by the user (in auto mode,
+by its rules below).
 
 **Auto mode.** `conduct` runs it at its Finish, after ship; `build` runs it after a last-ticket
 close only when the user called build directly. It runs only when the `user_stop observe_offer`
-line of the caller's `ports` output says `auto`; at `ask` it does nothing, and the user is offered
-`/anomaly:observe` instead (ship step 9; after build, one line). Steps 1 to 8 as above, with these
+line of the caller's `ports` output says `auto`; at `ask` it does nothing (ship step 9 offers
+`/anomaly:observe`). Steps 1 to 8 as above, with these
 changes:
 
 - Step 2: this window, never a digest. Under `conduct`, the observe candidates in the runners'

@@ -64,6 +64,20 @@ class CalibrateCase(unittest.TestCase):
     def anomaly(self, signature):
         return records.read_anomaly(records.anomaly_path(self.home, signature))
 
+    def batch_of(self, signature):
+        """The id in the `batch:` field of the anomaly's experiment block as the file holds it, or None."""
+        text = records.anomaly_path(self.home, signature).read_text(encoding='utf-8')
+        found = re.search(r'^  batch: (\S+)\s*$', text, re.M)
+        return found.group(1) if found else None
+
+    def batch_members(self, batch='batch-one', signatures=('slow-check', 'other-check'), **fields):
+        """Experiment anomalies (write_experiment_anomaly) that share one experiment block, each with the
+        field `batch: <batch>` in it: the stored form of a batch experiment."""
+        for signature in signatures:
+            path = write_experiment_anomaly(self.home, signature, **fields)
+            text = path.read_text(encoding='utf-8')
+            write_text(path, text.replace('\n  guard: ', f'\n  batch: {batch}\n  guard: ', 1))
+
     def cli(self, *argv, environ=None):
         return run_cli('calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
                        '--user-config', str(self.user_config), '--plugin-root', str(self.plugin), *argv[1:],
@@ -142,6 +156,41 @@ class VerifyCommandTest(CalibrateCase):
         anomaly = self.anomaly('slow-check')
         self.assertEqual((anomaly.experiment.result, anomaly.status), ('keep', 'fixed'))
         self.assertIn('slow-check', (self.home / 'INDEX.md').read_text(encoding='utf-8'))
+
+    def test_a_batch_is_judged_once_from_any_member_and_the_same_result_is_written_into_every_member(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        self.batch_members(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,
+                           check_by='2026-10-01', status='fixed')
+        code, out, err = self.cli('verify', '--signature', 'other-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(re.findall(r'^verify: ', out, re.M)), 1)
+        self.assertEqual(len(re.findall(r'^result: keep', out, re.M)), 1)
+        first, second = self.anomaly('slow-check'), self.anomaly('other-check')
+        self.assertEqual((first.experiment.result, first.status), ('keep', 'fixed'))
+        self.assertTrue(first.experiment.reason)
+        self.assertEqual(first.experiment, second.experiment)
+        self.assertEqual(first.status, second.status)
+
+    def test_an_inconclusive_batch_moves_the_check_date_of_every_member(self):
+        self.baseline_and_after(before_active=20, after_active=19)
+        self.batch_members(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,
+                           check_by='2026-10-01', status='fixed')
+        code, out, err = self.cli('verify', '--signature', 'other-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('result: inconclusive', out)
+        for signature in ('slow-check', 'other-check'):
+            experiment = self.anomaly(signature).experiment
+            self.assertEqual((experiment.result, experiment.check_by), ('inconclusive', DEFAULT_CHECK), signature)
+
+    def test_decide_on_one_member_of_a_batch_writes_the_result_into_every_member(self):
+        self.batch_members(metric='minutes per build', guard='rework sightings', kind='build', fixed_by=FIX,
+                           check_by='2026-10-01', status='fixed')
+        code, _, err = self.cli('decide', '--signature', 'other-check', '--result', 'revert')
+        self.assertEqual((code, err), (0, ''))
+        for signature in ('slow-check', 'other-check'):
+            anomaly = self.anomaly(signature)
+            self.assertEqual((anomaly.experiment.result, anomaly.experiment.reason, anomaly.status),
+                             ('revert', 'decided by the user', 'reopened'), signature)
 
     def test_a_switch_over_compares_the_new_skills_sessions_with_the_old_skills_not_before_with_after(self):
         write_build_skills_profile(self.home, 'implement, demo:build')
@@ -296,6 +345,54 @@ class DeclareCommandTest(CalibrateCase):
         self.assertEqual((anomaly.fixed_by, anomaly.status), ('', 'open'))
         self.assertIn('declared: slow-check', out)
         self.assertIn('calibrate fix', out)
+
+    def test_several_signatures_write_the_same_experiment_with_one_batch_id_into_each_anomaly(self):
+        write_anomaly_with(self.home, 'noisy-check', category='automated-checks', impact=2, occurrences=2,
+                           target='scripts/check.sh', scope='repo:demo')
+        code, out, err = self.declare('--signature', 'noisy-check', '--kind', 'build')
+        self.assertEqual((code, err), (0, ''))
+        first, second = self.anomaly('slow-check'), self.anomaly('noisy-check')
+        self.assertIsNotNone(first.experiment)
+        self.assertEqual(first.experiment.expect, 'the check takes half the time')
+        self.assertEqual(first.experiment, second.experiment)
+        self.assertTrue(self.batch_of('slow-check'))
+        self.assertEqual(self.batch_of('slow-check'), self.batch_of('noisy-check'))
+        self.assertEqual([(a.fixed_by, a.status) for a in (first, second)], [('', 'open')] * 2)
+
+    def files(self, *signatures):
+        return [records.anomaly_path(self.home, signature).read_bytes() for signature in signatures]
+
+    def test_a_later_member_that_cannot_take_an_experiment_refuses_the_batch_and_writes_nothing(self):
+        write_anomaly_with(self.home, 'done-one', status='wontfix')
+        before = self.files('slow-check', 'done-one')
+        assert_cli_error(self, self.declare('--signature', 'done-one'), 'done-one', 'wontfix')
+        self.assertEqual(self.files('slow-check', 'done-one'), before)
+
+    def test_declaring_one_member_of_a_declared_batch_alone_is_refused_and_names_the_others(self):
+        self.batch_members(signatures=('batch-a', 'batch-b'), metric='active minutes', guard='rework sightings',
+                           fixed_by='', check_by='', declared_on='2026-10-01')
+        before = self.files('batch-a', 'batch-b')
+        assert_cli_error(self, self.declare(signature='batch-a'), 'batch-b')
+        self.assertEqual(self.files('batch-a', 'batch-b'), before)
+
+    def test_a_later_member_with_a_draft_that_differs_from_the_first_refuses_the_batch_and_writes_nothing(self):
+        write_experiment_anomaly(self.home, 'draft-one', metric='active minutes', guard='rework sightings',
+                                 fixed_by='', check_by='')
+        write_experiment_anomaly(self.home, 'draft-two', metric='interrupts', guard='rework sightings',
+                                 fixed_by='', check_by='')
+        before = self.files('draft-one', 'draft-two')
+        assert_cli_error(self, self.cli('declare', '--signature', 'draft-one', '--signature', 'draft-two'),
+                         'draft-two')
+        self.assertEqual(self.files('draft-one', 'draft-two'), before)
+
+    def test_a_later_members_draft_is_no_conflict_when_the_options_give_every_value_it_differs_in(self):
+        write_experiment_anomaly(self.home, 'draft-two', metric='interrupts', guard='rework sightings',
+                                 fixed_by='', check_by='')
+        code, _, err = self.declare('--signature', 'draft-two')   # slow-check, first, has no draft
+        self.assertEqual((code, err), (0, ''))
+        first, second = self.anomaly('slow-check'), self.anomaly('draft-two')
+        self.assertEqual(first.experiment, second.experiment)
+        self.assertEqual(second.experiment.metric, 'active minutes')
 
     def test_a_switch_over_records_the_new_skill(self):
         write_build_skills_profile(self.home, 'implement, demo:build')
@@ -506,6 +603,16 @@ class FixCommandTest(CalibrateCase):
         self.assertEqual(records.fix_date(anomaly), TODAY)
         self.assertIn('fixed: slow-check', out)
 
+    def test_a_fix_with_any_members_signature_marks_every_member_of_the_batch_with_the_same_ref_and_date(self):
+        self.batch_members(metric='active minutes', guard='rework sightings', fixed_by='', check_by='',
+                           declared_on='2026-10-01')
+        code, out, err = self.cli('fix', '--signature', 'other-check', '--ref', 'abc1234', '--date', '2026-10-02')
+        self.assertEqual((code, err), (0, ''))
+        for signature in ('slow-check', 'other-check'):
+            anomaly = self.anomaly(signature)
+            self.assertEqual((anomaly.fixed_by, anomaly.status, anomaly.experiment.check_by),
+                             ('2026-10-02 · abc1234', 'fixed', '2026-10-23'), signature)
+
     def test_the_reply_names_both_halves_of_the_due_rule(self):
         write_experiment_anomaly(self.home, 'slow-check', metric='interrupts', guard='rework sightings',
                                  fixed_by='', check_by='2026-10-25', kind='build', declared_on='2026-10-01')
@@ -686,6 +793,22 @@ class AddendumRemovalTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertIn('result: revert', out)
         self.assertEqual(path.read_bytes(), rest.encode('utf-8'))
+
+    def test_a_batch_revert_reopens_every_member_and_removes_the_line_of_each(self):
+        self.baseline_and_after(before_active=10, after_active=20)
+        path, rest = seed_addenda_file(self.home, self.plugin, 'observe', 'slow-check')
+        addenda.append_line(path, 'Say which batch.', 'other-check', addenda.stamp(self.plugin / 'skills' / 'observe'))
+        self.batch_members(target='anomaly:observe', metric='active minutes', guard='rework sightings', kind='build',
+                           fixed_by='2026-09-20 · addenda/observe.md', check_by='2026-10-01', status='fixed')
+        code, out, err = self.cli('verify', '--signature', 'other-check')   # other-check comes first, slow-check after
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('result: revert', out)
+        for signature in ('slow-check', 'other-check'):   # the member verified through another one loses its line too
+            self.assertIsNone(addenda.tagged_line(path, signature), signature)
+        self.assertEqual(path.read_bytes(), rest.encode('utf-8'))
+        for signature in ('slow-check', 'other-check'):
+            anomaly = self.anomaly(signature)
+            self.assertEqual((anomaly.experiment.result, anomaly.status), ('revert', 'reopened'), signature)
 
     def test_a_revert_from_decide_removes_the_line_tagged_with_that_signature_and_no_other(self):
         path, rest = seed_addenda_file(self.home, self.plugin, 'observe', 'slow-check')

@@ -395,6 +395,26 @@ class VerdictTest(VerdictCase):
         found = self.rare_event(lines, kind='')
         self.assertEqual((found.result, found.sightings_since), ('revert', 1))
 
+    def test_a_sighting_of_any_member_of_a_batch_counts_as_a_sighting_of_the_batch(self):
+        _, after = self.baseline_and_after()
+        back = [f'2026-09-25 · demo · {after[0]["session_id"]} · back']
+        for metric, guard in (('sightings since the fix', 'rework sightings'), ('active minutes', 'interrupts')):
+            with self.subTest(metric=metric):
+                shared = dict(metric=metric, guard=guard, kind='build', fixed_by=FIX, check_by='2026-10-01',
+                              status='fixed')
+                self.batch_members(signatures=('slow-check',), **shared)
+                self.batch_members(signatures=('other-check',), sightings=back, **shared)
+                self.assertEqual(self.judged().sightings_since, 1)
+
+    def test_a_sighting_of_any_member_of_a_batch_on_the_fix_day_counts_for_the_batch(self):
+        self.baseline_and_after()
+        shared = dict(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,
+                      check_by='2026-10-01', status='fixed')
+        self.batch_members(signatures=('slow-check',), **shared)
+        self.batch_members(signatures=('other-check',), sightings=['2026-09-20 · demo · x0 · on the fix day'],
+                           **shared)
+        self.assertEqual(self.judged().fix_day_sightings, 1)
+
     def test_the_unproven_reason_names_the_kind_only_when_the_experiment_has_one(self):
         self.baseline_and_after()
         self.assertEqual(self.rare_event(kind='')[:2], ('unproven', 'no recurrence since the fix' + RARE_RULE))

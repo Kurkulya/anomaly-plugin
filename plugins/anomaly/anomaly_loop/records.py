@@ -15,7 +15,8 @@ text, so validation rejects it instead of reading a silent default.
 fixed_by_text, and read only by fix_date; an older value without a leading date stays valid and
 simply has no fix date. The experiment's optional fields are written only when set, so files from
 before them keep their shape: `kind` (a session kind), `skill` (the new skill of a switch-over,
-ADR-0013), `declared_on` (the day `calibrate declare`
+ADR-0013), `batch` (the id that the anomalies of one batch experiment share: each holds the same
+block, ADR-0031; batch_members), `declared_on` (the day `calibrate declare`
 wrote it; a fix cannot be dated before it) and `reason` (the verdict's one-line reason). When a new
 experiment replaces one, the old one becomes a line under `## Earlier experiments`
 (archive_experiment, newest first, with the whole `fixed_by` and the reason), so a reverted attempt
@@ -45,8 +46,9 @@ from .files import RecordError, append_line, load_lines, read_input, write_lines
 
 FIELDS = ('signature', 'kind', 'category', 'target', 'scope', 'impact', 'occurrences', 'effort', 'status',
           'first_seen', 'last_seen', 'fixed_by')
-EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'declared_on', 'check_by', 'result', 'reason')
-EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'declared_on', 'reason')   # written only when set
+EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'check_by', 'result',
+                     'reason')
+EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'reason')   # written only when set
 VOCABULARY_FIELDS = ('kind', 'category', 'impact', 'occurrences', 'effort', 'status', 'first_seen', 'last_seen')
 EXPERIMENT_VOCABULARY_FIELDS = ('kind', 'declared_on', 'check_by', 'result')
 FIX_HEADING = 'Proposed fix'
@@ -70,6 +72,7 @@ class Experiment:
     guard: str = ''
     kind: str = ''
     skill: str = ''
+    batch: str = ''
     declared_on: str = ''
     check_by: str = ''
     result: str = ''
@@ -349,6 +352,14 @@ def is_due(anomaly, today):
             or not is_date(experiment.check_by)):
         return False
     return date.fromisoformat(experiment.check_by) <= today
+
+
+def batch_members(anomalies, anomaly):
+    """The anomaly, then every other anomaly of `anomalies` whose experiment has the same `batch` id: the
+    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch."""
+    batch = getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+    return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
+                        and other.experiment is not None and other.experiment.batch == batch]
 
 
 def fixed_by_text(day, ref):

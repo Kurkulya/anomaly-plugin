@@ -597,7 +597,8 @@ python plugins/anomaly/scripts/anomaly.py observe list  --home <dir>
 python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <batch.json | ->
 ```
 
-- `observe list` prints one line per anomaly (open ones by score, then closed ones) so a new
+- `observe list` prints the count line `anomalies: 6 (4 open, 2 closed)`, with ` (K stale)` after
+  `closed` when K of them are stale, one line per anomaly (open ones by score, then closed ones) so a new
   sighting can be matched by root cause, the missing-profile line when keys are missing, and last
   the addenda of observe and of `anomaly:digest` (see Addenda files).
 - `observe apply` records one batch: `{"sightings": [...], "lenses": [...], "kind": {...}}`,
@@ -2406,9 +2407,9 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `index` rewrites `INDEX.md` from `anomalies/`: open and reopened anomalies in one table,
   highest score first (ties: most recent `last_seen` first), then the closed ones (fixed, wontfix
   and stale) in a separate list. The commands that write records do this for you. The count of
-  `INDEX.md`, of the `index:` line (with a comma for the dot) and of the digest's backlog section
-  is `N open · M closed`, plus ` (K stale)` when K of the closed are stale (`backlog_summary` in
-  `anomaly_loop/index.py`).
+  `INDEX.md`, of the `index:` line and of the `observe list` line (both with a comma for the dot)
+  and of the digest's backlog section is `N open · M closed`, plus ` (K stale)` when K of the
+  closed are stale (`backlog_summary` in `anomaly_loop/index.py`).
 - `digest` prints the review summary for `calibrate`: one block per section, and a section with
   nothing to show is left out, except Experiment results, which always shows. The backlog
   section (counts and the top three anomalies by score) belongs to the index; the others are

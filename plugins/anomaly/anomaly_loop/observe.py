@@ -365,7 +365,7 @@ def list_lines(anomalies):
     active, done = records.ranked(anomalies), records.closed(anomalies)
     if not anomalies:
         return ['anomalies: none yet']
-    lines = [f'anomalies: {len(anomalies)} ({len(active)} open, {len(done)} closed)']
+    lines = [f'anomalies: {len(anomalies)} ({index.backlog_summary(anomalies, ", ")})']
     for a in active + done:
         lines.append(' | '.join((a.signature, a.kind, a.category, a.target or '-', a.scope, a.status,
                                  f'impact {a.impact}', f'seen {a.occurrences}', summary_line(a))))

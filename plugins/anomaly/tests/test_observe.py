@@ -520,6 +520,9 @@ class ListTest(ObserveCase):
         for part in ('problem', 'rework', 'global', 'open', 'impact 2', 'seen 3', 'What went wrong.'):
             self.assertIn(part, open_line)
         self.assertTrue(any(line.startswith('done-one') and 'fixed' in line for line in lines))
+        write_anomaly_text(self.home, 'old-one', 1, 1, status='stale')
+        _, out, _ = run_cli('observe', 'list', '--home', str(self.home))
+        self.assertIn('anomalies: 3 (1 open, 2 closed (1 stale))', out.splitlines())
 
     def test_list_of_an_empty_home_says_so(self):
         _, out, _ = run_cli('observe', 'list', '--home', str(self.home))

@@ -82,8 +82,8 @@ models:
   deep_analysis: <model>
   browse: <model>
   orchestrate: <model>
-# Optional: user stops set to `auto` or `ask`, one `name: value` per indented line. Names and core
-# defaults: parallel_pick, context_stop, last_ticket, observe_offer and amend_facts auto, high_cap ask.
+# Optional: user stops set to `auto` or `ask`, one `name: value` per indented line.
+# Names and core defaults: see User stops in the reference.
 # user_stops:
 #   context_stop: ask
 ---

@@ -586,6 +586,21 @@ class SkillFileTest(unittest.TestCase):
         self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'\bWrite\b', s) and re.search(r'proof/[^\s`]*look|look\.md|\breport\b', s)
                             for s in sentences), 'no sentence names the report write as an exception to CLI-only .anomaly edits')
 
+    def test_the_ui_doc_copies_the_report_screenshots_beside_it_and_routes_pass_the_absolute_report_and_explore_paths(self):
+        """Workflow-routes ticket 06 review round 1: the session scratchpad is lost on a resume, so the screenshots the report
+        names are copied into its `proof/` folder, inside the stated exception; the agent's checkout is the worktree, so
+        build passes the absolute report path and the explore.md path."""
+        ui = rule_sentences(self.BUILD_UI_DOC.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'(?i)\bcop(?:y|ies)\b', s) and re.search(r'(?i)screenshot', s) and 'proof/' in s for s in ui),
+                        'no UI-CHECK.md rule copies the report screenshots into the proof folder')
+        self.assertTrue(any(re.search(r'(?i)\babsolute\b', s) and re.search(r'(?i)\breport path\b', s) for s in ui),
+                        'UI-CHECK.md does not write to the absolute report path its dispatch gives')
+        routes = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'(?i)screenshot', s) and re.search(r'(?i)\bcop(?:y|ies)\b', s)
+                            for s in routes), 'the exception to CLI-only .anomaly edits does not cover the screenshot copies')
+        self.assertTrue(any(re.search(r'(?i)\bpass', s) and re.search(r'(?i)\babsolute\b', s) and 'explore.md' in s and re.search(r'(?i)\breport path\b', s)
+                            for s in routes), 'ROUTES.md does not pass the absolute report and explore.md paths')
+
     def test_the_implementer_brief_names_the_explore_branch_as_the_design_reference_and_keeps_look_code_but_rebuilds_behaviour_code(self):
         """Workflow-routes ticket 03, AC-20 (D-4) and its Amended line: with `explore.md` present the brief names its
         `Branch:` and `Tip:` lines; look code is kept, behaviour code is rebuilt under the red test."""
@@ -2613,6 +2628,32 @@ class LookWavesTest(unittest.TestCase):
         self.any_sentence((r'(?i)\bnext wave\b', r'(?i)\bopen\b', r'(?i)\bwave proof\b|Proof: look wave', r'(?i)\b(?:no|not|never|stop|stops|wait|waits|refuse|refuses)\b',
                            r'(?i)\bnam\w*\b[^.;]*\bticket'), 'no rule starts no next wave while a wave proof is open, naming the ticket')
         self.any_sentence((r'ticket show', r'Proof: look wave'), 'no rule reads the open wave proof from ticket show')
+
+    def test_a_wave_fix_round_merge_gets_a_warm_delta_round_then_one_verify_then_the_new_check(self):
+        """Ticket 06 review round 1: as build's fix rounds and conduct's step 18, a wave fix round is reviewed and verified."""
+        self.any_sentence((r'(?i)\bfix round\b', r'\bmerge\b', r'`anomaly:review` delta[^;]*\bwarm\b[^;]*`command verify`[^;]*`ui_check`'),
+                          'no rule runs a warm delta round and one verify after a wave fix round merge, before the new ui_check')
+
+    def test_the_finish_set_comes_from_the_step_19_check_on_the_final_tip_and_its_named_report(self):
+        """Ticket 06 review round 1: a wave report can show a screen a later wave changed, so the set shown once comes
+        from step 19's `ui_check` on the final tip, whose report has a named path in `proof/`."""
+        self.any_sentence((r'`ui_check`', r'final tip', r'(?i)\bstep 19\b'), 'no rule runs the finish ui_check on the final tip')
+        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'proof/finish-look\.md'), 'the screenshot set does not come from the finish report')
+
+    def test_the_wave_check_gets_the_absolute_report_and_explore_paths_and_the_report_path_goes_only_on_wave_proof_tickets(self):
+        """Ticket 06 review round 1 (Lows): the agent's checkout is the worktree, so the dispatch passes absolute paths; the
+        report path goes only on tickets that hold `Proof: look wave <n>`, not on a `par` ticket with no look AC."""
+        self.any_sentence((r'(?i)\bpass\b', r'(?i)\babsolute\b', r'proof/wave-[^\s`]*look\.md', r'explore\.md'),
+                          'the wave check is not passed the absolute report and explore.md paths')
+        self.any_sentence((r'\bmet\b', r'(?i)\bonly\b', r'\bholds?\b[^.;]*Proof: look wave'),
+                          'the met report path is not limited to the tickets that hold the wave proof')
+
+    def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
+        """Ticket 06 review round 1, AC-34 Amended line: a fresh or chip session never reads WAVES.md unless KICKOFF.md
+        names the open wave proofs and the doc."""
+        lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
+                        'KICKOFF.md has no line that names the open wave proofs and WAVES.md')
 
 
 class FinishFileAdrTest(unittest.TestCase):

@@ -2804,12 +2804,16 @@ only at the Run step, and the docs-pass brief
   and a claim that changes the scope goes to you first. The wave plan is one line per ticket with
   its `Touches:` paths. A ticket whose gate is closed waits. An agent on the `deep_analysis` model
   role, with effort, writes research notes to `research/NN-slug.md` in the unit folder, and a
-  `ticket amend` line puts their path on the ticket, so `build` passes it on. Then `conduct` runs
-  `conduct next` (see Next step) and acts on its action: `wave` runs the listed tickets, `ask_user`
-  asks you the named stop (`in_progress` and `frontier` as at the start, `parallel_pick` with the
-  checklist), `finish` goes to the finish, and `fresh_session` goes to the context stop below. Each
-  choice made without asking you writes `log add` `auto: <stop> → <choice>`, and the next stop
-  report lists those `auto:` lines.
+  `ticket amend` line puts their path on the ticket, so `build` passes it on. Then `conduct` acts
+  on `conduct next` (see Next step), on the result the go-on step got if there is one, so it is
+  not run twice: `wave` runs the listed tickets. `ask_user` asks you the named stop, except
+  `in_progress`: you confirmed it at the start, so the ticket resumes as the wave. `frontier` is
+  handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
+  pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
+  `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
+  finish, and `fresh_session` goes to the context stop below. Each choice made without asking you
+  writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
+  the next stop report lists those `auto:` lines.
 - **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
   on the `orchestrate` model role, with effort, gets the ticket's absolute path, the integration
   worktree and the "last review" value, runs `anomaly:build` through the Skill tool and hands back
@@ -2837,7 +2841,8 @@ only at the Run step, and the docs-pass brief
   size as a number.
 - **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
   checklist as far as code can see it, with no question; with `parallel_pick: ask` under
-  `user_stops:` it asks you and shows the checklist. After a parallel pick, `PARALLEL.md` marks each ticket `par` or `seq` (disjoint touches, no
+  `user_stops:` it asks you and shows the checklist. After a parallel pick, `PARALLEL.md` marks
+  each ticket `par` or `seq` (disjoint touches, no
   shared `seams.md` owner, medium or larger; several `look` tickets may be `par`), builds a prep branch for a
   shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain worktree per
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
@@ -2859,9 +2864,10 @@ only at the Run step, and the docs-pass brief
   one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
   `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
 - **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
-  again and acts on it as in the plan. It stops for an `ask_user` action, a scope change, a red tip
-  and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at
-  300000 tokens or more the action is `fresh_session`: after the report, with no question,
+  again: a `wave` goes back to the plan (gate, claim check, research), whose last step acts on this
+  same result; any other action is acted on as in the plan. It stops for a scope change, a red tip
+  and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
+  limit in Next step the action is `fresh_session`: after the report, if any, with no question,
   `conduct` shows the fresh-session card with the kickoff text, in the desktop app as a chip, in a
   plain CLI session as the printed text. With `context_stop: ask` under `user_stops:` it asks you
   instead.

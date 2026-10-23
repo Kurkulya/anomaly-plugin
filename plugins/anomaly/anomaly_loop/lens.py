@@ -3,7 +3,7 @@ and hand one batch per session to `observe apply`.
 
   lens tally add --session S --lens L --accepted N --rejected N [--revised N] [--serious N]   store one lens's counts over its rounds
   lens tally add --session S --item L:N:N[:N[:N]] [--item L:N:N[:N[:N]] ...]                  store several lenses' counts in one call
-  lens tally sum --session S                                                    sum a session's runs into one batch
+  lens tally sum --session S                                                                  sum a session's runs into one batch
 
 `observe` keeps one lens line per lens per session (observe.record_lenses), so a review that runs
 several times in a session cannot hand it each run: the runs are stored apart and each sum holds
@@ -181,7 +181,7 @@ def run_add(args, environ):
         text = f'tally: {name} accepted {accepted}, rejected {rejected}'
         for key, count in zip(OPTIONAL_COUNTS, optional):
             if count is not None:
-                records.check_revised(LABEL, accepted, count, key)
+                records.check_part_of_accepted(LABEL, accepted, count, key)
                 line[key] = count
                 text += f', {key} {count}'
         lines.append(line)

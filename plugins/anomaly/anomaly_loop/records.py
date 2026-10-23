@@ -463,26 +463,27 @@ PART_OF_ACCEPTED = {'revised': 'accepted findings whose fix differed from the pr
                     'serious': 'accepted Blocker and High findings'}   # the optional lens counts, each a subset of accepted
 
 
-def check_revised(label, accepted, revised, key='revised'):
-    """Refuse a revised (or, with key 'serious', a serious) count that is no count of 0 or more, or is more
-    than `accepted`: each counts a subset of the accepted findings (PART_OF_ACCEPTED)."""
-    if not is_count(revised):
+def check_part_of_accepted(label, accepted, count, key):
+    """Refuse a `key` count (one of PART_OF_ACCEPTED) that is no count of 0 or more, or is more than
+    `accepted`: each counts a subset of the accepted findings."""
+    if not is_count(count):
         raise RecordError(f'{label}: {key} must be a whole number of 0 or more')
-    if revised > accepted:
-        raise RecordError(f'{label}: {key} {revised} is more than accepted {accepted}; {key} counts only '
+    if count > accepted:
+        raise RecordError(f'{label}: {key} {count} is more than accepted {accepted}; {key} counts only '
                           f'{PART_OF_ACCEPTED[key]}')
 
 
-def lens_record(session_id, day, lens, accepted, rejected, revised=None, label='a lens line', serious=None):
+def lens_record(session_id, day, lens, accepted, rejected, revised=None, serious=None, label='a lens line'):
     """A lenses.jsonl line; `revised` and `serious` are written only when given, so two-count lines keep their
     shape. `label` starts the error about a wrong revised or serious count (the caller's name for the entry)."""
     if not session_id or not lens or not is_date(day) or not (is_count(accepted) and is_count(rejected)):
         raise RecordError('a lens line needs a session id, a date, a lens name and two counts of 0 or more')
     record = {'session_id': session_id, 'date': day, 'lens': lens, 'accepted': accepted, 'rejected': rejected}
-    for key, count in (('revised', revised), ('serious', serious)):
-        if count is not None:
-            check_revised(label, accepted, count, key)
-            record[key] = count
+    given = {'revised': revised, 'serious': serious}
+    for key in PART_OF_ACCEPTED:
+        if given[key] is not None:
+            check_part_of_accepted(label, accepted, given[key], key)
+            record[key] = given[key]
     return record
 
 

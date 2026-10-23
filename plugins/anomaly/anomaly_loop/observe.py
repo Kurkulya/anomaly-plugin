@@ -124,7 +124,7 @@ def parse_lens(item, number, today):
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
     return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
-                               item.get('rejected'), item.get('revised'), label, item.get('serious'))
+                               item.get('rejected'), item.get('revised'), serious=item.get('serious'), label=label)
 
 
 def parse_kind(item, today):
@@ -210,7 +210,7 @@ def lens_change(stored, record):
     """'smaller', 'same' or 'larger': the record's accepted, rejected, revised and serious against the stored
     line's. A missing value, or a stored one that is no count, counts as 0; one smaller value makes it 'smaller'."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)
-             for key in ('accepted', 'rejected', 'revised', 'serious')]
+             for key in ('accepted', 'rejected', *records.PART_OF_ACCEPTED)]
     if any(new < old for new, old in pairs):
         return 'smaller'
     return 'larger' if any(new > old for new, old in pairs) else 'same'
@@ -226,7 +226,7 @@ def record_lenses(home, lens_records):
     appended, replaced, lines = {}, {}, []
     for record in lens_records:
         name, key = record['lens'], (record['session_id'], record['lens'])
-        optional = ''.join(f', {part} {record[part]}' for part in ('revised', 'serious') if part in record)
+        optional = ''.join(f', {part} {record[part]}' for part in records.PART_OF_ACCEPTED if part in record)
         counts = f'(accepted {record["accepted"]}, rejected {record["rejected"]}{optional})'
         if not record['accepted'] and not record['rejected']:
             lines.append(f'skipped: lens {name} has no accepted or rejected findings')

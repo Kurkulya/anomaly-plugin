@@ -20,8 +20,8 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     no factor (`unknown_model_by_agent`), or with a spawn without `.meta.json` (`skipped_spawns`,
     whose dispatch count is short) has no value: it is skipped, never read as 0; verify counts
     the second and third kinds, a session of both as the third. Resolved by name in resolve_metric, so it is not in REGISTRY;
-  - `sightings since the fix`: the anomaly's own sightings (the rare-event primary, judged by
-    recurrence), and `<category> sightings` for each category (e.g. `rework sightings`,
+  - `sightings since the fix`: the anomaly's own sightings, for a batch experiment those of every
+    member (ADR-0031) (the rare-event primary, judged by recurrence), and `<category> sightings` for each category (e.g. `rework sightings`,
     `late-catch sightings`): sightings of problems of that category. Sightings are rare, so they are
     compared as a rate: sightings per session.
 User corrections and review misses reach the backlog as rework and late-catch sightings, so those
@@ -208,7 +208,8 @@ def sighting_metric(lines_of):
 
 
 def own_sightings(context, anomaly):
-    return anomaly.sightings
+    """The anomaly's sightings; for a batch experiment, those of every member (records.batch_members)."""
+    return [line for member in records.batch_members(context.anomalies, anomaly) for line in member.sightings]
 
 
 def category_sightings(category):

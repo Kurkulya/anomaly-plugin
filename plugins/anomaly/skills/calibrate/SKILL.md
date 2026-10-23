@@ -37,7 +37,7 @@ The `calibrate` actions:
 | `effort` | `--set <signature>=S\|M\|L` (repeat) | sets the effort of anomalies |
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself |
-| `verify` | `--signature` | judges a due experiment and writes the result |
+| `verify` | `--signature` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge |
 | `close` | `--signature` (repeat) | marks anomalies `wontfix` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |

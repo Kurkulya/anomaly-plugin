@@ -11,7 +11,8 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            anomaly of a batch experiment with any member's signature; with
            `--addendum` the CLI makes the change itself, a line in an addenda file in home (ADR-0023); refused
            when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
-  verify   judge a due experiment from the numbers and write its result
+  verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
+           once, from any member, and the result is written into every member
   decide   the user's result for an experiment the numbers could not judge
   close    mark anomalies wontfix (stale ones)
   merge    fold a near-duplicate into the anomaly that stays
@@ -559,7 +560,9 @@ def run_verify(args, environ):
     if reason is None:
         raise RecordError(f'the experiment of {seen.signature} is not due')
     found = verdict.verdict(context, seen)
-    lines = [f'verify: {seen.signature} ({reason})']
+    members = records.batch_members(anomalies.values(), anomalies[seen.signature])
+    signatures = [member.signature for member in members]
+    lines = [f'verify: {", ".join(signatures)} ({reason})']
     if seen.experiment.skill:
         lines.append(f'switch-over: {switch_over_text(seen.experiment.kind, seen.experiment.skill)}')
     lines += verdict.reading_lines(found)
@@ -575,10 +578,11 @@ def run_verify(args, environ):
     if on_fix_day:
         lines.append(on_fix_day)
     lines.append(f'result: {found.result} ({found.reason})')
-    anomaly = anomalies[seen.signature]
     if found.result != 'inconclusive':
-        removed = write_result(context.home, anomaly, found.result, found.reason)
-        reopened = '; the anomaly is reopened' if found.result == 'revert' else ''
+        removed = [line for member in members for line in write_result(context.home, member, found.result,
+                                                                       found.reason)]
+        reopened = ('' if found.result != 'revert' else
+                    '; the anomaly is reopened' if len(members) == 1 else '; the anomalies are reopened')
         lines += [f'written: result {found.result}{reopened}'] + removed
     elif reason == trends.DUE_FOR_DECISION:
         lines.append('still inconclusive after the moved check date: the user decides '
@@ -586,11 +590,13 @@ def run_verify(args, environ):
         print('\n'.join(lines))
         return 0
     else:
-        write_result(context.home, anomaly, 'inconclusive', found.reason)
-        anomaly.experiment.check_by = (args.today + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
-        lines.append(f'written: result inconclusive; check date moved once, to {anomaly.experiment.check_by}')
-    lines.append(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
-                                        COMMIT_PREFIX + f'verify {anomaly.signature}'))
+        check_by = (args.today + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
+        for member in members:
+            write_result(context.home, member, 'inconclusive', found.reason)
+            member.experiment.check_by = check_by
+        lines.append(f'written: result inconclusive; check date moved once, to {check_by}')
+    lines.append(observe.save_anomalies(context.home, args.today, anomalies, signatures,
+                                        COMMIT_PREFIX + f'verify {", ".join(signatures)}'))
     print('\n'.join(lines))
     return 0
 

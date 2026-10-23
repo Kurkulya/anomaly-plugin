@@ -2864,8 +2864,8 @@ only at the Run step, and the docs-pass brief
   one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
   `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
 - **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
-  again: a `wave` goes back to the plan (gate, claim check, research), whose last step acts on this
-  same result; any other action is acted on as in the plan. It stops for a scope change, a red tip
+  again, then goes back to the plan (gate, claim check, research), whose last step acts on this
+  same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
   limit in Next step the action is `fresh_session`: after the report, if any, with no question,
   `conduct` shows the fresh-session card with the kickoff text, in the desktop app as a chip, in a

@@ -2815,6 +2815,10 @@ class BuildRunnerTest(unittest.TestCase):
         with self.subTest(action='ask_user'):
             self.assertTrue(self.near(steps[8], '`ask_user`', 'asks its', '`parallel_pick`', '`context_stop`', span=250),
                             'step 8 has no `ask_user` action that asks the named stop')
+            self.assertTrue(self.near(steps[8], '`in_progress`', 'resumes', span=60), 'step 8 does not resume an `in_progress` ticket')
+            self.assertIn('without `--context`', steps[8], 'step 8 does not rerun `conduct next` without `--context`')
+        with self.subTest(rule='every wave goes through step 4'):
+            self.assertIn('then step 4', steps[14], 'step 14 does not send the `conduct next` result to step 4')
         with self.subTest(action='finish'):
             self.assertTrue(self.near(joined, '`finish`', 'Finish', span=200), 'no `finish` action that goes to Finish')
         with self.subTest(action='fresh_session'):

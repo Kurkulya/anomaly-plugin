@@ -2655,6 +2655,11 @@ class LookWavesTest(unittest.TestCase):
         self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
                         'KICKOFF.md has no line that names the open wave proofs and WAVES.md')
 
+    def test_a_look_ac_not_met_in_the_finish_report_stops_as_a_red_verify(self):
+        """Ticket 06 review round 2: `mr verified` reads only open wave proofs, so a failed final look must stop the finish."""
+        self.any_sentence((r'(?i)\bfinish report\b', r'\bnot met\b', r'(?i)\bstop', r'(?i)\bred verify\b'),
+                          'no rule stops the finish when its report has a look AC not met')
+
 
 class FinishFileAdrTest(unittest.TestCase):
     """Mr-body-finish-results ticket 01, AC-19."""

@@ -5,7 +5,8 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            each from its owner's digest section) and the open problems grouped by scope
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
-           and for a switch-over the new skill (ADR-0013)
+           and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
+           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031)
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed; with
            `--addendum` the CLI makes the change itself, a line in an addenda file in home (ADR-0023); refused
            when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
@@ -37,6 +38,7 @@ any case, or a path inside the plugin folder or its checkout) needs --approved.
 
 The metric registry and the verdict live in verdict.py.
 """
+import secrets
 import sys
 from collections import Counter, namedtuple
 from datetime import date, timedelta
@@ -56,6 +58,7 @@ NO_PART = 'fix home: none, names no skill or agent of the plugin'
 UPSTREAM_HEADING = "## Upstream reports not yet sent (offer each; send one only after the user's yes)"
 ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
 COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
+BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex: new on every declare, so no two batches share one
 
 
 # ---------- batches ----------
@@ -220,7 +223,7 @@ def check_date(label, value, today):
 def only_one(values, what):
     values = [v for v in (values or []) if v is not None]
     if len(values) > 1:
-        raise RecordError(f'name exactly one {what}, not {len(values)}: one change, one {what}')
+        raise RecordError(f'name exactly one {what}, not {len(values)}: one experiment, one {what}')
     return values[0] if values else None
 
 
@@ -351,11 +354,14 @@ def run_effort(args, environ):
     return 0
 
 
-def run_declare(args, environ):
-    context = digest.context_from_args(args, environ, strict=True)
-    home, today = context.home, args.today
-    anomalies = addenda.writable(context)
-    anomaly = addenda.find(anomalies, args.signature)
+def in_flight_text(label, anomaly):
+    return (f'{label}: an experiment is in flight since {anomaly.fixed_by}; verify it (`calibrate verify`, '
+            'or `calibrate decide`) first')
+
+
+def check_declarable(context, anomaly, approved):
+    """Refuse an experiment for the anomaly: not an active problem, a workflow fix below the gate, an experiment in
+    flight, or a target that is this plugin without `approved`."""
     label = f'experiment for {anomaly.signature}'
     if anomaly.kind != 'problem':
         raise RecordError(f'{label}: only a problem gets a fix; {anomaly.signature} is a {anomaly.kind}')
@@ -365,13 +371,43 @@ def run_declare(args, environ):
     if gate:
         raise RecordError(f'{label}: {anomaly.category} is a workflow category, score {anomaly.score}; {gate}')
     current = anomaly.experiment
-    in_flight = (f'{label}: an experiment is in flight since {anomaly.fixed_by}; verify it (`calibrate verify`, '
-                 'or `calibrate decide`) first')
     if current is not None and not addenda.has_verdict(current) and anomaly.fixed_by.strip():
-        raise RecordError(in_flight)
-    if changes_this_plugin(context, anomaly.target) and not args.approved:
+        raise RecordError(in_flight_text(label, anomaly))
+    if changes_this_plugin(context, anomaly.target) and not approved:
         raise RecordError(f'{label}: {anomaly.target} is part of this plugin; change it only after the '
                           "user's explicit yes, then pass --approved")
+
+
+def archive_for_declare(home, anomaly):
+    """Archive the anomaly's last experiment (records.archive_experiment) when it has a result or a fix, unless
+    the addenda file its fix names still holds its line."""
+    current = anomaly.experiment
+    if not ((current is not None and current.result) or anomaly.fixed_by.strip()):
+        return
+    label = f'experiment for {anomaly.signature}'
+    path = addenda.addendum_file(home, anomaly)
+    if path is not None and addenda.tagged_line(path, anomaly.signature) is not None:
+        if not addenda.has_verdict(current):
+            raise RecordError(in_flight_text(label, anomaly))
+        held = addenda.home_relative(home, path)
+        raise RecordError(f'{label}: {held} still holds the line of the last experiment; '
+                          f"remove it first with `calibrate drop {anomaly.signature} --reason '<text>'`")
+    records.archive_experiment(anomaly)
+
+
+def run_declare(args, environ):
+    """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
+    id (ADR-0031); options left out keep the draft of the first one."""
+    context = digest.context_from_args(args, environ, strict=True)
+    home, today = context.home, args.today
+    anomalies = addenda.writable(context)
+    members = [addenda.find(anomalies, signature) for signature in dict.fromkeys(args.signature)]
+    for member in members:
+        check_declarable(context, member, args.approved)
+    anomaly = members[0]
+    signatures = [member.signature for member in members]
+    label = f'experiment for {", ".join(signatures)}'
+    current = anomaly.experiment
     draft = current if current is not None and not current.result else records.Experiment()
     expect = (args.expect if args.expect is not None else draft.expect).strip()
     metric = only_one(args.metric, 'primary metric') or draft.metric
@@ -401,22 +437,18 @@ def run_declare(args, environ):
     if args.effort is not None:
         if args.effort not in EFFORTS:
             raise RecordError(f'{label}: effort {args.effort!r} must be one of {", ".join(EFFORTS)}')
-        anomaly.effort = args.effort
-    earlier = tried_before(anomalies.values(), anomaly)
-    if (current is not None and current.result) or anomaly.fixed_by.strip():
-        path = addenda.addendum_file(home, anomaly)
-        if path is not None and addenda.tagged_line(path, anomaly.signature) is not None:
-            if not addenda.has_verdict(current):
-                raise RecordError(in_flight)
-            held = addenda.home_relative(home, path)
-            raise RecordError(f'{label}: {held} still holds the line of the last experiment; '
-                              f"remove it first with `calibrate drop {anomaly.signature} --reason '<text>'`")
-        records.archive_experiment(anomaly)
-    anomaly.experiment = records.Experiment(expect=expect, metric=metric, guard=guard, kind=kind, skill=skill,
-                                            declared_on=today.isoformat(), check_by=check_by)
-    lines = [f'declared: {anomaly.signature} · metric {metric} · guard {guard} · kind {kind or "any"} · '
+        for member in members:
+            member.effort = args.effort
+    earlier = list(dict.fromkeys(text for member in members for text in tried_before(anomalies.values(), member)))
+    batch = secrets.token_hex(BATCH_ID_BYTES) if len(members) > 1 else ''
+    for member in members:
+        archive_for_declare(home, member)
+        member.experiment = records.Experiment(expect=expect, metric=metric, guard=guard, kind=kind, skill=skill,
+                                               batch=batch, declared_on=today.isoformat(), check_by=check_by)
+    lines = [f'declared: {", ".join(signatures)} · metric {metric} · guard {guard} · kind {kind or "any"} · '
              + (f'skill {skill} · due after {EXPERIMENT_CHECK_SESSIONS} {skill} sessions' if skill else
-                f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')]
+                f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')
+             + (f' · batch {batch}' if batch else '')]
     if skill:
         lines.append(f'switch-over: {switch_over_text(kind, skill)}')
     if kind:
@@ -436,8 +468,8 @@ def run_declare(args, environ):
                      + '; until then the verdict stays inconclusive. Consider the guard interrupts, '
                        'and a number such as active minutes as the metric')
     lines += [f'tried before: {text}' for text in earlier]
-    lines.append(observe.save_anomalies(home, today, anomalies, [anomaly.signature],
-                                        COMMIT_PREFIX + f'declare {anomaly.signature}'))
+    lines.append(observe.save_anomalies(home, today, anomalies, signatures,
+                                        COMMIT_PREFIX + f'declare {", ".join(signatures)}'))
     lines.append(f'next: make the change, then record it with `calibrate fix --signature {anomaly.signature} '
                  '--ref <commit or file>`')
     print('\n'.join(lines))
@@ -644,7 +676,8 @@ def register(commands, common):
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')
-    declare.add_argument('--signature', required=True)
+    declare.add_argument('--signature', action='append', required=True,
+                         help='repeatable: several make one batch experiment, the same block in each anomaly')
     declare.add_argument('--expect', help='the effect you expect, one line')
     declare.add_argument('--metric', action='append', help='exactly one primary metric (see `plan`)')
     declare.add_argument('--guard', action='append',

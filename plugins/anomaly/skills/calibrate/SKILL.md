@@ -168,9 +168,9 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    Run `declare`. The script refuses a second metric, a missing guard, a guard that is not a
    quality signal, an unknown name, a guard equal to the metric, a workflow fix below the
    gate, a declare that names only part of a declared batch, and drafts that differ; fix the input
-   and try again. It also refuses any new experiment while more than 10 experiments (a batch counts
-   once) are past their check date with no verdict, and names the count: verify or decide those
-   first, then declare. It says how many sessions of the kind ran recently and warns
+   and try again. It also refuses any new experiment while too many experiments (a batch counts
+   once) are past their check date with no verdict, and names the count and the limit: verify or
+   decide those first, then declare. It says how many sessions of the kind ran recently and warns
    when they are few; then declare again with `--kind ''` unless the user wants that kind. A line
    starting with `backlog:` means a sighting metric or guard cannot be judged before the date it
    names; tell the user, and offer to declare again with a number as the metric and `interrupts`

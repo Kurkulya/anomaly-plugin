@@ -2843,5 +2843,111 @@ class BuildRunnerTest(unittest.TestCase):
                             'no sentence says the stop report lists the `auto:` lines')
 
 
+class BytePlanTest(unittest.TestCase):
+    """Autopilot-runner ticket 09 (AC-29, AC-30, AC-55, D-18, D-46, D-65 and their Amended lines): the caps script that
+    `command byte_caps` runs, slice's byte plan and the implementer brief's byte-cap stop. The `command byte_caps` port is in
+    test_ports.py. The class sits at the end of the file and imports locally, so no line above it moves (docs cite test_cli.py by line).
+    Short phrases only, with backticks and line breaks folded away, so the wording around them stays free."""
+    ROOT = PLUGIN.parent.parent
+    SCRIPT = PLUGIN / 'tests' / 'byte_caps.py'
+    SOURCE = Path(__file__).resolve()
+    BRIEFS = PLUGIN / 'skills' / 'build' / 'BRIEFS.md'
+    SLICE = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
+    CAP_DICTS = ('BUILD_DOCS', 'DOC_BUDGETS')   # the cap constants that are not named *_MAX_BYTES; their values are the caps
+
+    def script_rows(self):
+        """[(path, cap, size)] of the caps script run as `python <script>` from the repository root, the way the repo layer runs it."""
+        import subprocess
+        import sys
+        self.assertTrue(self.SCRIPT.is_file(), 'tests/byte_caps.py is missing')
+        done = subprocess.run([sys.executable, str(self.SCRIPT)], cwd=self.ROOT, capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout.strip(), 'tests/byte_caps.py prints no line')
+        rows = []
+        for line in done.stdout.splitlines():
+            match = re.fullmatch(r'(\S+) (\d+) (\d+)', line)
+            self.assertIsNotNone(match, f'not a `<path> <cap> <size>` line: {line!r}')
+            rows.append((match[1], int(match[2]), int(match[3])))
+        return rows
+
+    def on_disk(self, path):
+        """The file a script path names: relative to the repository root, else to the plugin root, else absolute."""
+        found = next((base / path for base in (self.ROOT, PLUGIN) if (base / path).is_file()), None)
+        self.assertIsNotNone(found, f'the script names a file that does not exist: {path}')
+        return found
+
+    def cap_constants(self):
+        """{(class, name): [caps]} of every cap constant any test class of this file defines, read from the source so a new
+        one is found by itself. A constant that only points at another one (`X = Other.X`) is left out: it has no value of its own."""
+        import ast
+        found = {}
+        for cls in (node for node in ast.parse(self.SOURCE.read_text(encoding='utf-8')).body if isinstance(node, ast.ClassDef)):
+            for stmt in cls.body:
+                if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)):
+                    continue
+                name = stmt.targets[0].id
+                if (name.endswith('_MAX_BYTES') or name in self.CAP_DICTS) and not isinstance(stmt.value, (ast.Name, ast.Attribute)):
+                    value = getattr(globals()[cls.name], name)
+                    found[cls.name, name] = list(value.values()) if isinstance(value, dict) else [value]
+        return found
+
+    def test_the_caps_script_prints_one_path_cap_size_line_per_capped_file_with_the_size_the_file_has_on_disk(self):
+        """AC-55, D-65: integers for the cap and the size; the size is the file's bytes; a cap is the constant the tests use."""
+        rows = self.script_rows()
+        for path, cap, size in rows:
+            with self.subTest(path=path):
+                self.assertEqual(size, self.on_disk(path).stat().st_size)
+                self.assertGreater(cap, 0)
+        by_path = {self.on_disk(path).resolve(): cap for path, cap, _ in rows}
+        self.assertEqual(len(by_path), len(rows), 'a file has more than one line')
+        with self.subTest(file='build BRIEFS.md'):
+            self.assertEqual(by_path.get(self.BRIEFS.resolve()), SkillFileTest.BUILD_DOCS['BRIEFS.md'])
+        with self.subTest(file='conduct RUNNER.md'):
+            self.assertEqual(by_path.get(BuildRunnerTest.RUNNER_DOC.resolve()), BuildRunnerTest.RUNNER_MAX_BYTES)
+
+    def test_every_cap_constant_of_this_file_has_a_line_in_the_caps_script_output(self):
+        """AC-55, D-65, and the Amended line of 2026-10-23: a cap constant added to any test class without a script line fails
+        here. Each constant (a dict's values one by one) needs a line of its own cap, so a value several constants share needs
+        that many lines; the script reads the constants, it keeps no copy."""
+        caps = [cap for values in self.cap_constants().values() for cap in values]
+        self.assertGreaterEqual(len(caps), 20, 'the cap constants of this file were not found')
+        have = {}
+        for _, cap, _ in self.script_rows():
+            have[cap] = have.get(cap, 0) + 1
+        for cap in sorted(set(caps)):
+            with self.subTest(cap=cap):
+                self.assertGreaterEqual(have.get(cap, 0), caps.count(cap), f'{caps.count(cap)} constant(s) of {cap} bytes, {have.get(cap, 0)} script line(s)')
+
+    def test_no_size_check_of_this_file_keeps_its_cap_as_an_inline_number(self):
+        """AC-55 (the Amended line of 2026-10-23 lists the inline caps `6 * 1024 + 77` and `5248`): a cap the script cannot read from a
+        constant is a cap it would miss, so each `assertLessEqual(<path>.stat().st_size, <cap>)` takes a named constant."""
+        import ast
+        inline = []
+        for node in ast.walk(ast.parse(self.SOURCE.read_text(encoding='utf-8'))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'assertLessEqual' and len(node.args) >= 2
+                    and any(isinstance(part, ast.Attribute) and part.attr == 'st_size' for part in ast.walk(node.args[0]))
+                    and not isinstance(node.args[1], (ast.Name, ast.Attribute, ast.Subscript))):
+                inline.append(node.lineno)
+        self.assertEqual(inline, [], f'size checks with an inline cap, hoist each into a named constant: lines {inline}')
+
+    def test_slice_runs_command_byte_caps_lists_each_tickets_expected_bytes_and_asks_one_approval_for_the_cap_raises_and_skips_the_list_without_it(self):
+        """AC-29, D-18, D-46: a step of `Before it writes` (the planning steps, before the numbered list is shown) names the command,
+        the list of expected bytes per capped file, the one approval for every raise and the skip when the command is not set."""
+        text = ' '.join(self.SLICE.read_text(encoding='utf-8').replace('`', '').split())
+        section = text.split('## Before it writes', 1)[1].split(' ## ', 1)[0]
+        tokens = ('expected bytes', 'one approval', 'raise', 'skip')
+        self.assertIn('byte_caps', section, 'Before it writes does not name the `byte_caps` command')
+        self.assertTrue(any(all(token in section[found.start():found.start() + 600] for token in tokens) for found in re.finditer('byte_caps', section)),
+                        f'no step names `byte_caps` with {tokens} within 600 characters')
+
+    def test_the_implementer_brief_keeps_its_byte_cap_stop_for_a_file_whose_raise_approved_at_slice_is_not_enough(self):
+        """AC-30, D-18: the never-cut line itself is pinned in SkillFileTest; one sentence of BRIEFS.md also says the stop stays
+        when the raise approved at slice is not enough (the words `slice`, `raise` and `not enough`)."""
+        text = ' '.join(self.BRIEFS.read_text(encoding='utf-8').replace('`', '').split())
+        sentences = re.split(r'(?<=[.:;])\s+', text)
+        self.assertTrue(any(all(word in sentence.lower() for word in ('slice', 'raise', 'not enough')) for sentence in sentences),
+                        'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough')
+
+
 if __name__ == '__main__':
     unittest.main()

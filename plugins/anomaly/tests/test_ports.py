@@ -14,7 +14,7 @@ from tests.fixtures import GitFixture, run_cli, write_text
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
               'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
-COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')
+COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
@@ -491,11 +491,12 @@ class RepoLayerTest(PortsCase):
     def test_the_override_file_beats_a_guessed_command_and_fills_the_gaps(self):
         self.repo.write('package.json', json.dumps({'scripts': {'test': 'unit'}}))
         self.write_override('demo', 'verify: override-verify', 'e2e: override-e2e', 'codegen: <command>',
-                            'hook_path: .githooks')
+                            'hook_path: .githooks', 'byte_caps: python plugins/anomaly/tests/byte_caps.py')
         found = self.commands()
         self.assertEqual(found['verify'], ('override-verify', 'override'))
         self.assertEqual(found['e2e'], ('override-e2e', 'override'))
         self.assertEqual(found['hook_path'], ('.githooks', 'override'))
+        self.assertEqual(found['byte_caps'], ('python plugins/anomaly/tests/byte_caps.py', 'override'))   # AC-29: slice's byte plan runs it
         self.assertEqual(found['install'], ('npm install --ignore-scripts', 'guessed from package.json'))
         self.assertEqual(found['codegen'], ('', 'unresolved'))
 

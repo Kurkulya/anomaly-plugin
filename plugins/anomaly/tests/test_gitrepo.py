@@ -305,6 +305,17 @@ class HistoryTest(RepoCase):
             gitrepo.first_commit_date(self.repo.root, self.root / 'elsewhere.md')
 
 
+class LineChangesTest(RepoCase):
+    def test_lines_added_and_deleted_per_file_and_a_binary_file_counts_zero(self):
+        self.repo.write('a.md', 'one\ntwo\n')
+        self.repo.commit(['a.md'], 'base', date(2026, 9, 1))
+        self.repo.write('a.md', 'one\nthree\nfour\n')
+        (self.repo.root / 'logo.bin').write_bytes(b'\x00\x01\x02\x03')
+        change = self.repo.commit(['a.md', 'logo.bin'], 'change', date(2026, 9, 2))
+        found = gitrepo.line_changes(self.repo.root, gitrepo.merge_range(change))
+        self.assertEqual(sorted(found, key=lambda entry: entry[2]), [(2, 1, 'a.md'), (0, 0, 'logo.bin')])
+
+
 if __name__ == '__main__':
     unittest.main()
 

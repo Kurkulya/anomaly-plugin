@@ -26,9 +26,9 @@ class NudgeCase(unittest.TestCase):
     def add(self, signature, impact, occurrences, **fields):
         return write_anomaly_with(self.home, signature, impact=impact, occurrences=occurrences, **fields)
 
-    def due(self, signature, check_by, result=''):
+    def due(self, signature, check_by, result='', batch=''):
         experiment = records.Experiment(expect='faster', metric='active minutes', guard='rework',
-                                        check_by=check_by, result=result)
+                                        check_by=check_by, result=result, batch=batch)
         return write_anomaly_with(self.home, signature, status='fixed', fixed_by='a change',
                                   experiment=experiment)
 
@@ -76,6 +76,12 @@ class NudgeLineTest(NudgeCase):
         self.assertEqual(text, f'anomaly: 1 open problem with score >= 4 (top: big (4)); 2 experiments due. '
                                f'{REVIEW}')
         self.assertNotIn('\n', text)
+
+    def test_a_due_batch_experiment_counts_once_whatever_its_number_of_members(self):
+        for n in range(5):
+            self.due(f'member-{n}', '2026-10-01', batch='batch-one')
+        self.due('alone', '2026-10-01')
+        self.assertEqual(self.line(MONDAY), f'anomaly: 2 experiments due. {REVIEW}')
 
     def test_an_experiment_due_by_its_sessions_nudges_through_the_shared_due_rule(self):
         experiment = records.Experiment(expect='faster', metric='active minutes', guard='rework sightings',

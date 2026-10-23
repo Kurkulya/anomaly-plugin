@@ -354,12 +354,36 @@ def is_due(anomaly, today):
     return date.fromisoformat(experiment.check_by) <= today
 
 
+LEFT_BATCH = ('wontfix', 'stale')   # the closed statuses that take an anomaly out of its batch (batch_members)
+
+
 def batch_members(anomalies, anomaly):
     """The anomaly, then every other anomaly of `anomalies` whose experiment has the same `batch` id: the
-    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch."""
-    batch = getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch.
+    Another anomaly closed as `wontfix` or `stale` (by `close` or `merge`) is no longer a member, so a fix,
+    a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay members."""
+    batch = batch_id(anomaly)
     return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
-                        and other.experiment is not None and other.experiment.batch == batch]
+                        and other.experiment is not None and other.experiment.batch == batch
+                        and other.status not in LEFT_BATCH]
+
+
+def batch_id(anomaly):
+    return getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+
+
+def one_per_batch(anomalies):
+    """`anomalies` in their order, keeping only the first one of each batch id: one entry per experiment, so a
+    batch experiment counts once wherever experiments are counted (ADR-0031). An anomaly without a batch is kept."""
+    seen = set()
+    kept = []
+    for anomaly in anomalies:
+        batch = batch_id(anomaly)
+        if batch and batch in seen:
+            continue
+        seen.add(batch)
+        kept.append(anomaly)
+    return kept
 
 
 def fixed_by_text(day, ref):
@@ -484,17 +508,20 @@ def check_part_of_accepted(label, accepted, count, key):
                           f'{PART_OF_ACCEPTED[key]}')
 
 
-def lens_record(session_id, day, lens, accepted, rejected, revised=None, serious=None, label='a lens line'):
-    """A lenses.jsonl line; `revised` and `serious` are written only when given, so two-count lines keep their
-    shape. `label` starts the error about a wrong revised or serious count (the caller's name for the entry)."""
+def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', **optional):
+    """A lenses.jsonl line; each `optional` count, keyed by PART_OF_ACCEPTED, is written only when given (not None),
+    so two-count lines keep their shape. `label` starts the error about a wrong optional count (the caller's name
+    for the entry)."""
+    unknown = optional.keys() - PART_OF_ACCEPTED.keys()
+    if unknown:
+        raise TypeError(f'lens_record: no optional count {", ".join(sorted(unknown))}')
     if not session_id or not lens or not is_date(day) or not (is_count(accepted) and is_count(rejected)):
         raise RecordError('a lens line needs a session id, a date, a lens name and two counts of 0 or more')
     record = {'session_id': session_id, 'date': day, 'lens': lens, 'accepted': accepted, 'rejected': rejected}
-    given = {'revised': revised, 'serious': serious}
     for key in PART_OF_ACCEPTED:
-        if given[key] is not None:
-            check_part_of_accepted(label, accepted, given[key], key)
-            record[key] = given[key]
+        if optional.get(key) is not None:
+            check_part_of_accepted(label, accepted, optional[key], key)
+            record[key] = optional[key]
     return record
 
 

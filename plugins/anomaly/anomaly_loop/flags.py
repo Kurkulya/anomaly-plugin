@@ -39,7 +39,8 @@ of both. A shared target and category alone is not enough: one busy file collect
 problems. Pairs that share a record are
 printed as one group, with every reason that joined it, at most FLAGS_SHOW groups.
 
-Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl.
+Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl; a lens with
+`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one.
 
 Unused plugin skills: a skill folder of this plugin (a folder with a SKILL.md) qualifies
 when it has been in the plugin for the whole UNUSED_DAYS window (its first commit is on or before

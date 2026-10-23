@@ -23,7 +23,7 @@ from . import metrics, permutation, profile
 from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_RESULTS,
                         GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, REVERTED_FIX_CHARS, SESSION_KINDS,
                         TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE, VERDICT_MIN_SAMPLES)
-from .records import archived_reverts, fix_date, is_date, is_due, number
+from .records import archived_reverts, fix_date, is_date, is_due, number, one_per_batch
 
 SIZE_UNITS = ((1_000_000, 'M', 1), (1_000, 'k', 0))   # (from, suffix, decimals)
 DUE_BY_DATE = 'check date reached'                     # experiment_due reasons
@@ -373,6 +373,14 @@ def fall_backs(context, fix_day, kind, skill):
     return [row for row in fix_windows(context, fix_day, kind)[1] if skill_side(context, row, skill) == FALL_BACK]
 
 
+def moved_date_come(anomaly, today):
+    """True when the anomaly's experiment is `inconclusive`, its fix recorded, and its moved check date is `today`
+    or earlier: due for the user's decision (DUE_FOR_DECISION in experiment_due)."""
+    experiment = anomaly.experiment
+    return (experiment is not None and experiment.result == 'inconclusive' and bool(anomaly.fixed_by.strip())
+            and is_date(experiment.check_by) and date.fromisoformat(experiment.check_by) <= today)
+
+
 def experiment_due(context, anomaly):
     """Why the anomaly's experiment is due, or None. The one owner of "due" for the digest, the
     nudge and calibrate. Due means the fix has landed (`fixed_by` is set), and then either
@@ -387,8 +395,7 @@ def experiment_due(context, anomaly):
     if experiment is None or not anomaly.fixed_by.strip():
         return None
     if experiment.result == 'inconclusive':
-        moved = is_date(experiment.check_by) and date.fromisoformat(experiment.check_by) <= context.today
-        return DUE_FOR_DECISION if moved else None
+        return DUE_FOR_DECISION if moved_date_come(anomaly, context.today) else None
     if is_due(anomaly, context.today) and not experiment.skill:
         return DUE_BY_DATE
     fix_day = fix_date(anomaly)
@@ -431,9 +438,11 @@ def experiments_due_section(context):
 
 def experiment_results_section(context):
     """The current experiments counted by result, one line, always shown: `unproven` is its own count,
-    never added to `keep`, and a blank result is `pending`. An anomaly without an experiment, and an
-    archived earlier experiment, are not counted."""
-    counts = Counter(a.experiment.result for a in context.anomalies if a.experiment is not None)
+    never added to `keep`, and a blank result is `pending`. A batch experiment counts once
+    (records.one_per_batch). An anomaly without an experiment, and an archived earlier experiment, are not
+    counted."""
+    counts = Counter(a.experiment.result for a in one_per_batch(a for a in context.anomalies
+                                                                if a.experiment is not None))
     first = ('keep', 'unproven')   # the two outcomes to read first; any other result follows, so a new one shows
     results = first + tuple(result for result in EXPERIMENT_RESULTS if result not in first)
     parts = [f'{result} {counts[result]}' for result in results] + [f'pending {counts[""]}']

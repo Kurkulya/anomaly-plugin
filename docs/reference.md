@@ -597,7 +597,8 @@ python plugins/anomaly/scripts/anomaly.py observe list  --home <dir>
 python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <batch.json | ->
 ```
 
-- `observe list` prints one line per anomaly (open ones by score, then closed ones) so a new
+- `observe list` prints the count line `anomalies: 6 (4 open, 2 closed)`, with ` (K stale)` after
+  `closed` when K of them are stale, one line per anomaly (open ones by score, then closed ones) so a new
   sighting can be matched by root cause, the missing-profile line when keys are missing, and last
   the addenda of observe and of `anomaly:digest` (see Addenda files).
 - `observe apply` records one batch: `{"sightings": [...], "lenses": [...], "kind": {...}}`,
@@ -656,8 +657,9 @@ model cost:
   a reason other than its check date says why.
 - **Experiment results**: one line that counts the current experiments by result:
   `keep N · unproven N · revert N · inconclusive N · pending N` (`pending` is an experiment
-  with no result yet). `unproven` is its own count and is never added to `keep`. An earlier
-  experiment kept under `## Earlier experiments` is not counted.
+  with no result yet). `unproven` is its own count and is never added to `keep`. A batch
+  experiment counts once (`records.one_per_batch`), while Experiments due lists each member. An
+  earlier experiment kept under `## Earlier experiments` is not counted.
 - **Tried and reverted**: experiments with the result `revert`: anomaly, target, metric,
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
@@ -760,7 +762,8 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
 resume or clear). In the first session of an ISO week it prints one line when an open problem
-has a score of 4 or more, or an experiment is due; otherwise nothing. The week is marked in
+has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
+count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 It uses no model: the line is a JSON `systemMessage`, which is shown to you and not added to
 the model's context (plain output from a start hook would be). The hook gets `home` and the data
@@ -852,8 +855,9 @@ missing guard, any other guard, an unknown metric name, a guard equal to the met
 closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
 result blank or `inconclusive`). It also refuses any new experiment while more than
 `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix recorded, a check date on
-or before today and no result (`records.is_due`, by date only, not the session trigger of Due),
-and names that count and the limit: verify or decide them first. A batch counts once, and a
+or before today and no result (`records.is_due`, by date only, not the session trigger of Due), or
+are `inconclusive` with a moved check date on or before today (waiting on `decide`), and names that
+count and the limit: verify or decide them first. A batch counts once, and a
 switch-over is left out, since its check date alone never makes it due. It says how many sessions of the chosen kind ran in the last
 28 days, and warns below 20, the number an experiment waits for (then leave the kind out). When
 the metric or the guard counts sightings and the backlog does not yet cover the 28 days before
@@ -888,7 +892,9 @@ member's signature records the same `fixed_by` and the status `fixed` in every m
 fix, and for `sightings since the fix`, and the fix-day sightings, those of every member
 (`own_sightings` in `anomaly_loop/verdict.py`). The result goes into every member, and a `revert`
 reopens each. `decide` writes your result into every member, once each one is due and beyond the
-numbers. Experiments due lists each member; one `verify` covers them all.
+numbers. Experiments due lists each member; one `verify` covers them all. A member closed as
+`wontfix` or `stale` after the declare (`close`, `close --stale`, or folded by `merge`) is no longer
+one: `fix`, `verify` and `decide` leave it as it is, and the others can be declared again without it.
 
 **An addenda fix.** `fix --addendum '<rule>'`, given in place of `--ref`, makes the change
 itself: it appends the rule with its tag to the target's addenda file (see Addenda files), commits
@@ -2401,9 +2407,9 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `index` rewrites `INDEX.md` from `anomalies/`: open and reopened anomalies in one table,
   highest score first (ties: most recent `last_seen` first), then the closed ones (fixed, wontfix
   and stale) in a separate list. The commands that write records do this for you. The count of
-  `INDEX.md`, of the `index:` line (with a comma for the dot) and of the digest's backlog section
-  is `N open · M closed`, plus ` (K stale)` when K of the closed are stale (`backlog_summary` in
-  `anomaly_loop/index.py`).
+  `INDEX.md`, of the `index:` line and of the `observe list` line (both with a comma for the dot)
+  and of the digest's backlog section is `N open · M closed`, plus ` (K stale)` when K of the
+  closed are stale (`backlog_summary` in `anomaly_loop/index.py`).
 - `digest` prints the review summary for `calibrate`: one block per section, and a section with
   nothing to show is left out, except Experiment results, which always shows. The backlog
   section (counts and the top three anomalies by score) belongs to the index; the others are

@@ -17,7 +17,7 @@ A kind is worked out at read time, never stored. An earlier unit left a `plan` k
 
 ## Accepted risks
 
-- [ ] Trend lines split per kind, so an experiment declared on `unknown` or `config` loses the sessions that move to `plan` or `loop`; the pending experiments with a kind are checked before the change. Owner: VK · Revisit: 2027-01-23.
+- [ ] Trend lines split per kind, so an experiment declared on `unknown` or `config` loses the sessions that move to `plan` or `loop`; a check before the change found 0 of 42 experiment records in the anomaly home declared with kind `unknown` or `config` (2026-10-23). Owner: VK · Revisit: 2027-01-23.
 
 ## Sources
 

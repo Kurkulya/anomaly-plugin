@@ -3154,6 +3154,7 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertRegex(text, r'\bchecks? each fact line\b.{0,80}\bcode\b.{0,40}\bcites?\b', 'the main window does not check each `fact` line against the code it cites')
         self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
         self.assertIn('auto: amend_facts → written', text)
+        self.assertIn('log add <work-unit folder>', text, 'the `log add` call does not take the work-unit folder (fix round 2, 2026-10-23)')
 
     def test_a_fact_line_the_check_does_not_confirm_becomes_a_decision_line(self):
         """AC-25."""

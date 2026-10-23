@@ -613,7 +613,7 @@ def run_verify(args, environ):
         lines.append(f'- sessions skipped for a spawn without .meta.json: {found.no_meta}')
     if not verdict.is_rare_event(found.readings[0].name):
         lines.append(f'- {verdict.SIGHTINGS_SINCE_FIX}: {found.sightings_since}')
-    on_fix_day = verdict.fix_day_line(seen, found)
+    on_fix_day = verdict.fix_day_line(context, seen, found)
     if on_fix_day:
         lines.append(on_fix_day)
     lines.append(f'result: {found.result} ({found.reason})')

@@ -452,7 +452,7 @@ def verdict(context, anomaly):
             f' (it starts on {backlog_start(context)})' if judgeable else ' (it has no sightings yet)')
     own = (readings[0].sightings if is_rare_event(primary.name)
            else REGISTRY[SIGHTINGS_SINCE_FIX].read(context, anomaly, after, after_days).total)
-    on_fix_day = [records.sighting_day(line) for line in dict.fromkeys(anomaly.sightings)].count(fix_day)
+    on_fix_day = [records.sighting_day(line) for line in dict.fromkeys(own_sightings(context, anomaly))].count(fix_day)
     rule = RARE_EVENT_RULE if is_rare_event(primary.name) else VERDICT_RULE
     skipped = (len(trends.fall_backs(context, fix_day, experiment.kind, experiment.skill))
                if experiment.skill else None)
@@ -462,14 +462,15 @@ def verdict(context, anomaly):
     return Verdict(result, f'{reason}; {rule}', readings, own, on_fix_day, skipped, no_factor, no_meta)
 
 
-def fix_day_line(anomaly, found):
-    """The line about the anomaly's sightings on the fix day (in neither window), or None without any.
-    A reopened anomaly with no sighting of any kind after the fix day was reopened by one of them:
+def fix_day_line(context, anomaly, found):
+    """The line about the anomaly's sightings (own_sightings, so a batch's) on the fix day (in neither window), or
+    None without any. A reopened anomaly with no sighting of any kind after the fix day was reopened by one of them:
     that is what observe reopens on, so the kind filter of found.sightings_since does not apply."""
     if not found.fix_day_sightings:
         return None
     fix_day = records.fix_date(anomaly)
-    later = any(day is not None and day > fix_day for day in map(records.sighting_day, anomaly.sightings))
+    later = any(day is not None and day > fix_day
+                for day in map(records.sighting_day, own_sightings(context, anomaly)))
     reopened = anomaly.status == 'reopened' and not later
     return (f'- sightings on the fix day ({records.fix_date(anomaly)}): {found.fix_day_sightings}; in neither '
             'window, so the verdict does not count them' + ('; one of them reopened the anomaly' if reopened else ''))

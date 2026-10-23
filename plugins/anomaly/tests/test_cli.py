@@ -3124,7 +3124,7 @@ class AmendedFactLinesTest(unittest.TestCase):
     def test_the_auto_line_goes_to_a_runners_auto_lines_or_else_to_log_add_and_the_one_list_holds_only_unwritten_lines(self):
         """Ticket 07's review (2026-10-23)."""
         text = self.amended_paragraph()
-        self.assertRegex(text, r'auto: amend_facts → written.{0,120}\brunner\b.{0,60}auto: lines.{0,80}\blog add\b')
+        self.assertRegex(text, r'auto: amend_facts → <ticket>.{0,120}\brunner\b.{0,60}auto: lines.{0,80}\blog add\b')
         self.assertRegex(text, r'\bone list\b.{0,40}\bnot yet written\b')
 
     def test_under_conduct_the_branch_covers_a_runner_and_conducts_own_window(self):
@@ -3148,12 +3148,12 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertRegex(item, r'\bnow false\b.{0,60}\btrue now\b', 'item 11 does not say a claim now false, with what is true now, is a `fact` line')
 
     def test_with_amend_facts_at_auto_the_main_window_checks_each_fact_line_against_the_code_it_cites_and_writes_it_with_no_question(self):
-        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → written` is logged."""
+        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → <ticket>` is logged."""
         text = self.amended_paragraph()
         self.assertRegex(text, r'amend_facts.{0,40}\bauto\b', 'the paragraph does not tie `amend_facts` at `auto` to the fact lines')
         self.assertRegex(text, r'\bchecks? each fact line\b.{0,80}\bcode\b.{0,40}\bcites?\b', 'the main window does not check each `fact` line against the code it cites')
         self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
-        self.assertIn('auto: amend_facts → written', text)
+        self.assertIn('auto: amend_facts → <ticket>', text)
         self.assertIn('log add <work-unit folder>', text, 'the `log add` call does not take the work-unit folder (fix round 2, 2026-10-23)')
         self.assertIn('''anomaly.py" log add <work-unit folder> --stage review '<text>\'''', SkillFileTest.REVIEW_SKILL.read_text(encoding='utf-8'),
                       "review SKILL.md's CLI block has no `log add` call (AMENDED.md points to it; extra docs keep no placeholder)")
@@ -3385,6 +3385,15 @@ class FinishFixesTest(unittest.TestCase):
         self.assertTrue(line, 'runner.md has no bullet that runs anomaly:build through the Skill tool')
         self.assertRegex(line, r'\bfor conduct\b|\bcaller is conduct\b|\bon conduct.s behalf\b',
                          'runner.md does not say it runs build for `conduct`')
+
+    def test_at_amend_facts_auto_only_a_fact_line_that_states_just_the_moved_cite_or_the_corrected_claim_is_written_unasked(self):
+        """D-17 Amended 2026-10-23 (cumulative security review): the line names its ticket in the `auto:` line; any other
+        line is asked as a `decision` line."""
+        text = self.fold(AmendedFactLinesTest.AMENDED)
+        self.assertRegex(text, r'\bjust the moved cite\b.{0,40}\bcorrected claim\b.{0,80}\bno question\b',
+                         'AMENDED.md writes a fact line unasked without limiting it to the moved cite or the corrected claim')
+        self.assertIn('auto: amend_facts → <ticket>', text)
+        self.assertRegex(text, r'\bany other line\b.{0,80}\bdecision\b', 'AMENDED.md does not make any other line a `decision` line')
 
 
 if __name__ == '__main__':

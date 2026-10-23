@@ -1544,6 +1544,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(touches('Touches: a/new.md (new, from `x/old.md`), CONTEXT.md (T-2 row; see `y/z (w).py`), a/new.md'),
                          ('a/new.md', 'CONTEXT.md'))
         self.assertEqual(touches('Touches: none (the probe session; `notes/` for any notes)'), ())
+        self.assertEqual(touches('Touches: a/x.py, e.g. i.e. v1.2 and b.md.'), ('a/x.py', 'b.md'))   # prose is no path
         self.assertEqual(ticket.parse('# 03: T\n').touches, ())
 
     def test_result_plain_or_bold_with_open_text(self):

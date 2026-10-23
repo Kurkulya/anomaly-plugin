@@ -11,4 +11,4 @@ Loaded only for a ticket that covers a `look`, `measure` or `docs` AC. A route i
   - A `look` or `measure` AC not met is a real failure: the same agent fixes it, a delta round, verify again.
   - After a conflict merge (Merge step 3), take the `look` and `measure` proofs again on the new ticket tip.
 - A `docs` AC needs no `Proof:` line; the review checks the doc it names.
-- Review: combined mode when every AC is `look` or `docs`; ticket mode for any other ticket; `risk` adds security in both, as review's Modes say. [AC-19]
+- Review: the mode and the security reviewer follow [review's Modes](../review/SKILL.md). [AC-19]

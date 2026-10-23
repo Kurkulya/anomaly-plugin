@@ -60,7 +60,7 @@ NO_PART = 'fix home: none, names no skill or agent of the plugin'
 UPSTREAM_HEADING = "## Upstream reports not yet sent (offer each; send one only after the user's yes)"
 ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
 COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
-BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex: new on every declare, so no two batches share one
+BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
 
 
 # ---------- batches ----------
@@ -424,6 +424,15 @@ def check_same_draft(label, anomaly, draft):
                           'declare it alone, or bring the two drafts to the same values first')
 
 
+def new_batch_id(anomalies):
+    """BATCH_ID_BYTES random bytes in hex that no experiment of `anomalies` holds as its batch id."""
+    used = {anomaly.experiment.batch for anomaly in anomalies if anomaly.experiment is not None}
+    while True:
+        batch = secrets.token_hex(BATCH_ID_BYTES)
+        if batch not in used:
+            return batch
+
+
 def run_declare(args, environ):
     """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
     id (ADR-0031); options left out keep the draft of the first one."""
@@ -472,7 +481,7 @@ def run_declare(args, environ):
         for member in members:
             member.effort = args.effort
     earlier = list(dict.fromkeys(text for member in members for text in tried_before(anomalies.values(), member)))
-    batch = secrets.token_hex(BATCH_ID_BYTES) if len(members) > 1 else ''
+    batch = new_batch_id(anomalies.values()) if len(members) > 1 else ''
     for member in members:
         archive_for_declare(home, member)
         member.experiment = records.Experiment(expect=expect, metric=metric, guard=guard, kind=kind, skill=skill,

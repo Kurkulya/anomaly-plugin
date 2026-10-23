@@ -29,7 +29,7 @@ run, which is exactly what is flagged. A target with no history has no grace. Th
 hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems always flag the target.
 
 Stale: open or reopened problems seen once whose last_seen is more than STALE_DAYS days
-old are offered as wontfix. Wins are left out: a win is not closed as wontfix.
+old are offered as `stale`, a closed status that a later sighting reopens. Wins are never offered.
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least
@@ -217,7 +217,7 @@ def stale(context):
             continue
         age = (context.today - date.fromisoformat(a.last_seen)).days
         if age > STALE_DAYS:
-            lines.append(f'- {a.signature}: seen once, last on {a.last_seen} ({age} days ago); offer wontfix')
+            lines.append(f'- {a.signature}: seen once, last on {a.last_seen} ({age} days ago); offer stale')
     return ['## Stale anomalies'] + lines if lines else []
 
 

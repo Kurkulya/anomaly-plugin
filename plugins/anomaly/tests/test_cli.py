@@ -40,7 +40,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 275   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 484   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 855   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -2786,6 +2786,61 @@ class BuildRunnerTest(unittest.TestCase):
             for phrase in ('also after a resume', 'goes through SubagentHandback', 'by agent ID'):
                 with self.subTest(brief=name, phrase=phrase):
                     self.assertIn(phrase, text)
+
+    def conduct_step(self, number):
+        """One numbered step line of conduct's SKILL.md, whitespace folded, backticks kept."""
+        lines = self.CONDUCT.read_text(encoding='utf-8').splitlines()
+        return ' '.join(next((line for line in lines if line.startswith(f'{number}. ')), '').split())
+
+    def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
+        """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
+        calls = [line for line in self.CONDUCT.read_text(encoding='utf-8').splitlines()
+                 if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"') and ' conduct next ' in line]
+        self.assertEqual(len(calls), 1, 'the CLI calls list has no single `conduct next` line')
+        for token in ('<unit>', '--json', '--context <estimate>'):
+            with self.subTest(token=token):
+                self.assertIn(token, calls[0])
+
+    def test_conducts_plan_go_on_and_context_steps_run_conduct_next_and_act_on_each_action(self):
+        """AC-23 (D-14, D-48 and the Amended line under AC-23): steps 8, 14 and 15 each run `conduct next`; between them
+        `wave` runs the listed tickets, `ask_user` asks the named stop, `finish` goes to Finish, and `fresh_session` shows
+        the fresh-session card at once with no question. Short phrases only, so the wording around them stays free."""
+        steps = {number: self.conduct_step(number) for number in (8, 14, 15)}
+        for number, step in steps.items():
+            with self.subTest(step=number):
+                self.assertIn('conduct next', step, f'step {number} does not run `conduct next`')
+        joined = ' '.join(steps.values())
+        with self.subTest(action='wave'):
+            self.assertTrue(self.near(joined, '`wave`', 'run', 'ticket', span=200), 'no `wave` action that runs the listed tickets')
+        with self.subTest(action='ask_user'):
+            self.assertTrue(self.near(steps[8], '`ask_user`', 'asks its', '`parallel_pick`', '`context_stop`', span=250),
+                            'step 8 has no `ask_user` action that asks the named stop')
+            self.assertTrue(self.near(steps[8], '`in_progress`', 'resumes', span=60), 'step 8 does not resume an `in_progress` ticket')
+            self.assertIn('without `--context`', steps[8], 'step 8 does not rerun `conduct next` without `--context`')
+        with self.subTest(rule='every wave goes through step 4'):
+            self.assertIn('then step 4', steps[14], 'step 14 does not send the `conduct next` result to step 4')
+        with self.subTest(action='finish'):
+            self.assertTrue(self.near(joined, '`finish`', 'Finish', span=200), 'no `finish` action that goes to Finish')
+        with self.subTest(action='fresh_session'):
+            self.assertTrue(self.near(joined, '`fresh_session`', 'card', 'no question', span=250),
+                            'no `fresh_session` action that shows the fresh-session card at once with no question')
+
+    def test_conducts_text_no_longer_asks_the_parallel_or_sequential_question_or_the_200k_question(self):
+        """AC-23 (D-6, D-7, D-35): both questions leave SKILL.md; the stops are `conduct next` actions now."""
+        text = self.folded(self.CONDUCT)
+        for gone in ('parallel or sequential', '200k', 'go on here or in a fresh session'):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, text)
+
+    def test_conduct_writes_an_auto_line_for_each_automatic_choice_and_the_stop_report_lists_those_lines(self):
+        """AC-23 (D-6): `log add` writes `auto: <stop> → <choice>`; one sentence ties the stop report to listing the `auto:` lines."""
+        text = self.folded(self.CONDUCT)
+        with self.subTest(rule='the auto line'):
+            self.assertTrue(self.near(text, 'log add', 'auto: <stop> → <choice>', span=120), '`log add` does not write `auto: <stop> → <choice>`')
+        with self.subTest(rule='the stop report lists them'):
+            sentences = re.split(r'(?<=[.;]) ', text)
+            self.assertTrue(any('auto:' in part and 'report' in part and 'list' in part for part in sentences),
+                            'no sentence says the stop report lists the `auto:` lines')
 
 
 if __name__ == '__main__':

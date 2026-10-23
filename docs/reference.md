@@ -2804,7 +2804,16 @@ only at the Run step, and the docs-pass brief
   and a claim that changes the scope goes to you first. The wave plan is one line per ticket with
   its `Touches:` paths. A ticket whose gate is closed waits. An agent on the `deep_analysis` model
   role, with effort, writes research notes to `research/NN-slug.md` in the unit folder, and a
-  `ticket amend` line puts their path on the ticket, so `build` passes it on.
+  `ticket amend` line puts their path on the ticket, so `build` passes it on. Then `conduct` acts
+  on `conduct next` (see Next step), on the result the go-on step got if there is one, so it is
+  not run twice: `wave` runs the listed tickets. `ask_user` asks you the named stop, except
+  `in_progress`: you confirmed it at the start, so the ticket resumes as the wave. `frontier` is
+  handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
+  pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
+  `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
+  finish, and `fresh_session` goes to the context stop below. Each choice made without asking you
+  writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
+  the next stop report lists those `auto:` lines.
 - **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
   on the `orchestrate` model role, with effort, gets the ticket's absolute path, the integration
   worktree and the "last review" value, runs `anomaly:build` through the Skill tool and hands back
@@ -2830,9 +2839,10 @@ only at the Run step, and the docs-pass brief
   The end-of-run `worklog add` still runs once for the run (at the finish, or at the first stop
   that has none yet). Then the five lines of the wave report. With an MR, one more line gives its
   size as a number.
-- **Parallel pick.** A wave of two or more tickets with disjoint `Touches:` paths is the only wave
-  that asks you a question: parallel or sequential. Any other wave is sequential and starts without
-  one. After a parallel pick, `PARALLEL.md` marks each ticket `par` or `seq` (disjoint touches, no
+- **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
+  checklist as far as code can see it, with no question; with `parallel_pick: ask` under
+  `user_stops:` it asks you and shows the checklist. After a parallel pick, `PARALLEL.md` marks
+  each ticket `par` or `seq` (disjoint touches, no
   shared `seams.md` owner, medium or larger; several `look` tickets may be `par`), builds a prep branch for a
   shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain worktree per
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
@@ -2853,10 +2863,14 @@ only at the Run step, and the docs-pass brief
   Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
   one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
   `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
-- **Go on or stop.** A sequential wave with no open decision and a tip that is not red goes straight
-  on. It stops for a parallel pick, a scope change, a red tip and the ready gate. Past 200k tokens
-  it asks after the report: go on here (first) or a fresh session, offered in the desktop app as a
-  chip with the kickoff text, in a plain CLI session as the printed text.
+- **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
+  again, then goes back to the plan (gate, claim check, research), whose last step acts on this
+  same result, so no wave starts without the plan. It stops for a scope change, a red tip
+  and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
+  limit in Next step the action is `fresh_session`: after the report, if any, with no question,
+  `conduct` shows the fresh-session card with the kickoff text, in the desktop app as a chip, in a
+  plain CLI session as the printed text. With `context_stop: ask` under `user_stops:` it asks you
+  instead.
 - **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
   that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
   the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or

@@ -21,7 +21,8 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     whose dispatch count is short) has no value: it is skipped, never read as 0; verify counts
     the second and third kinds, a session of both as the third. Resolved by name in resolve_metric, so it is not in REGISTRY;
   - `sightings since the fix`: the anomaly's own sightings, for a batch experiment those of every
-    member (ADR-0031) (the rare-event primary, judged by recurrence), and `<category> sightings` for each category (e.g. `rework sightings`,
+    member (ADR-0031) (the rare-event primary, judged by recurrence), and `<category> sightings`
+    for each category (e.g. `rework sightings`,
     `late-catch sightings`): sightings of problems of that category. Sightings are rare, so they are
     compared as a rate: sightings per session.
 User corrections and review misses reach the backlog as rework and late-catch sightings, so those

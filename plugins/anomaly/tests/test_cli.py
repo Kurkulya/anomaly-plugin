@@ -41,7 +41,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 275   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 299   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 427   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -526,8 +526,7 @@ class SkillFileTest(unittest.TestCase):
 
     def routes_sentences(self):
         """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
-        parts = re.split(r'(?<=[.;])\s+|\n\s*[-*]\s|\n\n', self.build_routes_text())
-        return [' '.join(part.split()) for part in parts if part.strip()]
+        return rule_sentences(self.build_routes_text())
 
     def test_routes_write_a_look_proof_only_when_every_look_ac_is_met_and_a_measure_proof_only_when_the_value_meets_the_ac_and_not_met_is_a_real_failure(self):
         """Workflow-routes ticket 03, review round 1 (High): a proof line is never written for an AC that is not met;
@@ -552,6 +551,55 @@ class SkillFileTest(unittest.TestCase):
     def test_routes_name_the_look_report_path_under_proof(self):
         """Workflow-routes ticket 03, review round 1: ticket 06's ui_check brief writes `.anomaly/<unit>/proof/<NN>-look.md`."""
         self.assertRegex(self.BUILD_ROUTES.read_text(encoding='utf-8') if self.BUILD_ROUTES.is_file() else '', r'proof/[^\s`]*look')
+
+    def test_routes_give_a_parallel_look_ticket_the_wave_proof_and_no_ui_check_of_its_own(self):
+        """Workflow-routes ticket 06, AC-25 and its Amended line (2026-10-23), D-30: build/SKILL.md is at its cap, so the
+        `--wave` rule sits in ROUTES.md: a look ticket of a parallel wave gets `Proof: look wave <n>` through `--wave`, not its own `ui_check`."""
+        sentences = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'(?i)\bparallel\b', s) and '--wave' in s
+                            and re.search(r'(?i)\b(?:no|not|never|without|skip)\b[^.;]{0,60}`?ui_check`?|\bown `?ui_check`?', s) for s in sentences),
+                        'no ROUTES.md rule gives a parallel look ticket the --wave proof and no ui_check of its own')
+
+    def test_the_ui_doc_compares_each_look_ac_with_its_explore_reference_file_when_explore_md_exists_and_otherwise_runs_the_walkthrough(self):
+        """Workflow-routes ticket 06, AC-23 and its Amended line (2026-10-22): the reference files are the `Reference:` lines
+        of explore.md; a look AC not met names both files; without explore.md the walkthrough runs as today."""
+        _, look, _, _ = constants.PROOF_KINDS
+        text = self.BUILD_UI_DOC.read_text(encoding='utf-8')
+        sentences = rule_sentences(text)
+        self.assertTrue(any('explore.md' in s and re.search(rf'\b{look}\b', s) and re.search(r'(?i)\breference\b', s) and re.search(r'(?i)\bcompar', s)
+                            for s in sentences), 'no rule compares each look AC with its reference file when explore.md exists')
+        self.assertIn('Reference:', text)
+        self.assertTrue(any(re.search(r'\bnot met\b', s) and re.search(r'\bboth\b', s) and re.search(r'(?i)\bfile names?\b', s) for s in sentences),
+                        'no rule names both file names for a look AC that is not met')
+        self.assertTrue(any('explore.md' in s and 'walkthrough' in s and re.search(r'(?i)\b(?:no|without|not|otherwise|absent|missing)\b', s) for s in sentences),
+                        'no rule runs the walkthrough when there is no explore.md')
+
+    def test_the_ui_doc_writes_its_report_to_proof_nn_look_md_and_build_states_the_exception_to_cli_only_anomaly_edits(self):
+        """Workflow-routes ticket 06, AC-23 and its Amended lines (2026-10-23): the report (met or not met per look AC, with the
+        screenshot names) is written to `.anomaly/<unit>/proof/<NN>-look.md`; one sentence of build's docs states that write as
+        an exception to the rule that every `.anomaly` edit goes through the CLI."""
+        lines = self.BUILD_UI_DOC.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(any(re.search(r'proof/[^\s`]*look\.md', line) and re.search(r'\bmet\b', line) and re.search(r'(?i)screenshot', line)
+                            and re.search(r'(?i)\bwrit', line) for line in lines),
+                        'no UI-CHECK.md line writes the met or not met report with screenshot names to proof/<NN>-look.md')
+        sentences = rule_sentences('\n\n'.join(path.read_text(encoding='utf-8') for path in (self.BUILD_SKILL, self.BUILD_ROUTES, self.BUILD_UI_DOC)))
+        self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'\bWrite\b', s) and re.search(r'proof/[^\s`]*look|look\.md|\breport\b', s)
+                            for s in sentences), 'no sentence names the report write as an exception to CLI-only .anomaly edits')
+
+    def test_the_ui_doc_copies_the_report_screenshots_beside_it_and_routes_pass_the_absolute_report_and_explore_paths(self):
+        """Workflow-routes ticket 06 review round 1: the session scratchpad is lost on a resume, so the screenshots the report
+        names are copied into its `proof/` folder, inside the stated exception; the agent's checkout is the worktree, so
+        build passes the absolute report path and the explore.md path."""
+        ui = rule_sentences(self.BUILD_UI_DOC.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'(?i)\bcop(?:y|ies)\b', s) and re.search(r'(?i)screenshot', s) and 'proof/' in s for s in ui),
+                        'no UI-CHECK.md rule copies the report screenshots into the proof folder')
+        self.assertTrue(any(re.search(r'(?i)\babsolute\b', s) and re.search(r'(?i)\breport path\b', s) for s in ui),
+                        'UI-CHECK.md does not write to the absolute report path its dispatch gives')
+        routes = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'(?i)screenshot', s) and re.search(r'(?i)\bcop(?:y|ies)\b', s)
+                            for s in routes), 'the exception to CLI-only .anomaly edits does not cover the screenshot copies')
+        self.assertTrue(any(re.search(r'(?i)\bpass', s) and re.search(r'(?i)\babsolute\b', s) and 'explore.md' in s and re.search(r'(?i)\breport path\b', s)
+                            for s in routes), 'ROUTES.md does not pass the absolute report and explore.md paths')
 
     def test_the_implementer_brief_names_the_explore_branch_as_the_design_reference_and_keeps_look_code_but_rebuilds_behaviour_code(self):
         """Workflow-routes ticket 03, AC-20 (D-4) and its Amended line: with `explore.md` present the brief names its
@@ -2485,6 +2533,132 @@ class DocsAtFinishTest(unittest.TestCase):
         self.assertRegex(section, r'`docs pass` line[^.]{0,20}\bskip the pass\b')
         self.assertRegex(section, r'`<key>-docs`[^.]{0,80}`--no-ff`')
         self.assertIn('`docs pass none`', section)
+
+
+def rule_sentences(text):
+    """The sentences and list items of a doc, whitespace folded (a sentence ends at `. ` or `; `)."""
+    parts = re.split(r'(?<=[.;])\s+|\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
+    return [' '.join(part.split()) for part in parts if part.strip()]
+
+
+class LookWavesTest(unittest.TestCase):
+    """Workflow-routes ticket 06 (AC-24, AC-25, AC-33 conduct half, AC-34 conduct half; the `ui_check` and ROUTES.md halves
+    of AC-23, AC-25 and AC-33 are in SkillFileTest). Key words only, so the wording stays free. Conduct's SKILL.md is at its
+    byte cap, so SKILL.md holds one pointer line to WAVES.md in Run and one in Finish, and the wave rules may sit in any doc
+    of the conduct folder (WAVES.md, PARALLEL.md)."""
+    CONDUCT = ConductSkillTest.SKILL
+    PARALLEL = ConductSkillTest.PARALLEL
+    WAVES = CONDUCT.parent / 'WAVES.md'
+    WAVES_MAX_BYTES = 3 * 1024   # the wave ui_check, the deferred proof and the final screenshot set, loaded only for a wave or unit with look ACs
+
+    def conduct_text(self):
+        """Every doc of the conduct folder as one text: where a wave rule sits is free."""
+        return '\n\n'.join(path.read_text(encoding='utf-8') for path in sorted(self.CONDUCT.parent.glob('*.md')))
+
+    def any_sentence(self, patterns, message):
+        """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
+        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in rule_sentences(self.conduct_text())), message)
+
+    def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish_and_the_doc_fits_its_cap(self):
+        """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
+        for `look` tickets or ACs; the doc fits its cap."""
+        self.assertTrue(self.WAVES.is_file(), 'skills/conduct/WAVES.md is missing')
+        self.assertLessEqual(self.WAVES.stat().st_size, self.WAVES_MAX_BYTES)
+        fields, body = frontmatter.split(self.CONDUCT.read_text(encoding='utf-8'))
+        self.assertNotIn(self.WAVES.name, ' '.join(str(value) for value in fields.values()))
+        self.assertEqual(body.count(self.WAVES.name), 2, 'SKILL.md does not name WAVES.md on exactly two lines')
+        for heading, section in (('Run', body.split('\n## Run', 1)[1].split('\n## ', 1)[0]), ('Finish', body.split('\n## Finish', 1)[1])):
+            named = [line for line in section.splitlines() if self.WAVES.name in line]
+            with self.subTest(section=heading):
+                self.assertEqual(len(named), 1, f'{heading} does not name WAVES.md on one line')
+                self.assertRegex(named[0], r'\blook\b')
+
+    def test_the_finish_points_to_the_screenshot_doc_before_the_ship_step(self):
+        """AC-24: the final screenshot step comes before `anomaly:ship`."""
+        finish = ' '.join(self.CONDUCT.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split())
+        pointer, ship = finish.find(self.WAVES.name), finish.find('`anomaly:ship`')
+        self.assertGreater(pointer, -1, 'Finish does not point to WAVES.md')
+        self.assertGreater(ship, -1, 'Finish has no `anomaly:ship` step')
+        self.assertLess(pointer, ship, 'the screenshot pointer comes after `anomaly:ship`')
+
+    def test_the_finish_shows_the_final_screenshot_set_to_the_user_once_by_look_ac_id_before_ship(self):
+        """AC-24: once, labelled by `look` AC id, before `anomaly:ship`."""
+        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'(?i)\buser\b'), 'no rule shows the user the screenshot set once')
+        self.any_sentence((r'(?i)screenshot', r'\bAC id\b', r'\blook\b'), 'no rule labels the screenshots by look AC id')
+        self.any_sentence((r'(?i)screenshot', r'\bbefore\b', r'`anomaly:ship`'), 'no rule shows the screenshots before `anomaly:ship`')
+
+    def test_the_parallel_doc_lets_several_look_tickets_be_par_and_drops_the_one_ui_check_ticket_limit(self):
+        """AC-25, D-22: the checklist rule `at most one par ticket needs the ui_check port` is replaced; a sentence says two
+        or more `look` tickets can be `par`."""
+        self.assertNotRegex(' '.join(self.PARALLEL.read_text(encoding='utf-8').split()), r'(?i)at most one[^.;]*`?ui_check`?')
+        self.any_sentence((r'\blook\b', r'\bpar\b', r'(?i)\b(?:two or more|several|more than one|any number|each|all)\b'),
+                          'no rule says several look tickets can be par')
+
+    def test_a_wave_runs_one_ui_check_on_the_integration_tip_after_its_merges_and_each_failure_starts_one_fix_round_off_that_tip(self):
+        """AC-25, D-22."""
+        self.any_sentence((r'`ui_check`', r'\bwave\b', r'integration tip', r'\bmerges?\b', r'(?i)\b(?:one|once|per wave|each wave)\b'),
+                          'no rule runs one ui_check per wave on the integration tip after the merges')
+        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\b(?:each|one)\b', r'\bbranch\b', r'\btip\b'),
+                          'no rule starts one fix round on a branch off the tip for each failure')
+
+    def test_conduct_calls_ticket_proof_with_wave_and_with_the_report_path_and_writes_the_report_path_only_for_a_met_wave_report(self):
+        """AC-33 (conduct half), D-30: both `ticket proof` call forms parse; the report path goes on each ticket of the wave
+        only when that report has every `look` AC met; a not-met report leaves the wave proof open; each failure is one fix
+        round, then a new check."""
+        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', self.conduct_text())]
+        parser = cli.build_parser()
+        for name, form in (('--wave', r'ticket proof \S+ look --wave \S+$'), ('report path', r'ticket proof \S+ look \S*proof/\S*look\.md$')):
+            with self.subTest(form=name):
+                found = [call for call in calls if re.match(form, call)]
+                self.assertTrue(found, f'no `ticket proof <ticket> look ...` call with the {name} in the conduct docs')
+                for call in found:   # each placeholder filled with 1, as the pipeline-files parse check does
+                    try:
+                        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
+                    except (cli.UsageError, ValueError):
+                        self.fail(f'the CLI parser refuses: {call}')
+        self.any_sentence((r'(?i)\breport\b', r'\bmet\b', r'(?i)\b(?:only|unless)\b', r'(?i)\b(?:every|all)\b', r'(?i)\bticket'),
+                          'no rule writes the report path on each ticket only when every look AC is met')
+        self.any_sentence((r'\bnot met\b', r'(?i)\bopen\b'), 'no rule leaves the wave proof open for a not-met report')
+        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\bnew (?:`?ui_check`? )?check\b|\bagain\b|\bre-?runs?\b'),
+                          'no rule follows each fix round with a new check')
+
+    def test_conduct_starts_no_next_wave_while_a_wave_proof_is_open_and_names_the_ticket(self):
+        """AC-34 (conduct half): the open `Proof: look wave <n>` line is read from `ticket show`; no next wave while one is
+        open; the stop names the ticket."""
+        self.any_sentence((r'(?i)\bnext wave\b', r'(?i)\bopen\b', r'(?i)\bwave proof\b|Proof: look wave', r'(?i)\b(?:no|not|never|stop|stops|wait|waits|refuse|refuses)\b',
+                           r'(?i)\bnam\w*\b[^.;]*\bticket'), 'no rule starts no next wave while a wave proof is open, naming the ticket')
+        self.any_sentence((r'ticket show', r'Proof: look wave'), 'no rule reads the open wave proof from ticket show')
+
+    def test_a_wave_fix_round_merge_gets_a_warm_delta_round_then_one_verify_then_the_new_check(self):
+        """Ticket 06 review round 1: as build's fix rounds and conduct's step 18, a wave fix round is reviewed and verified."""
+        self.any_sentence((r'(?i)\bfix round\b', r'\bmerge\b', r'`anomaly:review` delta[^;]*\bwarm\b[^;]*`command verify`[^;]*`ui_check`'),
+                          'no rule runs a warm delta round and one verify after a wave fix round merge, before the new ui_check')
+
+    def test_the_finish_set_comes_from_the_step_19_check_on_the_final_tip_and_its_named_report(self):
+        """Ticket 06 review round 1: a wave report can show a screen a later wave changed, so the set shown once comes
+        from step 19's `ui_check` on the final tip, whose report has a named path in `proof/`."""
+        self.any_sentence((r'`ui_check`', r'final tip', r'(?i)\bstep 19\b'), 'no rule runs the finish ui_check on the final tip')
+        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'proof/finish-look\.md'), 'the screenshot set does not come from the finish report')
+
+    def test_the_wave_check_gets_the_absolute_report_and_explore_paths_and_the_report_path_goes_only_on_wave_proof_tickets(self):
+        """Ticket 06 review round 1 (Lows): the agent's checkout is the worktree, so the dispatch passes absolute paths; the
+        report path goes only on tickets that hold `Proof: look wave <n>`, not on a `par` ticket with no look AC."""
+        self.any_sentence((r'(?i)\bpass\b', r'(?i)\babsolute\b', r'proof/wave-[^\s`]*look\.md', r'explore\.md'),
+                          'the wave check is not passed the absolute report and explore.md paths')
+        self.any_sentence((r'\bmet\b', r'(?i)\bonly\b', r'\bholds?\b[^.;]*Proof: look wave'),
+                          'the met report path is not limited to the tickets that hold the wave proof')
+
+    def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
+        """Ticket 06 review round 1, AC-34 Amended line: a fresh or chip session never reads WAVES.md unless KICKOFF.md
+        names the open wave proofs and the doc."""
+        lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
+                        'KICKOFF.md has no line that names the open wave proofs and WAVES.md')
+
+    def test_a_look_ac_not_met_in_the_finish_report_stops_as_a_red_verify(self):
+        """Ticket 06 review round 2: `mr verified` reads only open wave proofs, so a failed final look must stop the finish."""
+        self.any_sentence((r'(?i)\bfinish report\b', r'\bnot met\b', r'(?i)\bstop', r'(?i)\bred verify\b'),
+                          'no rule stops the finish when its report has a look AC not met')
 
 
 class FinishFileAdrTest(unittest.TestCase):

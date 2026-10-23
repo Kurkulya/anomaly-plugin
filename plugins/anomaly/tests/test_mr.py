@@ -1088,6 +1088,33 @@ class GateLineTest(MrCase):
                 assert_cli_error(self, self.run_gate(action, 'no-such-ref'), 'no-such-ref')
                 self.assertFalse((self.folder / 'mr.md').exists())
 
+    def put_ticket(self, number, slug, *proofs):
+        """A done ticket of the unit with one `Proof:` line per entry of `proofs`, as `ticket proof` writes them."""
+        text = slice_ticket(number, status='done').replace('Status: done\n', 'Status: done\n' + ''.join(f'Proof: {p}\n' for p in proofs))
+        write_text(self.folder / 'tickets' / f'{number}-{slug}.md', text)
+
+    def test_verified_refuses_while_a_ticket_has_an_open_look_wave_proof_naming_the_ticket_and_writes_nothing(self):
+        """AC-34 (D-30): `Proof: look wave <n>` is open until the wave's report path replaces it; the refusal names the ticket
+        that holds it, not one whose look proof is closed."""
+        self.put_ticket('01', 'alpha', 'look .anomaly/demo-unit/proof/01-look.md')
+        self.put_ticket('02', 'bravo', 'look wave 3')
+        result = self.run_gate('verified', self.c2)
+        assert_cli_error(self, result, '02-bravo')
+        self.assertNotIn('01-alpha', result[2])
+        self.assertFalse((self.folder / 'mr.md').exists())
+
+    def test_verified_passes_once_the_wave_proof_is_a_report_path_and_reviewed_ignores_an_open_wave_proof(self):
+        """AC-34 (D-30): a report path that merely contains the word `wave`, and a `measure` proof, are not open wave proofs;
+        only `verified` reads the proofs."""
+        self.put_ticket('01', 'alpha', 'look .anomaly/demo-unit/proof/wave-3-look.md', 'measure wc -l a.py = 4')
+        self.put_ticket('02', 'bravo', 'look wave 3')
+        code, out, err = self.run_gate('reviewed', self.c2)
+        self.assertEqual(code, 0, (out, err))
+        self.put_ticket('02', 'bravo', 'look .anomaly/demo-unit/proof/02-look.md')
+        code, out, err = self.run_gate('verified', self.c2)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(f'Verified: {self.c2}', (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines())
+
 
 class FinishTest(MrCase):
     """`mr finish <work unit folder> --open '<item>' --breaking '<item>'` (mr-body-finish-results ticket 01): one

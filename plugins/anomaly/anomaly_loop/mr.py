@@ -55,7 +55,8 @@ through git), and each leaves the other lines as they were. A work unit folder k
 ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`, which holds only the `MR:` line: the gate
 lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket reviewed`, `ticket verified`), so
 `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be a work unit folder (a folder in
-`.anomaly/`, not `adhoc`).
+`.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the unit has an open
+`Proof: look wave <n>` line, and names each such ticket.
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
@@ -491,11 +492,22 @@ def run_show(args, environ):
     return 0
 
 
+def open_wave_proofs(folder):
+    """The names of the unit's tickets that hold an open `Proof: look wave <n>` line (`ticket proof --wave`): the full
+    value is read, since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
+    return [path.stem for path in frontier.ticket_paths(folder / check.TICKETS_DIR)
+            if any(map(ticket.is_wave_proof, ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof')))]
+
+
 def write_gate(args, label):
     found = locate(args.target)
     if not found.unit:
         raise RecordError(f'{args.target}: mr {label.lower()} is for a work-unit folder; an ad-hoc ticket keeps its '
                           f'own line: run `ticket {label.lower()} <ticket> <sha>`')
+    if label == VERIFIED_LABEL and (waiting := open_wave_proofs(Path(args.target))):
+        raise RecordError(f'mr verified: an open `Proof: {ticket.LOOK} {ticket.PROOF_WAVE} <n>` line in '
+                          f'{", ".join(waiting)}; the wave ui_check report path replaces it first '
+                          f'(`ticket proof <ticket> {ticket.LOOK} <report path>`)')
     sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
     state = read_state(found.state)
     state[label] = sha

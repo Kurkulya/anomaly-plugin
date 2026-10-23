@@ -470,6 +470,12 @@ def record_proof(text, kind, values, wave=None):
     return join_lines(lines)
 
 
+def is_wave_proof(value):
+    """True for a `Proof:` value that is an open wave proof, `look wave <n>` as record_proof writes it; a report path
+    that holds the word `wave` is not one."""
+    return value.split()[:2] == [LOOK, PROOF_WAVE]
+
+
 def tick(lines, number, explicit):
     """Tick every unticked checkbox of AC-<number> outside fenced code blocks; an explicitly named AC
     with no checkbox is an error."""

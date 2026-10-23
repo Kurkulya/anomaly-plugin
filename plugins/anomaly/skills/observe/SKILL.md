@@ -167,8 +167,9 @@ For "log this: ..." or "note: ...".
    `kind`, `category`, `scope`, `impact`, `summary`, `text`, `session`, `repo`, and `fix` for a
    problem; `target` may stay empty.
 4. Reply in one line: `Logged: <signature> (new)` or `Logged: <signature> (seen n times, score s)`,
-   adding `; it was fixed (or stale), so it is reopened` or `; it is wontfix, so it keeps that status` when
-   the script printed `reopened:` or `wontfix:`. If it printed `skipped:`, say that this session
+   adding `; it was fixed, so it is reopened` or `; it was stale, so it is reopened` when the script's
+   `reopened:` line says `was fixed` or `was stale`, or `; it is wontfix, so it keeps that status` when
+   it printed `wontfix:`. If it printed `skipped:`, say that this session
    already counted.
 
 When you work around an environment problem on your own during a session, offer a note in one

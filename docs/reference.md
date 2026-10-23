@@ -1447,6 +1447,57 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
   or names a blocker with no ticket file, is an error. One `anomaly:` line names each such ticket,
   nothing else is printed, and the exit code is 2.
 
+## Next step
+
+`conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
+choices of conduct, decided in code instead of prose
+([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
+unit's `seams.md` and the user stops of `ports`, and writes nothing. The JSON is `json.dumps` with its
+default arguments: one line, with ASCII escapes. `--json` is required; it is the only form.
+
+```
+python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json [--context <k>] [--home <dir>]
+```
+
+- `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
+  of 0 or more; with none, the context stop does not apply. At 300000 or more the action is
+  `fresh_session`, whatever the tickets say; at 299999 it is the action of the unit's state.
+- Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
+  and `reason` is there for every one:
+
+  | action | keys after `schema` and `action` | when |
+  |---|---|---|
+  | `wave` | `reason`, `mode`, `tickets` | tickets can start |
+  | `fresh_session` | `reason` | `--context` is 300000 or more |
+  | `ask_user` | `stop`, `reason` | a stop is set to `ask`, or no ticket can start |
+  | `finish` | `reason` | every ticket is done |
+
+- The action comes from the first rule that holds, in this order: the context at 300000 or more; no
+  ticket left to do (`finish`); no ticket that can start, which is a blocked, waiting or running
+  frontier (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
+- `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
+  `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
+  `parallel` or `sequential`. A ticket is `par` when it shares no touched path with another startable
+  ticket, edits no owner of a `seams.md` line that another one edits too, and names a touched path.
+  Any other ticket is `seq`, and its `reason` names the path or the owner. The wave is `parallel`
+  only with two or more `par` tickets; with fewer, every ticket is `seq` and `mode` is `sequential`.
+  This is the checklist of the parallel wave (`PARALLEL.md`) as far as code can see it: the rule
+  "medium or larger" needs a size that tickets do not carry, so conduct may still move a `par`
+  ticket to `seq`.
+- A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
+  outside brackets that has a `/` or ends in a file extension. A bracketed note is never read for
+  paths. A seam owner is touched when `seams.names_path` takes the ticket's path and the owner path of
+  the ledger line for the end of one another; the ledger lines are read with the `seams` readers.
+- A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
+  turns `fresh_session` into the question, and `parallel_pick` turns a `parallel` wave into it (a
+  `sequential` wave has nothing to pick). The names, the defaults and the check of the values belong
+  to `ports` (`Resolution.user_stops`); the profile mistake that `ports` refuses is refused here too:
+  one `anomaly:` line, exit 2, nothing printed.
+- An unknown unit folder, a `--context` that is not a whole number of 0 or more, and a ticket that
+  `frontier` reports as an error (see Frontier) end the command with one `anomaly:` line and exit 2.
+- When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
+  output stays one JSON line.
+
 ## Progress
 
 `progress --json` prints where one work unit stands as one JSON object on one line, for a UI to
@@ -2488,7 +2539,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
   prints what one work unit cost; the options are in the same section.
 - `log` takes the action `add`, which appends one line to a work unit's `log.md`; see the same section.
 - `frontier` takes a work-unit folder and prints the tickets that can start now; see Frontier.
-- `conduct` takes the action `status`, which prints the five-line wave report of a work unit; see Wave report.
+- `conduct` takes the actions `status`, which prints the five-line wave report of a work unit (see Wave report), and `next`, which prints the next step as one JSON object (see Next step).
 - `mr` takes the actions `body` (writes the MR body of a work unit or an ad-hoc ticket to a file), `put`, `ready`, `show`, `reviewed` and `verified`; see MR body and MR.
 - `docs` takes the action `scan`, which prints the overdue ADRs, the deferral notes without an owner and date, and the dead paths of `CLAUDE.md` files; see Docs scan.
 - `pkg-facts` prints the same registry facts (latest version, date, licence, deprecated,

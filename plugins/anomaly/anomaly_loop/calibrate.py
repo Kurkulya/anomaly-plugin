@@ -13,7 +13,7 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member
-  decide   the user's result for an experiment the numbers could not judge
+  decide   the user's result for an experiment the numbers could not judge, into every member of a batch
   close    mark anomalies wontfix (stale ones)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
@@ -610,19 +610,25 @@ def measurable(anomaly):
 
 
 def run_decide(args, environ):
+    """Write the user's result into the anomaly and, for a batch experiment, into every member
+    (records.batch_members); each member must be due and beyond the numbers."""
     context = digest.context_from_args(args, environ, strict=True)
     anomalies = addenda.writable(context)
     anomaly = addenda.find(anomalies, args.signature)
-    reason = trends.experiment_due(context, anomaly)
-    if reason is None:
-        raise RecordError(f'the experiment of {anomaly.signature} is not due')
-    if reason != trends.DUE_FOR_DECISION and measurable(anomaly):
-        raise RecordError(f'the numbers can still judge {anomaly.signature}: run `calibrate verify` first')
-    removed = write_result(context.home, anomaly, args.result, 'decided by the user')
-    print('\n'.join([f'decided: {anomaly.signature} result {args.result}'
+    members = records.batch_members(anomalies.values(), anomaly)
+    for member in members:
+        reason = trends.experiment_due(context, member)
+        if reason is None:
+            raise RecordError(f'the experiment of {member.signature} is not due')
+        if reason != trends.DUE_FOR_DECISION and measurable(member):
+            raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
+    signatures = [member.signature for member in members]
+    removed = [line for member in members for line in write_result(context.home, member, args.result,
+                                                                   'decided by the user')]
+    print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}'
                      + ('; reopened' if args.result == 'revert' else '')] + removed))
-    print(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
-                                 COMMIT_PREFIX + f'decide {anomaly.signature}'))
+    print(observe.save_anomalies(context.home, args.today, anomalies, signatures,
+                                 COMMIT_PREFIX + f'decide {", ".join(signatures)}'))
     return 0
 
 

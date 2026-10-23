@@ -3362,5 +3362,21 @@ class AutoObserveTest(unittest.TestCase):
         self.assertRegex(auto, r'\bat ask\b.{0,20}\b(?:does nothing|does not run)\b', 'auto mode does not do nothing at `ask`')
 
 
+class FinishFixesTest(unittest.TestCase):
+    """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
+    asked for. The class sits at the end of the file so no cited line above it moves. Key words, matched in lower case with
+    backticks and line breaks folded away, so the wording stays free."""
+
+    def fold(self, path):
+        self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
+        return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split()).lower()
+
+    def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
+        """Ticket 09's Restates line, docs pass: TEST-WRITER.md says what BRIEFS.md says (BytePlanTest pins BRIEFS.md)."""
+        sentences = re.split(r'(?<=[.:;])\s+', self.fold(PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md'))
+        self.assertTrue(any(all(word in sentence for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
+                        'no sentence of TEST-WRITER.md says the byte-cap stop stays when the raise in the slice D-n is not enough')
+
+
 if __name__ == '__main__':
     unittest.main()

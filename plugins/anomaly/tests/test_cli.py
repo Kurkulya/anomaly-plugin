@@ -57,7 +57,7 @@ class SkillFileTest(unittest.TestCase):
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
         'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
     }
-    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 312   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22)
+    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 328   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22); +16: conduct also dispatches the UI walkthrough (workflow-routes cumulative review, 2026-10-23)
     SPECIFY_SKILL_MAX_BYTES = 8 * 1024 + 19   # specify only: the explore.md read and the tagged example ACs (workflow-routes ticket 04, 2026-10-23)
 
     def skills(self):

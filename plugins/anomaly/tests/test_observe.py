@@ -127,15 +127,17 @@ class SeenAgainTest(ObserveCase):
         self.assertEqual((found.summary, found.proposed_fix, found.category, found.target, found.scope),
                          ('What went wrong.', 'Change the thing.', 'automated-checks', '', 'global'))
 
-    def test_a_fixed_anomaly_is_reopened_and_the_user_is_told(self):
-        write_anomaly_text(self.home, 'slow-check', 2, 1, status='fixed', category='automated-checks')
-        code, out, _ = self.apply(observed())
-        self.assertEqual(code, 0)
-        found = self.anomaly()
-        self.assertEqual((found.status, found.occurrences), ('reopened', 2))
-        reopened = [line for line in out.splitlines() if line.startswith('reopened: ')]
-        self.assertEqual(len(reopened), 1)
-        self.assertIn('slow-check', reopened[0])
+    def test_a_fixed_or_stale_anomaly_is_reopened_and_the_user_is_told(self):
+        for status in ('fixed', 'stale'):
+            with self.subTest(status=status):
+                write_anomaly_text(self.home, 'slow-check', 2, 1, status=status, category='automated-checks')
+                code, out, _ = self.apply(observed())
+                self.assertEqual(code, 0)
+                found = self.anomaly()
+                self.assertEqual((found.status, found.occurrences), ('reopened', 2))
+                reopened = [line for line in out.splitlines() if line.startswith('reopened: ')]
+                self.assertEqual(len(reopened), 1)
+                self.assertIn('slow-check', reopened[0])
 
     def test_a_wontfix_anomaly_keeps_its_status_gets_the_sighting_and_is_mentioned(self):
         write_anomaly_text(self.home, 'slow-check', 2, 1, status='wontfix', category='automated-checks')

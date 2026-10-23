@@ -15,7 +15,7 @@ CHURN_MIN_COMMITS = 3                # needs-rework: this many commits ...
 CHURN_WINDOW_DAYS = 28               # ... within this many days
 REWORK_MIN_OPEN_PROBLEMS = 3         # needs-rework: or this many open or reopened problems about one target
 CHURN_GRACE_DAYS = 14                # targets created or rewritten this recently are exempt
-STALE_DAYS = 60                      # one-sighting anomalies older than this are offered as wontfix
+STALE_DAYS = 21                      # one-sighting problems older than this are offered as stale (ADR-0032)
 UNUSED_DAYS = 56                     # a plugin skill unused this long is proposed for removal
 TREND_WINDOW_DAYS = 14               # digest trends: last window against the one before
 EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the relevant kind ...
@@ -44,7 +44,7 @@ WORKFLOW_CATEGORIES = ('rework', 'late-catch', 'handoff-loss', 'manual-step', 'b
                        'pipeline-fit')                                      # capture pass 2: the way of working
 CATEGORIES = ENVIRONMENT_CATEGORIES + WORKFLOW_CATEGORIES
 ACTIVE_STATUSES = ('open', 'reopened')
-STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix')
+STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix', 'stale')   # stale: written by `calibrate close --stale` (ADR-0032)
 IMPACT_RANGE = (1, 3)
 EFFORTS = ('S', 'M', 'L')
 EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')

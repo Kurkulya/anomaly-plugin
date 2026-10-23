@@ -83,6 +83,12 @@ class IndexSectionTest(DigestCase):
         self.assertEqual(index.digest_section(self.context),
                          ['## Backlog', '4 open · 1 closed', '- 6  b', '- 4  c', '- 3  d'])
 
+    def test_backlog_count_line_shows_the_stale_anomalies(self):
+        write_text(self.home / 'anomalies' / 'a.md', anomaly_text('a', 1, 1))
+        write_text(self.home / 'anomalies' / 'z.md', anomaly_text('z', 3, 3, status='fixed'))
+        write_text(self.home / 'anomalies' / 'old.md', anomaly_text('old', 1, 1, status='stale'))
+        self.assertEqual(index.digest_section(self.context)[1], '1 open · 2 closed (1 stale)')
+
     def test_empty_backlog_says_so(self):
         self.assertEqual(index.digest_section(self.context), ['## Backlog', '0 open · 0 closed'])
 

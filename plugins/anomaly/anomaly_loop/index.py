@@ -1,7 +1,8 @@
 """The backlog index: home/INDEX.md generated from home/anomalies/, and its digest section.
 
 Open and reopened anomalies are one table ranked by score, then the newest last_seen;
-fixed and wontfix ones are listed under `## Closed`. An invalid record stops the index.
+fixed, wontfix and stale ones are listed under `## Closed`, and the count line names the stale
+ones. An invalid record stops the index.
 """
 from pathlib import Path
 
@@ -15,8 +16,12 @@ def cell(value):
 
 
 def backlog_summary(anomalies, separator=' · '):
-    """'N open · M closed': the one place that counts the backlog."""
-    return f'{len(records.ranked(anomalies))} open{separator}{len(records.closed(anomalies))} closed'
+    """'N open · M closed', plus ' (K stale)' when K of the closed are stale: the one place that counts
+    the backlog."""
+    done = records.closed(anomalies)
+    stale = sum(a.status == 'stale' for a in done)
+    return (f'{len(records.ranked(anomalies))} open{separator}{len(done)} closed'
+            + (f' ({stale} stale)' if stale else ''))
 
 
 def backlog_line(anomalies):

@@ -39,7 +39,7 @@ The `calibrate` actions:
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
 | `verify` | `--signature` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
-| `close` | `--signature` (repeat) | marks anomalies `wontfix` |
+| `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
 | `drop` | `<signature>`, `--reason '<text>'` | removes the addenda line of an experiment that has a verdict, keeps the result, and logs the reason under the anomaly's `## Addenda log`; a blank or `inconclusive` result is no verdict yet |
 
@@ -85,7 +85,9 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   by the user.
 - **Near-duplicates**: propose which record stays (usually the one seen more often) and, after a
   yes, run `merge`. The folded record becomes `wontfix` and says where it went.
-- **Stale anomalies**: offer to close them; after a yes, run `close` with every chosen signature.
+- **Stale anomalies**: problems seen once and not seen for longer than the stale limit (the
+  digest gives each age). Offer to close them as `stale`; after a yes, run `close --stale` with
+  every chosen signature. A later sighting reopens one.
 - **Unused plugin skills**: propose removal as an anomaly about that skill (see step 5); a line
   that says it is protected by a win is not proposed.
 - **Addenda to re-check**: the digest's `## Addenda to re-check` section lists addenda lines whose

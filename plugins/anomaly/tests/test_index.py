@@ -45,6 +45,16 @@ class IndexTextTest(IndexCase):
         self.assertIn('- [done](anomalies/done.md) — fixed', closed_part)
         self.assertNotIn('[done]', open_part)
 
+    def test_a_stale_anomaly_is_listed_as_closed_and_counted_in_the_header(self):
+        write_anomaly_text(self.home, 'a', 1, 1)
+        write_anomaly_text(self.home, 'done', 1, 1, status='fixed')
+        write_anomaly_text(self.home, 'old', 1, 1, status='stale')
+        text = index.write_index(self.home, date(2026, 10, 4))
+        self.assertIn('1 open · 2 closed (1 stale) · score = impact × occurrences', text)
+        open_part, closed_part = text.split('## Closed')
+        self.assertIn('- [old](anomalies/old.md) — stale', closed_part)
+        self.assertNotIn('[old]', open_part)
+
     def test_a_pipe_in_a_value_does_not_break_the_table(self):
         write_text(self.home / 'anomalies' / 'p.md', anomaly_text('p', 1, 1).replace('target:', 'target: a | b'))
         self.assertIn('a \\| b', index.write_index(self.home, date(2026, 10, 4)))

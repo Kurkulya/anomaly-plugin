@@ -16,8 +16,8 @@ A batch is {"sightings": [...], "lenses": [...], "kind": {...}}; every key is op
   kind      session, kind
 
 The whole batch is checked before anything is written. Then: occurrences + 1, `last_seen` and a
-new first line in `## Sightings` for a match (a `fixed` anomaly becomes `reopened`, a `wontfix`
-one keeps its status), a new file otherwise; new lens lines and the kind override are appended, a
+new first line in `## Sightings` for a match (a `fixed` or `stale` anomaly becomes `reopened`, a
+`wontfix` one keeps its status), a new file otherwise; new lens lines and the kind override are appended, a
 replaced lens line rewrites the whole file in one step with every other line kept byte-for-byte
 (re-read at write time, damaged lines included); the index is regenerated (the reply then
 lists the top anomalies by score); and when home is inside a git repository only the paths
@@ -201,6 +201,9 @@ def record_sightings(anomalies, sightings, today):
             anomaly.status = 'reopened'
             by = f' by {anomaly.fixed_by}' if anomaly.fixed_by else ''
             lines.append(f'reopened: {anomaly.signature} was fixed{by}; the fix did not hold')
+        elif anomaly.status == 'stale':
+            anomaly.status = 'reopened'
+            lines.append(f'reopened: {anomaly.signature} was stale; it is seen again')
         elif anomaly.status == 'wontfix':
             lines.append(f'wontfix: {anomaly.signature} keeps status wontfix; the sighting was added')
     return lines, changed, counted

@@ -657,11 +657,13 @@ def register(commands, common):
                        help=f'{LOOK}: the ui_check report path; {MEASURE}: the command, then the value')
     proof.add_argument('--wave', type=records.count_option,
                        help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
-    amended = action('amend', run_amend, 'add Amended <date>: <text> at the end of the file, or below an AC-n / D-n line',
+    amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
+                                         'or below an AC-n / D-n line',
                      'path of the ticket, stories.md or decisions.md')
-    amended.add_argument('text', help='the note, one line (checked for private content)')
+    amended.add_argument('text', nargs='+', help='a note, one line (checked for private content); several notes '
+                                                 'write one line each, in order, and one refused note writes none')
     amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n of decisions.md; '
-                                                       'the line goes below it and below the Amended lines already under it')
+                                                       'each line goes below it and below the Amended lines already under it')
     adhoc = actions.add_parser('adhoc', parents=[common],
                                help='write .anomaly/adhoc/<date>-<slug>.md under the main checkout from a task text '
                                     'or --from a checked draft')
@@ -784,7 +786,11 @@ def draft_ticket(path, slug, today):
 
 
 def run_amend(args, environ):
-    edit(args.ticket, lambda text: amend(text, args.today, args.text, args.after))
+    def change(text):
+        for note in args.text:   # each in memory, below the one before; a refused note raises before edit's one write
+            text = amend(text, args.today, note, args.after)
+        return text
+    edit(args.ticket, change)
     return 0
 
 

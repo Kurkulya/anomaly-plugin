@@ -77,7 +77,7 @@ REVIEW_MODES = ('ticket', 'delta', 'cumulative', 'combined', 'rules', 'spec', 't
 STATE_FILE = 'measure-state.json'
 NUDGE_MARKER_FILE = 'nudge-week'
 PROMPT_CACHE_FILE = Path('cache') / 'prompts.jsonl'
-LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised]} line per reviewer, its counts over its rounds
+LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious]} line per reviewer, its counts over its rounds
 LENS_BATCH_FILE = 'lens-batch-{session}.json'   # the observe batch `lens tally sum` writes for a session
 WORKLOG_START_FILE = 'worklog-starts.jsonl'   # append-only: a {feature, stage, [ticket,] started} line per `worklog start`,
                                               # a {feature, stage, [ticket,] consumed} line when `worklog add` has read it

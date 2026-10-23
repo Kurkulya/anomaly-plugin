@@ -21,8 +21,8 @@ experiment replaces one, the old one becomes a line under `## Earlier experiment
 (archive_experiment, newest first, with the whole `fixed_by` and the reason), so a reverted attempt
 is never lost.
 
-Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, plus `revised` on the
-lines that have it;
+Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, plus `revised` and
+`serious` on the lines that have them;
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
@@ -459,25 +459,30 @@ def merge_anomalies(kept, folded):
 
 # ---------- line files ----------
 
-def check_revised(label, accepted, revised):
-    """Refuse a revised count that is no count of 0 or more, or is more than `accepted`: it counts the
-    accepted findings whose fix differed from the one the reviewer proposed, so it is a subset of them."""
+PART_OF_ACCEPTED = {'revised': 'accepted findings whose fix differed from the proposed one',
+                    'serious': 'accepted Blocker and High findings'}   # the optional lens counts, each a subset of accepted
+
+
+def check_revised(label, accepted, revised, key='revised'):
+    """Refuse a revised (or, with key 'serious', a serious) count that is no count of 0 or more, or is more
+    than `accepted`: each counts a subset of the accepted findings (PART_OF_ACCEPTED)."""
     if not is_count(revised):
-        raise RecordError(f'{label}: revised must be a whole number of 0 or more')
+        raise RecordError(f'{label}: {key} must be a whole number of 0 or more')
     if revised > accepted:
-        raise RecordError(f'{label}: revised {revised} is more than accepted {accepted}; revised counts only '
-                          'accepted findings whose fix differed from the proposed one')
+        raise RecordError(f'{label}: {key} {revised} is more than accepted {accepted}; {key} counts only '
+                          f'{PART_OF_ACCEPTED[key]}')
 
 
-def lens_record(session_id, day, lens, accepted, rejected, revised=None, label='a lens line'):
-    """A lenses.jsonl line; `revised` is written only when given, so two-count lines keep their shape.
-    `label` starts the error about a wrong revised count (the caller's name for the entry)."""
+def lens_record(session_id, day, lens, accepted, rejected, revised=None, label='a lens line', serious=None):
+    """A lenses.jsonl line; `revised` and `serious` are written only when given, so two-count lines keep their
+    shape. `label` starts the error about a wrong revised or serious count (the caller's name for the entry)."""
     if not session_id or not lens or not is_date(day) or not (is_count(accepted) and is_count(rejected)):
         raise RecordError('a lens line needs a session id, a date, a lens name and two counts of 0 or more')
     record = {'session_id': session_id, 'date': day, 'lens': lens, 'accepted': accepted, 'rejected': rejected}
-    if revised is not None:
-        check_revised(label, accepted, revised)
-        record['revised'] = revised
+    for key, count in (('revised', revised), ('serious', serious)):
+        if count is not None:
+            check_revised(label, accepted, count, key)
+            record[key] = count
     return record
 
 

@@ -12,7 +12,7 @@ A batch is {"sightings": [...], "lenses": [...], "kind": {...}}; every key is op
             scope, impact, summary, fix (a problem needs one) and optionally target. For an
             existing signature only `impact` can matter (it may raise the anomaly's impact); its
             other text stays as written.
-  lens      session, lens, accepted, rejected; optionally revised (no more than accepted)
+  lens      session, lens, accepted, rejected; optionally revised and serious (each no more than accepted)
   kind      session, kind
 
 The whole batch is checked before anything is written. Then: occurrences + 1, `last_seen` and a
@@ -24,8 +24,8 @@ lists the top anomalies by score); and when home is inside a git repository only
 written, plus the index, are committed.
 
 A session counts once per anomaly and once per lens: a second sighting from the same session is
-skipped, and a later lens record of the session replaces its line when none of accepted, rejected
-and revised is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
+skipped, and a later lens record of the session replaces its line when none of accepted, rejected,
+revised and serious is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
 counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch.
 
 Free text (sighting, summary, fix, target, scope) is the writer's own process wording: one short
@@ -45,7 +45,7 @@ from .files import RecordError, dump, read_input, write_lines
 
 SIGHTING_KEYS = ('signature', 'text', 'session', 'repo', 'kind', 'category', 'target', 'scope', 'impact',
                  'summary', 'fix')
-LENS_KEYS = ('session', 'lens', 'accepted', 'rejected', 'revised')   # revised is optional
+LENS_KEYS = ('session', 'lens', 'accepted', 'rejected', 'revised', 'serious')   # revised and serious are optional
 KIND_KEYS = ('session', 'kind')
 BATCH_KEYS = ('sightings', 'lenses', 'kind')
 
@@ -124,7 +124,7 @@ def parse_lens(item, number, today):
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
     return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
-                               item.get('rejected'), item.get('revised'), label)
+                               item.get('rejected'), item.get('revised'), label, item.get('serious'))
 
 
 def parse_kind(item, today):
@@ -207,10 +207,10 @@ def record_sightings(anomalies, sightings, today):
 
 
 def lens_change(stored, record):
-    """'smaller', 'same' or 'larger': the record's accepted, rejected and revised against the stored line's.
-    A missing value, or a stored one that is no count, counts as 0; one smaller value makes it 'smaller'."""
+    """'smaller', 'same' or 'larger': the record's accepted, rejected, revised and serious against the stored
+    line's. A missing value, or a stored one that is no count, counts as 0; one smaller value makes it 'smaller'."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)
-             for key in ('accepted', 'rejected', 'revised')]
+             for key in ('accepted', 'rejected', 'revised', 'serious')]
     if any(new < old for new, old in pairs):
         return 'smaller'
     return 'larger' if any(new > old for new, old in pairs) else 'same'
@@ -226,8 +226,8 @@ def record_lenses(home, lens_records):
     appended, replaced, lines = {}, {}, []
     for record in lens_records:
         name, key = record['lens'], (record['session_id'], record['lens'])
-        revised = f', revised {record["revised"]}' if 'revised' in record else ''
-        counts = f'(accepted {record["accepted"]}, rejected {record["rejected"]}{revised})'
+        optional = ''.join(f', {part} {record[part]}' for part in ('revised', 'serious') if part in record)
+        counts = f'(accepted {record["accepted"]}, rejected {record["rejected"]}{optional})'
         if not record['accepted'] and not record['rejected']:
             lines.append(f'skipped: lens {name} has no accepted or rejected findings')
             continue
@@ -239,7 +239,7 @@ def record_lenses(home, lens_records):
         change = lens_change(current, record)
         if change == 'smaller':
             raise RecordError(f'lens {name}: session {record["session_id"]} already has a line with a larger '
-                              f'accepted, rejected or revised count than {counts}; a later record of the same '
+                              f'accepted, rejected, revised or serious count than {counts}; a later record of the same '
                               f'session and lens with a smaller count is refused')
         if change == 'same':
             lines.append(f'skipped: lens {name} already logged for this session')

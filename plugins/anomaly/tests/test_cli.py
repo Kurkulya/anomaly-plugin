@@ -338,6 +338,27 @@ class SkillFileTest(unittest.TestCase):
         self.assertIn('none of its findings was fixed', step9)
         self.assertNotIn('had no Blocker or High', step9)
 
+    def test_the_lens_tally_call_passes_the_serious_count_and_step_9_defines_it(self):
+        """Autopilot-loop ticket 01, AC-37 (D-31): the call line carries `--serious <n>`, the accepted Blocker and High findings."""
+        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
+        call = next(line for line in text.splitlines() if 'lens tally add' in line)
+        self.assertIn('--serious <n>', call)
+        step9 = ' '.join(next(line for line in text.splitlines() if line.startswith('9. ')).split())
+        self.assertRegex(step9, r'(?i)\bserious\b[^.;]*\bBlocker\b[^.;]*\bHigh\b')
+
+    def test_the_same_file_line_and_cause_from_two_axes_is_marked_also_axis_and_counted_once_in_the_lens_that_owns_the_cause(self):
+        """Autopilot-loop ticket 01, AC-39 (D-32): one block of the review text holds the rule and the three owners."""
+        blocks = [' '.join(block.split()) for block in self.REVIEW_SKILL.read_text(encoding='utf-8').split('\n\n')]
+        rule = [block for block in blocks if '`also <axis>`' in block]
+        self.assertTrue(rule, 'no block of the review skill names `also <axis>`')
+        block = rule[0]
+        self.assertIn('file:line', block)
+        self.assertIn('same cause', block)
+        self.assertRegex(block, r'(?i)\bonce\b')
+        self.assertRegex(block, r'(?i)correctness\W+`code`')
+        self.assertRegex(block, r'(?i)\b(?:spec|docs)\b[^.]{0,20}`feature`')
+        self.assertRegex(block, r'(?i)\bOWASP\b\W+`security`')
+
     def test_cumulative_mode_reads_stories_md_and_decisions_md_and_not_spec_md(self):
         """AC-85; the old layout's `spec.md` is no longer read (ADR-0011)."""
         text = self.review_text()

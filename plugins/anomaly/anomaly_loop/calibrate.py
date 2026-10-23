@@ -8,9 +8,10 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
            experiment: the same block, with one `batch` id, in each anomaly (ADR-0031)
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
-           anomaly of a batch experiment with any member's signature; with
-           `--addendum` the CLI makes the change itself, a line in an addenda file in home (ADR-0023); refused
-           when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
+           anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
+           removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
+           (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
+           file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
@@ -44,7 +45,7 @@ import secrets
 import sys
 from collections import Counter, namedtuple
 from datetime import date, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import addenda, digest, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream, verdict
 from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
@@ -61,6 +62,7 @@ UPSTREAM_HEADING = "## Upstream reports not yet sent (offer each; send one only 
 ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
 COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
 BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
+BUDGET_SKIPPED = 'budget: skipped, no commit of a plugin checkout to count (a file ref, or no plugin checkout)'
 OVERDUE_LIMIT = 10   # `declare` is refused while more experiments than this are past their check date with no verdict
 
 
@@ -550,9 +552,30 @@ def check_fixable(anomaly):
                           'before the change')
 
 
+def check_skill_budget(context, label, ref, budget):
+    """Refuse a fix whose ref is a commit of the plugin checkout that adds more lines than it removes in a plugin
+    `SKILL.md`, unless `budget` (the line removed or merged, or why none can go) is given. Returns BUDGET_SKIPPED when
+    there is no commit to count: no plugin checkout (gitrepo.plugin_repo), or a ref that names no commit there, such as
+    a file; else None."""
+    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
+    commit = None if plugin is None else gitrepo.resolve_commit(plugin[0], ref.strip())
+    if commit is None:
+        return BUDGET_SKIPPED
+    repo, folder = plugin
+    skills = PurePosixPath(gitrepo.relative_specs(repo, [folder])[0]) / 'skills'
+    changes = gitrepo.line_changes(repo, gitrepo.merge_range(commit))
+    grown = [f'{path} (+{added - deleted})' for added, deleted, path in changes
+             if added > deleted and PurePosixPath(path).name == 'SKILL.md'
+             and PurePosixPath(path).parent.parent == skills]
+    if grown and not budget:
+        raise RecordError(f'{label}: {gitrepo.short(commit)} adds more lines than it removes in {", ".join(grown)}; '
+                          "pass --budget '<the line removed or merged, or why none can go>'")
+    return None
+
+
 def run_fix(args, environ):
     """Record the fix in the anomaly and, for a batch experiment, in every member (records.batch_members): the
-    same ref and date in each."""
+    same ref and date in each, and the `--budget` text (check_skill_budget) in each one's `## Addenda log`."""
     context = digest.context_from_args(args, environ, strict=True)
     home, today, anomalies = context.home, args.today, addenda.writable(context)
     anomaly = addenda.find(anomalies, args.signature)
@@ -576,10 +599,16 @@ def run_fix(args, environ):
     addendum = None if args.addendum is None else checked_addendum(context, anomaly, label, args.addendum, environ)
     ref = args.ref if addendum is None else addenda.home_relative(home, addendum.path)
     privacy.check_text(label, 'ref', ref.strip(), SIGHTING_MAX_CHARS)
+    budget = (args.budget or '').strip()
+    if budget:
+        privacy.check_text(label, 'budget', budget, SIGHTING_MAX_CHARS)
     fixed_by = records.fixed_by_text(day, ref)
+    skipped = check_skill_budget(context, label, ref, budget)
     for member in members:
         member.fixed_by = fixed_by
         member.status = 'fixed'
+        if budget:
+            addenda.log_line(member, f'budget {day.isoformat()} · {budget}')
         if not records.is_date(member.experiment.check_by):
             member.experiment.check_by = (day + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
     written = [] if addendum is None else write_addendum(home, anomaly, addendum)
@@ -590,6 +619,8 @@ def run_fix(args, environ):
     else:
         lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · check by {experiment.check_by}'
                  + (f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else '')]
+    if skipped:
+        lines.append(skipped)
     lines.append(observe.save_anomalies(home, today, anomalies, signatures,
                                         COMMIT_PREFIX + f'fix {", ".join(signatures)}'))
     print('\n'.join(written + lines))
@@ -782,6 +813,8 @@ def register(commands, common):
     change.add_argument('--ref', help='the commit or file that holds the change')
     change.add_argument('--addendum', help="the rule line to append to the target skill's or agent's addenda file "
                                            'in home; that file becomes the ref')
+    fix.add_argument('--budget', help='for a commit that adds more lines than it removes in a plugin SKILL.md: the line '
+                                      'removed or merged, or why none can go; recorded with the fix')
     fix.add_argument('--date', help='the day it landed (default today)')
     verify = action('verify', run_verify, 'judge a due experiment and write its result')
     verify.add_argument('--signature', required=True)

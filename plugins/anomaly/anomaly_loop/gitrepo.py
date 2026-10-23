@@ -342,6 +342,17 @@ def changed_line_count(repo, range_spec):
     return total
 
 
+def line_changes(repo, range_spec):
+    """(added, deleted, path) for each file that differs over `range_spec` (`A..B`), the path after the change,
+    renames not detected (a renamed file is one deleted and one added); a binary file counts 0 and 0."""
+    changes = []
+    done = run(repo, 'diff', '--numstat', '--no-renames', '-z', '--end-of-options', range_spec)
+    for entry in filter(None, done.stdout.split('\0')):
+        added, deleted, path = entry.split('\t', 2)
+        changes.append((int(added) if added.isdigit() else 0, int(deleted) if deleted.isdigit() else 0, path))
+    return changes
+
+
 def changed_files(repo, range_spec):
     """The files that differ over `range_spec` (`A..B` or `A...B`) as a list of Change, in git's order,
     renames detected. A range that does not resolve is a GitError."""

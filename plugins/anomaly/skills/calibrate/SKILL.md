@@ -36,7 +36,7 @@ The `calibrate` actions:
 | `plan` | | housekeeping, then the open problems in batches, then the upstream reports not yet sent, then the metric names, the allowed guards and the sessions per kind |
 | `effort` | `--set <signature>=S\|M\|L` (repeat) | sets the effort of anomalies |
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
-| `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself |
+| `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
 | `verify` | `--signature` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
 | `close` | `--signature` (repeat) | marks anomalies `wontfix` |
@@ -182,6 +182,10 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    batch: every anomaly of it gets the same ref and date, and a second `fix` is refused, so the
    changes must land as that one ref (add `--date` when the change
    landed on an earlier day; it can never be earlier than the day the experiment was declared).
+   When that commit adds more lines than it removes in any plugin `SKILL.md`, `fix` refuses it
+   unless you add `--budget '<the line removed or merged, or why none can go>'`; the text is
+   recorded in every anomaly of the batch. A file `--ref`, or no plugin checkout, has no diff to
+   count: the check is skipped and `fix` says so.
    For an addenda fix home (step 5), skip step 3: `fix --addendum` makes the change and records it.
    The anomalies become `fixed`; a new sighting of one later reopens it.
 

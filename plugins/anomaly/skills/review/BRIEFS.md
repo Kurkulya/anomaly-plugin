@@ -9,6 +9,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - Seam ledgers: every `.anomaly/*/seams.md`. [R6, I26]
 - A CI log is read only through the CLI's `ci log`, never by piping the CI tool's output.
 - Word limit: 500 words (delta: 250).
+- Every answer, also after a resume or an incoming message, goes through SubagentHandback if you have it; follow-ups reach you by agent ID. [D-5, D-40]
 
 ## anomaly:code
 

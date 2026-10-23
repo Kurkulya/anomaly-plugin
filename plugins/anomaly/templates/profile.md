@@ -81,6 +81,11 @@ models:
   review_security: <model>
   deep_analysis: <model>
   browse: <model>
+  orchestrate: <model>
+# Optional: user stops set to `auto` or `ask`, one `name: value` per indented line.
+# Names and core defaults: see User stops in the reference.
+# user_stops:
+#   context_stop: ask
 ---
 
 Free text after the closing line is ignored.

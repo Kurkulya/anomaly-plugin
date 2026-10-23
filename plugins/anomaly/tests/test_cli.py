@@ -2719,6 +2719,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
+    RUNNER_MAX_BYTES = 1024   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
@@ -2754,12 +2755,16 @@ class BuildRunnerTest(unittest.TestCase):
                             'the Run step does not dispatch anomaly:runner on orchestrate with the path, <wt> and "last review"')
             self.assertIn('RUNNER.md', run, 'the Run step does not name RUNNER.md')
         with self.subTest(rule='stop answered by agent ID'):
-            self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'stop:', 'answer', 'agent ID', span=300), 'no `stop:` hand-back is answered by agent ID')
+            self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'stop:', 'ask the user', 'answer', 'agent ID', span=300), 'no `stop:` hand-back is answered by agent ID')
         with self.subTest(rule='waiting is no news'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'waiting:', 'no news', span=300), '`waiting:` is not taken as no news')
         with self.subTest(rule='no summary stops the wave'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'no close summary', 'stops the wave', 'ticket', 'new runner', 'ticket lines', span=400),
                             'a run with no close summary, `stop:` or `waiting:` does not stop the wave and resume from its ticket lines')
+
+    def test_the_conduct_runner_doc_fits_in_1_KB(self):
+        self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
+        self.assertLessEqual(self.RUNNER_DOC.stat().st_size, self.RUNNER_MAX_BYTES)
 
     def test_conduct_builds_inline_after_the_spawn_depth_warning_or_a_no_agent_tool_stop_and_writes_the_auto_line_with_the_reason(self):
         """AC-57, D-59 and its Amended lines (the rules live in conduct/RUNNER.md, Amended 2026-10-23): the `ports` warning is

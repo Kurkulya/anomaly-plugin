@@ -10,5 +10,4 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - Write no production code. Do not commit: the main window commits the test alone.
 - Edit files only with Edit or Write, never with a shell edit or a heredoc. [X5]
 - A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used.
-- Send your report as your final message text: each test with `file:line`, why it fails, and the run count, in at most 150 words. [I13]
-- Every answer, also after a resume or an incoming message, goes through SubagentHandback if you have it; follow-ups reach you by agent ID. [D-5, D-40]
+- Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: each test with `file:line`, why it fails, and the run count, in at most 150 words. [I13, D-5, D-40]

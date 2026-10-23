@@ -2675,5 +2675,22 @@ class FinishFileAdrTest(unittest.TestCase):
         self.assertIn('mr finish', text)
 
 
+class ReadmeMetricTest(unittest.TestCase):
+    """Workflow-routes ticket 09, AC-32."""
+    README = PLUGIN.parent.parent / 'README.md'
+    METRIC = 'active minutes per merged ticket'
+
+    def test_the_readme_names_the_metric_its_formula_and_the_sessions_it_leaves_out(self):
+        if not self.README.is_file():
+            self.skipTest('no README.md two folders above the plugin: an installed copy, not the repository')
+        text = self.README.read_text(encoding='utf-8')
+        paragraphs = [flat for flat in (' '.join(part.split()).lower() for part in re.split(r'\n\s*\n', text))
+                      if self.METRIC in flat]
+        self.assertTrue(paragraphs, f'README.md does not name {self.METRIC!r}')
+        for words in ('divided by', 'build line', 'left out'):
+            with self.subTest(words=words):
+                self.assertIn(words, paragraphs[0])
+
+
 if __name__ == '__main__':
     unittest.main()

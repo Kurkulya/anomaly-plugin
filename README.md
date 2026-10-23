@@ -48,6 +48,10 @@ when the backlog needs you. The **measure run** refreshes the metrics in the bac
 start of each new session. The **subagent Bash check** stops a subagent from writing files
 through the shell.
 
+An experiment can name the metric **active minutes per merged ticket**: a session's active minutes
+divided by the number of work-unit build lines with a ticket that the session wrote. A session
+with no such build line is left out, not counted as 0.
+
 ### Pipeline
 
 One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through these stages:

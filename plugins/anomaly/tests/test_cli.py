@@ -3155,6 +3155,8 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
         self.assertIn('auto: amend_facts → written', text)
         self.assertIn('log add <work-unit folder>', text, 'the `log add` call does not take the work-unit folder (fix round 2, 2026-10-23)')
+        self.assertIn('''anomaly.py" log add <work-unit folder> --stage review '<text>\'''', SkillFileTest.REVIEW_SKILL.read_text(encoding='utf-8'),
+                      "review SKILL.md's CLI block has no `log add` call (AMENDED.md points to it; extra docs keep no placeholder)")
 
     def test_a_fact_line_the_check_does_not_confirm_becomes_a_decision_line(self):
         """AC-25."""

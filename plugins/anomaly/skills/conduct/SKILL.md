@@ -28,6 +28,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <tip> --max-min 30 --
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage conduct --session ${CLAUDE_SESSION_ID} --docs <unit> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --quiet --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" conduct status <unit> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" conduct next <unit> --json --context <estimate> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr reviewed <unit> <tip> --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr verified <unit> <tip> --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item>' --breaking '<item>'
@@ -45,7 +46,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 5. `anomaly:facts` (`explore` role: model, effort if set) checks the wave's code claims and returns only the claims that are false or moved, one line each. [O14, L3, AC-16] A long check: say it takes minutes first; a stated tool limit cites its source and a workaround. [N7]
 6. Each such claim: `ticket amend`, no `--after`. A claim whose fix changes the scope goes to the user; the wave waits. [O14, AC-17]
 7. Research the wave needs: an agent (`deep_analysis` role, effort) writes `<unit>/research/NN-slug.md`; `ticket amend <ticket> 'research notes: <path>'` puts the path, not the text, on the ticket build reads. [O13, D-6, AC-20]
-8. Show the plan: one line per ticket, `<NN-slug> | touches: <paths of its Touches: line>`. [N7, AC-18] Two or more tickets whose touches are pairwise disjoint: ask once, parallel or sequential; only a parallel pick reads PARALLEL.md. [O44, AC-19] Any other wave is sequential and starts without a question. [N1]
+8. Show the plan: one line per ticket, `<NN-slug> | touches: <paths of its Touches: line>`. [N7, AC-18] `conduct next`: `wave` runs its `tickets`, `parallel` per PARALLEL.md (read on that pick); `ask_user` asks its `stop` (`in_progress`, `frontier`: step 2; `parallel_pick`: show `tickets`); `finish`: Finish; `fresh_session`: step 15. [O44, AC-19, N1]
 
 ## Run
 
@@ -60,8 +61,8 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 
 ## Go on or stop
 
-14. A sequential wave with no open decision and a tip that is not red: next wave. Stop for a parallel pick, a scope change, a red tip, the ready gate. At a stop, offer the next steps as buttons if a question tool exists, else text. [C2, Amended 2026-10-09] While the user decides, prepare the next claim check. [N1, O44, O43, AC-30] Every stop of a run (a blocker, an `anomaly:` line, a red tip, a scope change, a failed verify) first writes `worklog add` if this run wrote none. [AC-32]
-15. Under 200k tokens of context: same window. Past it: after the report, ask whether to go on here or in a fresh session, go on here first (buttons as in step 14); on fresh session, offer it as below. [N13, L4, AC-31]
+14. No open decision, tip not red: `conduct next`, as in step 8. Stop for `ask_user`, a scope change, a red tip, the ready gate. Each unasked choice (`parallel`, `fresh_session`): `log add` `auto: <stop> → <choice>`; the next stop report lists the `auto:` lines. At a stop, offer the next steps as buttons if a question tool exists, else text. [C2, Amended 2026-10-09] While the user decides, prepare the next claim check. [N1, O44, O43, AC-30] Every stop of a run (a blocker, an `anomaly:` line, a red tip, a scope change, a failed verify) first writes `worklog add` if this run wrote none. [AC-32]
+15. `conduct next`'s `<estimate>`: your context in tokens. `fresh_session` (300k or more): after the report, step 16's fresh-session card at once, no question. [N13, L4, AC-31]
 
 ## Chip mode
 

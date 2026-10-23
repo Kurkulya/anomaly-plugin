@@ -50,8 +50,9 @@ through the shell.
 
 An experiment can name the metric **active minutes per merged ticket**: a session's active minutes
 divided by the distinct merged tickets of the work-unit build lines that the session wrote. A
-ticket built twice counts once, and a light-path build line in a unit with no ticket numbers counts
-as one. A session with no merged ticket is left out, not counted as 0.
+ticket built twice in one session counts once, and a light-path build line in a unit with no ticket
+numbers counts as one. A ticket built in two sessions counts once in each session. A session with
+no merged ticket is left out, not counted as 0.
 
 ### Pipeline
 

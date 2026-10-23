@@ -150,7 +150,7 @@ class MinutesPerTicketTest(CalibrateCase):
     def values(self, rows):
         return verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
 
-    def test_a_session_value_is_its_active_minutes_divided_by_its_ended_build_lines_with_a_ticket(self):
+    def test_a_session_value_is_its_active_minutes_divided_by_its_distinct_merged_tickets(self):
         rows = [metrics_row('s1', '2026-10-01', active_min=60.0),
                 metrics_row('s2', '2026-10-01', active_min=40.0),
                 metrics_row('s3', '2026-10-01', active_min=50.0)]
@@ -173,6 +173,12 @@ class MinutesPerTicketTest(CalibrateCase):
     def test_a_session_with_only_an_ad_hoc_build_line_counts_one_merged_ticket(self):
         self.build_line('s1', ticket=None, feature='light')   # a unit with no ticket number on any line
         self.assertEqual(self.values([metrics_row('s1', '2026-10-01', active_min=30.0)]).values, (30.0,))
+
+    def test_a_unit_is_ad_hoc_by_all_its_lines_not_by_one_sessions_lines(self):
+        self.build_line('s1', ticket='01')
+        self.build_line('s2', ticket=None)   # s2's only line is ticketless, but its unit is numbered
+        rows = [metrics_row('s1', '2026-10-01', active_min=60.0), metrics_row('s2', '2026-10-01', active_min=40.0)]
+        self.assertEqual(self.values(rows).values, (60.0,))   # s2 is left out
 
     def test_the_window_value_is_the_median_of_the_sessions(self):
         for session, tickets in (('s1', ('01', '02', '03')), ('s2', ('04',)), ('s3', ('05', '06', '07'))):

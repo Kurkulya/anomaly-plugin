@@ -119,7 +119,7 @@ def weighted_without_security(row):
     return None if total is None else total - (security or 0)
 
 
-def merged_tickets(home):
+def merged_by_session(home):
     """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
     unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
     units = {}
@@ -137,8 +137,8 @@ def merged_tickets(home):
 
 def minutes_per_ticket(context, anomaly, rows, days):
     """The trends.Window of `active minutes per merged ticket` over the sessions `rows`: each one's active
-    minutes divided by its merged_tickets in the context's home; a session with none has no value."""
-    tickets = merged_tickets(context.home)
+    minutes divided by its merged_by_session in the context's home; a session with none has no value."""
+    tickets = merged_by_session(context.home)
 
     def measure(row):
         merged, minutes = tickets.get(row.get('session_id')), trends.active_minutes(row)

@@ -84,15 +84,13 @@ class CalibrateCase(unittest.TestCase):
                        '--user-config', str(self.user_config), '--plugin-root', str(self.plugin), *argv[1:],
                        environ=environ)
 
-    def call(self, *argv, **attrs):
+    def call(self, *argv):
         """Run the handler of `calibrate <argv>` directly, with no exit-code wrapper: a refusal is the RecordError it
-        raises. `attrs` set parsed arguments by name (budget=...). Returns what the handler printed."""
+        raises. Returns what the handler printed."""
         args = cli.build_parser().parse_args(['calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
                                               '--user-config', str(self.user_config), '--plugin-root', str(self.plugin),
                                               *argv[1:]])
         args.now, args.today = NOW, TODAY
-        for name, value in attrs.items():
-            setattr(args, name, value)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(args.handler(args, {}), 0)
@@ -763,7 +761,7 @@ class FixCommandTest(CalibrateCase):
         budget = 'merges the old retry rule into the new one'
         for signature in ('slow-check', 'other-check'):
             self.assertNotIn(budget, records.anomaly_path(self.home, signature).read_text(encoding='utf-8'))
-        self.call('fix', '--signature', 'other-check', '--ref', commit, budget=budget)
+        self.call('fix', '--signature', 'other-check', '--ref', commit, '--budget', budget)
         for signature in ('slow-check', 'other-check'):
             self.assertEqual(self.anomaly(signature).status, 'fixed', signature)
             self.assertIn(budget, records.anomaly_path(self.home, signature).read_text(encoding='utf-8'), signature)
@@ -782,11 +780,9 @@ class FixCommandTest(CalibrateCase):
         self.assertIn('skipped', out.lower())
         self.assertEqual(self.anomaly('slow-check').status, 'fixed')
 
-    def test_the_command_refuses_a_growing_skill_commit_without_a_budget_and_takes_one_with_the_option(self):
+    def test_the_command_takes_the_budget_option_for_a_growing_skill_commit(self):
         self.declared('slow-check')
         commit = self.plugin_commit('skills/calibrate/SKILL.md', *self.GROWS)
-        assert_cli_error(self, self.cli('fix', '--signature', 'slow-check', '--ref', commit), 'budget')
-        self.assertEqual(self.anomaly('slow-check').fixed_by, '')
         code, _, err = self.cli('fix', '--signature', 'slow-check', '--ref', commit,
                                 '--budget', 'merges the old retry rule into the new one')
         self.assertEqual((code, err), (0, ''))

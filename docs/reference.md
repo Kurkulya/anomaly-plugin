@@ -1226,11 +1226,13 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   written for "no `Red:` line" ends when the red commit arrives) and a different sha remove the
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
-- `ticket proof` records the proof of a ticket with no `behaviour` AC, which has no red step (ADR-0029):
+- `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
   `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
   `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
   holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
   wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
+  credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
   checkout of the repository that holds `--repo` (else the working folder); a `--repo` that is a
   subfolder still gives the top folder, and a folder outside git is used as it is. Run in a linked

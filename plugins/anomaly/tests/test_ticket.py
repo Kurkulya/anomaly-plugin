@@ -784,6 +784,16 @@ class ProofTest(TicketTestCase):
                 self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
                 self.assertEqual(self.read(path), TICKET_TEXT)
 
+    def test_a_command_value_or_report_path_that_fails_the_privacy_check_is_refused_and_the_ticket_is_unchanged(self):
+        path, name = self.ticket_path(), 'token'   # a credential name, joined below as privacy_test does
+        for argv, fragment in ((('measure', 'curl -u kim.lee@example.com host', '1'), 'email address'),
+                               (('measure', f'probe --{name}=example-value', '1'), 'credential'),
+                               (('measure', 'wc -l x', f'{name}: example-value'), 'credential'),
+                               (('look', 'reports/kim.lee@example.com.md'), 'email address')):
+            with self.subTest(argv=argv):
+                self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
 
 class ResultTest(TicketTestCase):
     def started_ticket(self, text=TICKET_TEXT):

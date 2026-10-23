@@ -442,6 +442,14 @@ def record_red_changed(text, reason):
     return join_lines(lines)
 
 
+def proof_field(what, value):
+    """One field of a `Proof:` line (the report path, the command or the value), refused when it is not one line or
+    fails the privacy check, as an amend note is (checked_note)."""
+    value = require_one_line(what, value)
+    privacy.check_text('ticket proof', what, value)
+    return value
+
+
 def record_proof(text, kind, values, wave=None):
     """The text with one `Proof:` line of this kind, added or replaced: `look <report path>`, `look wave <n>`
     (a look proof deferred to the wave's check, which a later report path replaces) or
@@ -457,11 +465,11 @@ def record_proof(text, kind, values, wave=None):
     elif kind == LOOK:
         if len(values) != 1:
             raise RecordError(f'a {LOOK} proof takes one report path, or --wave <n>')
-        value = f'{LOOK} {require_one_line("the report path", values[0])}'
+        value = f'{LOOK} {proof_field("the report path", values[0])}'
     else:
         if len(values) != 2:
             raise RecordError(f'a {MEASURE} proof takes the command and the value')
-        value = f'{MEASURE} {require_one_line("the command", values[0])} = {require_one_line("the value", values[1])}'
+        value = f'{MEASURE} {proof_field("the command", values[0])} = {proof_field("the value", values[1])}'
     pattern = label('Proof')
     same = [index for index in find_lines(lines, 'Proof') if proof_kind(pattern.match(lines[index][0]).group(2)) == kind]
     if same:

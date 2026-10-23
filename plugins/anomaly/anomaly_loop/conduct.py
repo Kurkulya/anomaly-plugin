@@ -108,9 +108,17 @@ def ledger_owners(folder):
     return found
 
 
+def same_path(one, two):
+    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
+    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
+    in either order."""
+    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
+    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
+
+
 def touched_owners(owners, touched):
-    """The owner paths of a ledger line that one of the touched paths names (seams.names_path, one direction)."""
-    return [owner for owner in owners if any(seams.names_path(owner, path) for path in touched)]
+    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
+    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
 
 
 def clash(ticket_touches, other, ledger):
@@ -118,7 +126,7 @@ def clash(ticket_touches, other, ledger):
     clash on a shared path, and on a seam line when each touches an owner file of it (the same file or two)."""
     (_, touched), (other_stem, other_touched) = ticket_touches, other
     reasons = []
-    shared = [path for path in touched if path in other_touched]
+    shared = [path for path in touched if any(same_path(path, theirs) for theirs in other_touched)]
     if shared:
         reasons.append(f'shares {", ".join(shared)} with {other_stem}')
     for name, owners in ledger:

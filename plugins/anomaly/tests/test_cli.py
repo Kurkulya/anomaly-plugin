@@ -40,7 +40,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1496   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1170   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1259   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -2094,7 +2094,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 156   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23)
+    SKILL_MAX_BYTES = 5 * 1024 + 181   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23); +25: no /clear line either then, conduct offers it after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
@@ -2719,7 +2719,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23)
+    RUNNER_MAX_BYTES = 1024 + 89   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
@@ -2958,7 +2958,7 @@ class BytePlanTest(unittest.TestCase):
 
     def test_slice_runs_command_byte_caps_lists_each_tickets_expected_bytes_and_asks_one_approval_for_the_cap_raises_and_skips_the_list_without_it(self):
         """AC-29, D-18, D-46: a step of `Before it writes` (the planning steps, before the numbered list is shown) names the command,
-        the list of expected bytes per capped file, the one approval for every raise and the skip when the command is not set."""
+        the list of expected bytes per capped file, the one approval for every raise, the byte-cap D-n it writes to decisions.md and the skip when the command is not set."""
         text = ' '.join(self.SLICE.read_text(encoding='utf-8').replace('`', '').split())
         section = text.split('## Before it writes', 1)[1].split(' ## ', 1)[0]
         tokens = ('expected bytes', 'one approval', 'raise', 'skip', 'decisions.md', 'D-n')
@@ -3124,7 +3124,7 @@ class AmendedFactLinesTest(unittest.TestCase):
     def test_the_auto_line_goes_to_a_runners_auto_lines_or_else_to_log_add_and_the_one_list_holds_only_unwritten_lines(self):
         """Ticket 07's review (2026-10-23)."""
         text = self.amended_paragraph()
-        self.assertRegex(text, r'auto: amend_facts → written.{0,120}\brunner\b.{0,60}auto: lines.{0,80}\blog add\b')
+        self.assertRegex(text, r'auto: amend_facts → <ticket>.{0,120}\brunner\b.{0,60}auto: lines.{0,80}\blog add\b')
         self.assertRegex(text, r'\bone list\b.{0,40}\bnot yet written\b')
 
     def test_under_conduct_the_branch_covers_a_runner_and_conducts_own_window(self):
@@ -3148,12 +3148,12 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertRegex(item, r'\bnow false\b.{0,60}\btrue now\b', 'item 11 does not say a claim now false, with what is true now, is a `fact` line')
 
     def test_with_amend_facts_at_auto_the_main_window_checks_each_fact_line_against_the_code_it_cites_and_writes_it_with_no_question(self):
-        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → written` is logged."""
+        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → <ticket>` is logged."""
         text = self.amended_paragraph()
         self.assertRegex(text, r'amend_facts.{0,40}\bauto\b', 'the paragraph does not tie `amend_facts` at `auto` to the fact lines')
         self.assertRegex(text, r'\bchecks? each fact line\b.{0,80}\bcode\b.{0,40}\bcites?\b', 'the main window does not check each `fact` line against the code it cites')
         self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
-        self.assertIn('auto: amend_facts → written', text)
+        self.assertIn('auto: amend_facts → <ticket>', text)
         self.assertIn('log add <work-unit folder>', text, 'the `log add` call does not take the work-unit folder (fix round 2, 2026-10-23)')
         self.assertIn('''anomaly.py" log add <work-unit folder> --stage review '<text>\'''', SkillFileTest.REVIEW_SKILL.read_text(encoding='utf-8'),
                       "review SKILL.md's CLI block has no `log add` call (AMENDED.md points to it; extra docs keep no placeholder)")
@@ -3360,6 +3360,100 @@ class AutoObserveTest(unittest.TestCase):
         auto = self.auto_mode()
         self.assertRegex(auto, r'\bobserve_offer\b.{0,80}\bsays auto\b', 'auto mode does not run only at `observe_offer` `auto`')
         self.assertRegex(auto, r'\bat ask\b.{0,20}\b(?:does nothing|does not run)\b', 'auto mode does not do nothing at `ask`')
+
+
+class FinishFixesTest(unittest.TestCase):
+    """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
+    asked for. The class sits at the end of the file so no cited line above it moves. Key words, matched in lower case with
+    backticks and line breaks folded away, so the wording stays free."""
+
+    def fold(self, path):
+        self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
+        return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split()).lower()
+
+    def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
+        """Ticket 09's Restates line, docs pass: TEST-WRITER.md says what BRIEFS.md says (BytePlanTest pins BRIEFS.md)."""
+        sentences = re.split(r'(?<=[.:;])\s+', self.fold(PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md'))
+        self.assertTrue(any(all(word in sentence for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
+                        'no sentence of TEST-WRITER.md says the byte-cap stop stays when the raise in the slice D-n is not enough')
+
+    def test_the_runner_runs_build_for_conduct_so_builds_not_conduct_checks_hold_inside_a_runner(self):
+        """Cumulative review (Low): build's Close step 6 runs observe's auto mode only when the user called build directly,
+        "not `conduct`"; inside a runner, build's caller must read as `conduct`."""
+        runner = (PLUGIN / 'agents' / 'runner.md').read_text(encoding='utf-8').replace('`', '').lower().splitlines()
+        line = next((part for part in runner if part.startswith('- ') and 'anomaly:build' in part and 'skill tool' in part), '')
+        self.assertTrue(line, 'runner.md has no bullet that runs anomaly:build through the Skill tool')
+        self.assertRegex(line, r'\bfor conduct\b|\bcaller is conduct\b|\bon conduct.s behalf\b',
+                         'runner.md does not say it runs build for `conduct`')
+
+    def test_at_amend_facts_auto_only_a_fact_line_that_states_just_the_moved_cite_or_the_corrected_claim_is_written_unasked(self):
+        """D-17 Amended 2026-10-23 (cumulative security review): the line names its ticket in the `auto:` line; any other
+        line is asked as a `decision` line."""
+        text = self.fold(AmendedFactLinesTest.AMENDED)
+        self.assertRegex(text, r'\bjust the moved cite\b.{0,40}\bcorrected claim\b.{0,80}\bno question\b',
+                         'AMENDED.md writes a fact line unasked without limiting it to the moved cite or the corrected claim')
+        self.assertIn('auto: amend_facts → <ticket>', text)
+        self.assertRegex(text, r'\bany other line\b.{0,80}\bdecision\b', 'AMENDED.md does not make any other line a `decision` line')
+
+    def observe_auto(self):
+        """Observe's Capture from `**Auto mode.**` to `## Note`, folded and lower-cased, backticks removed."""
+        text = (PLUGIN / 'skills' / 'observe' / 'SKILL.md').read_text(encoding='utf-8')
+        return ' '.join(text[text.index('**Auto mode.**'):text.index('## Note')].replace('`', '').split()).lower()
+
+    def test_observe_auto_mode_for_a_work_unit_logs_the_observe_offer_auto_line_with_the_cli_block_form(self):
+        """Cumulative review (Medium): each automatic stop writes its `auto:` line (D-6); `observe_offer` had none."""
+        text = (PLUGIN / 'skills' / 'observe' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('''anomaly.py" log add <unit folder> --stage observe '<event>\'''', text, "observe's CLI block has no `log add` form")
+        self.assertRegex(self.observe_auto(), r'\bwork unit\b.{0,120}\blog add\b.{0,80}auto: observe_offer → auto mode',
+                         'auto mode does not log `auto: observe_offer → auto mode` for a work unit')
+
+    def test_under_conduct_observe_auto_mode_takes_the_candidate_lines_of_the_units_log_md(self):
+        """D-21 Amended 2026-10-23: conduct writes each runner candidate to log.md, so a fresh session before the finish
+        keeps them; the hand-backs are no longer the source."""
+        auto = self.observe_auto()
+        self.assertRegex(auto, r'\bunder conduct\b.{0,120}\bcandidate: lines\b.{0,60}\blog\.md\b',
+                         'auto mode does not take the `candidate:` lines of the unit\'s log.md under conduct')
+        self.assertNotIn('close summaries and branch tip hand-backs', auto)
+
+    def test_observe_auto_mode_reports_each_written_text_as_well_as_each_dropped_one(self):
+        """Cumulative review (Low): the report named only what it dropped."""
+        auto = self.observe_auto()
+        self.assertRegex(auto, r'\bwritten:.{0,40}\beach\b.{0,40}\btext\b', 'the auto-mode report has no `written:` line of each written text')
+        self.assertIn('dropped:', auto)
+
+    CONDUCT = ConductSkillTest.SKILL
+
+    def test_conduct_step_14_sends_fresh_session_to_step_15_finish_to_finish_and_any_other_action_to_step_4(self):
+        """Ticket 05 Open (Medium): step 14 sent every action through steps 4 to 7, so a context stop or a finished unit ran a
+        claim check first."""
+        step = AmendedFactLinesTest.go_on_text(self).split('15. ', 1)[0]
+        self.assertRegex(step, r'conduct next\b.{0,40}\bfresh_session\b.{0,20}\bstep 15\b.{0,40}\bfinish\b.{0,20}\bfinish\b.{0,40}\b(?:else|then)\b.{0,20}\bstep 4\b',
+                         'step 14 does not route fresh_session to step 15, finish to Finish and the rest to step 4')
+
+    def test_conduct_names_the_next_real_stop_and_carries_held_decision_lines_into_the_kickoff_open_decisions(self):
+        """Ticket 07 Open: "next real stop" is the next stop that asks the user; a held `decision` Amended line reaches a
+        fresh session through KICKOFF.md; the `ticket amend --after` form takes a D-n too."""
+        self.assertRegex(AmendedFactLinesTest.go_on_text(self), r'\bnext real stop\b.{0,10}\b(?:one|the next)\b.{0,15}\bask(?:s|ing) the user\b',
+                         'step 14 does not say the next real stop is the next one that asks the user')
+        kickoff = next((line for line in self.fold(ConductSkillTest.KICKOFF).split('- ') if line.startswith('open decisions:')), '')
+        self.assertRegex(kickoff, r'\bheld\b.{0,20}\bdecision amended lines\b', "KICKOFF.md's open decisions do not carry the held `decision` Amended lines")
+        self.assertIn("ticket amend <file> --after <AC-n/D-n> '<text>'", self.CONDUCT.read_text(encoding='utf-8'))   # a `|` reads as a pipe in a CLI block (test_pipeline_files.py OPERATORS, CHAINED)
+
+    def test_under_conduct_at_auto_ship_gives_no_clear_line_and_conduct_offers_clear_after_observe(self):
+        """Ticket 10 Open: ship's `/clear` came before conduct's auto mode asked its memory question."""
+        ship = (PLUGIN / 'skills' / 'ship' / 'SKILL.md').read_text(encoding='utf-8')
+        step = ' '.join(ship[ship.index('\n9. '):].split('\n\n', 1)[0].replace('`', '').split()).lower()
+        self.assertRegex(step, r'/clear\b.{0,20}\bnot if conduct\b.{0,80}\bobserve_offer\b.{0,20}\bauto\b',
+                         'ship step 9 still gives the `/clear` line when conduct called it at `auto`')
+        conduct = self.CONDUCT.read_text(encoding='utf-8')
+        finish = ' '.join(conduct[conduct.index('\n20. '):].replace('`', '').split()).lower()
+        self.assertRegex(finish, r'\bobserve auto mode\b.{0,80}/clear\b', 'conduct step 20 does not offer `/clear` after observe')
+
+    def test_conduct_logs_each_runner_observe_candidate_as_a_candidate_line_on_a_close_summary_or_branch_tip(self):
+        """D-21 Amended 2026-10-23: the candidates reach observe's auto mode through log.md, not through the hand-backs alone."""
+        runner = self.fold(BuildRunnerTest.RUNNER_DOC)
+        self.assertRegex(runner, r'\bclose summary\b.{0,20}\bbranch tip\b.{0,40}\blog add\b.{0,40}\bobserve candidate\b.{0,20}\bcandidate: <line>',
+                         'RUNNER.md does not log each observe candidate as `candidate: <line>`')
 
 
 if __name__ == '__main__':

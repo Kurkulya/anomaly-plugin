@@ -33,7 +33,7 @@ from .files import RecordError
 
 BACKTICKED = re.compile(r'`([^`]+)`')
 NAME = re.compile(r'[A-Za-z_][\w.]*')
-FILE_EXTENSION = re.compile(r'\.[a-z0-9]+$')
+FILE_EXTENSION = re.compile(r'(?:[\w\-]{2}\.[a-z]|\.[a-z]{2})[a-z0-9]*$')   # `main.c`, `a.py`, `.gitignore`; not `e.g`
 PENDING = 'pending verdict'
 
 
@@ -54,8 +54,9 @@ def path_before(change):
 
 
 def looks_like_file(span):
-    """True when a backticked part is a file path: it holds a `/`, or ends in a lowercase file extension
-    (`a.py`, `notes.md`; not `constants.LIMIT`)."""
+    """True when a backticked part is a file path: it holds a `/`, or ends in a lowercase file extension that
+    starts with a letter and has two letters or follows two characters (`a.py`, `notes.md`, `main.c`, `.gitignore`;
+    not `constants.LIMIT`, `e.g` or `v1.2`). `ticket.touched_paths` uses it too."""
     return '/' in span or FILE_EXTENSION.search(span) is not None
 
 

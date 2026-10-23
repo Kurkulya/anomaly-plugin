@@ -220,7 +220,7 @@ the source of `review` too (`[profile]` when the profile sets only `review`). A 
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
-`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below 2: that turns off the build runner, which
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
 dispatches subagents of its own, so conduct builds each ticket inline. A value that is not an
 integer gives no warning.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
@@ -645,15 +645,15 @@ fixed names that `lens tally add` holds (see lens tally).
 
 **Auto mode.** With `observe_offer` at `auto` (see User stops), `conduct` runs the capture at its
 finish, after ship, and `build` runs it after a last-ticket close only when you called build
-directly (under `conduct`, only `conduct` runs it). It works from its own window and, under
-`conduct`, the runners' observe candidates; a runner's candidate counts as evidence when it rests on
+directly (under `conduct`, only `conduct` runs it); for a work unit it first logs `auto: observe_offer → auto mode`. It works from its own window and, under
+`conduct`, the `candidate:` lines of the unit's `log.md`, where conduct writes the runners' observe candidates; a runner's candidate counts as evidence when it rests on
 a recorded count (fix rounds, Highs, a failed verify, a stop). With no table and no question it
 records every candidate that matches an existing signature and every new one backed by your action
 (an interrupt, a reject, a correction, praise) or a recorded count, and writes the lens stats; it
 drops a new candidate that rests only on the agent's impression. A text that `observe apply`
 refuses is never reworded: its item is dropped and the refusal reported. Its one question is about
-memory rows only, and its report ends with a `dropped:` line naming each dropped item. At `ask`
-it does nothing, and ship offers `/anomaly:observe` as before.
+memory rows only, and its report ends with a `written:` line naming each text it wrote and a `dropped:` line naming each dropped item. At `ask`
+it does nothing, and ship, where it runs, offers `/anomaly:observe` as before.
 
 The judgement is the skill's; the writing is a script. Two subcommands, used by the skill:
 
@@ -1506,10 +1506,10 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   checklist as far as code can see it: the rule "medium or larger" needs a size that tickets do not
   carry, so conduct may still move a `par` ticket to `seq`.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
-  outside brackets that has a `/`, ends in a file extension of two or more letters, or is a dotfile
-  such as `.gitignore`. A bracketed note is never read for paths. The seam rule is per `seams.md`
-  line: two tickets clash when each touches an owner file of one line (`seams.names_path`, one
-  direction: the ledger's owner path is the end of the ticket's path), the same file or two. The reason names the seam, the file the ticket touches and
+  outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
+  `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`
+  line: two tickets clash when each touches an owner file of one line, the same file or two. Two
+  touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
   the other ticket. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
   turns `fresh_session` into the question, and `parallel_pick` turns a `parallel` wave into it (a
@@ -2026,12 +2026,12 @@ The modes, in one line each (the full dispatch table is in
   line, which `anomaly:feature` labels `fact` (a cite moved, or a claim now false, with what is
   true now and the file:line that shows it) or `decision`; a line with no cite is a `decision`
   line. With the user stop `amend_facts` at `auto` (its core default), the main window checks
-  each `fact` line against the code it cites and writes it with `ticket amend` and no question;
-  `auto: amend_facts → written` goes into a build runner's `auto:` lines, or else into `log.md`
-  through `log add`. A line the check does not confirm becomes a `decision` line. With
+  each `fact` line against the code it cites and writes one that states just the moved cite or the corrected claim with `ticket amend` and no question;
+  `auto: amend_facts → <ticket>` goes into a build runner's `auto:` lines, or else into `log.md`
+  through `log add`. Any other line, or one the check does not confirm, becomes a `decision` line. With
   `amend_facts` at `ask`, every line is a `decision` line. Under `conduct` (a build runner, or
   `conduct`'s own window for an inline build), the `decision` lines are handed back unasked;
-  `conduct` asks them in one yes at its next real stop (before the fresh-session card at a
+  `conduct` asks them in one yes at its next real stop, the next one that asks you (before the fresh-session card at a
   context stop; the start of a wave that holds the line's ticket is one too), writes them with
   `ticket amend` after a yes, and writes none after a no. In a review or a build you started,
   the lines not yet written get one list and one yes at the end of the review. The main window
@@ -2594,7 +2594,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
   stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
   on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
-  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below 2; see Ports and the repo layer and User stops.
+  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
 - `bench` takes the action `score` or `facts`; their inputs and scoring rules are in Benchmark.
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
@@ -2822,7 +2822,7 @@ finds the root cause and changes no source.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
 `plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
 Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_BYTES` in
-`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
+`plugins/anomaly/tests/test_cli.py`. Ship's only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
@@ -2835,7 +2835,7 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   never pushes to the base branch, never forces, and does not retry a refused push. With no
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
   `mr ready` and `mr show`.
-- **End.** One line each offering `/anomaly:observe` (not when `conduct` called it and `observe_offer` is `auto`) and `/clear`,
+- **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
 ## The conduct skill
@@ -2886,7 +2886,7 @@ only at the Run step, and the docs-pass brief
   ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
   SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
   `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below 2, and for one ticket whose runner hands back
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket whose runner hands back
   `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
   which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls
@@ -2927,9 +2927,9 @@ only at the Run step, and the docs-pass brief
   `look` AC met replaces each wave ticket's `Proof: look wave <n>` with its path (`ticket proof`).
   Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
   one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
-  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
+  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs and, among the open decisions, the held `decision` Amended lines.
 - **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
-  again, then goes back to the plan (gate, claim check, research), whose last step acts on this
+  again: `fresh_session` goes to the context stop and `finish` to Finish at once; any other result goes back to the plan (gate, claim check, research), whose last step acts on this
   same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
   limit in Next step the action is `fresh_session`: after the report, if any, with no question,
@@ -2949,7 +2949,7 @@ only at the Run step, and the docs-pass brief
   every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
   `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
   to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate and, after it,
-  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates. Step 18's `mr finish` call writes
+  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates, then, at `auto`, a `/clear` line. Step 18's `mr finish` call writes
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.

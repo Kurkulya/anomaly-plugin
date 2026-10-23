@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Writes the failing acceptance test of one ticket from its ACs. Edits test files and runs Bash, so it is not read-only; never the implementer. The core default of the `test_writer` port, dispatched by the anomaly build and conduct skills.
+description: Writes the failing acceptance test of one ticket from its ACs. Edits test files and runs Bash, so it is not read-only; never the implementer. The core default of the `test_writer` port, dispatched by the anomaly build skill.
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 

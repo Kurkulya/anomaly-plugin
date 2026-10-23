@@ -238,6 +238,18 @@ class NoUnitLines(RecordError):
     """read_report of a work unit that has no line in `work-units.jsonl`, as opposed to a file it cannot read."""
 
 
+def is_adhoc(rows):
+    """True when no line of a work unit's lines `rows` names a ticket number: an ad-hoc unit."""
+    return all(row.get('ticket') is None for row in rows)
+
+
+def merged_tickets(rows, adhoc):
+    """The distinct merged tickets among lines `rows` of one work unit: the ticket numbers of its `build`
+    lines, or, when the unit is `adhoc`, one ticket (None) for any number of `build` lines."""
+    return {row.get('ticket') for row in rows
+            if row.get('stage') == WORKLOG_BUILD_STAGE and (adhoc or row.get('ticket') is not None)}
+
+
 def read_report(home, unit):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
@@ -254,8 +266,8 @@ def read_report(home, unit):
         if row.get('ticket') is not None:
             tickets.add(row['ticket'])
     builds = [row for row in rows if row.get('stage') == WORKLOG_BUILD_STAGE]
-    adhoc = all(row.get('ticket') is None for row in rows)   # no numbered ticket on any line: an ad-hoc unit
-    merged = 1 if adhoc and builds else len({row['ticket'] for row in builds if row.get('ticket') is not None})
+    adhoc = is_adhoc(rows)
+    merged = len(merged_tickets(rows, adhoc))
     spans = [minutes_of(row) for row in builds]
     unmeasured = [session for session in held if session not in measured]
     weighted = sum(records.number(measured[session].get('weighted')) or 0 for session in held if session in measured)

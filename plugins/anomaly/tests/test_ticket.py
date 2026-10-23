@@ -519,6 +519,7 @@ class AmendTest(TicketTestCase):
             with self.subTest(file=path.name):
                 result = self.run_ticket('amend', str(path), *extra, 'ask kim.lee@example.com about it')
                 self.assert_error(result, 'email address')
+                self.assertNotIn('note 1', result[2])
                 self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
     def test_a_text_with_a_line_break_is_refused_and_the_file_is_unchanged(self):
@@ -529,6 +530,33 @@ class AmendTest(TicketTestCase):
                 with self.subTest(file=path.name, text=text_with_break):
                     result = self.run_ticket('amend', str(path), *extra, text_with_break)
                     self.assert_error(result, 'line')
+                    self.assertEqual(path.read_bytes(), text.encode('utf-8'))
+
+    def test_several_notes_write_one_amended_line_per_note_in_the_given_order(self):
+        """AC-29, D-11: `ticket amend <file> 'note A' 'note B'` appends one dated line per note, in the order given."""
+        path = self.ticket_path()
+        code, out, err = self.run_ticket('amend', str(path), 'second note placed first', AMEND_NOTE, 'third note')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), TICKET_TEXT + 'Amended 2026-10-04: second note placed first\n'
+                         f'Amended 2026-10-04: {AMEND_NOTE}\nAmended 2026-10-04: third note\n')
+
+    def test_several_notes_with_after_go_below_that_ac_in_the_given_order(self):
+        """AC-29, D-11: `--after` applies to each note, so the notes sit in order below the AC line."""
+        path = self.unit_file('stories.md', STORIES_TEXT)
+        code, out, err = self.run_ticket('amend', str(path), '--after', 'AC-1', 'note A', 'note B')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), STORIES_TEXT.replace(
+            '- AC-2:', 'Amended 2026-10-04: note A\nAmended 2026-10-04: note B\n- AC-2:'))
+
+    def test_one_refused_note_among_several_refuses_the_call_and_the_file_is_unchanged(self):
+        """AC-29: a note with a privacy hit or a line break among good ones writes none of them, and the error names why."""
+        stories = self.unit_file('stories.md', STORIES_TEXT)
+        ticket_file = self.ticket_path()
+        for path, text, extra in ((ticket_file, TICKET_TEXT, ()), (stories, STORIES_TEXT, ('--after', 'AC-1'))):
+            for bad, fragment in (('ask kim.lee@example.com about it', 'email address'), ('first\nStatus: done', 'line')):
+                with self.subTest(file=path.name, bad=fragment):
+                    result = self.run_ticket('amend', str(path), *extra, 'good note A', bad, 'good note B')
+                    self.assert_error(result, fragment, 'note 2')
                     self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
 

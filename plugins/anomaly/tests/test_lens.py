@@ -38,6 +38,18 @@ class LensCase(unittest.TestCase):
         self.assertEqual((code, err), (0, ''), out)
         return out
 
+    def add_items(self, *items, session=SID, extra=()):
+        """`lens tally add` in the batch form: one `--item lens:accepted:rejected[:revised]` per lens."""
+        argv = ['lens', 'tally', 'add', '--session', session]
+        for item in items:
+            argv += ['--item', item]
+        return run_cli(*argv, *extra, *self.options())
+
+    def add_items_ok(self, *args, **kwargs):
+        code, out, err = self.add_items(*args, **kwargs)
+        self.assertEqual((code, err), (0, ''), out)
+        return out
+
     def sum(self, session=SID, *extra):
         return run_cli('lens', 'tally', 'sum', '--session', session, *self.options(), *extra)
 
@@ -190,6 +202,37 @@ class AddTest(LensCase):
                     kwargs = {key: bad}
                     assert_cli_error(self, self.add(**kwargs))
         self.assertFalse(self.data.exists())
+
+    def test_several_items_write_one_line_per_lens_in_order_and_print_one_tally_line_each(self):
+        """AC-30, D-11: `--item lens:accepted:rejected[:revised]` repeats; `revised` is optional per item."""
+        out = self.add_items_ok('code:13:0:2', 'feature:9:1', 'security:0:2')
+        self.assertEqual(self.tally_lines(), [dict(session=SID, lens='code', accepted=13, rejected=0, revised=2),
+                                              dict(session=SID, lens='feature', accepted=9, rejected=1),
+                                              dict(session=SID, lens='security', accepted=0, rejected=2)])
+        self.assertEqual(out.splitlines(), ['tally: code accepted 13, rejected 0, revised 2',
+                                            'tally: feature accepted 9, rejected 1',
+                                            'tally: security accepted 0, rejected 2'])
+        self.assertFalse(self.home.exists())
+
+    def test_one_invalid_item_among_several_refuses_the_call_and_nothing_is_written(self):
+        """AC-30: a bad count, an unknown lens, revised above accepted or a malformed item writes none of the items."""
+        self.add_items_ok('security:1:0')
+        before = self.tally_path.read_bytes()
+        for bad, fragments in (('feature:x:0', ('feature:x:0',)), ('feature:1:-1', ()), ('naming:1:0', ('known lens',)),
+                               ('feature:1:0:2', ('revised', 'accepted')), ('feature', ()), ('feature:1', ())):
+            with self.subTest(item=bad):
+                assert_cli_error(self, self.add_items('code:3:1', bad, 'plan:2:0'), *fragments)
+                self.assertEqual(self.tally_path.read_bytes(), before)
+
+    def test_mixing_item_with_the_lens_option_is_refused_and_nothing_is_written(self):
+        """AC-30, D-11: the `--lens` form takes one lens; combined with `--item` in one call the call is refused."""
+        self.add_items_ok('security:1:0')
+        before = self.tally_path.read_bytes()
+        assert_cli_error(self, self.add_items('code:3:1', extra=('--lens', 'feature', '--accepted', '1', '--rejected', '0')),
+                         '--item', '--lens')
+        self.assertEqual(self.tally_path.read_bytes(), before)
+        assert_cli_error(self, self.add_items('code:3:1', extra=('--revised', '1')), '--item', '--revised')
+        self.assertEqual(self.tally_path.read_bytes(), before)
 
 
 class SumTest(LensCase):

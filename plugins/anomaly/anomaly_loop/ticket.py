@@ -17,7 +17,8 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
-  amend       add `Amended <date>: <text>` at the end of a file, or --after an AC-n / D-n line of a ticket / stories.md / decisions.md
+  amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n
+              line of a ticket / stories.md / decisions.md; one refused note writes none
 
 Writing is a text edit: only the named lines change, every other byte (line endings, a missing
 final newline) stays. A new line goes after the nearest line that comes before it in LINE_ORDER
@@ -541,13 +542,19 @@ def metric_counts(parsed):
     return found
 
 
+def checked_note(note):
+    """The note of an `Amended` line, refused when it is not one line or fails the privacy check."""
+    note = require_one_line('the amend text', note)
+    privacy.check_text('ticket amend', 'the text', note)
+    return note
+
+
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
     With `after` (AC-n or D-n) it goes below that list item and below any `Amended` lines already under
     it, indented like them (else two spaces under a D-n, none under an AC-n, as in the planning files).
     The note and the id are checked before anything is changed."""
-    note = require_one_line('the amend text', note)
-    privacy.check_text('ticket amend', 'the text', note)
+    note = checked_note(note)
     line = f'Amended {today.isoformat()}: {note}'
     lines = split_lines(text)
     if after is None:
@@ -657,11 +664,13 @@ def register(commands, common):
                        help=f'{LOOK}: the ui_check report path; {MEASURE}: the command, then the value')
     proof.add_argument('--wave', type=records.count_option,
                        help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
-    amended = action('amend', run_amend, 'add Amended <date>: <text> at the end of the file, or below an AC-n / D-n line',
+    amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
+                                         'or below an AC-n / D-n line',
                      'path of the ticket, stories.md or decisions.md')
-    amended.add_argument('text', help='the note, one line (checked for private content)')
+    amended.add_argument('text', nargs='+', help='a note, one line (checked for private content); several notes '
+                                                 'write one line each, in order, and one refused note writes none')
     amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n of decisions.md; '
-                                                       'the line goes below it and below the Amended lines already under it')
+                                                       'each line goes below it and below the Amended lines already under it')
     adhoc = actions.add_parser('adhoc', parents=[common],
                                help='write .anomaly/adhoc/<date>-<slug>.md under the main checkout from a task text '
                                     'or --from a checked draft')
@@ -784,7 +793,17 @@ def draft_ticket(path, slug, today):
 
 
 def run_amend(args, environ):
-    edit(args.ticket, lambda text: amend(text, args.today, args.text, args.after))
+    def change(text):
+        if len(args.text) > 1:   # name the refused note's place; a one-note message stays as it is
+            for number, note in enumerate(args.text, 1):
+                try:
+                    checked_note(note)
+                except RecordError as error:
+                    raise RecordError(f'note {number}: {error}') from None
+        for note in args.text:   # each in memory, below the one before; a refused note raises before edit's one write
+            text = amend(text, args.today, note, args.after)
+        return text
+    edit(args.ticket, change)
     return 0
 
 

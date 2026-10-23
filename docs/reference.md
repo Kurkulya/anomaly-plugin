@@ -220,7 +220,7 @@ the source of `review` too (`[profile]` when the profile sets only `review`). A 
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
-`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below 2: that turns off the build runner, which
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
 dispatches subagents of its own, so conduct builds each ticket inline. A value that is not an
 integer gives no warning.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
@@ -2594,7 +2594,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
   stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
   on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
-  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below 2; see Ports and the repo layer and User stops.
+  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
 - `bench` takes the action `score` or `facts`; their inputs and scoring rules are in Benchmark.
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
@@ -2822,7 +2822,7 @@ finds the root cause and changes no source.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
 `plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
 Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_BYTES` in
-`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
+`plugins/anomaly/tests/test_cli.py`. Ship's only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
@@ -2886,7 +2886,7 @@ only at the Run step, and the docs-pass brief
   ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
   SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
   `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below 2, and for one ticket whose runner hands back
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket whose runner hands back
   `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
   which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls

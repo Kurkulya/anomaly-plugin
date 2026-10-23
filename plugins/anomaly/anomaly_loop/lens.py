@@ -12,7 +12,8 @@ the session's totals so far, which replace the session's line in home (ADR-0021)
 home (the tally is throwaway until it is summed); `revised` (accepted findings whose fix differed
 from the one the reviewer proposed, never more than accepted) is added only when it is passed. With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
-one bad item writes none; `--item` and the `--lens` form are never mixed in one call. `sum`
+one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
+with ":" uses the `--lens` form (an item splits on every ":"). `sum`
 adds up the runs of one session per lens, in the order the lenses first appeared, and writes
 {"lenses": [...]} (the lens entries observe.py reads: session, lens, accepted, rejected, and revised
 when at least one run of that lens had it; a run without it counts 0 there) to
@@ -103,7 +104,9 @@ def data_folder(args, environ):
 
 def item_option(text):
     """The argparse type of `--item`: (lens, accepted, rejected, revised or None) from
-    `lens:accepted:rejected[:revised]`, each count read by records.count_option; run_add checks the lens."""
+    `lens:accepted:rejected[:revised]`, each count read by records.count_option; run_add checks the lens. It
+    splits on every ":" (a right split cannot tell a lens name with ":" from the optional revised count), so a
+    lens name with ":" uses the --lens form."""
     parts = text.split(':')
     if len(parts) not in (3, 4):
         raise argparse.ArgumentTypeError(f'lens:accepted:rejected or lens:accepted:rejected:revised, got: {text}')
@@ -151,7 +154,7 @@ def register(commands, common):
     add.add_argument('--item', dest='items', action='append', type=item_option,
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED]',
                      help='one lens and its counts, instead of --lens, --accepted, --rejected and --revised '
-                          '(repeatable); one bad item writes none')
+                          '(repeatable); one bad item writes none; a lens name with ":" uses the --lens form')
     add.set_defaults(handler=run_add)
     total = steps.add_parser('sum', parents=[common],
                              help="sum a session's runs into one batch file for `observe apply`; prints its path")

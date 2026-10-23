@@ -17,7 +17,8 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
-  amend       add `Amended <date>: <text>` at the end of a file, or --after an AC-n / D-n line of a ticket / stories.md / decisions.md
+  amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n
+              line of a ticket / stories.md / decisions.md; one refused note writes none
 
 Writing is a text edit: only the named lines change, every other byte (line endings, a missing
 final newline) stays. A new line goes after the nearest line that comes before it in LINE_ORDER

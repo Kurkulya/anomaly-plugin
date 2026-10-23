@@ -1751,7 +1751,7 @@ class SliceSkillTest(unittest.TestCase):
     """Workflow-plan ticket 10 (AC-22 to AC-24): the slice skill's text, by key tokens. The rule trace against
     the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
-    SKILL_MAX_BYTES = 6 * 1024 + 77   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23)
+    SKILL_MAX_BYTES = 6 * 1024 + 229   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +152: the byte-plan step (autopilot-runner ticket 09, 2026-10-23)
     ROOT = PLUGIN.parent.parent
 
     def text(self):

@@ -2735,6 +2735,10 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
   Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
   approves it.
+- The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
+  numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
+  raise, so build does not stop on each ticket. Without the command it skips the list. Build's
+  byte-cap stop stays for a file whose approved raise is not enough.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
   `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR
   draft lands in the first ticket that needs it, named in `Touches:`.

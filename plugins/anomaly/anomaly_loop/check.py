@@ -296,13 +296,12 @@ def ac_ids(text):
     to the number of the first line that holds it; a repeated id is an error, and so is any text between the id and the
     colon that is not ` [<proof kind>]` (the line still counts as that AC). No owner is looked up."""
     ids, errors = {}, []
-    tags = ('', *(f' [{kind}]' for kind in PROOF_KINDS))
     for number, line in enumerate(text.splitlines(), 1):
         match = AC_LINE.match(line)
         if not match:
             continue
         ac, tag = match.groups()
-        if tag not in tags:
+        if tag and not re.fullmatch(ticket.AC_TAG, tag):
             errors.append(f'stories.md:{number}: "{tag.strip()}" after {ac} is no proof-kind tag; an AC carries one '
                           f'of {", ".join(PROOF_KINDS)} or no tag ({AC_TAG_SHAPE})')
         if ac in ids:

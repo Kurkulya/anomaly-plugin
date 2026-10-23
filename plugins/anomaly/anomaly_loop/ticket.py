@@ -68,8 +68,8 @@ AMEND_TARGET = re.compile(r'(?:AC|D)-\d+')
 AMENDED_LINE = re.compile(r'(\s*)Amended \d{4}-\d{2}-\d{2}\b')
 CHECKBOX_MARK = r'[ xX]'   # the mark inside an AC checkbox `[ ]`: open, or ticked in either case
 CHECKBOX = re.compile(rf'(\s*[-*+]\s+\[)({CHECKBOX_MARK})(\]\s*\**AC-(\d+)(?!\d))')
-AC_KIND = re.compile(rf'{CHECKBOX.pattern} \[({"|".join(PROOF_KINDS)})\]:')   # group 5: the tag of an AC copy, one
-                                                                              # space after the id, as in stories.md
+AC_TAG = rf' \[({"|".join(PROOF_KINDS)})\]'   # the proof-kind tag after an AC id, one space after it (group 1: the kind)
+AC_KIND = re.compile(rf'{CHECKBOX.pattern}{AC_TAG}:')   # group 5: the tag of an AC copy, as in stories.md
 STARTED = re.compile(r'\bstarted\s+(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)')
 UNKNOWN_START = re.compile(rf'\bstarted\s+{re.escape(TICKET_START_UNKNOWN)}\b')
 OPEN_ITEMS = re.compile(r'\bOpen(?:\s*\([^)]*\))?:\s*(.+)$')

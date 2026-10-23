@@ -151,6 +151,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
@@ -158,7 +159,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and thirteen optional ones
+There are nine required keys (`tracker` to `issue_source`) and fourteen optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
 repo layer). A repository's override file may set those port keys, `models` and `user_stops`
 (see User stops) for that repository alone; the missing keys are still counted from `profile.md` only.
@@ -398,8 +399,9 @@ user_stops:
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
-name, or a value other than `auto` or `ask`, stops `ports` with one `anomaly:` line that names it,
-its file, the six names and the two values. `ports` prints each name as
+name, a value other than `auto` or `ask`, or a line without a name (`high_cap:ask`, or a value on
+the key line), stops `ports` with one `anomaly:` line that names it, its file, the six names and
+the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
 with the user; interview, specify, slice and explore keep every stop.
 

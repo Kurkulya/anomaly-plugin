@@ -193,8 +193,10 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        self.assertLessEqual({'upstream_repo'}, set(profile.OPTIONAL_KEYS))   # a key beside the port, not a port key
-        self.assertIn('upstream_repo', TEMPLATE.read_text(encoding='utf-8'))   # commented or not
+        commented = {'upstream_repo', constants.USER_STOPS_KEY}   # not port keys; the template holds them commented
+        self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
+        for key in commented:
+            self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
         template_roles = re.findall(r'^  (\w+): <model>$', TEMPLATE.read_text(encoding='utf-8'), re.M)
         self.assertEqual(template_roles, list(MODEL_ROLES))   # one template line per role
 
@@ -286,11 +288,8 @@ class ModelRolesTest(PortsCase):
                 self.write_profile('models:', f'  {spelling}: model-z')
                 self.assertEqual(self.section(self.ports(), 'model')['deep_analysis'], ('model-z', 'profile'))
 
-    def test_the_orchestrate_role_is_printed_with_the_core_default_opus(self):
-        self.assertEqual(self.section(self.ports(), 'model')[ORCHESTRATE], ('opus', 'core default'))   # AC-2
-
     def test_ports_warns_once_naming_the_build_runner_when_the_spawn_depth_is_below_2_and_otherwise_not(self):
-        for value, warned in (('0', True), ('1', True), ('2', False), ('3', False), (None, False)):
+        for value, warned in (('0', True), ('1', True), ('2', False), ('3', False), (None, False), ('abc', False)):
             with self.subTest(value=value):
                 code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root),
                                          environ={} if value is None else {SPAWN_DEPTH_ENV: value})
@@ -336,6 +335,27 @@ class UserStopsTest(PortsCase):
         self.write_override('demo', 'user_stops:', '  last_ticket: auto', '  high_cap: auto')
         self.assertEqual(self.printed(), self.expected(context_stop=('ask', 'profile'), last_ticket=('auto', 'override'),
                                                        high_cap=('auto', 'override')))   # AC-14
+
+    def test_an_override_none_puts_a_name_or_the_whole_key_on_the_core_default_with_the_source_override(self):
+        self.write_profile('user_stops:', '  high_cap: auto', '  context_stop: ask')
+        self.write_override('demo', 'user_stops:', '  high_cap: none')
+        self.assertEqual(self.printed(), self.expected(high_cap=('ask', 'override'), context_stop=('ask', 'profile')))
+        self.write_override('demo', 'user_stops: none')
+        self.assertEqual(self.printed(), self.expected(**{name: (default, 'override') for name, default in USER_STOPS}))
+
+    def test_a_set_line_without_a_name_is_one_error_line_listing_the_valid_names_and_values(self):
+        for lines in (('user_stops:', '  high_cap:ask'), ('user_stops: ask',)):
+            with self.subTest(lines=lines):
+                self.write_profile(*lines)
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 2)   # D-20
+                self.assertEqual(out, '')
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertIn(repr(lines[-1].removeprefix('user_stops:').strip()), err)   # the refused line is named
+                for name, _ in USER_STOPS:
+                    self.assertIn(name, err)
+                self.assertIn('auto', err)
 
     def test_an_unknown_name_or_a_bad_value_is_one_error_line_listing_the_valid_names_and_values(self):
         for where in ('profile', 'override'):

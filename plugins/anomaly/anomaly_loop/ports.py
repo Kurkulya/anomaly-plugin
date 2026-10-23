@@ -1,5 +1,5 @@
 """`ports`: the one injection point of the pipeline (ADR-0007). It resolves the profile and the repo
-layer into the adapter of every port, the repo-layer commands and the model roles.
+layer into the adapter of every port, the repo-layer commands, the model roles and the user stops.
 
 resolve() returns that structure and render() turns it into lines; other commands call resolve(),
 port() and command(), never the printer. resolve() reads the profile and the repo layer's git facts
@@ -88,8 +88,9 @@ class Resolution:
 
 
 def resolve(home, folder=None):
-    """The ports and model roles from the profile in `home` with the adapter values of the override file of the
-    repository that holds `folder` (default: the current folder) laid over them (merged), and that repo layer."""
+    """The ports, model roles and user stops from the profile in `home` with the adapter values of the override
+    file of the repository that holds `folder` (default: the current folder) laid over them (merged), and that
+    repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
     values, origins = merged(profile.load_profile(home).values, layer)
@@ -293,13 +294,18 @@ def resolve_user_stops(values, origins=None):
     `user_stops`, or a (`user_stops`, name), the override file set to that file (merged), so the name prints the
     source `override` (its core default when the override removed it with `none`). A name not in USER_STOPS, or a
     value not in USER_STOP_VALUES, is a problem naming its file, the valid names and the values; the name then
-    keeps its default. Lines without a name are not read, as in `models`."""
+    keeps its default. A set line without a name (`high_cap:ask`, or a value on the key line) is a problem too,
+    except the override's `none` for the whole key."""
     origins = origins or {}
-    given = {name: one_line(value) for name, value in frontmatter.nested(values.get(USER_STOPS_KEY, ''))[0].items()
-             if is_set(value)}
+    named, other = frontmatter.nested(values.get(USER_STOPS_KEY, ''))
+    given = {name: one_line(value) for name, value in named.items() if is_set(value)}
     defaults = dict(USER_STOPS)
     valid = f'(names: {", ".join(defaults)}; values: {", ".join(USER_STOP_VALUES)})'
     problems = []
+    for line in other:
+        if is_set(line) and not (origins.get(USER_STOPS_KEY) and is_none(line)):
+            where = origins.get((USER_STOPS_KEY, '')) or origins.get(USER_STOPS_KEY) or PROFILE
+            problems.append(f'{where} key {USER_STOPS_KEY}: line {line!r} names no user stop {valid}')
     for name, value in given.items():
         where = origins.get((USER_STOPS_KEY, name)) or origins.get(USER_STOPS_KEY) or PROFILE
         if name not in defaults:

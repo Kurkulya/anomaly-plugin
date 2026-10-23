@@ -413,15 +413,16 @@ def check_whole_batch(anomalies, anomaly, signatures):
 DRAFT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'check_by')   # the values a declare takes from a draft
 
 
-def check_same_draft(label, anomaly, draft):
+def check_same_draft(label, anomaly, draft, given):
     """Refuse a batch whose later member holds an undeclared draft (no result, no declared_on) that differs from
-    `draft`, the first member's: the batch takes the first one's values, so the other draft would be lost."""
+    `draft`, the first member's, in a field of DRAFT_FIELDS the command line leaves out (not in `given`): the batch
+    takes that value from the first one, so the other draft's would be lost."""
     current = anomaly.experiment
     if current is None or current.result or current.declared_on:
         return
-    if any(getattr(current, key) != getattr(draft, key) for key in DRAFT_FIELDS):
+    if any(getattr(current, key) != getattr(draft, key) for key in DRAFT_FIELDS if key not in given):
         raise RecordError(f'{label}: {anomaly.signature} holds a draft that differs from the first one; '
-                          'declare it alone, or bring the two drafts to the same values first')
+                          f'name {anomaly.signature} first, declare it alone, or make the drafts match')
 
 
 def new_batch_id(anomalies):
@@ -448,8 +449,9 @@ def run_declare(args, environ):
     label = f'experiment for {", ".join(signatures)}'
     current = anomaly.experiment
     draft = current if current is not None and not current.result else records.Experiment()
+    given = {key for key in DRAFT_FIELDS if getattr(args, key) is not None}   # the values the command line gives
     for member in members[1:]:
-        check_same_draft(label, member, draft)
+        check_same_draft(label, member, draft, given)
     expect = (args.expect if args.expect is not None else draft.expect).strip()
     metric = only_one(args.metric, 'primary metric') or draft.metric
     guard = only_one(args.guard, 'guard metric') or draft.guard

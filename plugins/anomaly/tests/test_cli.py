@@ -3264,15 +3264,15 @@ class BuildStopsTest(unittest.TestCase):
         light = self.section('## Light path', '## Red first')
         self.assertRegex(light, r'\bhigh_cap\b.{0,30}\blast_ticket\b.{0,20}\bask\b', 'the Light path does not make `high_cap` and `last_ticket` ask')
 
-    def test_the_runner_waits_for_a_background_command_or_agent_it_started_and_never_ends_its_run_while_one_runs(self):
-        """Ticket 08 review round 1 (High), D-57 Amended line: build's background verify or review's background first round must not
-        end the runner's run with no hand-back (conduct/RUNNER.md item 5 would stop the wave)."""
+    def test_the_runner_starts_what_it_needs_in_the_foreground_in_one_message_and_never_ends_a_turn_with_only_text_while_work_runs(self):
+        """Live probe 2026-10-24, D-57 Amended line: only a turn end waits for background work, and a text-only turn end forced a partial
+        hand-back, so the runner runs every agent or command it needs in the foreground, in one message, and keeps the waiting: hand-back."""
         runner = PLUGIN / 'agents' / 'runner.md'
         self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
-        lines = [' '.join(line.replace('`', '').split()).lower() for line in runner.read_text(encoding='utf-8').splitlines()]
-        waiting = next((line for line in lines if line.startswith('- **waiting:')), '')
-        self.assertTrue(waiting, 'runner.md has no waiting: hand-back bullet')
-        self.assertRegex(waiting, r'\bbackground\b.{0,200}\bnever end your run\b', 'the waiting: bullet does not keep the run open while a background job runs')
+        text = ' '.join(runner.read_text(encoding='utf-8').replace('`', '').split()).lower()
+        self.assertRegex(text, r'\bforeground\b.{0,300}\bone message\b', 'runner.md does not start the agents and commands it needs in the foreground, in one message')
+        self.assertRegex(text, r'\bnever end a turn with only text while work runs\b', 'runner.md does not forbid a text-only turn end while work runs')
+        self.assertRegex(text, r'waiting: <agent id> <why>.{0,200}end your run', 'runner.md lost the waiting: hand-back after a SendMessage follow-up')
 
 
 class AutoObserveTest(unittest.TestCase):

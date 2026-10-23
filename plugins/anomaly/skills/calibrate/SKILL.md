@@ -36,7 +36,7 @@ The `calibrate` actions:
 | `plan` | | housekeeping, then the open problems in batches, then the upstream reports not yet sent, then the metric names, the allowed guards and the sessions per kind |
 | `effort` | `--set <signature>=S\|M\|L` (repeat) | sets the effort of anomalies |
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
-| `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date` | records the change, after it landed; with `--addendum` it writes the line to the target's addenda file itself |
+| `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself |
 | `verify` | `--signature` | judges a due experiment and writes the result |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge |
 | `close` | `--signature` (repeat) | marks anomalies `wontfix` |

@@ -7,7 +7,8 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
            experiment: the same block, with one `batch` id, in each anomaly (ADR-0031)
-  fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed; with
+  fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
+           anomaly of a batch experiment with any member's signature; with
            `--addendum` the CLI makes the change itself, a line in an addenda file in home (ADR-0023); refused
            when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result
@@ -476,10 +477,9 @@ def run_declare(args, environ):
     return 0
 
 
-def run_fix(args, environ):
-    context = digest.context_from_args(args, environ, strict=True)
-    home, today, anomalies = context.home, args.today, addenda.writable(context)
-    anomaly = addenda.find(anomalies, args.signature)
+def check_fixable(anomaly):
+    """Refuse a fix for the anomaly: no open experiment, a fix already recorded, or an experiment that
+    `calibrate declare` did not write."""
     label = f'fix for {anomaly.signature}'
     experiment = anomaly.experiment
     if experiment is None or experiment.result:
@@ -489,6 +489,20 @@ def run_fix(args, environ):
     if not records.is_date(experiment.declared_on):
         raise RecordError(f'{label}: the experiment was not declared with `calibrate declare`; declare it first, '
                           'before the change')
+
+
+def run_fix(args, environ):
+    """Record the fix in the anomaly and, for a batch experiment, in every member (records.batch_members): the
+    same ref and date in each."""
+    context = digest.context_from_args(args, environ, strict=True)
+    home, today, anomalies = context.home, args.today, addenda.writable(context)
+    anomaly = addenda.find(anomalies, args.signature)
+    members = records.batch_members(anomalies.values(), anomaly)
+    for member in members:
+        check_fixable(member)
+    signatures = [member.signature for member in members]
+    label = f'fix for {anomaly.signature}'
+    experiment = anomaly.experiment
     for value in (experiment.metric, experiment.guard):
         verdict.resolve_metric(value)
     day = date.fromisoformat(args.date) if args.date and records.is_date(args.date) else None
@@ -503,20 +517,22 @@ def run_fix(args, environ):
     addendum = None if args.addendum is None else checked_addendum(context, anomaly, label, args.addendum, environ)
     ref = args.ref if addendum is None else addenda.home_relative(home, addendum.path)
     privacy.check_text(label, 'ref', ref.strip(), SIGHTING_MAX_CHARS)
-    anomaly.fixed_by = records.fixed_by_text(day, ref)
-    anomaly.status = 'fixed'
-    if not records.is_date(experiment.check_by):
-        experiment.check_by = (day + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
+    fixed_by = records.fixed_by_text(day, ref)
+    for member in members:
+        member.fixed_by = fixed_by
+        member.status = 'fixed'
+        if not records.is_date(member.experiment.check_by):
+            member.experiment.check_by = (day + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
     written = [] if addendum is None else write_addendum(home, anomaly, addendum)
     if experiment.skill:
-        lines = [f'fixed: {anomaly.signature} · fixed_by {anomaly.fixed_by} · due after '
+        lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · due after '
                  f'{EXPERIMENT_CHECK_SESSIONS} {experiment.skill} sessions (the check date alone does not make a '
                  'switch-over due)', f'switch-over: {switch_over_text(experiment.kind, experiment.skill)}']
     else:
-        lines = [f'fixed: {anomaly.signature} · fixed_by {anomaly.fixed_by} · check by {experiment.check_by}'
+        lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · check by {experiment.check_by}'
                  + (f' or after {EXPERIMENT_CHECK_SESSIONS} {experiment.kind} sessions' if experiment.kind else '')]
-    lines.append(observe.save_anomalies(home, today, anomalies, [anomaly.signature],
-                                        COMMIT_PREFIX + f'fix {anomaly.signature}'))
+    lines.append(observe.save_anomalies(home, today, anomalies, signatures,
+                                        COMMIT_PREFIX + f'fix {", ".join(signatures)}'))
     print('\n'.join(written + lines))
     return 0
 

@@ -14,7 +14,8 @@ Revisit: when a `look` or `docs` tag hides a defect that a red test would have c
 
 - The AC line in `stories.md` carries the kind: `- AC-n [behaviour|look|measure|docs]: <criterion>`; tickets copy it. `check stories` refuses any other word.
 - Red first, a separate test-writer dispatch and the red commit apply to `behaviour` criteria only.
-- `ticket proof` writes `Proof: look <ui_check report path>` or `Proof: measure <command> = <value>`. `check pre-merge` accepts a ticket with no `Red:` line when it has a `Red-changed:` line, as before, or when it has no `behaviour` criterion and a `Proof:` line for each `look` and `measure` kind it uses.
+- `ticket proof` writes `Proof: look <ui_check report path>` or `Proof: measure <command> = <value>`. `check pre-merge` accepts a ticket with no `Red:` line when it has a `Red-changed:` line, as before, or when it has no `behaviour` criterion and a `Proof:` line for each `look` and `measure` kind it uses. Every ticket with a `look` or `measure` criterion needs those `Proof:` lines, a `Red:` or `Red-changed:` line or not.
+- The work unit gains a `.anomaly/<unit>/proof/` folder: the `ui_check` agent writes each look report there with the Write tool (`<NN>-look.md`, `wave-<n>-look.md`, `finish-look.md`) and copies the report's screenshots into `proof/<report stem>/` beside it, so a later session still has them.
 - In a parallel wave, a look ticket merges with `Proof: look wave <n>`; only a passing wave `ui_check` report replaces it (a failing one starts a fix round and a new check), and conduct starts no next wave and `mr verified` refuses while one is open.
 - A ticket with only `look` or `docs` criteria gets a combined-mode review; `risk` still adds security.
 - `ui_check` compares a `look` criterion with the explore reference when there is one (ADR-0030); the user sees the final screenshots once, at the finish.

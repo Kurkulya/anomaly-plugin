@@ -1226,11 +1226,13 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   written for "no `Red:` line" ends when the red commit arrives) and a different sha remove the
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
-- `ticket proof` records the proof of a ticket with no `behaviour` AC, which has no red step (ADR-0029):
+- `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
   `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
   `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
   holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
   wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
+  credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
   checkout of the repository that holds `--repo` (else the working folder); a `--repo` that is a
   subfolder still gives the top folder, and a folder outside git is used as it is. Run in a linked
@@ -1853,9 +1855,9 @@ and keeps the same limits.
 | Agent | Checks | Modes |
 |---|---|---|
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
-| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, 2 KB or less, in that mode only) |
+| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, capped by `RULES_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each 3 KB or less, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each capped by `MODE_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -1922,7 +1924,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
-  is unchanged since its red commit, or, for a ticket with no `behaviour` AC, it has its `Proof:` lines.
+  is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
+  `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
   Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
   not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
@@ -1946,7 +1949,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of `look` and `measure` that its
   ACs use, `Proof: look wave <n>` counting as `look`; a `docs` AC needs none. A missing one fails as one
   `Proof:` line naming it (`check.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
-  still fails on `Red:`, `Proof:` lines or not.
+  still fails on `Red:`, `Proof:` lines or not. The `Proof:` check runs for every ticket with a `look` or
+  `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
+  `Proof: measure` line too.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
   `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every
@@ -2779,9 +2784,11 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build, conduct, review and specify have their own caps:
-  `BUILD_SKILL_MAX_BYTES`, `CONDUCT_SKILL_MAX_BYTES`, `REVIEW_SKILL_MAX_BYTES` and
-  `SPECIFY_SKILL_MAX_BYTES` in `tests/test_cli.py`) and an agent file is 6 KB or less.
+  `SKILL.md` is within `SKILL_MAX_BYTES` (build, conduct, diagnose, review, ship, slice and specify have
+  their own caps: `BUILD_SKILL_MAX_BYTES`, `CONDUCT_SKILL_MAX_BYTES`, the size check of
+  `DiagnoseSkillTest`, `REVIEW_SKILL_MAX_BYTES`, `ShipSkillTest.SKILL_MAX_BYTES`, the size check of
+  `SliceSkillTest` and `SPECIFY_SKILL_MAX_BYTES`, all in `tests/test_cli.py`) and an agent file is within
+  `AGENT_MAX_BYTES` in `tests/test_cli.py`.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that
   exact command and is never chained.

@@ -68,8 +68,8 @@ AMEND_TARGET = re.compile(r'(?:AC|D)-\d+')
 AMENDED_LINE = re.compile(r'(\s*)Amended \d{4}-\d{2}-\d{2}\b')
 CHECKBOX_MARK = r'[ xX]'   # the mark inside an AC checkbox `[ ]`: open, or ticked in either case
 CHECKBOX = re.compile(rf'(\s*[-*+]\s+\[)({CHECKBOX_MARK})(\]\s*\**AC-(\d+)(?!\d))')
-AC_KIND = re.compile(rf'{CHECKBOX.pattern} \[({"|".join(PROOF_KINDS)})\]:')   # group 5: the tag of an AC copy, one
-                                                                              # space after the id, as in stories.md
+AC_TAG = rf' \[({"|".join(PROOF_KINDS)})\]'   # the proof-kind tag after an AC id, one space after it (group 1: the kind)
+AC_KIND = re.compile(rf'{CHECKBOX.pattern}{AC_TAG}:')   # group 5: the tag of an AC copy, as in stories.md
 STARTED = re.compile(r'\bstarted\s+(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)')
 UNKNOWN_START = re.compile(rf'\bstarted\s+{re.escape(TICKET_START_UNKNOWN)}\b')
 OPEN_ITEMS = re.compile(r'\bOpen(?:\s*\([^)]*\))?:\s*(.+)$')
@@ -442,6 +442,14 @@ def record_red_changed(text, reason):
     return join_lines(lines)
 
 
+def proof_field(what, value):
+    """One field of a `Proof:` line (the report path, the command or the value), refused when it is not one line or
+    fails the privacy check, as an amend note is (checked_note)."""
+    value = require_one_line(what, value)
+    privacy.check_text('ticket proof', what, value)
+    return value
+
+
 def record_proof(text, kind, values, wave=None):
     """The text with one `Proof:` line of this kind, added or replaced: `look <report path>`, `look wave <n>`
     (a look proof deferred to the wave's check, which a later report path replaces) or
@@ -457,11 +465,11 @@ def record_proof(text, kind, values, wave=None):
     elif kind == LOOK:
         if len(values) != 1:
             raise RecordError(f'a {LOOK} proof takes one report path, or --wave <n>')
-        value = f'{LOOK} {require_one_line("the report path", values[0])}'
+        value = f'{LOOK} {proof_field("the report path", values[0])}'
     else:
         if len(values) != 2:
             raise RecordError(f'a {MEASURE} proof takes the command and the value')
-        value = f'{MEASURE} {require_one_line("the command", values[0])} = {require_one_line("the value", values[1])}'
+        value = f'{MEASURE} {proof_field("the command", values[0])} = {proof_field("the value", values[1])}'
     pattern = label('Proof')
     same = [index for index in find_lines(lines, 'Proof') if proof_kind(pattern.match(lines[index][0]).group(2)) == kind]
     if same:

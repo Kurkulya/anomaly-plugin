@@ -65,7 +65,7 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
 | 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. |
-| 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise) to a reviewed, verified merge. |
+| 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise; a docs AC is checked by review) to a reviewed, verified merge. |
 | 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer

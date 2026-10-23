@@ -462,15 +462,14 @@ def verdict(context, anomaly):
     return Verdict(result, f'{reason}; {rule}', readings, own, on_fix_day, skipped, no_factor, no_meta)
 
 
-def fix_day_line(context, anomaly, found):
-    """The line about the anomaly's sightings (own_sightings, so a batch's) on the fix day (in neither window), or
-    None without any. A reopened anomaly with no sighting of any kind after the fix day was reopened by one of them:
-    that is what observe reopens on, so the kind filter of found.sightings_since does not apply."""
+def fix_day_line(anomaly, found):
+    """The line about the sightings on the fix day (in neither window; for a batch, of every member: own_sightings),
+    or None without any. A reopened anomaly with no sighting of its own of any kind after the fix day was reopened by
+    one of them: that is what observe reopens on, so the kind filter of found.sightings_since does not apply."""
     if not found.fix_day_sightings:
         return None
     fix_day = records.fix_date(anomaly)
-    later = any(day is not None and day > fix_day
-                for day in map(records.sighting_day, own_sightings(context, anomaly)))
+    later = any(day is not None and day > fix_day for day in map(records.sighting_day, anomaly.sightings))
     reopened = anomaly.status == 'reopened' and not later
     return (f'- sightings on the fix day ({records.fix_date(anomaly)}): {found.fix_day_sightings}; in neither '
             'window, so the verdict does not count them' + ('; one of them reopened the anomaly' if reopened else ''))

@@ -39,7 +39,7 @@ The `calibrate` actions:
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
 | `verify` | `--signature` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
-| `close` | `--signature` (repeat) | marks anomalies `wontfix` |
+| `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
 | `drop` | `<signature>`, `--reason '<text>'` | removes the addenda line of an experiment that has a verdict, keeps the result, and logs the reason under the anomaly's `## Addenda log`; a blank or `inconclusive` result is no verdict yet |
 

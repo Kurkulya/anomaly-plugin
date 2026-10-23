@@ -44,7 +44,7 @@ WORKFLOW_CATEGORIES = ('rework', 'late-catch', 'handoff-loss', 'manual-step', 'b
                        'pipeline-fit')                                      # capture pass 2: the way of working
 CATEGORIES = ENVIRONMENT_CATEGORIES + WORKFLOW_CATEGORIES
 ACTIVE_STATUSES = ('open', 'reopened')
-STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix')
+STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix', 'stale')   # stale: written by `calibrate close --stale` (ADR-0032)
 IMPACT_RANGE = (1, 3)
 EFFORTS = ('S', 'M', 'L')
 EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')

@@ -15,7 +15,7 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
-  close    mark anomalies wontfix (stale ones)
+  close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
 
@@ -727,12 +727,13 @@ def run_decide(args, environ):
 def run_close(args, environ):
     context = digest.context_from_args(args, environ, strict=True)
     home, anomalies = context.home, addenda.writable(context)
+    status = 'stale' if args.stale else 'wontfix'
     for signature in args.signature:
         anomaly = addenda.find(anomalies, signature)
         if not anomaly.active:
             raise RecordError(f'anomaly {signature} is already {anomaly.status}')
-        anomaly.status = 'wontfix'
-    print('\n'.join(f'closed: {s} is wontfix' for s in args.signature))
+        anomaly.status = status
+    print('\n'.join(f'closed: {s} is {status}' for s in args.signature))
     print(observe.save_anomalies(home, args.today, anomalies, args.signature,
                                  COMMIT_PREFIX + 'close ' + ', '.join(args.signature)))
     return 0
@@ -824,8 +825,10 @@ def register(commands, common):
     decide = action('decide', run_decide, "write the user's result for an experiment the numbers cannot judge")
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))
-    close = action('close', run_close, 'mark anomalies wontfix')
+    close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)
+    close.add_argument('--stale', action='store_true',
+                       help='write the status stale instead of wontfix (the housekeeping stale offer)')
     merge = action('merge', run_merge, 'fold a near-duplicate into the anomaly that stays')
     merge.add_argument('--into', required=True, help='the anomaly that stays')
     merge.add_argument('--from', dest='source', required=True, help='the anomaly folded in (becomes wontfix)')

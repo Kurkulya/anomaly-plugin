@@ -273,6 +273,22 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertNotIn('src/shared.py', found[TICKETS][0][REASON])
         self.assertIn('src/shared.py', found[TICKETS][1][REASON])
 
+    def test_a_short_path_and_its_long_form_or_a_folder_and_a_file_in_it_are_one_shared_path_and_one_seam_owner(self):
+        """A short path matches its long form (a `/`-bounded suffix) and a folder matches a file under it, in either
+        order and against a seam owner too, so each pair is a sequential wave."""
+        write_text(self.folder / 'seams.md', '- the seam · `plugins/x/loop/ports.py` (`load`), `src/other.py` (`run`) · '
+                                             'replaces a copy (ticket 01)\n')
+        for label, first, second in (
+                ('short and long', '`loop/ports.py`', '`plugins/x/loop/ports.py`'),
+                ('folder and file', '`plugins/x/skills/build/`', '`plugins/x/skills/build/SKILL.md`'),
+                ('file and folder', '`plugins/x/skills/build/SKILL.md`', '`plugins/x/skills/build/`'),
+                ('short touch of a long owner', '`loop/ports.py`', '`src/other.py`'),
+                ('folder touch of a file owner', '`plugins/x/loop/`', '`src/other.py`')):
+            with self.subTest(label):
+                self.unit({'01-alpha': touching('01', first), '02-bravo': touching('02', second)})
+                found = self.decision()
+                self.assertEqual((found[MODE], [entry[PICK] for entry in found[TICKETS]]), (SEQUENTIAL, [SEQ, SEQ]))
+
     def test_a_context_of_300000_gives_fresh_session_and_below_it_the_action_of_the_state(self):
         """AC-20: the same unit gives `wave` at 0 and 299999 and `fresh_session` at 300000 and above; with no
         `--context` it gives the state's action."""

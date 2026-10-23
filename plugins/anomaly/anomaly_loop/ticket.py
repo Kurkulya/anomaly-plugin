@@ -14,8 +14,12 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   verified    add or replace `Verified: <sha>`        (additive line)
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
               `Red-changed:` lines), or add `Red-changed: <reason>`  (additive lines)
+  proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
+              replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
+              and a look or measure AC needs its `Proof:` line on any ticket
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
-  amend       add `Amended <date>: <text>` at the end of a file, or --after an AC-n / D-n line of a ticket / stories.md / decisions.md
+  amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n
+              line of a ticket / stories.md / decisions.md; one refused note writes none
 
 Writing is a text edit: only the named lines change, every other byte (line endings, a missing
 final newline) stays. A new line goes after the nearest line that comes before it in LINE_ORDER
@@ -31,17 +35,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import files, gitrepo, paths, ports, privacy, records
-from .constants import (KEY_LINE_CORE, NO_START_WARNING, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_SLUG_MAX_CHARS,
+from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_SLUG_MAX_CHARS,
                         TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_UNKNOWN, TICKET_STATUS_WONTFIX, TICKET_START_UNKNOWN,
                         TICKET_NUMBER_DIGITS, TICKET_TIME_FORMAT, TICKET_TITLE_MAX_CHARS)
 from .files import RecordError
 from .records import require_one_line
 
-LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Result')
+LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof', 'Result')
 HEADER_KEYS = (KEY_LINE_CORE, 'Covers', 'Blocked by', 'Tests', 'Model')   # where a line goes when none before it exists
 SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Reviewed', 'Verified',
-              'Red', 'Red-changed')   # Base: the work unit's integration branch, which build reads here;
+              'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
                                       # KEY_LINE_CORE marks the slot of the key line, shown under the `key_line` name
 IMPLEMENTER_ROLES = ('implement', 'implement_wide')   # the values of a ticket's `Model:` line: the implementer's model role
 MODEL_DEFAULT = IMPLEMENTER_ROLES[0]                  # a ticket without the line runs on this role
@@ -50,6 +54,10 @@ METRIC_COUNTS = (('full suites', 'suites'), ('type-checks', 'type_checks'), ('re
 WAITS_FOR_PERSON = (TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS_WONTFIX)   # the statuses only a person moves on
 STARTS_OR_RUNS = (TICKET_STATUS_READY, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)   # the statuses that do not wait
 BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
+BEHAVIOUR, LOOK, MEASURE, _ = PROOF_KINDS   # unpacked, so the words keep one owner; a changed length fails here;
+                                            # the order is behaviour, look, measure, docs
+PROOF_LINE_KINDS = (LOOK, MEASURE)          # the kinds a `Proof:` line proves: behaviour has `Red:`, docs needs no line
+PROOF_WAVE = 'wave'                         # `Proof: look wave <n>`: a look proof deferred to the wave's ui_check
 
 LINE_SPLIT = re.compile(r'(\r\n|\n|\r)')
 FENCE = re.compile(r'\s{0,3}(`{3,}|~{3,})')
@@ -61,6 +69,8 @@ AMEND_TARGET = re.compile(r'(?:AC|D)-\d+')
 AMENDED_LINE = re.compile(r'(\s*)Amended \d{4}-\d{2}-\d{2}\b')
 CHECKBOX_MARK = r'[ xX]'   # the mark inside an AC checkbox `[ ]`: open, or ticked in either case
 CHECKBOX = re.compile(rf'(\s*[-*+]\s+\[)({CHECKBOX_MARK})(\]\s*\**AC-(\d+)(?!\d))')
+AC_TAG = rf' \[({"|".join(PROOF_KINDS)})\]'   # the proof-kind tag after an AC id, one space after it (group 1: the kind)
+AC_KIND = re.compile(rf'{CHECKBOX.pattern}{AC_TAG}:')   # group 5: the tag of an AC copy, as in stories.md
 STARTED = re.compile(r'\bstarted\s+(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)')
 UNKNOWN_START = re.compile(rf'\bstarted\s+{re.escape(TICKET_START_UNKNOWN)}\b')
 OPEN_ITEMS = re.compile(r'\bOpen(?:\s*\([^)]*\))?:\s*(.+)$')
@@ -159,14 +169,19 @@ def put_line(lines, key, value):
     otherwise a plain line is added."""
     found = find_lines(lines, key)
     if found:
-        body = lines[found[0]][0]
-        match = label(key).match(body)
-        gap = body[match.end(1):match.start(2)] or ' '
-        lines[found[0]][0] = body[:match.end(1)] + gap + value
+        set_value(lines, found[0], key, value)
     elif lines:
         insert_after(lines, anchor(lines, key), f'{key}: {value}')
     else:
         lines.append([f'{key}: {value}', ''])
+
+
+def set_value(lines, index, key, value):
+    """Rewrite the value of the key's line at `index`; its label shape and ending stay."""
+    body = lines[index][0]
+    match = label(key).match(body)
+    gap = body[match.end(1):match.start(2)] or ' '
+    lines[index][0] = body[:match.end(1)] + gap + value
 
 
 def add_line(lines, key, value):
@@ -202,6 +217,8 @@ class Ticket:
     verified: str
     red: tuple | None            # (sha, test path) or None
     red_changed: tuple           # one reason per Red-changed: line
+    ac_kinds: tuple              # the proof kind of each AC checkbox, in file order (ac_kinds)
+    proof_kinds: tuple           # the kind word that starts each Proof: line, in file order
     metrics: str
     started: str
     result: str
@@ -243,9 +260,23 @@ def parse(text, slug='', key_line=KEY_LINE_CORE):
         covers=covered, has_covers_line=bool(covers.strip()), tests=value_of(lines, 'Tests') or '',
         reviewed=value_of(lines, 'Reviewed') or '', verified=value_of(lines, 'Verified') or '',
         red=(sha, path) if red is not None else None, red_changed=values_of(lines, 'Red-changed'),
+        ac_kinds=ac_kinds(lines), proof_kinds=tuple(proof_kind(value) for value in values_of(lines, 'Proof')),
         metrics=metrics, started=started.group(1) if started else '', result=result or '',
         has_result_line=result is not None, open=open_items.group(1) if open_items else '',
         model=MODEL_DEFAULT if model is None else model)
+
+
+def ac_kinds(lines):
+    """The proof kind of each AC checkbox outside fenced code blocks, in file order: the tag of a
+    `- [ ] AC-n [look]:` copy, else behaviour (an untagged copy, or a tag that is no proof kind)."""
+    skip = fenced(lines)
+    return tuple((m.group(5) if (m := AC_KIND.match(body)) else BEHAVIOUR)
+                 for index, (body, _) in enumerate(lines) if index not in skip and CHECKBOX.match(body))
+
+
+def proof_kind(value):
+    """The kind word that starts a `Proof:` value (`look`, `measure`), or '' for an empty one."""
+    return next(iter(value.split()), '')
 
 
 def state_lines(text, key_line=KEY_LINE_CORE):
@@ -412,6 +443,49 @@ def record_red_changed(text, reason):
     return join_lines(lines)
 
 
+def proof_field(what, value):
+    """One field of a `Proof:` line (the report path, the command or the value), refused when it is not one line or
+    fails the privacy check, as an amend note is (checked_note)."""
+    value = require_one_line(what, value)
+    privacy.check_text('ticket proof', what, value)
+    return value
+
+
+def record_proof(text, kind, values, wave=None):
+    """The text with one `Proof:` line of this kind, added or replaced: `look <report path>`, `look wave <n>`
+    (a look proof deferred to the wave's check, which a later report path replaces) or
+    `measure <command> = <value>`. Another kind is refused, naming the allowed ones."""
+    if kind not in PROOF_LINE_KINDS:
+        raise RecordError(f'a proof kind is {" or ".join(PROOF_LINE_KINDS)}, got: {kind}')
+    lines = split_lines(text)
+    require_status(lines)
+    if wave is not None:
+        if kind != LOOK or values:
+            raise RecordError(f'--wave takes a {LOOK} proof and no report path')
+        value = f'{LOOK} {PROOF_WAVE} {wave}'
+    elif kind == LOOK:
+        if len(values) != 1:
+            raise RecordError(f'a {LOOK} proof takes one report path, or --wave <n>')
+        value = f'{LOOK} {proof_field("the report path", values[0])}'
+    else:
+        if len(values) != 2:
+            raise RecordError(f'a {MEASURE} proof takes the command and the value')
+        value = f'{MEASURE} {proof_field("the command", values[0])} = {proof_field("the value", values[1])}'
+    pattern = label('Proof')
+    same = [index for index in find_lines(lines, 'Proof') if proof_kind(pattern.match(lines[index][0]).group(2)) == kind]
+    if same:
+        set_value(lines, same[0], 'Proof', value)
+    else:
+        add_line(lines, 'Proof', value)
+    return join_lines(lines)
+
+
+def is_wave_proof(value):
+    """True for a `Proof:` value that is an open wave proof, `look wave <n>` as record_proof writes it; a report path
+    that holds the word `wave` is not one."""
+    return value.split()[:2] == [LOOK, PROOF_WAVE]
+
+
 def tick(lines, number, explicit):
     """Tick every unticked checkbox of AC-<number> outside fenced code blocks; an explicitly named AC
     with no checkbox is an error."""
@@ -477,13 +551,19 @@ def metric_counts(parsed):
     return found
 
 
+def checked_note(note):
+    """The note of an `Amended` line, refused when it is not one line or fails the privacy check."""
+    note = require_one_line('the amend text', note)
+    privacy.check_text('ticket amend', 'the text', note)
+    return note
+
+
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
     With `after` (AC-n or D-n) it goes below that list item and below any `Amended` lines already under
     it, indented like them (else two spaces under a D-n, none under an AC-n, as in the planning files).
     The note and the id are checked before anything is changed."""
-    note = require_one_line('the amend text', note)
-    privacy.check_text('ticket amend', 'the text', note)
+    note = checked_note(note)
     line = f'Amended {today.isoformat()}: {note}'
     lines = split_lines(text)
     if after is None:
@@ -586,11 +666,20 @@ def register(commands, common):
     red.add_argument('paths', nargs='*', metavar='path', help='each acceptance test file of the red commit')
     red.add_argument('--repo', help=gitrepo.REPO_HELP)
     red.add_argument('--changed', help='the reason the test file changed after its red commit')
-    amended = action('amend', run_amend, 'add Amended <date>: <text> at the end of the file, or below an AC-n / D-n line',
+    proof = action('proof', run_proof, 'write Proof: look <report path>, Proof: look wave <n> or '
+                                       'Proof: measure <command> = <value>, replacing the line of that kind')
+    proof.add_argument('kind', help=' or '.join(PROOF_LINE_KINDS))
+    proof.add_argument('values', nargs='*', metavar='value',
+                       help=f'{LOOK}: the ui_check report path; {MEASURE}: the command, then the value')
+    proof.add_argument('--wave', type=records.count_option,
+                       help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
+    amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
+                                         'or below an AC-n / D-n line',
                      'path of the ticket, stories.md or decisions.md')
-    amended.add_argument('text', help='the note, one line (checked for private content)')
+    amended.add_argument('text', nargs='+', help='a note, one line (checked for private content); several notes '
+                                                 'write one line each, in order, and one refused note writes none')
     amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n of decisions.md; '
-                                                       'the line goes below it and below the Amended lines already under it')
+                                                       'each line goes below it and below the Amended lines already under it')
     adhoc = actions.add_parser('adhoc', parents=[common],
                                help='write .anomaly/adhoc/<date>-<slug>.md under the main checkout from a task text '
                                     'or --from a checked draft')
@@ -676,6 +765,11 @@ def run_red(args, environ):
     return 0
 
 
+def run_proof(args, environ):
+    edit(args.ticket, lambda text: record_proof(text, args.kind, args.values, args.wave))
+    return 0
+
+
 def run_result(args, environ):
     repo = gitrepo.repo_for(args.repo)
     merge = gitrepo.require_commit(repo, args.merge or 'HEAD')
@@ -708,7 +802,17 @@ def draft_ticket(path, slug, today):
 
 
 def run_amend(args, environ):
-    edit(args.ticket, lambda text: amend(text, args.today, args.text, args.after))
+    def change(text):
+        if len(args.text) > 1:   # name the refused note's place; a one-note message stays as it is
+            for number, note in enumerate(args.text, 1):
+                try:
+                    checked_note(note)
+                except RecordError as error:
+                    raise RecordError(f'note {number}: {error}') from None
+        for note in args.text:   # each in memory, below the one before; a refused note raises before edit's one write
+            text = amend(text, args.today, note, args.after)
+        return text
+    edit(args.ticket, change)
     return 0
 
 

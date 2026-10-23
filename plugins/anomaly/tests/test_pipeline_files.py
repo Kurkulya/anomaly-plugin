@@ -19,7 +19,7 @@ from anomaly_loop import cli, constants, frontmatter
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
-ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'diagnose', 'interview', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'diagnose', 'explore', 'interview', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
 PLACEHOLDER_FREE_SKILLS = ALLOWED_TOOLS_SKILLS   # the skills whose docs other than SKILL.md hold no `${…}`
 
 LIST_MARKER = re.compile(r'^(?:>\s*|(?:[-*+]|\d+[.)]|\$)\s+)+')   # quote and list markers in front of a call
@@ -139,16 +139,20 @@ def cli_calls(root):
                 yield relative(root, path), number, command[len(constants.CLI_COMMAND):]
 
 
-def cli_parse_hits(root):
-    """CLI calls that the CLI's own parser refuses: an unknown command, action or option, or a missing
+def refused(parser, call):
+    """True when the CLI's own parser refuses the call: an unknown command, action or option, or a missing
     argument. Each `<placeholder>` is filled with 1, which every argument type takes."""
-    parser, hits = cli.build_parser(), set()
-    for name, number, call in cli_calls(root):
-        try:
-            parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
-        except (cli.UsageError, ValueError):
-            hits.add(f'{name}:{number}: does not parse')
-    return sorted(hits)
+    try:
+        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
+    except (cli.UsageError, ValueError):
+        return True
+    return False
+
+
+def cli_parse_hits(root):
+    """CLI calls that the CLI's own parser refuses (`refused`)."""
+    parser = cli.build_parser()
+    return sorted({f'{name}:{number}: does not parse' for name, number, call in cli_calls(root) if refused(parser, call)})
 
 
 def allowed_tools(skill_text):

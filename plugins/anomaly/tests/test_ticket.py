@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import check, cli, privacy, ticket
-from anomaly_loop.constants import MODEL_ROLES, TICKET_TITLE_MAX_CHARS
+from anomaly_loop.constants import MODEL_ROLES, PROOF_KINDS, TICKET_TITLE_MAX_CHARS
 from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
 
 NOW_DATE = date(2026, 10, 4)
@@ -89,7 +89,7 @@ class TicketTestCase(unittest.TestCase):
 class RegistryTest(TicketTestCase):
     def test_ticket_is_registered_once_and_lists_every_action(self):
         self.assertEqual(cli.COMMANDS.count('ticket'), 1)
-        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'amend')
+        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'proof', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['ticket', '--help'], environ={})
@@ -454,6 +454,15 @@ class AmendTest(TicketTestCase):
             '- [X] AC-3: not covered by this ticket\n',
             '- [X] AC-3: not covered by this ticket\nAmended 2026-10-04: AC-3 note\n'))
 
+    def test_after_an_ac_finds_a_ticket_ac_copy_that_carries_a_proof_kind_tag(self):
+        """AC-12: `- [ ] AC-n [look]: ...` is found by `--after AC-n`, and `AC-1` does not match `AC-10 [look]`."""
+        text = TICKET_TEXT.replace('- [ ] AC-1:', '- [ ] AC-10 [look]: tenth criterion\n- [ ] AC-1 [look]:')
+        path = self.ticket_path(text)
+        code, out, err = self.run_ticket('amend', str(path), '--after', 'AC-1', AMEND_NOTE)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), text.replace(
+            '- [ ] AC-1 [look]: first criterion\n', f'- [ ] AC-1 [look]: first criterion\nAmended 2026-10-04: {AMEND_NOTE}\n'))
+
     def test_the_after_help_names_ticket_files_too(self):
         """AC-28, D-23: the `--after` help of `ticket amend` names ticket files besides stories.md and decisions.md."""
         out = io.StringIO()
@@ -510,6 +519,7 @@ class AmendTest(TicketTestCase):
             with self.subTest(file=path.name):
                 result = self.run_ticket('amend', str(path), *extra, 'ask kim.lee@example.com about it')
                 self.assert_error(result, 'email address')
+                self.assertNotIn('note 1', result[2])
                 self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
     def test_a_text_with_a_line_break_is_refused_and_the_file_is_unchanged(self):
@@ -520,6 +530,33 @@ class AmendTest(TicketTestCase):
                 with self.subTest(file=path.name, text=text_with_break):
                     result = self.run_ticket('amend', str(path), *extra, text_with_break)
                     self.assert_error(result, 'line')
+                    self.assertEqual(path.read_bytes(), text.encode('utf-8'))
+
+    def test_several_notes_write_one_amended_line_per_note_in_the_given_order(self):
+        """AC-29, D-11: `ticket amend <file> 'note A' 'note B'` appends one dated line per note, in the order given."""
+        path = self.ticket_path()
+        code, out, err = self.run_ticket('amend', str(path), 'second note placed first', AMEND_NOTE, 'third note')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), TICKET_TEXT + 'Amended 2026-10-04: second note placed first\n'
+                         f'Amended 2026-10-04: {AMEND_NOTE}\nAmended 2026-10-04: third note\n')
+
+    def test_several_notes_with_after_go_below_that_ac_in_the_given_order(self):
+        """AC-29, D-11: `--after` applies to each note, so the notes sit in order below the AC line."""
+        path = self.unit_file('stories.md', STORIES_TEXT)
+        code, out, err = self.run_ticket('amend', str(path), '--after', 'AC-1', 'note A', 'note B')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.read(path), STORIES_TEXT.replace(
+            '- AC-2:', 'Amended 2026-10-04: note A\nAmended 2026-10-04: note B\n- AC-2:'))
+
+    def test_one_refused_note_among_several_refuses_the_call_and_the_file_is_unchanged(self):
+        """AC-29: a note with a privacy hit or a line break among good ones writes none of them, and the error names why."""
+        stories = self.unit_file('stories.md', STORIES_TEXT)
+        ticket_file = self.ticket_path()
+        for path, text, extra in ((ticket_file, TICKET_TEXT, ()), (stories, STORIES_TEXT, ('--after', 'AC-1'))):
+            for bad, fragment in (('ask kim.lee@example.com about it', 'email address'), ('first\nStatus: done', 'line')):
+                with self.subTest(file=path.name, bad=fragment):
+                    result = self.run_ticket('amend', str(path), *extra, 'good note A', bad, 'good note B')
+                    self.assert_error(result, fragment, 'note 2')
                     self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
 
@@ -707,6 +744,57 @@ class RedTest(TicketTestCase):
         self.assertEqual(self.read(path), TICKET_TEXT)
 
 
+class ProofTest(TicketTestCase):
+    """AC-16, AC-33 (CLI half): `ticket proof` writes the `Proof:` lines that stand in for `Red:` on a ticket
+    with no `behaviour` AC."""
+
+    def proof_lines(self, path):
+        return [line for line in self.read(path).splitlines() if line.startswith('Proof:')]
+
+    def test_look_writes_the_report_path_and_measure_writes_the_command_and_the_value(self):
+        path = self.ticket_path()
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/ui.md')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/ui.md'])
+        self.assertEqual(self.run_ticket('proof', str(path), 'measure', 'wc -l ticket.py', '412')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/ui.md', 'Proof: measure wc -l ticket.py = 412'])
+        self.assertEqual(self.read(path).replace('Proof: look reports/ui.md\n', '').replace(
+            'Proof: measure wc -l ticket.py = 412\n', ''), TICKET_TEXT)
+
+    def test_wave_writes_a_deferred_look_line_that_a_report_path_later_replaces(self):
+        path = self.ticket_path()
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', '--wave', '3')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look wave 3'])
+        self.assertIn('Proof: look wave 3', self.run_ticket('show', str(path))[1].splitlines())   # an open wave proof shows
+        self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/wave-3.md')[::2], (0, ''))
+        self.assertEqual(self.proof_lines(path), ['Proof: look reports/wave-3.md'])
+
+    def test_another_kind_is_refused_naming_the_allowed_ones_and_the_ticket_is_unchanged(self):
+        path = self.ticket_path()
+        for kind in (*(kind for kind in PROOF_KINDS if kind not in ('look', 'measure')), 'bogus'):
+            with self.subTest(kind=kind):
+                self.assert_error(self.run_ticket('proof', str(path), kind, 'reports/ui.md'), 'look', 'measure')
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
+    def test_a_wave_off_look_or_a_wrong_number_of_values_is_refused_and_the_ticket_is_unchanged(self):
+        path = self.ticket_path()
+        for argv, fragment in ((('measure', '--wave', '3'), '--wave'), (('look', 'reports/ui.md', '--wave', '3'), '--wave'),
+                               (('look',), 'report path'), (('look', 'a', 'b'), 'report path'),
+                               (('measure', 'wc -l x'), 'the value')):
+            with self.subTest(argv=argv):
+                self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
+    def test_a_command_value_or_report_path_that_fails_the_privacy_check_is_refused_and_the_ticket_is_unchanged(self):
+        path, name = self.ticket_path(), 'token'   # a credential name, joined below as privacy_test does
+        for argv, fragment in ((('measure', 'curl -u kim.lee@example.com host', '1'), 'email address'),
+                               (('measure', f'probe --{name}=example-value', '1'), 'credential'),
+                               (('measure', 'wc -l x', f'{name}: example-value'), 'credential'),
+                               (('look', 'reports/kim.lee@example.com.md'), 'email address')):
+            with self.subTest(argv=argv):
+                self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
+
 class ResultTest(TicketTestCase):
     def started_ticket(self, text=TICKET_TEXT):
         return self.ticket_path(text.replace('Status: ready-for-agent',
@@ -773,12 +861,13 @@ class ResultTest(TicketTestCase):
         self.assertEqual(self.read(path), before)
 
     def test_named_acs_are_the_only_ones_ticked(self):
-        path = self.started_ticket()
+        """AC-12: a copy that carries a proof-kind tag (`- [ ] AC-2 [look]:`) is ticked as an untagged one is."""
+        path = self.started_ticket(TICKET_TEXT.replace('- [ ] AC-2:', '- [ ] AC-2 [look]:'))
         self.run_ticket('result', str(path), '--branch', 'b', *self.merge_args(), '--changed-lines', '1',
                         '--ac', 'AC-2', '--ac', 'AC-3')
         text = self.read(path)
         self.assertIn('- [ ] AC-1', text)
-        self.assertIn('- [x] AC-2', text)
+        self.assertIn('- [x] AC-2 [look]:', text)
         self.assertIn('- [x] AC-3', text)
 
     def test_a_named_ac_that_has_no_checkbox_is_refused_and_nothing_changes(self):
@@ -1084,6 +1173,12 @@ class DraftCheckTest(unittest.TestCase):
         problems = self.check(draft_text().replace('- [ ] AC-1: the parser test passes ten runs in a row\n', ''))
         self.assertIn('AC', ' '.join(problems))
 
+    def test_a_draft_whose_only_ac_carries_a_proof_kind_tag_has_an_ac(self):
+        """AC-12: the AC copy `- [ ] AC-1 [look]: ...` counts as an acceptance criterion."""
+        text = draft_text().replace('- [ ] AC-1:', '- [ ] AC-1 [look]:')
+        self.assertIn('AC-1 [look]', text)
+        self.assertEqual(self.check(text), [])
+
     def test_a_status_other_than_ready_for_agent_is_refused(self):
         for status in ('in-progress', 'done', 'ready-for-human'):
             with self.subTest(status=status):
@@ -1200,7 +1295,7 @@ class DraftCheckTest(unittest.TestCase):
                 self.assertEqual(self.check(draft_text(hypotheses=section)), [])
 
     def test_a_line_the_cli_writes_later_is_refused(self):
-        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Red: e', 'Red-changed: f'):
+        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Red: e', 'Red-changed: f', 'Proof: look g'):
             with self.subTest(line=line):
                 problems = self.check(draft_text(extra=line + '\n'))
                 self.assertEqual(len(problems), 1, problems)

@@ -27,6 +27,12 @@ Amended <date>: <what changed> — <why>
 - UI copy is in bold, endpoints in backticks; a scenario's steps follow `**Scenario N — <name>:**`.
 - Each AC id is unique and is never renumbered. A withdrawn AC stays in place with an
   `Amended <date>:` line.
+- An AC line may carry one proof-kind tag between the id and the colon:
+  `- AC-1 [behaviour|look|measure|docs]: <criterion>`. The tag says what proves the AC: `behaviour` (an
+  automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc
+  that is the deliverable); app output text is `behaviour`. An untagged AC counts as `behaviour`.
+  `check stories` refuses any other word in the brackets, case included, and any other text before the
+  colon; the line still counts as that AC (ADR-0029). With `explore.md`, a `look` AC names its reference file, the `explore/<file>` of a `Reference:` line, in the criterion, after the colon.
 - An Out of scope line needs the marker `— owner:`. Only the first `— owner:` starts the owner. It is a unit, ticket or ADR that holds the item, never a `D-n`; a `D-n` in brackets after it, such as `(D-3)`, is a citation and is allowed. A plain `owner:` elsewhere is ignored. The owner must exist in the checkout (a unit folder under `.anomaly/` other than this unit, written with or without backticks, bare or as a path; a ticket file of this unit as `ticket NN`, or of another unit as ``ticket NN of `<unit>` `` (the ticket is in that unit's `tickets/`; "in `<unit>`" names no ticket), or the path of a ticket or ADR file; an ADR file as `ADR-NNNN`, found in the folder the `adr_folder` port names (core `docs/adr/`) or in the `adr/` of a unit folder) or carry `TODO(<owner>, revisit YYYY-MM-DD)` with a real date. A unit is never the owner of its own item. A person or a skill needs the key; a placeholder is never an owner. `check stories` finds the owners from the folder `<root>/.anomaly/<unit>`; a work unit anywhere else gets one layout error.
 
 ## decisions.md
@@ -48,6 +54,19 @@ One line per entry, written after each round, settled items only. Numbers are ne
 
 Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
 or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
+
+## explore.md
+
+Written by `explore` only when the user says "settled", in the unit folder; its decisions go to `decisions.md`
+as `D-n` lines, never here. The reference files are under `explore/` beside it, git-excluded with `.anomaly/`.
+
+```
+Branch: explore/<work unit>
+Tip: <sha>
+Reference: explore/<file> — <what it shows>
+```
+
+One `Reference:` line per file: a screenshot or a probe output.
 
 ## Ticket
 
@@ -73,11 +92,12 @@ Decisions:
 - D-3: <verbatim from decisions.md>
 ```
 
+- An AC is copied with its proof-kind tag, if it has one: `- [ ] AC-2 [look]: <verbatim>`. The light-path draft check, the ticking of `ticket result` and `ticket amend --after` read both shapes.
 - The key line is the line the `key_line` port names (core `Key:`, shown above). It holds a tracker key or `no-ticket`.
 - `Gate:` only when the ticket was gated. `Restates:` only on a ticket that changes a rule.
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
-- `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Red:` and `Red-changed:` are written later by the
-  CLI; a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line). `slice` writes none of them.
+- `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Red:`, `Red-changed:` and `Proof:` are written later by the
+  CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.
 - A light-path ticket from `diagnose` has `Blocked by: none` (`ticket show` warns without a `Blocked by:` line), `Covers: AC-1`, `Status: ready-for-agent`,
   the `Tests:` line, then `Repro: <command>` (runnable as written, red at hand-over). AC-1 is the exact symptom gone with the repro
   green. The body holds Symptom, Root cause, Fix, Risk, and the seam or a no-correct-seam finding, and a

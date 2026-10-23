@@ -23,7 +23,7 @@
 | **measure / observe / calibrate** | The loop: extract numbers / capture wins and problems / review, fix as experiments, verify. | retro (only as a trigger word) |
 | **assess** | Judge a link, text or opinion against the backlog and the metrics, and keep the verdict as an idea. | review (that is calibrate) |
 | **nudge** | The one line a new session prints at most once per ISO week when an open problem has score 4 or more or an experiment is due. | reminder |
-| **stage** | One step of the feature pipeline, named by its skill: `interview`, `specify`, `slice`, `build`, `conduct`, `review`, `ship` (plus `diagnose` for bugs, and the audit stages `architecture`, `research`, `tests`). | phase (that is a delivery part of the rewrite) |
+| **stage** | One step of the feature pipeline, named by its skill: `interview`, `explore`, `specify`, `slice`, `build`, `conduct`, `review`, `ship` (plus `diagnose` for bugs, and the audit stages `architecture`, `research`, `tests`). | phase (that is a delivery part of the rewrite) |
 | **loop skill** | One of the four skills of the feedback loop: `measure`, `observe`, `calibrate`, `assess` (`LOOP_SKILLS` in `anomaly_loop/constants.py`). The pipeline's size and permission checks leave them out. | |
 | **pipeline skill** | Any plugin skill that is not a loop skill: the skill of one stage (`build`, `review` and the later ones). Its `SKILL.md`, extra docs and agent files get the static checks: size budgets, the one CLI pattern in `allowed-tools`, no command shape a deny rule matches. | workflow skill |
 | **work unit** | One piece of work that goes through the pipeline: a feature, kept in the folder `.anomaly/<work-unit>/` (ADR-0011), or one light-path (ad-hoc) ticket in `.anomaly/adhoc/`. Its tickets are in `tickets/`. `worklog add` records each stage run on it in `<home>/work-units.jsonl`. | job, task, issues (for tickets) |
@@ -51,7 +51,7 @@
 | **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named. | |
 | **seam ledger** | A work unit's `seams.md` (`.anomaly/<work-unit>/seams.md`): one line per seam, `- <name> · <owner file> · replaces <old way> (ticket NN)`, naming the single owner of a rule, helper or constant; a second copy of an owned seam is a review High. Kept true after each merge by `seams prune` and `seams add`. | owner list, registry |
 | **term line** | A `T-n:` line in `decisions.md`: one settled term, its meaning and the words to avoid, waiting for the ticket that writes it into the glossary. | glossary entry (for the line) |
-| **red commit** | The commit that holds a ticket's acceptance test alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. | test commit |
+| **red commit** | The commit that holds the acceptance test of a ticket with a `behaviour` AC alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. A ticket with no `behaviour` AC has none. | test commit |
 | **plan gate** | The `spec` or `tickets` review mode that ends `specify` or `slice`; it stops only on a Blocker. | plan-sanity, claim check (for the whole gate) |
 | **frontier** | The tickets of a work unit whose blockers are all done, that are neither done nor in progress, and that wait for no person; only a `ready-for-agent` ticket counts. | queue, backlog (that is the anomaly list) |
 | **wave** | One round of frontier tickets run together, one after another or in parallel. | batch, round (that is a review round) |
@@ -67,3 +67,7 @@
 | **tuning report** | The upstream report lane for a kept addendum, sent with its experiment result. | patch report |
 | **progress** | A work unit's current state in one report: its last ended stage, wave, tickets, MR gate and cost, for a UI to draw. `progress --json` prints it (ADR-0025). | status, dashboard, digest |
 | **finish fix branch** | The one branch `conduct` step 18 cuts off the integration tip for the fixes of the cumulative review, merged back with `--no-ff`. | fix group, fixes branch |
+| **proof kind** | What proves an AC: `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable). App output text is `behaviour`. An AC line carries it as a tag, `- AC-n [look]:`; an untagged AC is `behaviour` (ADR-0029). | claim type, AC type, text kind |
+| **explore** | The stage before specify where the user and one implementer find the answer by trying, with no tickets, tests, reviews or docs (ADR-0030). | spike, prototype stage |
+| **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |
+| **route** | The steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. | path (except the existing light path), flow |

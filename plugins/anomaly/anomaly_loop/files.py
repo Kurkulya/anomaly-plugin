@@ -76,9 +76,14 @@ def load_lines(path):
 
 def append_line(path, obj):
     """Add one JSON object as the last line; earlier lines are never rewritten."""
+    append_lines(path, [obj])
+
+
+def append_lines(path, objs):
+    """Add each JSON object as a line at the end, in order, in one write; earlier lines are never rewritten."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'a', encoding='utf-8', newline='\n') as f:
-        f.write(dump(obj) + '\n')
+        f.write(''.join(dump(obj) + '\n' for obj in objs))
 
 
 def append_text(path, text, *, no_follow=False, single_link=False):

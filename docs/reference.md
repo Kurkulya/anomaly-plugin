@@ -21,11 +21,14 @@ reads the product work itself, only the transcripts and its own records.
 The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`) through its
 **stages**:
 
-1. **interview** turns an idea into settled decisions by asking you in rounds.
+1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is
+   found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until
+   you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
-4. **conduct** runs the tickets in waves through **build**, which takes one ticket from a red
-   acceptance test to a reviewed, verified merge into the work unit's integration branch.
+4. **conduct** runs the tickets in waves through **build**, which takes one ticket through the steps
+   its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work
+   unit's integration branch.
 5. **ship** opens the one merge request as a draft and takes it to ready.
 
 **review** dispatches the reviewer agents at each gate, and **diagnose** finds a bug's root cause
@@ -63,8 +66,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
-`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:specify` and `/anomaly:slice` are
-slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
+`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -146,6 +149,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list |
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
+| `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -154,7 +158,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and twelve optional ones
+There are nine required keys (`tracker` to `issue_source`) and thirteen optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
 repo layer). A repository's override file may set those port keys and `models` for that
 repository alone; the missing keys are still counted from `profile.md` only.
@@ -184,7 +188,8 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer. With `explore.md`, it compares each `look` AC's screen with its reference file, and it writes the `look` report under the unit's `proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
+| `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
 | `upstream` | replace | `upstream_tool` | write the GitHub issue text to a file and print the search link (see Upstream reports) |
@@ -277,7 +282,7 @@ ci: <none, or the CI tool>
 ```
 
 A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
-`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `key_line`,
+`issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
 `adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
@@ -333,6 +338,7 @@ port mr = print the MR body to paste [core default]
 port commit = type(scope): summary [core default]
 port branch = feat/<slug> [core default]
 port ui_check = built-in browser walkthrough of the ticket's UI ACs [core default]
+port feedback = built-in browser preview [core default]
 port key_line = Key [core default]
 port adr_folder = docs/adr/ [core default]
 port upstream = write the GitHub issue text to a file and print the search link [core default]
@@ -886,6 +892,7 @@ matter). Fewer is better for all of them.
 | `weighted tokens`, `active minutes`, `denials` | the trend metrics of one session, compared as medians over the sessions |
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
+| `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, the rule `worklog report` uses, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
@@ -1151,21 +1158,22 @@ python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--re
 python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
+python plugins/anomaly/scripts/anomaly.py ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'
+python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'...
 ```
 
 - A state line is plain (`Status: done`) or bold (`**Status:** done`); both are read, `Blocked
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Red`, `Red-changed`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Reviewed`, `Verified`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
 - `ticket show` prints the state lines that exist (`Status`, `Blocked by`, `Covers`, the key line
   (under the name it has in the ticket), `Tests`, `Model` (always printed, as `Model: implement` when
-  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Red`, `Red-changed`) and a `warning:` line when
+  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
   the ticket has no `Blocked by:` line or its value is not only two-digit ticket numbers (see
   `ticket gate`).
 - `ticket gate` exits 1 for a ticket that waits (`ticket.waits`, the rule `frontier` uses): only a
@@ -1218,6 +1226,13 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   written for "no `Red:` line" ends when the red commit arrives) and a different sha remove the
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
+- `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
+  `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
+  `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
+  holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
+  wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
+  credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
   checkout of the repository that holds `--repo` (else the working folder); a `--repo` that is a
   subfolder still gives the top folder, and a folder outside git is used as it is. Run in a linked
@@ -1240,7 +1255,8 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
 - `ticket amend` writes one dated `Amended <YYYY-MM-DD>: <text>` line, so a change to a ticket or a
   planning file needs no hand edit. The date is today's, from the CLI clock. Without `--after` the
   line goes at the end of the file (a ticket, or any markdown file). With `--after AC-n` (in
-  `stories.md`, or a ticket's checkbox line `- [ ] AC-n:` or `- [x] AC-n:`) or `--after D-n` (in
+  `stories.md`, or a ticket's checkbox line `- [ ] AC-n:` or `- [x] AC-n:`, each also with a
+  proof-kind tag such as `- [ ] AC-n [look]:`) or `--after D-n` (in
   `decisions.md`) it goes right below that list item, and below the `Amended` lines already under
   it, so the dated lines stay in order; it is indented like those lines, else by two spaces under a
   `D-n` and not at all under an `AC-n`. An id matches whole (`AC-1` is not the line of `AC-10`),
@@ -1249,6 +1265,10 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   opaque identifier). It has no length limit, because real `Amended` lines are long. An id that is
   not in the file, an id that is no `AC-n` or `D-n`, or a text that fails a check is an error
   (exit 2) and the file is left byte for byte as it was. This action does not need a `Status:` line.
+- `ticket amend` with several texts writes one `Amended` line per text, in the given order; with
+  `--after`, each goes below the one before it. Every text is checked before the one write, so one
+  refused text writes none, and the error names it as `note <n>` (`run_amend` in
+  `anomaly_loop/ticket.py`).
 
 ## Frontier
 
@@ -1285,8 +1305,8 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
   the exit code is 2.
 - After the ticket lines, one `warning:` line names each AC of the unit's AC file that no ticket's
   `Covers:` names. The file is `stories.md` (ADR-0011); the AC lines are read as `check stories`
-  reads them (`- AC-n:`), and the uncovered ACs are found by the same function as in `check slice`.
-  A unit with no `stories.md` gets one `warning:` line, not an error.
+  reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same
+  function as in `check slice`. A unit with no `stories.md` gets one `warning:` line, not an error.
 
 ## Wave report
 
@@ -1558,6 +1578,9 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   only: an ad-hoc ticket keeps its own `Reviewed:` and `Verified:` lines (`ticket reviewed`,
   `ticket verified`), so its `<name>.mr.md` holds only the `MR:` line, and the two actions refuse it
   and name those commands.
+- **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
+  `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
+  `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 
 ## Benchmark
 
@@ -1693,14 +1716,18 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 
 ## The build skill
 
-`anomaly:build` takes one ticket from a red acceptance test to a reviewed, verified commit merged
+`anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,
+a `ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md))
+to a reviewed, verified commit merged
 `--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
 it, but it acts only on an explicit request from you or from `conduct`. Its text is
-`plugins/anomaly/skills/build/SKILL.md` (9269 bytes or less); four docs are loaded only when used: the
-implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch (3 KB and 2 KB
-or less), the worktree commit recipe `WORKTREE.md` (2 KB or less) inside a worktree, and the UI
-walkthrough `UI-CHECK.md` (3 KB or less) only when the UI step of the verify runs (`Tests:`
-says UI, or a UI ticket with no `Tests:` line); `build` starts the dev server before that
+`plugins/anomaly/skills/build/SKILL.md`; five docs are loaded only when used: the
+implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch, the worktree
+commit recipe `WORKTREE.md` inside a worktree, and the UI
+walkthrough `UI-CHECK.md` only when the UI step of the verify runs (`Tests:`
+says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` only for a ticket
+with a `look`, `measure` or `docs` AC. The byte cap of each file is in
+`plugins/anomaly/tests/test_cli.py` (`BUILD_SKILL_MAX_BYTES`, `BUILD_DOCS`). `build` starts the dev server before the UI
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
@@ -1714,16 +1741,28 @@ never the spec or stories file.
   with that merge; an existing ticket branch is reused, not created again.
 - **Light path.** A free-text task needs no ticket file: `ticket adhoc` writes one under
   `.anomaly/adhoc/`, and its file name without `.md` is the work-unit key. `build` branches from the
-  current head with the `branch` port, then follows the same red step and invariants, with one
+  current head with the `branch` port, then follows the same route and invariants, with one
   `anomaly:review` in combined mode, one verify and a `--no-ff` merge back into the starting
-  branch. It writes no seam ledger lines. If the `branch` or `commit` port needs a `<key>`, it uses
+  branch. It writes no seam ledger lines, and since it has no finish, its implementer updates the docs
+  in the same change. If the `branch` or `commit` port needs a `<key>`, it uses
   the port's no-ticket fallback (such as the word `no-ticket`) when the port defines one, else asks
   you for it and never guesses.
-- **Red first.** The `test_writer` port, never the implementer, writes the acceptance test,
+- **Red first**, for a ticket with a `behaviour` AC (an untagged AC is `behaviour`). The `test_writer` port, never the implementer, writes the acceptance test,
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
-  commits it alone and records it with `ticket red`.
-- **Implement.** The `implementer` port gets the filled brief; follow-ups go to the same agent.
-- **Shared close**, in this order: `anomaly:review` (ticket mode), one full verify (`ticket
+  commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
+  An untagged docs-only ticket still records `ticket red --changed` instead of a red step.
+- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent
+  writes its report to `.anomaly/<unit>/proof/<NN>-look.md` and copies its screenshots beside it,
+  the one `.anomaly` write that is no CLI call; only a report with every `look` AC met becomes
+  `ticket proof`, and a `measure` value only when it meets the AC. A `look` ticket of a parallel
+  wave holds `Proof: look wave <n>` instead, and `conduct`'s wave check replaces it (see The conduct
+  skill). After a conflict merge, a ticket outside a wave takes its proofs again.
+- **Implement.** The `implementer` port gets the filled brief (`BRIEFS.md`); follow-ups go to the
+  same agent. The brief lets it edit a doc only when a `docs` AC names it; other doc updates wait
+  for `conduct`'s docs pass. With `explore.md`, the brief names the explore branch as the design
+  reference ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)). After the red commit,
+  each green step is one commit that holds the code and its docs.
+- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
@@ -1747,8 +1786,9 @@ never the spec or stories file.
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (next
 section), and gives their findings back per axis: one heading per agent, as each agent reported
 them, never merged or re-ranked. The `build` and `conduct` skills call it, and you may too. Its
-text is `plugins/anomaly/skills/review/SKILL.md` (8216 bytes or less); the per-agent brief it fills,
-`BRIEFS.md` (3 KB or less), is loaded at dispatch; its last section is for the main window.
+text is `plugins/anomaly/skills/review/SKILL.md`; the per-agent brief it fills,
+`BRIEFS.md`, is loaded at dispatch; its last section is for the main window. Their byte caps are
+`REVIEW_SKILL_MAX_BYTES` and `REVIEW_BRIEF_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`.
 Its only pre-approved tool is the CLI.
 
 The modes, in one line each (the full dispatch table is in
@@ -1761,7 +1801,7 @@ The modes, in one line each (the full dispatch table is in
   round on `<old tip>..<new tip>`, with the conflicted files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
 - **cumulative**: the whole branch before the MR, all three reviewers.
-- **combined**: a docs-only diff or the light path, one code reviewer with the feature checklist.
+- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff or the light path, one code reviewer with the feature checklist.
 - **rules**: a rewritten skill checked against its rule ledger by the feature reviewer.
 - **`spec`** and **`tickets`** (the plan gate): the end of `specify` and `slice`. No range, no
   diff, no `risk`; the caller passes the work-unit folder and `anomaly:plan` checks it, counted
@@ -1769,11 +1809,15 @@ The modes, in one line each (the full dispatch table is in
   fix gets a delta round from the same agent, on the lines changed since its report.
 
 - It stops before any dispatch when the range does not resolve or the diff is empty. A docs-only
-  diff (no source, config, script or test file) uses combined mode.
+  diff (no source, config, script or test file), or a ticket whose ACs are all `look` or `docs`, uses combined mode.
 - The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round
   goes out in one message, in the background.
+- Docs drift is checked once per unit: the `anomaly:feature` brief puts it in scope in cumulative
+  mode only, and a combined-mode brief says whether the diff is the light path, which has no finish,
+  so `anomaly:code` checks it there (item 6 of `plugins/anomaly/agents/feature.md`). Other doc
+  updates wait for `conduct`'s docs pass.
 - Cumulative mode reads `stories.md` + `decisions.md` as the spec, passes every
   `.anomaly/*/seams.md` ledger, and asks for a keep, rewrite or delete verdict per
   characterization test file.
@@ -1811,9 +1855,9 @@ and keeps the same limits.
 | Agent | Checks | Modes |
 |---|---|---|
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
-| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift, deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, 2 KB or less, in that mode only) |
+| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, capped by `RULES_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each 3 KB or less, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each capped by `MODE_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -1880,10 +1924,12 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
-  is unchanged since its red commit. Every failed rule is one line on stdout, named by its ticket
+  is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
+  `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
+  Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head), `Red:` (no `Red:` line, so the test cannot be checked) and `Test:` (the test file at the head
-  differs from the file at the `Red:` commit, or is gone). The exit code is 1, as for
+  not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
   `ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
@@ -1892,12 +1938,20 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 - Commit ids in the ticket are normalised with git first, so a 7 to 12 digit id equals the full
   one. The test file is read from git at both commits, never from the working folder.
 - A `Red-changed:` line (`ticket red <ticket> --changed <reason>`) excuses a change to the test
-  file since the `Red:` commit, and also a missing `Red:` line (a docs-only ticket has no
+  file since the `Red:` commit, and also a missing `Red:` line (an untagged docs-only ticket has no
   acceptance test); the check then passes with a `note:` line that repeats the reason. The
   ticket keeps no order between its lines, so `ticket red` removes the earlier `Red-changed:`
   lines when it records the first `Red:` line or a different sha: each reason covers only the
   edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:` or `Verified:`. A test path
   written with backslashes is read with forward slashes.
+- A ticket with no `Red:` and no `Red-changed:` line whose AC checkboxes are all tagged `look`, `measure`
+  or `docs` (`- [ ] AC-n [look]:`; an untagged copy counts as `behaviour`, `ticket.ac_kinds`) needs no
+  `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of `look` and `measure` that its
+  ACs use, `Proof: look wave <n>` counting as `look`; a `docs` AC needs none. A missing one fails as one
+  `Proof:` line naming it (`check.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
+  still fails on `Red:`, `Proof:` lines or not. The `Proof:` check runs for every ticket with a `look` or
+  `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
+  `Proof: measure` line too.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
   `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every
@@ -1909,7 +1963,11 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   does that).
 - `check stories` reads `stories.md`, `decisions.md` and `log.md` of a work-unit folder against the
   shapes in `plugins/anomaly/docs/formats.md`. Errors, each a line `<file>:<line>: ...` with the
-  allowed shape: a duplicate `AC-<n>` id; an AC id that an earlier `specify:` line of `log.md` named
+  allowed shape: a duplicate `AC-<n>` id; an AC line whose text between the id and the colon is
+  not empty and not exactly ` [<proof kind>]`, a proof kind being `behaviour`, `look`, `measure` or
+  `docs` (`PROOF_KINDS` in `anomaly_loop/constants.py`; case counts; an untagged line is fine and
+  counts as `behaviour`, see ADR-0029; the error names the line and the four words, and the line
+  still counts as that AC); an AC id that an earlier `specify:` line of `log.md` named
   (its text starts `ACs: AC-1, AC-2, …;`) and `stories.md` no longer holds (the error is
   `log.md:<line>` of the first `specify:` line that named it; a `specify:` line without that
   shape is an error too); a `- D-<n>:` line in `decisions.md` with no `Source:` (`T-n` lines need
@@ -1935,19 +1993,19 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   Nothing is written.
 - `check slice` reads `stories.md` and `tickets/NN-slug.md` of a work-unit folder, so a ticket set
   that `build` cannot run is caught by code before the plan gate. Errors, each a line
-  `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md` in no
-  ticket's `Covers:` (`Covers: none` is allowed); a ticket with no `Status:`, `Blocked by:`,
-  `Covers:`, `Tests:` or key line, or one with an empty value (the key line is the line the
-  `key_line` port names, core `Key:`, read from `--home` for the folder's repository; it accepts
-  any word for now, see ADR-0017, Revisit); an empty `Model:` or one other than `implement` or
-  `implement_wide`; a `Status:` that is not a triage word or run state of `formats.md`, or
-  `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a cycle; a path with
-  a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` lines and the indented `Amended` lines under them (a host:port
-  after `://` or `@` is not one; a bare one such as `example.com:8080` is; a path right after `@`, such as
-  `@check.py:42`, or in a URL path right after the host (no port), such as
-  `https://host/x/check.py:42`, is skipped too). Warning: a ticket over 5 KB. Exit codes and the
-  `warning:` prefix as for `check stories` (a clean run prints `slice check passed for <folder>`).
-  Nothing is written.
+  `<file>:<line>: ...` with the allowed shape or values: an `- AC-<n>:` line of `stories.md`, tagged
+  with a proof kind or not, in no ticket's `Covers:` (`Covers: none` is allowed); a ticket with no
+  `Status:`, `Blocked by:`, `Covers:`, `Tests:` or key line, or one with an empty value (the key
+  line is the line the `key_line` port names, core `Key:`, read from `--home` for the folder's
+  repository; it accepts any word for now, see ADR-0017, Revisit); an empty `Model:` or one other
+  than `implement` or `implement_wide`; a `Status:` that is not a triage word or run state of
+  `formats.md`, or `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a
+  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:`
+  lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
+  bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
+  URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).
+  Warning: a ticket over 5 KB. Exit codes and the `warning:` prefix as for `check stories` (a clean
+  run prints `slice check passed for <folder>`). Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
   `anomaly:survey`, it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -2064,8 +2122,8 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 
 ## Risk areas, lens tally and work units
 
-Four small commands serve the review and build skills: `risk`, `lens tally`, `worklog` and `log add`
-(which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
+Four small commands serve the review and build skills: `risk` (also slice, with `--paths`), `lens tally`,
+`worklog` and `log add` (which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
 profile; `lens tally add` reads the `reviewers` port (the override file of the current folder's
 repository over the profile) only to learn the environment lens names.
 
@@ -2073,6 +2131,7 @@ repository over the profile) only to learn the environment lens names.
 
 ```
 python plugins/anomaly/scripts/anomaly.py risk <range> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py risk --paths <path>... [--repo <dir>]
 ```
 
 `risk` tells the review whether security joins: it names the **risk areas** a range of changes
@@ -2081,6 +2140,9 @@ touches and the files that touch them. It reads the range with git and writes no
 - The range is `A..B` or `A...B` (commit ids, branches, tags; `HEAD~1..HEAD`). An end that is no
   commit, or text that is no range, is one `anomaly:` line and exit 2. `--repo` defaults to the git
   top level of the working folder.
+- `--paths` takes planned repository-relative paths instead of a range, for `slice` before any
+  commit: each path is matched as one added file by the same `match_areas` (a file need not exist;
+  a backslash reads as a slash). A range and `--paths` are never given together.
 - Output: `risk areas: <area>, <area>` and then one `<area>: <path>` line for each file in each
   area (a file that fits two areas is listed under both), or the one line `no risk area matched`.
 - A design-token file (`designTokens.ts`, `design-tokens.scss`, `tokens.css`) does not count for the
@@ -2113,6 +2175,7 @@ touches and the files that touch them. It reads the range with git and writes no
 
 ```
 python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] --data <dir>
+python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>]... --data <dir>
 python plugins/anomaly/scripts/anomaly.py lens tally sum --session <id> --data <dir>
 ```
 
@@ -2131,6 +2194,11 @@ each close and sums after the close when its caller said "last review: yes".
   `:` either, because it becomes part of the batch file name (Windows reads `a:b` as a stream of
   the file `a`); both commands refuse it before anything is written. The counts are whole
   numbers of 0 or more, and `accepted` and `rejected` are both required.
+- `--item <name>:<accepted>:<rejected>[:<revised>]`, repeated, stores several lenses in one call:
+  one tally line per item, in the given order, each checked by the rules here before the one write,
+  so one bad item writes none. `--item` and the `--lens` form are never mixed in one call, and a
+  lens name that holds `:` uses the `--lens` form (`runs_to_add` and `item_option` in
+  `anomaly_loop/lens.py`).
 - The lens names are fixed: `code`, `feature`, `security` (the core reviewers `anomaly:code`,
   `anomaly:feature`, `anomaly:security`), `plan` (the plan-gate reviewer `anomaly:plan`),
   `interview` (the interview's recommendations), `model_pick` (`build`'s verdict on a ticket's
@@ -2253,14 +2321,14 @@ python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
 python plugins/anomaly/scripts/anomaly.py assess    check|record ...
 python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop ...
 python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|result|reviewed|verified|red|adhoc|amend ...
+python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
 python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
 python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
 python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
 python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
-python plugins/anomaly/scripts/anomaly.py risk      <range> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
 python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
 python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>'
@@ -2299,7 +2367,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
 - `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.
-- `risk` prints the risk areas and files of a range; see Risk areas, lens tally and work units.
+- `risk` prints the risk areas and files of a range, or of planned paths; see Risk areas, lens tally and work units.
 - `lens` takes `tally add` or `tally sum`; its options are in the same section.
 - `worklog` takes `start`, `add` or `report`; `add` appends one work-unit line to home and `report`
   prints what one work unit cost; the options are in the same section.
@@ -2397,9 +2465,10 @@ ADRs are read from the working folder even when git ignores them.
 
 ## Planning formats
 
-The planning skills share their file shapes (`stories.md`, `decisions.md`, tickets, `log.md`, triage
-words, the next-step offer, the ADR front block) in `plugins/anomaly/docs/formats.md`. Where each planning stage ends,
-and when `/clear` may be offered, is in `plugins/anomaly/docs/boundaries.md`.
+The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets,
+`log.md`, triage words, the next-step offer, the ADR front block) in
+`plugins/anomaly/docs/formats.md`. Where each planning stage ends, and when `/clear` may be offered,
+is in `plugins/anomaly/docs/boundaries.md`.
 
 ## The interview skill
 
@@ -2412,7 +2481,9 @@ turns an idea into settled decisions and terms by asking the user in rounds.
 - After each round it writes `D-n` lines (with a `Source:`) and `T-n` lines (settled terms) to
   `.anomaly/<work unit>/decisions.md`. It edits no other file and makes no commit.
 - It closes with a table of the decisions and one confirm question, writes an `interview` work-unit
-  line (`worklog add --stage interview`) and offers `/anomaly:specify`.
+  line (`worklog add --stage interview`), then asks one routing question in plain text: is the
+  answer known, or found by trying? Found by trying offers `/anomaly:explore`; known offers
+  `/anomaly:specify`. On stop it offers `/anomaly:specify`.
 - The close table shows the counts of its recommendations accepted, rejected and revised.
   `/anomaly:specify` records them with `lens tally add --lens interview`.
 - No question or option offers to reopen a settled ADR or `D-n`, even when the idea asks for it; only
@@ -2426,6 +2497,27 @@ turns an idea into settled decisions and terms by asking the user in rounds.
   `Open:` line and say that `/anomaly:specify` will stop on it). `Open:` holds only unanswered
   items, because it stops `/anomaly:specify`.
 
+## The explore skill
+
+`/anomaly:explore <work unit>` is slash-only (`disable-model-invocation: true`). The user and one
+implementer find the answer by trying, before specify fixes it in ACs
+([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
+
+- It works on a branch `explore/<work unit>` made from the repo base. It never dispatches the test
+  writer or a reviewer, and never edits a doc.
+- The branch lives in a worktree `<repo name>-explore-<work unit>` beside the main checkout, which
+  stays on the base; `command install` runs once in it. `.anomaly/` is git-excluded, and the unit's
+  files stay in the main checkout, not in the worktree.
+- Each loop turn hands the user's feedback to one agent through the `implementer` port on the
+  `implement` model role, then shows the result through the `feedback` port.
+- When the `feedback` port has no adapter (`feedback: none` in the override file counts as none)
+  and the repo layer gives no app `port` fact, it stops before the loop and asks the user for the
+  feedback command, naming the override key `feedback`.
+- When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
+  next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and
+  saves each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.
+- A user who stops without "settled" gets no `explore.md`, and specify then runs as today.
+
 ## The specify skill
 
 `/anomaly:specify <work unit>` is slash-only (`disable-model-invocation: true`). It turns the
@@ -2438,6 +2530,9 @@ interview's `decisions.md` into the `stories.md` the owner reads.
   list with owners) and appends `D-n` lines, each with a `Source:`. It writes no `T-n` line and no
   `CONTEXT.md` row. When no owner is known and the user declines the `TODO` key, the line keeps an
   empty owner, `check stories` fails on it and specify stops before the gate.
+- It also reads the unit's `explore.md` when there is one. It tags every AC with its proof kind
+  (the tag shape is in `plugins/anomaly/docs/formats.md`; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)),
+  and with `explore.md` a `look` AC names its `Reference:` file.
 - Agreed ADRs are drafted in `.anomaly/<work unit>/adr/` with a number free on every branch.
 - It runs `check stories`, then `anomaly:review` in `spec` mode, then shows a digest of at most 5
   lines and waits for approval. A Blocker stops it before the digest.
@@ -2449,6 +2544,11 @@ interview's `decisions.md` into the `stories.md` the owner reads.
 `/anomaly:slice <work unit>` is slash-only (`disable-model-invocation: true`). It cuts `stories.md`
 and `decisions.md` into the self-contained tickets `anomaly:build` runs.
 
+- It reads `stories.md`, `decisions.md` and any `explore.md` in full. When `stories.md` has a
+  proof-kind tag or the unit has `explore.md`, it loads `plugins/anomaly/skills/slice/KINDS.md`,
+  which owns the rules that group ACs by route and area, give a `behaviour` AC that `risk --paths`
+  matches its own ticket, and make the `look` ticket that brings the kept explore files ticket 01.
+  Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
   approves it.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
@@ -2503,10 +2603,13 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
-request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md` (9515 bytes or less); the
-kickoff text `KICKOFF.md` (1 KB or less) is read only in chip mode, and the parallel text
-`PARALLEL.md` (3200 bytes or less) only after you pick a parallel wave. Its only pre-approved tool is
-the CLI.
+request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
+kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
+`PARALLEL.md` only after you pick a parallel wave, the look-wave text `WAVES.md` only for a parallel
+wave with `look` tickets and at the finish of a unit with `look` ACs, and the docs-pass brief
+`DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
+`PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Start.** `worklog start`, `ports`, then `frontier` (its warnings are shown; blockers stop the
   run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
@@ -2535,29 +2638,43 @@ the CLI.
 - **Parallel pick.** A wave of two or more tickets with disjoint `Touches:` paths is the only wave
   that asks you a question: parallel or sequential. Any other wave is sequential and starts without
   one. After a parallel pick, `PARALLEL.md` marks each ticket `par` or `seq` (disjoint touches, no
-  shared `seams.md` owner, medium or larger, at most one UI check), builds a prep branch for a
+  shared `seams.md` owner, medium or larger; several `look` tickets may be `par`), builds a prep branch for a
   shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain worktree per
   ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
   reused. `conduct` itself runs the red step: it starts the build worklog of each ticket
   (`worklog start <key> build --ticket <NN>`, so the later `worklog add` has a start time), sets it
-  in progress, then sends one message with one `test_writer` dispatch per ticket, commits each red
-  test and runs `ticket red`. One more message sends one
+  in progress, then sends one message with one `test_writer` dispatch per `par` ticket with a `behaviour` AC, commits each red
+  test and runs `ticket red`; a `look` ticket gets `ticket proof <ticket> look --wave <n>` instead
+  of its own `ui_check`. One more message sends one
   `implementer` agent per ticket with absolute paths; the agents only implement. Then, one branch
   at a time, `conduct` removes the agent's worktree, switches its own worktree to the ticket
   branch and runs the close of `anomaly:build` (review, verify, CI check, merge) there, so the
   verify runs on the ticket's own code. The push, CI watch and report follow as in a sequential
   wave.
+- **Look waves** (`WAVES.md`, [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). After the merges of
+  a parallel wave with `look` tickets, one `ui_check` runs on the integration tip over every `look`
+  AC of the wave and writes `proof/wave-<n>-look.md` in the unit folder. Only a report with every
+  `look` AC met replaces each wave ticket's `Proof: look wave <n>` with its path (`ticket proof`).
+  Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
+  one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
+  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
 - **Go on or stop.** A sequential wave with no open decision and a tip that is not red goes straight
   on. It stops for a parallel pick, a scope change, a red tip and the ready gate. Past 200k tokens
   it asks after the report: go on here (first) or a fresh session, offered in the desktop app as a
   chip with the kickoff text, in a plain CLI session as the printed text.
-- **Finish.** `anomaly:review` in cumulative mode over the whole branch (skipped for a one-ticket
-  unit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
+- **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
+  that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
+  the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or
+  `docs pass none`; a unit whose `log.md` has the line skips the pass). Then `anomaly:review` in
+  cumulative mode over the whole branch (skipped for a one-ticket unit only when the docs pass made
+  no commit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
   also takes every open Low and Nit finding whose fix needs no decision, merged `--no-ff` with the
   subject `chore(<scope>): merge <key>-fixes` (How to review lists it), a warm `anomaly:review`
   delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
-  after it, over all its rounds), one full verify and the `ui_check` port, `mr reviewed` and
-  `mr verified` on the tip, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
+  after it, over all its rounds), one full verify and the `ui_check` port (with `look` ACs: over
+  every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
+  `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
+  to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.
@@ -2667,8 +2784,11 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build: 9338 bytes, conduct: 9515 bytes, review: 8377 bytes) and an agent
-  file is 6 KB or less.
+  `SKILL.md` is within `SKILL_MAX_BYTES` (build, conduct, diagnose, review, ship, slice and specify have
+  their own caps: `BUILD_SKILL_MAX_BYTES`, `CONDUCT_SKILL_MAX_BYTES`, the size check of
+  `DiagnoseSkillTest`, `REVIEW_SKILL_MAX_BYTES`, `ShipSkillTest.SKILL_MAX_BYTES`, the size check of
+  `SliceSkillTest` and `SPECIFY_SKILL_MAX_BYTES`, all in `tests/test_cli.py`) and an agent file is within
+  `AGENT_MAX_BYTES` in `tests/test_cli.py`.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that
   exact command and is never chained.

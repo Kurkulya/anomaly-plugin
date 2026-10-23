@@ -2,7 +2,10 @@
 
 Where each planning stage ends, and what the user is offered next.
 
-- `interview` ends when the user confirms the closing table of decisions. It writes `decisions.md`.
+- `interview` ends when the user confirms the closing table of decisions and answers the routing
+  question (known or found by trying), or stops. It writes `decisions.md` and offers `/anomaly:explore`
+  or `/anomaly:specify`.
+- `explore` ends when the user says "settled", or stops. It offers `/anomaly:specify <work unit>`.
 - `specify` ends when `stories.md` passes the spec gate: every claim checked, no open question. It may
   draft ADRs and add decisions.
 - `slice` ends when the user approves the ticket list and the tickets gate passes. It writes the
@@ -15,6 +18,7 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 
 - Never offer `/clear` between `interview`, `specify` and `slice`. The next stage needs what the
   last one found, so all three run in one window.
+- Never offer `/clear` between `interview`, `explore` and `specify` either, for the same reason.
 - Offer `/clear` once, after `slice`, because the tickets are self-contained. The model never runs it;
   only the user does.
 - Plan in one window up to about 150k tokens of context. Past that zone, finish the stage at hand,

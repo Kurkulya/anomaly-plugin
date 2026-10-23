@@ -51,6 +51,7 @@ EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')
 VERDICTS = ('adopt', 'trial', 'park', 'reject')
 SESSION_KINDS = ('build', 'research', 'config', 'debug', 'unknown')
 BUILD_SKILLS = ()   # no default: the profile key build_skills names the skills that make a session 'build'
+PROOF_KINDS = ('behaviour', 'look', 'measure', 'docs')   # the tag an AC line may carry (ADR-0029); untagged is behaviour; ticket.py unpacks this order
 
 # ---------- file names: home (durable) ----------
 
@@ -195,6 +196,7 @@ PORTS = (
     ('commit', REPLACE, 'commit_style', ('type(scope): summary',)),
     ('branch', REPLACE, 'branch_pattern', ('feat/<slug>',)),
     ('ui_check', REPLACE, 'verify_ui', ("built-in browser walkthrough of the ticket's UI ACs",)),
+    ('feedback', REPLACE, 'feedback', ('built-in browser preview',)),
     ('key_line', REPLACE, 'key_line', (KEY_LINE_CORE,)),
     ('adr_folder', REPLACE, 'adr_folder', ('docs/adr/',)),
     ('upstream', REPLACE, 'upstream_tool', ('write the GitHub issue text to a file and print the search link',)),

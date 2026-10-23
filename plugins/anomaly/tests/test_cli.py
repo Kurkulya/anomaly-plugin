@@ -12,7 +12,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
-from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS
+from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
 tracker: local markdown files
@@ -39,8 +39,8 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 122   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 299   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21)
+    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 275   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 427   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -55,8 +55,10 @@ class SkillFileTest(unittest.TestCase):
         'TEST-WRITER.md': 2 * 1024,   # the test-writer brief, loaded at dispatch
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
+        'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
     }
-    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 185   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21)
+    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 328   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22); +16: conduct also dispatches the UI walkthrough (workflow-routes cumulative review, 2026-10-23)
+    SPECIFY_SKILL_MAX_BYTES = 8 * 1024 + 19   # specify only: the explore.md read and the tagged example ACs (workflow-routes ticket 04, 2026-10-23)
 
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
@@ -79,7 +81,7 @@ class SkillFileTest(unittest.TestCase):
         for path in self.skills():
             if path.parent.name not in constants.LOOP_SKILLS:
                 with self.subTest(skill=path.parent.name):
-                    cap = {'build': self.BUILD_SKILL_MAX_BYTES, 'conduct': self.CONDUCT_SKILL_MAX_BYTES, 'review': self.REVIEW_SKILL_MAX_BYTES}.get(path.parent.name, self.SKILL_MAX_BYTES)
+                    cap = {'build': self.BUILD_SKILL_MAX_BYTES, 'conduct': self.CONDUCT_SKILL_MAX_BYTES, 'review': self.REVIEW_SKILL_MAX_BYTES, 'specify': self.SPECIFY_SKILL_MAX_BYTES}.get(path.parent.name, self.SKILL_MAX_BYTES)
                     self.assertLessEqual(path.stat().st_size, cap)
         for path in self.agents():
             with self.subTest(agent=path.stem):
@@ -466,6 +468,171 @@ class SkillFileTest(unittest.TestCase):
         self.assertIn('no-ticket fallback', start_rule)
         self.assertIn('Start step 2', light_rule)
 
+    BUILD_ROUTES = BUILD_SKILL.parent / 'ROUTES.md'
+    BUILD_BRIEF = BUILD_SKILL.parent / 'BRIEFS.md'
+
+    def build_routes_text(self):
+        """The build skill's SKILL.md and ROUTES.md as one text, since a route rule may live in either; fails while ROUTES.md is missing."""
+        self.assertTrue(self.BUILD_ROUTES.is_file(), 'skills/build/ROUTES.md is missing')
+        return '\n'.join(path.read_text(encoding='utf-8') for path in (self.BUILD_SKILL, self.BUILD_ROUTES))
+
+    def test_the_build_skill_loads_routes_md_only_for_a_ticket_with_a_non_behaviour_ac(self):
+        """Workflow-routes ticket 03: SKILL.md is at its byte cap, so the route rules sit in ROUTES.md (existence, link and
+        budget are the doc-budget test above); the line that names it says when it is loaded."""
+        _, look, measure, docs = constants.PROOF_KINDS
+        lines = [' '.join(line.split()) for line in self.build_text().splitlines() if self.BUILD_ROUTES.name in line]
+        self.assertTrue(lines, 'SKILL.md does not name ROUTES.md')
+        self.assertTrue(any(re.search(rf'(?i)non-?behaviour|not `?behaviour|\b(?:{look}|{measure}|{docs})\b', line) for line in lines),
+                        'no SKILL.md line says ROUTES.md is for a ticket with a non-behaviour AC')
+
+    def test_build_runs_red_first_only_for_behaviour_acs_and_proves_look_and_measure_acs_with_ticket_proof_not_the_test_writer(self):
+        """Workflow-routes ticket 03, AC-15: the `## Red first` heading still follows `## Start` (the Start test above);
+        its section is limited to `behaviour` ACs, and a ticket with none runs `ticket proof`, dispatches no test writer
+        and writes no `Red:` line. The rule may sit in SKILL.md or in ROUTES.md."""
+        _, look, measure, _ = constants.PROOF_KINDS
+        skill = self.build_text()
+        red = skill.split('## Red first', 1)[1].split('\n## ', 1)[0]
+        self.assertRegex(red, r'\bbehaviour\b', 'the Red first section does not limit the red step to behaviour ACs')
+        text = self.build_routes_text()
+        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', text)]
+        parser = cli.build_parser()
+        for kind in (look, measure):
+            with self.subTest(kind=kind):
+                forms = [call for call in calls if re.match(rf'ticket proof \S+ {kind}\b', call)]
+                self.assertTrue(forms, f'no `ticket proof <ticket> {kind} …` call form')
+                for call in forms:
+                    self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
+        flat = ' '.join(text.split())
+        self.assertRegex(flat, r'(?i)(?:no|not|never|without|skip)[^.]{0,60}test.?writer|test.?writer[^.]{0,60}(?:not|never|skipped)')
+        self.assertRegex(flat, r'(?i)\b(?:no|without|never)\b[^.]{0,40}`Red:`[^.]{0,5}line|`Red:` line[^.]{0,40}\b(?:not|never)\b')
+
+    def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_for_any_other_ticket_and_risk_adds_security_in_both(self):
+        """Workflow-routes ticket 03, AC-19 (D-8) and its 2026-10-23 Amended line: one block of the review text holds the
+        rule; ticket mode is for any other ticket (all-measure and look plus measure too), not only one with a `behaviour` AC."""
+        behaviour, look, _, docs = constants.PROOF_KINDS
+        blocks = [' '.join(block.split()) for block in self.review_text().split('\n\n')]
+        rule = [block for block in blocks if re.search(rf'\b{look}\b', block) and 'combined' in block and 'ticket mode' in block]
+        self.assertTrue(rule, 'no review block names look ACs, combined mode and ticket mode')
+        block = rule[0]
+        self.assertRegex(block, rf'(?is)\b(?:{look}|{docs})\b[^.]*combined|combined[^.]*\b(?:{look}|{docs})\b')
+        self.assertRegex(block, rf'(?is)\b(?:all|every|only)\b[^.]*\b{look}\b')
+        self.assertRegex(block, r'(?is)ticket mode[^.]*any other ticket|any other ticket[^.]*ticket mode')
+        self.assertNotRegex(block, rf'(?is)(?:with|has|needs|having) an? `?{behaviour}`? AC[^.]{{0,40}}ticket mode|ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC')
+        self.assertRegex(block, r'(?is)\b(?:risk|security)\b[^.]*\b(?:both|either)\b|\b(?:both|either)\b[^.]*\b(?:risk|security)\b')
+
+    def routes_sentences(self):
+        """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
+        return rule_sentences(self.build_routes_text())
+
+    def test_routes_write_a_look_proof_only_when_every_look_ac_is_met_and_a_measure_proof_only_when_the_value_meets_the_ac_and_not_met_is_a_real_failure(self):
+        """Workflow-routes ticket 03, review round 1 (High): a proof line is never written for an AC that is not met;
+        not met goes back through the fix loop (same agent fixes, delta round, verify again)."""
+        _, look, measure, _ = constants.PROOF_KINDS
+        sentences = self.routes_sentences()
+        self.assertTrue(any(re.search(rf'\b{look}\b', s) and re.search(r'\bmet\b', s) and re.search(r'(?i)\b(?:every|all)\b', s)
+                            and re.search(r'(?i)\b(?:only|unless|never|not)\b', s) for s in sentences),
+                        'no rule says a look proof is written only when every look AC is met')
+        self.assertTrue(any(re.search(rf'\b{measure}\b', s) and re.search(r'(?i)\bvalue\b', s) and re.search(r'(?i)\bmeets?\b|\bmet\b', s)
+                            and re.search(r'(?i)\b(?:only|unless|never|not)\b', s) for s in sentences),
+                        'no rule says a measure proof is written only when the value meets the AC')
+        self.assertTrue(any(re.search(r'(?i)\bnot met\b|\bunmet\b|\bnot meet', s) and 'failure' in s and re.search(r'(?i)\bdelta\b|verify again|fixes', s) for s in sentences),
+                        'no rule says a not-met look or measure AC is a real failure that goes back to the fix loop')
+
+    def test_routes_take_the_look_and_measure_proofs_again_after_a_conflict_merge_gives_a_new_ticket_tip(self):
+        """Workflow-routes ticket 03, review round 1 (Low)."""
+        self.assertTrue(any(re.search(r'(?i)conflict', s) and re.search(r'(?i)\bproofs?\b', s) and re.search(r'(?i)\bagain\b|\bre-?(?:take|run|do|measure)', s)
+                            for s in self.routes_sentences()),
+                        'no rule retakes the look and measure proofs after a conflict merge')
+
+    def test_routes_name_the_look_report_path_under_proof(self):
+        """Workflow-routes ticket 03, review round 1: ticket 06's ui_check brief writes `.anomaly/<unit>/proof/<NN>-look.md`."""
+        self.assertRegex(self.BUILD_ROUTES.read_text(encoding='utf-8') if self.BUILD_ROUTES.is_file() else '', r'proof/[^\s`]*look')
+
+    def test_routes_give_a_parallel_look_ticket_the_wave_proof_and_no_ui_check_of_its_own(self):
+        """Workflow-routes ticket 06, AC-25 and its Amended line (2026-10-23), D-30: build/SKILL.md is at its cap, so the
+        `--wave` rule sits in ROUTES.md: a look ticket of a parallel wave gets `Proof: look wave <n>` through `--wave`, not its own `ui_check`."""
+        sentences = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'(?i)\bparallel\b', s) and '--wave' in s
+                            and re.search(r'(?i)\b(?:no|not|never|without|skip)\b[^.;]{0,60}`?ui_check`?|\bown `?ui_check`?', s) for s in sentences),
+                        'no ROUTES.md rule gives a parallel look ticket the --wave proof and no ui_check of its own')
+
+    def test_the_ui_doc_compares_each_look_ac_with_its_explore_reference_file_when_explore_md_exists_and_otherwise_runs_the_walkthrough(self):
+        """Workflow-routes ticket 06, AC-23 and its Amended line (2026-10-22): the reference files are the `Reference:` lines
+        of explore.md; a look AC not met names both files; without explore.md the walkthrough runs as today."""
+        _, look, _, _ = constants.PROOF_KINDS
+        text = self.BUILD_UI_DOC.read_text(encoding='utf-8')
+        sentences = rule_sentences(text)
+        self.assertTrue(any('explore.md' in s and re.search(rf'\b{look}\b', s) and re.search(r'(?i)\breference\b', s) and re.search(r'(?i)\bcompar', s)
+                            for s in sentences), 'no rule compares each look AC with its reference file when explore.md exists')
+        self.assertIn('Reference:', text)
+        self.assertTrue(any(re.search(r'\bnot met\b', s) and re.search(r'\bboth\b', s) and re.search(r'(?i)\bfile names?\b', s) for s in sentences),
+                        'no rule names both file names for a look AC that is not met')
+        self.assertTrue(any('explore.md' in s and 'walkthrough' in s and re.search(r'(?i)\b(?:no|without|not|otherwise|absent|missing)\b', s) for s in sentences),
+                        'no rule runs the walkthrough when there is no explore.md')
+
+    def test_the_ui_doc_writes_its_report_to_proof_nn_look_md_and_build_states_the_exception_to_cli_only_anomaly_edits(self):
+        """Workflow-routes ticket 06, AC-23 and its Amended lines (2026-10-23): the report (met or not met per look AC, with the
+        screenshot names) is written to `.anomaly/<unit>/proof/<NN>-look.md`; one sentence of build's docs states that write as
+        an exception to the rule that every `.anomaly` edit goes through the CLI."""
+        lines = self.BUILD_UI_DOC.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(any(re.search(r'proof/[^\s`]*look\.md', line) and re.search(r'\bmet\b', line) and re.search(r'(?i)screenshot', line)
+                            and re.search(r'(?i)\bwrit', line) for line in lines),
+                        'no UI-CHECK.md line writes the met or not met report with screenshot names to proof/<NN>-look.md')
+        sentences = rule_sentences('\n\n'.join(path.read_text(encoding='utf-8') for path in (self.BUILD_SKILL, self.BUILD_ROUTES, self.BUILD_UI_DOC)))
+        self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'\bWrite\b', s) and re.search(r'proof/[^\s`]*look|look\.md|\breport\b', s)
+                            for s in sentences), 'no sentence names the report write as an exception to CLI-only .anomaly edits')
+
+    def test_the_ui_doc_copies_the_report_screenshots_beside_it_and_routes_pass_the_absolute_report_and_explore_paths(self):
+        """Workflow-routes ticket 06 review round 1: the session scratchpad is lost on a resume, so the screenshots the report
+        names are copied into its `proof/` folder, inside the stated exception; the agent's checkout is the worktree, so
+        build passes the absolute report path and the explore.md path."""
+        ui = rule_sentences(self.BUILD_UI_DOC.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'(?i)\bcop(?:y|ies)\b', s) and re.search(r'(?i)screenshot', s) and 'proof/' in s for s in ui),
+                        'no UI-CHECK.md rule copies the report screenshots into the proof folder')
+        self.assertTrue(any(re.search(r'(?i)\babsolute\b', s) and re.search(r'(?i)\breport path\b', s) for s in ui),
+                        'UI-CHECK.md does not write to the absolute report path its dispatch gives')
+        routes = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
+        self.assertTrue(any(re.search(r'\bexcept(?:ion)?\b', s) and re.search(r'(?i)screenshot', s) and re.search(r'(?i)\bcop(?:y|ies)\b', s)
+                            for s in routes), 'the exception to CLI-only .anomaly edits does not cover the screenshot copies')
+        self.assertTrue(any(re.search(r'(?i)\bpass', s) and re.search(r'(?i)\babsolute\b', s) and 'explore.md' in s and re.search(r'(?i)\breport path\b', s)
+                            for s in routes), 'ROUTES.md does not pass the absolute report and explore.md paths')
+
+    def test_the_implementer_brief_names_the_explore_branch_as_the_design_reference_and_keeps_look_code_but_rebuilds_behaviour_code(self):
+        """Workflow-routes ticket 03, AC-20 (D-4) and its Amended line: with `explore.md` present the brief names its
+        `Branch:` and `Tip:` lines; look code is kept, behaviour code is rebuilt under the red test."""
+        _, look, _, _ = constants.PROOF_KINDS
+        behaviour = constants.PROOF_KINDS[0]
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', self.BUILD_BRIEF.read_text(encoding='utf-8'))]
+        explore = [item for item in items if 'explore.md' in item]
+        self.assertTrue(explore, 'the implementer brief does not name explore.md')
+        self.assertTrue(any('Branch:' in item and 'Tip:' in item and re.search(r'(?i)design reference', item) for item in explore),
+                        'no brief line names explore.md Branch: and Tip: as the design reference')
+        kept = [item for item in items if re.search(rf'\b{look}\b', item) and re.search(rf'\b{behaviour}\b', item)]
+        self.assertTrue(kept, 'no brief line says what happens to look code and to behaviour code')
+        self.assertRegex(kept[0], rf'(?is)\b{look}\b[^.]*\bkept?\b|\bkeep\b[^.]*\b{look}\b')
+        self.assertRegex(kept[0], rf'(?is)\b{behaviour}\b[^.]*\brebuil[dt]|\brebuil[dt][^.]*\b{behaviour}\b')
+        self.assertRegex(kept[0], r'(?i)red test')
+
+    def test_the_implementer_brief_edits_a_doc_only_when_a_docs_ac_names_it_and_leaves_other_doc_updates_to_the_finish(self):
+        """Workflow-routes ticket 03, AC-21 (D-27): the Ticket line's same-change doc update is reworded to the docs-AC rule."""
+        docs = constants.PROOF_KINDS[3]
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', self.BUILD_BRIEF.read_text(encoding='utf-8'))]
+        rule = [item for item in items if re.search(rf'\b{docs}\b', item) and re.search(r'(?i)\bfinish', item)]
+        self.assertTrue(rule, 'no brief line ties doc edits to a docs AC and the finish')
+        self.assertRegex(rule[0], rf'(?is)\b{docs}\b[^.]*\bAC\b|\bAC\b[^.]*\b{docs}\b')
+        self.assertRegex(rule[0], r'(?i)docs pass|other doc')
+        for item in items:
+            if 'same change' in item:
+                self.assertRegex(item, rf'\b{docs}\b', 'a brief line still orders a doc update in the same change with no docs AC')
+
+    def test_the_build_commits_section_says_one_commit_per_green_step_after_the_red_commit_with_the_code_and_its_docs_together(self):
+        """Workflow-routes ticket 03, AC-22 (D-12)."""
+        section = ' '.join(self.build_text().split('## Commits', 1)[1].split('\n## ', 1)[0].split())
+        self.assertRegex(section, r'(?i)one commit[^.]{0,40}\bgreen\b')
+        self.assertRegex(section, r'(?i)red commit')
+        self.assertRegex(section, r'(?is)\bcode\b[^.]{0,60}\bdocs\b')
+        self.assertRegex(section, r'(?i)\btogether\b|same commit')
+
 
 class ReferenceTest(unittest.TestCase):
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
@@ -795,7 +962,7 @@ class PlanningDocsTest(unittest.TestCase):
     DOCS_DIR = PLUGIN / 'docs'
     FORMATS = DOCS_DIR / 'formats.md'
     BOUNDARIES = DOCS_DIR / 'boundaries.md'
-    DOC_BUDGETS = {FORMATS.name: 6 * 1024, BOUNDARIES.name: 2 * 1024}   # shared shapes; where each planning stage ends
+    DOC_BUDGETS = {FORMATS.name: 8 * 1024, BOUNDARIES.name: 2 * 1024}   # shared shapes; where each planning stage ends
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
     CONTEXT = PLUGIN.parent.parent / 'CONTEXT.md'
 
@@ -840,6 +1007,13 @@ class PlanningDocsTest(unittest.TestCase):
         text = self.doc_text(self.FORMATS)
         self.assertIn('Repro: <command>', text)
         self.assertNotIn('(red now)', text)
+
+    def test_the_formats_doc_says_a_look_ac_names_its_explore_file_in_the_criterion_after_the_colon(self):
+        """Workflow-routes ticket 04, AC-10 and its Amended line (2026-10-23): the file is an `explore/<file>` path from a `Reference:` line."""
+        look = constants.PROOF_KINDS[1]
+        section = ' '.join(self.doc_text(self.FORMATS).split('## stories.md', 1)[1].split('## decisions.md', 1)[0].split())   # the section holds a fenced example with `##` lines
+        self.assertRegex(section, rf'(?s)\b{look}\b.{{0,300}}explore/<[^<>]+>')
+        self.assertRegex(section, r'(?i)\bafter the colon\b')
 
     def test_the_boundaries_doc_names_clear_the_three_stages_and_the_context_zone(self):
         """AC-4: /clear is never offered between interview, specify and slice; the ~150k zone."""
@@ -912,6 +1086,17 @@ class PlanReviewerTest(unittest.TestCase):
         self.assertRegex(text, r'its source, an ADR or a probe')
         self.assertRegex(text, r'names an owner')
         self.assertRegex(text, r'left at the gate is a Blocker')
+
+    def test_spec_mode_raises_a_high_for_a_look_measure_or_docs_tag_on_an_ac_that_states_output_or_logic_a_test_can_fail_on(self):
+        """Workflow-routes ticket 04, AC-11: one numbered check item holds the rule (the 3 KB doc size is the test above)."""
+        _, look, measure, docs = constants.PROOF_KINDS
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=\d+\. )', self.text(self.SPEC)) if re.match(r'\d+\. ', item)]
+        rule = [item for item in items if re.search(r'(?i)\btags?\b', item) and all(re.search(rf'\b{kind}\b', item) for kind in (look, measure, docs))]
+        self.assertTrue(rule, 'no numbered check item names a look, measure or docs tag')
+        self.assertEqual(len(rule), 1, rule)
+        self.assertRegex(rule[0], r'\bHigh\b')
+        self.assertRegex(rule[0], r'(?i)\b(?:output|logic)\b')
+        self.assertRegex(rule[0], r'(?i)test[^.]{0,20}fail')
 
     def test_tickets_mode_checks_the_seven_slice_checks(self):
         """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, AC coverage, Tests level."""
@@ -1263,6 +1448,111 @@ class InterviewSkillTest(unittest.TestCase):
         section = text.split('## The interview skill', 1)[1].split('\n## ', 1)[0]
         self.assertIn('/anomaly:interview', section)
 
+    def test_the_close_asks_one_routing_question_in_plain_text_and_offers_explore_or_specify(self):
+        """Workflow-routes ticket 07, AC-1 and AC-2 (D-20): after the confirm, known or found by trying; plain text,
+        because AskUserQuestion stays the confirm's only use."""
+        close = self.text().split('\n## The close', 1)[1]
+        self.assertIn('\n5. ', close)
+        step = close[close.index('\n5. '):]
+        with self.subTest('the routing question asks whether the answer is known or found by trying'):
+            self.assertRegex(step, r'(?is)\bknown\b.{0,200}\btrying\b|\btrying\b.{0,200}\bknown\b')
+            self.assertRegex(step, r'(?i)\bquestion\b')
+        with self.subTest('it is plain text, never AskUserQuestion, and comes after the confirm'):
+            self.assertRegex(step, r'(?i)plain text|\btext\b')
+            self.assertNotRegex(step, r'(?i)(?<!not )(?<!never )(?:with|using|via) AskUserQuestion')
+            self.assertRegex(step, r'(?i)after the (?:yes|confirm)')
+        with self.subTest('found by trying offers explore, known keeps specify, each with the work unit'):
+            self.assertRegex(step, r'(?is)\btrying\b.{0,200}/anomaly:explore <work unit>|/anomaly:explore <work unit>.{0,200}\btrying\b')
+            self.assertRegex(step, r'(?is)\bknown\b.{0,200}/anomaly:specify <work unit>|/anomaly:specify <work unit>.{0,200}\bknown\b')
+
+
+class ExploreSkillTest(unittest.TestCase):
+    """Workflow-routes ticket 07 (AC-3, AC-4, AC-6, AC-7, AC-8): the explore skill's text, by key tokens. The port line
+    (AC-5) is a unit test in test_ports.py. The all-skills checks run over the folder once ALLOWED_TOOLS_SKILLS names it."""
+    SKILL = PLUGIN / 'skills' / 'explore' / 'SKILL.md'
+    FORMATS = PLUGIN / 'docs' / 'formats.md'
+    NEGATION = r'\b(?:never|no|not|without|nothing)\b'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/explore/SKILL.md is missing')
+        return self.SKILL.read_text(encoding='utf-8')
+
+    def has_line(self, *patterns):
+        """True when one line of the skill matches every pattern (case-insensitive)."""
+        return any(all(re.search(pattern, line, re.I) for pattern in patterns) for line in self.text().splitlines())
+
+    def test_the_explore_skill_is_slash_only_limited_to_the_cli_and_says_so_in_a_third_person_description(self):
+        fields = frontmatter.split(self.text())[0]
+        self.assertEqual(fields.get('name'), 'explore')
+        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
+        description = fields.get('description', '')
+        self.assertLessEqual(len(description), 250)
+        self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
+        self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
+        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
+
+    def test_it_works_on_a_branch_explore_slash_work_unit_made_from_the_repo_base(self):
+        """AC-3."""
+        text = self.text()
+        self.assertIn('explore/<work unit>', text)
+        self.assertTrue(self.has_line(r'explore/<work unit>', r'\bbase\b'), 'no line ties the branch to the repo base')
+
+    def test_it_never_dispatches_the_test_writer_or_a_reviewer_and_never_edits_a_doc(self):
+        """AC-3."""
+        with self.subTest('no test writer'):
+            self.assertTrue(self.has_line(self.NEGATION, r'test[- ]writer'))
+        with self.subTest('no reviewer'):
+            self.assertTrue(self.has_line(self.NEGATION, r'\breview(?:er|ers)?\b'))
+        with self.subTest('no doc edit'):
+            self.assertTrue(self.has_line(self.NEGATION, r'\bedit', r'\bdocs?\b'))
+
+    def test_each_turn_hands_the_feedback_to_one_implementer_on_the_implement_role_and_shows_the_result_through_the_feedback_port(self):
+        """AC-4 (D-24)."""
+        text = self.text()
+        self.assertRegex(text, r'(?i)`implementer` port|\bimplementer\b[^\n]{0,40}\bport\b|\bport\b[^\n]{0,40}\bimplementer\b')
+        self.assertRegex(text, r'`implement` (?:model )?role|model (?:role )?`implement`(?!_)',
+                         'the implementer runs on the `implement` model role, not implement_wide')
+        self.assertTrue(self.has_line(r'`feedback`', r'\bport\b', r'\bshow|\bresult'),
+                        'no line shows the result through the `feedback` port')
+
+    def test_with_no_feedback_adapter_and_no_app_port_it_stops_before_the_loop_and_asks_for_the_command_naming_the_feedback_key(self):
+        """AC-6 (D-15)."""
+        text = self.text()
+        self.assertTrue(self.has_line(r'\bstop', r'`feedback`', r'\bcommand\b'),
+                        'no line stops and asks for the feedback command')
+        self.assertTrue(self.has_line(r'\boverride\b|\bkey\b', r'`feedback`'), 'the override key `feedback` is not named')
+        self.assertRegex(text, r'(?i)\bapp\b[^\n]{0,40}\bport\b|`port`', 'the app port fact is not named')
+        self.assertRegex(text, r'(?i)before the loop|before (?:the )?first (?:turn|round)|before (?:it )?start')
+
+    def test_on_settled_it_appends_d_lines_with_the_next_free_number_writes_explore_md_and_saves_the_references(self):
+        """AC-7 (D-25)."""
+        text = self.text()
+        self.assertIn('settled', text.lower())
+        with self.subTest('D-n lines go to decisions.md with the next free number'):
+            self.assertTrue(self.has_line(r'\bD-n\b', r'decisions\.md', r'\bappend'))
+            self.assertRegex(text, r'(?i)next free|next number|next unused|lowest free')
+        with self.subTest('the skill writes explore.md in the formats.md shape, which holds the branch, tip sha and reference lines'):
+            self.assertTrue(self.has_line(r'explore\.md', r'formats\.md'), 'no line links explore.md to formats.md')
+            self.assertTrue(self.FORMATS.is_file(), 'docs/formats.md is missing')
+            parts = self.FORMATS.read_text(encoding='utf-8').split('## explore.md', 1)
+            self.assertEqual(len(parts), 2, 'formats.md has no "## explore.md" section')
+            section = parts[1].split('\n## ', 1)[0]
+            self.assertRegex(section, r'(?m)^Branch: explore/<work unit>$')
+            self.assertRegex(section, r'(?im)^Tip: <sha>$')
+            self.assertRegex(section, r'(?i)one `?Reference:`? line per')
+        with self.subTest('references are saved under the work unit\'s explore folder'):
+            self.assertRegex(text, r'\.anomaly/<work unit>/explore/')
+            self.assertRegex(text, r'(?i)screenshot')
+            self.assertRegex(text, r'(?i)probe')
+
+    def test_without_settled_it_writes_no_explore_md_and_specify_runs_as_today(self):
+        """AC-8."""
+        self.assertTrue(self.has_line(self.NEGATION, r'explore\.md', r'settled'),
+                        'no line says that without "settled" no explore.md is written')
+        self.assertTrue(self.has_line(r'specify', r'as today|as before|unchanged|as usual|still runs|runs as'),
+                        'no line says specify runs as it does today')
+
 
 class SpecifySkillTest(unittest.TestCase):
     """Workflow-plan ticket 09 (AC-19 to AC-21): the specify skill's text, by key tokens. The rule trace against
@@ -1285,7 +1575,7 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
+        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SPECIFY_SKILL_MAX_BYTES)
 
     def test_it_writes_stories_md_and_appends_cited_d_lines_from_decisions_md(self):
         """AC-19."""
@@ -1302,6 +1592,31 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertRegex(text, r'D-n|D-\d')
         self.assertRegex(lowered, r'append')
         self.assertRegex(lowered, r'cite|source:')
+
+    def test_it_tags_every_ac_with_its_proof_kind_and_a_look_ac_names_its_explore_reference_file(self):
+        """Workflow-routes ticket 04, AC-10 (D-1) and its Amended line: one line holds the tag rule with the four kinds;
+        a `look` AC names a `Reference:` file of `explore.md` when the unit has one."""
+        lines = [' '.join(line.split()) for line in self.text().splitlines()]
+        tagging = [line for line in lines if re.search(r'(?i)\btags?\b', line) and all(re.search(rf'\b{kind}\b', line) for kind in constants.PROOF_KINDS)]
+        self.assertTrue(tagging, 'no line tags each AC with one of the proof kinds')
+        self.assertRegex(tagging[0], r'(?i)\b(?:every|each|all)\b[^.]{0,20}\bACs?\b')
+        _, look, _, _ = constants.PROOF_KINDS
+        reference = [line for line in lines if 'explore.md' in line and re.search(rf'\b{look}\b', line)]
+        self.assertTrue(reference, 'no line ties a look AC to explore.md')
+        self.assertRegex(reference[0], r'Reference:?')
+
+    def test_it_reads_explore_md_before_it_writes_when_the_unit_has_one(self):
+        """Workflow-routes ticket 04, AC-10 Amended line: the read sits in the `## Before it writes` steps."""
+        section = self.text().split('## Before it writes', 1)[1].split('\n## ', 1)[0]
+        self.assertIn('explore.md', section)
+
+    def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
+        """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
+        kinds = '|'.join(constants.PROOF_KINDS)
+        fences = re.findall(r'(?ms)^```[a-z]*\n(.*?)^```', self.text())
+        examples = [block for block in fences if re.search(r'(?m)^.*\bAC-1\b', block)]
+        self.assertEqual(len(examples), 1, 'expected one fenced stories.md example holding AC-1')
+        self.assertRegex(examples[0], rf'(?m)^- AC-\d+ \[(?:{kinds})\]:')
 
     def test_it_never_writes_a_context_row_or_a_t_line(self):
         text = self.text()
@@ -1426,7 +1741,7 @@ class SliceSkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, 6144)
+        self.assertLessEqual(self.SKILL.stat().st_size, 6 * 1024 + 77)   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23)
 
     def test_it_reads_stories_and_decisions_and_shows_a_numbered_list_for_approval_before_it_writes(self):
         """AC-22."""
@@ -1483,6 +1798,72 @@ class SliceSkillTest(unittest.TestCase):
         self.assertRegex(text, r'T-n|T-\d')
         self.assertRegex(lowered, r'\badr\b')
         self.assertRegex(lowered, r'first ticket')
+
+    KINDS = SKILL.parent / 'KINDS.md'
+    KINDS_MAX_BYTES = 2 * 1024   # the route grouping, risk and explore rules, loaded only when stories.md has a tag or explore.md exists
+
+    def kinds_text(self):
+        """The slice skill's SKILL.md and KINDS.md as one text, since a kinds rule may live in either; fails while KINDS.md is missing."""
+        self.assertTrue(self.KINDS.is_file(), 'skills/slice/KINDS.md is missing')
+        return '\n'.join(path.read_text(encoding='utf-8') for path in (self.SKILL, self.KINDS))
+
+    def items(self):
+        """Each list item of the slice skill and KINDS.md (with its wrapped lines), whitespace folded."""
+        return [' '.join(item.split()) for item in re.split(r'\n(?=\s*(?:[-*] |\d+\. ))', self.kinds_text())]
+
+    def test_the_slice_skill_names_kinds_md_with_its_load_condition_and_kinds_md_fits_in_2_KB(self):
+        """Workflow-routes ticket 04, AC-13 and AC-14 Amended lines (2026-10-23): SKILL.md is near its cap, so the rules sit in KINDS.md."""
+        self.kinds_text()
+        self.assertLessEqual(self.KINDS.stat().st_size, self.KINDS_MAX_BYTES)
+        lines = [' '.join(line.split()) for line in self.text().splitlines() if self.KINDS.name in line]
+        self.assertTrue(lines, 'SKILL.md does not name KINDS.md')
+        self.assertTrue(any(re.search(r'(?i)\btag', line) and 'explore.md' in line for line in lines),
+                        'no SKILL.md line says KINDS.md is loaded when stories.md has a tag or explore.md exists')
+
+    def test_the_slice_skill_lists_the_risk_paths_call_in_its_cli_calls(self):
+        """Workflow-routes ticket 04, AC-13 Amended line: the call sits in the fenced CLI block, where the pipeline-files
+        parse check reads it."""
+        fences = re.findall(r'(?ms)^```[a-z]*\n(.*?)^```', self.text())
+        self.assertTrue(any(re.search(rf'{re.escape(constants.CLI_COMMAND)} risk\b[^\n]*--paths\b', block) for block in fences),
+                        'no fenced CLI call of slice runs `risk --paths`')
+
+    def test_slice_reads_explore_md_in_its_first_step_when_it_exists(self):
+        """Workflow-routes ticket 04, AC-14 Amended line."""
+        section = self.text().split('## Before it writes', 1)[1].split('\n## ', 1)[0]
+        first = next(line for line in section.splitlines() if line.startswith('1. '))
+        self.assertIn('explore.md', first)
+
+    def test_it_puts_acs_into_one_ticket_when_they_share_a_route_and_their_touches_paths_share_a_parent_directory_and_does_not_limit_a_ticket(self):
+        """Workflow-routes ticket 04, AC-13 (D-21) and its Amended line: a merge rule, not a limit."""
+        rule = [item for item in self.items() if re.search(r'\broute\b', item) and re.search(r'(?i)parent director', item)]
+        self.assertTrue(rule, 'no list item ties the route and the parent directory to one ticket')
+        self.assertIn('Touches:', rule[0])
+        self.assertRegex(rule[0], r'(?i)\b(?:same|share[sd]?)\b')
+        self.assertRegex(rule[0], r'(?i)\bone ticket\b')
+        self.assertRegex(rule[0], r'(?i)\b(?:not|never|no)\b[^.;]{0,40}\blimit|\bmerge rule\b|more than one director')
+
+    def test_it_gives_a_behaviour_ac_whose_paths_match_risk_its_own_ticket(self):
+        """Workflow-routes ticket 04, AC-13 (D-21): the paths are matched with `risk --paths`."""
+        behaviour = constants.PROOF_KINDS[0]
+        rule = [item for item in self.items() if re.search(r'`?\brisk\b`?', item) and re.search(rf'\b{behaviour}\b', item)]
+        self.assertTrue(rule, 'no list item names a behaviour AC and risk')
+        self.assertRegex(rule[0], r'(?i)\bits own ticket\b|\bown ticket\b')
+        self.assertIn('risk --paths', rule[0])
+
+    def test_with_explore_md_ticket_01_is_a_look_route_ticket_that_brings_the_kept_look_files_a_prefactor_follows_as_02_and_the_tickets_touching_them_are_blocked(self):
+        """Workflow-routes ticket 04, AC-14 (D-23) and its Amended line: the items that name explore hold the rule."""
+        _, look, _, _ = constants.PROOF_KINDS
+        rule = ' '.join(item for item in self.items() if 'explore' in item)
+        self.assertTrue(re.search(rf'\b{look}\b', rule), 'no list item ties explore to a look-route ticket')
+        self.assertRegex(rule, r'(?i)\b01\b')
+        self.assertRegex(rule, r'explore/<[^<>]+>')
+        self.assertRegex(rule, rf'(?i)\bcovers?\b[^.;]{{0,40}}\b{look}\b[^.;]{{0,20}}\bACs\b')
+        self.assertRegex(rule, r'(?i)\bprefactor\b[^.;]{0,60}\b02\b|\b02\b[^.;]{0,60}\bprefactor\b')
+        self.assertRegex(rule, r'git diff --name-only[^;\n]*Tip')
+        self.assertRegex(rule, r'(?i)\bspike\b[^.;]{0,40}\b02\b')
+        self.assertRegex(rule, r'`<base>`[^.;]{0,80}origin/<repo base>')
+        self.assertRegex(rule, r'`What to build`[^.]*`Tip:`[^.]*`Touches:`')
+        self.assertRegex(rule, r'(?i)\b(?:every|each|all)\b[^.]*\btouch\w*[^.]*\bblocked\b|\bblocked\b[^.]*\b(?:every|each|all)\b[^.]*\btouch')
 
     def test_it_writes_the_model_line_by_the_restates_and_seam_rule(self):
         """AC-13, D-14 (Amended 2026-10-10): one line of the skill holds the whole rule: `implement_wide` when the
@@ -2033,6 +2414,246 @@ class AmendedLinesDocsTest(unittest.TestCase):
         self.assertRegex(text, r'lists? them in the handoff')
 
 
+class DocsAtFinishTest(unittest.TestCase):
+    """Workflow-routes ticket 05 (AC-26 .. AC-28, D-6, D-7, D-13): one docs pass at conduct's finish before the cumulative
+    review, and the feature reviewer's docs drift in cumulative mode only, with the copy check. Key words only, so the
+    wording stays free; conduct's SKILL.md is at its byte cap, so the brief sits in DOCS-PASS.md."""
+    CONDUCT = ConductSkillTest.SKILL
+    DOCS_PASS = CONDUCT.parent / 'DOCS-PASS.md'
+    DOCS_PASS_MAX_BYTES = 2 * 1024   # the docs-pass brief, loaded only at the finish
+    FEATURE = AmendedLinesDocsTest.FEATURE
+    BRIEFS = AmendedLinesDocsTest.BRIEFS
+
+    def finish_text(self):
+        """The conduct SKILL.md text from the `## Finish` heading to the end, whitespace folded."""
+        text = self.CONDUCT.read_text(encoding='utf-8')
+        self.assertIn('\n## Finish', text, 'conduct SKILL.md has no Finish section')
+        return ' '.join(text.split('\n## Finish', 1)[1].split())
+
+    def test_the_finish_runs_one_docs_pass_through_the_implementer_port_before_the_cumulative_review(self):
+        """AC-26: the docs-pass step names the `implementer` port and comes before the cumulative review step."""
+        finish = self.finish_text()
+        found = re.search(r'(?i)\bdocs pass\b', finish)
+        self.assertIsNotNone(found, 'conduct Finish has no docs pass')
+        review = finish.find('`anomaly:review` cumulative')
+        self.assertGreater(review, -1, 'conduct Finish has no cumulative review step')
+        self.assertLess(found.start(), review, 'the docs pass comes after the cumulative review')
+        steps = re.split(r'\s(?=\d{1,2}\. [A-Z`])', finish)
+        step = next(text for text in steps if re.search(r'(?i)\bdocs pass\b', text))
+        self.assertIn('`implementer`', step, 'the docs-pass step does not name the `implementer` port')
+
+    def test_the_finish_names_the_docs_pass_brief_once_and_the_brief_holds_amended_d_n_restates_t_n_and_link_never_copy(self):
+        """AC-26 and its Amended line (2026-10-23), D-13, D-7: SKILL.md names DOCS-PASS.md on one line, in the Finish; the
+        brief lists the unit's `Amended` and `D-n` lines and each ticket's `Restates:` files and `T-n` term lines, and
+        says to link the owner of a fact, never copy it; the file fits its cap."""
+        self.assertTrue(self.DOCS_PASS.is_file(), 'skills/conduct/DOCS-PASS.md is missing')
+        about = named_once_about(self, self.CONDUCT.read_text(encoding='utf-8'), self.DOCS_PASS)
+        self.assertRegex(about, r'(?i)docs pass')
+        self.assertIn('Finish', about)
+        self.assertLessEqual(self.DOCS_PASS.stat().st_size, self.DOCS_PASS_MAX_BYTES)
+        text = ' '.join(self.DOCS_PASS.read_text(encoding='utf-8').split())
+        for token in ('Amended', 'D-n', 'Restates', 'T-n'):
+            with self.subTest(token=token):
+                self.assertIn(token, text)
+        self.assertRegex(text, r'(?i)\blink\b[^.]{0,40}\bowner\b')
+        self.assertRegex(text, r'(?i)\bnever copy\b')
+
+    def test_the_feature_reviewer_names_docs_drift_only_in_cumulative_mode_and_on_the_light_path(self):
+        """AC-27: every line of feature.md that names docs drift also names the cumulative mode."""
+        lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()
+                 if re.search(r'(?i)docs drift', line)]
+        self.assertTrue(lines, 'feature.md has no docs-drift item')
+        for line in lines:
+            with self.subTest(line=line[:60]):
+                self.assertRegex(line, r'(?i)\bcumulative\b')
+
+    def test_the_ticket_review_brief_no_longer_puts_docs_drift_in_scope_for_ticket_mode(self):
+        """AC-27, ticket-review half: no line of the anomaly:feature brief names docs drift without the cumulative mode."""
+        text = self.BRIEFS.read_text(encoding='utf-8')
+        section = text.split('\n## anomaly:feature', 1)[1].split('\n## ', 1)[0]
+        for line in section.splitlines():
+            if re.search(r'(?i)docs drift', line):
+                with self.subTest(line=line[:60]):
+                    self.assertRegex(line, r'(?i)\bcumulative\b')
+
+    def test_the_feature_reviewer_raises_a_medium_for_a_doc_that_repeats_a_literal_value_a_code_file_owns_and_the_fix_is_a_link(self):
+        """AC-28, D-7: a Medium finding for a doc line that repeats a literal value a code file owns; the fix is to
+        replace the copy with a link to the owner."""
+        text = self.FEATURE.read_text(encoding='utf-8')
+        lines = [' '.join(line.split()) for line in text.splitlines()]
+        self.assertTrue([line for line in lines if 'Medium' in line and re.search(r'(?i)\bliteral value\b[^.]*\bown', line)],
+                        'no line of feature.md raises a Medium for a doc that repeats a literal value a code file owns')
+        self.assertRegex(' '.join(text.split()), r'(?i)replace the copy with a link to the owner')
+
+    def test_a_one_ticket_unit_skips_the_cumulative_review_only_when_the_docs_pass_made_no_commit(self):
+        """AC-26, Amended 2026-10-23 (user): step 17 no longer skips the review for one ticket; DOCS-PASS.md's main-window
+        section skips it only when the docs pass made no commit, and runs it when the pass made one."""
+        self.assertNotRegex(self.finish_text(), r'(?i)one ticket: no review')
+        text = ' '.join(self.DOCS_PASS.read_text(encoding='utf-8').split())
+        self.assertRegex(text, r'(?i)one ticket[^.]{0,60}\bno commit\b[^.]{0,30}\bskip\b[^.]{0,30}cumulative review')
+        self.assertRegex(text, r'(?i)made a commit[^.]{0,20}\brun it\b')
+
+    def test_the_implementer_brief_updates_docs_in_the_same_change_on_the_light_path(self):
+        """D-6, Amended 2026-10-23 (user): the light path has no finish, so its implementer updates docs in the same change."""
+        brief = SkillFileTest.BUILD_SKILL.parent / 'BRIEFS.md'
+        items = [' '.join(item.split()) for item in re.split(r'\n(?=- )', brief.read_text(encoding='utf-8'))]
+        self.assertTrue([item for item in items if re.search(r'(?i)\blight path\b[^.]{0,60}\bsame change\b', item)],
+                        'no implementer brief line updates docs in the same change on the light path')
+
+    def test_the_feature_reviewer_runs_docs_drift_in_combined_mode_only_on_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user): item 6 and the stale-doc High run in combined mode only on the light
+        path; a look or docs ticket inside a unit, also reviewed in combined mode, is not checked for drift."""
+        lines = [' '.join(line.split()) for line in self.FEATURE.read_text(encoding='utf-8').splitlines()]
+        for name, found in (('item 6', [line for line in lines if line.startswith('6. Docs drift')]),
+                            ('High', [line for line in lines if line.startswith('- High:')])):
+            with self.subTest(line=name):
+                self.assertEqual(len(found), 1)
+                self.assertRegex(found[0], r'(?i)\bcombined mode on the light path\b')
+
+    def test_the_combined_mode_brief_line_says_whether_the_run_is_the_light_path(self):
+        """D-6 and AC-27, Amended 2026-10-23 (user), review round 2 of ticket 05: docs drift runs in combined mode only on
+        the light path, so the anomaly:code brief's combined-mode line carries a light-path flag."""
+        section = self.BRIEFS.read_text(encoding='utf-8').split('\n## anomaly:code', 1)[1].split('\n## ', 1)[0]
+        combined = [line for line in section.splitlines() if line.startswith('- Combined mode:')]
+        self.assertEqual(len(combined), 1, 'the anomaly:code brief has no single combined-mode line')
+        self.assertRegex(combined[0], r'(?i)\blight path: <yes\|no>')
+
+    def test_the_docs_pass_brief_names_its_role_branch_merge_and_resume_lines(self):
+        """AC-26, review round 1 of ticket 05: the dispatch names `implement_wide` and effort; the main window skips the
+        pass on a `docs pass` log line, runs it on a `<key>-docs` branch merged `--no-ff`, and logs `docs pass none`
+        when the pass made no commit."""
+        text = self.DOCS_PASS.read_text(encoding='utf-8')
+        self.assertRegex(' '.join(text.split()), r'`implement_wide`[^.]{0,30}\beffort\b')
+        self.assertIn('\n## Main window', text, 'DOCS-PASS.md has no main-window section')
+        section = ' '.join(text.split('\n## Main window', 1)[1].split())
+        self.assertRegex(section, r'`docs pass` line[^.]{0,20}\bskip the pass\b')
+        self.assertRegex(section, r'`<key>-docs`[^.]{0,80}`--no-ff`')
+        self.assertIn('`docs pass none`', section)
+
+
+def rule_sentences(text):
+    """The sentences and list items of a doc, whitespace folded (a sentence ends at `. ` or `; `)."""
+    parts = re.split(r'(?<=[.;])\s+|\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
+    return [' '.join(part.split()) for part in parts if part.strip()]
+
+
+class LookWavesTest(unittest.TestCase):
+    """Workflow-routes ticket 06 (AC-24, AC-25, AC-33 conduct half, AC-34 conduct half; the `ui_check` and ROUTES.md halves
+    of AC-23, AC-25 and AC-33 are in SkillFileTest). Key words only, so the wording stays free. Conduct's SKILL.md is at its
+    byte cap, so SKILL.md holds one pointer line to WAVES.md in Run and one in Finish, and the wave rules may sit in any doc
+    of the conduct folder (WAVES.md, PARALLEL.md)."""
+    CONDUCT = ConductSkillTest.SKILL
+    PARALLEL = ConductSkillTest.PARALLEL
+    WAVES = CONDUCT.parent / 'WAVES.md'
+    WAVES_MAX_BYTES = 3 * 1024   # the wave ui_check, the deferred proof and the final screenshot set, loaded only for a wave or unit with look ACs
+
+    def conduct_text(self):
+        """Every doc of the conduct folder as one text: where a wave rule sits is free."""
+        return '\n\n'.join(path.read_text(encoding='utf-8') for path in sorted(self.CONDUCT.parent.glob('*.md')))
+
+    def any_sentence(self, patterns, message):
+        """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
+        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in rule_sentences(self.conduct_text())), message)
+
+    def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish_and_the_doc_fits_its_cap(self):
+        """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
+        for `look` tickets or ACs; the doc fits its cap."""
+        self.assertTrue(self.WAVES.is_file(), 'skills/conduct/WAVES.md is missing')
+        self.assertLessEqual(self.WAVES.stat().st_size, self.WAVES_MAX_BYTES)
+        fields, body = frontmatter.split(self.CONDUCT.read_text(encoding='utf-8'))
+        self.assertNotIn(self.WAVES.name, ' '.join(str(value) for value in fields.values()))
+        self.assertEqual(body.count(self.WAVES.name), 2, 'SKILL.md does not name WAVES.md on exactly two lines')
+        for heading, section in (('Run', body.split('\n## Run', 1)[1].split('\n## ', 1)[0]), ('Finish', body.split('\n## Finish', 1)[1])):
+            named = [line for line in section.splitlines() if self.WAVES.name in line]
+            with self.subTest(section=heading):
+                self.assertEqual(len(named), 1, f'{heading} does not name WAVES.md on one line')
+                self.assertRegex(named[0], r'\blook\b')
+
+    def test_the_finish_points_to_the_screenshot_doc_before_the_ship_step(self):
+        """AC-24: the final screenshot step comes before `anomaly:ship`."""
+        finish = ' '.join(self.CONDUCT.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split())
+        pointer, ship = finish.find(self.WAVES.name), finish.find('`anomaly:ship`')
+        self.assertGreater(pointer, -1, 'Finish does not point to WAVES.md')
+        self.assertGreater(ship, -1, 'Finish has no `anomaly:ship` step')
+        self.assertLess(pointer, ship, 'the screenshot pointer comes after `anomaly:ship`')
+
+    def test_the_finish_shows_the_final_screenshot_set_to_the_user_once_by_look_ac_id_before_ship(self):
+        """AC-24: once, labelled by `look` AC id, before `anomaly:ship`."""
+        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'(?i)\buser\b'), 'no rule shows the user the screenshot set once')
+        self.any_sentence((r'(?i)screenshot', r'\bAC id\b', r'\blook\b'), 'no rule labels the screenshots by look AC id')
+        self.any_sentence((r'(?i)screenshot', r'\bbefore\b', r'`anomaly:ship`'), 'no rule shows the screenshots before `anomaly:ship`')
+
+    def test_the_parallel_doc_lets_several_look_tickets_be_par_and_drops_the_one_ui_check_ticket_limit(self):
+        """AC-25, D-22: the checklist rule `at most one par ticket needs the ui_check port` is replaced; a sentence says two
+        or more `look` tickets can be `par`."""
+        self.assertNotRegex(' '.join(self.PARALLEL.read_text(encoding='utf-8').split()), r'(?i)at most one[^.;]*`?ui_check`?')
+        self.any_sentence((r'\blook\b', r'\bpar\b', r'(?i)\b(?:two or more|several|more than one|any number|each|all)\b'),
+                          'no rule says several look tickets can be par')
+
+    def test_a_wave_runs_one_ui_check_on_the_integration_tip_after_its_merges_and_each_failure_starts_one_fix_round_off_that_tip(self):
+        """AC-25, D-22."""
+        self.any_sentence((r'`ui_check`', r'\bwave\b', r'integration tip', r'\bmerges?\b', r'(?i)\b(?:one|once|per wave|each wave)\b'),
+                          'no rule runs one ui_check per wave on the integration tip after the merges')
+        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\b(?:each|one)\b', r'\bbranch\b', r'\btip\b'),
+                          'no rule starts one fix round on a branch off the tip for each failure')
+
+    def test_conduct_calls_ticket_proof_with_wave_and_with_the_report_path_and_writes_the_report_path_only_for_a_met_wave_report(self):
+        """AC-33 (conduct half), D-30: both `ticket proof` call forms parse; the report path goes on each ticket of the wave
+        only when that report has every `look` AC met; a not-met report leaves the wave proof open; each failure is one fix
+        round, then a new check."""
+        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', self.conduct_text())]
+        parser = cli.build_parser()
+        for name, form in (('--wave', r'ticket proof \S+ look --wave \S+$'), ('report path', r'ticket proof \S+ look \S*proof/\S*look\.md$')):
+            with self.subTest(form=name):
+                found = [call for call in calls if re.match(form, call)]
+                self.assertTrue(found, f'no `ticket proof <ticket> look ...` call with the {name} in the conduct docs')
+                for call in found:
+                    self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
+        self.any_sentence((r'(?i)\breport\b', r'\bmet\b', r'(?i)\b(?:only|unless)\b', r'(?i)\b(?:every|all)\b', r'(?i)\bticket'),
+                          'no rule writes the report path on each ticket only when every look AC is met')
+        self.any_sentence((r'\bnot met\b', r'(?i)\bopen\b'), 'no rule leaves the wave proof open for a not-met report')
+        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\bnew (?:`?ui_check`? )?check\b|\bagain\b|\bre-?runs?\b'),
+                          'no rule follows each fix round with a new check')
+
+    def test_conduct_starts_no_next_wave_while_a_wave_proof_is_open_and_names_the_ticket(self):
+        """AC-34 (conduct half): the open `Proof: look wave <n>` line is read from `ticket show`; no next wave while one is
+        open; the stop names the ticket."""
+        self.any_sentence((r'(?i)\bnext wave\b', r'(?i)\bopen\b', r'(?i)\bwave proof\b|Proof: look wave', r'(?i)\b(?:no|not|never|stop|stops|wait|waits|refuse|refuses)\b',
+                           r'(?i)\bnam\w*\b[^.;]*\bticket'), 'no rule starts no next wave while a wave proof is open, naming the ticket')
+        self.any_sentence((r'ticket show', r'Proof: look wave'), 'no rule reads the open wave proof from ticket show')
+
+    def test_a_wave_fix_round_merge_gets_a_warm_delta_round_then_one_verify_then_the_new_check(self):
+        """Ticket 06 review round 1: as build's fix rounds and conduct's step 18, a wave fix round is reviewed and verified."""
+        self.any_sentence((r'(?i)\bfix round\b', r'\bmerge\b', r'`anomaly:review` delta[^;]*\bwarm\b[^;]*`command verify`[^;]*`ui_check`'),
+                          'no rule runs a warm delta round and one verify after a wave fix round merge, before the new ui_check')
+
+    def test_the_finish_set_comes_from_the_step_19_check_on_the_final_tip_and_its_named_report(self):
+        """Ticket 06 review round 1: a wave report can show a screen a later wave changed, so the set shown once comes
+        from step 19's `ui_check` on the final tip, whose report has a named path in `proof/`."""
+        self.any_sentence((r'`ui_check`', r'final tip', r'(?i)\bstep 19\b'), 'no rule runs the finish ui_check on the final tip')
+        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'proof/finish-look\.md'), 'the screenshot set does not come from the finish report')
+
+    def test_the_wave_check_gets_the_absolute_report_and_explore_paths_and_the_report_path_goes_only_on_wave_proof_tickets(self):
+        """Ticket 06 review round 1 (Lows): the agent's checkout is the worktree, so the dispatch passes absolute paths; the
+        report path goes only on tickets that hold `Proof: look wave <n>`, not on a `par` ticket with no look AC."""
+        self.any_sentence((r'(?i)\bpass\b', r'(?i)\babsolute\b', r'proof/wave-[^\s`]*look\.md', r'explore\.md'),
+                          'the wave check is not passed the absolute report and explore.md paths')
+        self.any_sentence((r'\bmet\b', r'(?i)\bonly\b', r'\bholds?\b[^.;]*Proof: look wave'),
+                          'the met report path is not limited to the tickets that hold the wave proof')
+
+    def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
+        """Ticket 06 review round 1, AC-34 Amended line: a fresh or chip session never reads WAVES.md unless KICKOFF.md
+        names the open wave proofs and the doc."""
+        lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
+                        'KICKOFF.md has no line that names the open wave proofs and WAVES.md')
+
+    def test_a_look_ac_not_met_in_the_finish_report_stops_as_a_red_verify(self):
+        """Ticket 06 review round 2: `mr verified` reads only open wave proofs, so a failed final look must stop the finish."""
+        self.any_sentence((r'(?i)\bfinish report\b', r'\bnot met\b', r'(?i)\bstop', r'(?i)\bred verify\b'),
+                          'no rule stops the finish when its report has a look AC not met')
+
+
 class FinishFileAdrTest(unittest.TestCase):
     """Mr-body-finish-results ticket 01, AC-19."""
     ADRS = PLUGIN.parent.parent / 'docs' / 'adr'
@@ -2045,6 +2666,23 @@ class FinishFileAdrTest(unittest.TestCase):
         text = found[0].read_text(encoding='utf-8')
         self.assertIn('finish.md', text)
         self.assertIn('mr finish', text)
+
+
+class ReadmeMetricTest(unittest.TestCase):
+    """Workflow-routes ticket 09, AC-32."""
+    README = PLUGIN.parent.parent / 'README.md'
+    METRIC = 'active minutes per merged ticket'
+
+    def test_the_readme_names_the_metric_its_formula_and_the_sessions_it_leaves_out(self):
+        if not self.README.is_file():
+            self.skipTest('no README.md two folders above the plugin: an installed copy, not the repository')
+        text = self.README.read_text(encoding='utf-8')
+        paragraphs = [flat for flat in (' '.join(part.split()).lower() for part in re.split(r'\n\s*\n', text))
+                      if self.METRIC in flat]
+        self.assertTrue(paragraphs, f'README.md does not name {self.METRIC!r}')
+        for words in ('divided by', 'build line', 'left out'):
+            with self.subTest(words=words):
+                self.assertIn(words, paragraphs[0])
 
 
 if __name__ == '__main__':

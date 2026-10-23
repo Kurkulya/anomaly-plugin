@@ -186,6 +186,34 @@ class RepoLayerTest(RiskCase):
         self.assertEqual(self.lines(), [NO_MATCH])
 
 
+class PathsFormTest(RiskCase):
+    """Workflow-routes ticket 04, AC-13 and its 2026-10-23 Amended line: `risk --paths <path>...` matches planned paths,
+    no range and no commit, with the same owner as the range form."""
+
+    def paths(self, *names):
+        code, out, err = run_cli('risk', '--repo', str(self.repo.root), '--home', str(self.home), '--paths', *names)
+        self.assertEqual((code, err), (0, ''), out)
+        return out.splitlines()
+
+    def test_paths_print_the_same_area_lines_as_the_range_form_for_a_changed_file_in_an_area_and_one_outside_any(self):
+        self.change('src/auth/login.py', 'docs/notes.md')
+        in_a_range = self.lines()
+        self.assertEqual(in_a_range, ['risk areas: auth', 'auth: src/auth/login.py'])
+        self.assertEqual(self.paths('src/auth/login.py', 'docs/notes.md'), in_a_range)
+
+    def test_paths_that_exist_nowhere_are_matched_by_name_and_a_repo_layer_pattern_also_matches(self):
+        self.override('src/billing/')
+        self.assertEqual(self.paths('src/billing/invoice.py', 'docs/notes.md'),
+                         ['risk areas: repo layer', 'repo layer: src/billing/invoice.py'])
+        self.assertEqual(self.paths('docs/notes.md'), [NO_MATCH])
+
+    def test_a_windows_path_with_backslashes_matches_the_same_area_as_its_slash_form(self):
+        """Review round 2: a planned path may come from a Windows checkout; `app\\.env.local` is a secrets or config path."""
+        slash = self.paths('app/.env.local')
+        self.assertEqual(slash[0], 'risk areas: secrets or config')
+        self.assertEqual(self.paths('app\\.env.local')[0], slash[0])
+
+
 class ErrorTest(RiskCase):
     def test_a_range_that_does_not_resolve_is_one_anomaly_line(self):
         for spec in ('nope..HEAD', 'HEAD..nope', 'nope...nope'):

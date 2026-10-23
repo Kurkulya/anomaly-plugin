@@ -2,6 +2,7 @@
 and hand one batch per session to `observe apply`.
 
   lens tally add --session S --lens L --accepted N --rejected N [--revised N]   store one lens's counts over its rounds
+  lens tally add --session S --item L:N:N[:N] [--item L:N:N[:N] ...]            store several lenses' counts in one call
   lens tally sum --session S                                                    sum a session's runs into one batch
 
 `observe` keeps one lens line per lens per session (observe.record_lenses), so a review that runs
@@ -9,7 +10,10 @@ several times in a session cannot hand it each run: the runs are stored apart an
 the session's totals so far, which replace the session's line in home (ADR-0021).
 `add` appends {session, lens, accepted, rejected} to `lens-tally.jsonl` in the data folder, never in
 home (the tally is throwaway until it is summed); `revised` (accepted findings whose fix differed
-from the one the reviewer proposed, never more than accepted) is added only when it is passed. `sum`
+from the one the reviewer proposed, never more than accepted) is added only when it is passed. With
+several `--item`s it writes one such line per item, in the given order, after every item is checked, so
+one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
+with ":" uses the `--lens` form (an item splits on every ":"). `sum`
 adds up the runs of one session per lens, in the order the lenses first appeared, and writes
 {"lenses": [...]} (the lens entries observe.py reads: session, lens, accepted, rejected, and revised
 when at least one run of that lens had it; a run without it counts 0 there) to
@@ -26,6 +30,8 @@ one of the known lenses (allowed_names): each core reviewer under its short name
 `plan`, the plan-gate reviewer, `interview`, the interview's own recommendations, and `model_pick`,
 build's verdict on a ticket's model pick.
 """
+import argparse
+
 from . import files, paths, ports, privacy, records
 from .constants import LENS_BATCH_FILE, LENS_TALLY_FILE
 from .files import RecordError
@@ -96,20 +102,59 @@ def data_folder(args, environ):
     return paths.resolve_data(args.data, environ, paths.resolve_home(args.home, environ))
 
 
+def item_option(text):
+    """The argparse type of `--item`: (lens, accepted, rejected, revised or None) from
+    `lens:accepted:rejected[:revised]`, each count read by records.count_option; run_add checks the lens. It
+    splits on every ":" (a right split cannot tell a lens name with ":" from the optional revised count), so a
+    lens name with ":" uses the --lens form."""
+    parts = text.split(':')
+    if len(parts) not in (3, 4):
+        raise argparse.ArgumentTypeError(f'lens:accepted:rejected or lens:accepted:rejected:revised, got: {text}')
+    try:
+        counts = [records.count_option(count) for count in parts[1:]]
+    except argparse.ArgumentTypeError as error:
+        raise argparse.ArgumentTypeError(f'{text}: {error}') from None
+    return parts[0], counts[0], counts[1], counts[2] if len(counts) == 3 else None
+
+
+def runs_to_add(args):
+    """(lens, accepted, rejected, revised or None) per lens of one `add` call: each `--item`, or the one lens of
+    `--lens`, `--accepted`, `--rejected` and `--revised`. Both forms in one call, or a `--lens` form with a
+    missing option, is refused."""
+    single = {'--lens': args.lens, '--accepted': args.accepted, '--rejected': args.rejected, '--revised': args.revised}
+    if args.items:
+        given = [option for option, value in single.items() if value is not None]
+        if given:
+            raise RecordError(f'{LABEL}: give --item for each lens, or --lens with --accepted and --rejected for one '
+                              f'lens, not both (got --item and {", ".join(given)})')
+        return args.items
+    missing = [option for option in ('--lens', '--accepted', '--rejected') if single[option] is None]
+    if missing:
+        raise RecordError(f'{LABEL}: {", ".join(missing)} missing; give --lens, --accepted and --rejected for one '
+                          'lens, or --item lens:accepted:rejected[:revised] for each lens')
+    return [(args.lens, args.accepted, args.rejected, args.revised)]
+
+
 def register(commands, common):
     command = commands.add_parser('lens', help='count review findings per lens (see `lens tally`)')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     tally = actions.add_parser('tally', help='store the counts of each review run, then sum a session')
     steps = tally.add_subparsers(dest='step', required=True, metavar='step')
-    add = steps.add_parser('add', parents=[common], help="store one lens's accepted and rejected counts over its rounds")
+    add = steps.add_parser('add', parents=[common],
+                           help="store each lens's accepted and rejected counts over its rounds")
     add.add_argument('--session', required=True, help='the session id (one word)')
-    add.add_argument('--lens', required=True,
-                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS} or an environment reviewer's adapter name")
-    add.add_argument('--accepted', required=True, type=records.count_option,
-                     help='findings accepted (fixed or kept as open)')
-    add.add_argument('--rejected', required=True, type=records.count_option, help='findings rejected (judged wrong)')
+    add.add_argument('--lens',
+                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS} or an environment reviewer's adapter name (required without --item)")
+    add.add_argument('--accepted', type=records.count_option,
+                     help='findings accepted (fixed or kept as open) (required without --item)')
+    add.add_argument('--rejected', type=records.count_option,
+                     help='findings rejected (judged wrong) (required without --item)')
     add.add_argument('--revised', type=records.count_option,
                      help='accepted findings whose fix differed from the proposed one (at most --accepted)')
+    add.add_argument('--item', dest='items', action='append', type=item_option,
+                     metavar='LENS:ACCEPTED:REJECTED[:REVISED]',
+                     help='one lens and its counts, instead of --lens, --accepted, --rejected and --revised '
+                          '(repeatable); one bad item writes none; a lens name with ":" uses the --lens form')
     add.set_defaults(handler=run_add)
     total = steps.add_parser('sum', parents=[common],
                              help="sum a session's runs into one batch file for `observe apply`; prints its path")
@@ -118,17 +163,23 @@ def register(commands, common):
 
 
 def run_add(args, environ):
-    check_names(args.session, args.lens)
-    check_lens(paths.resolve_home(args.home, environ), args.lens)
-    line = {'session': args.session, 'lens': args.lens, 'accepted': args.accepted, 'rejected': args.rejected}
-    said = f'tally: {args.lens} accepted {args.accepted}, rejected {args.rejected}'
-    if args.revised is not None:
-        records.check_revised(LABEL, args.accepted, args.revised)
-        line['revised'] = args.revised
-        said += f', revised {args.revised}'
+    home = paths.resolve_home(args.home, environ)
+    lines, said = [], []
+    for name, accepted, rejected, revised in runs_to_add(args):   # every run is checked before the one write
+        check_names(args.session, name)
+        check_lens(home, name)
+        line = {'session': args.session, 'lens': name, 'accepted': accepted, 'rejected': rejected}
+        text = f'tally: {name} accepted {accepted}, rejected {rejected}'
+        if revised is not None:
+            records.check_revised(LABEL, accepted, revised)
+            line['revised'] = revised
+            text += f', revised {revised}'
+        lines.append(line)
+        said.append(text)
     data = data_folder(args, environ)
-    files.append_line(data / LENS_TALLY_FILE, line)
-    print(said)
+    files.append_lines(data / LENS_TALLY_FILE, lines)
+    for text in said:
+        print(text)
     return 0
 
 

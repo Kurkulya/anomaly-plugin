@@ -242,6 +242,78 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('Red:'), lines)
 
+    def proof_ticket(self, kinds, *proofs, red=False):
+        """Rewrite the ticket with one AC per entry of `kinds` (None: an untagged copy) and one `Proof:` line
+        per entry of `proofs`, written as `ticket proof` writes them; a `Red:` line is recorded only with `red`."""
+        acs = ''.join(f'- [ ] AC-{n}{"" if kind is None else f" [{kind}]"}: criterion {n}\n'
+                      for n, kind in enumerate(kinds, 1))
+        text = TICKET_TEXT.replace('Covers: AC-1', 'Covers: ' + ', '.join(f'AC-{n}' for n in range(1, len(kinds) + 1)))
+        text = text.replace('Status: in-progress\n', 'Status: in-progress\n' + ''.join(f'Proof: {p}\n' for p in proofs))
+        write_text(self.ticket, text.replace('- [ ] AC-1: a criterion\n', acs))
+        self.record(red=red)
+
+    def test_a_behaviour_ticket_with_a_red_line_and_a_look_or_measure_ac_fails_naming_the_proof_line_it_lacks(self):
+        """AC-17, Amended 2026-10-23: the Proof: check runs for every ticket with a look or measure AC, a Red: line or not."""
+        for kind in ('measure', 'look'):
+            with self.subTest(kind=kind):
+                self.proof_ticket(('behaviour', kind), red=True)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Proof:') and f'Proof: {kind}' in lines[0], lines)
+
+    def test_a_behaviour_ticket_with_a_red_line_and_a_measure_ac_passes_with_its_proof_measure_line(self):
+        self.proof_ticket(('behaviour', 'measure'), 'measure wc -l a.py = 412', red=True)
+        code, out, err = self.check()
+        self.assertEqual((code, err), (0, ''), out)
+
+    def test_a_look_ticket_with_a_red_changed_line_and_no_proof_look_line_fails_naming_it(self):
+        self.proof_ticket(('look',))
+        self.ticket_cmd('red', '--changed', 'the look ticket edited a shared test')
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Proof:') and 'Proof: look' in lines[0], lines)
+
+    def test_a_ticket_with_no_behaviour_ac_passes_with_a_proof_line_for_each_look_and_measure_kind_it_uses(self):
+        look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'
+        for kinds, proofs in ((('look',), (look,)), (('measure',), (measure,)), (('look', 'measure', 'look'), (look, measure)),
+                              (('look',), ('look wave 3',)), (('look', 'docs'), (look,)), (('docs',), ())):
+            with self.subTest(kinds=kinds, proofs=proofs):
+                self.proof_ticket(kinds, *proofs)
+                code, out, err = self.check()
+                self.assertEqual((code, err), (0, ''), out)
+        with self.subTest('an untagged AC example in a fenced code block is not an AC'):
+            self.proof_ticket(('look',), look)
+            write_text(self.ticket, self.ticket.read_text(encoding='utf-8') + '```\n- [ ] AC-9: an example\n```\n')
+            code, out, err = self.check()
+            self.assertEqual((code, err), (0, ''), out)
+
+    def test_a_ticket_with_no_behaviour_ac_fails_naming_the_proof_line_it_lacks(self):
+        look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'
+        for kinds, proofs, missing in ((('look',), (), 'Proof: look'), (('measure',), (look,), 'Proof: measure'),
+                                       (('look', 'measure'), (look,), 'Proof: measure'),
+                                       (('look', 'measure'), (measure,), 'Proof: look')):
+            with self.subTest(kinds=kinds, proofs=proofs):
+                self.proof_ticket(kinds, *proofs)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertIn(missing, lines[0])
+
+    def test_proof_lines_do_not_stand_in_for_red_when_an_ac_is_behaviour_or_untagged(self):
+        proofs = ('look reports/ui.md', 'measure wc -l a.py = 412')
+        for kinds in ((None,), ('behaviour',), ('behaviour', 'look', 'measure'), (None, 'look'), ('Look',)):
+            with self.subTest(kinds=kinds):
+                self.proof_ticket(kinds, *proofs)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Red:'), lines)
+        for tag in ('AC-1[look]', 'AC-1\t[look]', 'AC-1  [look]'):   # a tag is one space after the id, as in stories.md
+            with self.subTest(tag=tag):
+                self.proof_ticket(('look',), *proofs)
+                write_text(self.ticket, self.ticket.read_text(encoding='utf-8').replace('AC-1 [look]', tag))
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Red:'), lines)
+
     def test_a_deleted_test_file_fails_unless_the_ticket_notes_why(self):
         self.repo.git('rm', '-q', '--', TEST_PATH)
         self.repo.git('commit', '-q', '-m', 'test: remove', when=date(2026, 10, 3))
@@ -776,6 +848,24 @@ class CheckStoriesTest(unittest.TestCase):
         self.put(stories=GOOD_STORIES + 'x' * (6 * 1024 - size))
         self.assertEqual((self.folder / 'stories.md').stat().st_size, 6 * 1024)
         self.assertEqual(self.stories(), ([], []))
+
+    def test_an_ac_line_may_carry_one_of_the_four_proof_kind_tags_or_none(self):
+        """AC-9: `- AC-n [behaviour|look|measure|docs]: ...` and an untagged line are accepted. A tag the line
+        reader skipped would leave AC-3 gone, which log.md:1 names, so a clean result also proves the id is read."""
+        for tag in ('behaviour', 'look', 'measure', 'docs'):
+            with self.subTest(tag=tag):
+                self.put(stories=GOOD_STORIES.replace('- AC-3: third', f'- AC-3 [{tag}]: third'))
+                self.assertEqual(self.stories(), ([], []))
+
+    def test_an_ac_line_with_another_bracket_word_is_an_error_naming_the_line_and_the_four_words(self):
+        """AC-9: any other word, or a tag of another shape, is refused with the stories.md line and every allowed
+        word named. The line still counts as AC-3, so log.md:1 does not name AC-3 as gone."""
+        for start in ('- AC-3 [looks]:', '- AC-3 [test]:', '- AC-3 [Behaviour]:', '- AC-3 [look][docs]:',
+                      '- AC-3 [look] :', '- AC-3[look]:', '- AC-3 look:'):
+            with self.subTest(start=start):
+                self.put(stories=GOOD_STORIES.replace('- AC-3:', start))
+                self.assert_error(12, 'behaviour', 'look', 'measure', 'docs', file_name='stories.md')
+                self.assertFalse([e for e in self.stories()[0] if e.startswith('log.md:1:')])
 
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',

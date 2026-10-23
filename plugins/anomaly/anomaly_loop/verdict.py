@@ -7,6 +7,12 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
   - `weighted tokens without security`: a session's weighted tokens less the core security
     reviewer's (its `tokens_by_agent` entry), by the statistic of weighted tokens, so a switch-over
     leaves the new coverage out (ADR-0013). Registered here only, not a digest trend;
+  - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
+    tickets of the work-unit `build` lines the session wrote (a build line is written after the
+    merge), by the rule of `worklog report` (worklog.merged_tickets): a repeated build of a ticket
+    counts once, and a light-path build in a unit with no ticket number counts as one. By the
+    statistic of active minutes. A session with no merged ticket has no value: it is left out, never
+    read as 0. Registered here only, not a digest trend;
   - `model-weighted tokens per dispatch <agent>`, for any agent name (kept in its case): the agent's
     `model_weighted_by_agent` (each API call's weighted tokens times its model's factor,
     constants.MODEL_FACTORS) divided by its `subagents.by_type` count, by the statistic of weighted
@@ -60,13 +66,13 @@ count them, even when one of them is the sighting that reopened the anomaly. `re
 anomaly. Every reason ends with the rule that produced it, VERDICT_RULE (RARE_EVENT_RULE for the
 rare-event primary), so a result written under the older 15% rule can be told apart.
 """
-from collections import namedtuple
+from collections import Counter, namedtuple
 from dataclasses import dataclass
 from datetime import timedelta
 from math import ceil
 from statistics import fmean
 
-from . import permutation, records, trends
+from . import permutation, records, trends, worklog
 from .constants import (BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
                         SECURITY_REVIEWER, VERDICT_RULE)
 from .files import RecordError
@@ -75,6 +81,7 @@ SIGHTINGS_SINCE_FIX = 'sightings since the fix'
 THIN_TEXT = f'rose by fewer than {GUARD_MIN_SIGHTINGS} sightings'
 TIME, TOKENS = 'active minutes', 'weighted tokens'
 TOKENS_WITHOUT_SECURITY = 'weighted tokens without security'
+MINUTES_PER_TICKET = 'active minutes per merged ticket'
 PER_DISPATCH = 'model-weighted tokens per dispatch'   # the metric name is this and an agent name
 TOKEN_NAMES = (TOKENS, TOKENS_WITHOUT_SECURITY)   # read with active minutes beside them; shown shortened
 
@@ -110,6 +117,33 @@ def weighted_without_security(row):
     bucket = table.get(SECURITY_REVIEWER) if isinstance(table, dict) else None
     security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
     return None if total is None else total - (security or 0)
+
+
+def merged_by_session(home):
+    """Session id -> how many distinct merged tickets the work-unit lines in home give the session: per
+    unit (feature), worklog.merged_tickets of the session's lines, with the unit ad-hoc by all its lines."""
+    units = {}
+    for line in records.load_work_units(home):
+        units.setdefault(line.get('feature'), []).append(line)
+    counts = Counter()
+    for lines in units.values():
+        adhoc, sessions = worklog.is_adhoc(lines), {}
+        for line in lines:
+            sessions.setdefault(line.get('session'), []).append(line)
+        for session, held in sessions.items():
+            counts[session] += len(worklog.merged_tickets(held, adhoc))
+    return counts
+
+
+def minutes_per_ticket(context, anomaly, rows, days):
+    """The trends.Window of `active minutes per merged ticket` over the sessions `rows`: each one's active
+    minutes divided by its merged_by_session in the context's home; a session with none has no value."""
+    tickets = merged_by_session(context.home)
+
+    def measure(row):
+        merged, minutes = tickets.get(row.get('session_id')), trends.active_minutes(row)
+        return None if not merged or minutes is None else minutes / merged
+    return trends.Window(trends.measured(rows, measure))
 
 
 def per_agent_number(row, field, agent):
@@ -184,11 +218,12 @@ def category_sightings(category):
     return lines
 
 
+STATISTICS = {label: statistic for label, _, statistic in trends.METRICS}   # trend metric -> its statistic
 REGISTRY = {metric.name: metric for metric in (
     *(Metric(label, statistic, row_metric(measure), per_session=True)
       for label, measure, statistic in trends.METRICS),
-    Metric(TOKENS_WITHOUT_SECURITY, {label: statistic for label, _, statistic in trends.METRICS}[TOKENS],
-           row_metric(weighted_without_security), per_session=True),
+    Metric(TOKENS_WITHOUT_SECURITY, STATISTICS[TOKENS], row_metric(weighted_without_security), per_session=True),
+    Metric(MINUTES_PER_TICKET, STATISTICS[TIME], minutes_per_ticket, per_session=True),
     Metric(SIGHTINGS_SINCE_FIX, fmean, sighting_metric(own_sightings), per_session=False),
     *(Metric(f'{category} sightings', fmean, sighting_metric(category_sightings(category)), per_session=False)
       for category in CATEGORIES),

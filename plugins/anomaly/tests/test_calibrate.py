@@ -1,4 +1,5 @@
 import contextlib
+import io
 import json
 import re
 import tempfile
@@ -7,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, constants, files, index, records, trends
+from anomaly_loop import addenda, calibrate, cli, constants, files, index, records, trends
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -82,6 +83,29 @@ class CalibrateCase(unittest.TestCase):
         return run_cli('calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
                        '--user-config', str(self.user_config), '--plugin-root', str(self.plugin), *argv[1:],
                        environ=environ)
+
+    def call(self, *argv):
+        """Run the handler of `calibrate <argv>` directly, with no exit-code wrapper: a refusal is the RecordError it
+        raises. Returns what the handler printed."""
+        args = cli.build_parser().parse_args(['calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
+                                              '--user-config', str(self.user_config), '--plugin-root', str(self.plugin),
+                                              *argv[1:]])
+        args.now, args.today = NOW, TODAY
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(args.handler(args, {}), 0)
+        return out.getvalue()
+
+    def plugin_commit(self, relative, before, after):
+        """A commit in the plugin checkout (made on first use) that changes the plugin file `relative` from `before` to
+        `after`; returns its id."""
+        if not hasattr(self, 'repo'):
+            self.repo = self.checkout()
+        path = f'plugins/anomaly/{relative}'
+        self.repo.write(path, before)
+        self.repo.commit([path], 'chore: base', FIX_DAY)
+        self.repo.write(path, after)
+        return self.repo.commit([path], 'feat: change', FIX_DAY)
 
     def checkout(self):
         """Move the plugin into a git checkout at plugins/anomaly; returns the checkout."""
@@ -590,6 +614,59 @@ class DeclareCommandTest(CalibrateCase):
         self.assertIn('20 build sessions in the last 28 days', out)
         self.assertNotIn('leave --kind out', out)
 
+    def overdue(self, count, prefix='overdue'):
+        """`count` experiments with a fix recorded, no result and a check date on or before today. Returns the signatures."""
+        signatures = [f'{prefix}-{n}' for n in range(count)]
+        for n, signature in enumerate(signatures):
+            write_experiment_anomaly(self.home, signature, guard='rework sightings', fixed_by=FIX, status='fixed',
+                                     declared_on='2026-09-10', check_by=(TODAY - timedelta(days=n)).isoformat())
+        return signatures
+
+    def declare_directly(self, signature):
+        return self.call('declare', '--signature', signature, '--expect', 'faster', '--metric', 'active minutes',
+                         '--guard', 'rework sightings')
+
+    def test_declare_is_refused_past_ten_overdue_experiments_and_names_the_count_but_ten_are_allowed(self):
+        write_anomaly_with(self.home, 'noisy-check', category='automated-checks', impact=2, occurrences=2,
+                           target='scripts/check.sh', scope='repo:demo')
+        self.overdue(10)
+        self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
+        self.overdue(1, prefix='late')
+        with self.assertRaises(records.RecordError) as refused:
+            self.declare_directly('noisy-check')
+        self.assertIn('11', str(refused.exception))
+        self.assertIsNone(self.anomaly('noisy-check').experiment)
+
+    def test_the_overdue_count_goes_by_the_check_date_not_by_the_twenty_session_trigger(self):
+        self.overdue(10)
+        session_only = 'by-sessions'
+        write_experiment_anomaly(self.home, session_only, guard='rework sightings', fixed_by=FIX, status='fixed',
+                                 declared_on='2026-09-10', check_by='2026-10-20', kind='build')
+        write_metrics_rows(self.home, self.rows([f'2026-09-{22 + n % 8:02d}' for n in range(20)]))
+        due_by_sessions = self.anomaly(session_only)
+        self.assertFalse(records.is_due(due_by_sessions, TODAY))
+        self.assertIsNotNone(trends.experiment_due(self.ctx(), due_by_sessions))
+        self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
+
+    def test_a_batch_counts_once_by_its_batch_id(self):
+        write_anomaly_with(self.home, 'noisy-check', category='automated-checks', impact=2, occurrences=2,
+                           target='scripts/check.sh', scope='repo:demo')
+        self.overdue(9)
+        self.batch_members(signatures=('batch-a', 'batch-b', 'batch-c'), guard='rework sightings', fixed_by=FIX,
+                           status='fixed', declared_on='2026-09-10', check_by=TODAY.isoformat())
+        self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
+        self.overdue(1, prefix='late')
+        with self.assertRaises(records.RecordError) as refused:
+            self.declare_directly('noisy-check')
+        self.assertIn('11', str(refused.exception))
+
+    def test_a_switch_over_past_its_check_date_is_not_counted_as_overdue(self):
+        self.overdue(10)
+        write_experiment_anomaly(self.home, 'switch-over', guard='rework sightings', fixed_by=FIX, status='fixed',
+                                 declared_on='2026-09-10', check_by='2026-09-30', kind='build', skill='implement')
+        self.assertTrue(records.is_due(self.anomaly('switch-over'), TODAY))
+        self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
+
 
 class FixCommandTest(CalibrateCase):
     def test_the_fix_is_recorded_date_first_and_the_anomaly_is_fixed(self):
@@ -649,6 +726,67 @@ class FixCommandTest(CalibrateCase):
             self.assertEqual(code, 2, extra)
             self.assertIn(words, err)
         self.assertEqual(self.anomaly('slow-check').fixed_by, '')
+
+    GROWS = ('# calibrate\n', '# calibrate\nnew rule\nanother rule\n')   # a SKILL.md before and after: two lines more
+
+    def declared(self, *signatures):
+        for signature in signatures:
+            write_experiment_anomaly(self.home, signature, metric='active minutes', guard='rework sightings',
+                                     fixed_by='', check_by='2026-10-25', declared_on='2026-10-01')
+
+    def test_a_commit_that_adds_more_skill_lines_than_it_removes_is_refused_without_a_budget(self):
+        self.declared('slow-check')
+        commit = self.plugin_commit('skills/calibrate/SKILL.md', *self.GROWS)
+        with self.assertRaises(records.RecordError) as refused:
+            self.call('fix', '--signature', 'slow-check', '--ref', commit)
+        self.assertIn('budget', str(refused.exception).lower())
+        self.assertEqual((self.anomaly('slow-check').fixed_by, self.anomaly('slow-check').status), ('', 'open'))
+
+    def test_a_commit_that_removes_as_many_lines_as_it_adds_or_changes_no_skill_needs_no_budget(self):
+        self.declared('swap-rule', 'edit-docs', 'stray-file')
+        swap = self.plugin_commit('skills/calibrate/SKILL.md', '# calibrate\nold rule\n', '# calibrate\nnew rule\n')
+        notes = self.plugin_commit('docs/notes.md', '# notes\n', '# notes\nmore\nlines\n')
+        stray = self.plugin_commit('docs/SKILL.md', '# notes\n', '# notes\nmore\nlines\n')   # a SKILL.md outside skills/<name>/
+        self.call('fix', '--signature', 'swap-rule', '--ref', swap)
+        self.call('fix', '--signature', 'edit-docs', '--ref', notes)
+        self.call('fix', '--signature', 'stray-file', '--ref', stray)
+        self.assertEqual([self.anomaly(s).fixed_by for s in ('swap-rule', 'edit-docs', 'stray-file')],
+                         [f'{TODAY.isoformat()} · {swap}', f'{TODAY.isoformat()} · {notes}',
+                          f'{TODAY.isoformat()} · {stray}'])
+
+    def test_the_budget_text_is_recorded_in_every_member_of_a_batch(self):
+        self.batch_members(metric='active minutes', guard='rework sightings', fixed_by='', check_by='',
+                           declared_on='2026-10-01')
+        commit = self.plugin_commit('skills/calibrate/SKILL.md', *self.GROWS)
+        budget = 'merges the old retry rule into the new one'
+        for signature in ('slow-check', 'other-check'):
+            self.assertNotIn(budget, records.anomaly_path(self.home, signature).read_text(encoding='utf-8'))
+        self.call('fix', '--signature', 'other-check', '--ref', commit, '--budget', budget)
+        for signature in ('slow-check', 'other-check'):
+            self.assertEqual(self.anomaly(signature).status, 'fixed', signature)
+            self.assertIn(budget, records.anomaly_path(self.home, signature).read_text(encoding='utf-8'), signature)
+
+    def test_a_file_ref_skips_the_count_and_the_fix_line_says_so(self):
+        self.declared('slow-check')
+        self.plugin_commit('skills/calibrate/SKILL.md', *self.GROWS)
+        self.repo.write('plugins/anomaly/skills/calibrate/SKILL.md', '# calibrate\na\nb\nc\nd\n')   # more lines, uncommitted
+        out = self.call('fix', '--signature', 'slow-check', '--ref', 'skills/calibrate/SKILL.md')
+        self.assertIn('skipped', out.lower())
+        self.assertEqual(self.anomaly('slow-check').fixed_by, f'{TODAY.isoformat()} · skills/calibrate/SKILL.md')
+
+    def test_a_home_with_no_plugin_checkout_skips_the_count_and_the_fix_line_says_so(self):
+        self.declared('slow-check')
+        out = self.call('fix', '--signature', 'slow-check', '--ref', 'abc1234')
+        self.assertIn('skipped', out.lower())
+        self.assertEqual(self.anomaly('slow-check').status, 'fixed')
+
+    def test_the_command_takes_the_budget_option_for_a_growing_skill_commit(self):
+        self.declared('slow-check')
+        commit = self.plugin_commit('skills/calibrate/SKILL.md', *self.GROWS)
+        code, _, err = self.cli('fix', '--signature', 'slow-check', '--ref', commit,
+                                '--budget', 'merges the old retry rule into the new one')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('slow-check').status, 'fixed')
 
 
 class FixAddendumTest(CalibrateCase):

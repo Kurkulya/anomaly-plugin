@@ -1158,7 +1158,7 @@ python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
 python plugins/anomaly/scripts/anomaly.py ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'
+python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'...
 ```
 
 - A state line is plain (`Status: done`) or bold (`**Status:** done`); both are read, `Blocked
@@ -1261,6 +1261,10 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   opaque identifier). It has no length limit, because real `Amended` lines are long. An id that is
   not in the file, an id that is no `AC-n` or `D-n`, or a text that fails a check is an error
   (exit 2) and the file is left byte for byte as it was. This action does not need a `Status:` line.
+- `ticket amend` with several texts writes one `Amended` line per text, in the given order; with
+  `--after`, each goes below the one before it. Every text is checked before the one write, so one
+  refused text writes none, and the error names it as `note <n>` (`run_amend` in
+  `anomaly_loop/ticket.py`).
 
 ## Frontier
 
@@ -2087,8 +2091,8 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
 
 ## Risk areas, lens tally and work units
 
-Four small commands serve the review and build skills: `risk`, `lens tally`, `worklog` and `log add`
-(which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
+Four small commands serve the review and build skills: `risk` (also slice, with `--paths`), `lens tally`,
+`worklog` and `log add` (which writes a work unit's `log.md`, and also serves specify and slice). None of them needs a
 profile; `lens tally add` reads the `reviewers` port (the override file of the current folder's
 repository over the profile) only to learn the environment lens names.
 
@@ -2096,6 +2100,7 @@ repository over the profile) only to learn the environment lens names.
 
 ```
 python plugins/anomaly/scripts/anomaly.py risk <range> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py risk --paths <path>... [--repo <dir>]
 ```
 
 `risk` tells the review whether security joins: it names the **risk areas** a range of changes
@@ -2104,6 +2109,9 @@ touches and the files that touch them. It reads the range with git and writes no
 - The range is `A..B` or `A...B` (commit ids, branches, tags; `HEAD~1..HEAD`). An end that is no
   commit, or text that is no range, is one `anomaly:` line and exit 2. `--repo` defaults to the git
   top level of the working folder.
+- `--paths` takes planned repository-relative paths instead of a range, for `slice` before any
+  commit: each path is matched as one added file by the same `match_areas` (a file need not exist;
+  a backslash reads as a slash). A range and `--paths` are never given together.
 - Output: `risk areas: <area>, <area>` and then one `<area>: <path>` line for each file in each
   area (a file that fits two areas is listed under both), or the one line `no risk area matched`.
 - A design-token file (`designTokens.ts`, `design-tokens.scss`, `tokens.css`) does not count for the
@@ -2136,6 +2144,7 @@ touches and the files that touch them. It reads the range with git and writes no
 
 ```
 python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] --data <dir>
+python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>]... --data <dir>
 python plugins/anomaly/scripts/anomaly.py lens tally sum --session <id> --data <dir>
 ```
 
@@ -2154,6 +2163,11 @@ each close and sums after the close when its caller said "last review: yes".
   `:` either, because it becomes part of the batch file name (Windows reads `a:b` as a stream of
   the file `a`); both commands refuse it before anything is written. The counts are whole
   numbers of 0 or more, and `accepted` and `rejected` are both required.
+- `--item <name>:<accepted>:<rejected>[:<revised>]`, repeated, stores several lenses in one call:
+  one tally line per item, in the given order, each checked by the rules here before the one write,
+  so one bad item writes none. `--item` and the `--lens` form are never mixed in one call, and a
+  lens name that holds `:` uses the `--lens` form (`runs_to_add` and `item_option` in
+  `anomaly_loop/lens.py`).
 - The lens names are fixed: `code`, `feature`, `security` (the core reviewers `anomaly:code`,
   `anomaly:feature`, `anomaly:security`), `plan` (the plan-gate reviewer `anomaly:plan`),
   `interview` (the interview's recommendations), `model_pick` (`build`'s verdict on a ticket's
@@ -2276,14 +2290,14 @@ python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
 python plugins/anomaly/scripts/anomaly.py assess    check|record ...
 python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop ...
 python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|result|reviewed|verified|red|adhoc|amend ...
+python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
 python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
 python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
 python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
 python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
-python plugins/anomaly/scripts/anomaly.py risk      <range> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
 python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
 python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>'
@@ -2322,7 +2336,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
 - `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.
-- `risk` prints the risk areas and files of a range; see Risk areas, lens tally and work units.
+- `risk` prints the risk areas and files of a range, or of planned paths; see Risk areas, lens tally and work units.
 - `lens` takes `tally add` or `tally sum`; its options are in the same section.
 - `worklog` takes `start`, `add` or `report`; `add` appends one work-unit line to home and `report`
   prints what one work unit cost; the options are in the same section.

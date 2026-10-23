@@ -3,8 +3,8 @@
 `session_kind(row, overrides, build_skills, user_config)` is the one place a session's kind is
 decided; `context_session_kind(context, row)` is the same call fed from a digest Context, for
 code that has a context and needs one row. The kind is computed on read and never stored: a
-`session-kinds.jsonl` override wins, then build skills used (`build`), then a working folder
-under the user config folder (`config`), else `unknown`.
+`session-kinds.jsonl` override wins, then `build`, `plan`, `loop` by the skills used, then a
+working folder under the user config folder (`config`), else `unknown` (ADR-0033).
 `fix_windows(context, fix_day, kind, skill)` is the one split of sessions around a fix (baseline
 before, sessions after; for a switch-over, old-skill sessions against new-skill ones, `skill_side`),
 and `experiment_due(context, anomaly)` the one rule for "an experiment is due"; the digest, the

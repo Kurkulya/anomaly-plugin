@@ -64,7 +64,7 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | 2 | `/anomaly:explore` | Only when the answer is found by trying: you and one implementer loop on a throwaway branch until you say "settled". |
 | 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
-| 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. |
+| 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. Each ticket is built by a **build runner**, a subagent of its own, so the conduct window holds only short summaries. After ship it runs `observe` by itself, unless you set `observe_offer` to `ask`. |
 | 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise; a docs AC is checked by review) to a reviewed, verified merge. |
 | 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
@@ -109,6 +109,9 @@ You start the first four stages by typing them; they are not in the skill list. 
   [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the
   skills still run and say which keys are missing.
 - **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
+- **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
+  (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
+  [User stops](docs/reference.md#user-stops).
 
 The plugin itself holds no environment facts. Your own tools and names come in only through the
 profile and the repo override files.

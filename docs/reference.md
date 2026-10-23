@@ -2779,8 +2779,9 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is 8 KB or less (build: 9338 bytes, conduct: 9515 bytes, review: 8377 bytes) and an agent
-  file is 6 KB or less.
+  `SKILL.md` is 8 KB or less (build, conduct, review and specify have their own caps:
+  `BUILD_SKILL_MAX_BYTES`, `CONDUCT_SKILL_MAX_BYTES`, `REVIEW_SKILL_MAX_BYTES` and
+  `SPECIFY_SKILL_MAX_BYTES` in `tests/test_cli.py`) and an agent file is 6 KB or less.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that
   exact command and is never chained.

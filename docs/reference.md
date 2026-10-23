@@ -422,7 +422,8 @@ Run the fast suite first.
 - `target` is the skill, agent, hook, rule or file the anomaly is about; it may stay blank.
 - `impact` is 1 to 3; `occurrences` is the number of sightings.
 - `effort` stays blank until `calibrate` sets `S`, `M` or `L`.
-- `status` is `open`, `reopened`, `fixed` or `wontfix`.
+- `status` is one of `STATUSES` in `anomaly_loop/constants.py`: `open` and `reopened` are active;
+  of the closed ones, a later sighting reopens `fixed` and `stale` but not `wontfix` (see observe).
 - `fixed_by` stays blank until the fix lands; `calibrate fix` then writes it as
   `YYYY-MM-DD · <ref>`: the day the change landed, then its commit id or file. The date is
   what an experiment is measured around. An older value without a leading date (just a commit
@@ -602,8 +603,9 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 - `observe apply` records one batch: `{"sightings": [...], "lenses": [...], "kind": {...}}`,
   every key optional. The whole batch is checked first; nothing is written if any part is
   invalid. A sighting whose signature exists adds one occurrence, sets `last_seen`, puts the
-  sighting first, and may raise `impact` (never lowers it); a `fixed` anomaly becomes
-  `reopened`, and a `wontfix` one keeps its status and is reported. A new signature creates the
+  sighting first, and may raise `impact` (never lowers it); a `fixed` or `stale` anomaly becomes
+  `reopened` (the `reopened:` line says `was fixed` or `was stale`), and a `wontfix` one keeps its
+  status and is reported. A new signature creates the
   file. A session counts once per anomaly: a second sighting from it is skipped. A session keeps
   one line per lens in `lenses.jsonl`: a later lens record whose accepted, rejected, `revised` and
   `serious` are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
@@ -720,8 +722,10 @@ long prompt. An agent is never proposed here. Trigrams of one tool
 repeated three times are left out, and so are rows scanned before the `tool_trigrams` field
 existed (older rows lack it; `measure --full` adds it for transcripts still on disk).
 
-**Stale, near-duplicates, lenses.** Open problems seen once and last seen more than 60 days ago
-are offered as `wontfix`; wins and anomalies seen more than once are never offered. Two open
+**Stale, near-duplicates, lenses.** Open problems seen once and last seen more than `STALE_DAYS`
+days ago are offered as `stale` (`offer stale`), a closed status that their next sighting reopens
+([ADR-0032](adr/0032-stale-status-reopens-on-a-sighting.md)); wins and anomalies seen more than
+once are never offered. Two open
 anomalies of the same kind are near-duplicates when they share a target and category and their
 summaries or proposed fixes share at least 30% of their words, or when their signatures share at least 60% of their words; records that are linked this way are printed
 as one group, 5 groups at most. Each lens (a review lens, or `model_pick`)
@@ -791,7 +795,7 @@ python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signa
 python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
 python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s>
 python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert
-python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...]
+python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
 python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
 python plugins/anomaly/scripts/anomaly.py calibrate drop    --home <dir> <signature> --reason '<text>'
 ```
@@ -801,7 +805,7 @@ Every action that writes regenerates `INDEX.md` and, when `home` is in a git rep
 commits only the files it wrote, with `chore(anomaly): calibrate <what>`.
 
 **Plan.** First the housekeeping, each list from the digest section that owns it:
-near-duplicates (merge), stale anomalies (close), experiments due (verify) and unused plugin
+near-duplicates (merge), stale anomalies (`close --stale`), experiments due (verify) and unused plugin
 skills (removal). Then the open and reopened problems in batches: a `repo:` or `plugin:` scope
 is one batch; any other scope (`global` and the like) is split by target (`target: <target>`),
 and problems without a target share one `untargeted` batch. The batches are ranked by the summed
@@ -1029,7 +1033,8 @@ without `.meta.json`. A session with both is counted on the second line only. Ea
 its N is 0.
 
 **Housekeeping writes.** `effort` sets the effort of several anomalies in one step. `close` marks
-anomalies `wontfix`. `merge` adds the sightings of one anomaly to another (occurrences added up,
+active anomalies `wontfix`, or `stale` with `--stale`, the close for the stale offer: a later
+sighting reopens a `stale` one, while a `wontfix` one keeps its status. `merge` adds the sightings of one anomaly to another (occurrences added up,
 the higher impact, the newer last-seen date) and marks the folded one `wontfix` with a
 `## Merged` note that names where it went. `drop <signature> --reason '<text>'` removes the
 addenda line of an experiment that has a verdict (a blank or `inconclusive` result is none yet)
@@ -2391,8 +2396,11 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 
 - `measure` scans transcripts into `metrics.jsonl` (see measure).
 - `index` rewrites `INDEX.md` from `anomalies/`: open and reopened anomalies in one table,
-  highest score first (ties: most recent `last_seen` first), then fixed and wontfix ones in a
-  separate list. The commands that write records do this for you.
+  highest score first (ties: most recent `last_seen` first), then the closed ones (fixed, wontfix
+  and stale) in a separate list. The commands that write records do this for you. The count of
+  `INDEX.md`, of the `index:` line (with a comma for the dot) and of the digest's backlog section
+  is `N open · M closed`, plus ` (K stale)` when K of the closed are stale (`backlog_summary` in
+  `anomaly_loop/index.py`).
 - `digest` prints the review summary for `calibrate`: one block per section, and a section with
   nothing to show is left out, except Experiment results, which always shows. The backlog
   section (counts and the top three anomalies by score) belongs to the index; the others are

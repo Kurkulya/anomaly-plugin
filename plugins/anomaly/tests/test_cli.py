@@ -59,7 +59,7 @@ class SkillFileTest(unittest.TestCase):
     }
     REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 328   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22); +16: conduct also dispatches the UI walkthrough (workflow-routes cumulative review, 2026-10-23)
     SPECIFY_SKILL_MAX_BYTES = 8 * 1024 + 19   # specify only: the explore.md read and the tagged example ACs (workflow-routes ticket 04, 2026-10-23)
-
+    SKILL_CAPS = {'build': BUILD_SKILL_MAX_BYTES, 'conduct': CONDUCT_SKILL_MAX_BYTES, 'review': REVIEW_SKILL_MAX_BYTES, 'specify': SPECIFY_SKILL_MAX_BYTES}   # skill folder -> its own cap; the others take SKILL_MAX_BYTES
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
 
@@ -81,7 +81,7 @@ class SkillFileTest(unittest.TestCase):
         for path in self.skills():
             if path.parent.name not in constants.LOOP_SKILLS:
                 with self.subTest(skill=path.parent.name):
-                    cap = {'build': self.BUILD_SKILL_MAX_BYTES, 'conduct': self.CONDUCT_SKILL_MAX_BYTES, 'review': self.REVIEW_SKILL_MAX_BYTES, 'specify': self.SPECIFY_SKILL_MAX_BYTES}.get(path.parent.name, self.SKILL_MAX_BYTES)
+                    cap = self.SKILL_CAPS.get(path.parent.name, self.SKILL_MAX_BYTES)
                     self.assertLessEqual(path.stat().st_size, cap)
         for path in self.agents():
             with self.subTest(agent=path.stem):
@@ -1751,7 +1751,7 @@ class SliceSkillTest(unittest.TestCase):
     """Workflow-plan ticket 10 (AC-22 to AC-24): the slice skill's text, by key tokens. The rule trace against
     the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
-    SKILL_MAX_BYTES = 6 * 1024 + 229   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +152: the byte-plan step (autopilot-runner ticket 09, 2026-10-23)
+    SKILL_MAX_BYTES = 6 * 1024 + 330   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +253: the byte-plan step and the D-n of its approved raises (autopilot-runner ticket 09, 2026-10-23)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -2871,9 +2871,9 @@ class BytePlanTest(unittest.TestCase):
         return rows
 
     def on_disk(self, path):
-        """The file a script path names: relative to the repository root, else to the plugin root, else absolute."""
-        found = next((base / path for base in (self.ROOT, PLUGIN) if (base / path).is_file()), None)
-        self.assertIsNotNone(found, f'the script names a file that does not exist: {path}')
+        """The file a script path names, relative to the repository root only: a path in any other form fails."""
+        found = self.ROOT / path
+        self.assertTrue(found.is_file(), f'the script names no file under the repository root: {path}')
         return found
 
     def cap_constants(self):
@@ -2917,6 +2917,32 @@ class BytePlanTest(unittest.TestCase):
         for cap in sorted(set(caps)):
             with self.subTest(cap=cap):
                 self.assertGreaterEqual(have.get(cap, 0), caps.count(cap), f'{caps.count(cap)} constant(s) of {cap} bytes, {have.get(cap, 0)} script line(s)')
+
+    def test_the_caps_script_names_exactly_the_files_the_size_checks_of_this_file_read(self):
+        """AC-55: the check above matches by cap value, so a dropped file whose cap another file shares would pass it; this one
+        compares paths. The loop checks read the non-loop skills, the agents, BUILD_DOCS, DOC_BUDGETS and the plan mode docs;
+        every other size check reads `self.<NAME>.stat().st_size`, found in the source and resolved on its own class."""
+        import ast
+
+        def self_attribute(size):
+            """NAME of a `self.<NAME>.stat().st_size` node, else None."""
+            stat = size.value if isinstance(size, ast.Attribute) and size.attr == 'st_size' else None
+            owner = stat.func.value if isinstance(stat, ast.Call) and isinstance(stat.func, ast.Attribute) and stat.func.attr == 'stat' else None
+            return owner.attr if isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name) and owner.value.id == 'self' else None
+
+        files = SkillFileTest()
+        want = {path for path in files.skills() if path.parent.name not in constants.LOOP_SKILLS} | set(files.agents())
+        want |= {files.BUILD_SKILL.parent / name for name in files.BUILD_DOCS}
+        want |= {PlanningDocsTest.DOCS_DIR / name for name in PlanningDocsTest.DOC_BUDGETS}
+        want |= {PlanReviewerTest.SPEC, PlanReviewerTest.TICKETS}
+        for cls in (node for node in ast.parse(self.SOURCE.read_text(encoding='utf-8')).body if isinstance(node, ast.ClassDef)):
+            for node in ast.walk(cls):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'assertLessEqual' and node.args:
+                    name = self_attribute(node.args[0])
+                    if name:
+                        want.add(getattr(globals()[cls.name], name))
+        have = {(self.ROOT / path).resolve() for path, _, _ in self.script_rows()}
+        self.assertEqual(sorted(map(str, have)), sorted(str(path.resolve()) for path in want))
 
     def test_no_size_check_of_this_file_keeps_its_cap_as_an_inline_number(self):
         """AC-55 (the Amended line of 2026-10-23 lists the inline caps `6 * 1024 + 77` and `5248`): a cap the script cannot read from a

@@ -513,6 +513,12 @@ class RepoLayerTest(PortsCase):
         self.repo.write('CLAUDE.md', 'verify: `run-all`\n')
         self.assertEqual(self.commands()['verify'], ('run-all', 'CLAUDE.md'))
 
+    def test_byte_caps_comes_only_from_the_override_file_not_from_claude_md_or_a_package_json_script(self):
+        """AC-29, D-46: a CLAUDE.md line and a package.json script named `byte_caps` leave it unresolved."""
+        self.repo.write('CLAUDE.md', 'byte_caps: `x`\n')
+        self.repo.write('package.json', json.dumps({'scripts': {'byte_caps': 'y'}}))
+        self.assertEqual(self.commands()['byte_caps'], ('', 'unresolved'))
+
     def test_the_override_file_gives_ui_check_app_facts_and_risk_patterns(self):
         self.write_override('demo', 'ui_check:', '  port: 4000', '  width: 1280', '  theme_key: <key>',
                             '  login_redirect: /login', 'risk_patterns:', '  - migrations/', '  - deploy/*.yaml')

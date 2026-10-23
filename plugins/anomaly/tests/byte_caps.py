@@ -12,9 +12,7 @@ def caps():
     from anomaly_loop.constants import LOOP_SKILLS
     from tests import test_cli as t
     files = t.SkillFileTest()
-    own = {'build': files.BUILD_SKILL_MAX_BYTES, 'conduct': files.CONDUCT_SKILL_MAX_BYTES,
-           'review': files.REVIEW_SKILL_MAX_BYTES, 'specify': files.SPECIFY_SKILL_MAX_BYTES}
-    pairs = [(path, own.get(path.parent.name, files.SKILL_MAX_BYTES))
+    pairs = [(path, files.SKILL_CAPS.get(path.parent.name, files.SKILL_MAX_BYTES))
              for path in files.skills() if path.parent.name not in LOOP_SKILLS]
     pairs += [(path, files.AGENT_MAX_BYTES) for path in files.agents()]
     pairs += [(files.RULES_DOC, files.RULES_DOC_MAX_BYTES), (files.REVIEW_BRIEF, files.REVIEW_BRIEF_MAX_BYTES)]

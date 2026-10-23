@@ -232,7 +232,9 @@ the repository root. `hook_path` is not a command: it is a folder relative to th
 root (for example a folder of hook shims), which `build` passes as
 `git -c core.hooksPath=<worktree>/<hook_path> commit`. A `hook_path` that is absolute, holds a
 space or leaves the root with `..` stops `ports` with one `anomaly:` line naming where it came
-from. They come from three tiers; the first tier
+from. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap; slice runs it
+for its byte plan. It comes only from the override file, else it is unresolved: no repository
+file names it and nothing guesses it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
 
 1. **Explicit.** In `CLAUDE.md`, then `AGENTS.md`, a line `<label>: `<text>``, optionally a
@@ -271,6 +273,7 @@ e2e: <area e2e command>
 install: <install command>
 codegen: <codegen command>
 hook_path: <hook folder, relative to the repository root>
+byte_caps: <command that prints one `<path> <cap> <size>` line per capped file>
 base: <base branch>
 ui_check:
   port: <app port>
@@ -355,6 +358,7 @@ command e2e = [unresolved]
 command install = [unresolved]
 command codegen = [unresolved]
 command hook_path = [unresolved]
+command byte_caps = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet [core default]
 model implement_wide = opus [core default]

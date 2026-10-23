@@ -17,7 +17,8 @@ Precedence, highest first; within a tier the sources are read in the order liste
    Makefile target `deps`; for pubspec.yaml `<tool> test` and `<tool> pub get`, where the tool is
    `flutter` when it declares `sdk: flutter`, else `dart`, and the build_runner command as codegen
    when it names build_runner.
-A command that no source names stays unresolved.
+A command that no source names stays unresolved. `byte_caps` (it prints one `<path> <cap> <size>`
+line per capped file; slice's byte plan runs it) has only the override file as a source.
 
 The override file is a frontmatter block (frontmatter.py): one key per name in
 constants.REPO_COMMANDS, a `ui_check:` block with one `fact: value` line per app fact

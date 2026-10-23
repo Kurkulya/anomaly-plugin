@@ -245,7 +245,7 @@ USER_STOPS = (                       # (name, core default), in the order `ports
     ('high_cap', 'ask'),
 )
 USER_STOP_VALUES = ('auto', 'ask')
-REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')   # hook_path: a folder, not a command
+REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command
 GUESSED_SCRIPTS = (('verify', 'test'), ('e2e', 'test:e2e'), ('codegen', 'generate'))   # guessed, below the override

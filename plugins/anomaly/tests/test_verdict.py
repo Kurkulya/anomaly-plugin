@@ -139,6 +139,35 @@ class SightingRateTest(CalibrateCase):
         self.assertEqual(self.read([], rows), (None, (0,), 0))
 
 
+PER_TICKET = 'active minutes per merged ticket'   # AC-31
+
+
+class MinutesPerTicketTest(CalibrateCase):
+    def build_line(self, session, stage='build', ticket=None, ended='2026-10-01 10:40'):
+        records.append_work_unit(self.home, records.work_unit_record(
+            'feat-a', stage, session, '2026-10-01', ended=ended, ticket=ticket))
+
+    def test_a_session_value_is_its_active_minutes_divided_by_its_ended_build_lines_with_a_ticket(self):
+        rows = [metrics_row('s1', '2026-10-01', active_min=60.0),
+                metrics_row('s2', '2026-10-01', active_min=40.0),
+                metrics_row('s3', '2026-10-01', active_min=50.0)]
+        for ticket in ('01', '02', '03'):
+            self.build_line('s1', ticket=ticket)
+        self.build_line('s1', ticket=None)             # a build line with no ticket adds none
+        self.build_line('s1', stage='review', ticket='04')   # nor does another stage's line
+        self.build_line('s2', ticket=None)             # s2 has only these two: no ticket, another stage
+        self.build_line('s2', stage='review', ticket='01')
+        for ticket in ('01', '02', '03', '04'):        # another session's lines are not s1's
+            self.build_line('other-session', ticket=ticket)
+        found = verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
+        self.assertEqual(found.values, (20.0,))        # s2 and s3 (no line at all) are left out, not 0
+
+    def test_the_metric_is_declared_as_a_primary_with_the_late_catch_guard(self):
+        self.assertEqual(verdict.experiment_metrics('slow-check', PER_TICKET, 'late-catch sightings'),
+                         (PER_TICKET, 'late-catch sightings'))
+        self.assertTrue(verdict.resolve_metric(PER_TICKET).per_session)   # so declare gives no backlog warning
+
+
 # ---------- the verdict ----------
 
 class VerdictCase(CalibrateCase):

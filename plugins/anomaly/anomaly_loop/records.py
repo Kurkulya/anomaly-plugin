@@ -359,13 +359,22 @@ LEFT_BATCH = ('wontfix', 'stale')   # the closed statuses that take an anomaly o
 
 def batch_members(anomalies, anomaly):
     """The anomaly, then every other anomaly of `anomalies` whose experiment has the same `batch` id: the
-    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch.
-    Another anomaly closed as `wontfix` or `stale` (by `close` or `merge`) is no longer a member, so a fix,
-    a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay members."""
+    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch, or
+    when it is closed as `wontfix` or `stale` (by `close` or `merge`). Such a closed anomaly is no longer a member
+    of the others either, so a fix, a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay
+    members."""
+    if batch_id(anomaly) and anomaly.status in LEFT_BATCH:
+        return [anomaly]
+    return [anomaly] + [other for other in same_batch_id(anomalies, anomaly) if other.status not in LEFT_BATCH]
+
+
+def same_batch_id(anomalies, anomaly):
+    """Every other anomaly of `anomalies` whose experiment holds the anomaly's `batch` id, closed or not; none
+    when it has no batch. The one test of a shared batch id: batch_members, and the sightings of a batch verdict
+    (verdict.own_sightings), which still counts a closed member's sightings."""
     batch = batch_id(anomaly)
-    return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
-                        and other.experiment is not None and other.experiment.batch == batch
-                        and other.status not in LEFT_BATCH]
+    return [other for other in anomalies if batch and other.signature != anomaly.signature
+            and other.experiment is not None and other.experiment.batch == batch]
 
 
 def batch_id(anomaly):
@@ -373,16 +382,25 @@ def batch_id(anomaly):
 
 
 def one_per_batch(anomalies):
-    """`anomalies` in their order, keeping only the first one of each batch id: one entry per experiment, so a
-    batch experiment counts once wherever experiments are counted (ADR-0031). An anomaly without a batch is kept."""
-    seen = set()
-    kept = []
+    """`anomalies` in their order, with one stand-in for each batch id at the place of its first member: one entry
+    per experiment, so a batch experiment counts once wherever experiments are counted (ADR-0031). The stand-in is
+    the first member not closed as `wontfix` or `stale`, or the first one when all are. An anomaly without a batch
+    is kept."""
+    anomalies = list(anomalies)
+    stand_in = {}
     for anomaly in anomalies:
         batch = batch_id(anomaly)
-        if batch and batch in seen:
-            continue
-        seen.add(batch)
-        kept.append(anomaly)
+        if batch and (batch not in stand_in
+                      or (stand_in[batch].status in LEFT_BATCH and anomaly.status not in LEFT_BATCH)):
+            stand_in[batch] = anomaly
+    seen, kept = set(), []
+    for anomaly in anomalies:
+        batch = batch_id(anomaly)
+        if not batch:
+            kept.append(anomaly)
+        elif batch not in seen:
+            seen.add(batch)
+            kept.append(stand_in[batch])
     return kept
 
 

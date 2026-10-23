@@ -359,10 +359,13 @@ LEFT_BATCH = ('wontfix', 'stale')   # the closed statuses that take an anomaly o
 
 def batch_members(anomalies, anomaly):
     """The anomaly, then every other anomaly of `anomalies` whose experiment has the same `batch` id: the
-    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch.
-    Another anomaly closed as `wontfix` or `stale` (by `close` or `merge`) is no longer a member, so a fix,
-    a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay members."""
+    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch, or
+    when it is closed as `wontfix` or `stale` (by `close` or `merge`). Such a closed anomaly is no longer a member
+    of the others either, so a fix, a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay
+    members."""
     batch = batch_id(anomaly)
+    if batch and anomaly.status in LEFT_BATCH:
+        return [anomaly]
     return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
                         and other.experiment is not None and other.experiment.batch == batch
                         and other.status not in LEFT_BATCH]

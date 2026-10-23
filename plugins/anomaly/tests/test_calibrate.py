@@ -195,6 +195,23 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual(first.experiment, second.experiment)
         self.assertEqual(first.status, second.status)
 
+    def test_a_member_closed_after_the_fix_is_judged_alone_and_the_batch_without_it(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        shared = dict(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,
+                      check_by='2026-10-01')
+        self.batch_members(signatures=('batch-a', 'batch-c'), status='fixed', **shared)
+        self.batch_members(signatures=('batch-b',), status='reopened',
+                           sightings=['2026-09-25 · demo · a0 · back after the fix'], **shared)
+        self.call('close', '--signature', 'batch-b')
+        out = self.call('verify', '--signature', 'batch-a')
+        self.assertIn('verify: batch-a, batch-c (', out)
+        self.assertEqual([self.anomaly(s).experiment.result for s in ('batch-a', 'batch-b', 'batch-c')],
+                         ['keep', '', 'keep'])
+        out = self.call('verify', '--signature', 'batch-b')
+        self.assertIn('verify: batch-b (', out)
+        self.assertEqual([self.anomaly(s).experiment.result for s in ('batch-a', 'batch-c')], ['keep', 'keep'])
+        self.assertTrue(self.anomaly('batch-b').experiment.result)
+
     def test_an_inconclusive_batch_moves_the_check_date_of_every_member(self):
         self.baseline_and_after(before_active=20, after_active=19)
         self.batch_members(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,

@@ -3449,6 +3449,12 @@ class FinishFixesTest(unittest.TestCase):
         finish = ' '.join(conduct[conduct.index('\n20. '):].replace('`', '').split()).lower()
         self.assertRegex(finish, r'\bobserve auto mode\b.{0,80}/clear\b', 'conduct step 20 does not offer `/clear` after observe')
 
+    def test_conduct_logs_each_runner_observe_candidate_as_a_candidate_line_on_a_close_summary_or_branch_tip(self):
+        """D-21 Amended 2026-10-23: the candidates reach observe's auto mode through log.md, not through the hand-backs alone."""
+        runner = self.fold(BuildRunnerTest.RUNNER_DOC)
+        self.assertRegex(runner, r'\bclose summary\b.{0,20}\bbranch tip\b.{0,40}\blog add\b.{0,40}\bobserve candidate\b.{0,20}\bcandidate: <line>',
+                         'RUNNER.md does not log each observe candidate as `candidate: <line>`')
+
 
 if __name__ == '__main__':
     unittest.main()

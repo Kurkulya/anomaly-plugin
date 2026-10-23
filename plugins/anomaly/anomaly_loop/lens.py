@@ -171,7 +171,7 @@ def run_add(args, environ):
         lines.append(line)
         said.append(text)
     data = data_folder(args, environ)
-    files.append_text(data / LENS_TALLY_FILE, ''.join(files.dump(line) + '\n' for line in lines))
+    files.append_lines(data / LENS_TALLY_FILE, lines)
     for text in said:
         print(text)
     return 0

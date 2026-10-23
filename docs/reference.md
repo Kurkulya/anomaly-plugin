@@ -1922,7 +1922,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
-  is unchanged since its red commit, or, for a ticket with no `behaviour` AC, it has its `Proof:` lines.
+  is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
+  `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
   Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
   not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
@@ -1946,7 +1947,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `Red:` line: it passes with a `Proof:` line (`ticket proof`) for each of `look` and `measure` that its
   ACs use, `Proof: look wave <n>` counting as `look`; a `docs` AC needs none. A missing one fails as one
   `Proof:` line naming it (`check.proof_problem`). A ticket with a `behaviour` AC, or no AC checkbox,
-  still fails on `Red:`, `Proof:` lines or not.
+  still fails on `Red:`, `Proof:` lines or not. The `Proof:` check runs for every ticket with a `look` or
+  `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
+  `Proof: measure` line too.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
   `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every

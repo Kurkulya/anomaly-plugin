@@ -242,15 +242,36 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('Red:'), lines)
 
-    def proof_ticket(self, kinds, *proofs):
+    def proof_ticket(self, kinds, *proofs, red=False):
         """Rewrite the ticket with one AC per entry of `kinds` (None: an untagged copy) and one `Proof:` line
-        per entry of `proofs`, written as `ticket proof` writes them; no `Red:` line is recorded."""
+        per entry of `proofs`, written as `ticket proof` writes them; a `Red:` line is recorded only with `red`."""
         acs = ''.join(f'- [ ] AC-{n}{"" if kind is None else f" [{kind}]"}: criterion {n}\n'
                       for n, kind in enumerate(kinds, 1))
         text = TICKET_TEXT.replace('Covers: AC-1', 'Covers: ' + ', '.join(f'AC-{n}' for n in range(1, len(kinds) + 1)))
         text = text.replace('Status: in-progress\n', 'Status: in-progress\n' + ''.join(f'Proof: {p}\n' for p in proofs))
         write_text(self.ticket, text.replace('- [ ] AC-1: a criterion\n', acs))
-        self.record(red=False)
+        self.record(red=red)
+
+    def test_a_behaviour_ticket_with_a_red_line_and_a_look_or_measure_ac_fails_naming_the_proof_line_it_lacks(self):
+        """AC-17, Amended 2026-10-23: the Proof: check runs for every ticket with a look or measure AC, a Red: line or not."""
+        for kind in ('measure', 'look'):
+            with self.subTest(kind=kind):
+                self.proof_ticket(('behaviour', kind), red=True)
+                lines = self.problems(self.check())
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith('Proof:') and f'Proof: {kind}' in lines[0], lines)
+
+    def test_a_behaviour_ticket_with_a_red_line_and_a_measure_ac_passes_with_its_proof_measure_line(self):
+        self.proof_ticket(('behaviour', 'measure'), 'measure wc -l a.py = 412', red=True)
+        code, out, err = self.check()
+        self.assertEqual((code, err), (0, ''), out)
+
+    def test_a_look_ticket_with_a_red_changed_line_and_no_proof_look_line_fails_naming_it(self):
+        self.proof_ticket(('look',))
+        self.ticket_cmd('red', '--changed', 'the look ticket edited a shared test')
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Proof:') and 'Proof: look' in lines[0], lines)
 
     def test_a_ticket_with_no_behaviour_ac_passes_with_a_proof_line_for_each_look_and_measure_kind_it_uses(self):
         look, measure = 'look reports/ui.md', 'measure wc -l a.py = 412'

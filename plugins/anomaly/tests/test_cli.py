@@ -2958,7 +2958,7 @@ class BytePlanTest(unittest.TestCase):
 
     def test_slice_runs_command_byte_caps_lists_each_tickets_expected_bytes_and_asks_one_approval_for_the_cap_raises_and_skips_the_list_without_it(self):
         """AC-29, D-18, D-46: a step of `Before it writes` (the planning steps, before the numbered list is shown) names the command,
-        the list of expected bytes per capped file, the one approval for every raise and the skip when the command is not set."""
+        the list of expected bytes per capped file, the one approval for every raise, the byte-cap D-n it writes to decisions.md and the skip when the command is not set."""
         text = ' '.join(self.SLICE.read_text(encoding='utf-8').replace('`', '').split())
         section = text.split('## Before it writes', 1)[1].split(' ## ', 1)[0]
         tokens = ('expected bytes', 'one approval', 'raise', 'skip', 'decisions.md', 'D-n')

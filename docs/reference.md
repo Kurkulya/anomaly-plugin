@@ -2779,7 +2779,8 @@ branch, then takes the one MR to the ready gate. It is model-invocable but acts 
 request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
 kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
 `PARALLEL.md` only after you pick a parallel wave, the look-wave text `WAVES.md` only for a parallel
-wave with `look` tickets and at the finish of a unit with `look` ACs, and the docs-pass brief
+wave with `look` tickets and at the finish of a unit with `look` ACs, the runner text `RUNNER.md`
+only at the Run step, and the docs-pass brief
 `DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
 `PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
 `plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
@@ -2797,7 +2798,21 @@ wave with `look` tickets and at the finish of a unit with `look` ACs, and the do
   its `Touches:` paths. A ticket whose gate is closed waits. An agent on the `deep_analysis` model
   role, with effort, writes research notes to `research/NN-slug.md` in the unit folder, and a
   `ticket amend` line puts their path on the ticket, so `build` passes it on.
-- **Run.** `anomaly:build` once per ticket, in `frontier` order. With an `origin`, one plain
+- **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
+  on the `orchestrate` model role, with effort, gets the ticket's absolute path, the integration
+  worktree and the "last review" value, runs `anomaly:build` through the Skill tool and hands back
+  one of three things. A close summary of at most 12 lines: the ticket and merge sha, the
+  `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
+  observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
+  `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
+  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A run that ends
+  with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
+  ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
+  SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
+  `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below 2, and for one ticket whose runner hands back
+  `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
+  which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls
   `anomaly:ship` for the draft MR; a `ci` port that is not on its core default starts `ci watch` in
   the background.

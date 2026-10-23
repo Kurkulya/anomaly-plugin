@@ -49,7 +49,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 
 ## Run
 
-9. One chapter per wave (`mark_chapter`, if the tool exists). [O18] `log add` `wave <n>: <tickets>`, n = the `wave` lines of `log.md` plus 1. [O16] `anomaly:build` once per ticket in frontier order: the ticket's absolute path, `<wt>` as the checkout, "last review: no" (a one-ticket unit: "yes"). A stop of build stops the wave. A parallel wave with `look` tickets: WAVES.md. [AC-21, C1, Amended 2026-10-09]
+9. One chapter per wave (`mark_chapter`, if the tool exists). [O18] `log add` `wave <n>: <tickets>`, n = the `wave` lines of `log.md` plus 1. [O16] `anomaly:runner` per ticket in frontier order (`orchestrate` role, effort): the ticket's absolute path, `<wt>` as the checkout, "last review: no" (a one-ticket unit: "yes"). Its hand-backs and the inline fallback: RUNNER.md. A stop of build stops the wave. A parallel wave with `look` tickets: WAVES.md. [AC-21, C1, Amended 2026-10-09]
 10. With a remote, after each merge: a plain `git -C <wt> push -u origin <branch>`, never the base or the default branch, never forced; a refused push is printed, not retried. Then `log add` `push <sha>`. `check pre-push` is skipped: step 19 writes the gate lines. [O19, AC-23, Amended 2026-10-09] With no `push` line before this one in `log.md`: `anomaly:ship` for the draft MR, with `<wt>` as the checkout and the integration branch checked out. [O22, AC-25]
 11. `ci` port off its core default: after each push, `ci watch <tip> --max-min 30` in the background. Never hold the report for it; its result is a later event. Exit 3: run it again; 5: once more, still 5: say so, go on; 1, 2 or 4: a red tip. [O20, O28, AC-23]
 

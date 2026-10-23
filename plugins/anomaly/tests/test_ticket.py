@@ -519,6 +519,7 @@ class AmendTest(TicketTestCase):
             with self.subTest(file=path.name):
                 result = self.run_ticket('amend', str(path), *extra, 'ask kim.lee@example.com about it')
                 self.assert_error(result, 'email address')
+                self.assertNotIn('note 1', result[2])
                 self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
     def test_a_text_with_a_line_break_is_refused_and_the_file_is_unchanged(self):

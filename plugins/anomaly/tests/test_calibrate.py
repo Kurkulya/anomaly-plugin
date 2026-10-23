@@ -699,6 +699,25 @@ class FixCommandTest(CalibrateCase):
             self.assertEqual((anomaly.fixed_by, anomaly.status, anomaly.experiment.check_by),
                              ('2026-10-02 · abc1234', 'fixed', '2026-10-23'), signature)
 
+    def stale_member_batch(self):
+        """batch-a and batch-b declared as one batch experiment, then batch-b closed as stale."""
+        for signature in ('batch-a', 'batch-b'):
+            write_anomaly_with(self.home, signature, category='automated-checks', impact=2, occurrences=2,
+                               target='scripts/check.sh', scope='repo:demo')
+        self.call('declare', '--signature', 'batch-a', '--signature', 'batch-b', '--expect', 'faster',
+                  '--metric', 'active minutes', '--guard', 'rework sightings')
+        self.call('close', '--signature', 'batch-b', '--stale')
+
+    def test_a_member_closed_after_the_declare_is_left_out_of_the_fix_and_of_a_new_declare(self):
+        self.stale_member_batch()
+        self.call('fix', '--signature', 'batch-a', '--ref', 'abc1234')
+        self.assertEqual([(self.anomaly(s).status, self.anomaly(s).fixed_by) for s in ('batch-a', 'batch-b')],
+                         [('fixed', f'{TODAY.isoformat()} · abc1234'), ('stale', '')])
+        self.stale_member_batch()   # fresh records: the fix above put batch-a in flight
+        out = self.call('declare', '--signature', 'batch-a', '--expect', 'faster', '--metric', 'active minutes',
+                        '--guard', 'rework sightings')
+        self.assertIn('declared: batch-a', out)
+
     def test_the_reply_names_both_halves_of_the_due_rule(self):
         write_experiment_anomaly(self.home, 'slow-check', metric='interrupts', guard='rework sightings',
                                  fixed_by='', check_by='2026-10-25', kind='build', declared_on='2026-10-01')

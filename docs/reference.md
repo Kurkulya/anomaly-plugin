@@ -888,7 +888,9 @@ member's signature records the same `fixed_by` and the status `fixed` in every m
 fix, and for `sightings since the fix`, and the fix-day sightings, those of every member
 (`own_sightings` in `anomaly_loop/verdict.py`). The result goes into every member, and a `revert`
 reopens each. `decide` writes your result into every member, once each one is due and beyond the
-numbers. Experiments due lists each member; one `verify` covers them all.
+numbers. Experiments due lists each member; one `verify` covers them all. A member closed as
+`wontfix` or `stale` after the declare (`close`, `close --stale`, or folded by `merge`) is no longer
+one: `fix`, `verify` and `decide` leave it as it is, and the others can be declared again without it.
 
 **An addenda fix.** `fix --addendum '<rule>'`, given in place of `--ref`, makes the change
 itself: it appends the rule with its tag to the target's addenda file (see Addenda files), commits

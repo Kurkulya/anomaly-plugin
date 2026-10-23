@@ -231,6 +231,8 @@ class AddTest(LensCase):
         assert_cli_error(self, self.add_items('code:3:1', extra=('--lens', 'feature', '--accepted', '1', '--rejected', '0')),
                          '--item', '--lens')
         self.assertEqual(self.tally_path.read_bytes(), before)
+        assert_cli_error(self, self.add_items('code:3:1', extra=('--revised', '1')), '--item', '--revised')
+        self.assertEqual(self.tally_path.read_bytes(), before)
 
 
 class SumTest(LensCase):

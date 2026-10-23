@@ -363,12 +363,18 @@ def batch_members(anomalies, anomaly):
     when it is closed as `wontfix` or `stale` (by `close` or `merge`). Such a closed anomaly is no longer a member
     of the others either, so a fix, a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay
     members."""
-    batch = batch_id(anomaly)
-    if batch and anomaly.status in LEFT_BATCH:
+    if batch_id(anomaly) and anomaly.status in LEFT_BATCH:
         return [anomaly]
-    return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
-                        and other.experiment is not None and other.experiment.batch == batch
-                        and other.status not in LEFT_BATCH]
+    return [anomaly] + [other for other in same_batch_id(anomalies, anomaly) if other.status not in LEFT_BATCH]
+
+
+def same_batch_id(anomalies, anomaly):
+    """Every other anomaly of `anomalies` whose experiment holds the anomaly's `batch` id, closed or not; none
+    when it has no batch. The one test of a shared batch id: batch_members, and the sightings of a batch verdict
+    (verdict.own_sightings), which still counts a closed member's sightings."""
+    batch = batch_id(anomaly)
+    return [other for other in anomalies if batch and other.signature != anomaly.signature
+            and other.experiment is not None and other.experiment.batch == batch]
 
 
 def batch_id(anomaly):

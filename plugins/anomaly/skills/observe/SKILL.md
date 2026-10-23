@@ -135,7 +135,7 @@ script refuses a text, reword it and run again; do not try to get around the che
      shipped or work blocked; for a win, how much it saved
    - Match against the `list` output by root cause. The same cause counts as a match however
      differently it is worded. A match uses the existing signature and shows `matches (n seen)`;
-     otherwise it is `new`. An existing match that is `fixed` will reopen, and a `wontfix` keeps
+     otherwise it is `new`. An existing match that is `fixed` or `stale` will reopen, and a `wontfix` keeps
      its status; the script tells you both.
 9. Show **one table** and ask **one question**. Columns, in this order: signature, kind,
    category, target, scope, impact, `new` or `matches (n seen)`. Mark a "both" row with
@@ -167,8 +167,9 @@ For "log this: ..." or "note: ...".
    `kind`, `category`, `scope`, `impact`, `summary`, `text`, `session`, `repo`, and `fix` for a
    problem; `target` may stay empty.
 4. Reply in one line: `Logged: <signature> (new)` or `Logged: <signature> (seen n times, score s)`,
-   adding `; it was fixed, so it is reopened` or `; it is wontfix, so it keeps that status` when
-   the script printed `reopened:` or `wontfix:`. If it printed `skipped:`, say that this session
+   adding `; it was fixed, so it is reopened` or `; it was stale, so it is reopened` when the script's
+   `reopened:` line says `was fixed` or `was stale`, or `; it is wontfix, so it keeps that status` when
+   it printed `wontfix:`. If it printed `skipped:`, say that this session
    already counted.
 
 When you work around an environment problem on your own during a session, offer a note in one
@@ -190,10 +191,10 @@ refuses a line (ADR-0021).
 
 ## Session kind
 
-The kind of a session (`build`, `research`, `config`, `debug` or `unknown`) is guessed from the
-numbers. When the user says the guess is wrong, or states what the session was, write a batch
-with only `kind` (the current session unless the user names another) and run `apply`. Reply in
-one line with the `kind:` line.
+The kind of a session (`build`, `plan`, `loop`, `research`, `config`, `debug` or `unknown`) is
+guessed from the numbers. When the user says the guess is wrong, or states what the session was,
+write a batch with only `kind` (the current session unless the user names another) and run
+`apply`. Reply in one line with the `kind:` line.
 
 ## Rules
 

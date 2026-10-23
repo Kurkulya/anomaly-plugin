@@ -30,7 +30,7 @@ TAGGED = re.compile(   # a rule, then its tag, as one line
     rf'(?P<stamp>[0-9a-f]{{{STAMP_CHARS}}}){re.escape(TAG_CLOSE)}')
 HEADER = 'Extra rules for {skill}. They add or narrow; the core rules and invariants win on a clash.'
 HAND_OVER = 'add these lines to the brief of `anomaly:{agent}`'
-LOG_HEADING = 'Addenda log'   # the anomaly section that records what happened to its addenda line
+LOG_HEADING = 'Addenda log'   # the CLI's event log of the anomaly: addenda drops, upstream reports, fix budgets
 RECHECK_HEADING = '## Addenda to re-check'
 
 

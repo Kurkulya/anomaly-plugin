@@ -15,11 +15,11 @@
 | **unproven** | The result of an experiment on a rare-event metric: the anomaly did not come back after the fix, which chance alone would also explain. Kept, not proven; the anomaly is not reopened. | keep (that is a proven result) |
 | **rare-event metric** | `sightings since the fix` used as the primary metric. It is judged by whether the anomaly came back, not by a count test. | |
 | **idea** | An assessed proposal from outside (a link, a text, an opinion) with a verdict: adopt, trial, park or reject. Not an anomaly. | suggestion |
-| **lens** | One reviewer, one review axis, or the interview's recommendations, whose findings or answers are counted as accepted, rejected or revised: the accepted ones whose fix or answer differed from the one proposed (at most the accepted count). | |
+| **lens** | One reviewer, one review axis, or the interview's recommendations, whose findings or answers are counted as accepted, rejected or revised: the accepted ones whose fix or answer differed from the one proposed (at most the accepted count). A reviewer's lens may also count serious: the accepted Blocker and High findings (at most the accepted count). | |
 | **needs-rework** | Computed flag on a target that changes or fails too often: redesign it, don't patch it. | |
 | **profile** | The environment mapping (tracker, glossary file, agents, MR tool) kept outside the plugin; a repo layer override file can set the port adapters for one repository. | config |
 | **home** | The folder that holds all durable loop data. | data dir |
-| **session kind** | `build`, `research`, `config`, `debug` or `unknown`. | session type |
+| **session kind** | `build`, `plan`, `loop`, `research`, `config`, `debug` or `unknown` (`SESSION_KINDS` in `anomaly_loop/constants.py`; ADR-0033). | session type |
 | **measure / observe / calibrate** | The loop: extract numbers / capture wins and problems / review, fix as experiments, verify. | retro (only as a trigger word) |
 | **assess** | Judge a link, text or opinion against the backlog and the metrics, and keep the verdict as an idea. | review (that is calibrate) |
 | **nudge** | The one line a new session prints at most once per ISO week when an open problem has score 4 or more or an experiment is due. | reminder |
@@ -71,3 +71,6 @@
 | **explore** | The stage before specify where the user and one implementer find the answer by trying, with no tickets, tests, reviews or docs (ADR-0030). | spike, prototype stage |
 | **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |
 | **route** | The steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. | path (except the existing light path), flow |
+| **batch experiment** | One experiment for the fixes of one calibrate batch: each anomaly of the batch holds the same experiment block with one shared `batch` id, gets one fix and one verdict (ADR-0031). | wave (that is a round of tickets) |
+| **rule budget** | The `--budget` text `calibrate fix` needs when its commit adds more lines than it removes in a plugin `SKILL.md`: the line removed or merged, or why none can go. It is logged under the anomaly's `## Addenda log` (ADR-0031). | |
+| **stale** | The closed status `calibrate close --stale` writes for a problem seen once and not seen for more than `STALE_DAYS` days (`anomaly_loop/constants.py`); unlike `wontfix`, its next sighting reopens it (ADR-0032). | wontfix (that keeps its status on a sighting) |

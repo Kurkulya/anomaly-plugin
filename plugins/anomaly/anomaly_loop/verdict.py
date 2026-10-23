@@ -20,8 +20,9 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     no factor (`unknown_model_by_agent`), or with a spawn without `.meta.json` (`skipped_spawns`,
     whose dispatch count is short) has no value: it is skipped, never read as 0; verify counts
     the second and third kinds, a session of both as the third. Resolved by name in resolve_metric, so it is not in REGISTRY;
-  - `sightings since the fix`: the anomaly's own sightings (the rare-event primary, judged by
-    recurrence), and `<category> sightings` for each category (e.g. `rework sightings`,
+  - `sightings since the fix`: the anomaly's own sightings, for a batch experiment those of every
+    member, a closed one too (ADR-0031) (the rare-event primary, judged by recurrence), and `<category> sightings`
+    for each category (e.g. `rework sightings`,
     `late-catch sightings`): sightings of problems of that category. Sightings are rare, so they are
     compared as a rate: sightings per session.
 User corrections and review misses reach the backlog as rework and late-catch sightings, so those
@@ -208,7 +209,13 @@ def sighting_metric(lines_of):
 
 
 def own_sightings(context, anomaly):
-    return anomaly.sightings
+    """The anomaly's sightings; for a batch experiment, those of every anomaly holding its batch id, a closed one
+    too (records.same_batch_id). An anomaly closed as `wontfix` or `stale` (records.LEFT_BATCH) is judged alone, on
+    its own sightings only."""
+    others = records.same_batch_id(context.anomalies, anomaly)
+    if others and anomaly.status in records.LEFT_BATCH:
+        others = []
+    return [line for member in [anomaly] + others for line in member.sightings]
 
 
 def category_sightings(category):
@@ -450,7 +457,7 @@ def verdict(context, anomaly):
             f' (it starts on {backlog_start(context)})' if judgeable else ' (it has no sightings yet)')
     own = (readings[0].sightings if is_rare_event(primary.name)
            else REGISTRY[SIGHTINGS_SINCE_FIX].read(context, anomaly, after, after_days).total)
-    on_fix_day = [records.sighting_day(line) for line in dict.fromkeys(anomaly.sightings)].count(fix_day)
+    on_fix_day = [records.sighting_day(line) for line in dict.fromkeys(own_sightings(context, anomaly))].count(fix_day)
     rule = RARE_EVENT_RULE if is_rare_event(primary.name) else VERDICT_RULE
     skipped = (len(trends.fall_backs(context, fix_day, experiment.kind, experiment.skill))
                if experiment.skill else None)
@@ -461,9 +468,9 @@ def verdict(context, anomaly):
 
 
 def fix_day_line(anomaly, found):
-    """The line about the anomaly's sightings on the fix day (in neither window), or None without any.
-    A reopened anomaly with no sighting of any kind after the fix day was reopened by one of them:
-    that is what observe reopens on, so the kind filter of found.sightings_since does not apply."""
+    """The line about the sightings on the fix day (in neither window; for a batch, of every member: own_sightings),
+    or None without any. A reopened anomaly with no sighting of its own of any kind after the fix day was reopened by
+    one of them: that is what observe reopens on, so the kind filter of found.sightings_since does not apply."""
     if not found.fix_day_sightings:
         return None
     fix_day = records.fix_date(anomaly)

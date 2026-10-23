@@ -40,7 +40,7 @@ Then start a new session and confirm the installed commit: `claude plugin list` 
 |---|---|
 | `anomaly:measure` | Turns your session transcripts into numbers: tokens, active time, friction, tools. No model cost. |
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
-| `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records each fix as an experiment. |
+| `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
 
 Three hooks run without a model. The **weekly nudge** tells you in the first session of the week

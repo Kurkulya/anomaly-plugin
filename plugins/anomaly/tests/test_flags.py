@@ -268,22 +268,24 @@ class PluginRepoNoticeTest(FlagsCase):
 
 
 class StaleTest(FlagsCase):
-    def test_a_single_sighting_older_than_60_days_is_offered_as_wontfix(self):
-        write_anomaly_with(self.home, 'old-one', last_seen='2026-08-04')
-        write_anomaly_with(self.home, 'sixty-days', last_seen='2026-08-05')
-        self.assertEqual(flags.stale(self.context), [
-            '## Stale anomalies', '- old-one: seen once, last on 2026-08-04 (61 days ago); offer wontfix'])
+    def test_a_single_sighting_older_than_21_days_is_offered_as_stale(self):
+        write_anomaly_with(self.home, 'old-one', last_seen='2026-09-12')
+        write_anomaly_with(self.home, 'twenty-one-days', last_seen='2026-09-13')
+        lines = flags.stale(self.context)
+        self.assertEqual(lines[0], '## Stale anomalies')
+        self.assertEqual(lines[1:], ['- old-one: seen once, last on 2026-09-12 (22 days ago); offer stale'])
 
     def test_only_open_or_reopened_problems_seen_once_are_stale(self):
         write_anomaly_with(self.home, 'twice', last_seen='2026-06-01', occurrences=2)
         write_anomaly_with(self.home, 'closed', last_seen='2026-06-01', status='fixed')
         write_anomaly_with(self.home, 'dropped', last_seen='2026-06-01', status='wontfix')
+        write_anomaly_with(self.home, 'gone-stale', last_seen='2026-06-01', status='stale')
         write_anomaly_with(self.home, 'a-win', last_seen='2026-06-01', kind='win', proposed_fix='')
         write_anomaly_with(self.home, 'no-date', last_seen='')
         self.assertEqual(flags.stale(self.context), [])
         write_anomaly_with(self.home, 'back', last_seen='2026-06-01', status='reopened')
         self.assertEqual(flags.stale(self.make())[1:],
-                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer wontfix'])
+                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer stale'])
 
 
 class NearDuplicatesTest(FlagsCase):
@@ -375,6 +377,18 @@ class LensRatesTest(FlagsCase):
         self.assertEqual(flags.lens_rates(self.context), [
             '## Lenses', '- code: 7 of 9 accepted (78%) in 2 sessions',
             '- security: 2 of 3 accepted (67%) in 2 sessions', '- feature: 2 of 2 accepted (100%) in 1 session'])
+
+    def test_a_lens_prints_its_serious_count_over_the_lines_that_have_it(self):
+        """AC-38, D-31: lines without `serious` count in the accept rate but not in the serious figure."""
+        self.add('s1', 'code', 3, 1)
+        for session, accepted, serious in (('s2', 4, 1), ('s3', 2, 2)):
+            records.append_lens(self.home, dict(records.lens_record(session, '2026-10-01', 'code', accepted, 0),
+                                                serious=serious))
+        self.add('s4', 'security', 1, 1)
+        code_line, security_line = flags.lens_rates(self.context)[1:]
+        self.assertTrue(code_line.startswith('- code: 9 of 10 accepted (90%) in 3 sessions'), code_line)
+        self.assertRegex(code_line, r'\b3 serious of 6 accepted\b')
+        self.assertEqual(security_line, '- security: 1 of 2 accepted (50%) in 1 session')
 
     def test_no_lens_lines_means_no_section(self):
         self.assertEqual(flags.lens_rates(self.context), [])

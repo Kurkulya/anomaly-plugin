@@ -15,7 +15,7 @@ CHURN_MIN_COMMITS = 3                # needs-rework: this many commits ...
 CHURN_WINDOW_DAYS = 28               # ... within this many days
 REWORK_MIN_OPEN_PROBLEMS = 3         # needs-rework: or this many open or reopened problems about one target
 CHURN_GRACE_DAYS = 14                # targets created or rewritten this recently are exempt
-STALE_DAYS = 60                      # one-sighting anomalies older than this are offered as wontfix
+STALE_DAYS = 21                      # one-sighting problems older than this are offered as stale (ADR-0032)
 UNUSED_DAYS = 56                     # a plugin skill unused this long is proposed for removal
 TREND_WINDOW_DAYS = 14               # digest trends: last window against the one before
 EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the relevant kind ...
@@ -44,12 +44,12 @@ WORKFLOW_CATEGORIES = ('rework', 'late-catch', 'handoff-loss', 'manual-step', 'b
                        'pipeline-fit')                                      # capture pass 2: the way of working
 CATEGORIES = ENVIRONMENT_CATEGORIES + WORKFLOW_CATEGORIES
 ACTIVE_STATUSES = ('open', 'reopened')
-STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix')
+STATUSES = ACTIVE_STATUSES + ('fixed', 'wontfix', 'stale')   # stale: written by `calibrate close --stale` (ADR-0032)
 IMPACT_RANGE = (1, 3)
 EFFORTS = ('S', 'M', 'L')
 EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')
 VERDICTS = ('adopt', 'trial', 'park', 'reject')
-SESSION_KINDS = ('build', 'research', 'config', 'debug', 'unknown')
+SESSION_KINDS = ('build', 'plan', 'loop', 'research', 'config', 'debug', 'unknown')
 BUILD_SKILLS = ()   # no default: the profile key build_skills names the skills that make a session 'build'
 PROOF_KINDS = ('behaviour', 'look', 'measure', 'docs')   # the tag an AC line may carry (ADR-0029); untagged is behaviour; ticket.py unpacks this order
 
@@ -77,7 +77,7 @@ REVIEW_MODES = ('ticket', 'delta', 'cumulative', 'combined', 'rules', 'spec', 't
 STATE_FILE = 'measure-state.json'
 NUDGE_MARKER_FILE = 'nudge-week'
 PROMPT_CACHE_FILE = Path('cache') / 'prompts.jsonl'
-LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised]} line per reviewer, its counts over its rounds
+LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious]} line per reviewer, its counts over its rounds
 LENS_BATCH_FILE = 'lens-batch-{session}.json'   # the observe batch `lens tally sum` writes for a session
 WORKLOG_START_FILE = 'worklog-starts.jsonl'   # append-only: a {feature, stage, [ticket,] started} line per `worklog start`,
                                               # a {feature, stage, [ticket,] consumed} line when `worklog add` has read it
@@ -159,6 +159,7 @@ TICKET_STATUS_WONTFIX = 'wontfix'
 # ---------- pipeline skills ----------
 
 LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess')   # every other skill is a pipeline skill
+PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that make a session 'plan' (ADR-0033)
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
 SKILL_AGENTS = {                     # the agents each skill dispatches, whose addenda its first CLI call prints
     'review': ('code', 'feature', 'security', 'plan'),

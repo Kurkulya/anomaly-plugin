@@ -29,7 +29,7 @@ run, which is exactly what is flagged. A target with no history has no grace. Th
 hides open problems: REWORK_MIN_OPEN_PROBLEMS or more open or reopened problems always flag the target.
 
 Stale: open or reopened problems seen once whose last_seen is more than STALE_DAYS days
-old are offered as wontfix. Wins are left out: a win is not closed as wontfix.
+old are offered as `stale`, a closed status that a later sighting reopens. Wins are never offered.
 
 Near-duplicates: two open or reopened anomalies of the same kind are paired when they share a
 non-blank target and category and their summaries or their proposed fixes overlap by at least
@@ -39,7 +39,8 @@ of both. A shared target and category alone is not enough: one busy file collect
 problems. Pairs that share a record are
 printed as one group, with every reason that joined it, at most FLAGS_SHOW groups.
 
-Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl.
+Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl; a lens with
+`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one.
 
 Unused plugin skills: a skill folder of this plugin (a folder with a SKILL.md) qualifies
 when it has been in the plugin for the whole UNUSED_DAYS window (its first commit is on or before
@@ -217,7 +218,7 @@ def stale(context):
             continue
         age = (context.today - date.fromisoformat(a.last_seen)).days
         if age > STALE_DAYS:
-            lines.append(f'- {a.signature}: seen once, last on {a.last_seen} ({age} days ago); offer wontfix')
+            lines.append(f'- {a.signature}: seen once, last on {a.last_seen} ({age} days ago); offer stale')
     return ['## Stale anomalies'] + lines if lines else []
 
 
@@ -275,6 +276,7 @@ def near_duplicates(context):
 
 def lens_rates(context):
     accepted, rejected, sessions = Counter(), Counter(), Counter()
+    serious, serious_of = Counter(), Counter()   # over the lines that have a serious count only
     for row in context.lenses:
         lens, a, r = row.get('lens'), row.get('accepted'), row.get('rejected')
         if not (isinstance(lens, str) and lens and all(records.is_count(n) for n in (a, r))):
@@ -282,13 +284,17 @@ def lens_rates(context):
         accepted[lens] += a
         rejected[lens] += r
         sessions[lens] += 1
+        if records.is_count(row.get('serious')):
+            serious[lens] += row['serious']
+            serious_of[lens] += a
     lines = []
     for lens in sorted((l for l in sessions if accepted[l] + rejected[l]),
                        key=lambda l: (-(accepted[l] + rejected[l]), l)):
         total = accepted[lens] + rejected[lens]
         percent = round(100 * accepted[lens] / total)
+        tail = f'; {serious[lens]} serious of {serious_of[lens]} accepted' if lens in serious_of else ''
         lines.append(f'- {lens}: {accepted[lens]} of {total} accepted ({percent}%) in '
-                     f'{plural(sessions[lens], "session")}')
+                     f'{plural(sessions[lens], "session")}{tail}')
     return ['## Lenses'] + lines if lines else []
 
 

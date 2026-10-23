@@ -65,6 +65,24 @@ class SessionKindTest(TrendsCase):
         row = metrics_row('s1', '2026-10-01', skills=['implement'], cwd=str(self.root / 'user-config'))
         self.assertEqual(self.kind(row), 'build')
 
+    def test_a_session_that_used_a_planning_skill_is_plan_and_one_that_used_a_loop_skill_is_loop(self):
+        for kind, names in (('plan', ('interview', 'specify', 'slice', 'explore')),
+                            ('loop', ('calibrate', 'measure', 'observe', 'assess'))):
+            for name in names:
+                with self.subTest(kind=kind, skill=name):
+                    self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', skills=[name])), kind)
+
+    def test_the_kind_order_is_override_build_plan_loop_config(self):
+        config_cwd = str(self.root / 'user-config')
+        write_text(self.home / 'session-kinds.jsonl', '{"session_id":"o1","kind":"debug","set_on":"2026-10-02"}\n')
+        for session, skills, cwd, expected in (
+                ('o1', ['implement', 'interview', 'calibrate'], config_cwd, 'debug'),
+                ('b1', ['implement', 'interview', 'calibrate'], config_cwd, 'build'),
+                ('p1', ['interview', 'calibrate'], config_cwd, 'plan'),
+                ('l1', ['calibrate'], config_cwd, 'loop')):
+            with self.subTest(session=session):
+                self.assertEqual(self.kind(metrics_row(session, '2026-10-01', skills=skills, cwd=cwd)), expected)
+
     def test_anything_else_is_unknown_including_a_row_without_fields(self):
         self.assertEqual(self.kind(metrics_row('s1', '2026-10-01')), 'unknown')
         self.assertEqual(self.kind({'session_id': 's2'}), 'unknown')
@@ -325,6 +343,21 @@ class ExperimentResultsTest(TrendsCase):
             write_experiment_anomaly(self.home, signature, result=result)
         self.assertEqual(self.section(), [
             '## Experiment results', '- keep 1 · unproven 2 · revert 1 · inconclusive 1 · pending 1'])
+
+    def test_a_batch_experiment_counts_once_whatever_its_number_of_members(self):
+        for n in range(5):
+            write_experiment_anomaly(self.home, f'member-{n}', result='keep', batch='batch-one')
+        write_experiment_anomaly(self.home, 'alone', result='keep')
+        self.assertEqual(self.section(), [
+            '## Experiment results', '- keep 2 · unproven 0 · revert 0 · inconclusive 0 · pending 0'])
+
+    def test_a_closed_member_counts_as_its_own_experiment_beside_the_batch_it_left(self):
+        write_experiment_anomaly(self.home, 'a-closed', result='', batch='batch-one', status='wontfix')
+        for signature in ('b-open', 'c-open'):
+            write_experiment_anomaly(self.home, signature, result='keep', batch='batch-one', status='fixed')
+        self.assertEqual([a.signature for a in self.ctx(today=TODAY).anomalies][0], 'a-closed')
+        self.assertEqual(self.section(), [
+            '## Experiment results', '- keep 1 · unproven 0 · revert 0 · inconclusive 0 · pending 1'])
 
     def test_an_archived_experiment_and_an_anomaly_without_experiment_are_not_counted(self):
         from anomaly_loop import records

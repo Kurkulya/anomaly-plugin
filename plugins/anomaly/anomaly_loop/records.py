@@ -15,14 +15,15 @@ text, so validation rejects it instead of reading a silent default.
 fixed_by_text, and read only by fix_date; an older value without a leading date stays valid and
 simply has no fix date. The experiment's optional fields are written only when set, so files from
 before them keep their shape: `kind` (a session kind), `skill` (the new skill of a switch-over,
-ADR-0013), `declared_on` (the day `calibrate declare`
+ADR-0013), `batch` (the id that the anomalies of one batch experiment share: each holds the same
+block, ADR-0031; batch_members), `declared_on` (the day `calibrate declare`
 wrote it; a fix cannot be dated before it) and `reason` (the verdict's one-line reason). When a new
 experiment replaces one, the old one becomes a line under `## Earlier experiments`
 (archive_experiment, newest first, with the whole `fixed_by` and the reason), so a reverted attempt
 is never lost.
 
-Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, plus `revised` on the
-lines that have it;
+Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, plus `revised` and
+`serious` on the lines that have them;
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
@@ -45,8 +46,9 @@ from .files import RecordError, append_line, load_lines, read_input, write_lines
 
 FIELDS = ('signature', 'kind', 'category', 'target', 'scope', 'impact', 'occurrences', 'effort', 'status',
           'first_seen', 'last_seen', 'fixed_by')
-EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'declared_on', 'check_by', 'result', 'reason')
-EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'declared_on', 'reason')   # written only when set
+EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'check_by', 'result',
+                     'reason')
+EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'reason')   # written only when set
 VOCABULARY_FIELDS = ('kind', 'category', 'impact', 'occurrences', 'effort', 'status', 'first_seen', 'last_seen')
 EXPERIMENT_VOCABULARY_FIELDS = ('kind', 'declared_on', 'check_by', 'result')
 FIX_HEADING = 'Proposed fix'
@@ -70,6 +72,7 @@ class Experiment:
     guard: str = ''
     kind: str = ''
     skill: str = ''
+    batch: str = ''
     declared_on: str = ''
     check_by: str = ''
     result: str = ''
@@ -351,6 +354,48 @@ def is_due(anomaly, today):
     return date.fromisoformat(experiment.check_by) <= today
 
 
+LEFT_BATCH = ('wontfix', 'stale')   # the closed statuses that take an anomaly out of its batch (batch_members)
+
+
+def batch_members(anomalies, anomaly):
+    """The anomaly, then every other anomaly of `anomalies` whose experiment has the same `batch` id: the
+    anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch, or
+    when it is closed as `wontfix` or `stale` (by `close` or `merge`). Such a closed anomaly is no longer a member
+    of the others either, so a fix, a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay
+    members."""
+    if batch_id(anomaly) and anomaly.status in LEFT_BATCH:
+        return [anomaly]
+    return [anomaly] + [other for other in same_batch_id(anomalies, anomaly) if other.status not in LEFT_BATCH]
+
+
+def same_batch_id(anomalies, anomaly):
+    """Every other anomaly of `anomalies` whose experiment holds the anomaly's `batch` id, closed or not; none
+    when it has no batch. The one test of a shared batch id: batch_members, and the sightings of a batch verdict
+    (verdict.own_sightings), which still counts a closed member's sightings."""
+    batch = batch_id(anomaly)
+    return [other for other in anomalies if batch and other.signature != anomaly.signature
+            and other.experiment is not None and other.experiment.batch == batch]
+
+
+def batch_id(anomaly):
+    return getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+
+
+def one_per_batch(anomalies):
+    """`anomalies` in their order, keeping only the first open member of each batch id: one entry per experiment,
+    so a batch experiment counts once wherever experiments are counted (ADR-0031). An anomaly without a batch, and
+    one closed as `wontfix` or `stale` (it left its batch and is its own experiment, batch_members), is kept."""
+    seen, kept = set(), []
+    for anomaly in anomalies:
+        batch = batch_id(anomaly)
+        if batch and anomaly.status not in LEFT_BATCH:
+            if batch in seen:
+                continue
+            seen.add(batch)
+        kept.append(anomaly)
+    return kept
+
+
 def fixed_by_text(day, ref):
     """The `fixed_by` value for a fix that landed on `day` (a date) as `ref` (a commit or a file)."""
     ref = (ref or '').strip()
@@ -459,25 +504,34 @@ def merge_anomalies(kept, folded):
 
 # ---------- line files ----------
 
-def check_revised(label, accepted, revised):
-    """Refuse a revised count that is no count of 0 or more, or is more than `accepted`: it counts the
-    accepted findings whose fix differed from the one the reviewer proposed, so it is a subset of them."""
-    if not is_count(revised):
-        raise RecordError(f'{label}: revised must be a whole number of 0 or more')
-    if revised > accepted:
-        raise RecordError(f'{label}: revised {revised} is more than accepted {accepted}; revised counts only '
-                          'accepted findings whose fix differed from the proposed one')
+PART_OF_ACCEPTED = {'revised': 'accepted findings whose fix differed from the proposed one',
+                    'serious': 'accepted Blocker and High findings'}   # the optional lens counts, each a subset of accepted
 
 
-def lens_record(session_id, day, lens, accepted, rejected, revised=None, label='a lens line'):
-    """A lenses.jsonl line; `revised` is written only when given, so two-count lines keep their shape.
-    `label` starts the error about a wrong revised count (the caller's name for the entry)."""
+def check_part_of_accepted(label, accepted, count, key):
+    """Refuse a `key` count (one of PART_OF_ACCEPTED) that is no count of 0 or more, or is more than
+    `accepted`: each counts a subset of the accepted findings."""
+    if not is_count(count):
+        raise RecordError(f'{label}: {key} must be a whole number of 0 or more')
+    if count > accepted:
+        raise RecordError(f'{label}: {key} {count} is more than accepted {accepted}; {key} counts only '
+                          f'{PART_OF_ACCEPTED[key]}')
+
+
+def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', **optional):
+    """A lenses.jsonl line; each `optional` count, keyed by PART_OF_ACCEPTED, is written only when given (not None),
+    so two-count lines keep their shape. `label` starts the error about a wrong optional count (the caller's name
+    for the entry)."""
+    unknown = optional.keys() - PART_OF_ACCEPTED.keys()
+    if unknown:
+        raise TypeError(f'lens_record: no optional count {", ".join(sorted(unknown))}')
     if not session_id or not lens or not is_date(day) or not (is_count(accepted) and is_count(rejected)):
         raise RecordError('a lens line needs a session id, a date, a lens name and two counts of 0 or more')
     record = {'session_id': session_id, 'date': day, 'lens': lens, 'accepted': accepted, 'rejected': rejected}
-    if revised is not None:
-        check_revised(label, accepted, revised)
-        record['revised'] = revised
+    for key in PART_OF_ACCEPTED:
+        if optional.get(key) is not None:
+            check_part_of_accepted(label, accepted, optional[key], key)
+            record[key] = optional[key]
     return record
 
 

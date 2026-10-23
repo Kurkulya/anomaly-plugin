@@ -127,15 +127,17 @@ class SeenAgainTest(ObserveCase):
         self.assertEqual((found.summary, found.proposed_fix, found.category, found.target, found.scope),
                          ('What went wrong.', 'Change the thing.', 'automated-checks', '', 'global'))
 
-    def test_a_fixed_anomaly_is_reopened_and_the_user_is_told(self):
-        write_anomaly_text(self.home, 'slow-check', 2, 1, status='fixed', category='automated-checks')
-        code, out, _ = self.apply(observed())
-        self.assertEqual(code, 0)
-        found = self.anomaly()
-        self.assertEqual((found.status, found.occurrences), ('reopened', 2))
-        reopened = [line for line in out.splitlines() if line.startswith('reopened: ')]
-        self.assertEqual(len(reopened), 1)
-        self.assertIn('slow-check', reopened[0])
+    def test_a_fixed_or_stale_anomaly_is_reopened_and_the_user_is_told(self):
+        for status in ('fixed', 'stale'):
+            with self.subTest(status=status):
+                write_anomaly_text(self.home, 'slow-check', 2, 1, status=status, category='automated-checks')
+                code, out, _ = self.apply(observed())
+                self.assertEqual(code, 0)
+                found = self.anomaly()
+                self.assertEqual((found.status, found.occurrences), ('reopened', 2))
+                reopened = [line for line in out.splitlines() if line.startswith('reopened: ')]
+                self.assertEqual(len(reopened), 1)
+                self.assertIn('slow-check', reopened[0])
 
     def test_a_wontfix_anomaly_keeps_its_status_gets_the_sighting_and_is_mentioned(self):
         write_anomaly_text(self.home, 'slow-check', 2, 1, status='wontfix', category='automated-checks')
@@ -285,7 +287,7 @@ class LensTest(ObserveCase):
 
     def test_a_larger_accepted_rejected_or_revised_alone_replaces_the_line(self):
         """AC-1: one larger value is enough when none is smaller; a missing stored `revised` counts as 0."""
-        for number, change in enumerate((dict(accepted=4), dict(rejected=2), dict(revised=1))):
+        for number, change in enumerate((dict(accepted=4), dict(rejected=2), dict(revised=1), dict(serious=1))):
             lens = f'reviewer-{number}'
             with self.subTest(change=change):
                 self.apply(lenses=[dict(session=SID, lens=lens, accepted=3, rejected=1)])
@@ -298,8 +300,8 @@ class LensTest(ObserveCase):
 
     def test_a_smaller_value_refuses_the_whole_batch_and_names_the_session_and_the_lens(self):
         """AC-4, with the Amended line: any smaller value refuses, also beside a larger one."""
-        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=2, revised=1)
-        for change in (dict(accepted=2), dict(rejected=1), dict(revised=0), dict(revised=None),
+        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=2, revised=1, serious=1)
+        for change in (dict(accepted=2), dict(rejected=1), dict(revised=0), dict(revised=None), dict(serious=0),
                        dict(accepted=5, rejected=1), dict(accepted=5, revised=0)):
             with self.subTest(change=change):
                 shutil.rmtree(self.home, ignore_errors=True)
@@ -333,7 +335,7 @@ class LensTest(ObserveCase):
         self.assertIn('skipped: lens reviewer-a has no accepted or rejected findings', out.splitlines())
         for bad in (dict(accepted=-1), dict(accepted='2'), dict(rejected=None), dict(lens=''), dict(session=''),
                     dict(lens='Jane Doe'), dict(lens='a · b'), dict(session='x\ny'), dict(revised=-1),
-                    dict(revised=2)):
+                    dict(serious=2), dict(revised=2)):
             with self.subTest(bad=bad):
                 code, _, err = self.apply(lenses=[{**dict(session=SID, lens='r', accepted=1, rejected=1), **bad}])
                 self.assertEqual(code, 2)
@@ -353,6 +355,14 @@ class SessionKindTest(ObserveCase):
                          [dict(session_id=SID, kind='build', set_on=TODAY),
                           dict(session_id=SID, kind='debug', set_on=TODAY)])
         self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'debug')
+
+    def test_the_plan_and_loop_kinds_are_accepted(self):
+        for kind in ('plan', 'loop'):
+            with self.subTest(kind=kind):
+                code, out, err = self.apply(kind=dict(session=SID, kind=kind))
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn(f'kind: {SID} is now {kind}', out.splitlines())
+                self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], kind)
 
     def test_the_same_kind_again_adds_no_line(self):
         self.apply(kind=dict(session=SID, kind='build'))
@@ -510,6 +520,9 @@ class ListTest(ObserveCase):
         for part in ('problem', 'rework', 'global', 'open', 'impact 2', 'seen 3', 'What went wrong.'):
             self.assertIn(part, open_line)
         self.assertTrue(any(line.startswith('done-one') and 'fixed' in line for line in lines))
+        write_anomaly_text(self.home, 'old-one', 1, 1, status='stale')
+        _, out, _ = run_cli('observe', 'list', '--home', str(self.home))
+        self.assertIn('anomalies: 3 (1 open, 2 closed (1 stale))', out.splitlines())
 
     def test_list_of_an_empty_home_says_so(self):
         _, out, _ = run_cli('observe', 'list', '--home', str(self.home))

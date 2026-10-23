@@ -71,3 +71,4 @@
 | **explore** | The stage before specify where the user and one implementer find the answer by trying, with no tickets, tests, reviews or docs (ADR-0030). | spike, prototype stage |
 | **settled** | The user's word that ends explore; what is on the explore branch then is the design reference. | done, approved |
 | **route** | The steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. | path (except the existing light path), flow |
+| **batch experiment** | One experiment for the fixes of one calibrate batch: each anomaly of the batch holds the same experiment block with one shared `batch` id, gets one fix and one verdict (ADR-0031). | wave (that is a round of tickets) |

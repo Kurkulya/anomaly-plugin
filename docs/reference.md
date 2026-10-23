@@ -11,7 +11,7 @@ runs over it:
 1. **measure** turns your session transcripts into numbers, at no model cost.
 2. **observe** looks back over a session and records anomalies.
 3. **calibrate** is the weekly review: it ranks the backlog, helps you fix a batch of
-   problems, and records each fix as an experiment that is checked against the numbers later.
+   problems, and records the batch as one experiment that is checked against the numbers later.
 
 Two more pieces sit around the loop. **assess** judges something new (a link, a text, an
 opinion) against the recorded evidence and keeps the verdict as an idea. A once-a-week
@@ -430,10 +430,11 @@ Run the fast suite first.
 - `experiment` is optional. `metric` and `guard` are names from the metric registry (see
   calibrate). `kind` is optional: the session kind (`build`, `research`, `config`, `debug`,
   `unknown`) the change is measured on. `skill` is the new skill of a switch-over (see
-  calibrate). `declared_on` is the day `calibrate declare` wrote the
+  calibrate). `batch` is the id that the anomalies of one batch experiment share, each holding
+  the same block (see calibrate). `declared_on` is the day `calibrate declare` wrote the
   experiment. `result` is blank until checked, then `keep`, `revert`, `inconclusive` or
   `unproven` (kept, but not proven: see Verdict), and `reason` is the verdict's one-line reason.
-  `kind`, `skill`, `declared_on` and `reason` are optional and written only when set, so older
+  `kind`, `skill`, `batch`, `declared_on` and `reason` are optional and written only when set, so older
   files keep their shape.
 - When a new experiment replaces a finished one, the old one becomes one line under
   `## Earlier experiments` (result, the whole `fixed_by`, metric, guard, expectation, skill, reason),
@@ -780,13 +781,13 @@ uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 
 `calibrate` is the weekly review. Say "calibrate" or "review the backlog" (or follow the
 nudge). The skill is `anomaly:calibrate`; it runs only when asked. It runs `measure`, shows the
-digest, tidies the backlog, lets you pick one batch of problems to fix, and records every fix
-as an experiment. A script does the ranking, the recording and the arithmetic:
+digest, tidies the backlog, lets you pick one batch of problems to fix, and records the batch
+as one experiment. A script does the ranking, the recording and the arithmetic:
 
 ```
 python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
 python plugins/anomaly/scripts/anomaly.py calibrate effort  --home <dir> --set <signature>=S|M|L [--set ...]
-python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
+python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
 python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>]
 python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s>
 python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert
@@ -854,6 +855,21 @@ applies them only after your explicit yes. After the change, `fix` writes `fixed
 `YYYY-MM-DD · <ref>` and sets the status to `fixed`. It refuses an experiment that `declare` did
 not write, and a `--date` before `declared_on`. A blank `check_by` becomes the fix day + 21 days.
 
+**A batch experiment** ([ADR-0031](adr/0031-one-experiment-per-calibrate-batch.md)). `declare`
+with several `--signature` values declares one experiment for the whole batch: each anomaly is
+checked as a single `declare` checks it, then gets the same block with one new `batch: <id>`
+(`new_batch_id` in `anomaly_loop/calibrate.py`), and the `declared:` line names them all and ends
+with `· batch <id>`. Options left out take the first signature's draft; `declare` refuses a later
+anomaly whose undeclared draft differs from that one in a value the command line leaves out, and a
+declare that names only part of a batch whose experiment has no result yet. `fix` with any
+member's signature records the same `fixed_by` and the status `fixed` in every member
+(`records.batch_members`), and a second `fix` is refused, so the batch's changes land as one ref.
+`verify` with any member judges the batch once: the primary metric over the sessions since the
+fix, and for `sightings since the fix`, and the fix-day sightings, those of every member
+(`own_sightings` in `anomaly_loop/verdict.py`). The result goes into every member, and a `revert`
+reopens each. `decide` writes your result into every member, once each one is due and beyond the
+numbers. Experiments due lists each member; one `verify` covers them all.
+
 **An addenda fix.** `fix --addendum '<rule>'`, given in place of `--ref`, makes the change
 itself: it appends the rule with its tag to the target's addenda file (see Addenda files), commits
 that file alone, prints `addendum: <tagged line>`, and the file (`addenda/<skill>.md` or
@@ -896,7 +912,7 @@ matter). Fewer is better for all of them.
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, the rule `worklog report` uses, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
-| `sightings since the fix` | the anomaly's own sightings. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
+| `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
 

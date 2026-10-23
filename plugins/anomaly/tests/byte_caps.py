@@ -27,7 +27,8 @@ def caps():
               (conduct.PARALLEL, conduct.PARALLEL_MAX_BYTES),
               (t.DocsAtFinishTest.DOCS_PASS, t.DocsAtFinishTest.DOCS_PASS_MAX_BYTES),
               (t.LookWavesTest.WAVES, t.LookWavesTest.WAVES_MAX_BYTES),
-              (t.BuildRunnerTest.RUNNER_DOC, t.BuildRunnerTest.RUNNER_MAX_BYTES)]
+              (t.BuildRunnerTest.RUNNER_DOC, t.BuildRunnerTest.RUNNER_MAX_BYTES),
+              (t.AmendedFactLinesTest.AMENDED, t.AmendedFactLinesTest.AMENDED_MAX_BYTES)]
     found = {}
     for path, cap in pairs:
         path = path.resolve()

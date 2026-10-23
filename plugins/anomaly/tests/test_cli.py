@@ -40,11 +40,11 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 625   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 855   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1135   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
-    REVIEW_BRIEF_MAX_BYTES = 3 * 1024 + 147   # the review skill's reviewer brief doc, loaded at dispatch; its last section is for the main window (AC-53); +147: the SubagentHandback and agent-ID line (autopilot-runner ticket 04, 2026-10-23)
+    REVIEW_BRIEF_MAX_BYTES = 3 * 1024 - 91   # the review skill's reviewer brief doc, loaded at dispatch; its last section is for the main window (AC-53); +147: the SubagentHandback and agent-ID line (autopilot-runner ticket 04, 2026-10-23); +252: `fact` lines written under `amend_facts`, `decision` lines handed back under conduct (autopilot-runner ticket 07, 2026-10-23); -490: those Amended-line rules moved to AMENDED.md, a pointer stays (autopilot-runner ticket 07 review, 2026-10-23)
     DOCS_AGENT = PLUGIN / 'agents' / 'docs.md'
     REVIEW_SKILL = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     REVIEW_BRIEF = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
@@ -2420,7 +2420,7 @@ class AmendedLinesDocsTest(unittest.TestCase):
 
     def test_the_main_window_shows_one_list_of_all_rounds_asks_one_yes_and_runs_ticket_amend_with_after_for_each(self):
         """AC-10."""
-        text = self.main_window_text()
+        text = AmendedFactLinesTest.amended_text(self)
         for phrase in ('end of the review', 'one list', 'all rounds', 'one yes',
                        "`ticket amend <file> --after <AC-n|D-n> '<text>'`"):
             with self.subTest(phrase=phrase):
@@ -2428,15 +2428,15 @@ class AmendedLinesDocsTest(unittest.TestCase):
 
     def test_a_proposed_line_that_names_no_ac_n_or_d_n_is_written_with_ticket_amend_and_no_after(self):
         """AC-11."""
-        text = self.main_window_text()
+        text = AmendedFactLinesTest.amended_text(self)
         self.assertRegex(text, r'no `?AC-n`? or `?D-n`?')
         self.assertIn("`ticket amend <file> '<text>'`", text)
         self.assertIn('without `--after`', text)
 
-    def test_the_main_window_writes_the_lines_also_when_build_is_the_caller_and_a_no_writes_none_and_lists_them(self):
-        """AC-12."""
-        text = self.main_window_text()
-        self.assertRegex(text, r'also when `?build`? is the caller')
+    def test_the_main_window_writes_the_lines_also_for_a_build_the_user_started_and_a_no_writes_none_and_lists_them(self):
+        """AC-12, and ticket 07's review (2026-10-23): a build the user started asks; a build under conduct hands back."""
+        text = AmendedFactLinesTest.amended_text(self)
+        self.assertRegex(text, r'a `?build`? the user started')
         self.assertIn('a no writes none', text)
         self.assertRegex(text, r'lists? them in the handoff')
 
@@ -3086,6 +3086,119 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assertIn('worklog start', steps.get('1', ''))
         self.assertIn('ticket set-status', steps.get('5', ''))
         self.assertLess(start.index('worklog start'), start.index('ticket set-status'))
+
+
+class AmendedFactLinesTest(unittest.TestCase):
+    """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
+    proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
+    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
+    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file so no line
+    above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
+    FEATURE = AmendedLinesDocsTest.FEATURE
+    BRIEFS = AmendedLinesDocsTest.BRIEFS
+    CONDUCT = ConductSkillTest.SKILL
+    AMENDED = PLUGIN / 'skills' / 'review' / 'AMENDED.md'
+    AMENDED_MAX_BYTES = 1536   # review's Amended-line rules, read by the main window only at the review's end (ticket 07 review, 2026-10-23)
+
+    def amended_text(self):
+        """Review's AMENDED.md, whitespace folded, backticks kept; fails while it is missing. AmendedLinesDocsTest calls it too."""
+        self.assertTrue(AmendedFactLinesTest.AMENDED.is_file(), 'skills/review/AMENDED.md is missing')
+        return ' '.join(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').split())
+
+    def amended_paragraph(self):
+        """Review's AMENDED.md, folded and lower-cased, backticks removed (ticket 07's review moved the rules there from BRIEFS.md)."""
+        return self.amended_text().replace('`', '').lower()
+
+    def test_amended_md_fits_its_cap_and_the_main_window_section_of_briefs_md_points_to_it(self):
+        """Ticket 07's review (2026-10-23): BRIEFS.md keeps a pointer; the rules load only at the review's end."""
+        self.amended_text()
+        self.assertLessEqual(self.AMENDED.stat().st_size, self.AMENDED_MAX_BYTES)
+        self.assertIn('AMENDED.md', AmendedLinesDocsTest.main_window_text(self))
+
+    def test_a_fact_line_names_the_file_line_that_shows_it_and_one_with_no_cite_is_a_decision_line(self):
+        """Ticket 07's review (2026-10-23), in the reviewer's item 11 and in AMENDED.md."""
+        item = next(line for line in self.FEATURE.read_text(encoding='utf-8').splitlines() if line.startswith('11. '))
+        self.assertRegex(' '.join(item.replace('`', '').split()).lower(), r'\bfact\b.{0,200}file:line that shows it')
+        self.assertRegex(self.amended_paragraph(), r'\bfact line\b.{0,60}file:line.{0,120}\bno cite\b.{0,40}\bdecision\b')
+
+    def test_the_auto_line_goes_to_a_runners_auto_lines_or_else_to_log_add_and_the_one_list_holds_only_unwritten_lines(self):
+        """Ticket 07's review (2026-10-23)."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'auto: amend_facts → written.{0,120}\brunner\b.{0,60}auto: lines.{0,80}\blog add\b')
+        self.assertRegex(text, r'\bone list\b.{0,40}\bnot yet written\b')
+
+    def test_under_conduct_the_branch_covers_a_runner_and_conducts_own_window(self):
+        """Ticket 07's review (2026-10-23): the caller picks the branch; an inline build under conduct also hands back."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'\bunder conduct\b.{0,40}\brunner\b.{0,40}conduct.s own window')
+
+    def go_on_text(self):
+        """Conduct's `## Go on or stop` section (steps 14 and 15), folded and lower-cased, backticks removed."""
+        text = self.CONDUCT.read_text(encoding='utf-8')
+        section = text.split('\n## Go on or stop', 1)[1].split('\n## ', 1)[0]
+        return ' '.join(section.replace('`', '').split()).lower()
+
+    def test_the_feature_agents_proposed_amended_step_labels_each_line_fact_or_decision(self):
+        """AC-24, D-17: item 11 names both labels; `fact` is a cite moved or a claim now false with what is true now."""
+        item = next(line for line in self.FEATURE.read_text(encoding='utf-8').splitlines() if line.startswith('11. '))
+        item = ' '.join(item.replace('`', '').split()).lower()
+        self.assertRegex(item, r'\bfact\b', 'item 11 has no `fact` label')
+        self.assertRegex(item, r'\bdecision\b', 'item 11 has no `decision` label')
+        self.assertRegex(item, r'\bfact\b.{0,80}\bcite\b.{0,40}moved', 'item 11 does not say a moved cite is a `fact` line')
+        self.assertRegex(item, r'\bnow false\b.{0,60}\btrue now\b', 'item 11 does not say a claim now false, with what is true now, is a `fact` line')
+
+    def test_with_amend_facts_at_auto_the_main_window_checks_each_fact_line_against_the_code_it_cites_and_writes_it_with_no_question(self):
+        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → written` is logged."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'amend_facts.{0,40}\bauto\b', 'the paragraph does not tie `amend_facts` at `auto` to the fact lines')
+        self.assertRegex(text, r'\bchecks? each fact line\b.{0,80}\bcode\b.{0,40}\bcites?\b', 'the main window does not check each `fact` line against the code it cites')
+        self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
+        self.assertIn('auto: amend_facts → written', text)
+        self.assertIn('log add <work-unit folder>', text, 'the `log add` call does not take the work-unit folder (fix round 2, 2026-10-23)')
+        self.assertIn('''anomaly.py" log add <work-unit folder> --stage review '<text>\'''', SkillFileTest.REVIEW_SKILL.read_text(encoding='utf-8'),
+                      "review SKILL.md's CLI block has no `log add` call (AMENDED.md points to it; extra docs keep no placeholder)")
+
+    def test_a_fact_line_the_check_does_not_confirm_becomes_a_decision_line(self):
+        """AC-25."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'(?:does not confirm|not confirmed|unconfirmed).{0,60}\bdecision\b',
+                         'a `fact` line the check does not confirm does not become a `decision` line')
+
+    def test_with_amend_facts_at_ask_every_line_is_a_decision_line(self):
+        """AC-25, D-17, and ticket 07's review (2026-10-23): so a runner never asks."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'amend_facts.{0,40}\bask\b.{0,60}\bevery line\b.{0,40}\bdecision\b',
+                         '`amend_facts` at `ask` does not make every line a `decision` line')
+
+    def test_a_review_the_user_started_keeps_its_one_yes_at_the_end_and_under_conduct_the_decision_lines_are_handed_back_not_asked(self):
+        """AC-26 (the BRIEFS half), D-36: the end-of-review yes is for a review the user started; with conduct the lines go
+        back to conduct, whose next stop asks them (runner.md and conduct's steps 14 and 15 are tested below and in BuildRunnerTest)."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'review the user started.{0,160}\bone yes\b.{0,80}\bend of the review\b|'
+                               r'\bone yes\b.{0,80}\bend of the review\b.{0,160}review the user started',
+                         'the paragraph does not keep the one yes at the end of a review the user started')
+        self.assertRegex(text, r'\bconduct\b.{0,200}\bdecision\b.{0,160}\bhand', 'the paragraph does not say that under conduct the `decision` lines are handed back')
+
+    def test_conducts_go_on_or_stop_asks_the_held_decision_lines_in_one_yes_at_the_next_real_stop_from_both_sources(self):
+        """AC-26, D-36 and the 2026-10-23 Amended line: the close summary and the Branch tip hand-back are the two sources."""
+        text = self.go_on_text()
+        self.assertRegex(text, r'\bdecision\b.{0,300}\bone yes\b.{0,200}\bnext real stop\b|\bnext real stop\b.{0,300}\bdecision\b.{0,200}\bone yes\b',
+                         'Go on or stop does not ask the held `decision` lines in one yes at the next real stop')
+        self.assertRegex(text, r'\bdecision\b.{0,400}\bclose summary\b.{0,120}\bbranch tip\b|\bdecision\b.{0,400}\bbranch tip\b.{0,120}\bclose summary\b',
+                         'Go on or stop does not name both sources of the held `decision` lines: the close summary and the Branch tip')
+        self.assertRegex(text, r'\bbranch tip\b.{0,40}\binline\b', 'Go on or stop does not name an inline build as a source')
+        self.assertRegex(text, r'\bone yes\b.{0,120}\bticket amend\b', 'Go on or stop does not write the held lines with `ticket amend` after the yes')
+        self.assertIn('a no writes none', text)
+        self.assertRegex(text, r'\bnext wave\b.{0,100}\breal stop\b', "a held line for a next-wave ticket does not make that wave's start a real stop")
+
+    def test_at_fresh_session_conduct_asks_the_held_decision_lines_in_one_yes_before_the_card_and_with_none_held_shows_the_card_at_once(self):
+        """AC-26, D-36 and the 2026-10-23 Amended line (user): step 15."""
+        text = self.go_on_text()
+        step = text[text.index('15. '):]
+        self.assertRegex(step, r'\bfresh_session\b.{0,300}\bdecision\b.{0,200}\bone yes\b.{0,120}\bbefore\b.{0,60}\bcard\b',
+                         'step 15 does not ask the held `decision` lines in one yes before the fresh-session card')
+        self.assertRegex(step, r'\bnone held\b.{0,120}\bcard\b.{0,60}\bat once\b.{0,60}\bno question\b|\bno\b.{0,20}\bheld\b.{0,120}\bcard\b.{0,60}\bat once\b',
+                         'step 15 does not show the card at once, with no question, when no decision line is held')
 
 
 if __name__ == '__main__':

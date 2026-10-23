@@ -232,7 +232,9 @@ the repository root. `hook_path` is not a command: it is a folder relative to th
 root (for example a folder of hook shims), which `build` passes as
 `git -c core.hooksPath=<worktree>/<hook_path> commit`. A `hook_path` that is absolute, holds a
 space or leaves the root with `..` stops `ports` with one `anomaly:` line naming where it came
-from. They come from three tiers; the first tier
+from. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap; slice runs it
+for its byte plan. It comes only from the override file, else it is unresolved: no repository
+file names it and nothing guesses it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
 
 1. **Explicit.** In `CLAUDE.md`, then `AGENTS.md`, a line `<label>: `<text>``, optionally a
@@ -271,6 +273,7 @@ e2e: <area e2e command>
 install: <install command>
 codegen: <codegen command>
 hook_path: <hook folder, relative to the repository root>
+byte_caps: <command that prints one `<path> <cap> <size>` line per capped file>
 base: <base branch>
 ui_check:
   port: <app port>
@@ -355,6 +358,7 @@ command e2e = [unresolved]
 command install = [unresolved]
 command codegen = [unresolved]
 command hook_path = [unresolved]
+command byte_caps = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet [core default]
 model implement_wide = opus [core default]
@@ -2731,6 +2735,11 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
   Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
   approves it.
+- The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
+  numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
+  raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
+  as one dated `D-n` (path, cap constant, new cap), which each ticket copies. Without the command
+  it skips the list. Build's byte-cap stop stays for a file whose raise in that `D-n` is not enough.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
   `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR
   draft lands in the first ticket that needs it, named in `Touches:`.

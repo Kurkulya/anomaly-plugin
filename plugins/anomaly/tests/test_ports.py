@@ -14,7 +14,7 @@ from tests.fixtures import GitFixture, run_cli, write_text
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
               'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
-COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')
+COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
@@ -491,11 +491,12 @@ class RepoLayerTest(PortsCase):
     def test_the_override_file_beats_a_guessed_command_and_fills_the_gaps(self):
         self.repo.write('package.json', json.dumps({'scripts': {'test': 'unit'}}))
         self.write_override('demo', 'verify: override-verify', 'e2e: override-e2e', 'codegen: <command>',
-                            'hook_path: .githooks')
+                            'hook_path: .githooks', 'byte_caps: python plugins/anomaly/tests/byte_caps.py')
         found = self.commands()
         self.assertEqual(found['verify'], ('override-verify', 'override'))
         self.assertEqual(found['e2e'], ('override-e2e', 'override'))
         self.assertEqual(found['hook_path'], ('.githooks', 'override'))
+        self.assertEqual(found['byte_caps'], ('python plugins/anomaly/tests/byte_caps.py', 'override'))   # AC-29: slice's byte plan runs it
         self.assertEqual(found['install'], ('npm install --ignore-scripts', 'guessed from package.json'))
         self.assertEqual(found['codegen'], ('', 'unresolved'))
 
@@ -511,6 +512,12 @@ class RepoLayerTest(PortsCase):
         self.write_override('demo', 'verify: override-verify')
         self.repo.write('CLAUDE.md', 'verify: `run-all`\n')
         self.assertEqual(self.commands()['verify'], ('run-all', 'CLAUDE.md'))
+
+    def test_byte_caps_comes_only_from_the_override_file_not_from_claude_md_or_a_package_json_script(self):
+        """AC-29, D-46: a CLAUDE.md line and a package.json script named `byte_caps` leave it unresolved."""
+        self.repo.write('CLAUDE.md', 'byte_caps: `x`\n')
+        self.repo.write('package.json', json.dumps({'scripts': {'byte_caps': 'y'}}))
+        self.assertEqual(self.commands()['byte_caps'], ('', 'unresolved'))
 
     def test_the_override_file_gives_ui_check_app_facts_and_risk_patterns(self):
         self.write_override('demo', 'ui_check:', '  port: 4000', '  width: 1280', '  theme_key: <key>',

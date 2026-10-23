@@ -13,6 +13,7 @@ Pick the mode from the user's words:
 
 - **capture** (default; "retro", "retrospective", "run the observe skill"): look back over a session.
 - **note** ("log this: ...", "note: ..."): one sighting, no analysis, no questions.
+- **auto** (a caller, `conduct` or `build`, says "auto mode"): Capture's Auto mode.
 - **lens stats** and **session kind**: small corrections, described near the end.
 
 ## The two commands
@@ -89,7 +90,7 @@ The script catches credentials in `name: value` or `name=value` form, URLs with 
 email addresses, pasted program output (stack traces and the like) and long opaque strings; it
 also refuses anything longer than one short line. Session ids and commit ids are fine. It cannot
 catch people's names or raw output in other shapes, so you must keep those out yourself. When the
-script refuses a text, reword it and run again; do not try to get around the check.
+script refuses a text, reword it and run again (auto mode: drop it); do not try to get around the check.
 
 ## Capture
 
@@ -153,7 +154,35 @@ script refuses a text, reword it and run again; do not try to get around the che
 11. End with: how many were logged, anything `reopened:` or `wontfix:` (say so in plain words),
     the `commit:` line, and the `top:` lines as the three highest scores.
 
-Done when every candidate is recorded, written to memory, or dropped by the user.
+Done when every candidate is recorded, written to memory, or dropped by the user (in auto mode,
+by its rules below).
+
+**Auto mode.** `conduct` runs it at its Finish, after ship; `build` runs it after a last-ticket
+close only when the user called build directly. It runs only when the `user_stop observe_offer`
+line of the caller's `ports` output says `auto`; at `ask` it does nothing (ship step 9 offers
+`/anomaly:observe`). Steps 1 to 8 as above, with these
+changes:
+
+- Step 2: this window, never a digest. Under `conduct`, the observe candidates in the runners'
+  close summaries and Branch tip hand-backs (their shape: `agents/runner.md`, Hand-backs) are
+  candidates too, each with its evidence.
+- Instead of step 9, decide each candidate yourself, with no question. Record every candidate that
+  matches an existing signature (step 8's match), and every new one backed by a user action (an
+  interrupt, a reject, a correction, praise) or a recorded count. A runner's candidate is backed
+  when it rests on a recorded count: fix rounds, Highs, a failed verify, a stop. Drop a new
+  candidate that rests only on your impression (step 6).
+- Write the batch with the recorded anomalies and the lens stats as Lens stats says, and run
+  `apply`, with no table and no question.
+- A text `apply` refuses (an `anomaly:` line for a sighting's `text`, `summary`, `fix`, `target` or
+  `scope`: `privacy.check_text` in `anomaly_loop/privacy.py`, called by `parse_sighting` in
+  `anomaly_loop/observe.py`): never reword it; the reword rule of the writing rules does not apply
+  here. Drop that item, keep the refusal for the report, and run `apply` again without it. Any
+  other `anomaly:` line: as the `apply` rules above.
+- One question, only for memory rows (the "both" and memory-only rows of step 7): show them, one
+  line each, and ask once which to write; write the chosen ones as step 10 says. No memory row: no
+  question.
+- The report is step 11's, then one `dropped:` line that lists each dropped candidate (impression
+  only) and each refused item with its `anomaly:` line, or `dropped: none`.
 
 ## Note
 

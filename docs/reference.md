@@ -397,7 +397,7 @@ user_stops:
 | `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
 | `context_stop` | `auto` | conduct's question, past 200k of context, whether to go on or start a fresh session |
 | `last_ticket` | `auto` | "last ticket of the session?" |
-| `observe_offer` | `auto` | ship's observe offer |
+| `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 
@@ -642,6 +642,18 @@ transcript never enters the main window. "log this: ..." records one sighting wi
 a one-line reply. The skill also records lens stats (one line per reviewer, accepted and rejected)
 and lets you correct a session's kind. The `review` and `build` skills record their own lenses, under the
 fixed names that `lens tally add` holds (see lens tally).
+
+**Auto mode.** With `observe_offer` at `auto` (see User stops), `conduct` runs the capture at its
+finish, after ship, and `build` runs it after a last-ticket close only when you called build
+directly (under `conduct`, only `conduct` runs it). It works from its own window and, under
+`conduct`, the runners' observe candidates; a runner's candidate counts as evidence when it rests on
+a recorded count (fix rounds, Highs, a failed verify, a stop). With no table and no question it
+records every candidate that matches an existing signature and every new one backed by your action
+(an interrupt, a reject, a correction, praise) or a recorded count, and writes the lens stats; it
+drops a new candidate that rests only on the agent's impression. A text that `observe apply`
+refuses is never reworded: its item is dropped and the refusal reported. Its one question is about
+memory rows only, and its report ends with a `dropped:` line naming each dropped item. At `ask`
+it does nothing, and ship offers `/anomaly:observe` as before.
 
 The judgement is the skill's; the writing is a script. Two subcommands, used by the skill:
 
@@ -2802,8 +2814,9 @@ finds the root cause and changes no source.
 
 `anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
-`plugins/anomaly/skills/ship/SKILL.md` (5216 bytes or less); the docs gate `DOCS-GATE.md` (2 KB or less)
-is read only at the ready gate. Its only pre-approved tool is the CLI.
+`plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
+Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
@@ -2816,7 +2829,8 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
   never pushes to the base branch, never forces, and does not retry a refused push. With no
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
   `mr ready` and `mr show`.
-- **End.** One line each offering `/anomaly:observe` and `/clear`, and one `ship` work-unit line.
+- **End.** One line each offering `/anomaly:observe` (not when `conduct` called it and `observe_offer` is `auto`) and `/clear`,
+  and one `ship` work-unit line.
 
 ## The conduct skill
 
@@ -2928,7 +2942,8 @@ only at the Run step, and the docs-pass brief
   after it, over all its rounds), one full verify and the `ui_check` port (with `look` ACs: over
   every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
   `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
-  to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate. Step 18's `mr finish` call writes
+  to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate and, after it,
+  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates. Step 18's `mr finish` call writes
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.

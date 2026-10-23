@@ -31,7 +31,7 @@ counts write nothing, so repeating a run does not inflate the counts; a smaller 
 Free text (sighting, summary, fix, target, scope) is the writer's own process wording: one short
 line that privacy.privacy_problems finds nothing in. Repository, session and lens names are
 single tokens (privacy.is_identifier), so no value can add a line or a separator to a sighting.
-Anything refused is reworded by the writer, never silently altered.
+Anything refused is reworded by the writer (the skill's auto mode drops it instead), never silently altered.
 """
 import json
 from dataclasses import dataclass, field

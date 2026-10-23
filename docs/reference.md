@@ -2010,10 +2010,14 @@ for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. N
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
 fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
-keep the same size and description limits. The eighth, `anomaly:survey` (eight agents in all), is
-the one agent that is not read-only: it runs Bash and writes files, for the research and tests
+keep the same size and description limits. The eighth, `anomaly:survey`, is not read-only: it
+runs Bash and writes files, for the research and tests
 dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md)). It pins no model either
-and keeps the same limits.
+and keeps the same limits. Three more agents are not read-only either
+([ADR-0034](adr/0034-build-runs-in-a-build-runner.md)): `anomaly:implement` and
+`anomaly:test-writer`, the core defaults of the `implementer` and `test_writer` ports, and
+`anomaly:runner`, the build runner `conduct` dispatches (eleven agents in all). They pin no model
+and keep the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2025,6 +2029,9 @@ and keeps the same limits.
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
 | `anomaly:survey` | one research or probe task a skill hands it: web searches and fetches, repository reads, commands; tools Read, Grep, Glob, Bash, Write, WebSearch and WebFetch; model role `survey`; writes only to the output path and the other paths its task names, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
+| `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
+| `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>` or `waiting: <agent id> <why>`, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
@@ -2779,9 +2786,10 @@ branch, then takes the one MR to the ready gate. It is model-invocable but acts 
 request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
 kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
 `PARALLEL.md` only after you pick a parallel wave, the look-wave text `WAVES.md` only for a parallel
-wave with `look` tickets and at the finish of a unit with `look` ACs, and the docs-pass brief
+wave with `look` tickets and at the finish of a unit with `look` ACs, the runner text `RUNNER.md`
+only at the Run step, and the docs-pass brief
 `DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
-`PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
+`PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES`, `RUNNER_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
 `plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Start.** `worklog start`, `ports`, then `frontier` (its warnings are shown; blockers stop the
@@ -2797,7 +2805,21 @@ wave with `look` tickets and at the finish of a unit with `look` ACs, and the do
   its `Touches:` paths. A ticket whose gate is closed waits. An agent on the `deep_analysis` model
   role, with effort, writes research notes to `research/NN-slug.md` in the unit folder, and a
   `ticket amend` line puts their path on the ticket, so `build` passes it on.
-- **Run.** `anomaly:build` once per ticket, in `frontier` order. With an `origin`, one plain
+- **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
+  on the `orchestrate` model role, with effort, gets the ticket's absolute path, the integration
+  worktree and the "last review" value, runs `anomaly:build` through the Skill tool and hands back
+  one of three things. A close summary of at most 12 lines: the ticket and merge sha, the
+  `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
+  observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
+  `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
+  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A run that ends
+  with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
+  ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
+  SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
+  `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below 2, and for one ticket whose runner hands back
+  `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
+  which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls
   `anomaly:ship` for the draft MR; a `ci` port that is not on its core default starts `ci watch` in
   the background.

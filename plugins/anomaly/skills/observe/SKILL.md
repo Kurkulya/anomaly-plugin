@@ -159,8 +159,8 @@ by its rules below).
 
 **Auto mode.** `conduct` runs it at its Finish, after ship; `build` runs it after a last-ticket
 close only when the user called build directly. It runs only when the `user_stop observe_offer`
-line of the caller's `ports` output says `auto`; at `ask` it does nothing (ship step 9 offers
-`/anomaly:observe`). Steps 1 to 8 as above, with these
+line of the caller's `ports` output says `auto`; at `ask` it does nothing (where ship runs, its step 9
+offers `/anomaly:observe`). Steps 1 to 8 as above, with these
 changes:
 
 - Step 2: this window, never a digest. Under `conduct`, the observe candidates in the runners'

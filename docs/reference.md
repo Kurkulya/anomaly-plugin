@@ -2026,9 +2026,9 @@ The modes, in one line each (the full dispatch table is in
   line, which `anomaly:feature` labels `fact` (a cite moved, or a claim now false, with what is
   true now and the file:line that shows it) or `decision`; a line with no cite is a `decision`
   line. With the user stop `amend_facts` at `auto` (its core default), the main window checks
-  each `fact` line against the code it cites and writes it with `ticket amend` and no question;
-  `auto: amend_facts → written` goes into a build runner's `auto:` lines, or else into `log.md`
-  through `log add`. A line the check does not confirm becomes a `decision` line. With
+  each `fact` line against the code it cites and writes one that states just the moved cite or the corrected claim with `ticket amend` and no question;
+  `auto: amend_facts → <ticket>` goes into a build runner's `auto:` lines, or else into `log.md`
+  through `log add`. Any other line, or one the check does not confirm, becomes a `decision` line. With
   `amend_facts` at `ask`, every line is a `decision` line. Under `conduct` (a build runner, or
   `conduct`'s own window for an inline build), the `decision` lines are handed back unasked;
   `conduct` asks them in one yes at its next real stop (before the fresh-session card at a

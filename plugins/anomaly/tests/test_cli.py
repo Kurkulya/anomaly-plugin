@@ -2719,7 +2719,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23)
+    RUNNER_MAX_BYTES = 1024 + 89   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 

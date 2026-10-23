@@ -218,7 +218,7 @@ class AddTest(LensCase):
         """AC-30: a bad count, an unknown lens, revised above accepted or a malformed item writes none of the items."""
         self.add_items_ok('security:1:0')
         before = self.tally_path.read_bytes()
-        for bad, fragments in (('feature:x:0', ()), ('feature:1:-1', ()), ('naming:1:0', ('known lens',)),
+        for bad, fragments in (('feature:x:0', ('feature:x:0',)), ('feature:1:-1', ()), ('naming:1:0', ('known lens',)),
                                ('feature:1:0:2', ('revised', 'accepted')), ('feature', ()), ('feature:1', ())):
             with self.subTest(item=bad):
                 assert_cli_error(self, self.add_items('code:3:1', bad, 'plan:2:0'), *fragments)

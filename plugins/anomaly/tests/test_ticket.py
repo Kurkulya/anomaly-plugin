@@ -555,7 +555,7 @@ class AmendTest(TicketTestCase):
             for bad, fragment in (('ask kim.lee@example.com about it', 'email address'), ('first\nStatus: done', 'line')):
                 with self.subTest(file=path.name, bad=fragment):
                     result = self.run_ticket('amend', str(path), *extra, 'good note A', bad, 'good note B')
-                    self.assert_error(result, fragment)
+                    self.assert_error(result, fragment, 'note 2')
                     self.assertEqual(path.read_bytes(), text.encode('utf-8'))
 
 

@@ -61,6 +61,7 @@ UPSTREAM_HEADING = "## Upstream reports not yet sent (offer each; send one only 
 ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
 COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
 BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
+OVERDUE_LIMIT = 10   # `declare` is refused while more experiments than this are past their check date with no verdict
 
 
 # ---------- batches ----------
@@ -434,6 +435,21 @@ def new_batch_id(anomalies):
             return batch
 
 
+def check_overdue(anomalies, today, label):
+    """Refuse a new experiment while more than OVERDUE_LIMIT experiments are past their check date with no verdict
+    (records.is_due: a fix recorded and a check date on or before `today`; not the session trigger of
+    trends.experiment_due). The members of a batch (records.batch_members) count once."""
+    counted, overdue = set(), 0
+    for anomaly in anomalies:
+        if anomaly.signature in counted or not records.is_due(anomaly, today):
+            continue
+        counted.update(member.signature for member in records.batch_members(anomalies, anomaly))
+        overdue += 1
+    if overdue > OVERDUE_LIMIT:
+        raise RecordError(f'{label}: {overdue} experiments are past their check date with no verdict, more than '
+                          f'{OVERDUE_LIMIT}; verify or decide them first (`calibrate verify`, `calibrate decide`)')
+
+
 def run_declare(args, environ):
     """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
     id (ADR-0031); options left out keep the draft of the first one."""
@@ -442,11 +458,12 @@ def run_declare(args, environ):
     anomalies = addenda.writable(context)
     members = [addenda.find(anomalies, signature) for signature in dict.fromkeys(args.signature)]
     signatures = [member.signature for member in members]
+    label = f'experiment for {", ".join(signatures)}'
     for member in members:
         check_declarable(context, member, args.approved)
         check_whole_batch(anomalies.values(), member, signatures)
+    check_overdue(list(anomalies.values()), today, label)
     anomaly = members[0]
-    label = f'experiment for {", ".join(signatures)}'
     current = anomaly.experiment
     draft = current if current is not None and not current.result else records.Experiment()
     given = {key for key in DRAFT_FIELDS if getattr(args, key) is not None}   # the values the command line gives

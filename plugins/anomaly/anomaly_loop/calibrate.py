@@ -567,7 +567,7 @@ def check_skill_budget(context, label, ref, budget):
     skills = PurePosixPath(gitrepo.relative_specs(repo, [folder])[0]) / 'skills'
     changes = gitrepo.line_changes(repo, gitrepo.merge_range(commit))
     grown = [f'{path} (+{added - deleted})' for added, deleted, path in changes
-             if added > deleted and PurePosixPath(path).name == 'SKILL.md'
+             if added > deleted and PurePosixPath(path).name == flags.SKILL_FILE
              and PurePosixPath(path).parent.parent == skills]
     if grown and not budget:
         raise RecordError(f'{label}: {gitrepo.short(commit)} adds more lines than it removes in {", ".join(grown)}; '

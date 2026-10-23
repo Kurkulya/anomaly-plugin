@@ -15,7 +15,8 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
               `Red-changed:` lines), or add `Red-changed: <reason>`  (additive lines)
   proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
-              replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`
+              replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
+              and a look or measure AC needs its `Proof:` line on any ticket
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
   amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n
               line of a ticket / stories.md / decisions.md; one refused note writes none

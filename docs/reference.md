@@ -656,8 +656,9 @@ model cost:
   a reason other than its check date says why.
 - **Experiment results**: one line that counts the current experiments by result:
   `keep N · unproven N · revert N · inconclusive N · pending N` (`pending` is an experiment
-  with no result yet). `unproven` is its own count and is never added to `keep`. An earlier
-  experiment kept under `## Earlier experiments` is not counted.
+  with no result yet). `unproven` is its own count and is never added to `keep`. A batch
+  experiment counts once (`records.one_per_batch`), while Experiments due lists each member. An
+  earlier experiment kept under `## Earlier experiments` is not counted.
 - **Tried and reverted**: experiments with the result `revert`: anomaly, target, metric,
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
@@ -760,7 +761,8 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
 resume or clear). In the first session of an ISO week it prints one line when an open problem
-has a score of 4 or more, or an experiment is due; otherwise nothing. The week is marked in
+has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
+count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 It uses no model: the line is a JSON `systemMessage`, which is shown to you and not added to
 the model's context (plain output from a start hook would be). The hook gets `home` and the data

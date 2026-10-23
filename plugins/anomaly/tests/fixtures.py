@@ -180,14 +180,15 @@ def metrics_row(session_id, day, weighted=1000.0, active_min=10.0, interrupts=0,
 
 def write_experiment_anomaly(home, signature, target='demo-skill', metric='active minutes', check_by='',
                              result='', proposed_fix='Change the thing.\nSecond line.', kind='', guard='rework',
-                             declared_on='', skill='', **anomaly_fields):
+                             declared_on='', skill='', batch='', **anomaly_fields):
     """An anomaly file with an experiment block, written through the records owner; any other
     Anomaly field (status, fixed_by, last_seen ...) can be set by keyword. The fix counts as made
     (fixed_by is set), because an experiment without a fix is never due. `kind` is the experiment's
-    session kind; `declared_on` the day it was declared; `skill` the new skill of a switch-over."""
+    session kind; `declared_on` the day it was declared; `skill` the new skill of a switch-over; `batch`
+    the id of a batch experiment."""
     from anomaly_loop import records
     experiment = records.Experiment(expect='faster', metric=metric, guard=guard, kind=kind, skill=skill,
-                                    declared_on=declared_on, check_by=check_by, result=result)
+                                    batch=batch, declared_on=declared_on, check_by=check_by, result=result)
     fields = dict(signature=signature, kind='problem', category='tool-economy', target=target, scope='global',
                   proposed_fix=proposed_fix, first_seen='2026-09-01', last_seen='2026-10-01',
                   fixed_by='2026-09-10', experiment=experiment)

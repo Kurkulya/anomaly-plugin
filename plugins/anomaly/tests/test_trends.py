@@ -344,6 +344,13 @@ class ExperimentResultsTest(TrendsCase):
         self.assertEqual(self.section(), [
             '## Experiment results', '- keep 1 · unproven 2 · revert 1 · inconclusive 1 · pending 1'])
 
+    def test_a_batch_experiment_counts_once_whatever_its_number_of_members(self):
+        for n in range(5):
+            write_experiment_anomaly(self.home, f'member-{n}', result='keep', batch='batch-one')
+        write_experiment_anomaly(self.home, 'alone', result='keep')
+        self.assertEqual(self.section(), [
+            '## Experiment results', '- keep 2 · unproven 0 · revert 0 · inconclusive 0 · pending 0'])
+
     def test_an_archived_experiment_and_an_anomaly_without_experiment_are_not_counted(self):
         from anomaly_loop import records
         path = write_experiment_anomaly(self.home, 'retried', result='revert')

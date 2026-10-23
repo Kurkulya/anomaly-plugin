@@ -42,9 +42,10 @@ def claim_week(today, marker):
 
 
 def summary_line(context):
-    """The line for the context's anomalies, or None when nothing needs the user."""
+    """The line for the context's anomalies, or None when nothing needs the user. A due batch experiment counts
+    once (records.one_per_batch)."""
     hot = [a for a in records.ranked(context.anomalies) if a.kind == 'problem' and a.score >= NUDGE_MIN_SCORE]
-    due = trends.due_experiments(context)
+    due = records.one_per_batch(a for a, _ in trends.due_experiments(context))
     parts = []
     if hot:
         parts.append(f'{plural(len(hot), "open problem")} with score >= {NUDGE_MIN_SCORE} '

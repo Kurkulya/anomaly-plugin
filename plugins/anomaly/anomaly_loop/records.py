@@ -362,10 +362,28 @@ def batch_members(anomalies, anomaly):
     anomalies of one batch experiment (ADR-0031). Only the anomaly itself when its experiment has no batch.
     Another anomaly closed as `wontfix` or `stale` (by `close` or `merge`) is no longer a member, so a fix,
     a result or a new declare leaves it as it is; `fixed` and `reopened` ones stay members."""
-    batch = getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+    batch = batch_id(anomaly)
     return [anomaly] + [other for other in anomalies if batch and other.signature != anomaly.signature
                         and other.experiment is not None and other.experiment.batch == batch
                         and other.status not in LEFT_BATCH]
+
+
+def batch_id(anomaly):
+    return getattr(anomaly.experiment, 'batch', '')   # no experiment (None) has no batch
+
+
+def one_per_batch(anomalies):
+    """`anomalies` in their order, keeping only the first one of each batch id: one entry per experiment, so a
+    batch experiment counts once wherever experiments are counted (ADR-0031). An anomaly without a batch is kept."""
+    seen = set()
+    kept = []
+    for anomaly in anomalies:
+        batch = batch_id(anomaly)
+        if batch and batch in seen:
+            continue
+        seen.add(batch)
+        kept.append(anomaly)
+    return kept
 
 
 def fixed_by_text(day, ref):

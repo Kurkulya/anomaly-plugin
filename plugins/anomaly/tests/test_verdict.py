@@ -143,9 +143,12 @@ PER_TICKET = 'active minutes per merged ticket'   # AC-31
 
 
 class MinutesPerTicketTest(CalibrateCase):
-    def build_line(self, session, stage='build', ticket=None, ended='2026-10-01 10:40'):
+    def build_line(self, session, stage='build', ticket=None, ended='2026-10-01 10:40', feature='feat-a'):
         records.append_work_unit(self.home, records.work_unit_record(
-            'feat-a', stage, session, '2026-10-01', ended=ended, ticket=ticket))
+            feature, stage, session, '2026-10-01', ended=ended, ticket=ticket))
+
+    def values(self, rows):
+        return verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
 
     def test_a_session_value_is_its_active_minutes_divided_by_its_ended_build_lines_with_a_ticket(self):
         rows = [metrics_row('s1', '2026-10-01', active_min=60.0),
@@ -161,6 +164,24 @@ class MinutesPerTicketTest(CalibrateCase):
             self.build_line('other-session', ticket=ticket)
         found = verdict.resolve_metric(PER_TICKET).read(self.ctx(), None, rows, None)
         self.assertEqual(found.values, (20.0,))        # s2 and s3 (no line at all) are left out, not 0
+
+    def test_a_repeated_build_line_counts_once_and_the_same_number_in_another_unit_counts_apart(self):
+        for ticket, feature in (('01', 'feat-a'), ('01', 'feat-a'), ('02', 'feat-a'), ('01', 'feat-b')):
+            self.build_line('s1', ticket=ticket, feature=feature)
+        self.assertEqual(self.values([metrics_row('s1', '2026-10-01', active_min=60.0)]).values, (20.0,))
+
+    def test_a_session_with_only_an_ad_hoc_build_line_counts_one_merged_ticket(self):
+        self.build_line('s1', ticket=None, feature='light')   # a unit with no ticket number on any line
+        self.assertEqual(self.values([metrics_row('s1', '2026-10-01', active_min=30.0)]).values, (30.0,))
+
+    def test_the_window_value_is_the_median_of_the_sessions(self):
+        for session, tickets in (('s1', ('01', '02', '03')), ('s2', ('04',)), ('s3', ('05', '06', '07'))):
+            for ticket in tickets:
+                self.build_line(session, ticket=ticket)
+        found = self.values([metrics_row('s1', '2026-10-01', active_min=60.0),
+                             metrics_row('s2', '2026-10-01', active_min=60.0),
+                             metrics_row('s3', '2026-10-01', active_min=90.0)])
+        self.assertEqual((found.values, found.value), ((20.0, 60.0, 30.0), 30.0))   # the mean would be 36.7
 
     def test_the_metric_is_declared_as_a_primary_with_the_late_catch_guard(self):
         self.assertEqual(verdict.experiment_metrics('slow-check', PER_TICKET, 'late-catch sightings'),

@@ -2814,8 +2814,9 @@ finds the root cause and changes no source.
 
 `anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
-`plugins/anomaly/skills/ship/SKILL.md` (its byte cap is `ShipSkillTest.SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`); the docs gate `DOCS-GATE.md` (2 KB or less)
-is read only at the ready gate. Its only pre-approved tool is the CLI.
+`plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
+Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is

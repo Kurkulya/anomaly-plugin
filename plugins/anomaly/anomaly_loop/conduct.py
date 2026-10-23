@@ -32,9 +32,9 @@ CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'   # the actions of `conduct next`
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
 PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
-for _stop in (PARALLEL_PICK, CONTEXT_STOP):   # a rename in constants.USER_STOPS fails here, not at a lookup
-    if _stop not in dict(USER_STOPS):
-        raise RuntimeError(f'conduct next decides the user stop {_stop}, which constants.USER_STOPS no longer names')
+if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in constants.USER_STOPS fails here, not at a lookup
+    raise RuntimeError(f'conduct next decides the user stops {PARALLEL_PICK} and {CONTEXT_STOP}; '
+                       'constants.USER_STOPS no longer names one of them')
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)

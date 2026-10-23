@@ -1490,9 +1490,9 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   carry, so conduct may still move a `par` ticket to `seq`.
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
   outside brackets that has a `/`, ends in a file extension of two or more letters, or is a dotfile
-  such as `.gitignore`. A bracketed note is never read for paths. The seam rule is per `seams.md` line: two tickets clash when each touches an
-  owner file of one line (`seams.names_path`, one direction: the ledger's owner path is the end of the
-  ticket's path), the same file or two. The reason names the seam, the file the ticket touches and
+  such as `.gitignore`. A bracketed note is never read for paths. The seam rule is per `seams.md`
+  line: two tickets clash when each touches an owner file of one line (`seams.names_path`, one
+  direction: the ledger's owner path is the end of the ticket's path), the same file or two. The reason names the seam, the file the ticket touches and
   the other ticket. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
   turns `fresh_session` into the question, and `parallel_pick` turns a `parallel` wave into it (a

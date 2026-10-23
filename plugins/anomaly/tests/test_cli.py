@@ -3070,7 +3070,8 @@ class ParallelRunnersTest(unittest.TestCase):
         real counts, and keeps the decision Amended lines for conduct's next stop (build's Close has no step for them, D-36)."""
         tip = self.item_with(self.items(self.RUNNER, numbered=False), self.STOP, r'\btip\b', self.NO_MERGE) or ''
         for token in ('without the merge sha', 'suites', 'type-checks', 'reviewer passes', 'highs', 'fix rounds', 'open:',
-                      'auto:', 'stops you met', 'observe candidates', 'decision amended lines', "build's close"):
+                      'auto:', 'stops you met', 'observe candidates', 'decision amended lines', "counts and lines to build's close",
+                      'keeps the decision lines for its next stop'):
             with self.subTest(token=token):
                 self.assertIn(token, tip)
         self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'enter at merge', r'counts and lines for its close', r'decision amended lines wait for conduct\'s next stop'),

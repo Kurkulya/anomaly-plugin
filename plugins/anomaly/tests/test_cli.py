@@ -3377,6 +3377,15 @@ class FinishFixesTest(unittest.TestCase):
         self.assertTrue(any(all(word in sentence for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
                         'no sentence of TEST-WRITER.md says the byte-cap stop stays when the raise in the slice D-n is not enough')
 
+    def test_the_runner_runs_build_for_conduct_so_builds_not_conduct_checks_hold_inside_a_runner(self):
+        """Cumulative review (Low): build's Close step 6 runs observe's auto mode only when the user called build directly,
+        "not `conduct`"; inside a runner, build's caller must read as `conduct`."""
+        runner = (PLUGIN / 'agents' / 'runner.md').read_text(encoding='utf-8').replace('`', '').lower().splitlines()
+        line = next((part for part in runner if part.startswith('- ') and 'anomaly:build' in part and 'skill tool' in part), '')
+        self.assertTrue(line, 'runner.md has no bullet that runs anomaly:build through the Skill tool')
+        self.assertRegex(line, r'\bfor conduct\b|\bcaller is conduct\b|\bon conduct.s behalf\b',
+                         'runner.md does not say it runs build for `conduct`')
+
 
 if __name__ == '__main__':
     unittest.main()

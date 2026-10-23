@@ -281,6 +281,12 @@ class SkillFileTest(unittest.TestCase):
             self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
         return '\n'.join(path.read_text(encoding='utf-8') for path in (self.REVIEW_SKILL, self.REVIEW_BRIEF))
 
+    def delta_text(self):
+        """The review skill's delta rounds doc, loaded only for a delta or conflict-merge round; fails while it is missing."""
+        path = self.REVIEW_SKILL.parent / 'delta-rounds.md'
+        self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
+        return path.read_text(encoding='utf-8')
+
     def test_the_review_skill_is_model_invocable_and_its_description_names_build_and_conduct(self):
         """AC-43 (the 250-character limit is the all-skills check above)."""
         self.assertTrue(self.REVIEW_SKILL.is_file())
@@ -306,8 +312,7 @@ class SkillFileTest(unittest.TestCase):
 
     def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
         """Dogfood AC-11: `worklog add` consumes the start, so a later round's add had none to read."""
-        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
-        section = text.split('## Delta rounds', 1)[1].split('\n## ', 1)[0]
+        section = self.delta_text()
         self.assertIn('worklog start', section)
         self.assertIn('docs-only included', section)   # calibrate-fixes-1 ticket 05: every fix round gets a delta round
 
@@ -321,7 +326,7 @@ class SkillFileTest(unittest.TestCase):
 
     def test_a_delta_round_after_only_medium_low_or_nit_fixes_reports_only_blocker_and_high_and_a_new_lower_finding_is_open(self):
         """Calibrate-fixes-1 ticket 05, AC-17 (D-11): the three clauses sit in one block of the review text."""
-        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
+        text = self.REVIEW_SKILL.read_text(encoding='utf-8') + '\n\n' + self.delta_text()
         blocks = [' '.join(block.split()) for block in text.split('\n\n')]
         blocks = [block for block in blocks if 'only blocker and high' in block.lower()]
         self.assertEqual(len(blocks), 1, 'no block of the review text says a lower-fix delta round reports only Blocker and High')
@@ -444,8 +449,7 @@ class SkillFileTest(unittest.TestCase):
 
     def test_a_delta_round_on_a_rule_trace_ticket_reruns_the_rules_pass_on_the_fixed_skill(self):
         """Rule-trace ticket AC-1: rules mode has no diff range, so the re-run is review's answer to a delta request."""
-        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
-        section = text.split('## Delta rounds', 1)[1].split('\n## ', 1)[0].lower()
+        section = self.delta_text().lower()
         self.assertIn('rule trace', section)
         self.assertIn('rules', section)
         self.assertRegex(section, r'fixed|again|re-?run')
@@ -1224,7 +1228,7 @@ class PlanGateReviewTest(unittest.TestCase):
 
     def test_a_plan_mode_delta_round_rechecks_the_changed_lines_and_the_caller_passes_the_work_unit_folder(self):
         """AC-15: a fix gets a delta round from the same agent."""
-        section = self.section('## Delta rounds').lower()
+        section = (self.REVIEW / 'delta-rounds.md').read_text(encoding='utf-8').lower()
         self.assertIn('anomaly:plan', section)
         self.assertRegex(section, r'stories\.md')
         self.assertRegex(section, r'decisions\.md')

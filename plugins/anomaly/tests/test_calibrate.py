@@ -745,13 +745,16 @@ class FixCommandTest(CalibrateCase):
         self.assertEqual((self.anomaly('slow-check').fixed_by, self.anomaly('slow-check').status), ('', 'open'))
 
     def test_a_commit_that_removes_as_many_lines_as_it_adds_or_changes_no_skill_needs_no_budget(self):
-        self.declared('swap-rule', 'edit-docs')
+        self.declared('swap-rule', 'edit-docs', 'stray-file')
         swap = self.plugin_commit('skills/calibrate/SKILL.md', '# calibrate\nold rule\n', '# calibrate\nnew rule\n')
         notes = self.plugin_commit('docs/notes.md', '# notes\n', '# notes\nmore\nlines\n')
+        stray = self.plugin_commit('docs/SKILL.md', '# notes\n', '# notes\nmore\nlines\n')   # a SKILL.md outside skills/<name>/
         self.call('fix', '--signature', 'swap-rule', '--ref', swap)
         self.call('fix', '--signature', 'edit-docs', '--ref', notes)
-        self.assertEqual([self.anomaly(s).fixed_by for s in ('swap-rule', 'edit-docs')],
-                         [f'{TODAY.isoformat()} · {swap}', f'{TODAY.isoformat()} · {notes}'])
+        self.call('fix', '--signature', 'stray-file', '--ref', stray)
+        self.assertEqual([self.anomaly(s).fixed_by for s in ('swap-rule', 'edit-docs', 'stray-file')],
+                         [f'{TODAY.isoformat()} · {swap}', f'{TODAY.isoformat()} · {notes}',
+                          f'{TODAY.isoformat()} · {stray}'])
 
     def test_the_budget_text_is_recorded_in_every_member_of_a_batch(self):
         self.batch_members(metric='active minutes', guard='rework sightings', fixed_by='', check_by='',

@@ -147,6 +147,9 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    the plan of the change first, wait for the user's go, and write the failing test before the
    code.
 
+   The fixes of one experiment share one home and one ref: one commit, or one addenda rule. A
+   problem whose fix needs another home goes in another batch, at a later review.
+
 2. **Declare the experiment before touching anything**, once for the batch: one `--signature` for
    each problem the user agreed to fix. With the user, choose:
    - `--expect`: the effect, in one line;
@@ -171,10 +174,11 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    names; tell the user, and offer to declare again with a number as the metric and `interrupts`
    as the guard. It names any reverted attempt on the same target; mention it to the user.
 
-3. **Make the changes**, each in its home, the way that home works, and only what the user agreed to.
+3. **Make the changes** in their one home, the way that home works, and only what the user agreed to.
 
 4. **Record the fix** once, with `fix --ref <commit id or file path>` and any one signature of the
-   batch: every anomaly of it gets the same ref and date (add `--date` when the change
+   batch: every anomaly of it gets the same ref and date, and a second `fix` is refused, so the
+   changes must land as that one ref (add `--date` when the change
    landed on an earlier day; it can never be earlier than the day the experiment was declared).
    For an addenda fix home (step 5), skip step 3: `fix --addendum` makes the change and records it.
    The anomalies become `fixed`; a new sighting of one later reopens it.

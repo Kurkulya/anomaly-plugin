@@ -496,8 +496,7 @@ def open_wave_proofs(folder):
     """The names of the unit's tickets that hold an open `Proof: look wave <n>` line (`ticket proof --wave`): the full
     value is read, since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
     return [path.stem for path in frontier.ticket_paths(folder / check.TICKETS_DIR)
-            if any(value.split()[:2] == [ticket.LOOK, ticket.PROOF_WAVE]
-                   for value in ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof'))]
+            if any(map(ticket.is_wave_proof, ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof')))]
 
 
 def write_gate(args, label):

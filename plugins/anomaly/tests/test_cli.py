@@ -3088,5 +3088,84 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assertLess(start.index('worklog start'), start.index('ticket set-status'))
 
 
+class AmendedFactLinesTest(unittest.TestCase):
+    """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
+    proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
+    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
+    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file so no line
+    above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
+    FEATURE = AmendedLinesDocsTest.FEATURE
+    BRIEFS = AmendedLinesDocsTest.BRIEFS
+    CONDUCT = ConductSkillTest.SKILL
+
+    def amended_paragraph(self):
+        """The main-window text from `Proposed Amended` to the end of BRIEFS.md, folded and lower-cased."""
+        text = AmendedLinesDocsTest.main_window_text(self).replace('`', '').lower()
+        start = text.find('proposed amended')
+        self.assertNotEqual(start, -1, 'review BRIEFS.md main-window section has no Proposed Amended paragraph')
+        return text[start:]
+
+    def go_on_text(self):
+        """Conduct's `## Go on or stop` section (steps 14 and 15), folded and lower-cased, backticks removed."""
+        text = self.CONDUCT.read_text(encoding='utf-8')
+        section = text.split('\n## Go on or stop', 1)[1].split('\n## ', 1)[0]
+        return ' '.join(section.replace('`', '').split()).lower()
+
+    def test_the_feature_agents_proposed_amended_step_labels_each_line_fact_or_decision(self):
+        """AC-24, D-17: item 11 names both labels; `fact` is a cite moved or a claim now false with what is true now."""
+        item = next(line for line in self.FEATURE.read_text(encoding='utf-8').splitlines() if line.startswith('11. '))
+        item = ' '.join(item.replace('`', '').split()).lower()
+        self.assertRegex(item, r'\bfact\b', 'item 11 has no `fact` label')
+        self.assertRegex(item, r'\bdecision\b', 'item 11 has no `decision` label')
+        self.assertRegex(item, r'\bfact\b.{0,80}\bcite\b.{0,40}moved', 'item 11 does not say a moved cite is a `fact` line')
+        self.assertRegex(item, r'\bnow false\b.{0,60}\btrue now\b', 'item 11 does not say a claim now false, with what is true now, is a `fact` line')
+
+    def test_with_amend_facts_at_auto_the_main_window_checks_each_fact_line_against_the_code_it_cites_and_writes_it_with_no_question(self):
+        """AC-25, D-17: the check reads the code the line cites; a confirmed line is written, and `auto: amend_facts → written` is logged."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'amend_facts.{0,40}\bauto\b', 'the paragraph does not tie `amend_facts` at `auto` to the fact lines')
+        self.assertRegex(text, r'\bchecks? each fact line\b.{0,80}\bcode\b.{0,40}\bcites?\b', 'the main window does not check each `fact` line against the code it cites')
+        self.assertRegex(text, r'\bfact\b.{0,200}\bno question\b', 'a confirmed `fact` line is not written with no question')
+        self.assertIn('auto: amend_facts → written', text)
+
+    def test_a_fact_line_the_check_does_not_confirm_becomes_a_decision_line(self):
+        """AC-25."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'(?:does not confirm|not confirmed|unconfirmed).{0,60}\bdecision\b',
+                         'a `fact` line the check does not confirm does not become a `decision` line')
+
+    def test_with_amend_facts_at_ask_every_line_keeps_the_one_yes(self):
+        """AC-25, D-17."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'amend_facts.{0,40}\bask\b.{0,120}\bone yes\b.{0,60}\bevery line\b',
+                         '`amend_facts` at `ask` does not keep the one yes for every line')
+
+    def test_a_review_the_user_started_keeps_its_one_yes_at_the_end_and_under_conduct_the_decision_lines_are_handed_back_not_asked(self):
+        """AC-26 (the BRIEFS half), D-36: the end-of-review yes is for a review the user started; with conduct the lines go
+        back to conduct, whose next stop asks them (runner.md and conduct's steps 14 and 15 are tested below and in BuildRunnerTest)."""
+        text = self.amended_paragraph()
+        self.assertRegex(text, r'review the user started.{0,160}\bone yes\b.{0,80}\bend of the review\b|'
+                               r'\bone yes\b.{0,80}\bend of the review\b.{0,160}review the user started',
+                         'the paragraph does not keep the one yes at the end of a review the user started')
+        self.assertRegex(text, r'\bconduct\b.{0,200}\bdecision\b.{0,160}\bhand', 'the paragraph does not say that under conduct the `decision` lines are handed back')
+
+    def test_conducts_go_on_or_stop_asks_the_held_decision_lines_in_one_yes_at_the_next_real_stop_from_both_sources(self):
+        """AC-26, D-36 and the 2026-10-23 Amended line: the close summary and the Branch tip hand-back are the two sources."""
+        text = self.go_on_text()
+        self.assertRegex(text, r'\bdecision\b.{0,300}\bone yes\b.{0,200}\bnext real stop\b|\bnext real stop\b.{0,300}\bdecision\b.{0,200}\bone yes\b',
+                         'Go on or stop does not ask the held `decision` lines in one yes at the next real stop')
+        self.assertRegex(text, r'\bdecision\b.{0,400}\bclose summary\b.{0,120}\bbranch tip\b|\bdecision\b.{0,400}\bbranch tip\b.{0,120}\bclose summary\b',
+                         'Go on or stop does not name both sources of the held `decision` lines: the close summary and the Branch tip')
+
+    def test_at_fresh_session_conduct_asks_the_held_decision_lines_in_one_yes_before_the_card_and_with_none_held_shows_the_card_at_once(self):
+        """AC-26, D-36 and the 2026-10-23 Amended line (user): step 15."""
+        text = self.go_on_text()
+        step = text[text.index('15. '):]
+        self.assertRegex(step, r'\bfresh_session\b.{0,300}\bdecision\b.{0,200}\bone yes\b.{0,120}\bbefore\b.{0,60}\bcard\b',
+                         'step 15 does not ask the held `decision` lines in one yes before the fresh-session card')
+        self.assertRegex(step, r'\bnone held\b.{0,120}\bcard\b.{0,60}\bat once\b.{0,60}\bno question\b|\bno\b.{0,20}\bheld\b.{0,120}\bcard\b.{0,60}\bat once\b',
+                         'step 15 does not show the card at once, with no question, when no decision line is held')
+
+
 if __name__ == '__main__':
     unittest.main()

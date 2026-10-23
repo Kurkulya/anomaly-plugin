@@ -508,17 +508,20 @@ def check_part_of_accepted(label, accepted, count, key):
                           f'{PART_OF_ACCEPTED[key]}')
 
 
-def lens_record(session_id, day, lens, accepted, rejected, revised=None, serious=None, label='a lens line'):
-    """A lenses.jsonl line; `revised` and `serious` are written only when given, so two-count lines keep their
-    shape. `label` starts the error about a wrong revised or serious count (the caller's name for the entry)."""
+def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', **optional):
+    """A lenses.jsonl line; each `optional` count, keyed by PART_OF_ACCEPTED, is written only when given (not None),
+    so two-count lines keep their shape. `label` starts the error about a wrong optional count (the caller's name
+    for the entry)."""
+    unknown = optional.keys() - PART_OF_ACCEPTED.keys()
+    if unknown:
+        raise TypeError(f'lens_record: no optional count {", ".join(sorted(unknown))}')
     if not session_id or not lens or not is_date(day) or not (is_count(accepted) and is_count(rejected)):
         raise RecordError('a lens line needs a session id, a date, a lens name and two counts of 0 or more')
     record = {'session_id': session_id, 'date': day, 'lens': lens, 'accepted': accepted, 'rejected': rejected}
-    given = {'revised': revised, 'serious': serious}
     for key in PART_OF_ACCEPTED:
-        if given[key] is not None:
-            check_part_of_accepted(label, accepted, given[key], key)
-            record[key] = given[key]
+        if optional.get(key) is not None:
+            check_part_of_accepted(label, accepted, optional[key], key)
+            record[key] = optional[key]
     return record
 
 

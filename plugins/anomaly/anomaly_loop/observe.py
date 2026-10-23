@@ -124,7 +124,8 @@ def parse_lens(item, number, today):
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
     return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
-                               item.get('rejected'), item.get('revised'), serious=item.get('serious'), label=label)
+                               item.get('rejected'), label=label,
+                               **{key: item.get(key) for key in records.PART_OF_ACCEPTED})
 
 
 def parse_kind(item, today):

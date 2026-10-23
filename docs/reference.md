@@ -2794,7 +2794,7 @@ is read only at the ready gate. Its only pre-approved tool is the CLI.
 branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
 request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
 kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
-`PARALLEL.md` only after you pick a parallel wave, the look-wave text `WAVES.md` only for a parallel
+`PARALLEL.md` only for a `parallel` wave from `conduct next`, the look-wave text `WAVES.md` only for a parallel
 wave with `look` tickets and at the finish of a unit with `look` ACs, the runner text `RUNNER.md`
 only at the Run step, and the docs-pass brief
 `DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
@@ -2850,21 +2850,21 @@ only at the Run step, and the docs-pass brief
   size as a number.
 - **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
   checklist as far as code can see it, with no question; with `parallel_pick: ask` under
-  `user_stops:` it asks you and shows the checklist. After a parallel pick, `PARALLEL.md` marks
-  each ticket `par` or `seq` (disjoint touches, no
-  shared `seams.md` owner, medium or larger; several `look` tickets may be `par`), builds a prep branch for a
-  shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain worktree per
-  ticket with `command install` run once in it; a branch or worktree left by a stopped wave is
-  reused. `conduct` itself runs the red step: it starts the build worklog of each ticket
-  (`worklog start <key> build --ticket <NN>`, so the later `worklog add` has a start time), sets it
-  in progress, then sends one message with one `test_writer` dispatch per `par` ticket with a `behaviour` AC, commits each red
-  test and runs `ticket red`; a `look` ticket gets `ticket proof <ticket> look --wave <n>` instead
-  of its own `ui_check`. One more message sends one
-  `implementer` agent per ticket with absolute paths; the agents only implement. Then, one branch
-  at a time, `conduct` removes the agent's worktree, switches its own worktree to the ticket
-  branch and runs the close of `anomaly:build` (review, verify, CI check, merge) there, so the
-  verify runs on the ticket's own code. The push, CI watch and report follow as in a sequential
-  wave.
+  `user_stops:` it asks you and shows the checklist. For a `parallel` wave, `PARALLEL.md` shows
+  each ticket `par` or `seq` with the reason `conduct next` gives (several `look` tickets may be
+  `par`), and `conduct` may still move a ticket smaller than medium to `seq`. It builds a prep
+  branch for a shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain
+  worktree per ticket with `command install` run once in it; a branch or worktree left by a
+  stopped wave is reused. A `look` ticket gets `ticket proof <ticket> look --wave <n>` instead of
+  its own `ui_check`. Then one message sends one `anomaly:runner` per `par` ticket, with its own
+  worktree as the checkout and "stop before Merge": its `anomaly:build` runs from the start through
+  review, verify and the CI check there, and the runner hands back the ticket branch tip without
+  merging (a fourth hand-back, beside the three of the Run step). Then, one branch at a time in
+  `frontier` order, `conduct` removes the ticket's worktree and runs `anomaly:build` from its Merge
+  step in the integration worktree: `check pre-merge`, the merge, then the close. A merge conflict
+  goes back to that ticket's runner by agent ID, in its worktree added again; it hands back the
+  new tip, and the merge starts again from `check pre-merge`. The push, CI watch and report follow
+  as in a sequential wave.
 - **Look waves** (`WAVES.md`, [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). After the merges of
   a parallel wave with `look` tickets, one `ui_check` runs on the integration tip over every `look`
   AC of the wave and writes `proof/wave-<n>-look.md` in the unit folder. Only a report with every

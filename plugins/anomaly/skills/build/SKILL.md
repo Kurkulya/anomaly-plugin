@@ -63,7 +63,7 @@ Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled
 
 ## Shared close
 
-Review → verify → CI check → merge → close. `conduct`'s parallel path enters here with a branch. [P7]
+Review → verify → CI check → merge → close. "Stop before Merge" (a runner of `conduct`'s parallel wave): Start through verify and the CI check, then hand back the ticket branch tip without merging; `conduct` enters the Merge step with it. [P7, D-49]
 
 **Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
 

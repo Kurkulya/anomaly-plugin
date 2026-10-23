@@ -395,8 +395,8 @@ user_stops:
 | Name | Core default | The stop |
 |---|---|---|
 | `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
-| `context_stop` | `auto` | conduct's question, past 200k of context, whether to go on or start a fresh session |
-| `last_ticket` | `auto` | "last ticket of the session?" |
+| `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it shows the fresh-session card with no question; at `ask` it asks whether to go on here or start a fresh session |
+| `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
@@ -1476,21 +1476,22 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 ```
 
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
-  of 0 or more; with none, the context stop does not apply. At 300000 or more the action is
-  `fresh_session`, whatever the tickets say; at 299999 it is the action of the unit's state.
+  of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
+  `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
+  tickets say; below it, it is the action of the unit's state.
 - Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
 
   | action | keys after `schema` and `action` | when |
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
-  | `fresh_session` | `reason` | `--context` is 300000 or more |
+  | `fresh_session` | `reason` | `--context` is at the limit or more |
   | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
   | `finish` | `reason` | every ticket is done |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
-- The action comes from the first rule that holds, in this order: the context at 300000 or more; a
+- The action comes from the first rule that holds, in this order: the context at the limit or more; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
   confirm that no other session runs it, then resume it); no ticket left to do (`finish`); no ticket
   that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
@@ -1894,7 +1895,8 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 a `ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md))
 to a reviewed, verified commit merged
 `--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
-it, but it acts only on an explicit request from you or from `conduct`. Its text is
+it, but it acts only on an explicit request from you or from `conduct`, which runs it in a build
+runner (`anomaly:runner`, see The conduct skill) or, in its fallback, inline. Its text is
 `plugins/anomaly/skills/build/SKILL.md`; five docs are loaded only when used: the
 implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch, the worktree
 commit recipe `WORKTREE.md` inside a worktree, and the UI
@@ -1935,7 +1937,10 @@ never the spec or stories file.
   same agent. The brief lets it edit a doc only when a `docs` AC names it; other doc updates wait
   for `conduct`'s docs pass. With `explore.md`, the brief names the explore branch as the design
   reference ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)). After the red commit,
-  each green step is one commit that holds the code and its docs.
+  each green step is one commit that holds the code and its docs. The **byte-cap stop**: an agent
+  that would push a file past its byte cap stops and reports it, and `build` asks you to raise the
+  cap or move detail into a doc loaded only when used; it also holds when the raise in the ticket's
+  byte-cap `D-n` from slice is not enough (the rule's text is in `BRIEFS.md`).
 - **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
@@ -1952,8 +1957,9 @@ never the spec or stories file.
   `build` tells `review` "last review: no"; after the close, when its caller said "last review:
   yes" (you, or `conduct` with one ticket), it runs `lens tally sum` and `observe apply` itself. When
   you called it without saying "last review: yes" or "no", it asks at its close whether this is the
-  session's last ticket and does the same on a yes. A `conduct` unit of more tickets sums in its
-  cumulative review.
+  session's last ticket and does the same on a yes. After that sum, only when you called it
+  directly (not `conduct`), it runs `anomaly:observe` in auto mode (see observe; observe itself
+  checks `observe_offer`). A `conduct` unit of more tickets sums in its cumulative review.
   A Blocker or High still open after 2 fix rounds stops `build` at `high_cap` (its `user_stop` line
   in `ports`): one more round, or a simpler design, which stops the ticket. At `auto` it runs one
   more round, once per ticket, writes `auto: high_cap → one more round` with `log add`, and asks

@@ -42,7 +42,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --
 6. Draft: `worklog add` (light path: no `--docs`), stop.
 7. Ready, after `mr put`: the CI wait, then the tracker re-check, both in the file of step 3. [OM9, OM10, AC-56]
 8. `mr ready`, `mr show` (skip both on the core default or with no `origin`: exit 2). The MR is the user's merge. [CL1, CL6]
-9. One line each: offer `/anomaly:observe` (not if `conduct` called you and `observe_offer` is `auto`), then `/clear`. [OM13, AC-57] `worklog add`.
+9. One line each: offer `/anomaly:observe`, then `/clear`; not if `conduct` called you and `observe_offer` is `auto` (conduct offers `/clear`). [OM13, AC-57] `worklog add`.
 
 `mr body` owns the body shape. [PR5, PR8, PR9, OM5, N1, N2, N6] A unit's:
 

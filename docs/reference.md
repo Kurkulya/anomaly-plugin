@@ -2031,7 +2031,7 @@ The modes, in one line each (the full dispatch table is in
   through `log add`. Any other line, or one the check does not confirm, becomes a `decision` line. With
   `amend_facts` at `ask`, every line is a `decision` line. Under `conduct` (a build runner, or
   `conduct`'s own window for an inline build), the `decision` lines are handed back unasked;
-  `conduct` asks them in one yes at its next real stop (before the fresh-session card at a
+  `conduct` asks them in one yes at its next real stop, the next one that asks you (before the fresh-session card at a
   context stop; the start of a wave that holds the line's ticket is one too), writes them with
   `ticket amend` after a yes, and writes none after a no. In a review or a build you started,
   the lines not yet written get one list and one yes at the end of the review. The main window
@@ -2835,7 +2835,7 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   never pushes to the base branch, never forces, and does not retry a refused push. With no
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
   `mr ready` and `mr show`.
-- **End.** One line each offering `/anomaly:observe` (not when `conduct` called it and `observe_offer` is `auto`) and `/clear`,
+- **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
 ## The conduct skill
@@ -2927,9 +2927,9 @@ only at the Run step, and the docs-pass brief
   `look` AC met replaces each wave ticket's `Proof: look wave <n>` with its path (`ticket proof`).
   Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
   one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
-  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs.
+  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs and, among the open decisions, the held `decision` Amended lines.
 - **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
-  again, then goes back to the plan (gate, claim check, research), whose last step acts on this
+  again: `fresh_session` goes to the context stop and `finish` to Finish at once; any other result goes back to the plan (gate, claim check, research), whose last step acts on this
   same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
   limit in Next step the action is `fresh_session`: after the report, if any, with no question,
@@ -2949,7 +2949,7 @@ only at the Run step, and the docs-pass brief
   every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
   `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
   to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate and, after it,
-  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates. Step 18's `mr finish` call writes
+  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates, then, at `auto`, a `/clear` line. Step 18's `mr finish` call writes
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.

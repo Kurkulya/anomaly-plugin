@@ -5,6 +5,6 @@ Run `anomaly:conduct` on the work unit below. This is an explicit request.
 - Base branch: <base>
 - Last wave: <n>; next tickets: <ticket list>
 - Open wave proofs: <none, or `<NN-slug>: look wave <n>` each>; read WAVES.md before the next wave
-- Open decisions: <none, or one line each>
+- Open decisions: <none, or one line each, held `decision` Amended lines too>
 
 Start from the files, not from this text: `ports`, then `frontier`. The branch and the worktree exist, so reuse them. The `ports` lines decide push, MR and CI; there is no override list. Work one wave at a time and stop at the gates in the skill.

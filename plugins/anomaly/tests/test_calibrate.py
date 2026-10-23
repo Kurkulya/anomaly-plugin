@@ -662,6 +662,13 @@ class DeclareCommandTest(CalibrateCase):
             self.declare_directly('noisy-check')
         self.assertIn('11', str(refused.exception))
 
+    def test_a_switch_over_past_its_check_date_is_not_counted_as_overdue(self):
+        self.overdue(10)
+        write_experiment_anomaly(self.home, 'switch-over', guard='rework sightings', fixed_by=FIX, status='fixed',
+                                 declared_on='2026-09-10', check_by='2026-09-30', kind='build', skill='implement')
+        self.assertTrue(records.is_due(self.anomaly('switch-over'), TODAY))
+        self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
+
 
 class FixCommandTest(CalibrateCase):
     def test_the_fix_is_recorded_date_first_and_the_anomaly_is_fixed(self):

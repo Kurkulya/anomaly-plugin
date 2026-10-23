@@ -1964,7 +1964,7 @@ never the spec or stories file.
   in `ports`): one more round, or a simpler design, which stops the ticket. At `auto` it runs one
   more round, once per ticket, writes `auto: high_cap → one more round` with `log add`, and asks
   you if a Blocker or High is still open after it. The full verify runs in the foreground; for a
-  `behaviour` ticket with UI ACs it runs in the background while the `ui_check` port, started at
+  `behaviour` ticket with UI ACs it runs in the background (in the foreground, in one message with `ui_check`, for a runner) while the `ui_check` port, started at
   the same time, runs, and `ticket verified` is written only when both pass. `look` ACs keep their
   route: their own `ui_check`, or conduct's wave check for a ticket of a parallel wave. With
   `last_ticket` at `auto`, `build` answers "last ticket of the session?" itself from `frontier`:
@@ -2011,7 +2011,7 @@ The modes, in one line each (the full dispatch table is in
 - The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round
-  goes out in one message, in the background.
+  goes out in one message, in the background (in the foreground for a runner).
 - Docs drift is checked once per unit: the `anomaly:feature` brief puts it in scope in cumulative
   mode only, and a combined-mode brief says whether the diff is the light path, which has no finish,
   so `anomaly:code` checks it there (item 6 of `plugins/anomaly/agents/feature.md`). Other doc
@@ -2881,7 +2881,7 @@ only at the Run step, and the docs-pass brief
   `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
   observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
   `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
-  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A run that ends
+  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A runner starts every agent or command whose result it needs in the foreground, several in one message, and never ends a turn with only text while work runs. A run that ends
   with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
   ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
   SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs

@@ -15,6 +15,8 @@ LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
               'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
 COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')
+IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
+TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
 MODEL_ROLES = ('explore', 'implement', 'implement_wide', 'digest', 'survey', 'review', 'review_code',
                'review_feature', 'review_security', 'deep_analysis', 'browse', 'orchestrate')
@@ -76,10 +78,14 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['branch'][0], 'feat/<slug>')
         self.assertIn('built-in browser preview', found['feedback'][0])   # workflow-routes ticket 07, AC-5
 
-    def test_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
+    def test_implementer_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
+        """AC-10: the two plugin agents are the core defaults; an adapter in the profile or the override file still
+        replaces each (`test_a_profile_adapter_replaces_the_core_default_in_a_replace_port`,
+        `test_a_per_stack_value_without_a_stack_is_the_adapter_for_every_stack`,
+        `test_each_adapter_key_of_the_override_file_sets_its_port_line`)."""
         found = self.section(self.ports(), 'port')
-        self.assertEqual(found['test_writer'][0], 'a separate general-purpose dispatch with the test-writer '
-                                                  'brief, never the implementer')
+        self.assertEqual(found['implementer'], (IMPLEMENTER_DEFAULT, 'core default'))
+        self.assertEqual(found['test_writer'], (TEST_WRITER_DEFAULT, 'core default'))
         self.assertEqual(found['ui_check'][0], "built-in browser walkthrough of the ticket's UI ACs")
 
     def test_the_tracker_and_issue_source_core_defaults_name_the_anomaly_folder(self):

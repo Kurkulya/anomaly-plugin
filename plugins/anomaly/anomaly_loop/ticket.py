@@ -541,13 +541,19 @@ def metric_counts(parsed):
     return found
 
 
+def checked_note(note):
+    """The note of an `Amended` line, refused when it is not one line or fails the privacy check."""
+    note = require_one_line('the amend text', note)
+    privacy.check_text('ticket amend', 'the text', note)
+    return note
+
+
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
     With `after` (AC-n or D-n) it goes below that list item and below any `Amended` lines already under
     it, indented like them (else two spaces under a D-n, none under an AC-n, as in the planning files).
     The note and the id are checked before anything is changed."""
-    note = require_one_line('the amend text', note)
-    privacy.check_text('ticket amend', 'the text', note)
+    note = checked_note(note)
     line = f'Amended {today.isoformat()}: {note}'
     lines = split_lines(text)
     if after is None:
@@ -787,6 +793,12 @@ def draft_ticket(path, slug, today):
 
 def run_amend(args, environ):
     def change(text):
+        if len(args.text) > 1:   # name the refused note's place; a one-note message stays as it is
+            for number, note in enumerate(args.text, 1):
+                try:
+                    checked_note(note)
+                except RecordError as error:
+                    raise RecordError(f'note {number}: {error}') from None
         for note in args.text:   # each in memory, below the one before; a refused note raises before edit's one write
             text = amend(text, args.today, note, args.after)
         return text

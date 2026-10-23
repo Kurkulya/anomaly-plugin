@@ -107,7 +107,10 @@ def item_option(text):
     parts = text.split(':')
     if len(parts) not in (3, 4):
         raise argparse.ArgumentTypeError(f'lens:accepted:rejected or lens:accepted:rejected:revised, got: {text}')
-    counts = [records.count_option(count) for count in parts[1:]]
+    try:
+        counts = [records.count_option(count) for count in parts[1:]]
+    except argparse.ArgumentTypeError as error:
+        raise argparse.ArgumentTypeError(f'{text}: {error}') from None
     return parts[0], counts[0], counts[1], counts[2] if len(counts) == 3 else None
 
 

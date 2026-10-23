@@ -6,4 +6,4 @@ Read at SKILL.md step 9, before a wave's first `anomaly:runner` dispatch. CLI ca
 2. `stop: no Agent tool`: build that ticket inline, and `log add` writes `auto: runner → inline: <reason>` for that ticket.
 3. Any other `stop:`: ask the user, then send the answer to that runner by agent ID (SendMessage). A stop the answer does not clear stops the wave.
 4. `waiting:` is no news: wait for that runner's close summary or `stop:`.
-5. A run that ends with no close summary, `stop:` or `waiting:` line stops the wave, naming the ticket; a new runner resumes that ticket from its ticket lines.
+5. A run that ends with no close summary, `stop:`, `waiting:` line or stop before Merge tip stops the wave, naming the ticket; a new runner resumes that ticket from its ticket lines.

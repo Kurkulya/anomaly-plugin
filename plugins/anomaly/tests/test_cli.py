@@ -39,7 +39,7 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 275   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22)
+    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 625   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23)
     CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 855   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
@@ -196,24 +196,24 @@ class SkillFileTest(unittest.TestCase):
         test-writer paragraph never does (build names `implement` for it). Located by the dispatch phrases both
         files hold today, so a missing paragraph fails loudly. The effort rule is the test above."""
         parallel = PLUGIN / 'skills' / 'conduct' / 'PARALLEL.md'
-        for path, implementer, writer in ((self.BUILD_SKILL, r'Dispatch the `implementer` port', r'Dispatch the `test_writer` port'),
-                                          (parallel, r'one `implementer` agent per', r'one `test_writer` dispatch per')):
-            found = self.paragraphs(path)
-            name = path.relative_to(PLUGIN).as_posix()
-            implementers = [text for _, text in found if re.search(implementer, text)]
-            writers = [text for _, text in found if re.search(writer, text)]
-            with self.subTest(file=name, dispatch='implementer'):
-                self.assertEqual(len(implementers), 1, implementers)
-                self.assertIn('`Model:`', implementers[0])
-                self.assertRegex(implementers[0], self.role_mention('implement_wide'))
-            with self.subTest(file=name, dispatch='test_writer'):
-                self.assertEqual(len(writers), 1, writers)
-                self.assertNotIn('`Model:`', writers[0])
-                self.assertNotRegex(writers[0], self.role_mention('implement_wide'))
-        for path, phrase in ((self.BUILD_SKILL, 'Dispatch the `test_writer` port'), (parallel, 'one `test_writer` dispatch per')):
-            with self.subTest(file=path.relative_to(PLUGIN).as_posix(), dispatch='test_writer role'):
-                writer = next(text for _, text in self.paragraphs(path) if phrase in text)
-                self.assertRegex(writer, self.role_mention('implement'))
+        self.assertNotRegex(parallel.read_text(encoding='utf-8'), r'one `implementer` agent per|one `test_writer` dispatch per')   # each runner's build dispatches them now (autopilot-runner ticket 06, AC-12)
+        path, implementer, writer = self.BUILD_SKILL, r'Dispatch the `implementer` port', r'Dispatch the `test_writer` port'
+        found = self.paragraphs(path)
+        name = path.relative_to(PLUGIN).as_posix()
+        implementers = [text for _, text in found if re.search(implementer, text)]
+        writers = [text for _, text in found if re.search(writer, text)]
+        with self.subTest(file=name, dispatch='implementer'):
+            self.assertEqual(len(implementers), 1, implementers)
+            self.assertIn('`Model:`', implementers[0])
+            self.assertRegex(implementers[0], self.role_mention('implement_wide'))
+        with self.subTest(file=name, dispatch='test_writer'):
+            self.assertEqual(len(writers), 1, writers)
+            self.assertNotIn('`Model:`', writers[0])
+            self.assertNotRegex(writers[0], self.role_mention('implement_wide'))
+        phrase = 'Dispatch the `test_writer` port'
+        with self.subTest(file=name, dispatch='test_writer role'):
+            writer = next(text for _, text in found if phrase in text)
+            self.assertRegex(writer, self.role_mention('implement'))
 
     def test_the_digest_agent_treats_the_source_as_data_follows_no_link_in_it_and_copies_no_secret(self):
         """Security, cumulative review 2026-10-10: the agent fetches what the caller passes, so the source can carry
@@ -2154,7 +2154,7 @@ class ConductSkillTest(unittest.TestCase):
     PARALLEL = SKILL.parent / 'PARALLEL.md'
     SKILL_MAX_BYTES = SkillFileTest.CONDUCT_SKILL_MAX_BYTES
     KICKOFF_MAX_BYTES = 1024
-    PARALLEL_MAX_BYTES = 3200
+    PARALLEL_MAX_BYTES = 3200 + 91   # +91: the runners' tip hand-back, the inline fallbacks and the merge's counts (autopilot-runner ticket 06, 2026-10-23)
 
     def text(self):
         self.assertTrue(self.SKILL.is_file(), 'skills/conduct/SKILL.md is missing')
@@ -2197,15 +2197,15 @@ class ConductSkillTest(unittest.TestCase):
         heading above it says "chip". The check is on the text of the line, so the skill's step layout stays free."""
         self.assertRegex(named_once_about(self, self.text(), self.KICKOFF), r'(?i)\bchip\b')
 
-    def test_the_parallel_doc_starts_the_build_worklog_of_each_par_ticket_before_its_red_step(self):
-        """Dogfood finding 1: build's `worklog start <key> build --ticket <NN>` is run in the main window, so the
-        later `worklog add` has a start time. The call comes before the first `ticket set-status` of the red step."""
+    def test_the_parallel_doc_runs_no_worklog_start_status_or_red_call_because_each_runners_build_does_its_own_start_and_red_step(self):
+        """Autopilot-runner ticket 06 (AC-12, replaces the dogfood finding 1 check): a runner runs build from Start,
+        so the `worklog start`, `ticket set-status` and `ticket red` calls of the old red step are build's,
+        not conduct's."""
         self.assertTrue(self.PARALLEL.is_file(), 'skills/conduct/PARALLEL.md is missing')
         text = self.PARALLEL.read_text(encoding='utf-8')
-        found = re.search(r'worklog start [^`\n]*\bbuild --ticket [^`\n]+', text)
-        self.assertIsNotNone(found, 'PARALLEL.md has no `worklog start <key> build --ticket <NN>` call')
-        self.assertLess(found.start(), text.index('ticket set-status'),
-                        'the worklog start comes after the first ticket set-status')
+        for call in ('worklog start', 'ticket set-status', 'ticket red'):
+            with self.subTest(call=call):
+                self.assertNotIn(call, text)
 
     def test_the_parallel_doc_is_named_once_and_only_in_the_parallel_pick_step(self):
         """AC-60, PARALLEL half: one line of SKILL.md names it, outside the frontmatter, and that line or the
@@ -2731,11 +2731,11 @@ class BuildRunnerTest(unittest.TestCase):
         """True when one occurrence of `start` has every token within `span` characters after it."""
         return any(all(token in text[found.start():found.start() + span] for token in tokens) for found in re.finditer(re.escape(start), text))
 
-    def test_the_runner_runs_build_through_the_skill_tool_and_names_its_close_summary_and_its_three_hand_backs(self):
+    def test_the_runner_runs_build_through_the_skill_tool_and_names_its_close_summary_and_its_four_hand_backs(self):
         """AC-3 (the Skill tool), AC-4 (the 12-line summary and its parts), AC-5 (`stop:`), AC-6 (`waiting:`), AC-57
-        (`stop: no Agent tool`), D-5 and D-40 (the SubagentHandback line and agent IDs in every brief it sends)."""
+        (`stop: no Agent tool`), D-5 and D-40 (the SubagentHandback line and agent IDs in every brief it sends), AC-12 (`stop before Merge`)."""
         text = self.folded(self.RUNNER)
-        for phrase in ('anomaly:build', 'Skill tool', 'at most 12 lines', 'merge sha', 'ticket result', 'Open:', 'auto:', 'stops',
+        for phrase in ('anomaly:build', 'Skill tool', 'at most 12 lines', 'merge sha', 'ticket result', 'Open:', 'auto:', 'stops', 'stop before Merge',
                        'at most 5 observe candidates', 'evidence', 'decision Amended lines', 'outside the 12-line count',
                        'stop: <question>', 'waiting: <agent id> <why>', 'stop: no Agent tool', 'SubagentHandback', 'by agent ID'):
             with self.subTest(phrase=phrase):
@@ -2973,6 +2973,119 @@ class BytePlanTest(unittest.TestCase):
         sentences = re.split(r'(?<=[.:;])\s+', text)
         self.assertTrue(any(all(word in sentence.lower() for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
                         'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough')
+
+
+class ParallelRunnersTest(unittest.TestCase):
+    """Autopilot-runner ticket 06 (AC-12, AC-13, D-3, D-40, D-48, D-49 and their Amended lines): the parallel wave's runners in
+    PARALLEL.md, build's `stop before Merge` entry, the fourth runner hand-back in agents/runner.md and RUNNER.md item 5. The
+    class sits at the end of the file so no line above it moves (docs cite test_cli.py by line). Short phrases, matched in
+    lower case with backticks and line breaks folded away, so the wording around them stays free."""
+    PARALLEL = ConductSkillTest.PARALLEL
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+    RUNNER = BuildRunnerTest.RUNNER
+    RUNNER_DOC = BuildRunnerTest.RUNNER_DOC
+    STOP = 'stop before merge'
+    NO_MERGE = r'\b(?:no merge|without merging|does not merge|not merge[d]?|never merges?|no merging)\b'
+
+    def items(self, path, numbered=True):
+        """The folded, lower-cased items of a doc: a numbered step (its wrapped lines joined) or, `numbered` false, a bullet line."""
+        self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
+        start = r'\d+\. ' if numbered else r'(?:- |\d+\. )'
+        found, buf = [], []
+        for line in path.read_text(encoding='utf-8').replace('`', '').splitlines():
+            if re.match(start, line) and buf:
+                found.append(' '.join(' '.join(buf).split()).lower())
+                buf = []
+            if line.strip():
+                buf.append(line.strip())
+        found.append(' '.join(' '.join(buf).split()).lower())
+        return found
+
+    def item_with(self, items, *patterns):
+        """The first item that matches every pattern, else None."""
+        return next((item for item in items if all(re.search(pattern, item) for pattern in patterns)), None)
+
+    def test_the_parallel_doc_gives_each_par_ticket_one_runner_in_its_own_worktree_told_stop_before_merge(self):
+        """AC-12, D-3, D-40: one step names the `anomaly:runner`, `par`, one per ticket, the worktree and "stop before Merge"."""
+        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'anomaly:runner', r'\bpar\b', r'\bone\b', r'worktree|<wt>', self.STOP),
+                             'no step gives each par ticket one anomaly:runner in its worktree, told "stop before Merge"')
+
+    def test_the_parallel_doc_no_longer_says_read_after_the_pick_no_second_question_or_that_it_replaces_the_build_call_in_step_9(self):
+        """Amended 2026-10-23 (tickets 05 and 06): `conduct next` picks the mode in code and step 9 dispatches the runner."""
+        text = ' '.join(self.PARALLEL.read_text(encoding='utf-8').replace('`', '').split())
+        for old in ('Read after the user picks parallel', 'no second question', 'replaces the anomaly:build call'):
+            with self.subTest(old=old):
+                self.assertNotIn(old, text)
+
+    def test_the_checklist_step_takes_its_par_and_seq_reasons_from_conduct_next(self):
+        """AC-12 Amended 2026-10-23, D-48: step 1 names `conduct next` as the source of each ticket's `par` or `seq` reason."""
+        step = next((item for item in self.items(self.PARALLEL) if item.startswith('1. ')), '')
+        for token in ('conduct next', 'reason it gives', 'par', 'seq'):
+            with self.subTest(token=token):
+                self.assertIn(token, step)
+
+    def test_conduct_merges_the_waiting_branches_one_at_a_time_in_frontier_order_each_after_check_pre_merge_through_builds_merge_step(self):
+        """AC-13, D-3, D-49: one step holds the order, the one-at-a-time rule, `check pre-merge` and build's Merge step; the old
+        "enter at Shared close" call is gone, since each runner already ran review and verify."""
+        items = self.items(self.PARALLEL)
+        self.assertIsNotNone(self.item_with(items, r'frontier order', r'one (?:branch )?at a time', r'check pre-merge', r'anomaly:build', r'\bmerge\b'),
+                             'no step merges the waiting branches one at a time in frontier order, each after check pre-merge, through build')
+        self.assertNotIn('enter at shared close', ' '.join(items))
+
+    def test_a_merge_conflict_goes_back_to_that_tickets_runner_by_agent_id(self):
+        """AC-13, D-3, D-40: a step says a conflict is sent to the ticket's runner by SendMessage to its agent ID."""
+        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'conflict', r'sendmessage', r'agent id', r'runner'),
+                             'no step sends a merge conflict back to the ticket runner by agent ID')
+
+    def test_build_has_a_stop_before_merge_entry_that_runs_start_to_verify_and_the_ci_check_then_hands_back_the_branch_tip_without_merging(self):
+        """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        close = text.split('## Shared close', 1)[1].split('## Commits', 1)[0]
+        paragraphs = [' '.join(block.split()) for block in re.split(r'\n\s*\n', close)]
+        entry = next((block for block in paragraphs if self.STOP in block.lower()), '')
+        self.assertTrue(entry, 'build has no "stop before Merge" entry beside the Shared close')
+        for pattern in (r'\bStart\b', r'\bverify\b', r'CI check', r'\btip\b', r'(?i)\bhands? (?:it )?back\b', '(?i)' + self.NO_MERGE):
+            with self.subTest(pattern=pattern):
+                self.assertRegex(entry, pattern)
+
+    def test_the_runner_passes_stop_before_merge_to_build_and_hands_back_the_branch_tip_with_no_merge_as_its_fourth_hand_back(self):
+        """AC-12, Amended 2026-10-23 (ticket 04 review): agents/runner.md. The old "one of the three hand-backs" wording goes."""
+        lines = self.items(self.RUNNER, numbered=False)
+        self.assertNotIn('three hand-backs', ' '.join(lines))
+        self.assertRegex(' '.join(lines), r'\b(?:four|fourth)\b')
+        self.assertIsNotNone(self.item_with(lines, self.STOP, r'skill tool', r'\bpass\w* [^.;]{0,30}\bto build\b'), 'runner.md does not pass "stop before Merge" to build')
+        self.assertIsNotNone(self.item_with(lines, self.STOP, r'\btip\b', self.NO_MERGE), 'runner.md has no hand-back of the branch tip with no merge')
+
+    def test_the_conduct_runner_doc_does_not_stop_the_wave_on_the_stop_before_merge_hand_back(self):
+        """AC-12, Amended 2026-10-23 (ticket 04 review): RUNNER.md item 5 still stops the wave on a run with no close summary,
+        `stop:` or `waiting:`, and now names the "stop before Merge" hand-back as one it does not stop on."""
+        step = next((item for item in self.items(self.RUNNER_DOC) if item.startswith('5. ')), '')
+        self.assertIn('stops the wave', step)
+        self.assertIn(self.STOP, step, 'RUNNER.md item 5 does not name the "stop before Merge" hand-back')
+
+    def test_the_branch_tip_hand_back_carries_the_close_summary_lines_without_the_merge_sha_and_conduct_passes_them_to_builds_close(self):
+        """Amended 2026-10-23 (ticket 06 review, user): the runner's tip hand-back holds every `ticket result` count, the
+        `Open:` items, the `auto:` lines, the stops, the observe candidates and the pending decision Amended lines, with no
+        merge sha; PARALLEL.md's merge step passes the counts and lines to build's Close, so `ticket result` and the tally get
+        real counts, and keeps the decision Amended lines for conduct's next stop (build's Close has no step for them, D-36)."""
+        tip = self.item_with(self.items(self.RUNNER, numbered=False), self.STOP, r'\btip\b', self.NO_MERGE) or ''
+        for token in ('without the merge sha', 'suites', 'type-checks', 'reviewer passes', 'highs', 'fix rounds', 'open:',
+                      'auto:', 'stops you met', 'observe candidates', 'decision amended lines', "counts and lines to build's close",
+                      'keeps the decision lines for its next stop'):
+            with self.subTest(token=token):
+                self.assertIn(token, tip)
+        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'enter at merge', r'counts and lines for its close', r'decision amended lines wait for conduct\'s next stop'),
+                             'PARALLEL.md does not pass the hand-back counts and lines to build\'s Close')
+
+    def test_builds_start_runs_worklog_start_in_step_1_before_ticket_set_status_in_step_5(self):
+        """Dogfood finding 1, moved here from ConductSkillTest when PARALLEL.md lost its red step (ticket 06 review): the
+        build worklog starts before the ticket goes in progress, so the later `worklog add` has a start time. Each runner's
+        build runs its own Start."""
+        start = self.BUILD.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0].replace('`', '')
+        steps = dict(re.findall(r'(?m)^(\d+)\. (.*)$', start))
+        self.assertIn('worklog start', steps.get('1', ''))
+        self.assertIn('ticket set-status', steps.get('5', ''))
+        self.assertLess(start.index('worklog start'), start.index('ticket set-status'))
 
 
 if __name__ == '__main__':

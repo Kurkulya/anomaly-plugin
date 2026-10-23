@@ -3,7 +3,7 @@
 Status: Proposed · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
 
 Decision: two session kinds join `build`, `research`, `config`, `debug` and `unknown`: `plan`, for a session that used interview, specify, slice or explore, and `loop`, for one that used calibrate, measure, observe or assess. The order is an override, then `build`, then `plan`, then `loop`, then `config`, else `unknown`. The two skill lists are core constants, since they name this plugin's own skills; as with `build_skills`, a bare name matches that skill from any plugin. `calibrate declare --kind` and observe's kind correction accept both.
-Why: 73 sessions in 14 days were `unknown`, and their weighted tokens rose 625%; planning and loop sessions land there because only `build_skills` and the config folder set a kind.
+Why: 73 sessions in 14 days were `unknown`; planning and loop sessions land there because only `build_skills` and the config folder set a kind.
 Revisit: when `unknown` still holds more than a third of sessions a month after the change, or 2027-01-23.
 
 ## Context

@@ -160,10 +160,10 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    - `--guard`: exactly one name from the `guards:` line of `plan` (`rework sightings`,
      `late-catch sightings` or `interrupts`): a quality signal that must not get worse.
      Corrections and review misses are logged as rework and late-catch sightings;
-   - `--kind`: the session kind the change affects (`build`, `research`, `config`, `debug`), so
-     the check compares like with like and is due after twenty such sessions. Look at the
-     `sessions in the last 28 days:` line of `plan` first: when that kind had fewer than twenty
-     sessions, leave `--kind` out and the check goes by date only;
+   - `--kind`: the session kind the change affects (`build`, `plan`, `loop`, `research`, `config`,
+     `debug`), so the check compares like with like and is due after twenty such sessions. Look
+     at the `sessions in the last 28 days:` line of `plan` first: when that kind had fewer than
+     twenty sessions, leave `--kind` out and the check goes by date only;
    - `--check-by` only when the default does not fit. Without it, `fix` sets the check date to
      the fix day + 21 days.
 

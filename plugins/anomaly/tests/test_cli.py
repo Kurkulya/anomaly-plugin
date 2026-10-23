@@ -3201,5 +3201,62 @@ class AmendedFactLinesTest(unittest.TestCase):
                          'step 15 does not show the card at once, with no question, when no decision line is held')
 
 
+class BuildStopsTest(unittest.TestCase):
+    """Autopilot-runner ticket 08 (AC-27, AC-28, D-11, D-12, D-47, D-66 and their Amended lines): build's own stops in SKILL.md,
+    the `high_cap` stop in Review, the background `command verify` beside the `ui_check` port in Verify, and the `last_ticket`
+    answer from `frontier` in Close step 6. The class sits at the end of the file so no line above it moves (docs cite
+    test_cli.py by line). Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def section(self, start, end):
+        """The folded, lower-cased text of build's SKILL.md from the `start` marker to the `end` marker, backticks removed."""
+        self.assertTrue(self.BUILD.is_file(), self.BUILD.relative_to(PLUGIN).as_posix())
+        text = self.BUILD.read_text(encoding='utf-8')
+        self.assertIn(start, text)
+        self.assertIn(end, text)
+        return ' '.join(text[text.index(start):text.index(end)].replace('`', '').split()).lower()
+
+    def test_review_stops_at_high_cap_after_two_fix_rounds_with_a_blocker_or_high_open_and_at_auto_runs_one_more_round_once_then_asks(self):
+        """AC-27, D-11, D-47: the stop sits in Review (before Verify); the ask offers one more round or a simpler design; at `auto`
+        the one extra round runs once, `log add` writes `auto: high_cap → …`, then the user is asked."""
+        review = self.section('**Review**', '**Verify**')
+        for token in ('high_cap', 'blocker or high', 'one more round', 'simpler design', 'log add'):
+            with self.subTest(token=token):
+                self.assertIn(token, review)
+        self.assertRegex(review, r'\b(?:2|two) fix rounds\b', 'Review does not name the stop after 2 fix rounds')
+        self.assertRegex(review, r'\bonce\b', 'Review does not say the extra round at `auto` runs once')
+        self.assertRegex(review, r'auto: high_cap →.{0,200}\bask', 'Review does not write the `auto: high_cap →` line before it asks')
+
+    def test_verify_for_a_behaviour_ticket_with_ui_acs_starts_command_verify_in_the_background_beside_ui_check_and_writes_ticket_verified_only_when_both_pass(self):
+        """AC-28, D-12: look ACs keep the wave check (ROUTES.md has the rule; Verify names the exception)."""
+        verify = self.section('**Verify**', '**CI check**')
+        for token in ('background', 'behaviour', 'command verify', 'ui_check', 'ticket verified'):
+            with self.subTest(token=token):
+                self.assertIn(token, verify)
+        self.assertRegex(verify, r'\bui acs?\b', 'Verify does not name a ticket with UI ACs')
+        self.assertRegex(verify, r'background.{0,200}\bui_check\b|\bui_check\b.{0,200}\bbackground\b',
+                         'Verify does not put the background `command verify` beside the `ui_check` port')
+        self.assertRegex(verify, r'\b(?:meanwhile|while|same time|parallel|concurrent\w*)\b', 'Verify does not say the two run together')
+        self.assertRegex(verify, r'ticket verified.{0,100}\bboth\b|\bboth\b.{0,100}ticket verified',
+                         'Verify does not write `ticket verified` only when both pass')
+        self.assertRegex(verify, r'\blook\b.{0,80}\bwave\b|\bwave\b.{0,80}\blook\b', 'Verify does not say `look` ACs keep the wave check')
+
+    def test_close_step_six_answers_last_ticket_of_the_session_from_frontier_when_last_ticket_is_auto_and_writes_the_auto_line(self):
+        """Ticket 08's Tests line (Close step 6), D-66, D-6: yes when `frontier` lists no startable ticket after this close,
+        else no; `log add` writes `auto: last_ticket → <yes|no>`."""
+        build = self.BUILD.read_text(encoding='utf-8')
+        self.assertIn('**Close**', build)
+        close = build.split('**Close**', 1)[1].split('\n## ', 1)[0]
+        items = [' '.join(item.replace('`', '').split()).lower() for item in re.split(r'\n(?=\d+\. )', close)[1:]]
+        item = next((item for item in items if 'last ticket of the session' in item), '')
+        self.assertTrue(item, 'no Close item asks "last ticket of the session?"')
+        for token in ('last_ticket', 'auto', 'frontier', 'startable', 'log add', 'yes'):
+            with self.subTest(token=token):
+                self.assertIn(token, item)
+        self.assertRegex(item, r'auto: last_ticket →', 'step 6 does not write the `auto: last_ticket →` line')
+        self.assertRegex(item, r'\bfrontier\b.{0,120}\bstartable\b|\bstartable\b.{0,120}\bfrontier\b',
+                         'step 6 does not answer from the startable tickets `frontier` lists')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -3259,6 +3259,21 @@ class BuildStopsTest(unittest.TestCase):
         self.assertRegex(item, r'\bfrontier\b.{0,120}\bstartable\b|\bstartable\b.{0,120}\bfrontier\b',
                          'step 6 does not answer from the startable tickets `frontier` lists')
 
+    def test_the_light_path_asks_at_high_cap_and_last_ticket(self):
+        """Ticket 08 review round 1 (Medium): the light path has no work-unit folder for `frontier` or `log add`, so both stops ask."""
+        light = self.section('## Light path', '## Red first')
+        self.assertRegex(light, r'\bhigh_cap\b.{0,30}\blast_ticket\b.{0,20}\bask\b', 'the Light path does not make `high_cap` and `last_ticket` ask')
+
+    def test_the_runner_waits_for_a_background_command_or_agent_it_started_and_never_ends_its_run_while_one_runs(self):
+        """Ticket 08 review round 1 (High), D-57 Amended line: build's background verify or review's background first round must not
+        end the runner's run with no hand-back (conduct/RUNNER.md item 5 would stop the wave)."""
+        runner = PLUGIN / 'agents' / 'runner.md'
+        self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
+        lines = [' '.join(line.replace('`', '').split()).lower() for line in runner.read_text(encoding='utf-8').splitlines()]
+        waiting = next((line for line in lines if line.startswith('- **waiting:')), '')
+        self.assertTrue(waiting, 'runner.md has no waiting: hand-back bullet')
+        self.assertRegex(waiting, r'\bbackground\b.{0,200}\bnever end your run\b', 'the waiting: bullet does not keep the run open while a background job runs')
+
 
 if __name__ == '__main__':
     unittest.main()

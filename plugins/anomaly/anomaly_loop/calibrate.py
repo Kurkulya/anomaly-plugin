@@ -62,7 +62,8 @@ UPSTREAM_HEADING = "## Upstream reports not yet sent (offer each; send one only 
 ADDENDUM_CHECKOUT_SET = 'a plugin checkout is set: change the skill there'
 COMMIT_PREFIX = f'chore({COMMIT_SCOPE}): calibrate '
 BATCH_ID_BYTES = 4   # a batch id is this many random bytes in hex, drawn again while an anomaly holds it (new_batch_id)
-BUDGET_SKIPPED = 'budget: skipped, no commit of a plugin checkout to count (a file ref, or no plugin checkout)'
+BUDGET_SKIPPED = ('budget: skipped, no commit of the plugin checkout to count: the ref names none, or no plugin checkout is '
+                  'set')
 OVERDUE_LIMIT = 10   # `declare` is refused while more experiments than this are past their check date with no verdict
 
 

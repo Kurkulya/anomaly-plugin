@@ -17,6 +17,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work-unit key> 
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket adhoc '<task>' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <work-unit folder>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket set-status <ticket> in-progress
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket red <ticket> <sha> <test paths> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket verified <ticket> <tip sha> --repo <checkout>
@@ -27,6 +28,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" seams add <seams.md> --name '<
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket result <ticket> --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally add --session ${CLAUDE_SESSION_ID} --lens model_pick --accepted <n> --rejected <n> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work-unit key> --stage build --session ${CLAUDE_SESSION_ID} --docs <work-unit folder> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --stage build '<event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file <printed path>
 ```
@@ -65,11 +67,11 @@ Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled
 
 Review → verify → CI check → merge → close. "Stop before Merge" (a runner of `conduct`'s parallel wave): Start through verify and the CI check, then hand back the ticket branch tip without merging. `conduct` enters at Merge with it: no Start (no second `worklog start`, no `git switch` of `<wt>`), no Implement; key, `ports` and branches as Start says; first the CI check on the current integration tip; the Close takes the runner's counts. [P7, D-49]
 
-**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round.
+**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". The same implementer fixes Blocker and High until none open; any fix round gets a delta round. A Blocker or High open after 2 fix rounds: `high_cap` asks, one more round or a simpler design? `auto`: once, `log add` `auto: high_cap → one more round`; still open: ask.
 
 **Verify**, after the last review fix (pending verdict, I15). Each step that applies:
 1. The agent's touched tests.
-2. One full verify: `command verify`, no changed-only selection, in the foreground, even after agent green. [I16, I18]
+2. One full verify: `command verify`, no changed-only selection, in the foreground, even after agent green; behaviour ticket with UI ACs: in the background while `ui_check` runs, `ticket verified` after both pass; `look` ACs: wave check. [I16, I18]
 3. `Tests:` says e2e: `command e2e` on the area specs plus `--only-changed`; full e2e only in CI. [I17]
 4. `Tests:` says UI: the `ui_check` port, `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]
@@ -91,7 +93,7 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 3. `ticket result` with `--branch` and every count, 0 included (resuming: only the counts you know); `--open` lists flakes and kept findings, if any.
 4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--accepted 0 --rejected 1`, else `--accepted 1 --rejected 0`. Resuming (count unknown): add no line.
 5. `worklog add`.
-6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes: `lens tally sum`, then `observe apply --file <printed path>`.
+6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`auto`: yes if `frontier` lists no startable ticket; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`.
 
 Only these ticket lines and `seams.md` change. [O47]
 

@@ -31,7 +31,10 @@ SCHEMA = 1
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'   # the actions of `conduct next`
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
-PARALLEL_PICK, CONTEXT_STOP = (name for name, _ in USER_STOPS[:2])   # the user stops conduct next decides (ports owns them)
+PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
+for _stop in (PARALLEL_PICK, CONTEXT_STOP):   # a rename in constants.USER_STOPS fails here, not at a lookup
+    if _stop not in dict(USER_STOPS):
+        raise RuntimeError(f'conduct next decides the user stop {_stop}, which constants.USER_STOPS no longer names')
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
@@ -150,9 +153,9 @@ def wave_step(startable, ledger):
     if not parallel:
         picks = [(stem, SEQ, 'no other startable ticket can run beside it' if pick == PAR else why)
                  for stem, pick, why in picks]
-    return {'schema': SCHEMA, 'action': WAVE,
-            'reason': f'{len(chosen) if parallel else 0} of {len(picks)} startable tickets can run in parallel'
-                      + ('' if parallel else ', fewer than two'),
+    reason = (f'{len(chosen)} of {len(picks)} startable tickets can run in parallel' if parallel
+              else f'fewer than two of {len(picks)} startable tickets can run in parallel')
+    return {'schema': SCHEMA, 'action': WAVE, 'reason': reason,
             'mode': PARALLEL if parallel else SEQUENTIAL,
             'tickets': [{'ticket': stem, 'pick': pick, 'reason': why} for stem, pick, why in picks]}
 

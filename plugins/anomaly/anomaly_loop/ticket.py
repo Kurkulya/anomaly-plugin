@@ -78,7 +78,7 @@ BLOCKER_NUMBER = re.compile(rf'\b([0-9]{{{TICKET_NUMBER_DIGITS}}})\b')
 BLOCKED_UNREADABLE = 'is not only two-digit ticket numbers (NN)'   # the end of every message about an unreadable Blocked by: value
 TOUCH_NOTE = re.compile(r'\([^()]*\)')   # a bracketed note with no bracket inside it
 TOUCH_WORD = re.compile(r'[\w.\-/]+')
-TOUCH_FILE = re.compile(r'[\w.\-]*/[\w.\-/]*|[\w\-][\w.\-]*\.[A-Za-z]{2,}')   # a word with a `/`, or one ending in `.ab`
+TOUCH_FILE = re.compile(r'[\w.\-]*/[\w.\-/]*|[\w\-][\w.\-]*\.[A-Za-z]{2,}|\.[A-Za-z][\w.\-]*')   # a `/`, an end `.ab`, a dotfile
 
 
 # ---------- lines ----------
@@ -286,8 +286,8 @@ def proof_kind(value):
 def touched_paths(value):
     """The file paths of a `Touches:` value, each once, in order. A bracketed note (`(new)`, `(`register`, ...)`,
     nested ones too) is dropped whole, so a path or a comma inside it counts for nothing; a path is a word outside
-    the brackets that holds a `/` or ends in a file extension of two or more letters (`a.py`; not `e.g` or `v1.2`),
-    so `X and Y` and backticks need no special case."""
+    the brackets that holds a `/`, ends in a file extension of two or more letters (`a.py`; not `e.g` or `v1.2`) or
+    is a dotfile (`.gitignore`, `.env.example`), so `X and Y` and backticks need no special case."""
     value = value or ''
     while (bare := TOUCH_NOTE.sub(' ', value)) != value:
         value = bare

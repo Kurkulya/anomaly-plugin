@@ -336,6 +336,7 @@ class ConductNextTest(test_progress.ProgressCase):
         found = self.decision()
         self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'frontier'))
         self.assertIn('02-bravo', found[REASON])
+        self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
 
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""

@@ -645,15 +645,15 @@ fixed names that `lens tally add` holds (see lens tally).
 
 **Auto mode.** With `observe_offer` at `auto` (see User stops), `conduct` runs the capture at its
 finish, after ship, and `build` runs it after a last-ticket close only when you called build
-directly (under `conduct`, only `conduct` runs it). It works from its own window and, under
-`conduct`, the runners' observe candidates; a runner's candidate counts as evidence when it rests on
+directly (under `conduct`, only `conduct` runs it); for a work unit it first logs `auto: observe_offer → auto mode`. It works from its own window and, under
+`conduct`, the `candidate:` lines of the unit's `log.md`, where conduct writes the runners' observe candidates; a runner's candidate counts as evidence when it rests on
 a recorded count (fix rounds, Highs, a failed verify, a stop). With no table and no question it
 records every candidate that matches an existing signature and every new one backed by your action
 (an interrupt, a reject, a correction, praise) or a recorded count, and writes the lens stats; it
 drops a new candidate that rests only on the agent's impression. A text that `observe apply`
 refuses is never reworded: its item is dropped and the refusal reported. Its one question is about
-memory rows only, and its report ends with a `dropped:` line naming each dropped item. At `ask`
-it does nothing, and ship offers `/anomaly:observe` as before.
+memory rows only, and its report ends with a `written:` line naming each text it wrote and a `dropped:` line naming each dropped item. At `ask`
+it does nothing, and ship, where it runs, offers `/anomaly:observe` as before.
 
 The judgement is the skill's; the writing is a script. Two subcommands, used by the skill:
 

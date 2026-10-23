@@ -16,9 +16,9 @@ Pick the mode from the user's words:
 - **auto** (a caller, `conduct` or `build`, says "auto mode"): Capture's Auto mode.
 - **lens stats** and **session kind**: small corrections, described near the end.
 
-## The two commands
+## The commands
 
-Run both with the Bash tool. The plugin fills in the paths before you see this text, so do not
+Run them with the Bash tool. The plugin fills in the paths before you see this text, so do not
 change them. Keep the quoting exactly as written: the home value stays in single quotes,
 because Claude Code leaves it unfilled in skill text (ADR-0001), and the script then falls back
 to the default home. If `python` is not found, try `python3`.
@@ -26,7 +26,10 @@ to the default home. If `python` is not found, try `python3`.
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file "${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit folder> --stage observe '<event>'
 ```
+
+**`log add`** writes one line to a work unit's `log.md`; only Auto mode runs it.
 
 **`list`** prints one line per anomaly (signature, kind, category, target, scope, status, impact,
 times seen, first words of the text), open ones by score, then closed ones. Run it first, in every
@@ -160,11 +163,12 @@ by its rules below).
 **Auto mode.** `conduct` runs it at its Finish, after ship; `build` runs it after a last-ticket
 close only when the user called build directly. It runs only when the `user_stop observe_offer`
 line of the caller's `ports` output says `auto`; at `ask` it does nothing (where ship runs, its step 9
-offers `/anomaly:observe`). Steps 1 to 8 as above, with these
+offers `/anomaly:observe`). Run for a work unit, it first runs
+`log add <unit folder> --stage observe 'auto: observe_offer → auto mode'`. Steps 1 to 8 as above, with these
 changes:
 
-- Step 2: this window, never a digest. Under `conduct`, the observe candidates in the runners'
-  close summaries and Branch tip hand-backs (their shape: `agents/runner.md`, Hand-backs) are
+- Step 2: this window, never a digest. Under `conduct`, the `candidate:` lines of the unit's
+  `log.md` (conduct writes there each observe candidate a runner hands back) are
   candidates too, each with its evidence.
 - Instead of step 9, decide each candidate yourself, with no question. Record every candidate that
   matches an existing signature (step 8's match), and every new one backed by a user action (an
@@ -181,7 +185,8 @@ changes:
 - One question, only for memory rows (the "both" and memory-only rows of step 7): show them, one
   line each, and ask once which to write; write the chosen ones as step 10 says. No memory row: no
   question.
-- The report is step 11's, then one `dropped:` line that lists each dropped candidate (impression
+- The report is step 11's, then one `written:` line that lists each text it wrote (each sighting's
+  `text`, each memory entry), or `written: none`, and one `dropped:` line that lists each dropped candidate (impression
   only) and each refused item with its `anomaly:` line, or `dropped: none`.
 
 ## Note

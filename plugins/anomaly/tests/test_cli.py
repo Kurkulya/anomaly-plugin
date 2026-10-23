@@ -3395,6 +3395,32 @@ class FinishFixesTest(unittest.TestCase):
         self.assertIn('auto: amend_facts → <ticket>', text)
         self.assertRegex(text, r'\bany other line\b.{0,80}\bdecision\b', 'AMENDED.md does not make any other line a `decision` line')
 
+    def observe_auto(self):
+        """Observe's Capture from `**Auto mode.**` to `## Note`, folded and lower-cased, backticks removed."""
+        text = (PLUGIN / 'skills' / 'observe' / 'SKILL.md').read_text(encoding='utf-8')
+        return ' '.join(text[text.index('**Auto mode.**'):text.index('## Note')].replace('`', '').split()).lower()
+
+    def test_observe_auto_mode_for_a_work_unit_logs_the_observe_offer_auto_line_with_the_cli_block_form(self):
+        """Cumulative review (Medium): each automatic stop writes its `auto:` line (D-6); `observe_offer` had none."""
+        text = (PLUGIN / 'skills' / 'observe' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('''anomaly.py" log add <unit folder> --stage observe '<event>\'''', text, "observe's CLI block has no `log add` form")
+        self.assertRegex(self.observe_auto(), r'\bwork unit\b.{0,120}\blog add\b.{0,80}auto: observe_offer → auto mode',
+                         'auto mode does not log `auto: observe_offer → auto mode` for a work unit')
+
+    def test_under_conduct_observe_auto_mode_takes_the_candidate_lines_of_the_units_log_md(self):
+        """D-21 Amended 2026-10-23: conduct writes each runner candidate to log.md, so a fresh session before the finish
+        keeps them; the hand-backs are no longer the source."""
+        auto = self.observe_auto()
+        self.assertRegex(auto, r'\bunder conduct\b.{0,120}\bcandidate: lines\b.{0,60}\blog\.md\b',
+                         'auto mode does not take the `candidate:` lines of the unit\'s log.md under conduct')
+        self.assertNotIn('close summaries and branch tip hand-backs', auto)
+
+    def test_observe_auto_mode_reports_each_written_text_as_well_as_each_dropped_one(self):
+        """Cumulative review (Low): the report named only what it dropped."""
+        auto = self.observe_auto()
+        self.assertRegex(auto, r'\bwritten:.{0,40}\beach\b.{0,40}\btext\b', 'the auto-mode report has no `written:` line of each written text')
+        self.assertIn('dropped:', auto)
+
 
 if __name__ == '__main__':
     unittest.main()

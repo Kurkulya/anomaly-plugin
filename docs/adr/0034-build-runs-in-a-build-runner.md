@@ -16,7 +16,7 @@ Build was a skill run in the conduct main window, so every agent report, review 
 - A runner that must ask hands back `stop: <question>`; conduct asks the user and sends the answer to the same runner by agent ID. A runner that sends a follow-up to one of its agents hands back `waiting:` and is woken when the reply arrives; conduct ignores `waiting:`.
 - Every brief says that each answer, also after a resume, goes through SubagentHandback.
 - In a parallel wave, runners stop before Merge; conduct merges the branches one at a time.
-- Fallback: with no Agent tool in the runner, or `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below 2, conduct builds the ticket inline as before and logs `auto: runner → inline`; `ports` warns when the variable is below 2. Nested subagents defaulted to 5 levels up to v2.1.216, to 1 in v2.1.217 and 2.1.218, and to 3 from v2.1.219.
+- Fallback: with no Agent tool in the runner (it hands back `stop: no Agent tool`, since conduct cannot see a runner's tools before it dispatches it), or `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below 2 (decided before dispatch from the `ports` warning), conduct builds the ticket inline as before and logs `auto: runner → inline: <reason>`; `ports` warns when the variable is below 2. Nested subagents defaulted to 5 levels up to v2.1.216, to 1 in v2.1.217 and 2.1.218, and to 3 from v2.1.219.
 - Agent tool lists: `anomaly:runner` Agent, Skill, Bash, Read, Write, Grep, Glob, SendMessage; `anomaly:implement` and `anomaly:test-writer` Read, Grep, Glob, Bash, Edit, Write. An adapter in the profile or the repo override file still replaces a core default.
 
 ## Why

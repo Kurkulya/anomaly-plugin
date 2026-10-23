@@ -19,7 +19,7 @@
 | **needs-rework** | Computed flag on a target that changes or fails too often: redesign it, don't patch it. | |
 | **profile** | The environment mapping (tracker, glossary file, agents, MR tool) kept outside the plugin; a repo layer override file can set the port adapters for one repository. | config |
 | **home** | The folder that holds all durable loop data. | data dir |
-| **session kind** | `build`, `plan`, `loop`, `research`, `config`, `debug` or `unknown`. | session type |
+| **session kind** | `build`, `plan`, `loop`, `research`, `config`, `debug` or `unknown` (`SESSION_KINDS` in `anomaly_loop/constants.py`; ADR-0033). | session type |
 | **measure / observe / calibrate** | The loop: extract numbers / capture wins and problems / review, fix as experiments, verify. | retro (only as a trigger word) |
 | **assess** | Judge a link, text or opinion against the backlog and the metrics, and keep the verdict as an idea. | review (that is calibrate) |
 | **nudge** | The one line a new session prints at most once per ISO week when an open problem has score 4 or more or an experiment is due. | reminder |

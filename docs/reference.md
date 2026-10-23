@@ -429,8 +429,8 @@ Run the fast suite first.
   what an experiment is measured around. An older value without a leading date (just a commit
   id or a note) stays valid, but such a fix has no date to measure from.
 - `experiment` is optional. `metric` and `guard` are names from the metric registry (see
-  calibrate). `kind` is optional: the session kind (`build`, `research`, `config`, `debug`,
-  `unknown`) the change is measured on. `skill` is the new skill of a switch-over (see
+  calibrate). `kind` is optional: the session kind (one of `SESSION_KINDS` in
+  `anomaly_loop/constants.py`; see Session kind) the change is measured on. `skill` is the new skill of a switch-over (see
   calibrate). `batch` is the id that the anomalies of one batch experiment share, each holding
   the same block (see calibrate). `declared_on` is the day `calibrate declare` wrote the
   experiment. `result` is blank until checked, then `keep`, `revert`, `inconclusive` or
@@ -668,9 +668,12 @@ A section with nothing to show is left out, except Experiment results, which alw
 **Session kind** is never stored in a metrics row; it is worked out when it is read, so it
 also works for older rows. The order is: an entry for the session
 in `session-kinds.jsonl` (the last line wins); else a build skill used in the session
-(`build`); else a first working folder inside the Claude Code user folder (`config`); else
-`unknown`. The build skills are the ones named by the profile key `build_skills`; the plugin
-ships no default list, so without that key no session counts as build. A skill counts as
+(`build`); else a plan skill (`plan`); else a loop skill (`loop`); else a first working folder
+inside the Claude Code user folder (`config`); else `unknown`
+([ADR-0033](adr/0033-plan-and-loop-session-kinds.md)). The build skills are the ones named by the
+profile key `build_skills`; the plugin ships no default list, so without that key no session
+counts as build. The plan and loop skills are this plugin's own, `PLAN_SKILLS` and `LOOP_SKILLS`
+in `anomaly_loop/constants.py`, not profile keys. A skill counts as
 used when it was invoked or typed as a slash command, with
 or without its plugin name. The rules live in one place, `trends.py`; other code asks it for a
 kind and does not repeat them.

@@ -3358,8 +3358,8 @@ class AutoObserveTest(unittest.TestCase):
     def test_auto_mode_runs_only_when_observe_offer_is_auto_and_does_nothing_at_ask(self):
         """D-6, D-35, review round 1: observe owns the `observe_offer` gate for both callers."""
         auto = self.auto_mode()
-        self.assertRegex(auto, r'\bobserve_offer\b.{0,120}\bauto\b', 'auto mode does not run only at `observe_offer` `auto`')
-        self.assertRegex(auto, r'\bask\b.{0,80}\b(?:nothing|does not run)\b', 'auto mode does not do nothing at `ask`')
+        self.assertRegex(auto, r'\bobserve_offer\b.{0,80}\bsays auto\b', 'auto mode does not run only at `observe_offer` `auto`')
+        self.assertRegex(auto, r'\bat ask\b.{0,20}\b(?:does nothing|does not run)\b', 'auto mode does not do nothing at `ask`')
 
 
 if __name__ == '__main__':

@@ -184,8 +184,9 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    landed on an earlier day; it can never be earlier than the day the experiment was declared).
    When that commit adds more lines than it removes in any plugin `SKILL.md`, `fix` refuses it
    unless you add `--budget '<the line removed or merged, or why none can go>'`; the text is
-   recorded in every anomaly of the batch. A file `--ref`, or no plugin checkout, has no diff to
-   count: the check is skipped and `fix` says so.
+   recorded in every anomaly of the batch. A ref that names no commit of the plugin checkout (a
+   file, or a commit of another repo), or no plugin checkout, has no diff to count: the check is
+   skipped and `fix` says so.
    For an addenda fix home (step 5), skip step 3: `fix --addendum` makes the change and records it.
    The anomalies become `fixed`; a new sighting of one later reopens it.
 

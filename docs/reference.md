@@ -1995,14 +1995,20 @@ The modes, in one line each (the full dispatch table is in
   read-only.
 - A mismatch with an open ticket that will call the reviewed code becomes a proposed `Amended`
   line, which `anomaly:feature` labels `fact` (a cite moved, or a claim now false, with what is
-  true now) or `decision`. With the user stop `amend_facts` at `auto` (its core default), the main
-  window checks each `fact` line against the code it cites and writes it with `ticket amend` and
-  no question, noting `auto: amend_facts → written`; a line the check does not confirm becomes a
-  `decision` line. Under `conduct`, the `decision` lines are handed back in the build runner's
-  summary, and `conduct` asks them in one yes at its next real stop (before the fresh-session
-  card at a context stop). In a review you started, they get one list and one yes at the end of
-  the review. With `amend_facts` at `ask`, every line waits for that one yes. The rule is the
-  last section of `BRIEFS.md`.
+  true now and the file:line that shows it) or `decision`; a line with no cite is a `decision`
+  line. With the user stop `amend_facts` at `auto` (its core default), the main window checks
+  each `fact` line against the code it cites and writes it with `ticket amend` and no question;
+  `auto: amend_facts → written` goes into a build runner's `auto:` lines, or else into `log.md`
+  through `log add`. A line the check does not confirm becomes a `decision` line. With
+  `amend_facts` at `ask`, every line is a `decision` line. Under `conduct` (a build runner, or
+  `conduct`'s own window for an inline build), the `decision` lines are handed back unasked;
+  `conduct` asks them in one yes at its next real stop (before the fresh-session card at a
+  context stop; the start of a wave that holds the line's ticket is one too), writes them with
+  `ticket amend` after a yes, and writes none after a no. In a review or a build you started,
+  the lines not yet written get one list and one yes at the end of the review. The main window
+  reads these rules from `AMENDED.md` beside the review skill, only at the review's end;
+  `BRIEFS.md` points to it, and its byte cap is `AMENDED_MAX_BYTES` in
+  `plugins/anomaly/tests/test_cli.py`.
 - Only when no Blocker or High is open does `ticket reviewed` write `Reviewed: <head sha>`. Each
   round leaves its work-unit line with `worklog add --mode`. Each reviewer, when it is done (after
   its last delta round, or after its first round when none of its findings was fixed), stores its

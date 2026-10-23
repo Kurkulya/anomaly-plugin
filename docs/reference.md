@@ -1830,7 +1830,7 @@ and keeps the same limits.
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
 | `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift, deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, 2 KB or less, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each 3 KB or less, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each 3 KB or less, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -2500,6 +2500,9 @@ interview's `decisions.md` into the `stories.md` the owner reads.
   list with owners) and appends `D-n` lines, each with a `Source:`. It writes no `T-n` line and no
   `CONTEXT.md` row. When no owner is known and the user declines the `TODO` key, the line keeps an
   empty owner, `check stories` fails on it and specify stops before the gate.
+- It also reads the unit's `explore.md` when there is one. It tags every AC with its proof kind
+  (the tag shape is in `plugins/anomaly/docs/formats.md`; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)),
+  and with `explore.md` a `look` AC names its `Reference:` file.
 - Agreed ADRs are drafted in `.anomaly/<work unit>/adr/` with a number free on every branch.
 - It runs `check stories`, then `anomaly:review` in `spec` mode, then shows a digest of at most 5
   lines and waits for approval. A Blocker stops it before the digest.
@@ -2511,6 +2514,11 @@ interview's `decisions.md` into the `stories.md` the owner reads.
 `/anomaly:slice <work unit>` is slash-only (`disable-model-invocation: true`). It cuts `stories.md`
 and `decisions.md` into the self-contained tickets `anomaly:build` runs.
 
+- It reads `stories.md`, `decisions.md` and any `explore.md` in full. When `stories.md` has a
+  proof-kind tag or the unit has `explore.md`, it loads `plugins/anomaly/skills/slice/KINDS.md`,
+  which owns the rules that group ACs by route and area, give a `behaviour` AC that `risk --paths`
+  matches its own ticket, and make the `look` ticket that brings the kept explore files ticket 01.
+  Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
   approves it.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and

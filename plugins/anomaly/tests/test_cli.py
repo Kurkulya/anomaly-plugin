@@ -1749,9 +1749,9 @@ class SpecifySkillTest(unittest.TestCase):
 
 class SliceSkillTest(unittest.TestCase):
     """Workflow-plan ticket 10 (AC-22 to AC-24): the slice skill's text, by key tokens. The rule trace against
-    the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover
-    the new folder through ALLOWED_TOOLS_SKILLS."""
+    the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
+    SKILL_MAX_BYTES = 6 * 1024 + 77   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -1768,7 +1768,7 @@ class SliceSkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'slash[- ]only|only as a slash|slash command')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, 6 * 1024 + 77)   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23)
+        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
 
     def test_it_reads_stories_and_decisions_and_shows_a_numbered_list_for_approval_before_it_writes(self):
         """AC-22."""
@@ -1950,9 +1950,9 @@ class SliceSkillTest(unittest.TestCase):
 
 class DiagnoseSkillTest(unittest.TestCase):
     """Workflow-plan ticket 13 (AC-27): the diagnose skill's text, by key tokens. The rule trace against the
-    brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB)
-    cover the new folder through ALLOWED_TOOLS_SKILLS."""
+    brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'diagnose' / 'SKILL.md'
+    SKILL_MAX_BYTES = 5248   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -1975,7 +1975,7 @@ class DiagnoseSkillTest(unittest.TestCase):
         self.assertLessEqual(len(description), 250)
         self.assertRegex(description.lower(), r'reported bug|diagnose')
         self.assertNotRegex(description, r'(?i)^\s*(use|run|ask)\b|\b(you|your)\b')
-        self.assertLessEqual(self.SKILL.stat().st_size, 5248)
+        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
 
     def test_a_red_capable_command_runs_before_any_hypothesis(self):
         """AC-27. Checked on the prose, so the CLI-call block cannot satisfy the order. Adhoc

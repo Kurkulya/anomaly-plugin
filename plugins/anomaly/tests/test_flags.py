@@ -376,6 +376,18 @@ class LensRatesTest(FlagsCase):
             '## Lenses', '- code: 7 of 9 accepted (78%) in 2 sessions',
             '- security: 2 of 3 accepted (67%) in 2 sessions', '- feature: 2 of 2 accepted (100%) in 1 session'])
 
+    def test_a_lens_prints_its_serious_count_over_the_lines_that_have_it(self):
+        """AC-38, D-31: lines without `serious` count in the accept rate but not in the serious figure."""
+        self.add('s1', 'code', 3, 1)
+        for session, accepted, serious in (('s2', 4, 1), ('s3', 2, 2)):
+            records.append_lens(self.home, dict(records.lens_record(session, '2026-10-01', 'code', accepted, 0),
+                                                serious=serious))
+        self.add('s4', 'security', 1, 1)
+        code_line, security_line = flags.lens_rates(self.context)[1:]
+        self.assertTrue(code_line.startswith('- code: 9 of 10 accepted (90%) in 3 sessions'), code_line)
+        self.assertRegex(code_line, r'\b3 serious of 6 accepted\b')
+        self.assertEqual(security_line, '- security: 1 of 2 accepted (50%) in 1 session')
+
     def test_no_lens_lines_means_no_section(self):
         self.assertEqual(flags.lens_rates(self.context), [])
 

@@ -275,6 +275,7 @@ def near_duplicates(context):
 
 def lens_rates(context):
     accepted, rejected, sessions = Counter(), Counter(), Counter()
+    serious, serious_of = Counter(), Counter()   # over the lines that have a serious count only
     for row in context.lenses:
         lens, a, r = row.get('lens'), row.get('accepted'), row.get('rejected')
         if not (isinstance(lens, str) and lens and all(records.is_count(n) for n in (a, r))):
@@ -282,13 +283,17 @@ def lens_rates(context):
         accepted[lens] += a
         rejected[lens] += r
         sessions[lens] += 1
+        if records.is_count(row.get('serious')):
+            serious[lens] += row['serious']
+            serious_of[lens] += a
     lines = []
     for lens in sorted((l for l in sessions if accepted[l] + rejected[l]),
                        key=lambda l: (-(accepted[l] + rejected[l]), l)):
         total = accepted[lens] + rejected[lens]
         percent = round(100 * accepted[lens] / total)
+        tail = f'; {serious[lens]} serious of {serious_of[lens]} accepted' if lens in serious_of else ''
         lines.append(f'- {lens}: {accepted[lens]} of {total} accepted ({percent}%) in '
-                     f'{plural(sessions[lens], "session")}')
+                     f'{plural(sessions[lens], "session")}{tail}')
     return ['## Lenses'] + lines if lines else []
 
 

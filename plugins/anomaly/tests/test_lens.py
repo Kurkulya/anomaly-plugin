@@ -28,8 +28,9 @@ class LensCase(unittest.TestCase):
     def options(self):
         return ['--home', str(self.home), '--data', str(self.data)]
 
-    def add(self, lens='code', accepted=1, rejected=0, session=SID, revised=None):
+    def add(self, lens='code', accepted=1, rejected=0, session=SID, revised=None, serious=None):
         extra = [] if revised is None else ['--revised', str(revised)]
+        extra += [] if serious is None else ['--serious', str(serious)]
         return run_cli('lens', 'tally', 'add', '--session', session, '--lens', lens, '--accepted', str(accepted),
                        '--rejected', str(rejected), *extra, *self.options())
 
@@ -195,6 +196,41 @@ class AddTest(LensCase):
         assert_cli_error(self, self.add('code', 4, 0, revised=7), 'revised', 'accepted', '7', '4')
         self.assertFalse(self.data.exists())
 
+    def test_a_serious_count_is_stored_on_the_line_and_printed_with_or_without_a_revised_count(self):
+        """AC-37, D-31: `--serious` is optional beside `--revised`; a line without it keeps its shape."""
+        out = self.add_ok('code', 5, 1, revised=2, serious=3)
+        self.add_ok('feature', 4, 0, serious=0)
+        self.assertEqual(self.tally_lines(), [dict(session=SID, lens='code', accepted=5, rejected=1, revised=2, serious=3),
+                                              dict(session=SID, lens='feature', accepted=4, rejected=0, serious=0)])
+        self.assertIn('serious 3', out)
+
+    def test_a_serious_count_greater_than_the_accepted_count_is_refused_naming_both_and_nothing_is_written(self):
+        """AC-37: serious counts accepted Blocker and High findings, so it is a subset of accepted."""
+        assert_cli_error(self, self.add('code', 4, 0, serious=7), 'serious', 'accepted', '7', '4')
+        self.assertFalse(self.data.exists())
+
+    def test_a_serious_count_that_is_not_a_whole_number_of_zero_or_more_is_refused(self):
+        self.add_ok('code', 4, 0, serious=1)
+        before = self.tally_path.read_bytes()
+        for bad in ('-1', '1.5', 'many'):
+            with self.subTest(value=bad):
+                assert_cli_error(self, self.add('code', 4, 0, serious=bad), 'serious')
+        self.assertEqual(self.tally_path.read_bytes(), before)
+
+    def test_the_item_form_takes_a_serious_count_as_the_fifth_part_and_one_above_accepted_writes_none(self):
+        """AC-37, D-11: `--item lens:accepted:rejected:revised:serious`; a bad item refuses the whole call."""
+        out = self.add_items_ok('code:13:0:2:5', 'feature:9:1')
+        self.assertEqual(self.tally_lines(), [dict(session=SID, lens='code', accepted=13, rejected=0, revised=2, serious=5),
+                                              dict(session=SID, lens='feature', accepted=9, rejected=1)])
+        self.assertEqual(out.splitlines()[0], 'tally: code accepted 13, rejected 0, revised 2, serious 5')
+        before = self.tally_path.read_bytes()
+        assert_cli_error(self, self.add_items('security:1:0', 'code:3:1:1:4'), 'serious', 'accepted')
+        self.assertEqual(self.tally_path.read_bytes(), before)
+
+    def test_mixing_item_with_the_serious_option_is_refused_and_nothing_is_written(self):
+        assert_cli_error(self, self.add_items('code:3:1', extra=('--serious', '1')), '--item', '--serious')
+        self.assertFalse(self.data.exists())
+
     def test_a_count_that_is_not_a_whole_number_of_zero_or_more_is_refused(self):
         for bad in ('-1', '1.5', 'many', ''):
             for key in ('accepted', 'rejected'):
@@ -296,6 +332,16 @@ class SumTest(LensCase):
         self.assertEqual(batch['lenses'], [dict(session=SID, lens='code', accepted=5, rejected=1, revised=1),
                                            dict(session=SID, lens='feature', accepted=1, rejected=0)])
 
+    def test_a_run_without_serious_counts_0_there_and_a_lens_with_no_serious_run_has_no_serious(self):
+        """AC-37, D-31: `sum` keeps the serious count the way it keeps revised."""
+        self.add_ok('code', 3, 1, serious=2)
+        self.add_ok('code', 2, 0)
+        self.add_ok('code', 1, 0, serious=1)
+        self.add_ok('feature', 1, 0)
+        _, batch = self.summed()
+        self.assertEqual(batch['lenses'], [dict(session=SID, lens='code', accepted=6, rejected=1, serious=3),
+                                           dict(session=SID, lens='feature', accepted=1, rejected=0)])
+
     def test_the_batch_file_uses_line_feeds(self):
         self.add_ok()
         path, _ = self.summed()
@@ -362,6 +408,16 @@ class ObserveHandOffTest(LensCase):
         self.assertEqual((code, err), (0, ''), out)
         row = records.load_lenses(self.home)[0]
         self.assertEqual((row['accepted'], row['rejected'], row['revised']), (5, 1, 3))
+
+    def test_a_serious_count_reaches_home_beside_the_other_counts(self):
+        """AC-37, D-31: the summed `serious` passes `observe apply` and is stored on the home line."""
+        self.add_ok('code', 3, 1, serious=2)
+        self.add_ok('code', 2, 0, serious=1)
+        path, _ = self.summed()
+        code, out, err = self.apply(path)
+        self.assertEqual((code, err), (0, ''), out)
+        row = records.load_lenses(self.home)[0]
+        self.assertEqual((row['accepted'], row['rejected'], row['serious']), (5, 1, 3))
 
     def test_without_revised_the_home_line_keeps_its_two_counts(self):
         """AC-97: two-count lines stay as they were (the tally and batch lines are pinned by AddTest and SumTest)."""

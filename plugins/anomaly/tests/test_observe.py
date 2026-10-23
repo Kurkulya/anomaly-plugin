@@ -285,7 +285,7 @@ class LensTest(ObserveCase):
 
     def test_a_larger_accepted_rejected_or_revised_alone_replaces_the_line(self):
         """AC-1: one larger value is enough when none is smaller; a missing stored `revised` counts as 0."""
-        for number, change in enumerate((dict(accepted=4), dict(rejected=2), dict(revised=1))):
+        for number, change in enumerate((dict(accepted=4), dict(rejected=2), dict(revised=1), dict(serious=1))):
             lens = f'reviewer-{number}'
             with self.subTest(change=change):
                 self.apply(lenses=[dict(session=SID, lens=lens, accepted=3, rejected=1)])
@@ -298,8 +298,8 @@ class LensTest(ObserveCase):
 
     def test_a_smaller_value_refuses_the_whole_batch_and_names_the_session_and_the_lens(self):
         """AC-4, with the Amended line: any smaller value refuses, also beside a larger one."""
-        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=2, revised=1)
-        for change in (dict(accepted=2), dict(rejected=1), dict(revised=0), dict(revised=None),
+        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=2, revised=1, serious=1)
+        for change in (dict(accepted=2), dict(rejected=1), dict(revised=0), dict(revised=None), dict(serious=0),
                        dict(accepted=5, rejected=1), dict(accepted=5, revised=0)):
             with self.subTest(change=change):
                 shutil.rmtree(self.home, ignore_errors=True)
@@ -333,7 +333,7 @@ class LensTest(ObserveCase):
         self.assertIn('skipped: lens reviewer-a has no accepted or rejected findings', out.splitlines())
         for bad in (dict(accepted=-1), dict(accepted='2'), dict(rejected=None), dict(lens=''), dict(session=''),
                     dict(lens='Jane Doe'), dict(lens='a · b'), dict(session='x\ny'), dict(revised=-1),
-                    dict(revised=2)):
+                    dict(serious=2), dict(revised=2)):
             with self.subTest(bad=bad):
                 code, _, err = self.apply(lenses=[{**dict(session=SID, lens='r', accepted=1, rejected=1), **bad}])
                 self.assertEqual(code, 2)

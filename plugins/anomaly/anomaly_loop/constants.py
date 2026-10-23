@@ -49,7 +49,7 @@ IMPACT_RANGE = (1, 3)
 EFFORTS = ('S', 'M', 'L')
 EXPERIMENT_RESULTS = ('keep', 'revert', 'inconclusive', 'unproven')
 VERDICTS = ('adopt', 'trial', 'park', 'reject')
-SESSION_KINDS = ('build', 'research', 'config', 'debug', 'unknown')
+SESSION_KINDS = ('build', 'plan', 'loop', 'research', 'config', 'debug', 'unknown')
 BUILD_SKILLS = ()   # no default: the profile key build_skills names the skills that make a session 'build'
 PROOF_KINDS = ('behaviour', 'look', 'measure', 'docs')   # the tag an AC line may carry (ADR-0029); untagged is behaviour; ticket.py unpacks this order
 
@@ -159,6 +159,7 @@ TICKET_STATUS_WONTFIX = 'wontfix'
 # ---------- pipeline skills ----------
 
 LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess')   # every other skill is a pipeline skill
+PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that make a session 'plan' (ADR-0033)
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
 SKILL_AGENTS = {                     # the agents each skill dispatches, whose addenda its first CLI call prints
     'review': ('code', 'feature', 'security', 'plan'),

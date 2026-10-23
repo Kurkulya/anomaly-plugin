@@ -191,10 +191,10 @@ refuses a line (ADR-0021).
 
 ## Session kind
 
-The kind of a session (`build`, `research`, `config`, `debug` or `unknown`) is guessed from the
-numbers. When the user says the guess is wrong, or states what the session was, write a batch
-with only `kind` (the current session unless the user names another) and run `apply`. Reply in
-one line with the `kind:` line.
+The kind of a session (`build`, `plan`, `loop`, `research`, `config`, `debug` or `unknown`) is
+guessed from the numbers. When the user says the guess is wrong, or states what the session was,
+write a batch with only `kind` (the current session unless the user names another) and run
+`apply`. Reply in one line with the `kind:` line.
 
 ## Rules
 

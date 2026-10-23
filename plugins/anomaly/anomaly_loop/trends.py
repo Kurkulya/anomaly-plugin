@@ -3,8 +3,8 @@
 `session_kind(row, overrides, build_skills, user_config)` is the one place a session's kind is
 decided; `context_session_kind(context, row)` is the same call fed from a digest Context, for
 code that has a context and needs one row. The kind is computed on read and never stored: a
-`session-kinds.jsonl` override wins, then build skills used (`build`), then a working folder
-under the user config folder (`config`), else `unknown`.
+`session-kinds.jsonl` override wins, then `build`, `plan`, `loop` by the skills used, then a
+working folder under the user config folder (`config`), else `unknown` (ADR-0033).
 `fix_windows(context, fix_day, kind, skill)` is the one split of sessions around a fix (baseline
 before, sessions after; for a switch-over, old-skill sessions against new-skill ones, `skill_side`),
 and `experiment_due(context, anomaly)` the one rule for "an experiment is due"; the digest, the
@@ -21,8 +21,8 @@ from statistics import fmean, median
 
 from . import metrics, permutation, profile
 from .constants import (BASELINE_DAYS, DIGEST_TOP_SKILLS, EXPERIMENT_CHECK_SESSIONS, EXPERIMENT_RESULTS,
-                        GUARD_LEVEL, REVERTED_FIX_CHARS, SESSION_KINDS, TREND_WINDOW_DAYS, VERDICT_LEVEL,
-                        VERDICT_MIN_CHANGE, VERDICT_MIN_SAMPLES)
+                        GUARD_LEVEL, LOOP_SKILLS, PLAN_SKILLS, REVERTED_FIX_CHARS, SESSION_KINDS,
+                        TREND_WINDOW_DAYS, VERDICT_LEVEL, VERDICT_MIN_CHANGE, VERDICT_MIN_SAMPLES)
 from .records import archived_reverts, fix_date, is_date, is_due, number
 
 SIZE_UNITS = ((1_000_000, 'M', 1), (1_000, 'k', 0))   # (from, suffix, decimals)
@@ -78,13 +78,19 @@ def is_under(folder, base):
 def session_kind(row, overrides, build_skills, user_config):
     """The kind of one metrics row: one of constants.SESSION_KINDS. Never stored.
 
+    The first rule that holds wins: an override, then `build` (a `build_skills` skill was used),
+    `plan` (a PLAN_SKILLS skill), `loop` (a LOOP_SKILLS skill), `config` (the session started
+    under `user_config`), else `unknown` (ADR-0033).
+
     `overrides` maps a session id to its session-kinds line (records.load_session_kinds),
     `build_skills` is profile.build_skills(profile), `user_config` the Claude Code user folder."""
     override = overrides.get(row.get('session_id'))
     if override:
         return override['kind']
-    if set(build_skills) & metrics.skills_used(row):
-        return 'build'
+    used = metrics.skills_used(row)
+    for kind, skills in (('build', build_skills), ('plan', PLAN_SKILLS), ('loop', LOOP_SKILLS)):
+        if set(skills) & used:
+            return kind
     cwd = row.get('cwd_first')
     if isinstance(cwd, str) and is_under(cwd, user_config):
         return 'config'

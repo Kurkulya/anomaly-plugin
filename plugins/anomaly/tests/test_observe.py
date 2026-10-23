@@ -356,6 +356,14 @@ class SessionKindTest(ObserveCase):
                           dict(session_id=SID, kind='debug', set_on=TODAY)])
         self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], 'debug')
 
+    def test_the_plan_and_loop_kinds_are_accepted(self):
+        for kind in ('plan', 'loop'):
+            with self.subTest(kind=kind):
+                code, out, err = self.apply(kind=dict(session=SID, kind=kind))
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn(f'kind: {SID} is now {kind}', out.splitlines())
+                self.assertEqual(records.load_session_kinds(self.home)[SID]['kind'], kind)
+
     def test_the_same_kind_again_adds_no_line(self):
         self.apply(kind=dict(session=SID, kind='build'))
         _, out, _ = self.apply(kind=dict(session=SID, kind='build'))

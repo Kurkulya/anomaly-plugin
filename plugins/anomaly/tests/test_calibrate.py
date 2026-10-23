@@ -370,6 +370,15 @@ class DeclareCommandTest(CalibrateCase):
         self.assertIn('declared: slow-check', out)
         self.assertIn('calibrate fix', out)
 
+    def test_the_plan_and_loop_kinds_are_accepted_and_written_to_the_experiment(self):
+        for kind in ('plan', 'loop'):
+            with self.subTest(kind=kind):
+                code, _, err = self.declare('--kind', kind)
+                self.assertEqual((code, err), (0, ''))
+                self.assertEqual(self.anomaly('slow-check').experiment.kind, kind)
+                write_anomaly_with(self.home, 'slow-check', category='automated-checks', impact=2, occurrences=2,
+                                   target='scripts/check.sh', scope='repo:demo')   # a fresh anomaly for the next kind
+
     def test_several_signatures_write_the_same_experiment_with_one_batch_id_into_each_anomaly(self):
         write_anomaly_with(self.home, 'noisy-check', category='automated-checks', impact=2, occurrences=2,
                            target='scripts/check.sh', scope='repo:demo')

@@ -206,7 +206,8 @@ PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
 OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
 OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
 MODELS_KEY = 'models'                # profile and repo override key: one `role: model [effort]` line per role
-OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY)   # every profile key the repo override file may set (ADR-0027)
+USER_STOPS_KEY = 'user_stops'        # profile and repo override key: one `name: auto|ask` line per user stop (ADR-0035)
+OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY, USER_STOPS_KEY)   # every profile key the override file may set (ADR-0027)
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),
     ('implement', 'sonnet'),
@@ -219,6 +220,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('review_security', ''),
     ('deep_analysis', 'opus'),
     ('browse', 'sonnet'),
+    ('orchestrate', 'opus'),         # the build runner
 )
 MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',
@@ -232,6 +234,17 @@ OVERRIDING_ENV = (                   # (variable, the warning's consequence): th
     ('CLAUDE_CODE_EFFORT_LEVEL',
      'it overrides the effort level of every dispatch, so the efforts below do not take effect'),
 )
+SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'   # `ports` warns when it is an integer below MIN_SPAWN_DEPTH
+MIN_SPAWN_DEPTH = 2                  # the build runner is a subagent that dispatches subagents of its own
+USER_STOPS = (                       # (name, core default), in the order `ports` prints them (ADR-0035)
+    ('parallel_pick', 'auto'),
+    ('context_stop', 'auto'),
+    ('last_ticket', 'auto'),
+    ('observe_offer', 'auto'),
+    ('amend_facts', 'auto'),
+    ('high_cap', 'ask'),
+)
+USER_STOP_VALUES = ('auto', 'ask')
 REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command

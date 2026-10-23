@@ -81,6 +81,7 @@ models:
   review_security: <model>
   deep_analysis: <model>
   browse: <model>
+  orchestrate: <model>
 ---
 
 Free text after the closing line is ignored.

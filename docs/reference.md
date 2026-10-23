@@ -150,7 +150,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
@@ -160,8 +160,8 @@ After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 There are nine required keys (`tracker` to `issue_source`) and thirteen optional ones
 (`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
-repo layer). A repository's override file may set those port keys and `models` for that
-repository alone; the missing keys are still counted from `profile.md` only.
+repo layer). A repository's override file may set those port keys, `models` and `user_stops`
+(see User stops) for that repository alone; the missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
 
@@ -210,14 +210,18 @@ override file (other commands use the first line). An extend port lists every su
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
 one `anomaly:` line naming the role and its file, the profile or the override file. Without the
 key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
-sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet. A repository's override file may set
+sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
+opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
 the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
-`CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set.
+`CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below 2: that turns off the build runner, which
+dispatches subagents of its own, so conduct builds each ticket inline. A value that is not an
+integer gives no warning.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
 `implement`, and the test writer always uses `implement`. `check slice` refuses any other value.
@@ -275,7 +279,7 @@ ui_check:
   login_redirect: <path the app redirects to for login>
 risk_patterns:
   - <extra risk pattern>
-# any port key of the Profile table, or models, written as in profile.md, for example:
+# any port key of the Profile table, models or user_stops, written as in profile.md, for example:
 mr_tool: <glab or gh>
 ci: <none, or the CI tool>
 ---
@@ -287,19 +291,19 @@ A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
 puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
-gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions` and
-`models` merge per entry: a stack or role named here replaces the profile's entry and prints
+gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions`,
+`models` and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
 `[override]` (`implementers:` `go: agent-x` keeps the profile's other stacks), the entries left out
 keep the profile's, a blank entry (`go:`) is not set, and lines without a stack replace the
 profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
-own and uses the line without a stack; a model role prints its core default with the source
-`override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
+own and uses the line without a stack; a model role or user stop prints its core default with the
+source `override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
 `review`. A line `none` without a stack drops the profile's lines without a stack and the other
 lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
 line): the port's line without a stack prints its core default with the source `override`, and
-the named stacks still merge. The key itself set to `none` drops the whole map: every stack or
-role takes its core default with the source `override`. The profile keys other than the port keys
-and `models` are read from `profile.md` only. A command reads the file of the repository of the
+the named stacks still merge. The key itself set to `none` drops the whole map: every stack,
+role or user stop takes its core default with the source `override`. The profile keys other than
+the port keys, `models` and `user_stops` are read from `profile.md` only. A command reads the file of the repository of the
 folder it works in: `ports`, `mr`, `ci` and `docs scan` that of `--repo`, `check stories` and
 `check slice` that of the work-unit folder, `ticket show` that of the ticket's folder. A command
 with no such folder (`lens tally add`, `upstream`) reads the file of the current folder's
@@ -316,10 +320,10 @@ them to its core patterns.
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
 has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
 `repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
-override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key or
-`models`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
+override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
+`models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
-what the override file sets), then `model`. Sources: `core default`, `profile`,
+what the override file sets), then `model`, then `user_stop`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
 `override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
 for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
@@ -361,7 +365,50 @@ model review_feature = opus [core default]
 model review_security = opus [core default]
 model deep_analysis = opus [core default]
 model browse = sonnet [core default]
+model orchestrate = opus [core default]
+user_stop parallel_pick = auto [core default]
+user_stop context_stop = auto [core default]
+user_stop last_ticket = auto [core default]
+user_stop observe_offer = auto [core default]
+user_stop amend_facts = auto [core default]
+user_stop high_cap = ask [core default]
 ```
+
+## User stops
+
+A **user stop** is a place where a skill stops for the user. The `user_stops:` key, in
+`profile.md` or a repository's override file, sets six of them to `auto` or `ask`
+([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)), one `name: value` per indented line,
+with a space after the colon:
+
+```
+user_stops:
+  parallel_pick: ask
+  high_cap: auto
+```
+
+| Name | Core default | The stop |
+|---|---|---|
+| `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
+| `context_stop` | `auto` | conduct's question, past 200k of context, whether to go on or start a fresh session |
+| `last_ticket` | `auto` | "last ticket of the session?" |
+| `observe_offer` | `auto` | ship's observe offer |
+| `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
+| `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
+
+A name left out keeps its core default. An override value wins over the profile's for that name
+only, and `none` there puts the name back on its core default (see the override file). Any other
+name, or a value other than `auto` or `ask`, stops `ports` with one `anomaly:` line that names it,
+its file, the six names and the two values. `ports` prints each name as
+`user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
+with the user; interview, specify, slice and explore keep every stop.
+
+**Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
+`user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
+"last ticket of the session?", writes Amended lines that only fix facts without a yes, and observe
+records without its table. Amended lines labelled `decision` no longer stop at each review's end:
+conduct asks for them at its next real stop. To get a question back, set its name to `ask`, for example
+`context_stop: ask` under `user_stops:` in `profile.md`.
 
 ## Data layout
 
@@ -2425,10 +2472,10 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
   subagent Bash check).
 - `ticket` takes an action; its options are in Tickets.
-- `ports` prints the adapter of every port, the repo-layer commands and the model roles for the
-  repository that holds `--repo` (default: the current folder), and a `warning:` line on stderr for
-  each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set; see Ports
-  and the repo layer.
+- `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
+  stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
+  on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
+  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below 2; see Ports and the repo layer and User stops.
 - `bench` takes the action `score` or `facts`; their inputs and scoring rules are in Benchmark.
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.

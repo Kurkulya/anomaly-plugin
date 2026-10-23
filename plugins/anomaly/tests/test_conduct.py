@@ -3,16 +3,27 @@ order done, failed, open, next, cost (AC-27). The fixture unit is a folder `.ano
 test home holds `work-units.jsonl` and `metrics.jsonl` as the `worklog report` tests build them (the unit folder's
 name is the work unit name). Lines are checked by label, count and ticket name, never by wording; one unit test
 checks `conduct.wave_counts`, the data the lines are built from (D-21)."""
+import json
 import re
 import unittest
 
 from anomaly_loop import conduct, frontier
-from tests import test_worklog
+from tests import test_progress, test_worklog
 from tests.fixtures import assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
 from tests.test_frontier import stories_text, without_line
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')
+
+# The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
+# tests read. A wave is `{schema, action: wave, reason, mode, tickets: [{ticket, pick, reason}]}`; a question is
+# `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason`.
+SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
+MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
+IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
+WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
+PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'
+CONTEXT_LIMIT = 300000   # at this many tokens or more the context stop applies (D-7)
 
 
 def has_count(line, number):
@@ -130,6 +141,258 @@ class ConductStatusTest(test_worklog.ReportCase):
         tickets['03-charlie'] = without_line(tickets['03-charlie'], 'Blocked by')
         result = self.status(self.unit(tickets))
         assert_cli_error(self, result, '03-charlie')
+        self.assertEqual(result[1], '')
+
+
+def touching(number, line, **kwargs):
+    """A startable ticket (or the kind `kwargs` give) whose `Touches:` line is `line`, written as in a real
+    ticket: paths in backticks or bare, notes in brackets that hold commas and backticks, `X and Y (note)`."""
+    return slice_ticket(number, body=f'Touches: {line}\n', **kwargs)
+
+
+class ConductNextTest(test_progress.ProgressCase):
+    """`conduct next <unit folder> --json` (AC-18 to AC-22): the unit is the folder, as for `conduct status`."""
+
+    def independent_wave(self):
+        """Alpha is done, bravo and delta can start and touch different files, charlie waits for bravo."""
+        return {
+            '01-alpha': slice_ticket('01', status='done'),
+            '02-bravo': touching('02', '`src/bravo.py` (`register`, new `next` action, readers, reused)'),
+            '03-charlie': touching('03', '`src/charlie.py`', blocked='02'),
+            '04-delta': touching('04', 'src/delta.py and src/more.py (`parse`, new `next` action, readers, reused)'),
+        }
+
+    def run_next(self, *extra):
+        return run_cli('conduct', 'next', str(self.folder), '--json', '--home', str(self.home), *extra)
+
+    def decision(self, *extra):
+        """The parsed JSON object of a clean run: one line on stdout, nothing on stderr."""
+        code, out, err = self.run_next(*extra)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        return json.loads(out)
+
+    def write_user_stops(self, **stops):
+        write_text(self.home / 'profile.md',
+                   '\n'.join(['---', 'user_stops:', *(f'  {name}: {value}' for name, value in stops.items()), '---', '']))
+
+    def setUp(self):
+        super().setUp()
+        self.write_files()
+
+    def test_it_prints_one_json_object_with_schema_1_an_action_and_a_reason(self):
+        """AC-18."""
+        self.unit(self.independent_wave())
+        found = self.decision()
+        self.assertEqual(found[SCHEMA], 1)
+        self.assertEqual(found[ACTION], WAVE)
+        self.assertTrue(found[REASON], found)
+
+    def test_a_unit_whose_tickets_are_all_done_gives_finish_with_a_reason(self):
+        """AC-18: the frontier says the unit is finished."""
+        self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})
+        found = self.decision()
+        self.assertEqual((found[SCHEMA], found[ACTION]), (1, FINISH))
+        self.assertTrue(found[REASON], found)
+
+    def test_tickets_that_share_no_path_or_seam_owner_are_a_parallel_wave_of_the_startable_tickets_in_order(self):
+        """AC-19: only the startable tickets are listed (bravo, delta), in frontier order; each has the pick `par`
+        and a reason. The ledger holds an owner that neither ticket touches."""
+        write_text(self.folder / 'seams.md', '- other seam · src/other.py (`other`) · replaces nothing (ticket 01)\n')
+        self.unit(self.independent_wave())
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('02-bravo', PAR), ('04-delta', PAR)])
+        self.assertTrue(all(entry[REASON] for entry in found[TICKETS]), found)
+
+    def test_two_tickets_that_touch_the_same_path_are_a_sequential_wave_with_a_seq_reason_naming_the_path(self):
+        """AC-19: shared path `src/shared.py`."""
+        self.unit({'01-alpha': touching('01', 'src/alpha.py and src/shared.py (`load`, new `fetch` helper)'),
+                   '02-bravo': touching('02', '`src/bravo.py` (`parse`), `src/shared.py`')})
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('01-alpha', SEQ), ('02-bravo', SEQ)])
+        self.assertTrue(all(entry[REASON] for entry in found[TICKETS]), found)
+        self.assertTrue(any('src/shared.py' in entry[REASON] for entry in found[TICKETS]), found)
+
+    SEAM_LINE = ('- the seam · `src/core/seam.py` (`parse`), `src/core/other.py` (`load`) · '
+                 'replaces a copy (ticket 01)\n')   # one ledger line with two owner files
+
+    def test_two_tickets_that_touch_two_owner_files_of_one_seam_line_are_a_sequential_wave_naming_the_seam(self):
+        """AC-19 (Amended): the rule is per seam line, not per file: alpha touches `seam.py` and bravo `other.py`,
+        both owners of `the seam`, so both are `seq`; bravo's reason names the seam, its file and the other
+        ticket's file and name."""
+        write_text(self.folder / 'seams.md', self.SEAM_LINE)
+        self.unit({'01-alpha': touching('01', '`src/core/seam.py`'),
+                   '02-bravo': touching('02', '`src/core/other.py` (`load`, reused)')})
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('01-alpha', SEQ), ('02-bravo', SEQ)])
+        reason = found[TICKETS][1][REASON]
+        for part in ('the seam', 'src/core/other.py', 'src/core/seam.py', '01-alpha'):
+            self.assertIn(part, reason)
+
+    def test_two_tickets_that_touch_the_same_owner_file_say_so_in_the_reason(self):
+        """AC-19 (Amended): the same owner file, edited by both."""
+        write_text(self.folder / 'seams.md', self.SEAM_LINE)
+        self.unit({'01-alpha': touching('01', '`src/core/seam.py`'), '02-bravo': touching('02', '`src/core/seam.py`')})
+        found = self.decision()
+        self.assertEqual([entry[PICK] for entry in found[TICKETS]], [SEQ, SEQ])
+        self.assertTrue(all('the seam' in entry[REASON] for entry in found[TICKETS][1:]), found)
+
+    def test_a_ticket_is_par_when_it_clashes_with_no_ticket_already_par_in_frontier_order(self):
+        """AC-19 (PARALLEL.md step 1): alpha (x, y) is par; bravo (y, z) clashes with alpha on y, so it is seq and
+        names y and alpha; charlie (w) clashes with no par ticket, so it is par; two par tickets make it parallel."""
+        self.unit({'01-alpha': touching('01', 'src/x.py and src/y.py'),
+                   '02-bravo': touching('02', 'src/y.py, src/z.py'), '03-charlie': touching('03', 'src/w.py')})
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('01-alpha', PAR), ('02-bravo', SEQ), ('03-charlie', PAR)])
+        self.assertIn('src/y.py', found[TICKETS][1][REASON])
+        self.assertIn('01-alpha', found[TICKETS][1][REASON])
+
+    def test_a_ticket_with_no_touched_path_is_seq(self):
+        """AC-19: nothing is known of the files, so it cannot be shown independent; the other two stay par."""
+        self.unit({'01-alpha': touching('01', 'src/a.py'), '02-bravo': slice_ticket('02'),
+                   '03-charlie': touching('03', 'src/c.py')})
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, PARALLEL))
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('01-alpha', PAR), ('02-bravo', SEQ), ('03-charlie', PAR)])
+
+    def test_a_lone_par_ticket_is_demoted_to_seq_with_a_reason_that_names_no_clash(self):
+        """AC-19: alpha clashes with nobody before it, but bravo clashes with alpha, so fewer than two are par and the
+        wave is sequential; alpha's reason does not name the shared path, which is bravo's."""
+        self.unit({'01-alpha': touching('01', 'src/shared.py'), '02-bravo': touching('02', 'src/shared.py')})
+        found = self.decision()
+        self.assertEqual((found[MODE], [entry[PICK] for entry in found[TICKETS]]), (SEQUENTIAL, [SEQ, SEQ]))
+        self.assertNotIn('src/shared.py', found[TICKETS][0][REASON])
+        self.assertIn('src/shared.py', found[TICKETS][1][REASON])
+
+    def test_a_context_of_300000_gives_fresh_session_and_below_it_the_action_of_the_state(self):
+        """AC-20: the same unit gives `wave` at 0 and 299999 and `fresh_session` at 300000 and above; with no
+        `--context` it gives the state's action."""
+        self.unit(self.independent_wave())
+        self.assertEqual(self.decision()[ACTION], WAVE)
+        for value, action in (('0', WAVE), (str(CONTEXT_LIMIT - 1), WAVE), (str(CONTEXT_LIMIT), FRESH_SESSION),
+                              (str(CONTEXT_LIMIT + 1), FRESH_SESSION)):
+            with self.subTest(context=value):
+                found = self.decision('--context', value)
+                self.assertEqual((found[SCHEMA], found[ACTION]), (1, action))
+                self.assertTrue(found[REASON], found)
+
+    def test_parallel_pick_set_to_ask_turns_a_parallel_wave_into_ask_user_naming_that_stop(self):
+        """AC-21: the question keeps the wave's `mode` and `tickets`, so conduct can show the checklist."""
+        self.write_user_stops(parallel_pick='ask')
+        self.unit(self.independent_wave())
+        found = self.decision()
+        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'parallel_pick'))
+        self.assertTrue(found[REASON], found)
+        self.assertEqual(found[MODE], PARALLEL)
+        self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
+                         [('02-bravo', PAR), ('04-delta', PAR)])
+        self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON, MODE, TICKETS])
+
+    def test_parallel_pick_set_to_ask_leaves_a_sequential_wave_a_wave(self):
+        """AC-21: a sequential wave has nothing to pick."""
+        self.write_user_stops(parallel_pick='ask')
+        self.unit({'01-alpha': touching('01', 'src/shared.py'), '02-bravo': touching('02', 'src/shared.py')})
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[MODE]), (WAVE, SEQUENTIAL))
+
+    def test_a_ticket_in_progress_gives_ask_user_naming_it_whether_or_not_another_can_start(self):
+        """AC-18 (Amended): `stop` is `in_progress`; the reason names the ticket; it comes before the wave and, with
+        nothing else startable, before the frontier stop; only the context stop at 300000 comes first."""
+        self.unit({'01-alpha': slice_ticket('01', status='done'),
+                   '02-bravo': slice_ticket('02', blocked='01', status='in-progress'),
+                   '03-charlie': touching('03', 'src/c.py', blocked='01')})
+        for startable in (True, False):
+            with self.subTest(startable=startable):
+                if not startable:
+                    write_text(self.folder / 'tickets' / '03-charlie.md', slice_ticket('03', blocked='02'))
+                found = self.decision()
+                self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, IN_PROGRESS))
+                self.assertIn('02-bravo', found[REASON])
+                self.assertNotIn('03-charlie', found[REASON])
+                self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
+        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT))[ACTION], FRESH_SESSION)
+
+    def test_every_ticket_in_progress_is_named(self):
+        """AC-18 (Amended)."""
+        self.unit({'01-alpha': slice_ticket('01', status='in-progress'), '02-bravo': slice_ticket('02', status='in-progress')})
+        found = self.decision()
+        self.assertEqual(found[STOP], IN_PROGRESS)
+        self.assertTrue('01-alpha' in found[REASON] and '02-bravo' in found[REASON], found)
+
+    def test_a_blocked_or_waiting_unit_with_nothing_running_gives_ask_user_with_the_frontier_stop(self):
+        """AC-18 (D-48): alpha is done, bravo waits for a person; nothing starts, nothing runs, the unit is not
+        finished."""
+        self.unit({'01-alpha': slice_ticket('01', status='done'),
+                   '02-bravo': slice_ticket('02', blocked='01', status='ready-for-human')})
+        found = self.decision()
+        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'frontier'))
+        self.assertIn('02-bravo', found[REASON])
+        self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
+
+    def test_the_keys_of_each_action_are_pinned(self):
+        """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
+        self.unit(self.independent_wave())
+        self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON, MODE, TICKETS])
+        self.assertEqual(list(self.decision('--context', str(CONTEXT_LIMIT))), [SCHEMA, ACTION, REASON])
+        self.write_user_stops(context_stop='ask')
+        self.assertEqual(list(self.decision('--context', str(CONTEXT_LIMIT))), [SCHEMA, ACTION, STOP, REASON])
+        self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})
+        for stem in ('03-charlie', '04-delta'):
+            (self.folder / 'tickets' / f'{stem}.md').unlink()
+        self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON])
+
+    def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
+        """The notice `cli.main` prints on stdout for other commands would break the JSON line."""
+        self.unit(self.independent_wave())
+        code, out, err = run_cli('conduct', 'next', str(self.folder), '--json', '--home', '${user_config.home}',
+                                 environ={'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)[ACTION], WAVE)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertTrue(err.startswith('home: '), err)
+
+    def test_context_stop_set_to_ask_gives_ask_user_naming_that_stop_at_300000_and_not_below(self):
+        """AC-21: at 300000 the automatic `fresh_session` becomes the question; at 299999 the stop does not apply."""
+        self.write_user_stops(context_stop='ask')
+        self.unit(self.independent_wave())
+        found = self.decision('--context', str(CONTEXT_LIMIT))
+        self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'context_stop'))
+        self.assertTrue(found[REASON], found)
+        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT - 1))[ACTION], WAVE)
+
+    def test_an_unknown_unit_exits_2_naming_it(self):
+        """AC-22."""
+        self.unit(self.independent_wave())
+        missing = self.folder.parent / 'no-such-unit'
+        result = run_cli('conduct', 'next', str(missing), '--json', '--home', str(self.home))
+        assert_cli_error(self, result, 'no-such-unit')
+        self.assertEqual(result[1], '')
+
+    def test_a_context_that_is_not_a_whole_number_of_0_or_more_exits_2(self):
+        """AC-22."""
+        self.unit(self.independent_wave())
+        self.assertEqual(self.run_next('--context', '0')[0], 0)   # the command itself runs; only the value is refused
+        for value in ('-1', 'abc', '1.5'):
+            with self.subTest(context=value):
+                result = self.run_next('--context', value)
+                assert_cli_error(self, result)
+                self.assertEqual(result[1], '')
+
+    def test_a_bad_user_stops_value_in_the_profile_exits_2_instead_of_running_auto(self):
+        """D-20 (Amended): `ports.resolve` only lists the problem; `conduct next` refuses it as `ports` does."""
+        self.write_user_stops(parallel_pick='maybe')
+        self.unit(self.independent_wave())
+        result = self.run_next()
+        assert_cli_error(self, result, 'parallel_pick')
         self.assertEqual(result[1], '')
 
 

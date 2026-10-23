@@ -76,6 +76,9 @@ UNKNOWN_START = re.compile(rf'\bstarted\s+{re.escape(TICKET_START_UNKNOWN)}\b')
 OPEN_ITEMS = re.compile(r'\bOpen(?:\s*\([^)]*\))?:\s*(.+)$')
 BLOCKER_NUMBER = re.compile(rf'\b([0-9]{{{TICKET_NUMBER_DIGITS}}})\b')
 BLOCKED_UNREADABLE = 'is not only two-digit ticket numbers (NN)'   # the end of every message about an unreadable Blocked by: value
+TOUCH_NOTE = re.compile(r'\([^()]*\)')   # a bracketed note with no bracket inside it
+TOUCH_WORD = re.compile(r'[\w.\-/]+')
+TOUCH_FILE = re.compile(r'[\w.\-]*/[\w.\-/]*|[\w\-][\w.\-]*\.[A-Za-z]{2,}|\.[A-Za-z][\w.\-]*')   # a `/`, an end `.ab`, a dotfile
 
 
 # ---------- lines ----------
@@ -225,6 +228,7 @@ class Ticket:
     has_result_line: bool
     open: str                    # the text after `Open:` or `Open (Low):` on the Result line
     model: str                   # the raw Model: value; MODEL_DEFAULT when there is no such line
+    touches: tuple               # the file paths of the Touches: line, each once (touched_paths); none for no line
 
 
 def parse(text, slug='', key_line=KEY_LINE_CORE):
@@ -263,7 +267,7 @@ def parse(text, slug='', key_line=KEY_LINE_CORE):
         ac_kinds=ac_kinds(lines), proof_kinds=tuple(proof_kind(value) for value in values_of(lines, 'Proof')),
         metrics=metrics, started=started.group(1) if started else '', result=result or '',
         has_result_line=result is not None, open=open_items.group(1) if open_items else '',
-        model=MODEL_DEFAULT if model is None else model)
+        model=MODEL_DEFAULT if model is None else model, touches=touched_paths(value_of(lines, 'Touches')))
 
 
 def ac_kinds(lines):
@@ -277,6 +281,18 @@ def ac_kinds(lines):
 def proof_kind(value):
     """The kind word that starts a `Proof:` value (`look`, `measure`), or '' for an empty one."""
     return next(iter(value.split()), '')
+
+
+def touched_paths(value):
+    """The file paths of a `Touches:` value, each once, in order. A bracketed note (`(new)`, `(`register`, ...)`,
+    nested ones too) is dropped whole, so a path or a comma inside it counts for nothing; a path is a word outside
+    the brackets that holds a `/`, ends in a file extension of two or more letters (`a.py`; not `e.g` or `v1.2`) or
+    is a dotfile (`.gitignore`, `.env.example`), so `X and Y` and backticks need no special case."""
+    value = value or ''
+    while (bare := TOUCH_NOTE.sub(' ', value)) != value:
+        value = bare
+    words = (word.rstrip('.') for word in TOUCH_WORD.findall(value))
+    return tuple(dict.fromkeys(word for word in words if TOUCH_FILE.fullmatch(word)))
 
 
 def state_lines(text, key_line=KEY_LINE_CORE):

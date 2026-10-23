@@ -101,6 +101,14 @@ def resolve(home, folder=None):
                       problems=problems + model_problems + stop_problems)
 
 
+def checked(resolution):
+    """The resolution, or a RecordError listing its problems: the one refusal of a profile or override mistake,
+    for `ports` and for every command that acts on a resolved value (a mistake would run the default in silence)."""
+    if resolution.problems:
+        raise RecordError('; '.join(resolution.problems))
+    return resolution
+
+
 def merged(values, layer):
     """(values, origins): the profile `values` with each adapter value the override file of `layer` sets laid over
     them. The one place of the precedence override > profile > core default (ADR-0027); a blank or placeholder
@@ -356,9 +364,7 @@ def register(commands, common):
 
 def run_ports(args, environ):
     home = paths.resolve_home(args.home, environ)
-    resolution = resolve(home, gitrepo.repo_for(args.repo, outside_git=True))
-    if resolution.problems:
-        raise RecordError('; '.join(resolution.problems))
+    resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True)))
     for name, consequence in OVERRIDING_ENV:
         if environ.get(name):
             print(f'warning: {name} is set; {consequence}', file=sys.stderr)

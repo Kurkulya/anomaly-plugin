@@ -3306,14 +3306,14 @@ class AutoObserveTest(unittest.TestCase):
         self.assertRegex(step, r'\bafter\b.{0,40}\bship\b|\bship\b.{0,40}\bthen\b', 'step 20 does not run observe after ship')
         self.assertRegex(step, r'\bcandidates?\b', 'step 20 does not work from the runners\' observe candidates')
 
-    def test_ship_step_nine_offers_observe_only_when_observe_offer_is_ask(self):
-        """AC-31, D-6, D-8: with `observe_offer` at `auto` ship offers nothing about `/anomaly:observe`."""
+    def test_ship_step_nine_drops_the_observe_offer_only_when_conduct_called_it_and_observe_offer_is_auto(self):
+        """AC-31, D-6, D-8, review round 1 decision: under `conduct` at `auto` conduct runs auto mode; a ship the user calls directly keeps the offer."""
         text = self.skill('ship')
         self.assertIn('\n9. ', text)
         step = self.fold(text[text.index('\n9. '):].split('\n\n', 1)[0])
         self.assertIn('observe_offer', step, 'step 9 does not name the `observe_offer` stop')
-        self.assertRegex(step, r'\bobserve_offer\b.{0,40}\bask\b|\bask\b.{0,40}\bobserve_offer\b', 'step 9 does not tie the offer to `observe_offer` at `ask`')
-        self.assertRegex(step, r'\bonly\b', 'step 9 does not say the offer is made only then')
+        self.assertRegex(step, r'\bconduct\b.{0,80}\bobserve_offer\b.{0,40}\bauto\b|\bobserve_offer\b.{0,40}\bauto\b.{0,80}\bconduct\b', 'step 9 does not tie dropping the offer to `conduct` and `observe_offer` at `auto`')
+        self.assertRegex(step, r'\b(?:not|unless|except)\b.{0,40}\bconduct\b', 'step 9 does not keep the offer when `conduct` did not call ship')
 
     def test_auto_mode_records_signature_matches_and_new_candidates_backed_by_a_user_action_or_a_recorded_count_with_no_question(self):
         """AC-32, D-8, D-21: a runner's candidate counts as evidence when it rests on a recorded count."""
@@ -3354,6 +3354,12 @@ class AutoObserveTest(unittest.TestCase):
         self.assertRegex(auto, r'\brefus\w*\b.{0,200}\breport\w*\b|\breport\w*\b.{0,200}\brefus\w*\b', 'auto mode does not report a text `observe apply` refuses')
         self.assertRegex(auto, r'\brefus\w*\b.{0,200}\bdrop\w*\b|\bdrop\w*\b.{0,200}\brefus\w*\b', 'auto mode does not drop the item whose text was refused')
         self.assertRegex(auto, r'\b(?:never|not|no)\b.{0,40}\breword\w*\b', 'auto mode does not forbid rewording a refused text')
+
+    def test_auto_mode_runs_only_when_observe_offer_is_auto_and_does_nothing_at_ask(self):
+        """D-6, D-35, review round 1: observe owns the `observe_offer` gate for both callers."""
+        auto = self.auto_mode()
+        self.assertRegex(auto, r'\bobserve_offer\b.{0,120}\bauto\b', 'auto mode does not run only at `observe_offer` `auto`')
+        self.assertRegex(auto, r'\bask\b.{0,80}\b(?:nothing|does not run)\b', 'auto mode does not do nothing at `ask`')
 
 
 if __name__ == '__main__':

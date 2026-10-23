@@ -26,8 +26,9 @@ The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`)
    you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
-4. **conduct** runs the tickets in waves through **build**, which takes one ticket from a red
-   acceptance test to a reviewed, verified merge into the work unit's integration branch.
+4. **conduct** runs the tickets in waves through **build**, which takes one ticket through the steps
+   its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work
+   unit's integration branch.
 5. **ship** opens the one merge request as a draft and takes it to ready.
 
 **review** dispatches the reviewer agents at each gate, and **diagnose** finds a bug's root cause
@@ -1710,14 +1711,18 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 
 ## The build skill
 
-`anomaly:build` takes one ticket from a red acceptance test to a reviewed, verified commit merged
+`anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,
+a `ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md))
+to a reviewed, verified commit merged
 `--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
 it, but it acts only on an explicit request from you or from `conduct`. Its text is
-`plugins/anomaly/skills/build/SKILL.md` (9491 bytes or less); five docs are loaded only when used: the
-implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch (3 KB and 2 KB
-or less), the worktree commit recipe `WORKTREE.md` (2 KB or less) inside a worktree, and the UI
-walkthrough `UI-CHECK.md` (3 KB or less) only when the UI step of the verify runs (`Tests:`
-says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` (3 KB or less) only for a ticket with a `look`, `measure` or `docs` AC; `build` starts the dev server before the UI
+`plugins/anomaly/skills/build/SKILL.md`; five docs are loaded only when used: the
+implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch, the worktree
+commit recipe `WORKTREE.md` inside a worktree, and the UI
+walkthrough `UI-CHECK.md` only when the UI step of the verify runs (`Tests:`
+says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` only for a ticket
+with a `look`, `measure` or `docs` AC. The byte cap of each file is in
+`plugins/anomaly/tests/test_cli.py` (`BUILD_SKILL_MAX_BYTES`, `BUILD_DOCS`). `build` starts the dev server before the UI
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
@@ -1733,13 +1738,25 @@ never the spec or stories file.
   `.anomaly/adhoc/`, and its file name without `.md` is the work-unit key. `build` branches from the
   current head with the `branch` port, then follows the same route and invariants, with one
   `anomaly:review` in combined mode, one verify and a `--no-ff` merge back into the starting
-  branch. It writes no seam ledger lines. If the `branch` or `commit` port needs a `<key>`, it uses
+  branch. It writes no seam ledger lines, and since it has no finish, its implementer updates the docs
+  in the same change. If the `branch` or `commit` port needs a `<key>`, it uses
   the port's no-ticket fallback (such as the word `no-ticket`) when the port defines one, else asks
   you for it and never guesses.
 - **Red first**, for a ticket with a `behaviour` AC (an untagged AC is `behaviour`). The `test_writer` port, never the implementer, writes the acceptance test,
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
   commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
-- **Implement.** The `implementer` port gets the filled brief; follow-ups go to the same agent.
+  An untagged docs-only ticket still records `ticket red --changed` instead of a red step.
+- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent
+  writes its report to `.anomaly/<unit>/proof/<NN>-look.md` and copies its screenshots beside it,
+  the one `.anomaly` write that is no CLI call; only a report with every `look` AC met becomes
+  `ticket proof`, and a `measure` value only when it meets the AC. A `look` ticket of a parallel
+  wave holds `Proof: look wave <n>` instead, and `conduct`'s wave check replaces it (see The conduct
+  skill). After a conflict merge, a ticket outside a wave takes its proofs again.
+- **Implement.** The `implementer` port gets the filled brief (`BRIEFS.md`); follow-ups go to the
+  same agent. The brief lets it edit a doc only when a `docs` AC names it; other doc updates wait
+  for `conduct`'s docs pass. With `explore.md`, the brief names the explore branch as the design
+  reference ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)). After the red commit,
+  each green step is one commit that holds the code and its docs.
 - **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
@@ -1764,8 +1781,9 @@ never the spec or stories file.
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (next
 section), and gives their findings back per axis: one heading per agent, as each agent reported
 them, never merged or re-ranked. The `build` and `conduct` skills call it, and you may too. Its
-text is `plugins/anomaly/skills/review/SKILL.md` (8504 bytes or less); the per-agent brief it fills,
-`BRIEFS.md` (3 KB or less), is loaded at dispatch; its last section is for the main window.
+text is `plugins/anomaly/skills/review/SKILL.md`; the per-agent brief it fills,
+`BRIEFS.md`, is loaded at dispatch; its last section is for the main window. Their byte caps are
+`REVIEW_SKILL_MAX_BYTES` and `REVIEW_BRIEF_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`.
 Its only pre-approved tool is the CLI.
 
 The modes, in one line each (the full dispatch table is in
@@ -1791,6 +1809,10 @@ The modes, in one line each (the full dispatch table is in
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round
   goes out in one message, in the background.
+- Docs drift is checked once per unit: the `anomaly:feature` brief puts it in scope in cumulative
+  mode only, and a combined-mode brief says whether the diff is the light path, which has no finish,
+  so `anomaly:code` checks it there (item 6 of `plugins/anomaly/agents/feature.md`). Other doc
+  updates wait for `conduct`'s docs pass.
 - Cumulative mode reads `stories.md` + `decisions.md` as the spec, passes every
   `.anomaly/*/seams.md` ledger, and asks for a keep, rewrite or delete verdict per
   characterization test file.
@@ -1828,7 +1850,7 @@ and keeps the same limits.
 | Agent | Checks | Modes |
 |---|---|---|
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
-| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift, deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, 2 KB or less, in that mode only) |
+| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, 2 KB or less, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
 | `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each 3 KB or less, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
@@ -1910,7 +1932,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
 - Commit ids in the ticket are normalised with git first, so a 7 to 12 digit id equals the full
   one. The test file is read from git at both commits, never from the working folder.
 - A `Red-changed:` line (`ticket red <ticket> --changed <reason>`) excuses a change to the test
-  file since the `Red:` commit, and also a missing `Red:` line (a docs-only ticket has no
+  file since the `Red:` commit, and also a missing `Red:` line (an untagged docs-only ticket has no
   acceptance test); the check then passes with a `note:` line that repeats the reason. The
   ticket keeps no order between its lines, so `ticket red` removes the earlier `Red-changed:`
   lines when it records the first `Red:` line or a different sha: each reason covers only the

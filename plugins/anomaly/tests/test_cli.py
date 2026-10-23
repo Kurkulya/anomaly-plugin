@@ -3250,10 +3250,12 @@ class BuildStopsTest(unittest.TestCase):
         items = [' '.join(item.replace('`', '').split()).lower() for item in re.split(r'\n(?=\d+\. )', close)[1:]]
         item = next((item for item in items if 'last ticket of the session' in item), '')
         self.assertTrue(item, 'no Close item asks "last ticket of the session?"')
-        for token in ('last_ticket', 'auto', 'frontier', 'startable', 'log add', 'yes'):
+        for token in ('frontier', 'startable', 'log add'):
             with self.subTest(token=token):
                 self.assertIn(token, item)
-        self.assertRegex(item, r'auto: last_ticket →', 'step 6 does not write the `auto: last_ticket →` line')
+        self.assertRegex(item, r'\blast_ticket (?:at |is )?auto\b', 'step 6 does not name the `last_ticket` stop at `auto`')
+        self.assertRegex(item, r'auto: last_ticket → <?yes\|no', 'step 6 does not write the `auto: last_ticket →` line with both answers')
+        self.assertRegex(item, r'\bexit 1\b', 'step 6 does not count `frontier` exit 1 (only blocked tickets) as none startable')
         self.assertRegex(item, r'\bfrontier\b.{0,120}\bstartable\b|\bstartable\b.{0,120}\bfrontier\b',
                          'step 6 does not answer from the startable tickets `frontier` lists')
 

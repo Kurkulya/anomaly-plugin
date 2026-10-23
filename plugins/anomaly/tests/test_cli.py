@@ -2961,17 +2961,17 @@ class BytePlanTest(unittest.TestCase):
         the list of expected bytes per capped file, the one approval for every raise and the skip when the command is not set."""
         text = ' '.join(self.SLICE.read_text(encoding='utf-8').replace('`', '').split())
         section = text.split('## Before it writes', 1)[1].split(' ## ', 1)[0]
-        tokens = ('expected bytes', 'one approval', 'raise', 'skip')
+        tokens = ('expected bytes', 'one approval', 'raise', 'skip', 'decisions.md', 'D-n')
         self.assertIn('byte_caps', section, 'Before it writes does not name the `byte_caps` command')
         self.assertTrue(any(all(token in section[found.start():found.start() + 600] for token in tokens) for found in re.finditer('byte_caps', section)),
                         f'no step names `byte_caps` with {tokens} within 600 characters')
 
     def test_the_implementer_brief_keeps_its_byte_cap_stop_for_a_file_whose_raise_approved_at_slice_is_not_enough(self):
         """AC-30, D-18: the never-cut line itself is pinned in SkillFileTest; one sentence of BRIEFS.md also says the stop stays
-        when the raise approved at slice is not enough (the words `slice`, `raise` and `not enough`)."""
+        when the raise approved at slice is not enough (the words `slice`, `raise`, `not enough` and `D-n`, matched in lower case)."""
         text = ' '.join(self.BRIEFS.read_text(encoding='utf-8').replace('`', '').split())
         sentences = re.split(r'(?<=[.:;])\s+', text)
-        self.assertTrue(any(all(word in sentence.lower() for word in ('slice', 'raise', 'not enough')) for sentence in sentences),
+        self.assertTrue(any(all(word in sentence.lower() for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
                         'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough')
 
 

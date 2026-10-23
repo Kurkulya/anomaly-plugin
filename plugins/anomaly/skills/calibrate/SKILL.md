@@ -85,8 +85,9 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   by the user.
 - **Near-duplicates**: propose which record stays (usually the one seen more often) and, after a
   yes, run `merge`. The folded record becomes `wontfix` and says where it went.
-- **Stale anomalies**: problems seen once, last more than 21 days ago. Offer to close them as
-  `stale`; after a yes, run `close --stale` with every chosen signature. A later sighting reopens one.
+- **Stale anomalies**: problems seen once and not seen for longer than the stale limit (the
+  digest gives each age). Offer to close them as `stale`; after a yes, run `close --stale` with
+  every chosen signature. A later sighting reopens one.
 - **Unused plugin skills**: propose removal as an anomaly about that skill (see step 5); a line
   that says it is protected by a win is not proposed.
 - **Addenda to re-check**: the digest's `## Addenda to re-check` section lists addenda lines whose

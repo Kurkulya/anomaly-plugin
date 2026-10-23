@@ -526,8 +526,7 @@ class SkillFileTest(unittest.TestCase):
 
     def routes_sentences(self):
         """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
-        parts = re.split(r'(?<=[.;])\s+|\n\s*[-*]\s|\n\n', self.build_routes_text())
-        return [' '.join(part.split()) for part in parts if part.strip()]
+        return rule_sentences(self.build_routes_text())
 
     def test_routes_write_a_look_proof_only_when_every_look_ac_is_met_and_a_measure_proof_only_when_the_value_meets_the_ac_and_not_met_is_a_real_failure(self):
         """Workflow-routes ticket 03, review round 1 (High): a proof line is never written for an AC that is not met;

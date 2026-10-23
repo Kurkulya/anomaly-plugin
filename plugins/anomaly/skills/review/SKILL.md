@@ -12,7 +12,7 @@ The caller passes: mode, range (spec and tickets: the work-unit folder instead),
 
 ## The CLI calls
 
-One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Always pass `--revised`, 0 included.
+One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Always pass `--revised` and `--serious`, 0 included.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> review --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --ticket <NN>
@@ -49,7 +49,7 @@ Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff 
 6. After each round run `git status --short` on the reviewed checkout and report files a reviewer left [X6]; show the user each command a reviewer proposes; run it only after a yes ([BRIEFS.md](BRIEFS.md), last section). Re-read a reviewer's `file:line` before it goes into a ticket line. [X7]
 7. Only when no Blocker or High is open (in the rules pass too), `ticket reviewed` writes `Reviewed: <head sha>` (on the light path, in the adhoc ticket); spec and tickets skip it. [N12]
 8. `worklog add` with the mode, once per round.
-9. Once per agent, when done (after its last delta round, or its first if none of its findings was fixed; spec and tickets: no Blocker): `lens tally add` under its lens (`code`, `feature`, `security`, `plan`, or an environment reviewer's adapter name), counts over all its rounds, 0/0 included. Accepted = fixed or kept as an `Open:` item; rejected = judged wrong, with one reason; revised = accepted, but fixed differently than proposed; serious = accepted Blocker and High findings. [N5, N14]
+9. Once per agent, when done (after its last delta round, or its first if none of its findings was fixed; spec and tickets: no Blocker): `lens tally add` under its lens (`code`, `feature`, `security`, `plan`, or an environment reviewer's adapter name), counts over all its rounds, 0/0 included. Accepted = fixed or kept as an `Open:` item; rejected = judged wrong, with one reason; revised = accepted, but fixed differently than proposed; serious = accepted Blocker and High findings. A finding marked `also <axis>` counts only in the lens that owns its cause (step 5). [N5, N14]
 10. Once, at the end of the session's last review (the caller says "last review: yes": the user, `specify`, `slice`, or `conduct` in its cumulative review; `build` says "no" and sums itself when its caller said "yes", or when it asks the user at its close and the user says yes): `lens tally sum`, then `observe apply --file <printed path>`; a later apply replaces the session's line of each lens.
 
 ## Delta rounds

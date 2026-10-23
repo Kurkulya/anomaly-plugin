@@ -397,6 +397,33 @@ def archive_for_declare(home, anomaly):
     records.archive_experiment(anomaly)
 
 
+def check_whole_batch(anomalies, anomaly, signatures):
+    """Refuse a declare that names only part of the batch whose open experiment the anomaly holds: the members left
+    out would keep the old batch id while the named ones get a new one."""
+    current = anomaly.experiment
+    if current is None or current.result or not current.batch:
+        return
+    missing = [member.signature for member in records.batch_members(anomalies, anomaly)
+               if member.signature not in signatures]
+    if missing:
+        raise RecordError(f'experiment for {anomaly.signature}: it is one batch with {", ".join(missing)}; '
+                          'name every member of the batch in this declare')
+
+
+DRAFT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'check_by')   # the values a declare takes from a draft
+
+
+def check_same_draft(label, anomaly, draft):
+    """Refuse a batch whose later member holds an undeclared draft (no result, no declared_on) that differs from
+    `draft`, the first member's: the batch takes the first one's values, so the other draft would be lost."""
+    current = anomaly.experiment
+    if current is None or current.result or current.declared_on:
+        return
+    if any(getattr(current, key) != getattr(draft, key) for key in DRAFT_FIELDS):
+        raise RecordError(f'{label}: {anomaly.signature} holds a draft that differs from the first one; '
+                          'declare it alone, or bring the two drafts to the same values first')
+
+
 def run_declare(args, environ):
     """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
     id (ADR-0031); options left out keep the draft of the first one."""
@@ -404,13 +431,16 @@ def run_declare(args, environ):
     home, today = context.home, args.today
     anomalies = addenda.writable(context)
     members = [addenda.find(anomalies, signature) for signature in dict.fromkeys(args.signature)]
+    signatures = [member.signature for member in members]
     for member in members:
         check_declarable(context, member, args.approved)
+        check_whole_batch(anomalies.values(), member, signatures)
     anomaly = members[0]
-    signatures = [member.signature for member in members]
     label = f'experiment for {", ".join(signatures)}'
     current = anomaly.experiment
     draft = current if current is not None and not current.result else records.Experiment()
+    for member in members[1:]:
+        check_same_draft(label, member, draft)
     expect = (args.expect if args.expect is not None else draft.expect).strip()
     metric = only_one(args.metric, 'primary metric') or draft.metric
     guard = only_one(args.guard, 'guard metric') or draft.guard

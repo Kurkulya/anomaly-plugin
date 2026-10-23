@@ -1964,8 +1964,9 @@ never the spec or stories file.
   in `ports`): one more round, or a simpler design, which stops the ticket. At `auto` it runs one
   more round, once per ticket, writes `auto: high_cap → one more round` with `log add`, and asks
   you if a Blocker or High is still open after it. The full verify runs in the foreground; for a
-  `behaviour` ticket with UI ACs it runs in the background (in the foreground, in one message with `ui_check`, for a runner) while the `ui_check` port, started at
-  the same time, runs, and `ticket verified` is written only when both pass. `look` ACs keep their
+  `behaviour` ticket with UI ACs it runs in the background (a runner: in the foreground, in one
+  message with `ui_check`) while the `ui_check` port, started at the same time, runs, and
+  `ticket verified` is written only when both pass. `look` ACs keep their
   route: their own `ui_check`, or conduct's wave check for a ticket of a parallel wave. With
   `last_ticket` at `auto`, `build` answers "last ticket of the session?" itself from `frontier`:
   yes when it lists no startable ticket after this close (exit 1, only blocked tickets, counts as
@@ -2881,12 +2882,15 @@ only at the Run step, and the docs-pass brief
   `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
   observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
   `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
-  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A runner starts every agent or command whose result it needs in the foreground, several in one message, and never ends a turn with only text while work runs. A run that ends
+  agent ID. A `waiting: <agent id> <why>` while one of its agents answers: no news. A runner starts
+  every agent or command whose result it needs in the foreground, several in one message, and never
+  ends a turn with only text while work runs. A run that ends
   with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
   ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
   SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
   `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket whose runner hands back
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket
+  whose runner hands back
   `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
   which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls

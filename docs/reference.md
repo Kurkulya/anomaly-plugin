@@ -658,8 +658,8 @@ model cost:
 - **Experiment results**: one line that counts the current experiments by result:
   `keep N · unproven N · revert N · inconclusive N · pending N` (`pending` is an experiment
   with no result yet). `unproven` is its own count and is never added to `keep`. A batch
-  experiment counts once (`records.one_per_batch`, by an open member when it has one), while
-  Experiments due lists each member. An
+  experiment counts once (`records.one_per_batch`; a member closed as `wontfix` or `stale` counts
+  as its own experiment), while Experiments due lists each member. An
   earlier experiment kept under `## Earlier experiments` is not counted.
 - **Tried and reverted**: experiments with the result `revert`: anomaly, target, metric,
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
@@ -897,9 +897,9 @@ writes your result into every member, once each one is due and beyond the number
 lists each member; one `verify` covers them all. A member closed as `wontfix` or `stale` (`close`,
 `close --stale`, or folded by `merge`) keeps its `batch` id in its file but leaves the batch for every
 batch reader (`records.batch_members`): `fix`, `verify` and `decide` on the others leave it as it is,
-`verify` or `decide` on it judges it alone, the others can be declared again without it, and the
-counts take an open member as the batch's stand-in (`records.one_per_batch`). Its sightings after the
-fix still count for the batch verdict.
+`verify` or `decide` on it judges it alone, on its own sightings only, the others can be declared
+again without it, and the counts take it as its own experiment (`records.one_per_batch`). Its
+sightings after the fix still count for the batch verdict of the others.
 
 **An addenda fix.** `fix --addendum '<rule>'`, given in place of `--ref`, makes the change
 itself: it appends the rule with its tag to the target's addenda file (see Addenda files), commits

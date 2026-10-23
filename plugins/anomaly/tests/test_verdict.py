@@ -415,6 +415,15 @@ class VerdictTest(VerdictCase):
                            sightings=[f'2026-09-25 · demo · {after[0]["session_id"]} · back'], **shared)
         self.assertEqual(self.judged().sightings_since, 1)
 
+    def test_a_closed_member_is_judged_on_its_own_sightings_only(self):
+        _, after = self.baseline_and_after()
+        shared = dict(metric='sightings since the fix', guard='rework sightings', kind='build', fixed_by=FIX,
+                      check_by='2026-10-01')
+        self.batch_members(signatures=('slow-check',), status='wontfix', **shared)
+        self.batch_members(signatures=('other-check',), status='fixed',
+                           sightings=[f'2026-09-25 · demo · {after[0]["session_id"]} · back'], **shared)
+        self.assertEqual(self.judged().sightings_since, 0)
+
     def test_a_sighting_of_any_member_of_a_batch_on_the_fix_day_counts_for_the_batch(self):
         self.baseline_and_after()
         shared = dict(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,

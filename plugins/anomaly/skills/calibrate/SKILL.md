@@ -185,7 +185,7 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    changes must land as that one ref (add `--date` when the change
    landed on an earlier day; it can never be earlier than the day the experiment was declared).
    When that commit adds more lines than it removes in any plugin `SKILL.md`, `fix` refuses it
-   unless you add `--budget '<the line removed or merged, or why none can go>'` (write a ' in it as ’); the text is
+   unless you add `--budget '<the line removed or merged, or why none can go>'`; the text is
    recorded in every anomaly of the batch. A ref that names no commit of the plugin checkout (a
    file, or a commit of another repo), or no plugin checkout, has no diff to count: the check is
    skipped and `fix` says so.

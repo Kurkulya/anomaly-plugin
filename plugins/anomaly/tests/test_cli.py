@@ -87,15 +87,15 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(agent=path.stem):
                 self.assertLessEqual(path.stat().st_size, self.AGENT_MAX_BYTES)
 
-    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_and_test_writer_each_with_its_own_tools_and_no_pinned_model(self):
+    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_and_runner_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
-        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth;
-        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement and test-writer also edit and write files."""
+        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh;
+        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement and test-writer also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer'], build_tools),
-                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch']}
+                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage']}
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
@@ -2710,6 +2710,73 @@ class ReadmeMetricTest(unittest.TestCase):
         for words in ('divided by', 'build line', 'left out'):
             with self.subTest(words=words):
                 self.assertIn(words, paragraphs[0])
+
+
+class BuildRunnerTest(unittest.TestCase):
+    """Autopilot-runner ticket 04 (AC-3 to AC-7, AC-57, D-2, D-4, D-5, D-22, D-39, D-40, D-59 and their Amended lines): the
+    runner agent's text, conduct's Run step and the briefs a runner sends. The tools line (AC-1) is in SkillFileTest. Short
+    phrases only, with backticks and line breaks folded away, so the wording around them stays free."""
+    RUNNER = PLUGIN / 'agents' / 'runner.md'
+    CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
+    BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
+              'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
+
+    def folded(self, path):
+        self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
+        return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split())
+
+    def near(self, text, start, *tokens, span=400):
+        """True when one occurrence of `start` has every token within `span` characters after it."""
+        return any(all(token in text[found.start():found.start() + span] for token in tokens) for found in re.finditer(re.escape(start), text))
+
+    def test_the_runner_runs_build_through_the_skill_tool_and_names_its_close_summary_and_its_three_hand_backs(self):
+        """AC-3 (the Skill tool), AC-4 (the 12-line summary and its parts), AC-5 (`stop:`), AC-6 (`waiting:`), AC-57
+        (`stop: no Agent tool`), D-5 and D-40 (the SubagentHandback line and agent IDs in every brief it sends)."""
+        text = self.folded(self.RUNNER)
+        for phrase in ('anomaly:build', 'Skill tool', 'at most 12 lines', 'merge sha', 'ticket result', 'Open:', 'auto:', 'stops',
+                       'at most 5 observe candidates', 'evidence', 'decision Amended lines', 'outside the 12-line count',
+                       'stop: <question>', 'waiting: <agent id> <why>', 'stop: no Agent tool', 'SubagentHandback', 'by agent ID'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertTrue(self.near(text, 'anomaly:build', 'Skill tool', span=200), 'the runner does not run anomaly:build through the Skill tool')
+        self.assertTrue(self.near(text, 'decision Amended lines', 'in full', 'outside the 12-line count', span=200),
+                        'pending decision Amended lines do not follow the summary in full, outside the 12-line count')
+
+    def test_conduct_dispatches_the_runner_on_orchestrate_answers_stop_by_agent_id_takes_waiting_as_no_news_and_stops_a_run_with_no_summary(self):
+        """AC-3, AC-5, AC-6, AC-7 (the conduct half): the Run step dispatches `anomaly:runner` on the `orchestrate` role with
+        the ticket's absolute path, `<wt>` and the "last review" value."""
+        text = self.folded(self.CONDUCT)
+        run = text.split('## Run', 1)[-1].split('## Report', 1)[0]
+        with self.subTest(rule='dispatch'):
+            self.assertTrue(self.near(run, 'anomaly:runner', 'orchestrate', 'absolute path', '<wt>', 'last review'),
+                            'the Run step does not dispatch anomaly:runner on orchestrate with the path, <wt> and "last review"')
+        with self.subTest(rule='stop answered by agent ID'):
+            self.assertTrue(self.near(text, 'stop:', 'answer', 'agent ID', span=300), 'no `stop:` hand-back is answered by agent ID')
+        with self.subTest(rule='waiting is no news'):
+            self.assertTrue(self.near(text, 'waiting:', 'no news', span=300), '`waiting:` is not taken as no news')
+        with self.subTest(rule='no summary stops the wave'):
+            self.assertTrue(self.near(text, 'no close summary', 'stops the wave', 'ticket', 'new runner', 'ticket lines', span=400),
+                            'a run with no close summary, `stop:` or `waiting:` does not stop the wave and resume from its ticket lines')
+
+    def test_conduct_builds_inline_after_the_spawn_depth_warning_or_a_no_agent_tool_stop_and_writes_the_auto_line_with_the_reason(self):
+        """AC-57, D-59 and its Amended lines: the `ports` warning is decided before dispatch; `stop: no Agent tool` after it."""
+        text = self.folded(self.CONDUCT)
+        line = 'auto: runner → inline'
+        with self.subTest(rule='the auto line'):
+            self.assertIn(line, text)
+            self.assertTrue(self.near(text, line, 'reason', span=200), 'the auto line is not written with the reason')
+        with self.subTest(rule='spawn-depth warning from ports'):
+            self.assertTrue(self.near(text, 'spawn-depth', 'ports', 'inline', span=300), 'no inline build after the spawn-depth warning from ports')
+        with self.subTest(rule='stop: no Agent tool'):
+            self.assertTrue(self.near(text, 'stop: no Agent tool', 'inline', span=300), 'no inline build on `stop: no Agent tool`')
+
+    def test_every_brief_a_runner_sends_says_each_answer_goes_through_subagent_handback_also_after_a_resume_and_names_agents_by_agent_id(self):
+        """D-5, D-40: the implementer, test-writer, UI-walkthrough and reviewer briefs carry the same two phrases."""
+        for name, path in self.BRIEFS.items():
+            text = self.folded(path)
+            for phrase in ('also after a resume', 'goes through SubagentHandback', 'by agent ID'):
+                with self.subTest(brief=name, phrase=phrase):
+                    self.assertIn(phrase, text)
 
 
 if __name__ == '__main__':

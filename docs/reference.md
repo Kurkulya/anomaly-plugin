@@ -1993,6 +1993,16 @@ The modes, in one line each (the full dispatch table is in
 - A mutation probe that a reviewer proposes (one plain command) is shown to you first and run by
   the skill only after you say yes, on a scratchpad copy, never in the worktree; the agents stay
   read-only.
+- A mismatch with an open ticket that will call the reviewed code becomes a proposed `Amended`
+  line, which `anomaly:feature` labels `fact` (a cite moved, or a claim now false, with what is
+  true now) or `decision`. With the user stop `amend_facts` at `auto` (its core default), the main
+  window checks each `fact` line against the code it cites and writes it with `ticket amend` and
+  no question, noting `auto: amend_facts → written`; a line the check does not confirm becomes a
+  `decision` line. Under `conduct`, the `decision` lines are handed back in the build runner's
+  summary, and `conduct` asks them in one yes at its next real stop (before the fresh-session
+  card at a context stop). In a review you started, they get one list and one yes at the end of
+  the review. With `amend_facts` at `ask`, every line waits for that one yes. The rule is the
+  last section of `BRIEFS.md`.
 - Only when no Blocker or High is open does `ticket reviewed` write `Reviewed: <head sha>`. Each
   round leaves its work-unit line with `worklog add --mode`. Each reviewer, when it is done (after
   its last delta round, or after its first round when none of its findings was fixed), stores its

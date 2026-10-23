@@ -210,9 +210,12 @@ def sighting_metric(lines_of):
 
 def own_sightings(context, anomaly):
     """The anomaly's sightings; for a batch experiment, those of every anomaly holding its batch id, a closed one
-    too (records.same_batch_id)."""
-    return [line for member in [anomaly] + records.same_batch_id(context.anomalies, anomaly)
-            for line in member.sightings]
+    too (records.same_batch_id). An anomaly closed as `wontfix` or `stale` (records.LEFT_BATCH) is judged alone, on
+    its own sightings only."""
+    others = records.same_batch_id(context.anomalies, anomaly)
+    if others and anomaly.status in records.LEFT_BATCH:
+        others = []
+    return [line for member in [anomaly] + others for line in member.sightings]
 
 
 def category_sightings(category):

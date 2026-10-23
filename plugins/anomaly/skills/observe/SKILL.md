@@ -135,7 +135,7 @@ script refuses a text, reword it and run again; do not try to get around the che
      shipped or work blocked; for a win, how much it saved
    - Match against the `list` output by root cause. The same cause counts as a match however
      differently it is worded. A match uses the existing signature and shows `matches (n seen)`;
-     otherwise it is `new`. An existing match that is `fixed` will reopen, and a `wontfix` keeps
+     otherwise it is `new`. An existing match that is `fixed` or `stale` will reopen, and a `wontfix` keeps
      its status; the script tells you both.
 9. Show **one table** and ask **one question**. Columns, in this order: signature, kind,
    category, target, scope, impact, `new` or `matches (n seen)`. Mark a "both" row with
@@ -167,7 +167,7 @@ For "log this: ..." or "note: ...".
    `kind`, `category`, `scope`, `impact`, `summary`, `text`, `session`, `repo`, and `fix` for a
    problem; `target` may stay empty.
 4. Reply in one line: `Logged: <signature> (new)` or `Logged: <signature> (seen n times, score s)`,
-   adding `; it was fixed, so it is reopened` or `; it is wontfix, so it keeps that status` when
+   adding `; it was fixed (or stale), so it is reopened` or `; it is wontfix, so it keeps that status` when
    the script printed `reopened:` or `wontfix:`. If it printed `skipped:`, say that this session
    already counted.
 

@@ -373,6 +373,14 @@ def fall_backs(context, fix_day, kind, skill):
     return [row for row in fix_windows(context, fix_day, kind)[1] if skill_side(context, row, skill) == FALL_BACK]
 
 
+def moved_date_come(anomaly, today):
+    """True when the anomaly's experiment is `inconclusive`, its fix recorded, and its moved check date is `today`
+    or earlier: due for the user's decision (DUE_FOR_DECISION in experiment_due)."""
+    experiment = anomaly.experiment
+    return (experiment is not None and experiment.result == 'inconclusive' and bool(anomaly.fixed_by.strip())
+            and is_date(experiment.check_by) and date.fromisoformat(experiment.check_by) <= today)
+
+
 def experiment_due(context, anomaly):
     """Why the anomaly's experiment is due, or None. The one owner of "due" for the digest, the
     nudge and calibrate. Due means the fix has landed (`fixed_by` is set), and then either
@@ -387,8 +395,7 @@ def experiment_due(context, anomaly):
     if experiment is None or not anomaly.fixed_by.strip():
         return None
     if experiment.result == 'inconclusive':
-        moved = is_date(experiment.check_by) and date.fromisoformat(experiment.check_by) <= context.today
-        return DUE_FOR_DECISION if moved else None
+        return DUE_FOR_DECISION if moved_date_come(anomaly, context.today) else None
     if is_due(anomaly, context.today) and not experiment.skill:
         return DUE_BY_DATE
     fix_day = fix_date(anomaly)

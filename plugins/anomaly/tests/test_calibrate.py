@@ -676,6 +676,14 @@ class DeclareCommandTest(CalibrateCase):
         self.assertTrue(records.is_due(self.anomaly('switch-over'), TODAY))
         self.assertIn('declared: slow-check', self.declare_directly('slow-check'))
 
+    def test_an_inconclusive_experiment_past_its_moved_check_date_counts_as_overdue(self):
+        self.overdue(10)
+        write_experiment_anomaly(self.home, 'moved', guard='rework sightings', fixed_by=FIX, status='fixed',
+                                 declared_on='2026-09-10', check_by=TODAY.isoformat(), result='inconclusive')
+        with self.assertRaises(records.RecordError) as refused:
+            self.declare_directly('slow-check')
+        self.assertIn('11', str(refused.exception))
+
 
 class FixCommandTest(CalibrateCase):
     def test_the_fix_is_recorded_date_first_and_the_anomaly_is_fixed(self):

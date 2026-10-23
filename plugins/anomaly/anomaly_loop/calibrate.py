@@ -439,14 +439,16 @@ def new_batch_id(anomalies):
 
 
 def check_overdue(anomalies, today, label):
-    """Refuse a new experiment while more than OVERDUE_LIMIT experiments are past their check date with no verdict
-    (records.is_due: a fix recorded and a check date on or before `today`; not the session trigger of
-    trends.experiment_due). A switch-over (an experiment with a `skill`, ADR-0013) is left out: its check date alone
-    never makes it due, so `verify` and `decide` refuse it and it must not block a declare. The members of a batch
-    (records.batch_members) count once."""
+    """Refuse a new experiment while more than OVERDUE_LIMIT experiments are past their check date with no verdict:
+    no result and a check date on or before `today` (records.is_due; not the session trigger of
+    trends.experiment_due), or `inconclusive` and a moved check date on or before `today` (trends.moved_date_come,
+    waiting on `decide`); each with a fix recorded. A switch-over (an experiment with a `skill`, ADR-0013) is left
+    out: its check date alone never makes it due, so `verify` and `decide` refuse it and it must not block a
+    declare. The members of a batch (records.batch_members) count once."""
     counted, overdue = set(), 0
     for anomaly in anomalies:
-        if anomaly.signature in counted or not records.is_due(anomaly, today) or anomaly.experiment.skill:
+        if (anomaly.signature in counted or anomaly.experiment is None or anomaly.experiment.skill
+                or not (records.is_due(anomaly, today) or trends.moved_date_come(anomaly, today))):
             continue
         counted.update(member.signature for member in records.batch_members(anomalies, anomaly))
         overdue += 1

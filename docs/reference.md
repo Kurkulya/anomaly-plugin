@@ -852,8 +852,9 @@ missing guard, any other guard, an unknown metric name, a guard equal to the met
 closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
 result blank or `inconclusive`). It also refuses any new experiment while more than
 `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix recorded, a check date on
-or before today and no result (`records.is_due`, by date only, not the session trigger of Due),
-and names that count and the limit: verify or decide them first. A batch counts once, and a
+or before today and no result (`records.is_due`, by date only, not the session trigger of Due), or
+are `inconclusive` with a moved check date on or before today (waiting on `decide`), and names that
+count and the limit: verify or decide them first. A batch counts once, and a
 switch-over is left out, since its check date alone never makes it due. It says how many sessions of the chosen kind ran in the last
 28 days, and warns below 20, the number an experiment waits for (then leave the kind out). When
 the metric or the guard counts sightings and the backlog does not yet cover the 28 days before

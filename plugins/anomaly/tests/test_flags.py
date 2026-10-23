@@ -274,9 +274,7 @@ class StaleTest(FlagsCase):
         write_anomaly_with(self.home, 'old-win', last_seen='2026-09-12', kind='win', proposed_fix='')
         lines = flags.stale(self.context)
         self.assertEqual(lines[0], '## Stale anomalies')
-        self.assertEqual(len(lines), 2)
-        self.assertTrue(lines[1].startswith('- old-one: '), lines[1])
-        self.assertIn('stale', lines[1])
+        self.assertEqual(lines[1:], ['- old-one: seen once, last on 2026-09-12 (22 days ago); offer stale'])
 
     def test_only_open_or_reopened_problems_seen_once_are_stale(self):
         write_anomaly_with(self.home, 'twice', last_seen='2026-06-01', occurrences=2)
@@ -287,9 +285,8 @@ class StaleTest(FlagsCase):
         write_anomaly_with(self.home, 'no-date', last_seen='')
         self.assertEqual(flags.stale(self.context), [])
         write_anomaly_with(self.home, 'back', last_seen='2026-06-01', status='reopened')
-        offered = flags.stale(self.make())[1:]
-        self.assertEqual(len(offered), 1)
-        self.assertTrue(offered[0].startswith('- back: '), offered[0])
+        self.assertEqual(flags.stale(self.make())[1:],
+                         ['- back: seen once, last on 2026-06-01 (125 days ago); offer stale'])
 
 
 class NearDuplicatesTest(FlagsCase):

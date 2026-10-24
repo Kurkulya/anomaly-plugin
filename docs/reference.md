@@ -2989,6 +2989,88 @@ only at the Run step, and the docs-pass brief
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.
 
+### Unattended runs
+
+The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
+start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
+(see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
+plugin runs it. It sends no `pilot` argument, because a headless run shows no chip. Save the recipe
+as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
+
+```
+unit=<the work unit folder, as an absolute path in the main checkout>
+py=python3   # or python
+field() { printf '%s' "$next" | $py -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
+first=yes
+last_at=
+while :; do
+  next=$($py plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
+  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  action=$(field action)
+  at=$(field at)
+  case "$action" in
+    done) exit 0 ;;
+    ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
+    fresh_session)
+      if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
+        echo "no new fresh session line since the last pass" >&2; exit 1
+      fi ;;
+    wave|finish)
+      if [ "$action" = finish ] && grep -q '^Ready:' "$unit/mr.md" 2>/dev/null; then
+        echo "mr.md has a Ready: line, but its branch is gone or its tip has moved" >&2; exit 1
+      fi
+      if [ "$first" = no ]; then
+        echo "conduct stopped at $action: $(field reason)" >&2; exit 1
+      fi ;;
+    *) echo "unknown action of conduct next" >&2; exit 1 ;;
+  esac
+  first=no
+  last_at=$at
+  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
+  [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
+  while :; do
+    active=$(claude agents --json) || exit 1
+    printf '%s' "$active" | grep -q -F "$id" || break
+    sleep 30
+  done
+done
+```
+
+The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
+any run, `wave`, `finish` with no `Ready:` line and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `wave` or a `finish` with no `Ready:` line means that conduct
+ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
+Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
+
+- **Wait.** `claude --bg` returns at once and prints the id of the new session. The inner loop
+  asks `claude agents --json`, which lists active sessions only (`--all` adds finished ones), until
+  the id no longer appears in its output. It matches the id as a string and reads no field of that
+  output. Run `claude --bg` once by hand first and check that it prints only the id; if it prints
+  more, cut the output down to the id. An empty id ends the loop, since an empty string would
+  match every line and the wait would never end. A failing `claude agents` ends the loop too, so a
+  broken call is never read as a finished run. Check by hand once that the id leaves
+  `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
+  stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
+- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
+  `schema`, `action`, and `at`, and `reason` for the message.
+- **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
+  `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
+  the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
+  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
+  After a run they stop the loop and print the `reason`.
+- **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
+  session, so you answer by opening the unit in a session of your own. A `finish` with a `Ready:`
+  line in `mr.md` stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
+  not pick one. `done` ends the loop: the MR is ready on its tip.
+- **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
+  needs must be allowed before the loop starts: in your settings, or with `--permission-mode` on
+  `claude --bg`. The plugin never changes your settings (see Development).
+- **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
+  checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
+  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
+  install.
+
 ## The pilot skill
 
 `anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app

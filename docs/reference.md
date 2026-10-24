@@ -1503,17 +1503,17 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
   | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason` | every ticket is done, and `mr.md` holds no `Ready:` line on the tip of the unit branch |
-  | `done` | `reason` | every ticket is done, and the `Ready:` line of `mr.md` (`mr ready`) names the tip of the unit branch |
+  | `finish` | `reason` | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
 - The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`done` or `finish`:
-  the unit branch is the first ticket's `Base:`, else the `branch` port pattern with the unit folder
-  name as `<slug>`, its only placeholder; its tip is the local branch head); no ticket
+  confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
+  local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
+  the tip moved, the branch is missing or there is no line); no ticket
   that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
   `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
@@ -1766,10 +1766,11 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha>`, in this order. Only
-  the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
-  sets `Ready:` to the full id of the current head after the MR tool marks the MR ready (a work unit
-  only; `conduct next` reads it, see Next step), and each action keeps the others. `<ref>` is a commit
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
+  Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
+  sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
+  after the MR tool marks the MR ready (a work unit only; `conduct next` reads it, see Next step), and
+  each action keeps the others. `<ref>` is a commit
   id, branch or tag; the file holds the full commit id, and a ref that names no commit is an error
   that writes nothing.
 - **Targets.** A folder target must be a work unit folder: a folder in `.anomaly/`, not

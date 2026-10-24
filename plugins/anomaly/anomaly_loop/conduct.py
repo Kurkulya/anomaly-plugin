@@ -30,7 +30,8 @@ LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
 SCHEMA = 1
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
 WAVE, FRESH_SESSION, ASK_USER, FINISH, DONE = 'wave', 'fresh_session', 'ask_user', 'finish', 'done'   # the actions of `conduct next`
-FRESH_STAGE, FRESH_TEXT = 'conduct', 'fresh session'   # the log.md line conduct's step 15 writes (`log add`)
+LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`); progress reads it too
+FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 writes
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
 PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
 if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in constants.USER_STOPS fails here, not at a lookup
@@ -174,30 +175,20 @@ def question(stop, reason, **more):
     return {'schema': SCHEMA, 'action': ASK_USER, 'stop': stop, 'reason': reason, **more}
 
 
-def unit_branch(folder, tickets, resolution):
-    """The unit's integration branch, as conduct's step 3 names it: the `Base:` value of the first ticket, else the
-    `branch` port pattern with the unit key (the folder name) as slug (progress.slug_branch); None when neither
-    gives one."""
-    from . import progress   # a lazy import: progress.py imports this module at its top
-    base = ticket.value_of(ticket.split_lines(ticket.read_text(tickets[0][0])), 'Base')
-    if base:
-        return base
-    return progress.slug_branch(ports.port(resolution, progress.BRANCH_PORT).value, folder.resolve().name)
-
-
-def is_ready(folder, tickets, resolution, repo):
-    """True when the unit's mr.md holds a `Ready:` line (`mr ready`) that names the current tip of the unit branch."""
-    ready = mr.read_state(folder / mr.STATE_FILE).get(mr.READY_LABEL)
+def is_ready(folder, repo):
+    """True when the unit's mr.md holds a `Ready: <sha> <branch>` line (`mr ready`, mr.ready_of) whose sha is the
+    local tip of that branch in `repo`; a moved tip or a missing branch is False."""
+    ready = mr.ready_of(mr.read_state(folder / mr.STATE_FILE))
     if ready is None:
         return False
-    branch = unit_branch(folder, tickets, resolution)
-    return branch is not None and gitrepo.resolve_commit(repo, f'refs/heads/{branch}') == ready
+    sha, branch = ready
+    return gitrepo.resolve_commit(repo, f'refs/heads/{branch}') == sha
 
 
 def fresh_session_line(folder):
     """The time of the unit's newest log.md line when it is conduct's `fresh session` line, else None."""
     found = log.entries(folder)
-    if found and found[-1][1:] == (FRESH_STAGE, FRESH_TEXT):
+    if found and found[-1][1:] == (LOG_STAGE, FRESH_TEXT):
         return found[-1][0]
     return None
 
@@ -205,7 +196,7 @@ def fresh_session_line(folder):
 def next_step(folder, home, context):
     """The object `conduct next` prints for the unit folder: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
-    every ticket done is `done` when mr.md's `Ready:` line names the tip of the unit branch (D-56), else `finish`. A
+    every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`. A
     stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the unit (see frontier.read) or a
     user_stops or mr_lines problem (ports.checked) raises RecordError."""
     from . import progress   # a lazy import: progress.py imports this module at its top
@@ -221,7 +212,7 @@ def next_step(folder, home, context):
         return {'schema': SCHEMA, 'action': FRESH_SESSION, 'reason': reason}
     if context is None and (at := fresh_session_line(folder)) is not None:
         return {'schema': SCHEMA, 'action': FRESH_SESSION,
-                'reason': f'the newest {log.FILE_NAME} line is the {FRESH_STAGE} line "{FRESH_TEXT}"', 'at': at}
+                'reason': f'the newest {log.FILE_NAME} line is the {LOG_STAGE} line "{FRESH_TEXT}"', 'at': at}
     running = [entry.path.stem for entry in entries if entry.kind == frontier.RUNNING]
     if running:
         many = len(running) > 1
@@ -229,7 +220,7 @@ def next_step(folder, home, context):
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
     if not entries:
-        if is_ready(folder, tickets, resolution, repo):
+        if is_ready(folder, repo):
             return {'schema': SCHEMA, 'action': DONE, 'reason': f'{folder.resolve().name}: every ticket is done and '
                                                                 f'the {mr.STATE_FILE} Ready line names the branch tip'}
         return {'schema': SCHEMA, 'action': FINISH, 'reason': f'{folder.resolve().name}: every ticket is done'}

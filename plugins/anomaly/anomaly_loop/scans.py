@@ -30,11 +30,11 @@ def settings_files(environ, platform, user_home):
 
 
 def settings_data(path):
-    """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON or not
-    an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
+    """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON (nested
+    too deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
     try:
         data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 

@@ -2043,9 +2043,10 @@ The modes, in one line each (the full dispatch table is in
 [SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
 
 - **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
-- **delta**: after any fix round, every reviewer whose finding was fixed; which new findings get one
-  more fix round and which go to `Open:` with no further round is in
-  `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
+- **delta**: after any fix round, every reviewer whose finding was fixed. After only Medium, Low or
+  Nit fixes only Blocker and High are kept, plus a new Medium in the lines that fix round wrote,
+  which gets one more fix round, once; any other new lower finding goes to `Open:` with no further
+  round. The rules live in `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
   into the ticket branch, one `anomaly:code` round on `<old tip>..<new tip>`, with the conflicted
   files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
@@ -3144,7 +3145,8 @@ tool is the CLI.
   pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
   The pilot checks the last two. At its start, when the first `conduct next` shows
   `clear_rule: missing` (see Next step), it tells you that a clear will ask or be refused, names the
-  file and the entry to add, and goes on with the start. Before each clear it calls
+  file and the entry to add, says that the entry lets every `clear_session` call in this repo run
+  with no prompt, not only the pilot's, and goes on with the start. Before each clear it calls
   `get_window_layout`; when the conduct session is shown in the main window, a split pane or a
   pop-out window, it asks you to close it and reply in the pilot session, and tries no clear. Your
   reply is its next wake, and it checks the layout again before it clears.
@@ -3276,8 +3278,9 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   interpreter or writes a file with a shell heredoc.
 - No plugin file edits a settings file or prints an allow rule: the plugin never changes your
   permissions. Only the files in `SETTINGS_NAMERS` (`tests/test_pipeline_files.py`) may name a
-  settings file: the settings reader, and the pilot skill, which tells you where the clear allow
-  rule goes ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
+  settings file: the settings reader, anywhere in it, and the pilot skill, which tells you where the
+  clear allow rule goes; its exemption is the one literal `.claude/settings.local.json`, so any other
+  settings file name in it is still reported ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
 - This reference (`docs/reference.md`) names every command group of `--help` and every `<group> <action>` pair of
   `<group> --help`.
 - No doc of `build` or `review` other than `SKILL.md`, nor any file under `plugins/anomaly/docs/`, holds a `${…}`

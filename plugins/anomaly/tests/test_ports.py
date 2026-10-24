@@ -28,6 +28,7 @@ SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
 USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
               ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
+BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
 
 
@@ -100,7 +101,7 @@ class PortTableTest(PortsCase):
         code, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
         self.assertEqual(code, 0)
         result = parse(out)
-        self.assertEqual({key[0] for key in result} - {'user_stop'}, {'port', 'repo', 'command', 'model'})
+        self.assertEqual({key[0] for key in result} - {'user_stop', 'budget'}, {'port', 'repo', 'command', 'model'})
         self.assertNotIn('profile', out)
         self.assertNotIn('repo unknown', out)   # AC-19: no override file
 
@@ -384,6 +385,39 @@ class UserStopsTest(PortsCase):
                     self.assertIn('ask', err)
                     self.assertIn(line.split(':')[0].strip(), err)   # the refused name is named
 
+
+class BudgetTest(PortsCase):
+    """AC-48, D-15, D-69: the `mr_lines` key of the profile sets the MR size budget; the line is BUDGET_LINE."""
+
+    def printed(self):
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 0, err)
+        parse(out)
+        return [line for line in out.splitlines() if line.startswith('budget ')]
+
+    def test_no_key_prints_1500_from_the_core_default(self):
+        self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
+
+    def test_a_profile_value_is_printed_with_the_source_profile(self):
+        self.write_profile('mr_lines: 900')
+        self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
+
+    def test_only_the_profile_sets_it_an_override_file_value_changes_nothing(self):
+        self.write_override('demo', 'mr_lines: 2000')
+        self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
+        self.write_profile('mr_lines: 900')
+        self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
+
+    def test_a_value_that_is_not_a_positive_whole_number_is_one_error_line_naming_the_profile_key(self):
+        for value in ('0', '-5', 'abc', '1.5'):
+            with self.subTest(value=value):
+                self.write_profile(f'mr_lines: {value}')
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 2)
+                self.assertEqual(out, '')
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith('anomaly: profile key mr_lines'), err)   # the form of user_stops
+                self.assertIn(repr(value), err)   # the refused value is named
 
 
 class RepoLayerTest(PortsCase):

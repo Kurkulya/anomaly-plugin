@@ -627,3 +627,26 @@ class DocsFolderTest(TempPluginTest):
         """The single check against the real plugin; the cases above plant files in a temporary one."""
         listed = {relative(PLUGIN, f) for f in pipeline_files(PLUGIN)}
         self.assertLessEqual({'docs/formats.md', 'docs/boundaries.md'}, listed)
+
+
+class MrSizeBudgetTextTest(unittest.TestCase):
+    """AC-48, AC-49, D-15: the skill text of the MR size budget, read from the real plugin; short phrases, matched in
+    lower case with backticks and line breaks folded away."""
+
+    @staticmethod
+    def step(skill, number):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8').replace('`', '')
+        found = re.search(rf'^{number}\. .*?(?=^\d+\. |^#|\Z)', text, re.M | re.S)
+        assert found, f'{skill} has no step {number}'
+        return ' '.join(found[0].lower().split())
+
+    def test_slice_names_mr_lines_and_a_split_proposal_in_the_step_that_shows_the_numbered_list(self):
+        step = self.step('slice', 5)
+        self.assertIn('numbered list', step)
+        self.assertIn('mr_lines', step)
+        self.assertRegex(step, r'propos\w* (?:\w+ ){0,3}split|split (?:\w+ ){0,3}propos')   # "merge or split" already stands there
+
+    def test_conduct_adds_over_budget_to_the_mr_size_line_in_step_13(self):
+        step = self.step('conduct', 13)
+        self.assertIn('mr size', step)
+        self.assertIn('over budget', step)

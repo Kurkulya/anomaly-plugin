@@ -38,7 +38,8 @@ CHAINED = re.compile(r'&&|\|\||;|`|\$\(|(?<!\|)\|(?!\|)|\s\d?>>?|\s<\s|&\s*$')  
 SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
-SETTINGS_READER = 'anomaly_loop/scans.py'   # the one plugin file that names settings files to read them, never writes them or prints an allow rule (ADR-0023)
+SETTINGS_NAMERS = ('anomaly_loop/scans.py',   # names settings files to read them, never writes them or prints an allow rule (ADR-0023)
+                   'skills/pilot/SKILL.md')   # names the local settings file the user edits for the clear allow rule; never edits it
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 HOME_OPTION = "--home '${user_config.home}'"
@@ -221,15 +222,15 @@ def frontmatter_lines(lines):
 
 
 def settings_edit_hits(root):
-    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. The one
-    settings reader is exempt from the settings-file-name match only. A tool rule such as `Bash(...)`
+    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. The settings
+    reader and the pilot skill (SETTINGS_NAMERS) are exempt from the settings-file-name match only. A tool rule such as `Bash(...)`
     counts in the body of a Markdown file only: its frontmatter holds `allowed-tools` and the constant
     that defines the CLI pattern is code (line numbers stay true)."""
     hits = set()
     for path in plugin_files(root):
         if relative(root, path).split('/')[0] == 'tests':
             continue
-        reader = relative(root, path) == SETTINGS_READER
+        reader = relative(root, path) in SETTINGS_NAMERS
         text = path.read_text(encoding='utf-8', errors='ignore')
         markdown = path.suffix == '.md'
         lines = text.splitlines()
@@ -586,6 +587,11 @@ class NoSettingsEditTest(TempPluginTest):
             'skills/build/SKILL.md:5: settings file or allow rule',
             'skills/review/SKILL.md:5: settings file or allow rule'])
 
+    def test_the_pilot_skill_may_name_the_local_settings_file_but_not_print_an_allow_rule(self):
+        plant(self.root, {'skills/pilot/SKILL.md': skill_text(
+            constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n')})
+        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule'])
+
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})
         self.assertEqual(settings_edit_hits(self.root), ['skills/build/SKILL.md:5: settings file or allow rule'])
@@ -672,8 +678,8 @@ class MrSizeBudgetTextTest(unittest.TestCase):
 
 class PilotSkillTextTest(unittest.TestCase):
     """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin; short
-    phrases, matched in lower case with backticks folded away. No session tool name is pinned other than the
-    start line's `wake_when_done`. The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
+    phrases, matched in lower case with backticks folded away. The session tool names pinned are the start line's
+    `wake_when_done`, and `clear_session` and `get_window_layout` (the clear step's layout check). The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
 
     def lines(self):
         path = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
@@ -769,3 +775,49 @@ class PilotSkillTextTest(unittest.TestCase):
                                 'not open on screen')
         self.assertTrue(found, 'no line with the typed /anomaly:pilot <unit>, the clear_session allow rule and the '
                                'session not open on screen')
+
+    def rule_sentences_of(self, start='', end=''):
+        """The rule sentences of the pilot skill (or of the part from the `start` heading to the `end` heading), lower
+        case, backticks folded away. `rule_sentences` is imported inside the method: test_cli imports this module."""
+        from tests.test_cli import rule_sentences
+        text = (PLUGIN / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
+        if start:
+            text = text[text.index(start):]
+        if end:
+            text = text[:text.index(end)]
+        return rule_sentences(text)
+
+    def assert_sentence(self, sentences, patterns, message):
+        """Fails with `message` unless one sentence of `sentences` matches every pattern."""
+        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in sentences), message)
+
+    def test_start_tells_the_user_when_clear_rule_is_missing_names_the_file_and_the_entry_and_goes_on(self):
+        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, the settings file, the entry and
+        that the start goes on."""
+        sentences = self.rule_sentences_of('## start', '## at each wake')
+        self.assert_sentence(sentences, (r'clear_rule', r'\bmissing\b', r'\.claude/settings\.local\.json',
+                                         r'mcp__ccd_session_mgmt__clear_session', r'\b(?:go(?:es)? on|continues?)\b'),
+                             'no Start sentence with clear_rule, missing, .claude/settings.local.json, the clear_session entry '
+                             'and that the start goes on')
+
+    def test_before_each_clear_the_pilot_checks_the_layout_asks_to_close_the_session_tries_no_clear_and_checks_again_on_the_reply(self):
+        """AC-11, D-7, D-14: key words of each part, each inside one sentence of the pilot skill."""
+        sentences = self.rule_sentences_of()
+        with self.subTest('the layout call before each clear_session'):
+            self.assert_sentence(sentences, (r'get_window_layout', r'clear_session', r'\b(?:before|first|prior to|ahead of)\b'),
+                                 'no sentence with get_window_layout, clear_session and before')
+        with self.subTest('the ask to close the session and reply in the pilot session'):
+            self.assert_sentence(sentences, (r'\bask', r'\bclose\b', r'\breply\b', r'pilot session'),
+                                 'no sentence with ask, close, reply and pilot session')
+        with self.subTest('no clear tried while the session is on screen'):
+            self.assert_sentence(sentences, (r'\bno clear\b|\btries no clear\b|\bclears? nothing\b|\b(?:does|do) not (?:try|attempt)\b'
+                                             r'|\bwithout (?:trying|a) clear\b|\bnot tr(?:y|ies) (?:a )?clear',
+                                             r'\b(?:screen|layout|shown|close|closed)\b'),
+                                 'no sentence with no clear tried and the session on screen')
+        with self.subTest('the layout checked again on the reply'):
+            self.assert_sentence(sentences, (r'\breply\b', r'layout', r'\b(?:again|re-?check|once more|anew)\b', r'\bclear'),
+                                 'no sentence with reply, layout, again and clear')
+        with self.subTest('a clear not tried does not use up the once-per-at clear'):
+            self.assert_sentence(sentences, (r'\bclear not tried\b|\bno clear tried\b|\buntried clear\b',
+                                             r'\buse(?:s|d)? (?:it )?up\b|\bcounts?\b'),
+                                 'no sentence with a clear not tried and that it does not use up the once-per-at clear')

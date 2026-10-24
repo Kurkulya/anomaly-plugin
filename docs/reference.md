@@ -2998,9 +2998,10 @@ pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its
 tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
-  `conduct next` once. On `done`, or on `finish` with a `Ready:` line in `mr.md` (see A ready MR),
-  it reports that the MR is already ready and ends, with no session started. On any other action
-  it counts any `at` returned as already seen, so it never clears a session over an earlier run's
+  `conduct next` once. On `done` it reports that the MR is already ready and ends, with no session
+  started. On `finish` with a `Ready:` line in `mr.md` (see A ready MR) it reports that the line's
+  branch is gone or its tip has moved, and ends, with no session started. On any other action it
+  counts any `at` returned as already seen, so it never clears a session over an earlier run's
   `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
   end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
   start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
@@ -3013,7 +3014,8 @@ tool is the CLI.
   it waits while you answer in the conduct session. `wave` and `finish`: it reports the action and
   waits. `done`: it reports and ends.
 - **A ready MR.** No command prints the `Ready:` line of `mr.md`, so at a `finish` the pilot reads
-  `mr.md` itself: with a `Ready:` line it reports and ends instead of waiting for a new Finish.
+  `mr.md` itself: with a `Ready:` line (its branch is gone or its tip has moved) it reports that
+  and ends instead of waiting for a new Finish.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
   mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and

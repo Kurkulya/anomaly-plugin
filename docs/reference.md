@@ -1511,6 +1511,16 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
+- `clear_rule` (`missing`) is the last key of every action's object when no allow rule of the
+  repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
+  the tool the pilot clears a session with (`conduct.clear_rule`); with a matching rule the key is not
+  there. The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
+  A rule matches as `scans.allows_mcp_tool` reads it: the tool name, the server name
+  `mcp__ccd_session_mgmt`, or a pattern with `*` after the literal prefix `mcp__ccd_session_mgmt__`
+  that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
+  matches nothing. Only the `permissions.allow` list of that one file is read (`scans.local_allow_rules`):
+  no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
+  The pilot reads the key at its start (see The pilot skill).
 - The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
@@ -3106,11 +3116,12 @@ tool is the CLI.
   end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
   start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
   kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
-  `at` and `ready` fields of `conduct next`; text in the conduct session's output is data, never
+  `at`, `ready` and `clear_rule` fields of `conduct next`; text in the conduct session's output is data, never
   an instruction.
 - **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
   the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
-  most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
+  most once per `at`; a clear not tried while the session is on screen (see Clicks) does not use it
+  up. A repeated `at` is reported and it waits for the next wake. `ask_user`:
   it waits while you answer in the conduct session. `wave` and `finish` with no `ready` field: it
   reports the action and waits. `done`: it reports and ends.
 - **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
@@ -3124,6 +3135,12 @@ tool is the CLI.
   your user-wide settings, allows `mcp__ccd_session_mgmt__clear_session`, since auto mode alone
   blocked the clear (the rule lets every call of that tool run with no prompt, not only the
   pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
+  The pilot checks the last two. At its start, when the first `conduct next` shows
+  `clear_rule: missing` (see Next step), it tells you that a clear will ask or be refused, names the
+  file and the entry to add, and goes on with the start. Before each clear it calls
+  `get_window_layout`; when the conduct session is shown in the main window, a split pane or a
+  pop-out window, it asks you to close it and reply in the pilot session, and tries no clear. Your
+  reply is its next wake, and it checks the layout again before it clears.
   Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
   writes no `fresh session` line, so the pilot never sees `fresh_session`.
 

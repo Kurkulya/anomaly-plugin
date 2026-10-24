@@ -508,11 +508,15 @@ def gate_sha(state, label):
 def run_ready(args, environ):
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
-    name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
+    resolution = ports.resolve(paths.resolve_home(args.home, environ), repo)
+    name, project = tool_and_project(repo, resolution)
     if project is None and found.unit:   # no MR to mark ready: the line alone records ship's ready step (D-56)
         branch = current_branch(repo)
         if not branch:
             raise RecordError('the head is detached: check out the integration branch to write its Ready line')
+        if branch == resolution.layer.base.value:
+            raise RecordError(f'the current branch is the base branch {branch}: check out the integration branch '
+                              'to write its Ready line')
         state = read_state(found.state)
         state[READY_LABEL] = f'{gitrepo.require_commit(repo, "HEAD")} {branch}'
         write_state(found.state, state)

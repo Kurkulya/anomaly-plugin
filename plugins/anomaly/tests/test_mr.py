@@ -1062,7 +1062,8 @@ class PrintOnlyTest(PutSetup, MrCase):
         default (no port, a github.com origin), `ready` for a unit with no MR line writes `Ready: <head> <branch>`
         and prints one line; `show` is still an error."""
         tip = self.repo.git('rev-parse', 'HEAD').strip()
-        branch = self.repo.git('branch', '--show-current').strip()
+        branch = 'feat/demo-unit'
+        self.repo.git('checkout', '-q', '-b', branch)   # not the base branch, which `ready` refuses here
         for label, port, origin in (('no origin', 'gh', None), ('core default', '', ORIGINS['gh'])):
             with self.subTest(label):
                 self.set_port(port)
@@ -1076,6 +1077,14 @@ class PrintOnlyTest(PutSetup, MrCase):
                 self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'Ready: {tip} {branch}'])
                 assert_cli_error(self, self.run_mr('show', folder))
                 self.assert_no_tool_call()
+
+    def test_with_no_mr_to_mark_ready_ready_on_the_base_branch_is_an_error_and_writes_nothing(self):
+        """The `Ready:` line names the integration branch, never the repo base (the core default `main` here)."""
+        self.assertEqual(self.repo.git('branch', '--show-current').strip(), 'main')
+        folder = self.unit()
+        assert_cli_error(self, self.run_mr('ready', folder), 'main')
+        self.assertFalse((folder / 'mr.md').exists())
+        self.assert_no_tool_call()
 
     def test_with_no_mr_to_mark_ready_ready_on_a_detached_head_is_an_error_and_writes_nothing(self):
         """D-56 Amended 2026-10-24: a `Ready:` line needs the branch it ran on."""

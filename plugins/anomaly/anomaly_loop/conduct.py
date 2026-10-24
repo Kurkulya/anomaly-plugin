@@ -198,7 +198,8 @@ def next_step(folder, home, context):
     """The object `conduct next` prints for the unit folder: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
     every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`, with
-    `ready: stale` when the line names another commit or a missing branch. A stop whose user_stops value is `ask`
+    `ready: stale` when the line names another commit or a missing branch; with the tickets left all waiting for a
+    person, that line gives `done` too, before the frontier question. A stop whose user_stops value is `ask`
     becomes `ask_user` naming it. An error of the unit (see frontier.read) or a
     user_stops or mr_lines problem (ports.checked) raises RecordError."""
     from . import progress   # a lazy import: progress.py imports this module at its top
@@ -221,14 +222,17 @@ def next_step(folder, home, context):
         return question(IN_PROGRESS_STOP, f'{", ".join(running)} {"are" if many else "is"} in progress: confirm no '
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
-    if not entries:
-        ready = ready_on_tip(folder, repo)
-        if ready:
-            return {'schema': SCHEMA, 'action': DONE, 'reason': f'{folder.resolve().name}: every ticket is done and '
-                                                                f'the {mr.STATE_FILE} Ready line names the branch tip'}
-        finish = {'schema': SCHEMA, 'action': FINISH, 'reason': f'{folder.resolve().name}: every ticket is done'}
-        return finish if ready is None else {**finish, READY_FIELD: STALE}
     parsed = dict(tickets)
+    if all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
+           for entry in entries):   # every ticket is done, or the ones left wait for a person
+        ready = ready_on_tip(folder, repo)
+        settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
+        if ready:
+            return {'schema': SCHEMA, 'action': DONE,
+                    'reason': f'{settled} and the {mr.STATE_FILE} Ready line names the branch tip'}
+        if not entries:
+            finish = {'schema': SCHEMA, 'action': FINISH, 'reason': settled}
+            return finish if ready is None else {**finish, READY_FIELD: STALE}
     startable = [(entry.path.stem, parsed[entry.path].touches) for entry in entries if entry.kind == frontier.START]
     if not startable:
         return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries))

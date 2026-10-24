@@ -1507,7 +1507,7 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
   | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
-  | `done` | `reason` | every ticket is done, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch |
+  | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
@@ -1517,9 +1517,10 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
-  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); no ticket
-  that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
-  `reason` holds the `frontier` lines); else `wave`.
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
+  ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
+  its tip (`done`); no ticket that can start, which is a blocked or waiting frontier (`ask_user`,
+  `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
   `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
   `parallel` or `sequential`. The tickets are taken in order: a ticket is `par` when it names a

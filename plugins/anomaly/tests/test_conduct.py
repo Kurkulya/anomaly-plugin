@@ -376,6 +376,19 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertIn('02-bravo', found[REASON])
         self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
 
+    def test_with_the_other_tickets_waiting_for_a_person_a_ready_line_on_the_tip_gives_done(self):
+        """D-56 Amended 2026-10-24: `done` is checked before the frontier question when every ticket left waits for a
+        person; a ticket whose status is not ready for an agent for another reason (a typo) still asks."""
+        branch = f'feat/{self.UNIT}'
+        tip = self.commit_on(branch, 'tip')
+        for status, action in (('ready-for-human', DONE), ('wontfix', DONE), ('ready-for-agnet', ASK_USER)):
+            with self.subTest(status):
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', blocked='01', status=status)})
+                self.write_ready(tip, branch)
+                found = self.decision()
+                self.assertEqual((found[ACTION], found.get(STOP)), (action, None if action == DONE else 'frontier'))
+
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())

@@ -21,8 +21,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import constants, paths, profile
-from .constants import (ACTIVE_GAP_SECONDS, LONG_PROMPT_FACTORS, LONG_PROMPT_TOKENS, METRICS_FILE,
-                        METRICS_LOCK_FILE, MODEL_FACTORS, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE)
+from .constants import (ACTIVE_GAP_SECONDS, LONG_PROMPT_FACTORS, LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS,
+                        METRICS_FILE, METRICS_LOCK_FILE, MODEL_FACTORS, PRICE_PARTS, PRICES, PROMPT_CACHE_DAYS,
+                        PROMPT_CACHE_FILE, STATE_FILE)
 from .files import dump, file_lock, load_lines, write_lines
 from .records import number
 
@@ -31,6 +32,8 @@ from .records import number
 WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.1, 'output': 5}
 USAGE_FIELDS = {'input': 'input_tokens', 'cache_write': 'cache_creation_input_tokens',
                 'cache_read': 'cache_read_input_tokens', 'output': 'output_tokens'}
+# The two cache write kinds inside `usage.cache_creation`, keyed by their PRICE_PARTS name.
+SPLIT_FIELDS = {'cache_write_5m': 'ephemeral_5m_input_tokens', 'cache_write_1h': 'ephemeral_1h_input_tokens'}
 
 MAX_BRANCHES = 20
 MAX_SHAPES = 15
@@ -193,6 +196,20 @@ def model_factor(model, tokens):
     return MODEL_FACTORS[family]
 
 
+def call_dollars(model, tokens, split):
+    """The list-price dollars of one API call per PRICE_PARTS name, from the PRICES row whose key is in
+    `model` (LONG_PROMPT_PRICES over LONG_PROMPT_TOKENS of prompt); None for a model with no row. With no
+    `split` of the cache writes, all of them are priced at the 5-minute rate."""
+    row = next((key for key in PRICES if re.search(rf'(?<![a-z]){key}(?!\d)', model.lower())), None)
+    if row is None:
+        return None
+    prompt = tokens['input'] + tokens['cache_write'] + tokens['cache_read']
+    rates = LONG_PROMPT_PRICES.get(row, PRICES[row]) if prompt > LONG_PROMPT_TOKENS else PRICES[row]
+    split = split or {'cache_write_5m': tokens['cache_write'], 'cache_write_1h': 0}
+    counts = {'input': tokens['input'], **split, 'cache_read': tokens['cache_read'], 'output': tokens['output']}
+    return {part: counts[part] * rate / 1_000_000 for part, rate in zip(PRICE_PARTS, rates, strict=True)}
+
+
 class Accumulator:
     def __init__(self):
         self.epochs = []
@@ -210,6 +227,9 @@ class Accumulator:
         self.subagent_meta = []
         self.model_weighted, self.unknown_models = Counter(), Counter()
         self.skipped_entries = self.skipped_spawns = 0
+        self.dollars_by_agent, self.dollars_by_model = Counter(), Counter()
+        self.dollars_by_part = dict.fromkeys(PRICE_PARTS, 0)
+        self.unsplit_write_calls, self.unpriced_calls = 0, Counter()
 
     def add_ts(self, value):
         epoch = parse_ts(value)
@@ -242,6 +262,19 @@ class Accumulator:
             self.model_weighted[call['agent']] += 0 if factor is None else weighted(call['tokens']) * factor
             if factor is None:
                 self.unknown_models[call['agent']] += 1
+        self.add_dollars(call)
+
+    def add_dollars(self, call):
+        dollars = call_dollars(call['model'], call['tokens'], call['split'])
+        self.unsplit_write_calls += call['split'] is None
+        if dollars is None:
+            self.unpriced_calls[call['model']] += 1
+        else:
+            for part, value in dollars.items():
+                self.dollars_by_part[part] += value
+            self.dollars_by_model[call['model']] += sum(dollars.values())
+        if call['agent']:
+            self.dollars_by_agent[call['agent']] += 0 if dollars is None else sum(dollars.values())
 
     def add_trigrams(self, names):
         """Count the runs of three consecutive tool names of one transcript (in first-use order)."""
@@ -279,11 +312,19 @@ def read_call(entry, message, calls):
     if not isinstance(usage, dict) or not model or not isinstance(model, str):
         return True
     key = message.get('id') or entry.get('uuid') or id(entry)
-    call = calls.setdefault(key, {'model': model, 'tokens': new_bucket(), 'skill': None, 'agent': None})
+    call = calls.setdefault(key, {'model': model, 'tokens': new_bucket(), 'skill': None, 'agent': None,
+                                  'split': None})
     for field, source in USAGE_FIELDS.items():
         value = usage.get(source)
         if isinstance(value, int):
             call['tokens'][field] = max(call['tokens'][field], value)
+    creation = usage.get('cache_creation')
+    if isinstance(creation, dict):
+        split = call['split'] = call['split'] or dict.fromkeys(SPLIT_FIELDS, 0)
+        for field, source in SPLIT_FIELDS.items():
+            value = creation.get(source)
+            if isinstance(value, int):
+                split[field] = max(split[field], value)
     call['skill'] = call['skill'] or entry.get('attributionSkill')
     call['agent'] = call['agent'] or entry.get('attributionAgent')
     return False
@@ -382,12 +423,13 @@ def span_seconds(epochs):
     return round(max(epochs) - min(epochs)) if len(epochs) > 1 else 0
 
 
-def subagent_summary(subs, spans):
+def subagent_summary(subs, spans, actives):
     """Counts and seconds of the spawn files `subs`; `spans` holds the seconds of each, as
-    `span_seconds` gave them."""
+    `span_seconds` gave them, and `actives` its active seconds, as `active_seconds` gave them, rounded."""
     by_type, by_model, stopped = Counter(), Counter(), 0
     seconds_by_type, seconds_by_model = Counter(), Counter()
-    for path, seconds in zip(subs, spans, strict=True):
+    active_by_type, active_by_model = Counter(), Counter()
+    for path, seconds, active in zip(subs, spans, actives, strict=True):
         meta = load_json(meta_path(path), {})
         meta = meta if isinstance(meta, dict) else {}
         agent_type = meta.get('agentType') or 'unknown'
@@ -396,10 +438,13 @@ def subagent_summary(subs, spans):
         by_model[model] += 1
         seconds_by_type[agent_type] += seconds
         seconds_by_model[model] += seconds
+        active_by_type[agent_type] += active
+        active_by_model[model] += active
         stopped += bool(meta.get('stoppedByUser'))
     return {'count': len(subs), 'by_type': dict(by_type), 'by_model': dict(by_model),
             'stopped_by_user': stopped, 'seconds_by_type': dict(seconds_by_type),
-            'seconds_by_model': dict(seconds_by_model)}
+            'seconds_by_model': dict(seconds_by_model), 'active_seconds_by_type': dict(active_by_type),
+            'active_seconds_by_model': dict(active_by_model)}
 
 
 def active_seconds(epochs):
@@ -443,6 +488,10 @@ def build_row(acc, session_id, project_dir, ticket_key):
         'tokens_by_agent': dict(by_agent),
         'model_weighted_by_agent': {k: round(acc.model_weighted[k], 4) for k, _ in by_agent},
         'unknown_model_by_agent': ranked(acc.unknown_models),
+        'cost_usd': {'total': sum(acc.dollars_by_part.values()), 'by_agent': ranked(acc.dollars_by_agent),
+                     'by_model': ranked(acc.dollars_by_model), 'by_part': acc.dollars_by_part,
+                     'unsplit_write_calls': acc.unsplit_write_calls,
+                     'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,
         'skipped_entries': acc.skipped_entries,
         'skipped_spawns': acc.skipped_spawns,
@@ -469,12 +518,13 @@ def summarize_session(session_id, project_dir, main, subs, ticket_key):
     partway through reading counts the part read."""
     acc, prompts = Accumulator(), []
     scan_file(acc, main, True, session_id, prompts)
-    spans = []
+    spans, actives = [], []
     for path in subs:
         start = len(acc.epochs)
         scan_file(acc, path, False, session_id, prompts)
         spans.append(span_seconds(acc.epochs[start:]))
-    acc.subagent_meta = subagent_summary(subs, spans)
+        actives.append(round(active_seconds(acc.epochs[start:])))
+    acc.subagent_meta = subagent_summary(subs, spans, actives)
     acc.skipped_spawns = sum(not meta_path(path).exists() for path in subs)
     if acc.first is None:
         return None, prompts

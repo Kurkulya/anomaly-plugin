@@ -19,7 +19,7 @@ from anomaly_loop import cli, constants, frontmatter
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
-ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'diagnose', 'explore', 'interview', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'diagnose', 'explore', 'interview', 'pilot', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
 PLACEHOLDER_FREE_SKILLS = ALLOWED_TOOLS_SKILLS   # the skills whose docs other than SKILL.md hold no `${…}`
 
 LIST_MARKER = re.compile(r'^(?:>\s*|(?:[-*+]|\d+[.)]|\$)\s+)+')   # quote and list markers in front of a call
@@ -661,3 +661,76 @@ class MrSizeBudgetTextTest(unittest.TestCase):
         self.assertGreaterEqual(yes, 0, step)
         self.assertGreater(written, yes, step)
         self.assertLess(written, step.rfind('step 16'), step)
+
+    def test_conduct_step_16_names_the_pilot_argument_and_prints_the_kickoff_as_plain_text_with_no_chip(self):
+        """AC-51, D-68 (Amended): with the argument `pilot`, step 16 prints the kickoff text, no chip."""
+        step = self.step('conduct', 16)
+        self.assertIn('pilot', step)
+        self.assertIn('plain text', step)
+        self.assertRegex(step, r'no chip|without (?:a )?chip|not (?:as )?a chip|never (?:a )?chip')
+
+
+class PilotSkillTextTest(unittest.TestCase):
+    """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin; short
+    phrases, matched in lower case with backticks folded away. The session tools are not named here: no repo text
+    names them. The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
+
+    def lines(self):
+        path = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
+        if not path.is_file():
+            self.fail('skills/pilot/SKILL.md does not exist')
+        return [' '.join(line.lower().replace('`', '').split())
+                for line in path.read_text(encoding='utf-8').splitlines()]
+
+    def text(self):
+        return ' '.join(self.lines())
+
+    def lines_with(self, *words):
+        return [line for line in self.lines() if all(word in line for word in words)]
+
+    def test_the_pilot_runs_conduct_next_with_json_and_no_context_at_each_wake(self):
+        calls = [line for line in self.lines() if 'conduct next <unit>' in line and '--json' in line]
+        self.assertTrue(calls, 'no conduct next <unit> --json call')
+        self.assertEqual([line for line in calls if '--context' in line], [])
+        self.assertRegex(self.text(), r'each wake|every wake|at a wake|on a wake|when it wakes|at wake')
+
+    def test_the_pilot_starts_a_conduct_session_with_a_wake_on_its_turn_end_and_sends_the_kickoff_text(self):
+        text = self.text()
+        self.assertRegex(text, r'start\w*[^.\n]*wake|wake[^.\n]*start')
+        self.assertRegex(text, r'wake[^.\n]*\bturn\b|\bturn\b[^.\n]*wake')
+        self.assertIn('/anomaly:conduct <unit> pilot', text)
+
+    def test_a_fresh_session_clears_the_conduct_session_and_sends_the_kickoff_text_again(self):
+        found = [line for line in self.lines_with('fresh_session', 'clear') if 'send' in line]
+        self.assertTrue(found, 'no line with fresh_session, clear and send')
+
+    def test_the_pilot_clears_once_per_at_and_waits_on_a_repeated_at(self):
+        self.assertRegex(self.text(), r'once (?:per|for each|for every) (?:\w+ )?at\b')
+        found = [line for line in self.lines()
+                 if re.search(r'repeated at|same at|at repeats|at is repeated', line) and 'wait' in line]
+        self.assertTrue(found, 'no line that waits on a repeated at')
+
+    def test_ask_user_waits_for_the_next_wake_while_the_user_answers_in_the_conduct_session(self):
+        found = [line for line in self.lines_with('ask_user', 'wait') if 'wake' in line]
+        self.assertTrue(found, 'no line with ask_user, wait and wake')
+
+    def test_wave_and_finish_wait_for_the_next_wake_like_ask_user(self):
+        found = [line for line in self.lines_with('wave', 'finish', 'wait') if 'wake' in line]
+        self.assertTrue(found, 'no line with wave, finish, wait and wake')
+
+    def test_finish_on_a_unit_with_a_ready_line_in_mr_md_is_a_stop_never_a_new_finish(self):
+        found = [line for line in self.lines_with('finish', 'ready:', 'mr.md')
+                 if re.search(r'\b(?:stop|stops|end|ends)\b', line)]
+        self.assertTrue(found, 'no line with finish, ready:, mr.md and a stop')
+
+    def test_done_reports_and_ends_the_pilot(self):
+        found = [line for line in self.lines_with('done', 'report') if re.search(r'\b(?:stop|stops|end|ends)\b', line)]
+        self.assertTrue(found, 'no line with done, report and an end')
+
+    def test_a_refused_start_or_clear_shows_the_fresh_session_card_and_stops(self):
+        found = [line for line in self.lines_with('refus', 'card') if re.search(r'\b(?:stop|stops)\b', line)]
+        self.assertTrue(found, 'no line with refus, card and stop')
+
+    def test_with_no_session_tools_the_pilot_says_it_needs_the_desktop_app_and_stops(self):
+        found = [line for line in self.lines_with('desktop app', 'tool') if re.search(r'\b(?:stop|stops)\b', line)]
+        self.assertTrue(found, 'no line with desktop app, tool and stop')

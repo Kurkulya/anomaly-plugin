@@ -38,8 +38,8 @@ CHAINED = re.compile(r'&&|\|\||;|`|\$\(|(?<!\|)\|(?!\|)|\s\d?>>?|\s<\s|&\s*$')  
 SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
-SETTINGS_NAMERS = ('anomaly_loop/scans.py',   # names settings files to read them, never writes them or prints an allow rule (ADR-0023)
-                   'skills/pilot/SKILL.md')   # names the local settings file the user edits for the clear allow rule; never edits it
+SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to read them, never writes them or prints an allow rule (ADR-0023): the whole file
+                   'skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 HOME_OPTION = "--home '${user_config.home}'"
@@ -222,21 +222,21 @@ def frontmatter_lines(lines):
 
 
 def settings_edit_hits(root):
-    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. The settings
-    reader and the pilot skill (SETTINGS_NAMERS) are exempt from the settings-file-name match only. A tool rule such as `Bash(...)`
-    counts in the body of a Markdown file only: its frontmatter holds `allowed-tools` and the constant
-    that defines the CLI pattern is code (line numbers stay true)."""
+    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. SETTINGS_NAMERS narrows
+    the settings-file-name match only: the settings reader is exempt as a whole, the pilot skill for its one literal. A tool
+    rule such as `Bash(...)` counts in the body of a Markdown file only: its frontmatter holds `allowed-tools` and the
+    constant that defines the CLI pattern is code (line numbers stay true)."""
     hits = set()
     for path in plugin_files(root):
         if relative(root, path).split('/')[0] == 'tests':
             continue
-        reader = relative(root, path) in SETTINGS_NAMERS
+        exempt = SETTINGS_NAMERS.get(relative(root, path), '')   # None: the whole file; else the literal skipped
         text = path.read_text(encoding='utf-8', errors='ignore')
         markdown = path.suffix == '.md'
         lines = text.splitlines()
         skipped = frontmatter_lines(lines) if markdown else 0
         for number, line in enumerate(lines[skipped:], start=skipped + 1):
-            if (not reader and SETTINGS_FILE.search(line)) or ALLOW_RULE.search(line) or (markdown and TOOL_RULE.search(line)):
+            if (exempt is not None and SETTINGS_FILE.search(line.replace(exempt, ''))) or ALLOW_RULE.search(line) or (markdown and TOOL_RULE.search(line)):
                 hits.add(f'{relative(root, path)}:{number}: settings file or allow rule')
     return sorted(hits)
 
@@ -587,10 +587,12 @@ class NoSettingsEditTest(TempPluginTest):
             'skills/build/SKILL.md:5: settings file or allow rule',
             'skills/review/SKILL.md:5: settings file or allow rule'])
 
-    def test_the_pilot_skill_may_name_the_local_settings_file_but_not_print_an_allow_rule(self):
+    def test_the_pilot_skill_may_name_only_the_local_settings_file_literal_and_not_print_an_allow_rule(self):
         plant(self.root, {'skills/pilot/SKILL.md': skill_text(
-            constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n')})
-        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule'])
+            constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n'
+                                   'Or add it to `settings.json`.\n')})
+        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule',
+                                                         'skills/pilot/SKILL.md:7: settings file or allow rule'])
 
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})

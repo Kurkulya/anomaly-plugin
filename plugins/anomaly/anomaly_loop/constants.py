@@ -7,7 +7,7 @@ from pathlib import Path
 # ---------- thresholds and windows ----------
 
 NUDGE_MIN_SCORE = 4                  # nudge: open problems with at least this score
-DIGEST_TOP = 3                       # digest backlog section: this many top anomalies
+DIGEST_TOP = 3                       # digest backlog section: this many top problems, and this many top wins
 REPEAT_MIN_SIGHTINGS = 3             # repeated action: seen this many times ...
 REPEAT_MIN_SESSIONS = 2              # ... in at least this many sessions ...
 REPEAT_WINDOW_DAYS = 14              # ... within this many days
@@ -22,6 +22,7 @@ EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the 
 EXPERIMENT_CHECK_DAYS = 21           # ... or this many days
 BASELINE_DAYS = 28                   # experiment baseline before the fix
 ACTIVE_GAP_SECONDS = 5 * 60          # a gap longer than this between entries is idle time
+ELAPSED_GAP_MINUTES = 30             # a unit's elapsed minutes leave out a gap longer than this with no build line open
 PROMPT_CACHE_DAYS = 30               # prompt excerpts older than this are pruned
 METRICS_LOCK_WAIT_SECONDS = 30       # a measure run waits this long for METRICS_LOCK_FILE before it skips
 METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is taken over

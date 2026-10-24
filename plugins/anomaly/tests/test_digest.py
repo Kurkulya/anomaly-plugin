@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import tempfile
 import unittest
 from datetime import date, datetime, timezone
@@ -7,6 +8,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, digest, ideas, index, profile, records
 from tests.fixtures import anomaly_text, context, run_cli, write_experiment_anomaly, write_text
+from tests.test_worklog import value_in
 
 
 class DigestCase(unittest.TestCase):
@@ -81,7 +83,7 @@ class IndexSectionTest(DigestCase):
             write_text(self.home / 'anomalies' / f'{signature}.md', anomaly_text(signature, impact, occurrences))
         write_text(self.home / 'anomalies' / 'z.md', anomaly_text('z', 3, 3, status='fixed'))
         self.assertEqual(index.digest_section(self.context),
-                         ['## Backlog', '4 open · 1 closed', '- 6  b', '- 4  c', '- 3  d'])
+                         ['## Backlog', '4 open · 1 closed', '**problems**', '- 6  b', '- 4  c', '- 3  d'])
 
     def test_backlog_count_line_shows_the_stale_anomalies(self):
         write_text(self.home / 'anomalies' / 'a.md', anomaly_text('a', 1, 1))
@@ -91,6 +93,70 @@ class IndexSectionTest(DigestCase):
 
     def test_empty_backlog_says_so(self):
         self.assertEqual(index.digest_section(self.context), ['## Backlog', '0 open · 0 closed'])
+
+
+class BacklogListsTest(DigestCase):
+    def test_the_top_problems_and_the_top_wins_are_two_lists_of_at_most_digest_top_each(self):
+        """AC-15: the wins score higher than every problem, yet all of the top problems are listed."""
+        for signature, kind, impact, occurrences in (
+                ('p1', 'problem', 3, 3), ('p2', 'problem', 3, 2), ('p3', 'problem', 2, 2), ('p4', 'problem', 1, 2),
+                ('w1', 'win', 5, 4), ('w2', 'win', 5, 3), ('w3', 'win', 5, 2), ('w4', 'win', 4, 2)):
+            write_text(self.home / 'anomalies' / f'{signature}.md',
+                       anomaly_text(signature, impact, occurrences, kind=kind))
+        lines = index.digest_section(self.context)
+        self.assertEqual(lines[0], '## Backlog')
+        listed = [name for line in lines for name in ('p1', 'p2', 'p3', 'p4', 'w1', 'w2', 'w3', 'w4')
+                  if line.endswith(f'  {name}')]
+        self.assertEqual(sorted(listed), ['p1', 'p2', 'p3', 'w1', 'w2', 'w3'], lines)
+        self.assertEqual([n for n in listed if n[0] == 'p'], ['p1', 'p2', 'p3'])   # each list by score
+        self.assertEqual([n for n in listed if n[0] == 'w'], ['w1', 'w2', 'w3'])
+
+
+class ElapsedAndDollarsSectionTest(DigestCase):
+    """AC-13: a unit counts in the window of its last `build` line's end. Last 14 days before the clock
+    (2026-10-04): 09-21 to 10-04; the 14 days before: 09-07 to 09-20."""
+
+    def build(self, unit, session, ticket, started, ended):
+        return {'feature': unit, 'stage': 'build', 'session': session, 'date': ended[:10], 'ticket': ticket,
+                'started': started, 'ended': ended}
+
+    def write_units(self, rows, prices):
+        write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(row) + '\n' for row in rows))
+        write_text(self.home / 'metrics.jsonl', ''.join(
+            json.dumps({'session_id': session, 'weighted': 1.0, 'cost_usd': {'total': price},
+                        'first_ts': '2026-10-01T10:00:00.000Z', 'last_ts': '2026-10-01T10:30:00.000Z'}) + '\n'
+            for session, price in prices.items()))
+
+    def test_both_numbers_per_merged_ticket_are_pooled_per_window_and_older_units_are_left_out(self):
+        self.write_units([
+            # last window by its last build line, though its first one ended in the window before: two merged
+            # tickets, 10 + 68 elapsed minutes, 13.0 dollars
+            self.build('recent', 'r1', '01', '2026-09-15 10:00', '2026-09-15 10:10'),
+            self.build('recent', 'r1', '01', '2026-10-01 10:00', '2026-10-01 10:34'),
+            self.build('recent', 'r2', '02', '2026-10-01 10:34', '2026-10-01 11:08'),
+            # ended on the first day of the last window: one merged ticket, 24 minutes, 3.5 dollars; with
+            # `recent` that is 102 minutes and 16.5 dollars over 3 tickets: 34 minutes and 5.5 dollars
+            self.build('edge-in', 'e1', '01', '2026-09-21 10:00', '2026-09-21 10:24'),
+            # the 14 days before: one merged ticket, 53 minutes, 9.5 dollars
+            self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:53'),
+            # ended the day before the last window: 33 minutes, 4.5 dollars; with `prior` 43 minutes and 7 dollars
+            self.build('edge-out', 'e2', '01', '2026-09-20 10:00', '2026-09-20 10:33'),
+            # older than both windows: 457 minutes, 777 dollars
+            self.build('ancient', 'o1', '01', '2026-08-01 10:00', '2026-08-01 17:37'),
+        ], {'r1': 6.0, 'r2': 7.0, 'e1': 3.5, 'q1': 9.5, 'e2': 4.5, 'o1': 777.0})
+        blocks, block = [], []
+        for line in digest.render(self.context) + ['']:
+            if line:
+                block.append(line)
+            else:
+                blocks.append('\n'.join(block))
+                block = []
+        found = [text for text in blocks if value_in(text, '5.5') and value_in(text, '43')]
+        self.assertEqual(len(found), 1, blocks)
+        for number in ('5.5', '34', '7', '43'):
+            self.assertTrue(value_in(found[0], number), found[0])
+        for number in ('777', '457'):
+            self.assertNotIn(number, found[0])
 
 
 class RecheckSectionTest(DigestCase):

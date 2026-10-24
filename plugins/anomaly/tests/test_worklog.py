@@ -613,8 +613,82 @@ class ReportTest(ReportCase):
         self.assertTrue(number_in(adhoc[0], 47), adhoc[0])
         costs = [line for line in lines if line.startswith('cost:')]
         self.assertEqual(len(costs), 1, lines)
-        self.assertEqual(costs[0].count('per merged ticket'), 2, costs[0])   # tokens and minutes
+        self.assertEqual(costs[0].count('per merged ticket'), 4, costs[0])   # tokens, minutes, dollars, elapsed
         self.assertTrue(number_in(costs[0], 2034) and number_in(costs[0], 47), costs[0])
+
+
+def value_in(text, value):
+    """True when the decimal `value` (given as text, such as '2.5' or '45') stands alone in `text`; a
+    fraction may carry trailing zeros, a whole number may carry `.0`."""
+    plain = re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)
+    whole, _, fraction = value.partition('.')
+    tail = rf'\.{fraction}0*' if fraction else r'(?:\.0+)?'
+    return re.search(rf'(?<![\d.]){whole}{tail}(?![\d.])', plain) is not None
+
+
+class ElapsedAndDollarsTest(ReportCase):
+    """AC-9 to AC-12: the unit `span-unit` has four merged tickets (01 to 04), one build line each:
+    01 09:00-10:00, 02 09:30-10:30 (overlaps 01), 03 10:50-11:20 (a 20 minute gap, kept), 04 13:20-14:00 (a 120
+    minute gap with no build line open, taken out). Elapsed: 09:00 to 14:00 is 300, minus 120 is 180, so 45 per
+    merged ticket; the summed build minutes are 190, so 47.5 per merged ticket. Sessions a, b, c, d hold one
+    build line each; their list prices are 4.0, 3.0, 2.0 and 1.0 dollars (2.5 per merged ticket)."""
+    SPAN = 'span-unit'
+    PRICES = {'sess-a': 4.0, 'sess-b': 3.0, 'sess-c': 2.0, 'sess-d': 1.0}
+    EXISTING = ('cost: weighted tokens 4,000, weighted tokens per merged ticket 1,000, '
+                'minutes per merged ticket 47.5')
+
+    def span_lines(self, extra=()):
+        return [self.line('build', 'sess-a', '10:00', started='09:00', ticket='01', feature=self.SPAN),
+                self.line('build', 'sess-b', '10:30', started='09:30', ticket='02', feature=self.SPAN),
+                self.line('build', 'sess-c', '11:20', started='10:50', ticket='03', feature=self.SPAN),
+                self.line('build', 'sess-d', '14:00', started='13:20', ticket='04', feature=self.SPAN),
+                *extra]
+
+    def write_span(self, lines, unpriced=()):
+        write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
+        write_metrics_rows(self.home, [
+            metrics_row(session, self.DAY, weighted=1000.0,
+                        **({} if session in unpriced else {'cost_usd': {'total': price}}))
+            for session, price in self.PRICES.items()])
+
+    def cost_of(self, lines):
+        costs = [line for line in lines if line.startswith('cost:')]
+        self.assertEqual(len(costs), 1, lines)
+        return costs[0]
+
+    def test_elapsed_minutes_run_from_the_first_start_to_the_last_end_minus_the_gaps_over_30_minutes(self):
+        """AC-9: 45 per merged ticket, not the 47.5 of the summed build minutes, which stay on the line."""
+        self.write_span(self.span_lines())
+        cost = self.cost_of(self.report_lines(self.SPAN))
+        self.assertTrue(value_in(cost, '45'), cost)
+        self.assertTrue(value_in(cost, '47.5'), cost)
+
+    def test_a_build_line_without_a_start_is_left_out_of_the_elapsed_span(self):
+        """AC-10: a late line of ticket 01 with no start, ended 14:10 (10 minutes after the last real end),
+        would make the span 310 minus 120 and the elapsed 47.5 if it counted."""
+        self.write_span(self.span_lines([self.line('build', 'sess-a', '14:10', ticket='01', feature=self.SPAN)]))
+        cost = self.cost_of(self.report_lines(self.SPAN))
+        self.assertTrue(value_in(cost, '45'), cost)
+
+    def test_the_cost_line_adds_dollars_and_elapsed_minutes_per_merged_ticket_after_its_existing_parts(self):
+        """AC-11"""
+        self.write_span(self.span_lines())
+        cost = self.cost_of(self.report_lines(self.SPAN))
+        self.assertTrue(cost.startswith(self.EXISTING), cost)
+        added = cost[len(self.EXISTING):]
+        self.assertTrue(value_in(added, '2.5'), cost)
+        self.assertTrue(value_in(added, '45'), cost)
+
+    def test_dollars_sum_only_the_priced_sessions_and_the_report_counts_the_sessions_without_a_price(self):
+        """AC-12: b and d have no cost_usd, so a and c give 6.0 dollars, 1.5 per merged ticket."""
+        self.write_span(self.span_lines(), unpriced=('sess-b', 'sess-d'))
+        lines = self.report_lines(self.SPAN)
+        cost = self.cost_of(lines)
+        self.assertTrue(value_in(cost, '1.5'), cost)
+        self.assertFalse(value_in(cost, '2.5'), cost)
+        named = [line for line in lines if value_in(line, '2')
+                 and any(word in line.lower() for word in ('cost_usd', 'price', 'priced', 'dollar', 'usd', '$'))]
+        self.assertTrue(named, lines)
 
 
 class ReportReadOnlyTest(ReportCase):

@@ -42,6 +42,15 @@ class RegistryTest(unittest.TestCase):
             self.assertIn(f'{category} sightings', names)
         self.assertEqual(len(names), len(set(names)))
 
+    def test_the_metric_list_is_exactly_the_current_names_so_a_new_name_fails_it(self):
+        """AC-14: the calibrate experiment metrics gain no name for dollars or elapsed minutes (D-7)."""
+        self.assertEqual(
+            list(verdict.METRIC_NAMES),
+            ['weighted tokens', 'active minutes', 'interrupts', 'denials', 'weighted tokens without security',
+             'active minutes per merged ticket', 'sightings since the fix',
+             *(f'{category} sightings' for category in constants.CATEGORIES),
+             'model-weighted tokens per dispatch <agent>'])
+
     def test_weighted_tokens_without_security_leave_the_security_reviewers_tokens_out(self):
         rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
                     'anomaly:security': {'weighted': 300.0}, 'anomaly:code': {'weighted': 200.0}}),

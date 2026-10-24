@@ -52,12 +52,14 @@ there is no per-ticket token number, because one session holds many tickets. The
 first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
 line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
 """
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import partial
+from statistics import fmean
 from typing import NamedTuple
 
-from . import addenda, files, observe, paths, privacy, records
+from . import addenda, files, observe, paths, privacy, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
-                        TICKET_TIME_FORMAT, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
+                        TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
 LABEL = 'worklog'
@@ -318,6 +320,38 @@ def cost_line(report):
                  f', list-price dollars per merged ticket {report.dollars / report.merged:,.2f}'
                  f', elapsed minutes per merged ticket {report.elapsed / report.merged:,.1f}')
     return cost
+
+
+def per_ticket_section(context):
+    """Digest: list-price dollars and elapsed minutes per merged ticket, pooled over the units whose last `build`
+    line ended in the last TREND_WINDOW_DAYS days, against the TREND_WINDOW_DAYS before (display only, D-7)."""
+    recent_start = trends.window_start(context.today, TREND_WINDOW_DAYS)
+    previous_start = trends.window_start(recent_start - timedelta(days=1), TREND_WINDOW_DAYS)
+    measured = {row.get('session_id'): row for row in context.metrics_rows}
+    units = {}
+    for row in records.load_work_units(context.home):
+        units.setdefault(row.get('feature'), []).append(row)
+    pooled = {True: [0, 0.0, 0.0], False: [0, 0.0, 0.0]}   # recent or not: merged, dollars, elapsed
+    for unit, rows in units.items():
+        ends = [row['ended'] for row in rows
+                if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
+        day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None
+        if day is None or not previous_start <= day <= context.today:
+            continue
+        report = unit_report(unit, rows, measured)
+        totals = pooled[day >= recent_start]
+        for index, value in enumerate((report.merged, report.dollars, report.elapsed)):
+            totals[index] += value
+    if not pooled[True][0] and not pooled[False][0]:
+        return []
+    lines = [f'## Per merged ticket: last {TREND_WINDOW_DAYS} days vs the {TREND_WINDOW_DAYS} before '
+             '(n = merged tickets)']
+    cents = partial(trends.plain, statistic=fmean)   # dollars with two decimals, minutes with one, as the cost: line
+    for label, index, show in (('list-price dollars', 1, cents), ('elapsed minutes', 2, trends.plain)):
+        now, before = (f'{trends.shown(totals[index] / totals[0] if totals[0] else None, show)} (n={totals[0]})'
+                       for totals in (pooled[True], pooled[False]))
+        lines.append(f'- {label} {now} vs {before}')
+    return lines
 
 
 def run_report(args, environ):

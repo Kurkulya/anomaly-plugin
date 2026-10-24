@@ -1986,7 +1986,10 @@ never the spec or stories file.
   each green step is one commit that holds the code and its docs. The **byte-cap stop**: an agent
   that would push a file past its byte cap stops and reports it, and `build` asks you to raise the
   cap or move detail into a doc loaded only when used; it also holds when the raise in the ticket's
-  byte-cap `D-n` from slice is not enough (the rule's text is in `BRIEFS.md`).
+  byte-cap `D-n` from slice is not enough (the rule's text is in `BRIEFS.md`). A hint beyond the
+  ticket, in the brief or in a follow-up, names what approved it, else it becomes a question to
+  you; an agent reports a behaviour nothing approved as an open question and does not write it.
+  Which lines count as approval is in `BRIEFS.md` and `TEST-WRITER.md`.
 - **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
   verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
@@ -2040,10 +2043,11 @@ The modes, in one line each (the full dispatch table is in
 [SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
 
 - **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
-- **delta**: after any fix round, every reviewer whose finding was fixed; after only Medium, Low or
-  Nit fixes the main window keeps only Blocker and High, a new lower finding is `Open:`, no further
-  round. After a conflict merge of the integration tip into the ticket branch, one `anomaly:code`
-  round on `<old tip>..<new tip>`, with the conflicted files named. Each delta or conflict-merge
+- **delta**: after any fix round, every reviewer whose finding was fixed; which new findings get one
+  more fix round and which go to `Open:` with no further round is in
+  `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
+  into the ticket branch, one `anomaly:code` round on `<old tip>..<new tip>`, with the conflicted
+  files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
 - **cumulative**: the whole branch before the MR, all three reviewers.
 - **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff or the light path, one code reviewer with the feature checklist.
@@ -2937,11 +2941,13 @@ only at the Run step, and the docs-pass brief
   agent ID. A `waiting: <agent ids> <why>` while its agents answer ends the runner's run. When a
   hand-back from an agent that line names reaches `conduct` after that run has ended, `conduct`
   relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
-  is no news. A runner starts every agent or command whose result it needs in the foreground,
-  several in one message, and never ends a turn with only text while work runs. A run that ends
-  with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
-  ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
-  SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs
+  is no news. A runner sends each agent at most one follow-up per round, carrying every fix known
+  then (`plugins/anomaly/agents/runner.md`). A runner starts every agent or command whose result it
+  needs in the foreground, several in one message, and never ends a turn with only text while work
+  runs. A run that ends with none of these stops the wave, naming the ticket, and a new runner
+  resumes the ticket from its ticket lines. Every brief a runner sends says that each answer, also
+  after a resume, goes through SubagentHandback, and names agents by agent ID. `conduct` builds
+  inline as before, and logs
   `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
   `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket
   whose runner hands back

@@ -23,7 +23,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import frontier, gitrepo, log, mr, paths, ports, records, seams, ticket, worklog
+from . import frontier, gitrepo, log, mr, paths, ports, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
@@ -41,6 +41,9 @@ IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two st
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
+CLEAR_SERVER = 'mcp__ccd_session_mgmt'   # the MCP server of the session clear tool (D-6)
+CLEAR_TOOL = f'{CLEAR_SERVER}__clear_session'
+CLEAR_FIELD, MISSING = 'clear_rule', 'missing'   # the last field of every object when no allow rule matches it (D-13)
 
 
 def register(commands, common):
@@ -194,8 +197,15 @@ def fresh_session_line(folder):
     return None
 
 
-def next_step(folder, home, context):
-    """The object `conduct next` prints for the unit folder: the context stop first (D-7), or with no `context` a
+def clear_rule(repo):
+    """`{clear_rule: missing}` when no allow rule of the repo's local settings file matches the session clear tool
+    (scans.local_allow_rules, scans.allows_mcp_tool), else nothing; other settings files are not read (D-8)."""
+    allowed = scans.allows_mcp_tool(scans.local_allow_rules(repo), CLEAR_SERVER, CLEAR_TOOL)
+    return {} if allowed else {CLEAR_FIELD: MISSING}
+
+
+def step_object(folder, repo, home, context):
+    """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
     every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`, with
     `ready: stale` when the line names another commit or a missing branch; with the tickets left all waiting for a
@@ -203,10 +213,7 @@ def next_step(folder, home, context):
     With no MR to mark ready, `mr ready` still
     writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
     unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
-    from . import progress   # a lazy import: progress.py imports this module at its top
-    folder = Path(folder)
     tickets, entries = frontier.read(folder)
-    repo = progress.start_folder(folder)
     resolution = ports.checked(ports.resolve(home, repo))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if context is not None and context >= CONTEXT_LIMIT:
@@ -242,6 +249,15 @@ def next_step(folder, home, context):
     if wave['mode'] == PARALLEL and stops[PARALLEL_PICK] == ASK:
         return question(PARALLEL_PICK, wave['reason'], mode=wave['mode'], tickets=wave['tickets'])   # the checklist to show
     return wave
+
+
+def next_step(folder, home, context):
+    """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
+    finds, and then clear_rule's field as the last key (D-13); `schema` stays 1."""
+    from . import progress   # a lazy import: progress.py imports this module at its top
+    folder = Path(folder)
+    repo = progress.start_folder(folder)
+    return {**step_object(folder, repo, home, context), **clear_rule(repo)}
 
 
 def run_next(args, environ):

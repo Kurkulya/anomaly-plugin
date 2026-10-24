@@ -5,6 +5,7 @@ name is the work unit name). Lines are checked by label, count and ticket name, 
 checks `conduct.wave_counts`, the data the lines are built from (D-21)."""
 import json
 import re
+import shutil
 import unittest
 from datetime import date
 
@@ -19,13 +20,16 @@ LABELS = ('done', 'failed', 'open', 'next', 'cost')
 # The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
 # tests read. A wave is `{schema, action: wave, reason, mode, tickets: [{ticket, pick, reason}]}`; a question is
 # `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason` (`finish` may
-# add `ready`).
+# add `ready`); every object may end with `clear_rule: missing`.
 SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
 MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
 IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
 READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
+CLEAR_RULE, MISSING = 'clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
+CLEAR_TOOL = 'mcp__ccd_session_mgmt__clear_session'
+CLEAR_SERVER = 'mcp__ccd_session_mgmt'
 FRESH_LINE = '2026-10-24 12:30 conduct: fresh session\n'   # the line `log add <unit> --stage conduct 'fresh session'` writes
 FRESH_AT = '2026-10-24 12:30'
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'
@@ -177,6 +181,16 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(len(out.splitlines()), 1, out)
         return json.loads(out)
+
+    def assert_keys(self, found, *keys):
+        """The object's keys are `keys` and then `clear_rule` last, with the value `missing` (the test repo has no
+        allow entry for the clear tool unless the test writes one)."""
+        self.assertEqual(list(found), [*keys, CLEAR_RULE], found)
+        self.assertEqual(found[CLEAR_RULE], MISSING)
+
+    def write_allow(self, *entries):
+        """The repo's `.claude/settings.local.json` with these `permissions.allow` entries."""
+        write_text(self.repo.root / '.claude' / 'settings.local.json', json.dumps({'permissions': {'allow': list(entries)}}))
 
     def write_user_stops(self, **stops):
         write_text(self.home / 'profile.md',
@@ -333,7 +347,7 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(found[MODE], PARALLEL)
         self.assertEqual([(entry[TICKET], entry[PICK]) for entry in found[TICKETS]],
                          [('02-bravo', PAR), ('04-delta', PAR)])
-        self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON, MODE, TICKETS])
+        self.assert_keys(found, SCHEMA, ACTION, STOP, REASON, MODE, TICKETS)
 
     def test_parallel_pick_set_to_ask_leaves_a_sequential_wave_a_wave(self):
         """AC-21: a sequential wave has nothing to pick."""
@@ -356,7 +370,7 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, IN_PROGRESS))
                 self.assertIn('02-bravo', found[REASON])
                 self.assertNotIn('03-charlie', found[REASON])
-                self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
+                self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
         self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT))[ACTION], FRESH_SESSION)
 
     def test_every_ticket_in_progress_is_named(self):
@@ -374,7 +388,7 @@ class ConductNextTest(test_progress.ProgressCase):
         found = self.decision()
         self.assertEqual((found[SCHEMA], found[ACTION], found[STOP]), (1, ASK_USER, 'frontier'))
         self.assertIn('02-bravo', found[REASON])
-        self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
+        self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
 
     def test_with_the_other_tickets_waiting_for_a_person_a_ready_line_on_the_tip_gives_done(self):
         """D-56 Amended 2026-10-24: `done` is checked before the frontier question when every ticket left waits for a
@@ -405,21 +419,54 @@ class ConductNextTest(test_progress.ProgressCase):
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())
-        self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON, MODE, TICKETS])
-        self.assertEqual(list(self.decision('--context', str(CONTEXT_LIMIT))), [SCHEMA, ACTION, REASON])
+        self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, MODE, TICKETS)
+        self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, REASON)
         self.write_user_stops(context_stop='ask')
-        self.assertEqual(list(self.decision('--context', str(CONTEXT_LIMIT))), [SCHEMA, ACTION, STOP, REASON])
+        self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, STOP, REASON)
         self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})
         for stem in ('03-charlie', '04-delta'):
             (self.folder / 'tickets' / f'{stem}.md').unlink()
-        self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON])
+        self.assert_keys(self.decision(), SCHEMA, ACTION, REASON)
         branch = f'feat/{self.UNIT}'
         self.write_ready('0' * 40, branch)
         found = self.decision()
-        self.assertEqual((found[ACTION], list(found)), (FINISH, [SCHEMA, ACTION, REASON, READY]))
+        self.assertEqual(found[ACTION], FINISH)
+        self.assert_keys(found, SCHEMA, ACTION, REASON, READY)
         self.write_ready(self.commit_on(branch, 'tip'), branch)
         found = self.decision()
-        self.assertEqual((found[ACTION], list(found)), (DONE, [SCHEMA, ACTION, REASON]))
+        self.assertEqual(found[ACTION], DONE)
+        self.assert_keys(found, SCHEMA, ACTION, REASON)
+
+    def test_an_allow_entry_for_the_clear_tool_removes_clear_rule_and_a_wider_pattern_does_not(self):
+        """AC-7, AC-8 (D-12): the tool name, the server name and a `*` after the `mcp__ccd_session_mgmt__` prefix
+        match, wherever they stand in the list; `mcp__*` and `*` match nothing, so the key stays."""
+        self.unit(self.independent_wave())
+        for entry, matches in ((CLEAR_TOOL, True), (CLEAR_SERVER, True), (f'{CLEAR_SERVER}__*', True),
+                               (f'{CLEAR_SERVER}__list_*', False), ('mcp__*', False), ('*', False)):
+            with self.subTest(entry):
+                self.write_allow('Bash(ls)', entry, 'Read')
+                found = self.decision()
+                if matches:
+                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, MODE, TICKETS])
+                else:
+                    self.assert_keys(found, SCHEMA, ACTION, REASON, MODE, TICKETS)
+
+    def test_a_missing_unreadable_or_non_json_settings_file_or_one_with_no_allow_list_gives_clear_rule_missing(self):
+        """AC-9: each counts as no matching entry; the object is printed and the exit code is 0 (`decision` checks
+        both). An unreadable file is a directory at the file's path."""
+        self.unit(self.independent_wave())
+        settings = self.repo.root / '.claude' / 'settings.local.json'
+        for label, text in (('no file', None), ('not JSON', 'not json {'), ('empty object', '{}'),
+                            ('no allow key', json.dumps({'permissions': {'deny': [CLEAR_TOOL]}})),
+                            ('allow is not a list', json.dumps({'permissions': {'allow': CLEAR_TOOL}})),
+                            ('unreadable', settings)):
+            with self.subTest(label):
+                shutil.rmtree(settings.parent, ignore_errors=True)
+                if text is settings:
+                    settings.mkdir(parents=True)
+                elif text is not None:
+                    write_text(settings, text)
+                self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, MODE, TICKETS)
 
     def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_its_branch(self):
         """AC-56 (D-56, Amended): the branch is the one the `Ready:` line names, read as its local tip while HEAD is on
@@ -467,6 +514,7 @@ class ConductNextTest(test_progress.ProgressCase):
         write_text(self.folder / 'log.md', '2026-10-24 11:00 build: started\n' + FRESH_LINE)
         found = self.decision()
         self.assertEqual((found[SCHEMA], found[ACTION], found[AT]), (1, FRESH_SESSION, FRESH_AT))
+        self.assert_keys(found, SCHEMA, ACTION, REASON, AT)
         self.assertTrue(found[REASON], found)
 
     def test_with_a_context_below_the_limit_the_fresh_session_line_is_ignored(self):

@@ -186,15 +186,15 @@ class ConductNextTest(test_progress.ProgressCase):
         self.repo.write(f'{name}.txt', f'{name}\n')
         return self.repo.commit([f'{name}.txt'], f'chore: {name}', date(2026, 10, 1))
 
-    def all_done(self, base=None):
-        """Two done tickets; the first holds a `Base:` line when `base` is given."""
-        self.unit({'01-alpha': slice_ticket('01', status='done', body=f'Base: {base}\n' if base else ''),
-                   '02-bravo': slice_ticket('02', status='done')})
+    def all_done(self):
+        """Two done tickets."""
+        self.unit({'01-alpha': slice_ticket('01', status='done'), '02-bravo': slice_ticket('02', status='done')})
 
-    def write_ready(self, sha):
-        """The unit's mr.md as `mr put` and `mr ready` leave it: the `MR:` line, and a `Ready:` line when given a sha."""
+    def write_ready(self, sha, branch=None):
+        """The unit's mr.md as `mr put` and `mr ready` leave it: the `MR:` line, and a `Ready: <sha> <branch>` line
+        when given a sha (with no branch, the line holds only the sha)."""
         write_text(self.folder / 'mr.md', 'MR: https://example.invalid/group/project/-/merge_requests/7\n'
-                   + (f'Ready: {sha}\n' if sha else ''))
+                   + (f'Ready: {" ".join(filter(None, (sha, branch)))}\n' if sha else ''))
 
     def setUp(self):
         super().setUp()
@@ -385,20 +385,24 @@ class ConductNextTest(test_progress.ProgressCase):
         for stem in ('03-charlie', '04-delta'):
             (self.folder / 'tickets' / f'{stem}.md').unlink()
         self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON])
-        self.commit_on(f'feat/{self.UNIT}', 'tip')
-        self.write_ready(self.repo.git('rev-parse', f'feat/{self.UNIT}').strip())
+        branch = f'feat/{self.UNIT}'
+        self.write_ready(self.commit_on(branch, 'tip'), branch)
         found = self.decision()
         self.assertEqual((found[ACTION], list(found)), (DONE, [SCHEMA, ACTION, REASON]))
 
-    def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_the_unit_branch(self):
-        """AC-56 (D-56): the branch is the `branch` port default with the unit key as slug. `done` only on the tip; a
-        `Ready:` line of an older commit, an mr.md with no such line and no mr.md at all give `finish`."""
+    def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_its_branch(self):
+        """AC-56 (D-56, Amended): the branch is the one the `Ready:` line names, read as its local tip while HEAD is on
+        another branch. `done` only on the tip; a `Ready:` line of an older commit (the tip moved), an mr.md with no
+        such line and no mr.md at all give `finish`."""
         self.all_done()
-        older = self.commit_on(f'feat/{self.UNIT}', 'one')
-        tip = self.commit_on(f'feat/{self.UNIT}', 'two')
+        branch = f'work/{self.UNIT}'
+        self.commit_on('main', 'base')
+        older = self.commit_on(branch, 'one')
+        tip = self.commit_on(branch, 'two')
+        self.repo.git('checkout', '-q', 'main')   # a tip read from HEAD would be the base commit
         for label, sha, action in (('the tip', tip, DONE), ('an older commit', older, FINISH), ('no line', None, FINISH)):
             with self.subTest(label):
-                self.write_ready(sha)
+                self.write_ready(sha, branch)
                 found = self.decision()
                 self.assertEqual((found[SCHEMA], found[ACTION]), (1, action))
                 self.assertTrue(found[REASON], found)
@@ -406,27 +410,21 @@ class ConductNextTest(test_progress.ProgressCase):
             (self.folder / 'mr.md').unlink()
             self.assertEqual(self.decision()[ACTION], FINISH)
 
-    def test_the_unit_branch_is_the_base_of_the_first_ticket_before_the_branch_port_pattern(self):
-        """AC-56 (D-56): the first ticket's `Base:` names `feat/based-on`; the port default branch exists with another
-        tip. The `Ready:` line of the based branch's tip is `done`, that of the pattern branch's tip is `finish`."""
-        on_pattern = self.commit_on(f'feat/{self.UNIT}', 'pattern')
-        on_base = self.commit_on('feat/based-on', 'based')
-        self.all_done(base='feat/based-on')
-        for label, sha, action in (('the base branch', on_base, DONE), ('the pattern branch', on_pattern, FINISH)):
-            with self.subTest(label):
-                self.write_ready(sha)
-                self.assertEqual(self.decision()[ACTION], action)
-
-    def test_with_no_base_the_branch_port_pattern_with_the_unit_key_as_slug_is_the_unit_branch(self):
-        """AC-56 (D-56): the pattern `work/<slug>` names `work/<unit>`; the default `feat/<unit>` has another tip."""
-        write_text(self.home / 'profile.md', '---\nbranch_pattern: work/<slug>\n---\n')
-        on_default = self.commit_on(f'feat/{self.UNIT}', 'default')
-        on_pattern = self.commit_on(f'work/{self.UNIT}', 'pattern')
+    def test_a_ready_line_with_a_missing_branch_or_no_branch_gives_finish(self):
+        """AC-56 (D-56, Amended): the line names a branch that does not exist, or holds only the sha of the tip."""
         self.all_done()
-        for label, sha, action in (('the pattern branch', on_pattern, DONE), ('the default branch', on_default, FINISH)):
+        tip = self.commit_on(f'feat/{self.UNIT}', 'tip')
+        for label, branch in (('a missing branch', 'feat/gone'), ('no branch', None)):
             with self.subTest(label):
-                self.write_ready(sha)
-                self.assertEqual(self.decision()[ACTION], action)
+                self.write_ready(tip, branch)
+                self.assertEqual(self.decision()[ACTION], FINISH)
+
+    def test_a_newest_fresh_session_line_comes_before_a_ticket_in_progress(self):
+        """D-67: the order of Next step, the line beside the context stop and before the `in_progress` question."""
+        self.unit(self.wave_tickets())
+        write_text(self.folder / 'log.md', FRESH_LINE)
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[AT]), (FRESH_SESSION, FRESH_AT))
 
     def test_with_no_context_a_newest_log_line_fresh_session_gives_fresh_session_with_its_time(self):
         """D-67: the line is the conduct line `fresh session`, the newest of log.md; `at` is its time."""

@@ -894,8 +894,8 @@ class PutTests:
         self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'MR: {self.link}'])
 
     def test_ready_marks_the_mr_of_mr_md_ready_and_writes_the_tip_as_a_ready_line(self):
-        """AC-43; AC-56 (D-56): after the ready call, mr.md also holds one `Ready: <tip sha>` line, the head of the
-        current branch, and the lines it held before are as they were."""
+        """AC-43; AC-56 (D-56, Amended): after the ready call, mr.md also holds one `Ready: <tip sha> <branch>` line,
+        the head and the name of the current branch, and the lines it held before are as they were."""
         folder = self.unit(link=self.link)
         before = [f'MR: {self.link}', f'Reviewed: {"a" * 40}', f'Verified: {"b" * 40}']
         write_text(folder / 'mr.md', ''.join(f'{line}\n' for line in before))
@@ -907,7 +907,9 @@ class PutTests:
         self.assertEqual(self.calls('create'), [])
         lines = self.mr_md_lines(folder / 'mr.md')
         tip = self.repo.git('rev-parse', 'HEAD').strip()
-        self.assertEqual([line for line in lines if line.startswith('Ready:')], [f'Ready: {tip}'])
+        branch = self.repo.git('branch', '--show-current').strip()
+        self.assertTrue(branch)
+        self.assertEqual([line for line in lines if line.startswith('Ready:')], [f'Ready: {tip} {branch}'])
         self.assertEqual([line for line in lines if not line.startswith('Ready:')], before)
 
     def test_a_ready_call_that_fails_after_a_good_view_writes_no_ready_line(self):
@@ -1116,13 +1118,13 @@ class GateLineTest(MrCase):
 
     def test_reviewed_and_verified_keep_the_ready_line(self):
         """AC-56 (Amended): `Ready` is one of the mr.md lines, so a gate write does not drop it."""
-        write_text(self.folder / 'mr.md', f'MR: {LINKS["gh"]}\nReady: {self.c2}\n')
+        write_text(self.folder / 'mr.md', f'MR: {LINKS["gh"]}\nReady: {self.c2} feat/gate-demo\n')
         for action in ('reviewed', 'verified'):
             with self.subTest(action=action):
                 code, out, err = self.run_gate(action, self.c1)
                 self.assertEqual(code, 0, (action, out, err))
                 lines = [line.strip() for line in (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines()]
-                self.assertIn(f'Ready: {self.c2}', lines)
+                self.assertIn(f'Ready: {self.c2} feat/gate-demo', lines)
                 self.assertIn(f'MR: {LINKS["gh"]}', lines)
 
     def test_a_ref_that_names_no_commit_is_an_error_and_writes_nothing(self):

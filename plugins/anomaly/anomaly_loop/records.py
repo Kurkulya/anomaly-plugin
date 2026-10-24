@@ -27,7 +27,8 @@ Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, p
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
-`doc_bytes`, `ticket` and `mode` on the lines that have them.
+`doc_bytes`, `ticket` and `mode` on the lines that have them;
+`usage.jsonl` holds {date, usd_7d, usage_pct}, one line per `calibrate usage --pct`.
 """
 import argparse
 import dataclasses

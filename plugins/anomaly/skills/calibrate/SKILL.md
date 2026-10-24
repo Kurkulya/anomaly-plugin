@@ -42,6 +42,7 @@ The `calibrate` actions:
 | `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
 | `drop` | `<signature>`, `--reason '<text>'` | removes the addenda line of an experiment that has a verdict, keeps the result, and logs the reason under the anomaly's `## Addenda log`; a blank or `inconclusive` result is no verdict yet |
+| `usage` | optional `--pct <1 to 100>` | the list-price dollars of the last 7 days by model; `--pct` stores the week's `/usage` plan percentage, and from 4 stored weeks on it prints the median dollars per plan percent |
 
 Passing values safely: every value goes on the command line in single quotes, and a `'` inside
 it is written as `'\''`. Values are short single lines; never use a here-document or standard
@@ -61,6 +62,9 @@ stop. Never edit files under `anomalies/` by hand and never run git in home your
    medians, except `interrupts`, which is a mean), the top skills by tokens, the `Experiment
    results` line (keep, unproven, revert, inconclusive and pending, with `unproven` kept apart
    from `keep`), and every flag section that has lines. Do not paste the whole output.
+3. Run `calibrate usage`, say the week's list-price dollars by model in one line, then ask the
+   user for the plan percentage that `/usage` shows and run `calibrate usage --pct <n>` with it.
+   Repeat its `median:` line when it prints one.
 
 ## 2. Housekeeping
 

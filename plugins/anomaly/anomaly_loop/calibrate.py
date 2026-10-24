@@ -18,6 +18,9 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
+  usage    the list-price dollars of the last USAGE_DAYS days by model; `--pct` stores the week's /usage plan
+           percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
+           plan percent is printed
 
 Batches. Open and reopened problems are grouped: a `repo:` or `plugin:` scope is one batch;
 any other scope (`global` and the like) is split by target, and problems without a target share one
@@ -44,13 +47,16 @@ The metric registry and the verdict live in verdict.py.
 import secrets
 import sys
 from collections import Counter, namedtuple
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
+from statistics import median
 
-from . import addenda, digest, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream, verdict
+from . import (addenda, digest, files, flags, gitrepo, metrics, observe, privacy, profile, records, scans, trends,
+               upstream, verdict, worklog)
 from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
                         GUARD_HELP, IMPACT_RANGE, QUALITY_GUARDS, SESSION_KINDS,
-                        SIGHTING_MAX_CHARS, WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
+                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
+                        WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
@@ -781,6 +787,66 @@ def run_drop(args, environ):
     return 0
 
 
+def end_day(row, tz):
+    """The day a session ended (its `last_ts`), in the clock `tz`; None without a usable end time."""
+    epoch = metrics.parse_ts(row.get('last_ts'))
+    return None if epoch is None else datetime.fromtimestamp(epoch, tz).date()
+
+
+def week_dollars(context):
+    """(dollars, dollars by model, unpriced calls by model) of the metrics rows whose `last_ts` falls in the last
+    USAGE_DAYS days (trends.window_start), the day in the clock of context.now; the dollars are each row's
+    worklog.dollars_of, and a row without them adds nothing."""
+    since = trends.window_start(context.today, USAGE_DAYS)
+    total, by_model, unpriced = 0.0, Counter(), Counter()
+    for row in context.metrics_rows:
+        day, dollars = end_day(row, context.now.tzinfo), worklog.dollars_of(row)
+        if day is None or not since <= day <= context.today or dollars is None:
+            continue
+        total += dollars
+        for key, into in (('by_model', by_model), ('unpriced_calls_by_model', unpriced)):
+            values = row['cost_usd'].get(key)
+            for model, value in (values.items() if isinstance(values, dict) else ()):
+                if records.number(value) is not None:
+                    into[model] += value
+    return total, by_model, unpriced
+
+
+def usage_median(path):
+    """(median list-price dollars per plan percent, lines read) over the lines of the usage file `path` that hold a
+    number `usd_7d` and a `usage_pct` above 0."""
+    ratios = [line['usd_7d'] / line['usage_pct'] for line in files.load_lines(path)
+              if records.number(line.get('usd_7d')) is not None and (records.number(line.get('usage_pct')) or 0) > 0]
+    return (median(ratios) if ratios else None), len(ratios)
+
+
+def run_usage(args, environ):
+    """The last USAGE_DAYS days of list-price dollars by model, and the models with no price row; `--pct` appends
+    {date, usd_7d, usage_pct} to USAGE_FILE in home; from USAGE_MEDIAN_MIN_LINES lines on, the median dollars per
+    plan percent."""
+    low, high = USAGE_PCT_RANGE
+    if args.pct is not None and not low <= args.pct <= high:
+        raise RecordError(f'--pct {args.pct}: the /usage percentage is a whole number from {low} to {high}')
+    context = digest.context_from_args(args, environ)
+    total, by_model, unpriced = week_dollars(context)
+    since = trends.window_start(context.today, USAGE_DAYS)
+    lines = [f'usage: {total:.2f} list-price dollars of the sessions that ended from {since} to {context.today}, '
+             'by model:']
+    lines += [f'- {model}: {dollars:.2f}' for model, dollars in by_model.most_common()]
+    if unpriced:
+        lines.append('unpriced (no price row, not in the dollars): '
+                     + ', '.join(f'{model} {flags.plural(calls, "call")}' for model, calls in unpriced.most_common()))
+    path = context.home / USAGE_FILE
+    if args.pct is not None:
+        files.append_line(path, {'date': context.today.isoformat(), 'usd_7d': round(total, 6), 'usage_pct': args.pct})
+        lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
+    per_pct, count = usage_median(path)
+    if count >= USAGE_MEDIAN_MIN_LINES:
+        lines.append(f'median: {per_pct:.2f} list-price dollars per plan percent, over {count} lines of {USAGE_FILE}')
+    print('\n'.join(lines))
+    return 0
+
+
 def register(commands, common):
     command = commands.add_parser('calibrate', help='plan, declare, fix and verify experiments for the weekly review')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
@@ -834,4 +900,8 @@ def register(commands, common):
     drop.add_argument('signature', help='the experiment whose line goes')
     drop.add_argument('--reason', required=True, help="why the line goes, one line; logged under the anomaly's "
                                                       f'## {addenda.LOG_HEADING}')
+    usage = action('usage', run_usage, f'the list-price dollars of the last {USAGE_DAYS} days by model; --pct stores '
+                                       "the week's /usage plan percentage")
+    usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
+                                               f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
 

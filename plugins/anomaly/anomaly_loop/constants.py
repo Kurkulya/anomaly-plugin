@@ -24,6 +24,9 @@ BASELINE_DAYS = 28                   # experiment baseline before the fix
 ACTIVE_GAP_SECONDS = 5 * 60          # a gap longer than this between entries is idle time
 ELAPSED_GAP_MINUTES = 30             # a unit's elapsed minutes leave out a gap longer than this with no build line open
 PROMPT_CACHE_DAYS = 30               # prompt excerpts older than this are pruned
+USAGE_DAYS = 7                       # calibrate usage: the list-price dollars of this many days, today included
+USAGE_PCT_RANGE = (1, 100)           # calibrate usage --pct: the /usage plan percentage, both ends included
+USAGE_MEDIAN_MIN_LINES = 4           # calibrate usage: the median dollars per plan percent from this many usage lines on
 METRICS_LOCK_WAIT_SECONDS = 30       # a measure run waits this long for METRICS_LOCK_FILE before it skips
 METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is taken over
 # Price of one weighted token by model family relative to sonnet (= 1), from the API list prices
@@ -79,6 +82,7 @@ SESSION_KINDS_FILE = 'session-kinds.jsonl'
 PROFILE_FILE = 'profile.md'
 WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {feature, stage, session, date, ended}
                                         # plus started, doc_bytes, ticket and mode when they apply
+USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode
 WORKLOG_TICKET_STAGES = (WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE)   # the stages whose line, and start, may name one ticket (--ticket)

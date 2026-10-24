@@ -441,6 +441,7 @@ Everything under `home`:
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
+| `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
@@ -497,10 +498,11 @@ Run the fast suite first.
   `anomaly_loop/constants.py`; see Session kind) the change is measured on. `skill` is the new skill of a switch-over (see
   calibrate). `batch` is the id that the anomalies of one batch experiment share, each holding
   the same block (see calibrate). `declared_on` is the day `calibrate declare` wrote the
-  experiment. `result` is blank until checked, then `keep`, `revert`, `inconclusive` or
-  `unproven` (kept, but not proven: see Verdict), and `reason` is the verdict's one-line reason.
-  `kind`, `skill`, `batch`, `declared_on` and `reason` are optional and written only when set, so older
-  files keep their shape.
+  experiment. `commit` is the plugin checkout's HEAD sha when `calibrate declare` wrote it; with
+  no plugin checkout there is none. `result` is blank until checked, then `keep`, `revert`,
+  `inconclusive` or `unproven` (kept, but not proven: see Verdict), and `reason` is the verdict's
+  one-line reason. `kind`, `skill`, `batch`, `declared_on`, `commit` and `reason` are optional and
+  written only when set, so older files keep their shape.
 - When a new experiment replaces a finished one, the old one becomes one line under
   `## Earlier experiments` (result, the whole `fixed_by`, metric, guard, expectation, skill, reason),
   newest first, so a reverted attempt stays on record.
@@ -893,8 +895,8 @@ uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 `calibrate` is the weekly review. Say "calibrate" or "review the backlog" (or follow the
 nudge). The skill is `anomaly:calibrate`; it runs only when asked. It runs `measure`, shows the
 digest and the week's list-price dollars by model (`calibrate usage`; the skill asks you for the
-`/usage` percentage), tidies the backlog, lets you pick one batch of problems to fix, and records the batch
-as one experiment. A script does the ranking, the recording and the arithmetic:
+`/usage` percentage), tidies the backlog, lets you pick one batch of problems to fix, and records
+the batch as one experiment. A script does the ranking, the recording and the arithmetic:
 
 ```
 python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
@@ -952,8 +954,8 @@ Marks on a problem:
 
 **Declare, then change, then record.** `declare` writes the experiment before the change: the
 expected effect, exactly one primary metric, exactly one guard, the session kind, `declared_on`
-(today) and, only when given, `check_by`. The guard must be a quality signal: `rework sightings`,
-`late-catch sightings` or `interrupts`. `declare` refuses a second `--metric` or `--guard`, a
+(today), with a plugin checkout `commit` (its HEAD sha) and, only when given, `check_by`. The
+guard must be a quality signal: `rework sightings`, `late-catch sightings` or `interrupts`. `declare` refuses a second `--metric` or `--guard`, a
 missing guard, any other guard, an unknown metric name, a guard equal to the metric, a win, a
 closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
 result blank or `inconclusive`). It also refuses any new experiment while more than
@@ -1148,6 +1150,13 @@ windows that have no value because the agent had a call on a model with no facto
 without `.meta.json`. A session with both is counted on the second line only. Each line is left out when
 its N is 0.
 
+When the experiment has a `commit` and there is a plugin checkout, `verify` prints one more line just
+before the result: `- plugin changes since the declare (<short sha>): N commits to skills/ and
+anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
+out, that touch the plugin's `PLUGIN_CODE` folders (`anomaly_loop/constants.py`). The line never
+changes the result or the exit code. With no `commit`, no plugin checkout, or a sha that names no
+commit there, the line is left out.
+
 **Housekeeping writes.** `effort` sets the effort of several anomalies in one step. `close` marks
 active anomalies `wontfix`, or `stale` with `--stale`, the close for the stale offer: a later
 sighting reopens a `stale` one, while a `wontfix` one keeps its status. `merge` adds the sightings of one anomaly to another (occurrences added up,
@@ -1158,6 +1167,20 @@ and keeps that result: use it for a line in Addenda to re-check whose rule the c
 holds, or to make room in a full file. It logs `dropped <date> · <reason>` under the anomaly's
 `## Addenda log`, prints `removed: <line>` and `dropped: <signature>; the result <result> stays`,
 and refuses an anomaly with no tagged line in the file its fix names.
+
+**Usage.** `usage` sets list-price dollars against the plan percentage that `/usage` shows, once a
+week ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). It sums the `cost_usd` of the
+metrics rows whose `last_ts` falls in the last `USAGE_DAYS` days, today included, and prints
+`usage: <dollars> list-price dollars of the sessions that ended from <first day> to <today>, by
+model:`, then one `- <model>: <dollars>` line per model, largest first. A row with no `cost_usd`
+adds nothing. When a call had a model with no price row, one more line names each such model and
+its calls: `unpriced (no price row, not in the dollars): <model> N calls`. `--pct <n>` takes a
+whole number in `USAGE_PCT_RANGE`, refuses any other with the range named, appends one
+`{date, usd_7d, usage_pct}` line to `usage.jsonl` in home, prints a `stored:` line and commits that
+file alone (it does not regenerate `INDEX.md`). With `USAGE_MEDIAN_MIN_LINES` or more lines in
+`usage.jsonl` (each a number `usd_7d` and a `usage_pct` above 0), it also prints `median: <dollars>
+list-price dollars per plan percent, over N lines of usage.jsonl`. The constants are in
+`anomaly_loop/constants.py`. Dollars are display only, never an experiment metric.
 
 **Upstream reports.** With no plugin checkout, you can send the plugin's owner what you found, as
 a GitHub issue ([ADR-0024](adr/0024-upstream-reports-through-an-upstream-port.md)). Each
@@ -2622,7 +2645,7 @@ python plugins/anomaly/scripts/anomaly.py index     --home <dir>
 python plugins/anomaly/scripts/anomaly.py digest    --home <dir> [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
 python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
 python plugins/anomaly/scripts/anomaly.py assess    check|record ...
-python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop ...
+python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage ...
 python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]

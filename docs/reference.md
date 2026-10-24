@@ -3006,9 +3006,9 @@ tool is the CLI.
   most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
   it waits while you answer in the conduct session. `wave` and `finish`: it reports the action and
   waits. `done`: it reports and ends.
-- **A ready MR.** No command prints the `Ready:` line of `mr.md`, so at a `finish` the pilot runs
-  `mr show`: a state without `draft` counts as that line, and the pilot reports and ends instead of
-  waiting for a new Finish.
+- **A ready MR.** No command prints the `Ready:` line of `mr.md`, so at a `finish` the pilot reads
+  `mr.md` itself: with a `Ready:` line it reports and ends instead of waiting for a new Finish.
+  Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
   mode.
 

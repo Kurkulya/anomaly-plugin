@@ -3501,17 +3501,20 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         self.assertTrue(any(all(re.search(pattern, sentence, re.IGNORECASE) for pattern in patterns) for sentence in sentences), message)
 
     def test_each_brief_tells_its_filler_that_a_hint_quotes_an_ac_or_d_n_and_a_hint_with_none_becomes_a_stop_question(self):
-        """AC-1 (BRIEFS.md) and AC-3 (TEST-WRITER.md, for the one who fills it), D-3: a hint beyond the ticket, in the brief
-        or in a follow-up, quotes the AC or D-n it serves; a hint with no AC or D-n is not sent but becomes a `stop:` question."""
+        """AC-1 (BRIEFS.md) and AC-3 (TEST-WRITER.md, for the one who fills it), D-3 (Amended): a hint beyond the ticket, in
+        the brief or in a follow-up, quotes the AC, D-n, Amended line or review finding it serves; a hint with none of these
+        is not sent but becomes a question to the user (a `stop:` question in a runner)."""
         for name, path in self.BRIEFS.items():
             sentences = self.sentences(path)
-            with self.subTest(brief=name, rule='a hint quotes the AC or D-n it serves'):
-                self.assert_sentence(sentences, (r'\bhint\b', r'\bquotes?\b', r'\bAC\b(?!-)', r'\bD-n\b'), f'no sentence of {name} says a hint quotes the AC or D-n it serves')
+            with self.subTest(brief=name, rule='a hint quotes the AC, D-n, Amended line or review finding it serves'):
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bquotes?\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b', r'\breview finding\b'),
+                                     f'no sentence of {name} says a hint quotes the AC, D-n, Amended line or review finding it serves')
             with self.subTest(brief=name, rule='the rule holds in a follow-up too'):
                 self.assert_sentence(sentences, (r'\bhint\b', r'\bfollow-up\b'), f'no sentence of {name} says the hint rule holds in a follow-up')
-            with self.subTest(brief=name, rule='a hint with no AC or D-n is a stop: question'):
-                self.assert_sentence(sentences, (r'\bhint\b', r'\bno AC\b(?!-)', r'\bD-n\b', r'\bnot sent\b', r'\bstop:', r'\bquestion\b'),
-                                     f'no sentence of {name} makes a hint with no AC or D-n a `stop:` question that is not sent')
+            with self.subTest(brief=name, rule='a hint with none of these is a question to the user, a stop: question in a runner'):
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bnone of these\b', r'\bnot sent\b', r'\bquestion\b', r'\bto the user\b', r'\bstop:'),
+                                     f'no sentence of {name} makes a hint with none of these a question to the user '
+                                     f'(a `stop:` question in a runner) that is not sent')
 
     def test_each_brief_tells_its_agent_that_a_behaviour_no_ac_d_n_or_amended_line_states_is_reported_not_written(self):
         """AC-2 (BRIEFS.md, the implementer) and AC-3 (TEST-WRITER.md, the test writer), D-3: a behaviour no AC, D-n or Amended

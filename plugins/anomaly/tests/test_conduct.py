@@ -453,10 +453,11 @@ class ConductNextTest(test_progress.ProgressCase):
 
     def test_a_missing_unreadable_or_non_json_settings_file_or_one_with_no_allow_list_gives_clear_rule_missing(self):
         """AC-9: each counts as no matching entry; the object is printed and the exit code is 0 (`decision` checks
-        both). An unreadable file is a directory at the file's path."""
+        both). An unreadable file is a directory at the file's path; a file nested too deep for the JSON reader is
+        not JSON."""
         self.unit(self.independent_wave())
         settings = self.repo.root / '.claude' / 'settings.local.json'
-        for label, text in (('no file', None), ('not JSON', 'not json {'), ('empty object', '{}'),
+        for label, text in (('no file', None), ('not JSON', 'not json {'), ('nested too deep', '[' * 5000), ('empty object', '{}'),
                             ('no allow key', json.dumps({'permissions': {'deny': [CLEAR_TOOL]}})),
                             ('allow is not a list', json.dumps({'permissions': {'allow': CLEAR_TOOL}})),
                             ('unreadable', settings)):

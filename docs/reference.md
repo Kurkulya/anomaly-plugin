@@ -2888,8 +2888,8 @@ only at the Run step, and the docs-pass brief
   observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
   `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
   agent ID. A `waiting: <agent ids> <why>` while its agents answer ends the runner's run. A
-  hand-back from an agent that line names reaches `conduct` once that run has ended, and `conduct`
-  relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
+  hand-back from an agent that line names that reaches `conduct` after that run has ended, and
+  `conduct` relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
   is no news. A runner starts
   every agent or command whose result it needs in the foreground, several in one message, and never
   ends a turn with only text while work runs. A run that ends

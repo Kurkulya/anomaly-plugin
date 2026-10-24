@@ -2744,7 +2744,7 @@ class BuildRunnerTest(unittest.TestCase):
         self.assertTrue(self.near(text, 'decision Amended lines', 'in full', 'outside the 12-line count', span=200),
                         'pending decision Amended lines do not follow the summary in full, outside the 12-line count')
 
-    def test_conduct_dispatches_the_runner_on_orchestrate_answers_stop_by_agent_id_takes_waiting_as_no_news_and_stops_a_run_with_no_summary(self):
+    def test_conduct_dispatches_the_runner_on_orchestrate_answers_stop_by_agent_id_takes_waiting_as_no_news_relays_a_named_hand_back_and_stops_a_run_with_no_summary(self):
         """AC-3, AC-5, AC-6, AC-7 (the conduct half; Amended 2026-10-23: the hand-back rules live in conduct/RUNNER.md, loaded at
         dispatch): SKILL.md's Run step dispatches `anomaly:runner` on the `orchestrate` role with the ticket's absolute path,
         `<wt>` and the "last review" value, and names RUNNER.md; RUNNER.md holds the `stop:`, `waiting:` and no-summary rules."""
@@ -2759,8 +2759,8 @@ class BuildRunnerTest(unittest.TestCase):
         with self.subTest(rule='waiting is no news'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'waiting:', 'no news', span=300), '`waiting:` is not taken as no news')
         with self.subTest(rule='a hand-back from an agent a waiting: line names goes to that runner'):
-            self.assertTrue(self.near(self.folded(self.RUNNER_DOC).lower(), 'waiting:', 'verbatim', 'agent id', 'sendmessage'),
-                            'a hand-back from an agent ID a `waiting:` line names is not sent to that runner by agent ID with SendMessage, verbatim')
+            self.assertTrue(self.near(self.folded(self.RUNNER_DOC).lower(), 'waiting:', 'verbatim', 'agent id', 'sendmessage', 'to that runner', 'no copy'),
+                            'a hand-back from an agent ID a `waiting:` line names is not sent to that runner by agent ID with SendMessage, verbatim, with no copy kept')
         with self.subTest(rule='no summary stops the wave'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'no close summary', 'stops the wave', 'ticket', 'new runner', 'ticket lines', span=400),
                             'a run with no close summary, `stop:` or `waiting:` does not stop the wave and resume from its ticket lines')
@@ -2770,16 +2770,21 @@ class BuildRunnerTest(unittest.TestCase):
         which sends it to the runner. reference.md's Run paragraph says so; ADR-0034 no longer says conduct ignores `waiting:`."""
         root = PLUGIN.parent.parent
         reference, adr = root / 'docs' / 'reference.md', root / 'docs' / 'adr' / '0034-build-runs-in-a-build-runner.md'
-        if not reference.is_file() or not adr.is_file():
-            self.skipTest('no docs/ two folders above the plugin: an installed copy, not the repository')
+        if not reference.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        self.assertTrue(adr.is_file(), 'docs/adr/0034-build-runs-in-a-build-runner.md is missing or renamed')
 
         def fold(path):
             return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split()).lower()
         with self.subTest(rule='reference.md: conduct relays it to its runner'):
             run = fold(reference).split('one build runner per ticket', 1)[-1][:2500]
-            self.assertTrue(self.near(run, 'waiting:', 'relay'), 'reference.md: the Run paragraph does not say conduct relays a hand-back a `waiting:` line names')
+            self.assertTrue(self.near(run, 'waiting:', 'relays it to that runner', 'verbatim'),
+                            'reference.md: the Run paragraph does not say conduct relays a hand-back a `waiting:` line names to that runner, verbatim')
         with self.subTest(rule='ADR-0034: conduct no longer ignores waiting:'):
             self.assertNotIn('conduct ignores waiting:', fold(adr))
+        with self.subTest(rule='ADR-0034: conduct sends it to that runner'):
+            self.assertTrue(self.near(fold(adr), 'waiting:', 'sent to that runner', 'verbatim'),
+                            'ADR-0034: the Decision does not say a reply a `waiting:` line names is sent to that runner, verbatim')
 
     def test_the_conduct_runner_doc_fits_in_1_KB(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')

@@ -21,7 +21,7 @@ Build was a skill run in the conduct main window, so every agent report, review 
 
 ## Why
 
-Conduct then holds one short summary per ticket. The token figures come from the first API call of each subagent in one session: `general-purpose` 64,842 to 69,410, `anomaly:facts` 15,603 to 15,921. The difference is mostly tool definitions.
+Conduct then holds one short summary per ticket, plus any late hand-back it relays to a runner. The token figures come from the first API call of each subagent in one session: `general-purpose` 64,842 to 69,410, `anomaly:facts` 15,603 to 15,921. The difference is mostly tool definitions.
 
 ## Alternatives rejected
 

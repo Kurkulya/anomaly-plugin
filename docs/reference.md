@@ -1768,7 +1768,8 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
 - **Core default.** With the `mr` port on its core default, or a repository with no `origin`, `put`
   prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` for
   a work unit then writes the `Ready:` line alone (see The MR file), calls nothing and says so in one
-  line; it refuses a detached head, which names no branch. `ready` for an ad-hoc ticket and `show`
+  line; it refuses a detached head, which names no branch, and the repo base branch (the `base`
+  line of `ports`), which is never the integration branch. `ready` for an ad-hoc ticket and `show`
   are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a

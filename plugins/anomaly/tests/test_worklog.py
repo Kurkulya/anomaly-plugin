@@ -613,7 +613,7 @@ class ReportTest(ReportCase):
         self.assertTrue(number_in(adhoc[0], 47), adhoc[0])
         costs = [line for line in lines if line.startswith('cost:')]
         self.assertEqual(len(costs), 1, lines)
-        self.assertEqual(costs[0].count('per merged ticket'), 2, costs[0])   # tokens and minutes
+        self.assertEqual(costs[0].count('per merged ticket'), 4, costs[0])   # tokens, minutes, dollars, elapsed
         self.assertTrue(number_in(costs[0], 2034) and number_in(costs[0], 47), costs[0])
 
 

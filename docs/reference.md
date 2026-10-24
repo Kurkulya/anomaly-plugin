@@ -1540,8 +1540,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   with another `par` ticket, no seam owner edited by two of them). Any other ticket is `seq`, and its
   `reason` names the clash or says it lists no touched path. The wave is `parallel` only with two or
   more `par` tickets; with fewer, every ticket is `seq` and `mode` is `sequential`. This is the
-  checklist as far as code can see it: the rule "medium or larger" needs a size that tickets do not
-  carry, so conduct may still move a `par` ticket to `seq`.
+  checklist as far as code can see it, and conduct runs the `par` and `seq` picks as given: there is
+  no size rule ([ADR-0038](adr/0038-conduct-follows-the-parallel-picks-of-conduct-next.md)).
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
   outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
   `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`
@@ -2968,7 +2968,7 @@ only at the Run step, and the docs-pass brief
   checklist as far as code can see it, with no question; with `parallel_pick: ask` under
   `user_stops:` it asks you and shows the checklist. For a `parallel` wave, `PARALLEL.md` shows
   each ticket `par` or `seq` with the reason `conduct next` gives (several `look` tickets may be
-  `par`), and `conduct` may still move a ticket smaller than medium to `seq`. It builds a prep
+  `par`), and `conduct` runs those picks as given. It builds a prep
   branch for a shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain
   worktree per ticket with `command install` run once in it; a branch or worktree left by a
   stopped wave is reused. A `look` ticket gets `ticket proof <ticket> look --wave <n>` instead of

@@ -389,6 +389,33 @@ class ConductNextTest(test_progress.ProgressCase):
                 found = self.decision()
                 self.assertEqual((found[ACTION], found.get(STOP)), (action, None if action == DONE else 'frontier'))
 
+    def test_with_no_mr_to_mark_ready_a_verified_line_on_its_branch_tip_gives_done(self):
+        """D-56 Amended 2026-10-24 (Verified line names branch): with the mr port on its core default or no origin,
+        the `Verified: <sha> <branch>` line of `mr verified` on that branch's tip gives `done`, also with a ticket
+        left that waits for a person. A moved tip, a sha-only line and a unit with an MR tool give no `done`."""
+        branch = f'feat/{self.UNIT}'
+        older = self.commit_on(branch, 'one')
+        tip = self.commit_on(branch, 'two')
+        self.repo.git('checkout', '-q', '-b', 'other')   # the tip is read from the branch the line names, not HEAD
+        mr_tool = '---\nmr_tool: gh\n---\n'
+        for label, profile, origin, waiting, line, action in (
+                ('core default', '', False, False, f'{tip} {branch}', DONE),
+                ('no origin', mr_tool, False, False, f'{tip} {branch}', DONE),
+                ('a ticket waits for a person', '', False, True, f'{tip} {branch}', DONE),
+                ('the tip moved', '', False, False, f'{older} {branch}', FINISH),
+                ('a sha-only line', '', False, False, tip, FINISH),
+                ('an MR tool and an origin', mr_tool, True, False, f'{tip} {branch}', FINISH)):
+            with self.subTest(label):
+                write_text(self.home / 'profile.md', profile)
+                if origin:
+                    self.repo.git('remote', 'add', 'origin', 'git@github.com:owner/name.git')
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', status='ready-for-human' if waiting else 'done')})
+                write_text(self.folder / 'mr.md', f'Verified: {line}\n')
+                found = self.decision()
+                self.assertEqual((found[ACTION], found.get(READY)), (action, None))
+                self.assertTrue(found[REASON], found)
+
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())

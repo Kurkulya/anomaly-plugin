@@ -40,6 +40,7 @@ if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in cons
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
+READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
 
 
 def register(commands, common):
@@ -175,13 +176,12 @@ def question(stop, reason, **more):
     return {'schema': SCHEMA, 'action': ASK_USER, 'stop': stop, 'reason': reason, **more}
 
 
-def is_ready(folder, repo):
-    """True when the unit's mr.md holds a `Ready: <sha> <branch>` line (`mr ready`, mr.ready_of) whose sha is the
-    local tip of that branch in `repo`; a moved tip or a missing branch is False."""
-    ready = mr.ready_of(mr.read_state(folder / mr.STATE_FILE))
-    if ready is None:
-        return False
-    sha, branch = ready
+def on_tip(repo, line):
+    """For the (sha, branch) of an mr.md line (mr.ready_of, mr.verified_of): True when the sha is the local tip of that
+    branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such line (`line` None)."""
+    if line is None:
+        return None
+    sha, branch = line
     return gitrepo.resolve_commit(repo, f'refs/heads/{branch}') == sha
 
 
@@ -196,9 +196,13 @@ def fresh_session_line(folder):
 def next_step(folder, home, context):
     """The object `conduct next` prints for the unit folder: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
-    every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`. A
-    stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the unit (see frontier.read) or a
-    user_stops or mr_lines problem (ports.checked) raises RecordError."""
+    every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`, with
+    `ready: stale` when the line names another commit or a missing branch; with the tickets left all waiting for a
+    person, that line gives `done` too, before the frontier question. With no MR to mark ready (mr.tool_and_project:
+    the mr port on its core default or no origin), the `Verified: <sha> <branch>` line on that branch's tip gives
+    `done` in the same cases. A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
+    unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError; at that check,
+    an mr port value or an origin the mr module refuses raises its error too."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     tickets, entries = frontier.read(folder)
@@ -219,12 +223,22 @@ def next_step(folder, home, context):
         return question(IN_PROGRESS_STOP, f'{", ".join(running)} {"are" if many else "is"} in progress: confirm no '
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
-    if not entries:
-        if is_ready(folder, repo):
-            return {'schema': SCHEMA, 'action': DONE, 'reason': f'{folder.resolve().name}: every ticket is done and '
-                                                                f'the {mr.STATE_FILE} Ready line names the branch tip'}
-        return {'schema': SCHEMA, 'action': FINISH, 'reason': f'{folder.resolve().name}: every ticket is done'}
     parsed = dict(tickets)
+    if all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
+           for entry in entries):   # every ticket is done, or the ones left wait for a person
+        state = mr.read_state(folder / mr.STATE_FILE)
+        ready = on_tip(repo, mr.ready_of(state))
+        settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
+        if ready:
+            return {'schema': SCHEMA, 'action': DONE,
+                    'reason': f'{settled} and the {mr.STATE_FILE} Ready line names the branch tip'}
+        if mr.tool_and_project(repo, resolution)[1] is None and on_tip(repo, mr.verified_of(state)):
+            return {'schema': SCHEMA, 'action': DONE,   # no MR to mark ready: ship skips `mr ready` (D-56)
+                    'reason': f'{settled}, there is no MR to mark ready and the {mr.STATE_FILE} Verified line '
+                              'names the branch tip'}
+        if not entries:
+            finish = {'schema': SCHEMA, 'action': FINISH, 'reason': settled}
+            return finish if ready is None else {**finish, READY_FIELD: STALE}
     startable = [(entry.path.stem, parsed[entry.path].touches) for entry in entries if entry.kind == frontier.START]
     if not startable:
         return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries))

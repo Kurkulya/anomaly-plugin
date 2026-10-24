@@ -51,10 +51,12 @@ With the port on its core default, or a repository with no `origin`, `put` only 
 nothing leaves the machine; `ready` and `show` are errors then. Without an `MR:` line, `ready` and `show` say to run
 `mr put` first.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
-order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
-to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
-after the MR tool marks the MR ready (`ready_of` reads it), and each leaves the other lines as they were. A work
+The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha> <branch>` and `Ready: <sha> <branch>`,
+in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is
+resolved to a full commit id through git; `verified` adds the current branch, none on a detached head), `ready` sets
+the last to the full id of the current head and the current branch after the MR tool marks the MR ready, and each
+leaves the other lines as they were. `gate_sha` reads the sha of a gate line, `verified_of` and `ready_of` the sha and
+branch; an older `Verified:` line with the sha alone gives its sha and no branch. A work
 unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
 which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
 (`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
@@ -403,6 +405,14 @@ def project_of(repo, name):
     return project
 
 
+def tool_and_project(repo, resolution):
+    """(adapter name, origin project) of the MR tool for `repo`: the name is None on the mr port's core default and
+    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only;
+    `ready` and `show` are errors). An unknown port value or an origin on another host raises."""
+    name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
+    return name, None if name is None else project_of(repo, name)
+
+
 def mr_number(link, state_file):
     found = MR_NUMBER.fullmatch(link)
     if found is None:
@@ -435,13 +445,12 @@ def run_put(args, environ):
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
-    name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
+    name, project = tool_and_project(repo, resolution)
     title, body = read_title_and_body(found.body, args.target)
     check_privacy('mr put', title, body)
     if name is None:
         print_only(title, body, 'the mr port is on its core default')
         return 0
-    project = project_of(repo, name)
     if project is None:
         print_only(title, body, 'the repository has no origin remote')
         return 0
@@ -467,14 +476,13 @@ def existing_mr(args, environ):
     home = paths.resolve_home(args.home, environ)
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
-    name = ports.adapter_name(ports.resolve(home, repo), 'mr', constants.MR_ADAPTERS, 'MR')
+    name, project = tool_and_project(repo, ports.resolve(home, repo))
     if name is None:
         raise RecordError('the mr port is on its core default: there is no MR tool to call '
                           '(set mr_tool in the profile or in the repo override file, not to `none`)')
     link = read_state(found.state).get(MR_LABEL)
     if link is None:
         raise RecordError(f'{found.state}: no MR line; run `mr put {args.target}` first')
-    project = project_of(repo, name)
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
     return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found
@@ -483,8 +491,26 @@ def existing_mr(args, environ):
 def ready_of(state):
     """(sha, branch) of the `Ready: <sha> <branch>` value in `state` (read_state), or None when it has no such
     line or the line names no branch."""
-    sha, _, branch = state.get(READY_LABEL, '').partition(' ')
+    return sha_and_branch(state, READY_LABEL)
+
+
+def verified_of(state):
+    """(sha, branch) of the `Verified: <sha> <branch>` value in `state` (read_state), or None when it has no such
+    line or the line names no branch (a line written before `verified` added the branch holds the sha alone)."""
+    return sha_and_branch(state, VERIFIED_LABEL)
+
+
+def sha_and_branch(state, label):
+    """(sha, branch) of a `<label>: <sha> <branch>` value in `state`, or None with no line or no branch."""
+    sha, _, branch = state.get(label, '').partition(' ')
     return (sha, branch.strip()) if sha and branch.strip() else None
+
+
+def gate_sha(state, label):
+    """The sha of the `Reviewed:` or `Verified:` line in `state` (read_state): the first word of its value, so a
+    `Verified:` line with or without its branch gives the sha; None with no line."""
+    value = state.get(label)
+    return value.split()[0] if value else None
 
 
 def run_ready(args, environ):
@@ -523,11 +549,13 @@ def write_gate(args, label):
         raise RecordError(f'mr verified: an open `Proof: {ticket.LOOK} {ticket.PROOF_WAVE} <n>` line in '
                           f'{", ".join(waiting)}; the wave ui_check report path replaces it first '
                           f'(`ticket proof <ticket> {ticket.LOOK} <report path>`)')
-    sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
+    repo = gitrepo.repo_for(args.repo)
+    sha = gitrepo.require_commit(repo, args.ref)
+    branch = current_branch(repo) if label == VERIFIED_LABEL else ''   # the branch it ran on, as `ready` names it
     state = read_state(found.state)
-    state[label] = sha
+    state[label] = f'{sha} {branch}' if branch else sha
     write_state(found.state, state)
-    print(f'{label}: {sha}')
+    print(f'{label}: {state[label]}')
     return 0
 
 

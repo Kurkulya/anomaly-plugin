@@ -18,12 +18,14 @@ LABELS = ('done', 'failed', 'open', 'next', 'cost')
 
 # The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
 # tests read. A wave is `{schema, action: wave, reason, mode, tickets: [{ticket, pick, reason}]}`; a question is
-# `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason`.
+# `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason` (`finish` may
+# add `ready`).
 SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
 MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
 IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
+READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
 FRESH_LINE = '2026-10-24 12:30 conduct: fresh session\n'   # the line `log add <unit> --stage conduct 'fresh session'` writes
 FRESH_AT = '2026-10-24 12:30'
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'
@@ -374,6 +376,46 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertIn('02-bravo', found[REASON])
         self.assertEqual(list(found), [SCHEMA, ACTION, STOP, REASON])
 
+    def test_with_the_other_tickets_waiting_for_a_person_a_ready_line_on_the_tip_gives_done(self):
+        """D-56 Amended 2026-10-24: `done` is checked before the frontier question when every ticket left waits for a
+        person; a ticket whose status is not ready for an agent for another reason (a typo) still asks."""
+        branch = f'feat/{self.UNIT}'
+        tip = self.commit_on(branch, 'tip')
+        for status, action in (('ready-for-human', DONE), ('wontfix', DONE), ('ready-for-agnet', ASK_USER)):
+            with self.subTest(status):
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', blocked='01', status=status)})
+                self.write_ready(tip, branch)
+                found = self.decision()
+                self.assertEqual((found[ACTION], found.get(STOP)), (action, None if action == DONE else 'frontier'))
+
+    def test_with_no_mr_to_mark_ready_a_verified_line_on_its_branch_tip_gives_done(self):
+        """D-56 Amended 2026-10-24 (Verified line names branch): with the mr port on its core default or no origin,
+        the `Verified: <sha> <branch>` line of `mr verified` on that branch's tip gives `done`, also with a ticket
+        left that waits for a person. A moved tip, a sha-only line and a unit with an MR tool give no `done`."""
+        branch = f'feat/{self.UNIT}'
+        older = self.commit_on(branch, 'one')
+        tip = self.commit_on(branch, 'two')
+        self.repo.git('checkout', '-q', '-b', 'other')   # the tip is read from the branch the line names, not HEAD
+        mr_tool = '---\nmr_tool: gh\n---\n'
+        for label, profile, origin, waiting, line, action in (
+                ('core default', '', False, False, f'{tip} {branch}', DONE),
+                ('no origin', mr_tool, False, False, f'{tip} {branch}', DONE),
+                ('a ticket waits for a person', '', False, True, f'{tip} {branch}', DONE),
+                ('the tip moved', '', False, False, f'{older} {branch}', FINISH),
+                ('a sha-only line', '', False, False, tip, FINISH),
+                ('an MR tool and an origin', mr_tool, True, False, f'{tip} {branch}', FINISH)):
+            with self.subTest(label):
+                write_text(self.home / 'profile.md', profile)
+                if origin:
+                    self.repo.git('remote', 'add', 'origin', 'git@github.com:owner/name.git')
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', status='ready-for-human' if waiting else 'done')})
+                write_text(self.folder / 'mr.md', f'Verified: {line}\n')
+                found = self.decision()
+                self.assertEqual((found[ACTION], found.get(READY)), (action, None))
+                self.assertTrue(found[REASON], found)
+
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())
@@ -386,6 +428,9 @@ class ConductNextTest(test_progress.ProgressCase):
             (self.folder / 'tickets' / f'{stem}.md').unlink()
         self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON])
         branch = f'feat/{self.UNIT}'
+        self.write_ready('0' * 40, branch)
+        found = self.decision()
+        self.assertEqual((found[ACTION], list(found)), (FINISH, [SCHEMA, ACTION, REASON, READY]))
         self.write_ready(self.commit_on(branch, 'tip'), branch)
         found = self.decision()
         self.assertEqual((found[ACTION], list(found)), (DONE, [SCHEMA, ACTION, REASON]))
@@ -393,31 +438,35 @@ class ConductNextTest(test_progress.ProgressCase):
     def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_its_branch(self):
         """AC-56 (D-56, Amended): the branch is the one the `Ready:` line names, read as its local tip while HEAD is on
         another branch. `done` only on the tip; a `Ready:` line of an older commit (the tip moved), an mr.md with no
-        such line and no mr.md at all give `finish`."""
+        such line and no mr.md at all give `finish`, with `ready: stale` only for the older commit."""
         self.all_done()
         branch = f'work/{self.UNIT}'
         self.commit_on('main', 'base')
         older = self.commit_on(branch, 'one')
         tip = self.commit_on(branch, 'two')
         self.repo.git('checkout', '-q', 'main')   # a tip read from HEAD would be the base commit
-        for label, sha, action in (('the tip', tip, DONE), ('an older commit', older, FINISH), ('no line', None, FINISH)):
+        for label, sha, action, ready in (('the tip', tip, DONE, None), ('an older commit', older, FINISH, STALE),
+                                          ('no line', None, FINISH, None)):
             with self.subTest(label):
                 self.write_ready(sha, branch)
                 found = self.decision()
-                self.assertEqual((found[SCHEMA], found[ACTION]), (1, action))
+                self.assertEqual((found[SCHEMA], found[ACTION], found.get(READY)), (1, action, ready))
                 self.assertTrue(found[REASON], found)
         with self.subTest('no mr.md'):
             (self.folder / 'mr.md').unlink()
-            self.assertEqual(self.decision()[ACTION], FINISH)
+            found = self.decision()
+            self.assertEqual((found[ACTION], found.get(READY)), (FINISH, None))
 
     def test_a_ready_line_with_a_missing_branch_or_no_branch_gives_finish(self):
-        """AC-56 (D-56, Amended): the line names a branch that does not exist, or holds only the sha of the tip."""
+        """AC-56 (D-56, Amended): the line names a branch that does not exist (`ready: stale`), or holds only the sha
+        of the tip, which is no line (mr.ready_of), so no `ready` field."""
         self.all_done()
         tip = self.commit_on(f'feat/{self.UNIT}', 'tip')
-        for label, branch in (('a missing branch', 'feat/gone'), ('no branch', None)):
+        for label, branch, ready in (('a missing branch', 'feat/gone', STALE), ('no branch', None, None)):
             with self.subTest(label):
                 self.write_ready(tip, branch)
-                self.assertEqual(self.decision()[ACTION], FINISH)
+                found = self.decision()
+                self.assertEqual((found[ACTION], found.get(READY)), (FINISH, ready))
 
     def test_a_newest_fresh_session_line_comes_before_a_ticket_in_progress(self):
         """D-67: the order of Next step, the line beside the context stop and before the `in_progress` question."""
@@ -456,6 +505,14 @@ class ConductNextTest(test_progress.ProgressCase):
                 found = self.decision()
                 self.assertEqual(found[ACTION], WAVE)
                 self.assertNotIn(AT, found)
+
+    def test_with_no_context_the_fresh_session_line_wins_over_context_stop_set_to_ask(self):
+        """D-67: `context_stop: ask` applies only to a `--context` figure; the log line gives `fresh_session`."""
+        self.write_user_stops(context_stop='ask')
+        self.unit(self.independent_wave())
+        write_text(self.folder / 'log.md', FRESH_LINE)
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[AT]), (FRESH_SESSION, FRESH_AT))
 
     def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
         """The notice `cli.main` prints on stdout for other commands would break the JSON line."""

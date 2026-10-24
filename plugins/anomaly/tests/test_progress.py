@@ -191,6 +191,8 @@ class ProgressTest(ProgressCase):
         self.assertEqual(self.report()['mr'], {
             'link': 'https://example.invalid/group/project/-/merge_requests/7',
             'reviewed': 'abc1234', 'verified': 'def5678'})
+        write_text(self.folder / 'mr.md', MR_TEXT.replace('def5678', 'def5678 feat/demo'))   # `mr verified` adds the branch
+        self.assertEqual(self.report()['mr']['verified'], 'def5678')
         write_text(self.folder / 'mr.md', 'MR: https://example.invalid/group/project/-/merge_requests/7\n')
         self.assertEqual(self.report()['mr'], {
             'link': 'https://example.invalid/group/project/-/merge_requests/7', 'reviewed': None, 'verified': None})

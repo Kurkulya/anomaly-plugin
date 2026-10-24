@@ -431,7 +431,15 @@ class PrePushTest(CheckTestCase):
         return self.repo.commit(['src/b.py'], 'feat: more code', date(2026, 10, 3))
 
     def test_a_unit_whose_mr_md_has_reviewed_and_verified_on_the_head_passes(self):
+        """`mr verified` writes `Verified: <sha> <branch>` (D-56 Amended); pre-push reads only the sha."""
         self.unit_record()
+        code, out, err = self.push_check(self.unit)
+        self.assertEqual((code, err), (0, ''), out)
+
+    def test_an_older_verified_line_with_the_sha_alone_still_passes(self):
+        """A `Verified:` line written before the branch was added (D-56 Amended)."""
+        head = self.repo.git('rev-parse', 'HEAD').strip()
+        write_text(self.unit / 'mr.md', f'Reviewed: {head}\nVerified: {head}\n')
         code, out, err = self.push_check(self.unit)
         self.assertEqual((code, err), (0, ''), out)
 

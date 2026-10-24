@@ -457,6 +457,14 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertEqual(found[ACTION], WAVE)
                 self.assertNotIn(AT, found)
 
+    def test_with_no_context_the_fresh_session_line_wins_over_context_stop_set_to_ask(self):
+        """D-67: `context_stop: ask` applies only to a `--context` figure; the log line gives `fresh_session`."""
+        self.write_user_stops(context_stop='ask')
+        self.unit(self.independent_wave())
+        write_text(self.folder / 'log.md', FRESH_LINE)
+        found = self.decision()
+        self.assertEqual((found[ACTION], found[AT]), (FRESH_SESSION, FRESH_AT))
+
     def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
         """The notice `cli.main` prints on stdout for other commands would break the JSON line."""
         self.unit(self.independent_wave())

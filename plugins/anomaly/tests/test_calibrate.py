@@ -1522,6 +1522,137 @@ class CommitTest(unittest.TestCase):
                 self.assertEqual(self.repo.status(), [' M README.md'])
 
 
+class UsageCommandTest(CalibrateCase):
+    """Judge ticket 03 (AC-16 to AC-18): `calibrate usage` prints the last 7 days of list-price dollars by model and
+    keeps one `{date, usd_7d, usage_pct}` line per `--pct` in usage.jsonl in home."""
+
+    def usage_file(self):
+        return self.home / constants.USAGE_FILE
+
+    def stored(self):
+        return [json.loads(line) for line in self.usage_file().read_text(encoding='utf-8').splitlines()]
+
+    def priced_row(self, session, day, by_model, unpriced=None):
+        return metrics_row(session, day, cost_usd={'total': sum(by_model.values()), 'by_model': by_model,
+                                                   'unpriced_calls_by_model': unpriced or {}})
+
+    def write_week(self, unpriced=None):
+        """4.5 dollars in the last 7 days (opus-test 3.5, sonnet-test 1.0) and 100 dollars 14 days back."""
+        write_metrics_rows(self.home, [
+            self.priced_row('in-1', '2026-10-03', {'opus-test': 2.0, 'sonnet-test': 1.0}, unpriced),
+            self.priced_row('in-2', '2026-10-01', {'opus-test': 1.5}),
+            self.priced_row('old', '2026-09-20', {'opus-test': 100.0})])
+
+    def test_the_dollars_of_the_rows_of_the_last_7_days_are_printed_by_model(self):
+        self.write_week()
+        code, out, err = self.cli('usage')
+        self.assertEqual((code, err), (0, ''))
+        [opus] = [line for line in out.splitlines() if 'opus-test' in line]
+        [sonnet] = [line for line in out.splitlines() if 'sonnet-test' in line]
+        self.assertRegex(opus, r'\b3\.5')
+        self.assertRegex(sonnet, r'\b1(\.0+)?\b')
+        self.assertNotIn('100', out)
+
+    def test_a_model_with_no_price_row_gets_one_line_with_its_call_count_only_when_there_is_such_a_call(self):
+        self.write_week()
+        plain = self.cli('usage')[1].splitlines()
+        self.write_week(unpriced={'mystery-model': 7})
+        code, out, err = self.cli('usage')
+        self.assertEqual((code, err), (0, ''))
+        [extra] = [line for line in out.splitlines() if 'mystery-model' in line]
+        self.assertIn('7', extra)
+        self.assertEqual([line for line in out.splitlines() if line != extra], plain)
+
+    def test_pct_stores_the_week_in_usage_jsonl_and_a_value_outside_1_to_100_is_refused_naming_the_range(self):
+        self.write_week()
+        code, _, err = self.cli('usage', '--pct', '40')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.stored(), [{'date': TODAY.isoformat(), 'usd_7d': 4.5, 'usage_pct': 40}])
+        for bad in ('0', '101'):
+            with self.subTest(pct=bad):
+                assert_cli_error(self, self.cli('usage', '--pct', bad), '1 to 100')
+        self.assertEqual(len(self.stored()), 1)
+
+    def seed_usage(self, pairs):
+        lines = [{'date': f'2026-09-{10 + n:02d}', 'usd_7d': usd, 'usage_pct': pct} for n, (usd, pct) in enumerate(pairs)]
+        write_text(self.usage_file(), ''.join(json.dumps(line) + '\n' for line in lines))
+
+    def test_from_4_lines_on_the_median_dollars_per_plan_percent_is_printed(self):
+        self.write_week()
+        self.seed_usage([(10.0, 10), (20.0, 10), (30.0, 10)])
+        self.assertNotIn('median', self.cli('usage')[1].lower())
+        self.seed_usage([(10.0, 10), (20.0, 10), (30.0, 10), (40.0, 10)])
+        code, out, err = self.cli('usage')
+        self.assertEqual((code, err), (0, ''))
+        [line] = [line for line in out.splitlines() if 'median' in line.lower()]
+        self.assertRegex(line, r'\b2\.5')
+
+
+class DeclareCommitTest(CalibrateCase):
+    """Judge ticket 03 (AC-20): `calibrate declare` writes the `commit:` field of the experiment block."""
+
+    def setUp(self):
+        super().setUp()
+        write_anomaly_with(self.home, 'slow-check', category='automated-checks', impact=2, occurrences=2,
+                           target='scripts/check.sh', scope='repo:demo')
+
+    def declared_commit(self):
+        text = records.anomaly_path(self.home, 'slow-check').read_text(encoding='utf-8')
+        found = re.search(r'^  commit: (\S+)\s*$', text, re.M)
+        return found.group(1) if found else None
+
+    def declare(self):
+        return self.cli('declare', '--signature', 'slow-check', '--expect', 'faster', '--metric', 'active minutes',
+                        '--guard', 'rework sightings')
+
+    def test_the_plugin_checkouts_head_is_written_and_no_checkout_writes_no_commit_field(self):
+        head = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
+        code, _, err = self.declare()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.declared_commit(), head)
+        write_anomaly_with(self.home, 'slow-check', category='automated-checks', impact=2, occurrences=2,
+                           target='scripts/check.sh', scope='repo:demo')   # a fresh anomaly for the second run
+        self.plugin = self.root / 'installed'
+        write_text(self.plugin / '.claude-plugin' / 'plugin.json', '{"name": "anomaly"}')
+        code, _, err = self.declare()
+        self.assertEqual((code, err), (0, ''))
+        self.assertIsNone(self.declared_commit())
+
+
+class VerifyCommitCountTest(CalibrateCase):
+    """Judge ticket 03 (AC-21): `calibrate verify` prints how many commits touched the plugin's `skills/` and
+    `anomaly_loop/` since the experiment's `commit:`; the result and exit code stay as they were."""
+    COUNT = r'\b\d+ commits?\b'
+
+    def experiment(self, commit=None):
+        write_experiment_anomaly(self.home, 'slow-check', metric='active minutes', guard='rework sightings',
+                                 kind='build', fixed_by=FIX, check_by='2026-10-01', status='fixed')
+        if commit:
+            path = records.anomaly_path(self.home, 'slow-check')
+            text = path.read_text(encoding='utf-8')
+            write_text(path, text.replace('\n  guard: ', f'\n  commit: {commit}\n  guard: ', 1))
+
+    def test_the_commits_to_skills_and_anomaly_loop_since_the_sha_are_counted_and_no_commit_prints_no_line(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        declared = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
+        for relative, text in (('skills/calibrate/SKILL.md', 'c\n'), ('anomaly_loop/calibrate.py', '# code\n'),
+                               ('docs/reference.md', '# docs\n')):
+            path = f'plugins/anomaly/{relative}'
+            self.repo.write(path, text)
+            self.repo.commit([path], f'feat: {relative}', FIX_DAY)
+        self.experiment(commit=declared)
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        [count] = [line for line in out.splitlines() if re.search(self.COUNT, line)]
+        self.assertRegex(count, r'\b2 commits\b')
+        self.assertIn('result: keep', out)
+        self.experiment()
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('result: keep', out)
+        self.assertNotRegex(out, self.COUNT)
+
+
 class RegistrationTest(unittest.TestCase):
     def test_the_subcommand_is_registered(self):
         from anomaly_loop import cli

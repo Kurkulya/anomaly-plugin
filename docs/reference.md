@@ -556,9 +556,13 @@ list` for observe, `assess check` for assess, `digest` for calibrate, and `workl
 <stage>` for the pipeline skill named by the stage. The skill's own lines come under
 `Extra rules for <skill>. They add or narrow; the core rules and invariants win on a clash.`
 Then come the lines of each agent the skill dispatches, under a line that asks the skill to add
-them to the brief of `anomaly:<agent>`. With no addenda file nothing is printed, not even an
-empty line. A file that holds a line without its tag adds one `warning:` line that counts them,
-and a file that cannot be read is one `warning:` line, not a stop.
+them to the brief of `anomaly:<agent>`: conduct's include `anomaly:runner`. Build dispatches
+`anomaly:implement` and `anomaly:test-writer` through the implementer and test_writer ports, so it
+prints the lines of each only while its port, read for the current folder's repository, is on the
+core default for every stack; a port the profile or the override file replaces, even for one stack,
+prints none. With no addenda file nothing is printed, not even an empty line. A file that holds a
+line without its tag adds one `warning:` line that counts them, and a file that cannot be read, or
+ports that cannot be read, is one `warning:` line, not a stop.
 
 ## The loop
 
@@ -2787,7 +2791,8 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
 - The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
   numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
   raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
-  as one dated `D-n` (path, cap constant, new cap), which each ticket copies. Without the command
+  as one `D-n` in the formats doc's decision shape, which each ticket copies: the raises (path, cap
+  constant, new cap), `Why:` the expected bytes, `Source: user, <date>`. Without the command
   it skips the list. Build's byte-cap stop stays for a file whose raise in that `D-n` is not enough.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
   `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR

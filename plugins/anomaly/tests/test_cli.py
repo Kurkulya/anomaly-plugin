@@ -1751,7 +1751,7 @@ class SliceSkillTest(unittest.TestCase):
     """Workflow-plan ticket 10 (AC-22 to AC-24): the slice skill's text, by key tokens. The rule trace against
     the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
-    SKILL_MAX_BYTES = 6 * 1024 + 330   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +253: the byte-plan step and the D-n of its approved raises (autopilot-runner ticket 09, 2026-10-23)
+    SKILL_MAX_BYTES = 6 * 1024 + 410   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +253: the byte-plan step and the D-n of its approved raises (autopilot-runner ticket 09, 2026-10-23); +80: the byte-cap D-n in the decision shape (autopilot-runner finish open item, 2026-10-24; the user approved the raise)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -2958,10 +2958,11 @@ class BytePlanTest(unittest.TestCase):
 
     def test_slice_runs_command_byte_caps_lists_each_tickets_expected_bytes_and_asks_one_approval_for_the_cap_raises_and_skips_the_list_without_it(self):
         """AC-29, D-18, D-46: a step of `Before it writes` (the planning steps, before the numbered list is shown) names the command,
-        the list of expected bytes per capped file, the one approval for every raise, the byte-cap D-n it writes to decisions.md and the skip when the command is not set."""
+        the list of expected bytes per capped file, the one approval for every raise, the byte-cap D-n it writes to decisions.md in
+        the decision shape of formats.md (its Why and Source; a finish open item, 2026-10-24) and the skip when the command is not set."""
         text = ' '.join(self.SLICE.read_text(encoding='utf-8').replace('`', '').split())
         section = text.split('## Before it writes', 1)[1].split(' ## ', 1)[0]
-        tokens = ('expected bytes', 'one approval', 'raise', 'skip', 'decisions.md', 'D-n')
+        tokens = ('expected bytes', 'one approval', 'raise', 'skip', 'decisions.md', 'D-n', 'Why:', 'Source:')
         self.assertIn('byte_caps', section, 'Before it writes does not name the `byte_caps` command')
         self.assertTrue(any(all(token in section[found.start():found.start() + 600] for token in tokens) for found in re.finditer('byte_caps', section)),
                         f'no step names `byte_caps` with {tokens} within 600 characters')

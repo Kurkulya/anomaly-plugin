@@ -163,7 +163,7 @@ PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that 
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
 SKILL_AGENTS = {                     # the agents each skill dispatches, whose addenda its first CLI call prints
     'review': ('code', 'feature', 'security', 'plan'),
-    'conduct': ('facts',),
+    'conduct': ('facts', 'runner'),
     'interview': ('facts',),
     'diagnose': ('facts',),
     'architecture': ('facts',),
@@ -172,6 +172,9 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'ship': ('docs',),
     'assess': ('digest',),
     'observe': ('digest',),
+}
+SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
+    'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default
 }
 CLI_COMMAND = 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"'   # the one way a skill runs the CLI
 CLI_PATTERN = f'Bash({CLI_COMMAND} *)'   # the one entry of a pipeline skill's allowed-tools

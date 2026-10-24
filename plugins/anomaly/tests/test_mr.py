@@ -959,6 +959,16 @@ class PutTests:
         self.assert_no_tool_call()
         self.assertFalse((folder / 'mr.md').exists())
 
+    def test_put_names_an_origin_on_another_host_before_a_missing_body_file(self):
+        """mr.tool_and_project runs first: the origin is checked before the body file is read."""
+        self.point_origin(SELF_HOSTED)
+        folder = self.unit()
+        (folder / 'mr-body.md').unlink()
+        result = self.run_mr('put', folder)
+        assert_cli_error(self, result, 'git.example.com')
+        self.assertNotIn('mr body', result[2])
+        self.assert_no_tool_call()
+
 
     def test_put_refuses_a_body_file_with_a_privacy_problem_and_calls_nothing(self):
         """AC-37 (Amended, cumulative review): a body file edited by hand is checked again before it leaves the machine."""

@@ -3120,9 +3120,11 @@ tool is the CLI.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** A run with no clicks needs three things (the probe and the risks are in
   [ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)): you type `/anomaly:pilot <unit>`
-  in the pilot session yourself; your settings allow `mcp__ccd_session_mgmt__clear_session`, since
-  auto mode alone blocked the clear; and the conduct session is not open on screen, since the app
-  refuses to clear it then. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
+  in the pilot session yourself; the repo's local settings file `.claude/settings.local.json`, not
+  your user-wide settings, allows `mcp__ccd_session_mgmt__clear_session`, since auto mode alone
+  blocked the clear (the rule lets every call of that tool run with no prompt, not only the
+  pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
+  Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
   writes no `fresh session` line, so the pilot never sees `fresh_session`.
 
 ## The architecture skill

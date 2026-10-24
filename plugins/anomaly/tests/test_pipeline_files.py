@@ -763,7 +763,9 @@ class PilotSkillTextTest(unittest.TestCase):
         found = [line for line in self.lines_with('desktop app', 'tool') if re.search(r'\b(?:stop|stops)\b', line)]
         self.assertTrue(found, 'no line with desktop app, tool and stop')
 
-    def test_a_run_with_no_clicks_names_the_clear_allow_rule_and_the_conduct_session_not_open_on_screen(self):
+    def test_a_run_with_no_clicks_names_the_typed_command_the_clear_allow_rule_and_the_session_not_on_screen(self):
         """D-43 Amended 2026-10-24 (ticket 05 probe): auto mode alone did not let the pilot clear the session."""
-        found = self.lines_with('allow rule', 'mcp__ccd_session_mgmt__clear_session', 'not open on screen')
-        self.assertTrue(found, 'no line with the clear_session allow rule and the session not open on screen')
+        found = self.lines_with('/anomaly:pilot <unit>', 'allow rule', 'mcp__ccd_session_mgmt__clear_session',
+                                'not open on screen')
+        self.assertTrue(found, 'no line with the typed /anomaly:pilot <unit>, the clear_session allow rule and the '
+                               'session not open on screen')

@@ -207,6 +207,22 @@ class PrintTest(AddendaCase):
         write_text(self.home / constants.PROFILE_FILE, '---\nimplementers: some-agent\n---\n')
         self.assertEqual(self.printed('build'), '')
 
+    def test_build_prints_no_implement_addendum_when_one_stack_line_of_the_implementer_port_is_replaced(self):
+        """A stack the profile names runs its own agent, so `anomaly:implement` may not be the implementer."""
+        self.add('implement', 'Run the red test first.', agent=True)
+        write_text(self.home / constants.PROFILE_FILE, '---\nimplementers:\n  stack-a: some-agent\n---\n')
+        self.assertEqual(self.printed('build'), '')
+
+    def test_ports_that_cannot_be_read_are_one_warning_line_and_not_a_stop(self):
+        """An override file that is not UTF-8: build's port agents are skipped with one warning naming both ports."""
+        self.add('implement', 'Run the red test first.', agent=True)
+        override = ports.resolve(self.home).layer.override_path
+        override.parent.mkdir(parents=True)
+        override.write_bytes(b'\xe9\n')
+        lines = self.printed('build').splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertRegex(lines[0], r'^warning: .*implementer.*test_writer.*not UTF-8')
+
     def test_a_line_without_the_experiment_tag_is_not_printed_and_one_warning_names_the_file(self):
         self.add('observe', 'Ask which repo before logging.')
         path = addenda.addendum_path(self.home, 'observe')

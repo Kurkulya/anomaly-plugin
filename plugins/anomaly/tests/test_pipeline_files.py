@@ -716,7 +716,8 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(found, 'no step with conduct next, already seen, done, a report or an end, and no session')
 
     def test_a_first_finish_with_a_ready_line_in_mr_md_is_reported_and_ends_the_pilot_with_no_session_started(self):
-        """D-67 (Amended), Amended 2026-10-24 (finish with a Ready: line): the same Start step as the `done` rule; steps 7 and 8 do not count."""
+        """D-67 (Amended), Amended 2026-10-24 (finish with a Ready: line): the same Start step as the `done` rule;
+        steps 7 and 8 do not count."""
         found = [line for line in self.lines_with('conduct next', 'already seen', 'finish', 'ready:', 'mr.md', 'no session')
                  if re.match(r'\d+\.', line) and re.search(r'\b(?:report|reports|end|ends)\b', line)]
         self.assertTrue(found, 'no step with conduct next, already seen, finish, ready:, mr.md, an end and no session')

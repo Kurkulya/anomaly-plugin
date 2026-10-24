@@ -405,6 +405,14 @@ def project_of(repo, name):
     return project
 
 
+def tool_and_project(repo, resolution):
+    """(adapter name, origin project) of the MR tool for `repo`: the name is None on the mr port's core default and
+    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only;
+    `ready` and `show` are errors). An unknown port value or an origin on another host raises."""
+    name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
+    return name, None if name is None else project_of(repo, name)
+
+
 def mr_number(link, state_file):
     found = MR_NUMBER.fullmatch(link)
     if found is None:
@@ -437,13 +445,12 @@ def run_put(args, environ):
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(home, repo)
-    name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
+    name, project = tool_and_project(repo, resolution)
     title, body = read_title_and_body(found.body, args.target)
     check_privacy('mr put', title, body)
     if name is None:
         print_only(title, body, 'the mr port is on its core default')
         return 0
-    project = project_of(repo, name)
     if project is None:
         print_only(title, body, 'the repository has no origin remote')
         return 0
@@ -469,14 +476,13 @@ def existing_mr(args, environ):
     home = paths.resolve_home(args.home, environ)
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
-    name = ports.adapter_name(ports.resolve(home, repo), 'mr', constants.MR_ADAPTERS, 'MR')
+    name, project = tool_and_project(repo, ports.resolve(home, repo))
     if name is None:
         raise RecordError('the mr port is on its core default: there is no MR tool to call '
                           '(set mr_tool in the profile or in the repo override file, not to `none`)')
     link = read_state(found.state).get(MR_LABEL)
     if link is None:
         raise RecordError(f'{found.state}: no MR line; run `mr put {args.target}` first')
-    project = project_of(repo, name)
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
     return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found

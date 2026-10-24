@@ -2989,6 +2989,74 @@ only at the Run step, and the docs-pass brief
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.
 
+### Unattended runs
+
+The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
+start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
+(see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
+plugin runs it. It sends no `pilot` argument, because a headless run shows no chip.
+
+```
+unit=<the work unit folder, as an absolute path in the main checkout>
+field() { printf '%s' "$next" | python -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
+last_at=
+while :; do
+  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
+  while :; do
+    active=$(claude agents --json) || exit 1
+    printf '%s' "$active" | grep -q -F "$id" || break
+    sleep 30
+  done
+  next=$(python plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
+  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  at=$(field at)
+  case "$(field action)" in
+    wave) ;;
+    fresh_session)
+      if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
+        echo "no new fresh session line since the last pass" >&2; exit 1
+      fi ;;
+    ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
+    finish)
+      if grep -q '^Ready:' "$unit/mr.md" 2>/dev/null; then
+        echo "mr.md has a Ready: line, but its branch is gone or its tip has moved" >&2; exit 1
+      fi ;;
+    done) exit 0 ;;
+    *) echo "unknown action of conduct next" >&2; exit 1 ;;
+  esac
+  last_at=$at
+done
+```
+
+- **Wait.** `claude --bg` returns at once and prints the id of the new session. The inner loop
+  asks `claude agents --json`, which lists active sessions only (`--all` adds finished ones), until
+  the id no longer appears in its output. It matches the id as a string and reads no field of that
+  output. Run `claude --bg` once by hand first and check that it prints only the id; if it prints
+  more, cut the output down to the id. A failing `claude agents` ends the loop, so a broken call
+  is never read as a finished run.
+- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
+  `schema`, `action`, and `at`, and `reason` for the message.
+- **Go on.** `wave` runs conduct again. `fresh_session` runs it again too, in a new session, since
+  conduct wrote the `fresh session` line before it ended; but a second pass with the same `at`
+  means the last run wrote no new line, so the loop stops instead of looping for ever (`at` is
+  there only when the action comes from that line). `finish` runs conduct again: its Finish step
+  runs in the next session. The pilot ends on a `finish` when `mr.md` has a `Ready:` line (see A
+  ready MR), and the loop does the same.
+- **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
+  session, so you answer by opening the unit in a session of your own. To be told, add your own
+  notifier after that `echo` (a desktop notification, a message, a mail); the plugin does not
+  pick one. `done` ends the loop: the MR is ready on its tip.
+- **Pass limit.** The loop has none. A `wave` or `finish` that comes back with nothing done
+  (for example a red tip that conduct stops on) runs again with the same result. Add a counter if
+  you want a cap.
+- **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
+  needs must be allowed before the loop starts: in your settings, or with `--permission-mode` on
+  `claude --bg`. The plugin never changes your settings (see Development).
+- **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
+  checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
+  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
+  install.
+
 ## The pilot skill
 
 `anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app

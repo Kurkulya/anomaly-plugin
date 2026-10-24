@@ -3269,7 +3269,9 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
 - No pipeline text runs inline code (`node -e`, `sh -c`, `bash -c`), pipes output into an
   interpreter or writes a file with a shell heredoc.
 - No plugin file edits a settings file or prints an allow rule: the plugin never changes your
-  permissions.
+  permissions. Only the files in `SETTINGS_NAMERS` (`tests/test_pipeline_files.py`) may name a
+  settings file: the settings reader, and the pilot skill, which tells you where the clear allow
+  rule goes ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
 - This reference (`docs/reference.md`) names every command group of `--help` and every `<group> <action>` pair of
   `<group> --help`.
 - No doc of `build` or `review` other than `SKILL.md`, nor any file under `plugins/anomaly/docs/`, holds a `${…}`

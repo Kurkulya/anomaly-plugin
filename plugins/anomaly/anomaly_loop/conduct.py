@@ -23,13 +23,15 @@ import json
 import sys
 from pathlib import Path
 
-from . import frontier, paths, ports, records, seams, ticket, worklog
+from . import frontier, gitrepo, log, mr, paths, ports, records, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
 SCHEMA = 1
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
-WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'   # the actions of `conduct next`
+WAVE, FRESH_SESSION, ASK_USER, FINISH, DONE = 'wave', 'fresh_session', 'ask_user', 'finish', 'done'   # the actions of `conduct next`
+LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`); progress reads it too
+FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 writes
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
 PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
 if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in constants.USER_STOPS fails here, not at a lookup
@@ -38,6 +40,7 @@ if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in cons
 IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
+READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
 
 
 def register(commands, common):
@@ -50,7 +53,7 @@ def register(commands, common):
     status.set_defaults(handler=run_status)
     following = actions.add_parser('next', parents=[common],
                                    help='print the next step of a work unit as one JSON object: wave, fresh_session, '
-                                        'ask_user or finish (writes nothing)')
+                                        'ask_user, finish or done (writes nothing)')
     following.add_argument('folder', help='the work-unit folder (holds tickets/)')
     following.add_argument('--json', action='store_true', required=True, help='print JSON (the only form)')
     following.add_argument('--context', type=records.count_option, metavar='<k>',
@@ -173,32 +176,68 @@ def question(stop, reason, **more):
     return {'schema': SCHEMA, 'action': ASK_USER, 'stop': stop, 'reason': reason, **more}
 
 
+def ready_on_tip(folder, repo):
+    """For the unit's mr.md `Ready: <sha> <branch>` line (`mr ready`, mr.ready_of): True when its sha is the local tip
+    of that branch in `repo`, False when it is not (a moved tip or a missing branch), None with no such line."""
+    ready = mr.ready_of(mr.read_state(folder / mr.STATE_FILE))
+    if ready is None:
+        return None
+    sha, branch = ready
+    return gitrepo.resolve_commit(repo, f'refs/heads/{branch}') == sha
+
+
+def fresh_session_line(folder):
+    """The time of the unit's newest log.md line when it is conduct's `fresh session` line, else None."""
+    found = log.entries(folder)
+    if found and found[-1][1:] == (LOG_STAGE, FRESH_TEXT):
+        return found[-1][0]
+    return None
+
+
 def next_step(folder, home, context):
-    """The object `conduct next` prints for the unit folder: the context stop first (D-7), then a ticket in progress
-    (`ask_user`), then what the frontier gives. A stop whose user_stops value is `ask` becomes `ask_user` naming it.
-    An error of the unit (see frontier.read) or a user_stops problem (ports.checked) raises RecordError."""
+    """The object `conduct next` prints for the unit folder: the context stop first (D-7), or with no `context` a
+    newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
+    every ticket done is `done` when mr.md's `Ready:` line names the tip of its branch (D-56), else `finish`, with
+    `ready: stale` when the line names another commit or a missing branch; with the tickets left all waiting for a
+    person, that line gives `done` too, before the frontier question, which adds `ready: stale` as `finish` does.
+    With no MR to mark ready, `mr ready` still
+    writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
+    unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     tickets, entries = frontier.read(folder)
-    resolution = ports.checked(ports.resolve(home, progress.start_folder(folder)))
+    repo = progress.start_folder(folder)
+    resolution = ports.checked(ports.resolve(home, repo))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if context is not None and context >= CONTEXT_LIMIT:
         reason = f'the context is {context} tokens, {CONTEXT_LIMIT} or more'
         if stops[CONTEXT_STOP] == ASK:
             return question(CONTEXT_STOP, reason)
         return {'schema': SCHEMA, 'action': FRESH_SESSION, 'reason': reason}
+    if context is None and (at := fresh_session_line(folder)) is not None:
+        return {'schema': SCHEMA, 'action': FRESH_SESSION,
+                'reason': f'the newest {log.FILE_NAME} line is the {LOG_STAGE} line "{FRESH_TEXT}"', 'at': at}
     running = [entry.path.stem for entry in entries if entry.kind == frontier.RUNNING]
     if running:
         many = len(running) > 1
         return question(IN_PROGRESS_STOP, f'{", ".join(running)} {"are" if many else "is"} in progress: confirm no '
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
-    if not entries:
-        return {'schema': SCHEMA, 'action': FINISH, 'reason': f'{folder.resolve().name}: every ticket is done'}
     parsed = dict(tickets)
+    stale = {}   # `ready: stale` on the finish or the frontier question of a unit whose Ready line is not on its tip
+    if all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
+           for entry in entries):   # every ticket is done, or the ones left wait for a person
+        ready = ready_on_tip(folder, repo)
+        settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
+        if ready:
+            return {'schema': SCHEMA, 'action': DONE,
+                    'reason': f'{settled} and the {mr.STATE_FILE} Ready line names the branch tip'}
+        stale = {} if ready is None else {READY_FIELD: STALE}
+        if not entries:
+            return {'schema': SCHEMA, 'action': FINISH, 'reason': settled, **stale}
     startable = [(entry.path.stem, parsed[entry.path].touches) for entry in entries if entry.kind == frontier.START]
     if not startable:
-        return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries))
+        return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries), **stale)
     wave = wave_step(startable, ledger_owners(folder))
     if wave['mode'] == PARALLEL and stops[PARALLEL_PICK] == ASK:
         return question(PARALLEL_PICK, wave['reason'], mode=wave['mode'], tickets=wave['tickets'])   # the checklist to show

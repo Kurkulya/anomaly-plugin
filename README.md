@@ -65,6 +65,7 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
 | 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. Each ticket is built by a **build runner**, a subagent of its own, so the conduct window holds only short summaries (and a late hand-back it relays to a runner). After ship it runs `observe` by itself, unless you set `observe_offer` to `ask`. |
+| 5 | `anomaly:pilot` | Drives conduct for you in the desktop app. It starts a conduct session, and when conduct needs a fresh session it clears that session and starts conduct there again. It waits while you answer conduct's questions in that session, and ends when the MR is ready. |
 | 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise; a docs AC is checked by review) to a reviewed, verified merge. |
 | 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
@@ -73,7 +74,7 @@ agents (code, feature, security, plan) and returns their findings. `anomaly:diag
 bug's root cause and leaves a ready ticket for `build`.
 
 You start the first four stages by typing them; they are not in the skill list. `build`,
-`conduct` and `ship` act only when you ask for them.
+`conduct`, `pilot` and `ship` act only when you ask for them.
 
 ### Audits
 
@@ -112,6 +113,9 @@ You start the first four stages by typing them; they are not in the skill list. 
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
   (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
   [User stops](docs/reference.md#user-stops).
+- **MR size budget**: an `mr_lines:` key, in the profile only, sets how many changed lines one
+  merge request should hold. Above it slice proposes a split, and conduct's MR size line adds
+  `over budget`. See MR size budget in [Ports and the repo layer](docs/reference.md#ports-and-the-repo-layer).
 
 The plugin itself holds no environment facts. Your own tools and names come in only through the
 profile and the repo override files.

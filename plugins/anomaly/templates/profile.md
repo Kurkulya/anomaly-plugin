@@ -86,6 +86,9 @@ models:
 # Names and core defaults: see User stops in the reference.
 # user_stops:
 #   context_stop: ask
+# Optional: the MR size budget in changed lines, a positive whole number. Above it slice
+# proposes a split and conduct marks the MR "over budget". Core default: 1500.
+# mr_lines: 1500
 ---
 
 Free text after the closing line is ignored.

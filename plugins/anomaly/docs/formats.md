@@ -113,7 +113,7 @@ The `specify` line starts its text with `ACs: AC-1, AC-2, …;`: every AC id of 
 run, then the claim-check result. `check stories` reads those ids.
 
 A choice made at a user stop without asking writes the text `auto: <stop> → <choice>`; the next stop
-report lists those lines (the stop names: User stops in the reference). Each observe candidate of a build runner's close summary or branch tip is a line with the text `candidate: <line>`, which observe's auto mode reads.
+report lists those lines (the stop names: User stops in the reference). Each observe candidate of a build runner's close summary or branch tip is a line with the text `candidate: <line>`, which observe's auto mode reads. Conduct's `conduct: fresh session` line, written before its fresh-session card, is read by `conduct next` when it is the newest line.
 
 ## Triage words
 

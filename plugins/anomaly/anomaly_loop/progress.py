@@ -55,7 +55,7 @@ PICKED_BY_OPTION, PICKED_BY_BRANCH, PICKED_BY_NEWEST_LOG = 'unit-option', 'branc
 BRANCH_PORT, SLUG = 'branch', '<slug>'
 PLACEHOLDER = re.compile(r'<[^<>]*>')
 DONE_KIND = 'done'                    # the kind of a done ticket, which has no frontier entry
-WAVE_STAGE, WAVE_TEXT = 'conduct', 'wave '   # a wave line of log.md: `<time> conduct: wave ...`
+WAVE_STAGE, WAVE_TEXT = conduct.LOG_STAGE, 'wave '   # a wave line of log.md: `<time> conduct: wave ...`
 READ_ERRORS = (RecordError, OSError)   # a file that cannot be read, or is not UTF-8 (files.read_input)
 
 
@@ -154,15 +154,16 @@ def unit_report(home, unit, warnings):
 
 
 def mr_gate(folder, warnings):
-    """{link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of the unit's mr.md
-    (mr.read_state), each None when absent; None when mr.md cannot be read (then a text in `warnings` names it)."""
+    """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr.read_state) and the shas of its
+    `Reviewed:` and `Verified:` lines (mr.gate_sha), each None when absent; None
+    when mr.md cannot be read (then a text in `warnings` names it)."""
     try:
         state = mr.read_state(folder / mr.STATE_FILE)
     except READ_ERRORS as error:
         warnings.append(f'{mr.STATE_FILE} cannot be read, mr shows null: {error}')
         return None
-    return {'link': state.get(mr.MR_LABEL), 'reviewed': state.get(mr.REVIEWED_LABEL),
-            'verified': state.get(mr.VERIFIED_LABEL)}
+    return {'link': state.get(mr.MR_LABEL), 'reviewed': mr.gate_sha(state, mr.REVIEWED_LABEL),
+            'verified': mr.gate_sha(state, mr.VERIFIED_LABEL)}
 
 
 def build(folder, home, picked_by):

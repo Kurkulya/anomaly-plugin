@@ -46,7 +46,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 5. `anomaly:facts` (`explore` role: model, effort if set) checks the wave's code claims and returns only the claims that are false or moved, one line each. [O14, L3, AC-16] A long check: say it takes minutes first; a stated tool limit cites its source and a workaround. [N7]
 6. Each such claim: `ticket amend`, no `--after`. A claim whose fix changes the scope goes to the user; the wave waits. [O14, AC-17]
 7. Research the wave needs: an agent (`deep_analysis` role, effort) writes `<unit>/research/NN-slug.md`; `ticket amend <ticket> 'research notes: <path>'` puts the path, not the text, on the ticket build reads. [O13, D-6, AC-20]
-8. Show the plan: one line per ticket, `<NN-slug> | touches: <paths of its Touches: line>`. [N7, AC-18] `conduct next` (step 14's, or run it): `wave` runs its `tickets` (`parallel`: PARALLEL.md); `ask_user` asks its `stop`, but `in_progress` resumes (step 2 confirmed it); `frontier`: step 2; `parallel_pick`: show `tickets`, run the pick; `context_stop`: here (first) or step 16, here reruns it without `--context`; `finish`: Finish; `fresh_session`: step 15. [O44, AC-19, N1]
+8. Show the plan: one line per ticket, `<NN-slug> | touches: <paths of its Touches: line>`. [N7, AC-18] `conduct next` (step 14's, or run it): `wave` runs its `tickets` (`parallel`: PARALLEL.md); `ask_user` asks its `stop`, but `in_progress` resumes (step 2 confirmed it); `frontier`: step 2; `parallel_pick`: show `tickets`, run the pick; `context_stop`: here (first) or step 16, here reruns it without `--context`; `finish`: Finish; `done`: stop; `fresh_session`: step 15. [O44, AC-19, N1]
 
 ## Run
 
@@ -57,16 +57,16 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 ## Report
 
 12. `log add`: `merge <NN-slug>` and `stop <why>`, one line each; no cost numbers. [AC-28]
-13. `measure --quiet`, once; print nothing about it; a nonzero exit neither stops the run nor prints a line. Then `conduct status`; on its exit 2 "no lines for work unit" only: `worklog add`, then it again. [N6, AC-32] Print its five lines. With an MR, one more line: `MR size: <n> changed lines`, n = insertions + deletions of `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without one, nothing about size. [N2, N3, AC-29]
+13. `measure --quiet`, once; print nothing about it; a nonzero exit neither stops the run nor prints a line. Then `conduct status`; on its exit 2 "no lines for work unit" only: `worklog add`, then it again. [N6, AC-32] Print its five lines. With an MR, one more line: `MR size: <n> changed lines`, plus `, over budget` when n passes the `budget mr_lines` line of `ports`, n = insertions + deletions of `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without one, nothing about size. [N2, N3, AC-29, AC-49]
 
 ## Go on or stop
 
 14. No open decision, tip not red: `conduct next` (`fresh_session` step 15, `finish` Finish), then step 4; step 8 acts on it. Stop for a scope change, a red tip, the ready gate. Held `decision` Amended lines (close summary, Branch tip, inline build): one yes at the next real stop (one asking the user), then `ticket amend` each; a no writes none; one for a ticket of the next wave makes that wave's start a real stop. Unasked: `log add` `auto: <stop> → <choice>` (`parallel_pick → parallel`, `context_stop → fresh_session`); the next stop report lists the `auto:` lines. At a stop, offer the next steps as buttons if a question tool exists, else text. [C2, Amended 2026-10-09] While the user decides, prepare the next claim check. [N1, O44, O43, AC-30] Every stop of a run (a blocker, an `anomaly:` line, a red tip, a scope change, a failed verify) first writes `worklog add` if this run wrote none. [AC-32]
-15. `<estimate>` in `conduct next`: context tokens. `fresh_session`: after any report, held `decision` lines in one yes before step 16's fresh-session card; none held: the card at once, no question. [N13, L4, AC-31]
+15. `<estimate>` in `conduct next`: context tokens. `fresh_session`: after any report, held `decision` lines in one yes, then `log add` `fresh session`, before step 16's fresh-session card; none held: line and card at once, no question. [N13, L4, AC-31]
 
 ## Chip mode
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, open decisions). Desktop app: a chip (`spawn_task`) with the text; plain CLI: print it. Never `/clear`. [O11, K1, AC-31, AC-60]
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, open decisions). Desktop app: a chip (`spawn_task`) with the text; plain CLI, or the argument `pilot`: print it as plain text, no chip. Never `/clear`. [O11, K1, AC-31, AC-60]
 
 ## Finish: `frontier` says the unit is finished
 

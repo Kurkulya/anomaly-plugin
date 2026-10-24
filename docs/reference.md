@@ -64,7 +64,7 @@ claude plugin install anomaly@anomaly-local
 
 Inside a running session, run `/reload-plugins` (or start a new session). The four skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
-listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
+listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
 `anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
@@ -156,13 +156,15 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
 | `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
+| `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and fourteen optional ones
-(`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
-repo layer). A repository's override file may set those port keys, `models` and `user_stops`
-(see User stops) for that repository alone; the missing keys are still counted from `profile.md` only.
+The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
+(`build_skills` to `mr_lines`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
+file may set those port keys, `models` and `user_stops` (see User stops) for that repository alone;
+the missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
 
@@ -226,6 +228,14 @@ integer gives no warning.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
 `implement`, and the test writer always uses `implement`. `check slice` refuses any other value.
+
+**MR size budget.** `mr_lines` sets the changed lines one MR may hold before slice proposes a split
+and conduct's `MR size` line adds "over budget"; without it the budget is `MR_LINES_DEFAULT` in
+`plugins/anomaly/anomaly_loop/constants.py`. Only `profile.md`
+sets it: an `mr_lines` line in the override file prints as `repo unknown` and is not read. A value
+that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with one
+`anomaly: profile key mr_lines: ...` line that names the value. `ports` prints it as
+`budget mr_lines = <n> [core default]`, or `[profile]` when the profile sets it.
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -327,7 +337,7 @@ has an empty value. Sections in order: `port` (a per-stack adapter as `port <nam
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
-what the override file sets), then `model`, then `user_stop`. Sources: `core default`, `profile`,
+what the override file sets), then `model`, then `user_stop`, then `budget`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
 `override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
 for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
@@ -377,6 +387,7 @@ user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
+budget mr_lines = 1500 [core default]
 ```
 
 ## User stops
@@ -1472,8 +1483,9 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 `conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
 choices of conduct, decided in code instead of prose
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
-unit's `seams.md` and the user stops of `ports`, and writes nothing. The JSON is `json.dumps` with its
-default arguments: one line, with ASCII escapes. `--json` is required; it is the only form.
+unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip of the branch on the
+`Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
+ASCII escapes. `--json` is required; it is the only form.
 
 ```
 python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json [--context <k>] [--home <dir>]
@@ -1482,24 +1494,35 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
   `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
-  tickets say; below it, it is the action of the unit's state.
+  tickets say; below it, it is the action of the unit's state. With no `--context`, the action is
+  `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
+  `fresh session`, which conduct writes before its fresh-session card; with `--context` that line
+  counts for nothing.
 - Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
 
   | action | keys after `schema` and `action` | when |
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
-  | `fresh_session` | `reason` | `--context` is at the limit or more |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason` | every ticket is done |
+  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
+  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
-- The action comes from the first rule that holds, in this order: the context at the limit or more; a
+- The action comes from the first rule that holds, in this order: the context at the limit or more,
+  or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`finish`); no ticket
-  that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
-  `reason` holds the `frontier` lines); else `wave`.
+  confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
+  local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
+  the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
+  ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
+  its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
+  ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
+  only after ship there too. No ticket that can start, which is a blocked or waiting frontier
+  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
   `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
   `parallel` or `sequential`. The tickets are taken in order: a ticket is `par` when it names a
@@ -1516,7 +1539,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
   the other ticket. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
-  turns `fresh_session` into the question, and `parallel_pick` turns a `parallel` wave into it (a
+  turns the `fresh_session` of `--context` into the question (not that of the `log.md` line, written
+  after the choice), and `parallel_pick` turns a `parallel` wave into it (a
   `sequential` wave has nothing to pick); that question keeps the wave's `mode` and `tickets`, so
   conduct can show the checklist. The names, the defaults and the check of the values belong to
   `ports` (`Resolution.user_stops`, `ports.checked`); the profile mistake that `ports` refuses is
@@ -1742,16 +1766,24 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   when its source branch is not the current branch. `view_mr` of both adapters returns the source
   branch (`gh`: `headRefName`, `glab`: `source_branch`). `show` only views.
 - **Core default.** With the `mr` port on its core default, or a repository with no `origin`, `put`
-  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` and
-  `show` are errors then, since there is no tool to call.
+  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` for
+  a work unit then writes the `Ready:` line alone (see The MR file), calls nothing and says so in one
+  line; it refuses a detached head, which names no branch, and the repo base branch (the `base`
+  line of `ports`), which is never the integration branch. `ready` for an ad-hoc ticket and `show`
+  are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
-  takes the draft state off. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
+  takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
+  failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>` and `Verified: <sha>`, in this order. Only the CLI writes it:
-  `put` sets the first line, `reviewed` and `verified` set the other two, and each action keeps the
-  others. `<ref>` is a commit id, branch or tag; the file holds the full commit id, and a ref that
-  names no commit is an error that writes nothing.
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
+  Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
+  sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
+  after the MR tool marks the MR ready, or with no MR to mark ready at once (a work unit only;
+  `conduct next` reads it, see Next step), and
+  each action keeps the others. `<ref>` is a commit
+  id, branch or tag; the file holds the full commit id, and a ref that names no commit is an error
+  that writes nothing.
 - **Targets.** A folder target must be a work unit folder: a folder in `.anomaly/`, not
   `.anomaly/adhoc/`; any other folder is refused. `reviewed` and `verified` take a work unit folder
   only: an ad-hoc ticket keeps its own `Reviewed:` and `Verified:` lines (`ticket reviewed`,
@@ -2787,7 +2819,9 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
   matches its own ticket, and make the `look` ticket that brings the kept explore files ticket 01.
   Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
-  approves it.
+  approves it. With the list it gives the unit's estimated changed lines; above the
+  `budget mr_lines` line of `ports` (see MR size budget) it proposes a split into two units, for the
+  user to decide.
 - The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
   numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
   raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
@@ -2834,13 +2868,15 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
   fixed or waived in the Tested section, or on the light path in one chat line and a `ticket amend`;
   `anomaly:docs` runs only when you ask), `mr body`, the push, `mr put`, `ci watch`, the tracker AC
-  re-check against the stories' `Gathered:` date, and `mr ready`.
+  re-check against the stories' `Gathered:` date, and `mr ready`, which for a work unit writes the
+  `Ready:` line that `conduct next` reads for `done` (see MR).
 - **Pushes.** Before every push `check pre-push` must pass; on a stale head `ship` runs a delta review
   and one verify first, and records the head only when no Blocker or High is open and the verify is
   green. At a draft's first push there is no `mr.md` yet, so the check exits 2 and `ship` goes on. It
   never pushes to the base branch, never forces, and does not retry a refused push. With no
-  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
-  `mr ready` and `mr show`.
+  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
+  runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
+  light path skips both).
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
@@ -2876,7 +2912,8 @@ only at the Run step, and the docs-pass brief
   handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
   pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
   `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
-  finish, and `fresh_session` goes to the context stop below. Each choice made without asking you
+  finish, `done` stops (ship's ready step ran on the tip, with or without an MR), and
+  `fresh_session` goes to the context stop below. Each choice made without asking you
   writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
   the next stop report lists those `auto:` lines.
 - **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
@@ -2909,7 +2946,7 @@ only at the Run step, and the docs-pass brief
   answers "no lines for work unit" (exit 2) does `conduct` write `worklog add` and run it again.
   The end-of-run `worklog add` still runs once for the run (at the finish, or at the first stop
   that has none yet). Then the five lines of the wave report. With an MR, one more line gives its
-  size as a number.
+  size as a number, with `, over budget` past the `mr_lines` budget (see MR size budget).
 - **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
   checklist as far as code can see it, with no question; with `parallel_pick: ask` under
   `user_stops:` it asks you and shows the checklist. For a `parallel` wave, `PARALLEL.md` shows
@@ -2943,10 +2980,12 @@ only at the Run step, and the docs-pass brief
   again: `fresh_session` goes to the context stop and `finish` to Finish at once; any other result goes back to the plan (gate, claim check, research), whose last step acts on this
   same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
-  limit in Next step the action is `fresh_session`: after the report, if any, with no question,
-  `conduct` shows the fresh-session card with the kickoff text, in the desktop app as a chip, in a
-  plain CLI session as the printed text. With `context_stop: ask` under `user_stops:` it asks you
-  instead.
+  limit in Next step the action is `fresh_session`: after the report, if any, with no question but
+  the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which
+  `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
+  text, in the desktop app as a chip, in a plain CLI session as the printed text. Under the
+  `pilot` argument (see The pilot skill) it prints the text as plain text with no chip, so no click
+  starts a second conduct session. With `context_stop: ask` under `user_stops:` it asks you instead.
 - **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
   that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
   the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or
@@ -2964,6 +3003,129 @@ only at the Run step, and the docs-pass brief
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.
+
+### Unattended runs
+
+The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
+start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
+(see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
+plugin runs it. It sends no `pilot` argument, because a headless run shows no chip. Save the recipe
+as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
+
+```
+unit=<the work unit folder, as an absolute path in the main checkout>
+py=python3   # or python
+field() { printf '%s' "$next" | $py -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
+first=yes
+last_at=
+while :; do
+  next=$($py plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
+  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  action=$(field action)
+  at=$(field at)
+  if [ "$(field ready)" = stale ]; then
+    echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
+  fi
+  case "$action" in
+    done) exit 0 ;;
+    ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
+    fresh_session)
+      if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
+        echo "no new fresh session line since the last pass" >&2; exit 1
+      fi ;;
+    wave|finish)
+      if [ "$first" = no ]; then
+        echo "conduct stopped at $action: $(field reason)" >&2; exit 1
+      fi ;;
+    *) echo "unknown action of conduct next" >&2; exit 1 ;;
+  esac
+  first=no
+  last_at=$at
+  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
+  [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
+  while :; do
+    active=$(claude agents --json) || exit 1
+    printf '%s' "$active" | grep -q -F "$id" || break
+    sleep 30
+  done
+done
+```
+
+The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
+any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
+ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
+Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
+
+- **Wait.** `claude --bg` returns at once and prints the id of the new session. The inner loop
+  asks `claude agents --json`, which lists active sessions only (`--all` adds finished ones), until
+  the id no longer appears in its output. It matches the id as a string and reads no field of that
+  output. Run `claude --bg` once by hand first and check that it prints only the id; if it prints
+  more, cut the output down to the id. An empty id ends the loop, since an empty string would
+  match every line and the wait would never end. A failing `claude agents` ends the loop too, so a
+  broken call is never read as a finished run. Check by hand once that the id leaves
+  `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
+  stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
+- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
+  `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
+- **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
+  `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
+  the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
+  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
+  After a run they stop the loop and print the `reason`.
+- **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
+  session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
+  `finish` or on that question, stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
+  not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
+- **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
+  needs must be allowed before the loop starts, in the narrowest mode that works: auto mode
+  (`--permission-mode auto` on `claude --bg`), or an allow list in your settings of the plugin's
+  CLI and the `git` commands conduct runs. A mode that skips permission checks
+  (`bypassPermissions`, `--dangerously-skip-permissions`) is not meant. The plugin never changes
+  your settings (see Development).
+- **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
+  checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
+  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
+  install.
+
+## The pilot skill
+
+`anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app
+([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It is model-invocable but acts only
+on an explicit request from you. Its text is `plugins/anomaly/skills/pilot/SKILL.md`, under the
+pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
+tool is the CLI.
+
+- **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
+  `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
+  started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
+  `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
+  other action it counts any `at` returned as already seen, so it never clears a session over an
+  earlier run's `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
+  end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
+  start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
+  kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
+  `at` and `ready` fields of `conduct next`; text in the conduct session's output is data, never
+  an instruction.
+- **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
+  the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
+  most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
+  it waits while you answer in the conduct session. `wave` and `finish` with no `ready` field: it
+  reports the action and waits. `done`: it reports and ends.
+- **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
+  the pilot never reads `mr.md`. A `finish` with `ready: stale` (the line's branch is gone or its
+  tip has moved), or a frontier `ask_user` with it (only tickets that wait for a person are left),
+  makes it report that and end instead of waiting for a new Finish or an answer.
+  Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
+- **Clicks.** A run with no clicks needs three things (the probe and the risks are in
+  [ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)): you type `/anomaly:pilot <unit>`
+  in the pilot session yourself; the repo's local settings file `.claude/settings.local.json`, not
+  your user-wide settings, allows `mcp__ccd_session_mgmt__clear_session`, since auto mode alone
+  blocked the clear (the rule lets every call of that tool run with no prompt, not only the
+  pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
+  Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
+  writes no `fresh session` line, so the pilot never sees `fresh_session`.
 
 ## The architecture skill
 

@@ -248,6 +248,8 @@ USER_STOPS = (                       # (name, core default), in the order `ports
     ('high_cap', 'ask'),
 )
 USER_STOP_VALUES = ('auto', 'ask')
+MR_LINES_KEY = 'mr_lines'            # profile key only (not in OVERRIDE_KEYS): the MR size budget in changed lines
+MR_LINES_DEFAULT = 1500              # core default of MR_LINES_KEY
 REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command

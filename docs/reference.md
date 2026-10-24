@@ -609,6 +609,11 @@ a spawn's seconds are the latest minus the earliest timestamp of its `agent-*.js
 to a whole second, summed per `agentType` and per `model` (`unknown` when the `.meta.json` has
 none). A spawn file with fewer than two timestamps adds 0. Rows scanned before these two keys
 existed lack them; `measure --full` adds them, but only for transcripts still on disk.
+`active_seconds_by_type` and `active_seconds_by_model` sum the same spawns per `agentType` and per
+`model`, but leave out every gap longer than `ACTIVE_GAP_SECONDS` between two timestamps, as
+`active_min` does; each spawn's value is rounded to a whole second. Idle time between warm resumes
+stays in the span keys only. Rows scanned before these fields existed lack them; `measure --full`
+fills them, but only for transcripts still on disk.
 
 After `weighted tokens:`, the summary prints one `subagent seconds:` line: the `seconds_by_type`
 of all rows added up per agent type, largest first (for example
@@ -636,6 +641,21 @@ never guessed. `skipped_entries` counts assistant entries without `message.model
 is not a string) or `message.usage` (a `<synthetic>` entry is not counted) and `skipped_spawns` the spawn files without
 a `.meta.json`. Rows scanned before these fields existed lack them; `measure --full` fills them,
 but only for transcripts still on disk.
+
+A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
+and subagents), from the dated `PRICES` table in `constants.py` (USD per million tokens). `total`
+is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`), `by_model` per model id
+as written, and `by_part` per price part: `input`, `cache_write_5m`, `cache_write_1h`,
+`cache_read`, `output`. The two cache writes are priced apart from
+`usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`; a call with no
+`cache_creation` split prices all its writes at the 5-minute rate and is counted in
+`unsplit_write_calls`. A call finds its price row by family and version in its model id
+(`claude-opus-5-5` is Opus 5.5); a Haiku call whose prompt is over `LONG_PROMPT_TOKENS` takes the
+higher Haiku row (`LONG_PROMPT_PRICES`). A call whose model id matches no row adds no dollars, is
+never guessed, and is counted per model in `unpriced_calls_by_model`; its agent shows in
+`by_agent` with 0, its model is left out of `by_model`. Each dollar value is rounded to 6
+decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
+only for transcripts still on disk.
 
 After the `subagent seconds` lines, the summary prints one `not measured:` line when the
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example

@@ -33,6 +33,17 @@ METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is ta
 MODEL_FACTORS = {'haiku': 0.05, 'sonnet': 1, 'opus': 2, 'fable': 5}
 LONG_PROMPT_TOKENS = 100_000
 LONG_PROMPT_FACTORS = {'haiku': 0.25}
+# List prices in USD per million tokens, one row per model, in the order of PRICE_PARTS, read PRICES_DATE from
+# platform.claude.com/docs/en/about-claude/pricing
+# A call's row is the one whose `<family>-<major>-<minor>`
+# key is in its model id, not followed by another digit; a call over LONG_PROMPT_TOKENS of prompt takes its
+# LONG_PROMPT_PRICES row when there is one. Re-read the prices before changing a value; a model with no row
+# adds no dollars and is never guessed.
+PRICES_DATE = '2026-10-24'
+PRICE_PARTS = ('input', 'cache_write_5m', 'cache_write_1h', 'cache_read', 'output')
+PRICES = {'opus-5-5': (4, 5, 8, 0.20, 20), 'sonnet-5-5': (2, 2.50, 4, 0.10, 10),
+          'haiku-5-5': (0.10, 0.125, 0.20, 0.01, 0.50), 'fable-5-1': (10, 12.50, 20, 0.25, 50)}
+LONG_PROMPT_PRICES = {'haiku-5-5': (0.50, 0.625, 1, 0.05, 2.50)}
 
 # ---------- vocabularies ----------
 

@@ -1540,8 +1540,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   with another `par` ticket, no seam owner edited by two of them). Any other ticket is `seq`, and its
   `reason` names the clash or says it lists no touched path. The wave is `parallel` only with two or
   more `par` tickets; with fewer, every ticket is `seq` and `mode` is `sequential`. This is the
-  checklist as far as code can see it, and conduct runs the `par` and `seq` picks as given: there is
-  no size rule ([ADR-0038](adr/0038-conduct-follows-the-parallel-picks-of-conduct-next.md)).
+  checklist's pick rule, and conduct runs the `par` and `seq` picks as given:
+  there is no size rule ([ADR-0038](adr/0038-conduct-follows-the-parallel-picks-of-conduct-next.md)).
 - A ticket's touched paths are the file paths of its `Touches:` line (`ticket.touched_paths`): a word
   outside brackets that looks like a file (`seams.looks_like_file`: a `/`, or a lowercase extension, as in `a.py`,
   `main.c` or `.gitignore`; not `e.g` or `v1.2`), or a backticked word that starts with a capital (`Makefile`). A bracketed note is never read for paths. The seam rule is per `seams.md`

@@ -156,11 +156,12 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
 | `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
+| `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default 1500). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and fourteen optional ones
-(`build_skills` to `upstream_repo`). The pipeline reads some of them as ports (see Ports and the
+There are nine required keys (`tracker` to `issue_source`) and fifteen optional ones
+(`build_skills` to `mr_lines`). The pipeline reads some of them as ports (see Ports and the
 repo layer). A repository's override file may set those port keys, `models` and `user_stops`
 (see User stops) for that repository alone; the missing keys are still counted from `profile.md` only.
 
@@ -226,6 +227,13 @@ integer gives no warning.
 A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
 `implement`, and the test writer always uses `implement`. `check slice` refuses any other value.
+
+**MR size budget.** `mr_lines` sets the changed lines one MR may hold before slice proposes a split
+and conduct's `MR size` line adds "over budget"; without it the budget is 1500. Only `profile.md`
+sets it: an `mr_lines` line in the override file prints as `repo unknown` and is not read. A value
+that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with one
+`anomaly: profile key mr_lines: ...` line that names the value. `ports` prints it as
+`budget mr_lines = <n> [core default]`, or `[profile]` when the profile sets it.
 
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
@@ -327,7 +335,7 @@ has an empty value. Sections in order: `port` (a per-stack adapter as `port <nam
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
-what the override file sets), then `model`, then `user_stop`. Sources: `core default`, `profile`,
+what the override file sets), then `model`, then `user_stop`, then `budget`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
 `override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
 for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
@@ -377,6 +385,7 @@ user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
+budget mr_lines = 1500 [core default]
 ```
 
 ## User stops
@@ -2787,7 +2796,9 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
   matches its own ticket, and make the `look` ticket that brings the kept explore files ticket 01.
   Without either, it slices as before.
 - It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
-  approves it.
+  approves it. With the list it gives the unit's estimated changed lines; above the
+  `budget mr_lines` line of `ports` (see MR size budget) it proposes a split into two units, for the
+  user to decide.
 - The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
   numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
   raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`

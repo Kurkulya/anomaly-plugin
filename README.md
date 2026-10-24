@@ -112,6 +112,9 @@ You start the first four stages by typing them; they are not in the skill list. 
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
   (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
   [User stops](docs/reference.md#user-stops).
+- **MR size budget**: an `mr_lines:` key, in the profile only, sets how many changed lines one
+  merge request should hold. Above it slice proposes a split, and conduct's MR size line adds
+  `over budget`. See MR size budget in [Ports and the repo layer](docs/reference.md#ports-and-the-repo-layer).
 
 The plugin itself holds no environment facts. Your own tools and names come in only through the
 profile and the repo override files.

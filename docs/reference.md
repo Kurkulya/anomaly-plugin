@@ -892,7 +892,8 @@ uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 
 `calibrate` is the weekly review. Say "calibrate" or "review the backlog" (or follow the
 nudge). The skill is `anomaly:calibrate`; it runs only when asked. It runs `measure`, shows the
-digest, tidies the backlog, lets you pick one batch of problems to fix, and records the batch
+digest and the week's list-price dollars by model (`calibrate usage`; the skill asks you for the
+`/usage` percentage), tidies the backlog, lets you pick one batch of problems to fix, and records the batch
 as one experiment. A script does the ranking, the recording and the arithmetic:
 
 ```
@@ -905,6 +906,7 @@ python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signa
 python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
 python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
 python plugins/anomaly/scripts/anomaly.py calibrate drop    --home <dir> <signature> --reason '<text>'
+python plugins/anomaly/scripts/anomaly.py calibrate usage   --home <dir> [--pct <n>]
 ```
 
 Every action also takes the `--data`, `--user-config` and `--plugin-root` options of `digest`.

@@ -1565,10 +1565,12 @@ class UsageCommandTest(CalibrateCase):
 
     def test_pct_stores_the_week_in_usage_jsonl_and_a_value_outside_1_to_100_is_refused_naming_the_range(self):
         self.write_week()
+        repo = GitFixture(self.home)   # home in a git repository: the usage line is committed alone
         code, out, err = self.cli('usage', '--pct', '40')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.stored(), [{'date': TODAY.isoformat(), 'usd_7d': 4.5, 'usage_pct': 40}])
-        self.assertIn('commit: ', out)
+        self.assertIn(f"commit: {repo.git('rev-parse', 'HEAD').strip()[:7]}", out)
+        self.assertEqual(repo.git('show', '--name-only', '--format=', 'HEAD').split(), [constants.USAGE_FILE])
         for bad in ('0', '101'):
             with self.subTest(pct=bad):
                 assert_cli_error(self, self.cli('usage', '--pct', bad), '1 to 100')

@@ -959,6 +959,16 @@ class PutTests:
         self.assert_no_tool_call()
         self.assertFalse((folder / 'mr.md').exists())
 
+    def test_put_names_an_origin_on_another_host_before_a_missing_body_file(self):
+        """mr.tool_and_project runs first: the origin is checked before the body file is read."""
+        self.point_origin(SELF_HOSTED)
+        folder = self.unit()
+        (folder / 'mr-body.md').unlink()
+        result = self.run_mr('put', folder)
+        assert_cli_error(self, result, 'git.example.com')
+        self.assertNotIn('mr body', result[2])
+        self.assert_no_tool_call()
+
 
     def test_put_refuses_a_body_file_with_a_privacy_problem_and_calls_nothing(self):
         """AC-37 (Amended, cumulative review): a body file edited by hand is checked again before it leaves the machine."""
@@ -1047,6 +1057,33 @@ class PrintOnlyTest(PutSetup, MrCase):
         self.set_port('gh')
         self.assert_printed_and_unchanged(self.unit())
 
+    def test_with_no_mr_to_mark_ready_ready_writes_the_ready_line_calls_nothing_and_says_so_in_one_line(self):
+        """D-56 Amended 2026-10-24 (done only after ship): with no origin (the port names gh), then on the core
+        default (no port, a github.com origin), `ready` for a unit with no MR line writes `Ready: <head> <branch>`
+        and prints one line; `show` is still an error."""
+        tip = self.repo.git('rev-parse', 'HEAD').strip()
+        branch = self.repo.git('branch', '--show-current').strip()
+        for label, port, origin in (('no origin', 'gh', None), ('core default', '', ORIGINS['gh'])):
+            with self.subTest(label):
+                self.set_port(port)
+                if origin:
+                    self.point_origin(origin)
+                folder = self.unit()
+                (folder / 'mr.md').unlink(missing_ok=True)
+                code, out, err = self.run_mr('ready', folder)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len(out.splitlines()), 1, out)
+                self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'Ready: {tip} {branch}'])
+                assert_cli_error(self, self.run_mr('show', folder))
+                self.assert_no_tool_call()
+
+    def test_with_no_mr_to_mark_ready_ready_on_a_detached_head_is_an_error_and_writes_nothing(self):
+        """D-56 Amended 2026-10-24: a `Ready:` line needs the branch it ran on."""
+        self.repo.git('checkout', '-q', '--detach')
+        folder = self.unit()
+        assert_cli_error(self, self.run_mr('ready', folder), 'detached')
+        self.assertFalse((folder / 'mr.md').exists())
+
 
 class UnknownAdapterTest(PutSetup, MrCase):
     def test_an_mr_port_value_that_is_no_adapter_is_one_error_naming_the_known_ones(self):
@@ -1108,24 +1145,13 @@ class GateLineTest(MrCase):
         return run_cli('mr', action, str(self.folder), ref, '--repo', str(self.repo.root), '--home', str(self.home))
 
     def test_reviewed_and_verified_write_the_full_id_of_a_short_ref_and_of_a_branch_name(self):
-        """AC-46; D-56 Amended (Verified line names the branch): `verified` adds the current branch, the one it ran
-        on, after the sha (here not the branch of the ref); `reviewed` writes the sha alone."""
+        """AC-46."""
         for action, ref in (('reviewed', self.c1[:7]), ('verified', 'feat/gate-demo')):
             code, out, err = self.run_gate(action, ref)
             self.assertEqual(code, 0, (action, out, err))
         lines = [line.strip() for line in (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines()]
-        branch = self.repo.git('branch', '--show-current').strip()
-        self.assertTrue(branch)
         self.assertIn(f'Reviewed: {self.c1}', lines)
-        self.assertIn(f'Verified: {self.c2} {branch}', lines)
-
-    def test_verified_on_a_detached_head_writes_the_sha_alone(self):
-        """D-56 Amended (Verified line names the branch): no branch to name, so the line has the old form."""
-        self.repo.git('checkout', '-q', '--detach')
-        code, out, err = self.run_gate('verified', self.c2)
-        self.assertEqual(code, 0, (out, err))
-        lines = [line.strip() for line in (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines()]
-        self.assertEqual(lines, [f'Verified: {self.c2}'])
+        self.assertIn(f'Verified: {self.c2}', lines)
 
     def test_reviewed_and_verified_keep_the_ready_line(self):
         """AC-56 (Amended): `Ready` is one of the mr.md lines, so a gate write does not drop it."""
@@ -1170,8 +1196,7 @@ class GateLineTest(MrCase):
         self.put_ticket('02', 'bravo', 'look .anomaly/demo-unit/proof/02-look.md')
         code, out, err = self.run_gate('verified', self.c2)
         self.assertEqual(code, 0, (out, err))
-        state = mr.read_state(self.folder / 'mr.md')
-        self.assertEqual(mr.gate_sha(state, mr.VERIFIED_LABEL), self.c2)
+        self.assertIn(f'Verified: {self.c2}', (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines())
 
 
 class FinishTest(MrCase):

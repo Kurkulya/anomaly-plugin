@@ -48,15 +48,15 @@ current branch as its source (`check_same_mr`). `ready` takes the draft state of
 (constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
 must be on the host of the adapter (`gh`: github.com, `glab`: gitlab.com; any other host is an error, never guessed).
 With the port on its core default, or a repository with no `origin`, `put` only prints the title and body and
-nothing leaves the machine; `ready` and `show` are errors then. Without an `MR:` line, `ready` and `show` say to run
-`mr put` first.
+nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alone, calls nothing and says so in one
+line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
+run `mr put` first.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha> <branch>` and `Ready: <sha> <branch>`,
-in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is
-resolved to a full commit id through git; `verified` adds the current branch, none on a detached head), `ready` sets
-the last to the full id of the current head and the current branch after the MR tool marks the MR ready, and each
-leaves the other lines as they were. `gate_sha` reads the sha of a gate line, `verified_of` and `ready_of` the sha and
-branch; an older `Verified:` line with the sha alone gives its sha and no branch. A work
+The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
+order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
+to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
+after the MR tool marks the MR ready, or at once with no MR to mark ready, and each leaves the other lines as they
+were. `gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work
 unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
 which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
 (`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
@@ -407,10 +407,16 @@ def project_of(repo, name):
 
 def tool_and_project(repo, resolution):
     """(adapter name, origin project) of the MR tool for `repo`: the name is None on the mr port's core default and
-    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only;
-    `ready` and `show` are errors). An unknown port value or an origin on another host raises."""
+    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only,
+    `ready` writes a unit's `Ready:` line alone, `show` is an error). An unknown port value or an origin on another
+    host raises."""
     name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
     return name, None if name is None else project_of(repo, name)
+
+
+def no_mr_reason(name):
+    """Why there is no MR to call, for the adapter name of tool_and_project when its project is None."""
+    return 'the mr port is on its core default' if name is None else 'the repository has no origin remote'
 
 
 def mr_number(link, state_file):
@@ -448,11 +454,8 @@ def run_put(args, environ):
     name, project = tool_and_project(repo, resolution)
     title, body = read_title_and_body(found.body, args.target)
     check_privacy('mr put', title, body)
-    if name is None:
-        print_only(title, body, 'the mr port is on its core default')
-        return 0
     if project is None:
-        print_only(title, body, 'the repository has no origin remote')
+        print_only(title, body, no_mr_reason(name))
         return 0
     tool = ADAPTERS[name]
     state = read_state(found.state)
@@ -491,29 +494,30 @@ def existing_mr(args, environ):
 def ready_of(state):
     """(sha, branch) of the `Ready: <sha> <branch>` value in `state` (read_state), or None when it has no such
     line or the line names no branch."""
-    return sha_and_branch(state, READY_LABEL)
-
-
-def verified_of(state):
-    """(sha, branch) of the `Verified: <sha> <branch>` value in `state` (read_state), or None when it has no such
-    line or the line names no branch (a line written before `verified` added the branch holds the sha alone)."""
-    return sha_and_branch(state, VERIFIED_LABEL)
-
-
-def sha_and_branch(state, label):
-    """(sha, branch) of a `<label>: <sha> <branch>` value in `state`, or None with no line or no branch."""
-    sha, _, branch = state.get(label, '').partition(' ')
+    sha, _, branch = state.get(READY_LABEL, '').partition(' ')
     return (sha, branch.strip()) if sha and branch.strip() else None
 
 
 def gate_sha(state, label):
-    """The sha of the `Reviewed:` or `Verified:` line in `state` (read_state): the first word of its value, so a
-    `Verified:` line with or without its branch gives the sha; None with no line."""
+    """The sha of the `Reviewed:` or `Verified:` line in `state` (read_state), the first word of its value; None
+    with no line."""
     value = state.get(label)
     return value.split()[0] if value else None
 
 
 def run_ready(args, environ):
+    found = locate(args.target)
+    repo = gitrepo.repo_for(args.repo)
+    name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
+    if project is None and found.unit:   # no MR to mark ready: the line alone records ship's ready step (D-56)
+        branch = current_branch(repo)
+        if not branch:
+            raise RecordError('the head is detached: check out the integration branch to write its Ready line')
+        state = read_state(found.state)
+        state[READY_LABEL] = f'{gitrepo.require_commit(repo, "HEAD")} {branch}'
+        write_state(found.state, state)
+        print(f'{READY_LABEL}: {state[READY_LABEL]} (no MR to mark ready: {no_mr_reason(name)})')
+        return 0
     tool, project, number, link, repo, found = existing_mr(args, environ)
     check_same_mr(tool, project, number, link, repo, environ)   # the current branch is the MR's source branch
     ready = f'{gitrepo.require_commit(repo, "HEAD")} {current_branch(repo)}' if found.unit else None
@@ -549,13 +553,11 @@ def write_gate(args, label):
         raise RecordError(f'mr verified: an open `Proof: {ticket.LOOK} {ticket.PROOF_WAVE} <n>` line in '
                           f'{", ".join(waiting)}; the wave ui_check report path replaces it first '
                           f'(`ticket proof <ticket> {ticket.LOOK} <report path>`)')
-    repo = gitrepo.repo_for(args.repo)
-    sha = gitrepo.require_commit(repo, args.ref)
-    branch = current_branch(repo) if label == VERIFIED_LABEL else ''   # the branch it ran on, as `ready` names it
+    sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
     state = read_state(found.state)
-    state[label] = f'{sha} {branch}' if branch else sha
+    state[label] = sha
     write_state(found.state, state)
-    print(f'{label}: {state[label]}')
+    print(f'{label}: {sha}')
     return 0
 
 

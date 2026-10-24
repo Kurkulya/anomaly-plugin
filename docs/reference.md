@@ -1483,8 +1483,8 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 `conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
 choices of conduct, decided in code instead of prose
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
-unit's `seams.md`, `log.md` and `mr.md`, the user stops and the `mr` port of `ports`, the `origin`
-remote and the tip of the branch on the `Ready:` or `Verified:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
+unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip of the branch on the
+`Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
 ASCII escapes. `--json` is required; it is the only form.
 
 ```
@@ -1505,9 +1505,9 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch (nor, with no MR to mark ready, such a `Verified:` line) |
-  | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch; with no MR to mark ready (the `mr` port on its core default, or no `origin`), the `Verified: <sha> <branch>` line (`mr verified`) does |
+  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
@@ -1519,12 +1519,10 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
   `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
   ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
-  its tip (`done`). In both cases, with no MR to mark ready (the `mr` port on its core default, or
-  no `origin`; `mr.tool_and_project`, the check `mr put` and `mr ready` use), a `Verified:` line
-  whose sha is the local tip of its branch gives `done` too, since ship runs no `mr ready` then; a
-  `Verified:` line with the sha alone (written before `mr verified` added the branch) gives no
-  `done`. No ticket that can start, which is a blocked or waiting frontier (`ask_user`,
-  `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
+  its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
+  ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
+  only after ship there too. No ticket that can start, which is a blocked or waiting frontier
+  (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
   `tickets`: one `{ticket, pick, reason}` each, `ticket` being the `NN-slug` stem. `mode` is
   `parallel` or `sequential`. The tickets are taken in order: a ticket is `par` when it names a
@@ -1609,7 +1607,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   that `frontier` would reject (no `Blocked by:` line, a blocker with no ticket file), is left out
   and a warning names it. A unit with no `tickets/` folder has an empty list.
 - `mr`: `{"link", "reviewed", "verified"}`, the values of the `MR:`, `Reviewed:` and `Verified:`
-  lines of `mr.md`, the last two as the sha alone (the branch on `Verified:` is left out). Each is null when its line is absent or has no value. `mr` itself is null when
+  lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
 - `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
   behind `worklog report`: the weighted tokens of the measured sessions of the unit (a float, such
@@ -1768,20 +1766,20 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   when its source branch is not the current branch. `view_mr` of both adapters returns the source
   branch (`gh`: `headRefName`, `glab`: `source_branch`). `show` only views.
 - **Core default.** With the `mr` port on its core default, or a repository with no `origin`, `put`
-  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` and
-  `show` are errors then, since there is no tool to call.
+  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` for
+  a work unit then writes the `Ready:` line alone (see The MR file), calls nothing and says so in one
+  line; it refuses a detached head, which names no branch. `ready` for an ad-hoc ticket and `show`
+  are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha> <branch>` and `Ready: <sha> <branch>`, in
-  this order. Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next
-  two, and `verified` adds the current branch, the one it ran on (none on a detached head;
-  `check pre-push` reads only the sha, so an older line with the sha alone still passes; with no MR
-  to mark ready `conduct next` reads the branch, see Next step), `ready`
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
+  Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
   sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
-  after the MR tool marks the MR ready (a work unit only; `conduct next` reads it, see Next step), and
+  after the MR tool marks the MR ready, or with no MR to mark ready at once (a work unit only;
+  `conduct next` reads it, see Next step), and
   each action keeps the others. `<ref>` is a commit
   id, branch or tag; the file holds the full commit id, and a ref that names no commit is an error
   that writes nothing.
@@ -2213,8 +2211,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
   `Proof: measure` line too.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
-  `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`;
-  only the sha of `Verified:` is read, with or without its branch);
+  `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every
   failed line is one line on stdout, named by its label (`Reviewed:` or `Verified:`: no line, not a
   commit id, not a commit of this repository, or not the head, so a head that moved after the
@@ -2876,8 +2873,9 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   and one verify first, and records the head only when no Blocker or High is open and the verify is
   green. At a draft's first push there is no `mr.md` yet, so the check exits 2 and `ship` goes on. It
   never pushes to the base branch, never forces, and does not retry a refused push. With no
-  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
-  `mr ready` and `mr show`.
+  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
+  runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
+  light path skips both).
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
@@ -2913,7 +2911,7 @@ only at the Run step, and the docs-pass brief
   handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
   pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
   `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
-  finish, `done` stops (the MR is ready on the tip, or with no MR the tip is verified), and
+  finish, `done` stops (ship's ready step ran on the tip, with or without an MR), and
   `fresh_session` goes to the context stop below. Each choice made without asking you
   writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
   the next stop report lists those `auto:` lines.
@@ -3022,6 +3020,9 @@ while :; do
   [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
   action=$(field action)
   at=$(field at)
+  if [ "$(field ready)" = stale ]; then
+    echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
+  fi
   case "$action" in
     done) exit 0 ;;
     ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
@@ -3030,9 +3031,6 @@ while :; do
         echo "no new fresh session line since the last pass" >&2; exit 1
       fi ;;
     wave|finish)
-      if [ "$action" = finish ] && [ "$(field ready)" = stale ]; then
-        echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
-      fi
       if [ "$first" = no ]; then
         echo "conduct stopped at $action: $(field reason)" >&2; exit 1
       fi ;;
@@ -3073,11 +3071,10 @@ Finish step in its own session, so starting it again would run Finish twice or b
   only when the action comes from that line). On the first read `wave` and `finish` start a run too.
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
-  session, so you answer by opening the unit in a session of your own. A `finish` with
-  `ready: stale` stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
+  `finish` or on that question, stops it too (see A ready MR), as it does the pilot. To be told, add your own
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
-  not pick one. `done` ends the loop: the MR is ready on its tip, or with no MR to mark ready the
-  tip is verified.
+  not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
   needs must be allowed before the loop starts, in the narrowest mode that works: auto mode
   (`--permission-mode auto` on `claude --bg`), or an allow list in your settings of the plugin's
@@ -3099,10 +3096,10 @@ tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
   `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
-  started. On `finish` with `ready: stale` (see A ready MR) it reports that the `Ready:` line's
-  branch is gone or its tip has moved, and ends, with no session started. On any other action it
-  counts any `at` returned as already seen, so it never clears a session over an earlier run's
-  `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
+  started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
+  `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
+  other action it counts any `at` returned as already seen, so it never clears a session over an
+  earlier run's `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
   end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
   start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
   kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
@@ -3115,7 +3112,8 @@ tool is the CLI.
   reports the action and waits. `done`: it reports and ends.
 - **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
   the pilot never reads `mr.md`. A `finish` with `ready: stale` (the line's branch is gone or its
-  tip has moved) makes it report that and end instead of waiting for a new Finish.
+  tip has moved), or a frontier `ask_user` with it (only tickets that wait for a person are left),
+  makes it report that and end instead of waiting for a new Finish or an answer.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
   mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and

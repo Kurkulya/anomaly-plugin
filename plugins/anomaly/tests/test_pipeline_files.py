@@ -38,7 +38,8 @@ CHAINED = re.compile(r'&&|\|\||;|`|\$\(|(?<!\|)\|(?!\|)|\s\d?>>?|\s<\s|&\s*$')  
 SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
-SETTINGS_READER = 'anomaly_loop/scans.py'   # the one plugin file that names settings files to read them, never writes them or prints an allow rule (ADR-0023)
+SETTINGS_NAMERS = ('anomaly_loop/scans.py',   # names settings files to read them, never writes them or prints an allow rule (ADR-0023)
+                   'skills/pilot/SKILL.md')   # names the local settings file the user edits for the clear allow rule; never edits it
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 HOME_OPTION = "--home '${user_config.home}'"
@@ -221,15 +222,15 @@ def frontmatter_lines(lines):
 
 
 def settings_edit_hits(root):
-    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. The one
-    settings reader is exempt from the settings-file-name match only. A tool rule such as `Bash(...)`
+    """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. The settings
+    reader and the pilot skill (SETTINGS_NAMERS) are exempt from the settings-file-name match only. A tool rule such as `Bash(...)`
     counts in the body of a Markdown file only: its frontmatter holds `allowed-tools` and the constant
     that defines the CLI pattern is code (line numbers stay true)."""
     hits = set()
     for path in plugin_files(root):
         if relative(root, path).split('/')[0] == 'tests':
             continue
-        reader = relative(root, path) == SETTINGS_READER
+        reader = relative(root, path) in SETTINGS_NAMERS
         text = path.read_text(encoding='utf-8', errors='ignore')
         markdown = path.suffix == '.md'
         lines = text.splitlines()
@@ -585,6 +586,11 @@ class NoSettingsEditTest(TempPluginTest):
             'anomaly_loop/x.py:1: settings file or allow rule',
             'skills/build/SKILL.md:5: settings file or allow rule',
             'skills/review/SKILL.md:5: settings file or allow rule'])
+
+    def test_the_pilot_skill_may_name_the_local_settings_file_but_not_print_an_allow_rule(self):
+        plant(self.root, {'skills/pilot/SKILL.md': skill_text(
+            constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n')})
+        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule'])
 
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})

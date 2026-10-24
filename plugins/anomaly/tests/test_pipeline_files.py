@@ -790,8 +790,9 @@ class PilotSkillTextTest(unittest.TestCase):
         return rule_sentences(text)
 
     def assert_sentence(self, sentences, patterns, message):
-        """Fails with `message` unless one sentence of `sentences` matches every pattern."""
-        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in sentences), message)
+        """Fails with `message` unless one sentence of `sentences` matches every pattern; imported here like `rule_sentences`."""
+        from tests.test_cli import assert_one_sentence
+        assert_one_sentence(self, sentences, patterns, message)
 
     def test_start_tells_the_user_when_clear_rule_is_missing_names_the_file_and_the_entry_and_goes_on(self):
         """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, the settings file, the entry and

@@ -2564,6 +2564,11 @@ def rule_sentences(text):
     return [' '.join(part.split()) for part in parts if part.strip()]
 
 
+def assert_one_sentence(case, sentences, patterns, message, flags=0):
+    """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
+    case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
 class LookWavesTest(unittest.TestCase):
     """Workflow-routes ticket 06 (AC-24, AC-25, AC-33 conduct half, AC-34 conduct half; the `ui_check` and ROUTES.md halves
     of AC-23, AC-25 and AC-33 are in SkillFileTest). Key words only, so the wording stays free. Conduct's SKILL.md is at its
@@ -2580,7 +2585,7 @@ class LookWavesTest(unittest.TestCase):
 
     def any_sentence(self, patterns, message):
         """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
-        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in rule_sentences(self.conduct_text())), message)
+        assert_one_sentence(self, rule_sentences(self.conduct_text()), patterns, message)
 
     def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish_and_the_doc_fits_its_cap(self):
         """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
@@ -3498,7 +3503,7 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         return rule_sentences(path.read_text(encoding='utf-8').replace('`', ''))
 
     def assert_sentence(self, sentences, patterns, message):
-        self.assertTrue(any(all(re.search(pattern, sentence, re.IGNORECASE) for pattern in patterns) for sentence in sentences), message)
+        assert_one_sentence(self, sentences, patterns, message, re.IGNORECASE)
 
     def test_each_brief_tells_its_filler_that_a_hint_quotes_an_ac_or_d_n_and_a_hint_with_none_becomes_a_stop_question(self):
         """AC-1 (BRIEFS.md) and AC-3 (TEST-WRITER.md, for the one who fills it), D-3 (Amended): a hint beyond the ticket, in

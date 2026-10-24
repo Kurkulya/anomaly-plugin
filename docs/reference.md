@@ -3144,7 +3144,8 @@ tool is the CLI.
   pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
   The pilot checks the last two. At its start, when the first `conduct next` shows
   `clear_rule: missing` (see Next step), it tells you that a clear will ask or be refused, names the
-  file and the entry to add, and goes on with the start. Before each clear it calls
+  file and the entry to add, says that the entry lets every `clear_session` call in this repo run
+  with no prompt, not only the pilot's, and goes on with the start. Before each clear it calls
   `get_window_layout`; when the conduct session is shown in the main window, a split pane or a
   pop-out window, it asks you to close it and reply in the pilot session, and tries no clear. Your
   reply is its next wake, and it checks the layout again before it clears.

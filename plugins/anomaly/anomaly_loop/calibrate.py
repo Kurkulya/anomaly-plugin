@@ -6,14 +6,16 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
-           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031)
+           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
+           the block's `commit` is its HEAD
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
            (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
            file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
-           once, from any member, and the result is written into every member
+           once, from any member, and the result is written into every member; an experiment with a `commit`
+           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
@@ -54,7 +56,7 @@ from statistics import median
 from . import (addenda, digest, files, flags, gitrepo, metrics, observe, privacy, profile, records, scans, trends,
                upstream, verdict, worklog)
 from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
-                        GUARD_HELP, IMPACT_RANGE, QUALITY_GUARDS, SESSION_KINDS,
+                        GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, SESSION_KINDS,
                         SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
                         WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
 from .files import RecordError
@@ -459,6 +461,26 @@ def check_overdue(anomalies, today, label):
                           f'{OVERDUE_LIMIT}; verify or decide them first (`calibrate verify`, `calibrate decide`)')
 
 
+def plugin_head(context):
+    """The full sha of the plugin checkout's HEAD (gitrepo.plugin_repo), or '' with no checkout or no commit."""
+    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
+    return '' if plugin is None else gitrepo.resolve_commit(plugin[0], 'HEAD') or ''
+
+
+def plugin_commits_line(context, experiment):
+    """Verify's line with the number of commits to the plugin's PLUGIN_CODE folders since the experiment's `commit`, a
+    warning only; None when it has no `commit`, there is no plugin checkout, or the sha names no commit there."""
+    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile) if experiment.commit else None
+    if plugin is None:
+        return None
+    repo, folder = plugin
+    count = gitrepo.commits_since(repo, experiment.commit, [Path(folder) / name for name in PLUGIN_CODE])
+    if count is None:
+        return None
+    return (f'- plugin changes since the declare ({gitrepo.short(experiment.commit)}): {flags.plural(count, "commit")} '
+            f'to {" and ".join(f"{name}/" for name in PLUGIN_CODE)} (a warning only)')
+
+
 def run_declare(args, environ):
     """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
     id (ADR-0031); options left out keep the draft of the first one."""
@@ -510,10 +532,12 @@ def run_declare(args, environ):
             member.effort = args.effort
     earlier = list(dict.fromkeys(text for member in members for text in tried_before(anomalies.values(), member)))
     batch = new_batch_id(anomalies.values()) if len(members) > 1 else ''
+    commit = plugin_head(context)
     for member in members:
         archive_for_declare(home, member)
         member.experiment = records.Experiment(expect=expect, metric=metric, guard=guard, kind=kind, skill=skill,
-                                               batch=batch, declared_on=today.isoformat(), check_by=check_by)
+                                               batch=batch, declared_on=today.isoformat(), commit=commit,
+                                               check_by=check_by)
     lines = [f'declared: {", ".join(signatures)} · metric {metric} · guard {guard} · kind {kind or "any"} · '
              + (f'skill {skill} · due after {EXPERIMENT_CHECK_SESSIONS} {skill} sessions' if skill else
                 f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')
@@ -673,6 +697,9 @@ def run_verify(args, environ):
     on_fix_day = verdict.fix_day_line(seen, found)
     if on_fix_day:
         lines.append(on_fix_day)
+    changes = plugin_commits_line(context, seen.experiment)
+    if changes:
+        lines.append(changes)
     lines.append(f'result: {found.result} ({found.reason})')
     if found.result != 'inconclusive':
         removed = [line for member in members for line in write_result(context.home, member, found.result,

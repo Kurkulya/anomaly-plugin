@@ -17,7 +17,8 @@ simply has no fix date. The experiment's optional fields are written only when s
 before them keep their shape: `kind` (a session kind), `skill` (the new skill of a switch-over,
 ADR-0013), `batch` (the id that the anomalies of one batch experiment share: each holds the same
 block, ADR-0031; batch_members), `declared_on` (the day `calibrate declare`
-wrote it; a fix cannot be dated before it) and `reason` (the verdict's one-line reason). When a new
+wrote it; a fix cannot be dated before it), `commit` (the plugin checkout's HEAD when it was declared)
+and `reason` (the verdict's one-line reason). When a new
 experiment replaces one, the old one becomes a line under `## Earlier experiments`
 (archive_experiment, newest first, with the whole `fixed_by` and the reason), so a reverted attempt
 is never lost.
@@ -47,9 +48,9 @@ from .files import RecordError, append_line, load_lines, read_input, write_lines
 
 FIELDS = ('signature', 'kind', 'category', 'target', 'scope', 'impact', 'occurrences', 'effort', 'status',
           'first_seen', 'last_seen', 'fixed_by')
-EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'check_by', 'result',
-                     'reason')
-EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'reason')   # written only when set
+EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'commit', 'check_by',
+                     'result', 'reason')
+EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'commit', 'reason')   # written only when set
 VOCABULARY_FIELDS = ('kind', 'category', 'impact', 'occurrences', 'effort', 'status', 'first_seen', 'last_seen')
 EXPERIMENT_VOCABULARY_FIELDS = ('kind', 'declared_on', 'check_by', 'result')
 FIX_HEADING = 'Proposed fix'
@@ -75,6 +76,7 @@ class Experiment:
     skill: str = ''
     batch: str = ''
     declared_on: str = ''
+    commit: str = ''
     check_by: str = ''
     result: str = ''
     reason: str = ''

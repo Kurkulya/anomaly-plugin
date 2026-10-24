@@ -273,6 +273,16 @@ def commit_count(repo, path, since, until):
     return sum(1 for day in commit_dates(repo, path) if since <= day <= until)
 
 
+def commits_since(repo, sha, paths):
+    """How many commits after `sha`, up to HEAD, touched any of `paths` (files, or folders and anything in them), or
+    None when `sha` names no commit in `repo` (resolve_commit)."""
+    commit = resolve_commit(repo, sha)
+    if commit is None:
+        return None
+    specs = relative_specs(repo, paths)
+    return int(run(repo, 'rev-list', '--count', '--no-merges', f'{commit}..HEAD', '--', *specs).stdout.strip())
+
+
 def first_commit_date(repo, path):
     """The day of the oldest commit that touched `path`, or None when git has no history for it."""
     days = commit_dates(repo, path)

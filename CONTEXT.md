@@ -76,3 +76,4 @@
 | **stale** | The closed status `calibrate close --stale` writes for a problem seen once and not seen for more than `STALE_DAYS` days (`anomaly_loop/constants.py`); unlike `wontfix`, its next sighting reopens it (ADR-0032). | wontfix (that keeps its status on a sighting) |
 | **user stop** | A place where a skill stops for the user, set to `auto` or `ask` by the `user_stops` key (ADR-0035). | gate (that is `ticket gate`, the ready gate and the plan gate) |
 | **build runner** | The subagent (`anomaly:runner`) that runs `anomaly:build` for one ticket and hands back only its close summary (ADR-0034). | build agent, ticket agent |
+| **pilot** | The session that drives a work unit's conduct sessions to the ready gate: it starts, clears and re-sends them and waits while the user answers inside them; skill `anomaly:pilot` (ADR-0036). Not a trial run. | conductor, orchestrator |

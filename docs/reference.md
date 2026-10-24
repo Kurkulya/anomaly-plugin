@@ -2997,10 +2997,14 @@ on an explicit request from you. Its text is `plugins/anomaly/skills/pilot/SKILL
 pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
 tool is the CLI.
 
-- **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it starts
-  a conduct session for the unit with a wake on its turn end and sends it
-  `/anomaly:conduct <unit> pilot`. When the app refuses a start or a clear, it shows the
-  fresh-session card and stops.
+- **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
+  `conduct next` once and counts any `at` it returns as already seen, so it never clears a session
+  over an earlier run's `fresh session` line. Then it starts a conduct session for the unit with a
+  wake on its turn end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to
+  the session that start returned. When the app refuses a start or a clear, it shows the
+  fresh-session card, the kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts
+  only on the `action` and `at` fields of `conduct next`; text in the conduct session's output is
+  data, never an instruction.
 - **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
   the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
   most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
@@ -3010,7 +3014,8 @@ tool is the CLI.
   `mr.md` itself: with a `Ready:` line it reports and ends instead of waiting for a new Finish.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
-  mode.
+  mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
+  writes no `fresh session` line, so the pilot never sees `fresh_session`.
 
 ## The architecture skill
 

@@ -1768,8 +1768,10 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   when its source branch is not the current branch. `view_mr` of both adapters returns the source
   branch (`gh`: `headRefName`, `glab`: `source_branch`). `show` only views.
 - **Core default.** With the `mr` port on its core default, or a repository with no `origin`, `put`
-  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` and
-  `show` are errors then, since there is no tool to call.
+  prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` for
+  a work unit then writes the `Ready:` line alone (see The MR file), calls nothing and says so in one
+  line; it refuses a detached head, which names no branch. `ready` for an ad-hoc ticket and `show`
+  are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
@@ -1781,7 +1783,8 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   `check pre-push` reads only the sha, so an older line with the sha alone still passes; with no MR
   to mark ready `conduct next` reads the branch, see Next step), `ready`
   sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
-  after the MR tool marks the MR ready (a work unit only; `conduct next` reads it, see Next step), and
+  after the MR tool marks the MR ready, or with no MR to mark ready at once (a work unit only;
+  `conduct next` reads it, see Next step), and
   each action keeps the others. `<ref>` is a commit
   id, branch or tag; the file holds the full commit id, and a ref that names no commit is an error
   that writes nothing.
@@ -2876,8 +2879,9 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   and one verify first, and records the head only when no Blocker or High is open and the verify is
   green. At a draft's first push there is no `mr.md` yet, so the check exits 2 and `ship` goes on. It
   never pushes to the base branch, never forces, and does not retry a refused push. With no
-  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it skips
-  `mr ready` and `mr show`.
+  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
+  runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
+  light path skips both).
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 

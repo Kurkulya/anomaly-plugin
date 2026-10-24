@@ -48,12 +48,11 @@ class WhatToRunFirstTest(PutSetup, MrCase):
         assert_cli_error(self, self.run_mr('put', folder), 'Title:')
         self.assert_no_tool_call()
 
-    def test_ready_and_show_on_the_core_default_are_errors_that_call_nothing(self):
+    def test_show_on_the_core_default_is_an_error_that_calls_nothing(self):
+        """`ready` of a unit writes its `Ready:` line there instead (test_mr, D-56 Amended 2026-10-24)."""
         self.set_port('')
         folder = self.unit(link=self.link)
-        for action in ('ready', 'show'):
-            with self.subTest(action=action):
-                assert_cli_error(self, self.run_mr(action, folder), 'core default')
+        assert_cli_error(self, self.run_mr('show', folder), 'core default')
         self.assert_no_tool_call()
 
 
@@ -132,6 +131,15 @@ class AdapterHostTest(PutSetup, MrCase):
                 folder = self.unit(link=LINKS[adapter])
                 for action in ('put', 'ready', 'show'):
                     assert_cli_error(self, self.run_mr(action, folder), ORIGINS[other].split('@')[1].split(':')[0])
+        self.assert_no_tool_call()
+
+
+class AdhocNoMrTest(PutSetup, AdhocCase):
+    def test_ready_of_an_adhoc_ticket_on_the_core_default_is_still_an_error_and_writes_nothing(self):
+        """An ad-hoc ticket's MR file holds no `Ready:` line, so with no MR there is nothing for `ready` to do."""
+        sibling = self.ticket.with_name(self.ticket.stem + '.mr.md')
+        assert_cli_error(self, self.run_mr('ready', self.ticket), 'core default')
+        self.assertFalse(sibling.exists())
         self.assert_no_tool_call()
 
 

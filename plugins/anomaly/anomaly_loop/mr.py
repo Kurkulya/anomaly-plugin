@@ -48,8 +48,9 @@ current branch as its source (`check_same_mr`). `ready` takes the draft state of
 (constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
 must be on the host of the adapter (`gh`: github.com, `glab`: gitlab.com; any other host is an error, never guessed).
 With the port on its core default, or a repository with no `origin`, `put` only prints the title and body and
-nothing leaves the machine; `ready` and `show` are errors then. Without an `MR:` line, `ready` and `show` say to run
-`mr put` first.
+nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alone, calls nothing and says so in one
+line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
+run `mr put` first.
 
 The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha> <branch>` and `Ready: <sha> <branch>`,
 in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is
@@ -407,10 +408,16 @@ def project_of(repo, name):
 
 def tool_and_project(repo, resolution):
     """(adapter name, origin project) of the MR tool for `repo`: the name is None on the mr port's core default and
-    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only;
-    `ready` and `show` are errors). An unknown port value or an origin on another host raises."""
+    the project None then or with no `origin` remote, which is when there is no MR to call (`put` prints only,
+    `ready` writes a unit's `Ready:` line alone, `show` is an error). An unknown port value or an origin on another
+    host raises."""
     name = ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR')
     return name, None if name is None else project_of(repo, name)
+
+
+def no_mr_reason(name):
+    """Why there is no MR to call, for the adapter name of tool_and_project when its project is None."""
+    return 'the mr port is on its core default' if name is None else 'the repository has no origin remote'
 
 
 def mr_number(link, state_file):
@@ -448,11 +455,8 @@ def run_put(args, environ):
     name, project = tool_and_project(repo, resolution)
     title, body = read_title_and_body(found.body, args.target)
     check_privacy('mr put', title, body)
-    if name is None:
-        print_only(title, body, 'the mr port is on its core default')
-        return 0
     if project is None:
-        print_only(title, body, 'the repository has no origin remote')
+        print_only(title, body, no_mr_reason(name))
         return 0
     tool = ADAPTERS[name]
     state = read_state(found.state)
@@ -514,6 +518,18 @@ def gate_sha(state, label):
 
 
 def run_ready(args, environ):
+    found = locate(args.target)
+    repo = gitrepo.repo_for(args.repo)
+    name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
+    if project is None and found.unit:   # no MR to mark ready: the line alone records ship's ready step (D-56)
+        branch = current_branch(repo)
+        if not branch:
+            raise RecordError('the head is detached: check out the integration branch to write its Ready line')
+        state = read_state(found.state)
+        state[READY_LABEL] = f'{gitrepo.require_commit(repo, "HEAD")} {branch}'
+        write_state(found.state, state)
+        print(f'{READY_LABEL}: {state[READY_LABEL]} (no MR to mark ready: {no_mr_reason(name)})')
+        return 0
     tool, project, number, link, repo, found = existing_mr(args, environ)
     check_same_mr(tool, project, number, link, repo, environ)   # the current branch is the MR's source branch
     ready = f'{gitrepo.require_commit(repo, "HEAD")} {current_branch(repo)}' if found.unit else None

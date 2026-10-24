@@ -1047,6 +1047,33 @@ class PrintOnlyTest(PutSetup, MrCase):
         self.set_port('gh')
         self.assert_printed_and_unchanged(self.unit())
 
+    def test_with_no_mr_to_mark_ready_ready_writes_the_ready_line_calls_nothing_and_says_so_in_one_line(self):
+        """D-56 Amended 2026-10-24 (done only after ship): with no origin (the port names gh), then on the core
+        default (no port, a github.com origin), `ready` for a unit with no MR line writes `Ready: <head> <branch>`
+        and prints one line; `show` is still an error."""
+        tip = self.repo.git('rev-parse', 'HEAD').strip()
+        branch = self.repo.git('branch', '--show-current').strip()
+        for label, port, origin in (('no origin', 'gh', None), ('core default', '', ORIGINS['gh'])):
+            with self.subTest(label):
+                self.set_port(port)
+                if origin:
+                    self.point_origin(origin)
+                folder = self.unit()
+                (folder / 'mr.md').unlink(missing_ok=True)
+                code, out, err = self.run_mr('ready', folder)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(len(out.splitlines()), 1, out)
+                self.assertEqual(self.mr_md_lines(folder / 'mr.md'), [f'Ready: {tip} {branch}'])
+                assert_cli_error(self, self.run_mr('show', folder))
+                self.assert_no_tool_call()
+
+    def test_with_no_mr_to_mark_ready_ready_on_a_detached_head_is_an_error_and_writes_nothing(self):
+        """D-56 Amended 2026-10-24: a `Ready:` line needs the branch it ran on."""
+        self.repo.git('checkout', '-q', '--detach')
+        folder = self.unit()
+        assert_cli_error(self, self.run_mr('ready', folder), 'detached')
+        self.assertFalse((folder / 'mr.md').exists())
+
 
 class UnknownAdapterTest(PutSetup, MrCase):
     def test_an_mr_port_value_that_is_no_adapter_is_one_error_naming_the_known_ones(self):

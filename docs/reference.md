@@ -2966,9 +2966,10 @@ only at the Run step, and the docs-pass brief
   same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
   limit in Next step the action is `fresh_session`: after the report, if any, with no question but
-  the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
-  text, in the desktop app as a chip, in a plain CLI session as the printed text. With `context_stop: ask` under `user_stops:` it asks you
-  instead.
+  the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which
+  `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
+  text, in the desktop app as a chip, in a plain CLI session as the printed text. With
+  `context_stop: ask` under `user_stops:` it asks you instead.
 - **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
   that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
   the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or

@@ -6,6 +6,7 @@ checks `conduct.wave_counts`, the data the lines are built from (D-21)."""
 import json
 import re
 import unittest
+from datetime import date
 
 from anomaly_loop import conduct, frontier
 from tests import test_progress, test_worklog
@@ -22,6 +23,9 @@ SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
 MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
 IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
+DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
+FRESH_LINE = '2026-10-24 12:30 conduct: fresh session\n'   # the line `log add <unit> --stage conduct 'fresh session'` writes
+FRESH_AT = '2026-10-24 12:30'
 PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'
 CONTEXT_LIMIT = 300000   # at this many tokens or more the context stop applies (D-7)
 
@@ -175,6 +179,22 @@ class ConductNextTest(test_progress.ProgressCase):
     def write_user_stops(self, **stops):
         write_text(self.home / 'profile.md',
                    '\n'.join(['---', 'user_stops:', *(f'  {name}: {value}' for name, value in stops.items()), '---', '']))
+
+    def commit_on(self, branch, name):
+        """A new commit on `branch` (made the current branch, born by this call when new); returns its id."""
+        self.repo.git('symbolic-ref', 'HEAD', f'refs/heads/{branch}')
+        self.repo.write(f'{name}.txt', f'{name}\n')
+        return self.repo.commit([f'{name}.txt'], f'chore: {name}', date(2026, 10, 1))
+
+    def all_done(self, base=None):
+        """Two done tickets; the first holds a `Base:` line when `base` is given."""
+        self.unit({'01-alpha': slice_ticket('01', status='done', body=f'Base: {base}\n' if base else ''),
+                   '02-bravo': slice_ticket('02', status='done')})
+
+    def write_ready(self, sha):
+        """The unit's mr.md as `mr put` and `mr ready` leave it: the `MR:` line, and a `Ready:` line when given a sha."""
+        write_text(self.folder / 'mr.md', 'MR: https://example.invalid/group/project/-/merge_requests/7\n'
+                   + (f'Ready: {sha}\n' if sha else ''))
 
     def setUp(self):
         super().setUp()
@@ -365,6 +385,79 @@ class ConductNextTest(test_progress.ProgressCase):
         for stem in ('03-charlie', '04-delta'):
             (self.folder / 'tickets' / f'{stem}.md').unlink()
         self.assertEqual(list(self.decision()), [SCHEMA, ACTION, REASON])
+        self.commit_on(f'feat/{self.UNIT}', 'tip')
+        self.write_ready(self.repo.git('rev-parse', f'feat/{self.UNIT}').strip())
+        found = self.decision()
+        self.assertEqual((found[ACTION], list(found)), (DONE, [SCHEMA, ACTION, REASON]))
+
+    def test_with_every_ticket_done_it_gives_done_when_the_ready_line_names_the_tip_of_the_unit_branch(self):
+        """AC-56 (D-56): the branch is the `branch` port default with the unit key as slug. `done` only on the tip; a
+        `Ready:` line of an older commit, an mr.md with no such line and no mr.md at all give `finish`."""
+        self.all_done()
+        older = self.commit_on(f'feat/{self.UNIT}', 'one')
+        tip = self.commit_on(f'feat/{self.UNIT}', 'two')
+        for label, sha, action in (('the tip', tip, DONE), ('an older commit', older, FINISH), ('no line', None, FINISH)):
+            with self.subTest(label):
+                self.write_ready(sha)
+                found = self.decision()
+                self.assertEqual((found[SCHEMA], found[ACTION]), (1, action))
+                self.assertTrue(found[REASON], found)
+        with self.subTest('no mr.md'):
+            (self.folder / 'mr.md').unlink()
+            self.assertEqual(self.decision()[ACTION], FINISH)
+
+    def test_the_unit_branch_is_the_base_of_the_first_ticket_before_the_branch_port_pattern(self):
+        """AC-56 (D-56): the first ticket's `Base:` names `feat/based-on`; the port default branch exists with another
+        tip. The `Ready:` line of the based branch's tip is `done`, that of the pattern branch's tip is `finish`."""
+        on_pattern = self.commit_on(f'feat/{self.UNIT}', 'pattern')
+        on_base = self.commit_on('feat/based-on', 'based')
+        self.all_done(base='feat/based-on')
+        for label, sha, action in (('the base branch', on_base, DONE), ('the pattern branch', on_pattern, FINISH)):
+            with self.subTest(label):
+                self.write_ready(sha)
+                self.assertEqual(self.decision()[ACTION], action)
+
+    def test_with_no_base_the_branch_port_pattern_with_the_unit_key_as_slug_is_the_unit_branch(self):
+        """AC-56 (D-56): the pattern `work/<slug>` names `work/<unit>`; the default `feat/<unit>` has another tip."""
+        write_text(self.home / 'profile.md', '---\nbranch_pattern: work/<slug>\n---\n')
+        on_default = self.commit_on(f'feat/{self.UNIT}', 'default')
+        on_pattern = self.commit_on(f'work/{self.UNIT}', 'pattern')
+        self.all_done()
+        for label, sha, action in (('the pattern branch', on_pattern, DONE), ('the default branch', on_default, FINISH)):
+            with self.subTest(label):
+                self.write_ready(sha)
+                self.assertEqual(self.decision()[ACTION], action)
+
+    def test_with_no_context_a_newest_log_line_fresh_session_gives_fresh_session_with_its_time(self):
+        """D-67: the line is the conduct line `fresh session`, the newest of log.md; `at` is its time."""
+        self.unit(self.independent_wave())
+        write_text(self.folder / 'log.md', '2026-10-24 11:00 build: started\n' + FRESH_LINE)
+        found = self.decision()
+        self.assertEqual((found[SCHEMA], found[ACTION], found[AT]), (1, FRESH_SESSION, FRESH_AT))
+        self.assertTrue(found[REASON], found)
+
+    def test_with_a_context_below_the_limit_the_fresh_session_line_is_ignored(self):
+        """D-67: the figure of `--context` decides; the log line counts only without one."""
+        self.unit(self.independent_wave())
+        write_text(self.folder / 'log.md', FRESH_LINE)
+        for value in ('0', str(CONTEXT_LIMIT - 1)):
+            with self.subTest(context=value):
+                found = self.decision('--context', value)
+                self.assertEqual(found[ACTION], WAVE)
+                self.assertNotIn(AT, found)
+
+    def test_a_fresh_session_line_that_is_not_the_newest_log_line_gives_no_fresh_session(self):
+        """D-67: a later line of another stage, a later conduct line of other text and a `fresh session` text of
+        another stage all leave the state's action."""
+        self.unit(self.independent_wave())
+        for label, text in (('a later build line', FRESH_LINE + '2026-10-24 12:40 build: started\n'),
+                            ('a later conduct line', FRESH_LINE + '2026-10-24 12:40 conduct: wave 2: 02-bravo\n'),
+                            ('another stage', '2026-10-24 12:40 build: fresh session\n')):
+            with self.subTest(label):
+                write_text(self.folder / 'log.md', text)
+                found = self.decision()
+                self.assertEqual(found[ACTION], WAVE)
+                self.assertNotIn(AT, found)
 
     def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
         """The notice `cli.main` prints on stdout for other commands would break the JSON line."""

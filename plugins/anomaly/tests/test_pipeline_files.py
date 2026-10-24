@@ -672,8 +672,8 @@ class MrSizeBudgetTextTest(unittest.TestCase):
 
 class PilotSkillTextTest(unittest.TestCase):
     """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin; short
-    phrases, matched in lower case with backticks folded away. No session tool name is pinned other than the
-    start line's `wake_when_done`. The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
+    phrases, matched in lower case with backticks folded away. The session tool names pinned are the start line's
+    `wake_when_done`, and `clear_session` and `get_window_layout` (the clear step's layout check). The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
 
     def lines(self):
         path = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
@@ -786,15 +786,13 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in sentences), message)
 
     def test_start_tells_the_user_when_clear_rule_is_missing_names_the_file_and_the_entry_and_goes_on(self):
-        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, the settings file and the entry;
-        the start goes on."""
+        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, the settings file, the entry and
+        that the start goes on."""
         sentences = self.rule_sentences_of('## start', '## at each wake')
         self.assert_sentence(sentences, (r'clear_rule', r'\bmissing\b', r'\.claude/settings\.local\.json',
-                                         r'mcp__ccd_session_mgmt__clear_session'),
-                             'no Start sentence with clear_rule, missing, .claude/settings.local.json and the clear_session entry')
-        found = [line for line in self.lines_with('clear_rule', 'missing', 'conduct next') if re.match(r'\d+\.', line)
-                 and re.search(r'\b(?:goes on|go on|continues?|proceeds?|anyway|as before|still starts?|then starts?)\b', line)]
-        self.assertTrue(found, 'no Start step with conduct next, clear_rule and missing that says the start goes on')
+                                         r'mcp__ccd_session_mgmt__clear_session', r'\b(?:go(?:es)? on|continues?)\b'),
+                             'no Start sentence with clear_rule, missing, .claude/settings.local.json, the clear_session entry '
+                             'and that the start goes on')
 
     def test_before_each_clear_the_pilot_checks_the_layout_asks_to_close_the_session_tries_no_clear_and_checks_again_on_the_reply(self):
         """AC-11, D-7, D-14: key words of each part, each inside one sentence of the pilot skill."""
@@ -813,3 +811,7 @@ class PilotSkillTextTest(unittest.TestCase):
         with self.subTest('the layout checked again on the reply'):
             self.assert_sentence(sentences, (r'\breply\b', r'layout', r'\b(?:again|re-?check|once more|anew)\b', r'\bclear'),
                                  'no sentence with reply, layout, again and clear')
+        with self.subTest('a clear not tried does not use up the once-per-at clear'):
+            self.assert_sentence(sentences, (r'\bclear not tried\b|\bno clear tried\b|\buntried clear\b',
+                                             r'\buse(?:s|d)? (?:it )?up\b|\bcounts?\b'),
+                                 'no sentence with a clear not tried and that it does not use up the once-per-at clear')

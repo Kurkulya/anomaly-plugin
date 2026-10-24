@@ -736,7 +736,7 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 
 ### The digest: trends
 
-`digest` opens with direction. Five sections come first, all computed from files, at no
+`digest` opens with direction. Six sections come first, all computed from files, at no
 model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
@@ -768,6 +768,15 @@ model cost:
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
+- **Per merged ticket**: list-price dollars and elapsed minutes per merged ticket, last 14 days
+  against the 14 days before, under `## Per merged ticket: last 14 days vs the 14 before (n =
+  merged tickets)`. A work unit belongs to the window of the day its last `build` line ended; the
+  units of a window are pooled (their dollars, elapsed minutes and merged tickets each added up,
+  then divided), by the rules of the `cost:` line of `worklog report`, and a session with no
+  `cost_usd` adds no dollars. Each line is `- <label> <last> (n=<merged>) vs <before>
+  (n=<merged>)`, dollars with two decimals and minutes with one, `-` for a window with no merged
+  ticket. The section is left out when neither window has a merged ticket. Display only, never an
+  experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 
@@ -1500,7 +1509,7 @@ done: 1
 failed: 1 (02-bravo)
 open: 2 (03-charlie, 04-delta)
 next: 03-charlie
-cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0
+cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50, elapsed minutes per merged ticket 35.0
 ```
 
 - The lines come in this order, and the label opens each line. The three counts split the tickets:
@@ -2610,12 +2619,19 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   minutes are `ended` minus `started` of its `build` lines; a `build` line without a start adds no
   minutes, and the report counts those lines. Each session counts once, however many tickets or
   stages it holds, and the report counts the sessions that hold more than one ticket. The last line
-  is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens and the minutes
-  per merged ticket, which are the unit total divided by the merged tickets. There is no per-ticket
+  is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens, the minutes, the
+  list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
+  merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's sessions (see
+  measure); the **elapsed minutes** run from the first `build` start to the last `build` end, minus
+  every gap longer than `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) in which no `build`
+  line is open, so parallel tickets count once (`worklog.elapsed_minutes`); a `build` line without
+  both times is left out of the span. Both are display only, never an experiment metric
+  ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
   token number, because one session holds many tickets. A unit with no merged ticket prints no
   per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`. A unit with no lines stops the command with an `anomaly:` line that
-  names the units that exist.
+  with a hint to run `measure`; a measured session with no `cost_usd` adds no dollars and is
+  counted on a `sessions without a list price: N (left out of the dollars)` line before `cost:`. A
+  unit with no lines stops the command with an `anomaly:` line that names the units that exist.
 
 ### log
 
@@ -2681,10 +2697,12 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
   closed are stale (`backlog_summary` in `anomaly_loop/index.py`).
 - `digest` prints the review summary for `calibrate`: one block per section, and a section with
   nothing to show is left out, except Experiment results, which always shows. The backlog
-  section (counts and the top three anomalies by score) belongs to the index; the others are
-  described under The digest, the last one being `## Addenda to re-check`. After the sections
-  it prints the addenda of calibrate (see Addenda files). The data folder is optional here, and
-  a section that needs it says so.
+  section belongs to the index: the counts, then the top problems and the top wins by score as two
+  lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
+  `wins` label, so wins do not crowd problems out; a kind with no active entry has no list. The
+  others are described under The digest, the last one being `## Addenda to re-check`. After the
+  sections it prints the addenda of calibrate (see Addenda files). The data folder is optional
+  here, and a section that needs it says so.
 - `observe`, `assess` and `calibrate` take an action; their options are in their sections.
 - `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
   subagent Bash check).

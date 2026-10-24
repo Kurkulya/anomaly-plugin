@@ -155,7 +155,7 @@ def unit_report(home, unit, warnings):
 
 def mr_gate(folder, warnings):
     """{link, reviewed, verified}: the `MR:` value of the unit's mr.md (mr.read_state) and the shas of its
-    `Reviewed:` and `Verified:` lines (mr.gate_sha, without the branch of `Verified:`), each None when absent; None
+    `Reviewed:` and `Verified:` lines (mr.gate_sha), each None when absent; None
     when mr.md cannot be read (then a text in `warnings` names it)."""
     try:
         state = mr.read_state(folder / mr.STATE_FILE)

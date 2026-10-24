@@ -37,4 +37,4 @@ Risk: under `context_stop: ask`, choosing a fresh session goes straight to condu
 6. `ask_user`: wait for the next wake while the user answers in the conduct session. [AC-51, D-9]
 7. `finish` with `ready: stale`: a stop, never a new Finish: report that the `Ready:` line's branch is gone or its tip has moved, and end. Only `mr ready` writes that line, so an MR marked ready by hand on the MR tool does not count. [Amended 2026-10-24]
 8. `wave`, or `finish` with no `ready` field: conduct stopped where `conduct next` sees no stop (a red tip, a scope change, the ready gate); report the action and wait for the next wake, as for `ask_user`. [D-71]
-9. `done`: report it and end; the MR is ready on the tip, or with no MR to mark ready the tip is verified. [AC-51]
+9. `done`: report it and end; ship's ready step ran on the tip, with or without an MR. [AC-51]

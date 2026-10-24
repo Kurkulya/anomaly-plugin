@@ -1,6 +1,6 @@
 # ADR-0035: User stops are `auto` or `ask`, and `conduct next` decides them in code
 
-Status: Proposed; partly superseded by ADR-0036 (`conduct next` also returns the action `done`) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+Status: Proposed; partly superseded by ADR-0036 (`conduct next` also returns the action `done`) and by ADR-0038 (no size rule) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
 
 Decision: a `user_stops:` key in the profile or the repo override file sets six named stops to `auto` or `ask`: `parallel_pick`, `context_stop`, `last_ticket`, `observe_offer` and `amend_facts` default to `auto`, `high_cap` to `ask`; any other name is refused. A new subcommand `conduct next <unit> --json [--context <k>]` (`schema: 1`) returns the next action (`wave`, `fresh_session`, `ask_user`, `finish`) and decides the automatic stops in code. Each automatic choice writes `auto: <stop> → <choice>` to `log.md`, and the next stop report lists those lines. Past 300k tokens of context, conduct shows the fresh-session card at once.
 Why: the user accepted 263 of 270 interview recommendations and said yes at every stop that only collected a yes; a run stopped at the end of waves 3, 4 and 5 for nothing else. A choice made in code can be tested; the same choice in skill prose drifts.

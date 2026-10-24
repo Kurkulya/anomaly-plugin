@@ -702,6 +702,19 @@ class PilotSkillTextTest(unittest.TestCase):
         found = [line for line in self.lines_with('fresh_session', 'clear') if 'send' in line]
         self.assertTrue(found, 'no line with fresh_session, clear and send')
 
+    def test_the_pilot_runs_conduct_next_once_before_the_start_and_counts_the_at_it_returns_as_already_seen(self):
+        """D-67 (Amended): the first wake never clears a session over an earlier run's `fresh session` line."""
+        found = [line for line in self.lines_with('conduct next', 'already seen')
+                 if re.match(r'\d+\.', line) and re.search(r'\bat\b', line)]
+        self.assertTrue(found, 'no step with conduct next, at and already seen')
+
+    def test_a_done_from_the_conduct_next_before_the_start_is_reported_and_ends_the_pilot_with_no_session_started(self):
+        """D-67 (Amended): the same Start step as the stale-at rule; step 9's `done` line does not count."""
+        found = [line for line in self.lines_with('conduct next', 'already seen')
+                 if re.match(r'\d+\.', line) and re.search(r'\bdone\b', line)
+                 and re.search(r'\b(?:report|reports|end|ends)\b', line)]
+        self.assertTrue(found, 'no step with conduct next, already seen, done and a report or an end')
+
     def test_the_pilot_clears_once_per_at_and_waits_on_a_repeated_at(self):
         self.assertRegex(self.text(), r'once (?:per|for each|for every) (?:\w+ )?at\b')
         found = [line for line in self.lines()

@@ -1483,8 +1483,9 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 `conduct next` prints the next step of a work unit as one JSON object on one line: the automatic
 choices of conduct, decided in code instead of prose
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)). It reads the tickets like `frontier`, the
-unit's `seams.md` and the user stops of `ports`, and writes nothing. The JSON is `json.dumps` with its
-default arguments: one line, with ASCII escapes. `--json` is required; it is the only form.
+unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip of the branch on the
+`Ready:` line, and writes nothing. The JSON is `json.dumps` with its default arguments: one line, with
+ASCII escapes. `--json` is required; it is the only form.
 
 ```
 python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json [--context <k>] [--home <dir>]
@@ -2859,7 +2860,8 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
   fixed or waived in the Tested section, or on the light path in one chat line and a `ticket amend`;
   `anomaly:docs` runs only when you ask), `mr body`, the push, `mr put`, `ci watch`, the tracker AC
-  re-check against the stories' `Gathered:` date, and `mr ready`.
+  re-check against the stories' `Gathered:` date, and `mr ready`, which for a work unit writes the
+  `Ready:` line that `conduct next` reads for `done` (see MR).
 - **Pushes.** Before every push `check pre-push` must pass; on a stale head `ship` runs a delta review
   and one verify first, and records the head only when no Blocker or High is open and the verify is
   green. At a draft's first push there is no `mr.md` yet, so the check exits 2 and `ship` goes on. It
@@ -2933,7 +2935,7 @@ only at the Run step, and the docs-pass brief
   answers "no lines for work unit" (exit 2) does `conduct` write `worklog add` and run it again.
   The end-of-run `worklog add` still runs once for the run (at the finish, or at the first stop
   that has none yet). Then the five lines of the wave report. With an MR, one more line gives its
-  size as a number.
+  size as a number, with `, over budget` past the `mr_lines` budget (see MR size budget).
 - **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
   checklist as far as code can see it, with no question; with `parallel_pick: ask` under
   `user_stops:` it asks you and shows the checklist. For a `parallel` wave, `PARALLEL.md` shows

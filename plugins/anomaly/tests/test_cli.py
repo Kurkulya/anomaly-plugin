@@ -2719,7 +2719,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024 + 89   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise)
+    RUNNER_MAX_BYTES = 1024 + 89 + 160   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
@@ -2737,7 +2737,7 @@ class BuildRunnerTest(unittest.TestCase):
         text = self.folded(self.RUNNER)
         for phrase in ('anomaly:build', 'Skill tool', 'at most 12 lines', 'merge sha', 'ticket result', 'Open:', 'auto:', 'stops', 'stop before Merge',
                        'at most 5 observe candidates', 'evidence', 'decision Amended lines', 'outside the 12-line count',
-                       'stop: <question>', 'waiting: <agent id> <why>', 'stop: no Agent tool', 'SubagentHandback', 'by agent ID'):
+                       'stop: <question>', 'waiting: <agent id', 'stop: no Agent tool', 'SubagentHandback', 'by agent ID'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
         self.assertTrue(self.near(text, 'anomaly:build', 'Skill tool', span=200), 'the runner does not run anomaly:build through the Skill tool')
@@ -2758,9 +2758,28 @@ class BuildRunnerTest(unittest.TestCase):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'stop:', 'ask the user', 'answer', 'agent ID', span=300), 'no `stop:` hand-back is answered by agent ID')
         with self.subTest(rule='waiting is no news'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'waiting:', 'no news', span=300), '`waiting:` is not taken as no news')
+        with self.subTest(rule='a hand-back from an agent a waiting: line names goes to that runner'):
+            self.assertTrue(self.near(self.folded(self.RUNNER_DOC).lower(), 'waiting:', 'verbatim', 'agent id', 'sendmessage'),
+                            'a hand-back from an agent ID a `waiting:` line names is not sent to that runner by agent ID with SendMessage, verbatim')
         with self.subTest(rule='no summary stops the wave'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'no close summary', 'stops the wave', 'ticket', 'new runner', 'ticket lines', span=400),
                             'a run with no close summary, `stop:` or `waiting:` does not stop the wave and resume from its ticket lines')
+
+    def test_reference_and_the_adr_say_conduct_relays_a_hand_back_a_waiting_line_names_to_its_runner(self):
+        """Runner hand-back routing, 2026-10-24: a `waiting:` runner's run has ended, so a late child hand-back reaches conduct,
+        which sends it to the runner. reference.md's Run paragraph says so; ADR-0034 no longer says conduct ignores `waiting:`."""
+        root = PLUGIN.parent.parent
+        reference, adr = root / 'docs' / 'reference.md', root / 'docs' / 'adr' / '0034-build-runs-in-a-build-runner.md'
+        if not reference.is_file() or not adr.is_file():
+            self.skipTest('no docs/ two folders above the plugin: an installed copy, not the repository')
+
+        def fold(path):
+            return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split()).lower()
+        with self.subTest(rule='reference.md: conduct relays it to its runner'):
+            run = fold(reference).split('one build runner per ticket', 1)[-1][:2500]
+            self.assertTrue(self.near(run, 'waiting:', 'relay'), 'reference.md: the Run paragraph does not say conduct relays a hand-back a `waiting:` line names')
+        with self.subTest(rule='ADR-0034: conduct no longer ignores waiting:'):
+            self.assertNotIn('conduct ignores waiting:', fold(adr))
 
     def test_the_conduct_runner_doc_fits_in_1_KB(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
@@ -3273,7 +3292,11 @@ class BuildStopsTest(unittest.TestCase):
         text = ' '.join(runner.read_text(encoding='utf-8').replace('`', '').split()).lower()
         self.assertRegex(text, r'\bforeground\b.{0,300}\bone message\b', 'runner.md does not start the agents and commands it needs in the foreground, in one message')
         self.assertRegex(text, r'\bnever end a turn with only text while work runs\b', 'runner.md does not forbid a text-only turn end while work runs')
-        self.assertRegex(text, r'waiting: <agent id> <why>.{0,200}end your run', 'runner.md lost the waiting: hand-back after a SendMessage follow-up')
+        self.assertRegex(text, r'waiting: <agent ids?> <why>.{0,200}end your run', 'runner.md lost the waiting: hand-back after a SendMessage follow-up')
+        with self.subTest(rule='waiting: names every agent with a follow-up out'):
+            self.assertRegex(text, r'waiting:.{0,200}\bevery agent\b[^.]{0,60}\bfollow-up', 'runner.md: waiting: does not name every agent with a follow-up out')
+        with self.subTest(rule='the reply may reach the runner relayed by its caller'):
+            self.assertRegex(text, r'waiting:.{0,400}\brelay', 'runner.md: waiting: does not say the reply may come relayed by the caller')
 
 
 class AutoObserveTest(unittest.TestCase):

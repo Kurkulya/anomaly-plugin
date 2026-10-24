@@ -3544,5 +3544,18 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
                              'no sentence of the runner\'s waiting: bullet says each agent gets one follow-up per round with every fix known, never one per line')
 
 
+class CalibrateUsageSkillTest(unittest.TestCase):
+    """Judge ticket 03 (AC-19): the weekly steps of the calibrate skill (section 1) run `calibrate usage` and ask the
+    user for the `/usage` percentage. Key words inside one sentence of `rule_sentences`, backticks removed."""
+    SKILL = PLUGIN / 'skills' / 'calibrate' / 'SKILL.md'
+
+    def test_section_1_runs_calibrate_usage_and_asks_the_user_for_the_usage_percentage(self):
+        text = self.SKILL.read_text(encoding='utf-8').replace('`', '')
+        section = text.split('## 1. Fresh numbers and the digest', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(section), (r'\bcalibrate usage\b', r'\bask\b', r'/usage\b', r'\bpercent'),
+                            'no sentence of calibrate SKILL.md section 1 runs calibrate usage and asks the user for the /usage percentage',
+                            re.IGNORECASE)
+
+
 if __name__ == '__main__':
     unittest.main()

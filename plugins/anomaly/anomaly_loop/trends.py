@@ -104,9 +104,9 @@ def context_session_kind(context, row):
 
 # ---------- windows ----------
 
-def session_day(row, tz):
-    """The day a session started, in the clock `tz`; None without a usable start time."""
-    epoch = metrics.parse_ts(row.get('first_ts'))
+def session_day(row, tz, key='first_ts'):
+    """The day a session started (with `key` 'last_ts': ended), in the clock `tz`; None without a usable time."""
+    epoch = metrics.parse_ts(row.get(key))
     return None if epoch is None else datetime.fromtimestamp(epoch, tz).date()
 
 

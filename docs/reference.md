@@ -3027,7 +3027,7 @@ while :; do
   first=no
   last_at=$at
   id=$(claude --bg "/anomaly:conduct $unit") || exit 1
-  [ -n "$id" ] || exit 1
+  [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
   while :; do
     active=$(claude agents --json) || exit 1
     printf '%s' "$active" | grep -q -F "$id" || break

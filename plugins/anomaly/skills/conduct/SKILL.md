@@ -66,7 +66,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 
 ## Chip mode
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, open decisions). Desktop app: a chip (`spawn_task`) with the text; plain CLI: print it. Never `/clear`. [O11, K1, AC-31, AC-60]
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, open decisions). Desktop app: a chip (`spawn_task`) with the text; plain CLI, or the argument `pilot`: print it as plain text, no chip. Never `/clear`. [O11, K1, AC-31, AC-60]
 
 ## Finish: `frontier` says the unit is finished
 

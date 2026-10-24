@@ -742,8 +742,9 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(found, 'no step that starts with finish: and holds ready:, mr.md and a stop')
 
     def test_done_reports_and_ends_the_pilot(self):
-        found = [line for line in self.lines_with('done', 'report') if re.search(r'\b(?:stop|stops|end|ends)\b', line)]
-        self.assertTrue(found, 'no line with done, report and an end')
+        found = [line for line in self.lines_with('report')
+                 if re.match(r'\d+\.\s*done:', line) and re.search(r'\b(?:stop|stops|end|ends)\b', line)]
+        self.assertTrue(found, 'no step that starts with done: and holds a report and an end')
 
     def test_a_refused_start_or_clear_shows_the_fresh_session_card_and_stops(self):
         found = [line for line in self.lines_with('refus', 'card') if re.search(r'\b(?:stop|stops)\b', line)]

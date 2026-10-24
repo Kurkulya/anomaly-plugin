@@ -52,9 +52,7 @@ there is no per-ticket token number, because one session holds many tickets. The
 first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
 line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
 """
-from datetime import datetime, timedelta
-from functools import partial
-from statistics import fmean
+from datetime import datetime
 from typing import NamedTuple
 
 from . import addenda, files, observe, paths, privacy, records, trends
@@ -325,8 +323,7 @@ def cost_line(report):
 def per_ticket_section(context):
     """Digest: list-price dollars and elapsed minutes per merged ticket, pooled over the units whose last `build`
     line ended in the last TREND_WINDOW_DAYS days, against the TREND_WINDOW_DAYS before (display only, D-7)."""
-    recent_start = trends.window_start(context.today, TREND_WINDOW_DAYS)
-    previous_start = trends.window_start(recent_start - timedelta(days=1), TREND_WINDOW_DAYS)
+    recent_start, previous_start = trends.window_starts(context.today)
     measured = {row.get('session_id'): row for row in context.metrics_rows}
     units = {}
     for row in records.load_work_units(context.home):
@@ -346,8 +343,8 @@ def per_ticket_section(context):
         return []
     lines = [f'## Per merged ticket: last {TREND_WINDOW_DAYS} days vs the {TREND_WINDOW_DAYS} before '
              '(n = merged tickets)']
-    cents = partial(trends.plain, statistic=fmean)   # dollars with two decimals, minutes with one, as the cost: line
-    for label, index, show in (('list-price dollars', 1, cents), ('elapsed minutes', 2, trends.plain)):
+    for label, index, show in (('list-price dollars', 1, '{:,.2f}'.format), ('elapsed minutes', 2, '{:,.1f}'.format)):
+        # dollars with two decimals, minutes with one, as cost_line
         now, before = (f'{trends.shown(totals[index] / totals[0] if totals[0] else None, show)} (n={totals[0]})'
                        for totals in (pooled[True], pooled[False]))
         lines.append(f'- {label} {now} vs {before}')

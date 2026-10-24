@@ -8,6 +8,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, digest, ideas, index, profile, records
 from tests.fixtures import anomaly_text, context, run_cli, write_experiment_anomaly, write_text
+from tests.test_worklog import value_in
 
 
 class DigestCase(unittest.TestCase):
@@ -128,14 +129,21 @@ class ElapsedAndDollarsSectionTest(DigestCase):
 
     def test_both_numbers_per_merged_ticket_are_pooled_per_window_and_older_units_are_left_out(self):
         self.write_units([
-            # last window: two merged tickets, 68 elapsed minutes, 13.0 dollars: 34 minutes and 6.5 dollars
+            # last window by its last build line, though its first one ended in the window before: two merged
+            # tickets, 10 + 68 elapsed minutes, 13.0 dollars
+            self.build('recent', 'r1', '01', '2026-09-15 10:00', '2026-09-15 10:10'),
             self.build('recent', 'r1', '01', '2026-10-01 10:00', '2026-10-01 10:34'),
             self.build('recent', 'r2', '02', '2026-10-01 10:34', '2026-10-01 11:08'),
+            # ended on the first day of the last window: one merged ticket, 24 minutes, 3.5 dollars; with
+            # `recent` that is 102 minutes and 16.5 dollars over 3 tickets: 34 minutes and 5.5 dollars
+            self.build('edge-in', 'e1', '01', '2026-09-21 10:00', '2026-09-21 10:24'),
             # the 14 days before: one merged ticket, 53 minutes, 9.5 dollars
             self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:53'),
+            # ended the day before the last window: 33 minutes, 4.5 dollars; with `prior` 43 minutes and 7 dollars
+            self.build('edge-out', 'e2', '01', '2026-09-20 10:00', '2026-09-20 10:33'),
             # older than both windows: 457 minutes, 777 dollars
             self.build('ancient', 'o1', '01', '2026-08-01 10:00', '2026-08-01 17:37'),
-        ], {'r1': 6.0, 'r2': 7.0, 'q1': 9.5, 'o1': 777.0})
+        ], {'r1': 6.0, 'r2': 7.0, 'e1': 3.5, 'q1': 9.5, 'e2': 4.5, 'o1': 777.0})
         blocks, block = [], []
         for line in digest.render(self.context) + ['']:
             if line:
@@ -143,10 +151,10 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             else:
                 blocks.append('\n'.join(block))
                 block = []
-        found = [text for text in blocks if '6.5' in text]
+        found = [text for text in blocks if value_in(text, '5.5') and value_in(text, '43')]
         self.assertEqual(len(found), 1, blocks)
-        for number in ('6.5', '34', '9.5', '53'):
-            self.assertRegex(found[0], rf'(?<![\d.]){number}(?![\d.])')
+        for number in ('5.5', '34', '7', '43'):
+            self.assertTrue(value_in(found[0], number), found[0])
         for number in ('777', '457'):
             self.assertNotIn(number, found[0])
 

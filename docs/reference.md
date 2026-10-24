@@ -1505,7 +1505,7 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
@@ -1519,7 +1519,7 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
   `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
   ticket left waiting for a person (`ready-for-human`, `needs-info`, `wontfix`) with that line on
-  its tip (`done`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
+  its tip (`done`; with the line off its tip, the frontier question below adds `ready: stale`). With no MR to mark ready (the `mr` port on its core default, or no `origin`),
   ship's ready step still runs `mr ready`, which writes the `Ready:` line alone, so `done` comes
   only after ship there too. No ticket that can start, which is a blocked or waiting frontier
   (`ask_user`, `stop` is `frontier`, and `reason` holds the `frontier` lines); else `wave`.
@@ -3020,6 +3020,9 @@ while :; do
   [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
   action=$(field action)
   at=$(field at)
+  if [ "$(field ready)" = stale ]; then
+    echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
+  fi
   case "$action" in
     done) exit 0 ;;
     ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
@@ -3028,9 +3031,6 @@ while :; do
         echo "no new fresh session line since the last pass" >&2; exit 1
       fi ;;
     wave|finish)
-      if [ "$action" = finish ] && [ "$(field ready)" = stale ]; then
-        echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
-      fi
       if [ "$first" = no ]; then
         echo "conduct stopped at $action: $(field reason)" >&2; exit 1
       fi ;;
@@ -3071,8 +3071,8 @@ Finish step in its own session, so starting it again would run Finish twice or b
   only when the action comes from that line). On the first read `wave` and `finish` start a run too.
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
-  session, so you answer by opening the unit in a session of your own. A `finish` with
-  `ready: stale` stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
+  `finish` or on that question, stops it too (see A ready MR), as it does the pilot. To be told, add your own
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
   not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
@@ -3096,10 +3096,10 @@ tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
   `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
-  started. On `finish` with `ready: stale` (see A ready MR) it reports that the `Ready:` line's
-  branch is gone or its tip has moved, and ends, with no session started. On any other action it
-  counts any `at` returned as already seen, so it never clears a session over an earlier run's
-  `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
+  started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
+  `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
+  other action it counts any `at` returned as already seen, so it never clears a session over an
+  earlier run's `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
   end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
   start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
   kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
@@ -3112,7 +3112,8 @@ tool is the CLI.
   reports the action and waits. `done`: it reports and ends.
 - **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
   the pilot never reads `mr.md`. A `finish` with `ready: stale` (the line's branch is gone or its
-  tip has moved) makes it report that and end instead of waiting for a new Finish.
+  tip has moved), or a frontier `ask_user` with it (only tickets that wait for a person are left),
+  makes it report that and end instead of waiting for a new Finish or an answer.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
   mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and

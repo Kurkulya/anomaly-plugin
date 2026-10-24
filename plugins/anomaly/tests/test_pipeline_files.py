@@ -718,7 +718,7 @@ class PilotSkillTextTest(unittest.TestCase):
     def test_a_first_finish_with_ready_stale_is_reported_and_ends_the_pilot_with_no_session_started(self):
         """D-67 (Amended), D-56 Amended 2026-10-24 (one reader of the Ready: line): the same Start step as the `done`
         rule; steps 7 and 8 do not count."""
-        found = [line for line in self.lines_with('conduct next', 'already seen', 'finish', 'ready: stale',
+        found = [line for line in self.lines_with('conduct next', 'already seen', 'finish or ask_user with ready: stale',
                                                   'branch is gone or its tip has moved', 'no session')
                  if re.match(r'\d+\.', line) and re.search(r'\b(?:report|reports|end|ends)\b', line)]
         self.assertTrue(found, 'no step with conduct next, already seen, finish, ready: stale, the gone-or-moved '
@@ -742,11 +742,13 @@ class PilotSkillTextTest(unittest.TestCase):
         found = [line for line in self.lines_with('wave', 'finish', 'wait') if 'wake' in line]
         self.assertTrue(found, 'no line with wave, finish, wait and wake')
 
-    def test_finish_with_ready_stale_is_a_stop_never_a_new_finish(self):
-        found = [line for line in self.lines_with('ready: stale', 'branch is gone or its tip has moved')
-                 if re.match(r'\d+\.\s*finish with ready: stale:', line) and re.search(r'\b(?:stop|stops|end|ends)\b', line)]
-        self.assertTrue(found, 'no step that starts with finish with ready: stale:, names the gone-or-moved branch '
-                               'and holds a stop')
+    def test_finish_or_ask_user_with_ready_stale_is_a_stop_never_a_new_finish(self):
+        """D-56 Amended 2026-10-24: the frontier question carries `ready: stale` too when only waiting tickets are
+        left, and the step that ends on it names both actions."""
+        found = [line for line in self.lines_with('ready: stale', 'branch is gone or its tip has moved', 'ask_user')
+                 if re.match(r'\d+\.\s*finish with ready: stale\b', line) and re.search(r'\b(?:stop|stops|end|ends)\b', line)]
+        self.assertTrue(found, 'no step that starts with finish with ready: stale, names ask_user and the '
+                               'gone-or-moved branch, and holds a stop')
 
     def test_done_reports_and_ends_the_pilot(self):
         found = [line for line in self.lines_with('report')

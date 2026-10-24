@@ -389,6 +389,19 @@ class ConductNextTest(test_progress.ProgressCase):
                 found = self.decision()
                 self.assertEqual((found[ACTION], found.get(STOP)), (action, None if action == DONE else 'frontier'))
 
+    def test_with_only_waiting_tickets_left_a_stale_ready_line_adds_ready_stale_to_the_frontier_question(self):
+        """D-56 Amended 2026-10-24: the same field as on `finish`, so the pilot ends there too; no line, no field."""
+        branch = f'feat/{self.UNIT}'
+        older = self.commit_on(branch, 'one')
+        self.commit_on(branch, 'two')
+        self.unit({'01-alpha': slice_ticket('01', status='done'),
+                   '02-bravo': slice_ticket('02', blocked='01', status='ready-for-human')})
+        for label, sha, ready in (('a moved tip', older, STALE), ('no line', None, None)):
+            with self.subTest(label):
+                self.write_ready(sha, branch)
+                found = self.decision()
+                self.assertEqual((found[ACTION], found[STOP], found.get(READY)), (ASK_USER, 'frontier', ready))
+
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())

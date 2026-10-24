@@ -165,6 +165,14 @@ def port(resolution, name, stack=''):
     return next((line for line in lines if line.stack == stack), lines[0])
 
 
+def is_core_default(resolution, name):
+    """True when every line of the port `name`, its stack lines included, is its core default (Port.is_default)."""
+    lines = [line for line in resolution.ports if line.name == name]
+    if not lines:
+        raise KeyError(f'no port named {name}')
+    return all(line.is_default for line in lines)
+
+
 def key_line(home, folder=None):
     """The name of the ticket line that holds the key: the `key_line` port resolved from `home` for
     `folder` (resolve; default the current folder), as key_line_of reads it."""

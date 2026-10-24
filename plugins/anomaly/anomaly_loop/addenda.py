@@ -15,7 +15,7 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
-from . import files, flags, ports
+from . import files, flags, gitrepo, paths, ports
 from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS,
                         SKILL_PORT_AGENTS)
 from .files import RecordError
@@ -175,16 +175,22 @@ def file_block(path, heading):
 def print_addenda(home, skill):
     """Print the addendum of `skill` under HEADER, then the addendum of each agent it dispatches
     (SKILL_AGENTS) under HAND_OVER. An agent the skill dispatches through a port (SKILL_PORT_AGENTS) is printed
-    only while that port, resolved from home for the current folder (ports.resolve), is its core default. With no
-    addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
+    only while that port, resolved from home for the current folder's repository (ports.resolve), is its core default
+    on every line, its stack lines included; ports that cannot be read are one warning line and those agents are
+    skipped. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
     out = file_block(addendum_path(home, skill), HEADER.format(skill=skill))
     agents = list(SKILL_AGENTS.get(skill, ()))
     if skill in SKILL_PORT_AGENTS:
-        resolution = ports.resolve(home)
-        agents += [agent for name, agent in SKILL_PORT_AGENTS[skill].items()
-                   if ports.port(resolution, name).is_default]
+        try:
+            resolution = ports.resolve(home)
+        except (RecordError, OSError, gitrepo.GitError, paths.PathError) as error:
+            out.append(f'warning: the {" and ".join(SKILL_PORT_AGENTS[skill])} ports cannot be read, so their '
+                       f'addenda are not printed ({error})')
+        else:
+            agents += [agent for name, agent in SKILL_PORT_AGENTS[skill].items()
+                       if ports.is_core_default(resolution, name)]
     for agent in agents:
         out += file_block(addendum_path(home, agent, agent=True), HAND_OVER.format(agent=agent))
     if out:

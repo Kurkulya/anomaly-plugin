@@ -15,8 +15,9 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
-from . import files, flags
-from .constants import ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS
+from . import files, flags, ports
+from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS,
+                        SKILL_PORT_AGENTS)
 from .files import RecordError
 from .records import SLUG
 
@@ -173,12 +174,18 @@ def file_block(path, heading):
 
 def print_addenda(home, skill):
     """Print the addendum of `skill` under HEADER, then the addendum of each agent it dispatches
-    (SKILL_AGENTS) under HAND_OVER. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed,
-    not even an empty line."""
+    (SKILL_AGENTS) under HAND_OVER. An agent the skill dispatches through a port (SKILL_PORT_AGENTS) is printed
+    only while that port, resolved from home for the current folder (ports.resolve), is its core default. With no
+    addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
     out = file_block(addendum_path(home, skill), HEADER.format(skill=skill))
-    for agent in SKILL_AGENTS.get(skill, ()):
+    agents = list(SKILL_AGENTS.get(skill, ()))
+    if skill in SKILL_PORT_AGENTS:
+        resolution = ports.resolve(home)
+        agents += [agent for name, agent in SKILL_PORT_AGENTS[skill].items()
+                   if ports.port(resolution, name).is_default]
+    for agent in agents:
         out += file_block(addendum_path(home, agent, agent=True), HAND_OVER.format(agent=agent))
     if out:
         print('\n'.join(out))

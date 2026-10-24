@@ -556,9 +556,12 @@ list` for observe, `assess check` for assess, `digest` for calibrate, and `workl
 <stage>` for the pipeline skill named by the stage. The skill's own lines come under
 `Extra rules for <skill>. They add or narrow; the core rules and invariants win on a clash.`
 Then come the lines of each agent the skill dispatches, under a line that asks the skill to add
-them to the brief of `anomaly:<agent>`. With no addenda file nothing is printed, not even an
-empty line. A file that holds a line without its tag adds one `warning:` line that counts them,
-and a file that cannot be read is one `warning:` line, not a stop.
+them to the brief of `anomaly:<agent>`: conduct's include `anomaly:runner`. Build dispatches
+`anomaly:implement` and `anomaly:test-writer` through the implementer and test_writer ports, so it
+prints the lines of each only while its port is on the core default (resolved for the current
+folder); a port the profile or the override file replaces prints none. With no addenda file nothing
+is printed, not even an empty line. A file that holds a line without its tag adds one `warning:`
+line that counts them, and a file that cannot be read is one `warning:` line, not a stop.
 
 ## The loop
 

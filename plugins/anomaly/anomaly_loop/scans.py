@@ -23,7 +23,7 @@ def settings_files(environ, platform, user_home):
     `user_home` is the OS user folder, not the anomaly home."""
     config = Path(environ.get('CLAUDE_CONFIG_DIR') or user_home / '.claude')
     managed = MANAGED_DIRS.get('linux' if platform.startswith('linux') else platform)
-    files = [config / 'settings.json', config / 'settings.local.json']
+    files = [config / 'settings.json', config / LOCAL_SETTINGS.name]
     if managed is not None:
         files += [managed / 'managed-settings.json', *sorted((managed / 'managed-settings.d').glob('*.json'))]
     return files

@@ -82,7 +82,7 @@ class IndexSectionTest(DigestCase):
             write_text(self.home / 'anomalies' / f'{signature}.md', anomaly_text(signature, impact, occurrences))
         write_text(self.home / 'anomalies' / 'z.md', anomaly_text('z', 3, 3, status='fixed'))
         self.assertEqual(index.digest_section(self.context),
-                         ['## Backlog', '4 open · 1 closed', '- 6  b', '- 4  c', '- 3  d'])
+                         ['## Backlog', '4 open · 1 closed', '**problems**', '- 6  b', '- 4  c', '- 3  d'])
 
     def test_backlog_count_line_shows_the_stale_anomalies(self):
         write_text(self.home / 'anomalies' / 'a.md', anomaly_text('a', 1, 1))

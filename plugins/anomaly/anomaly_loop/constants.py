@@ -7,7 +7,7 @@ from pathlib import Path
 # ---------- thresholds and windows ----------
 
 NUDGE_MIN_SCORE = 4                  # nudge: open problems with at least this score
-DIGEST_TOP = 3                       # digest backlog section: this many top anomalies
+DIGEST_TOP = 3                       # digest backlog section: this many top problems, and this many top wins
 REPEAT_MIN_SIGHTINGS = 3             # repeated action: seen this many times ...
 REPEAT_MIN_SESSIONS = 2              # ... in at least this many sessions ...
 REPEAT_WINDOW_DAYS = 14              # ... within this many days

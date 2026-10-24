@@ -190,10 +190,15 @@ def model_factor(model, tokens):
     family = next((name for name in MODEL_FACTORS if name in model.lower()), None)
     if family is None:
         return None
-    prompt = tokens['input'] + tokens['cache_write'] + tokens['cache_read']
-    if prompt > LONG_PROMPT_TOKENS:
+    if long_prompt(tokens):
         return LONG_PROMPT_FACTORS.get(family, MODEL_FACTORS[family])
     return MODEL_FACTORS[family]
+
+
+def long_prompt(tokens):
+    """True when the prompt of a call's `tokens` bucket (input + cache writes + cache reads) is over
+    LONG_PROMPT_TOKENS."""
+    return tokens['input'] + tokens['cache_write'] + tokens['cache_read'] > LONG_PROMPT_TOKENS
 
 
 def call_dollars(model, tokens, split):
@@ -203,8 +208,7 @@ def call_dollars(model, tokens, split):
     row = next((key for key in PRICES if re.search(rf'(?<![a-z]){key}(?!\d)', model.lower())), None)
     if row is None:
         return None
-    prompt = tokens['input'] + tokens['cache_write'] + tokens['cache_read']
-    rates = LONG_PROMPT_PRICES.get(row, PRICES[row]) if prompt > LONG_PROMPT_TOKENS else PRICES[row]
+    rates = LONG_PROMPT_PRICES.get(row, PRICES[row]) if long_prompt(tokens) else PRICES[row]
     split = split or {'cache_write_5m': tokens['cache_write'], 'cache_write_1h': 0}
     counts = {'input': tokens['input'], **split, 'cache_read': tokens['cache_read'], 'output': tokens['output']}
     return {part: counts[part] * rate / 1_000_000 for part, rate in zip(PRICE_PARTS, rates, strict=True)}
@@ -319,12 +323,13 @@ def read_call(entry, message, calls):
         if isinstance(value, int):
             call['tokens'][field] = max(call['tokens'][field], value)
     creation = usage.get('cache_creation')
-    if isinstance(creation, dict):
+    creation = creation if isinstance(creation, dict) else {}
+    found = {field: creation[source] for field, source in SPLIT_FIELDS.items()
+             if isinstance(creation.get(source), int)}
+    if found:
         split = call['split'] = call['split'] or dict.fromkeys(SPLIT_FIELDS, 0)
-        for field, source in SPLIT_FIELDS.items():
-            value = creation.get(source)
-            if isinstance(value, int):
-                split[field] = max(split[field], value)
+        for field, value in found.items():
+            split[field] = max(split[field], value)
     call['skill'] = call['skill'] or entry.get('attributionSkill')
     call['agent'] = call['agent'] or entry.get('attributionAgent')
     return False
@@ -488,8 +493,10 @@ def build_row(acc, session_id, project_dir, ticket_key):
         'tokens_by_agent': dict(by_agent),
         'model_weighted_by_agent': {k: round(acc.model_weighted[k], 4) for k, _ in by_agent},
         'unknown_model_by_agent': ranked(acc.unknown_models),
-        'cost_usd': {'total': sum(acc.dollars_by_part.values()), 'by_agent': ranked(acc.dollars_by_agent),
-                     'by_model': ranked(acc.dollars_by_model), 'by_part': acc.dollars_by_part,
+        'cost_usd': {'total': round(sum(acc.dollars_by_part.values()), 6),
+                     'by_agent': {k: round(v, 6) for k, v in ranked(acc.dollars_by_agent).items()},
+                     'by_model': {k: round(v, 6) for k, v in ranked(acc.dollars_by_model).items()},
+                     'by_part': {k: round(v, 6) for k, v in acc.dollars_by_part.items()},
                      'unsplit_write_calls': acc.unsplit_write_calls,
                      'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,

@@ -2043,9 +2043,10 @@ The modes, in one line each (the full dispatch table is in
 [SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
 
 - **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
-- **delta**: after any fix round, every reviewer whose finding was fixed; which new findings get one
-  more fix round and which go to `Open:` with no further round is in
-  `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
+- **delta**: after any fix round, every reviewer whose finding was fixed. After only Medium, Low or
+  Nit fixes only Blocker and High are kept, plus a new Medium in the lines that fix round wrote,
+  which gets one more fix round, once; any other new lower finding goes to `Open:` with no further
+  round. The rules live in `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
   into the ticket branch, one `anomaly:code` round on `<old tip>..<new tip>`, with the conflicted
   files named. Each delta or conflict-merge
   round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.

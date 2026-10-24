@@ -57,7 +57,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item
 ## Report
 
 12. `log add`: `merge <NN-slug>` and `stop <why>`, one line each; no cost numbers. [AC-28]
-13. `measure --quiet`, once; print nothing about it; a nonzero exit neither stops the run nor prints a line. Then `conduct status`; on its exit 2 "no lines for work unit" only: `worklog add`, then it again. [N6, AC-32] Print its five lines. With an MR, one more line: `MR size: <n> changed lines`, plus `, over budget` when n passes the `budget mr_lines` line of `ports`, n = insertions + deletions of `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without one, nothing about size. [N2, N3, AC-29]
+13. `measure --quiet`, once; print nothing about it; a nonzero exit neither stops the run nor prints a line. Then `conduct status`; on its exit 2 "no lines for work unit" only: `worklog add`, then it again. [N6, AC-32] Print its five lines. With an MR, one more line: `MR size: <n> changed lines`, plus `, over budget` when n passes the `budget mr_lines` line of `ports`, n = insertions + deletions of `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without one, nothing about size. [N2, N3, AC-29, AC-49]
 
 ## Go on or stop
 

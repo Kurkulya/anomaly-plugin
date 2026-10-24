@@ -41,24 +41,25 @@ A `finish.md` that is a symlink or a hard link is refused.
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
-replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first. Before it replaces a
-body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the current branch as its
-source (`check_same_mr`). `ready` takes the draft state off (for a work unit it then writes the `Ready:` line) and
-`show` prints the link and the state. The tool is the adapter the `mr` port names (constants.MR_ADAPTERS; an unknown value is an error naming
-them), run for the project of the `origin` remote, which must be on the host of the adapter (`gh`: github.com,
-`glab`: gitlab.com; any other host is an error, never guessed). With the port on its core default, or a repository
-with no `origin`, `put` only prints the title and body and nothing leaves the machine; `ready` and `show` are
-errors then. Without an `MR:` line, `ready` and `show` say to run `mr put` first.
+replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first.
+Before it replaces a body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
+current branch as its source (`check_same_mr`). `ready` takes the draft state off (for a work unit it then writes the
+`Ready:` line) and `show` prints the link and the state. The tool is the adapter the `mr` port names
+(constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
+must be on the host of the adapter (`gh`: github.com, `glab`: gitlab.com; any other host is an error, never guessed).
+With the port on its core default, or a repository with no `origin`, `put` only prints the title and body and
+nothing leaves the machine; `ready` and `show` are errors then. Without an `MR:` line, `ready` and `show` say to run
+`mr put` first.
 
 The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
 order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
 to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
-after the MR tool marks the MR ready (`ready_of` reads it), and each leaves the other lines as they were. A work unit folder keeps it as `<folder>/mr.md`; an
-ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`, which holds only the `MR:` line: the gate
-lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket reviewed`, `ticket verified`), so
-`reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be a work unit folder (a folder in
-`.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the unit has an open
-`Proof: look wave <n>` line, and names each such ticket.
+after the MR tool marks the MR ready (`ready_of` reads it), and each leaves the other lines as they were. A work
+unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
+which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
+(`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
+a work unit folder (a folder in `.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the
+unit has an open `Proof: look wave <n>` line, and names each such ticket.
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy

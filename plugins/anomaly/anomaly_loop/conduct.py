@@ -176,7 +176,7 @@ def question(stop, reason, **more):
 def next_step(folder, home, context):
     """The object `conduct next` prints for the unit folder: the context stop first (D-7), then a ticket in progress
     (`ask_user`), then what the frontier gives. A stop whose user_stops value is `ask` becomes `ask_user` naming it.
-    An error of the unit (see frontier.read) or a user_stops problem (ports.checked) raises RecordError."""
+    An error of the unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     tickets, entries = frontier.read(folder)

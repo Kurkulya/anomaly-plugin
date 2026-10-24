@@ -1,5 +1,5 @@
 """`ports`: the one injection point of the pipeline (ADR-0007). It resolves the profile and the repo
-layer into the adapter of every port, the repo-layer commands, the model roles and the user stops.
+layer into the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR budget.
 
 resolve() returns that structure and render() turns it into lines; other commands call resolve(),
 port() and command(), never the printer. resolve() reads the profile and the repo layer's git facts

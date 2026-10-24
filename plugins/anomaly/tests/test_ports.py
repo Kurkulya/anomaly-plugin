@@ -200,7 +200,7 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {'upstream_repo', constants.USER_STOPS_KEY}   # not port keys; the template holds them commented
+        commented = {'upstream_repo', constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
@@ -397,6 +397,8 @@ class BudgetTest(PortsCase):
 
     def test_no_key_prints_1500_from_the_core_default(self):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
+        _, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(out.splitlines()[-1], BUDGET_LINE.format(value='1500', source='core default'))   # the last section
 
     def test_a_profile_value_is_printed_with_the_source_profile(self):
         self.write_profile('mr_lines: 900')

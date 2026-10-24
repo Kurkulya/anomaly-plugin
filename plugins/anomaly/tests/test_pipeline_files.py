@@ -710,10 +710,16 @@ class PilotSkillTextTest(unittest.TestCase):
 
     def test_a_done_from_the_conduct_next_before_the_start_is_reported_and_ends_the_pilot_with_no_session_started(self):
         """D-67 (Amended): the same Start step as the stale-at rule; step 9's `done` line does not count."""
-        found = [line for line in self.lines_with('conduct next', 'already seen')
+        found = [line for line in self.lines_with('conduct next', 'already seen', 'no session')
                  if re.match(r'\d+\.', line) and re.search(r'\bdone\b', line)
                  and re.search(r'\b(?:report|reports|end|ends)\b', line)]
-        self.assertTrue(found, 'no step with conduct next, already seen, done and a report or an end')
+        self.assertTrue(found, 'no step with conduct next, already seen, done, a report or an end, and no session')
+
+    def test_a_first_finish_with_a_ready_line_in_mr_md_is_reported_and_ends_the_pilot_with_no_session_started(self):
+        """D-67 (Amended), Amended line 34: the same Start step as the `done` rule; steps 7 and 8 do not count."""
+        found = [line for line in self.lines_with('conduct next', 'already seen', 'finish', 'ready:', 'mr.md', 'no session')
+                 if re.match(r'\d+\.', line) and re.search(r'\b(?:report|reports|end|ends)\b', line)]
+        self.assertTrue(found, 'no step with conduct next, already seen, finish, ready:, mr.md, an end and no session')
 
     def test_the_pilot_clears_once_per_at_and_waits_on_a_repeated_at(self):
         self.assertRegex(self.text(), r'once (?:per|for each|for every) (?:\w+ )?at\b')

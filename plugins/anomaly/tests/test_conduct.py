@@ -20,7 +20,7 @@ LABELS = ('done', 'failed', 'open', 'next', 'cost')
 # The JSON of `conduct next <unit folder> --json [--context <k>]` (ticket 03): the field names and values the
 # tests read. A wave is `{schema, action: wave, reason, mode, tickets: [{ticket, pick, reason}]}`; a question is
 # `{schema, action: ask_user, stop, reason}`; the other actions hold `schema`, `action` and `reason` (`finish` may
-# add `ready`).
+# add `ready`); every object may end with `clear_rule: missing`.
 SCHEMA, ACTION, REASON = 'schema', 'action', 'reason'
 MODE, TICKETS, TICKET, PICK, STOP = 'mode', 'tickets', 'ticket', 'pick', 'stop'
 IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is already running
@@ -442,7 +442,7 @@ class ConductNextTest(test_progress.ProgressCase):
         match, wherever they stand in the list; `mcp__*` and `*` match nothing, so the key stays."""
         self.unit(self.independent_wave())
         for entry, matches in ((CLEAR_TOOL, True), (CLEAR_SERVER, True), (f'{CLEAR_SERVER}__*', True),
-                               ('mcp__*', False), ('*', False)):
+                               (f'{CLEAR_SERVER}__list_*', False), ('mcp__*', False), ('*', False)):
             with self.subTest(entry):
                 self.write_allow('Bash(ls)', entry, 'Read')
                 found = self.decision()
@@ -514,6 +514,7 @@ class ConductNextTest(test_progress.ProgressCase):
         write_text(self.folder / 'log.md', '2026-10-24 11:00 build: started\n' + FRESH_LINE)
         found = self.decision()
         self.assertEqual((found[SCHEMA], found[ACTION], found[AT]), (1, FRESH_SESSION, FRESH_AT))
+        self.assert_keys(found, SCHEMA, ACTION, REASON, AT)
         self.assertTrue(found[REASON], found)
 
     def test_with_a_context_below_the_limit_the_fresh_session_line_is_ignored(self):

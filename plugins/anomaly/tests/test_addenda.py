@@ -10,6 +10,7 @@ Signatures this file pins:
   log_line(anomaly, line) -> None            appends `- <line>` under the anomaly's `## Addenda log`
   print_addenda(home, skill) -> None         prints to stdout the addenda of `skill` and of the agents it dispatches
   constants.SKILL_AGENTS                     dict: skill name -> the agent names it dispatches (D-39)
+  constants.SKILL_PORT_AGENTS                dict: skill name -> {port name: the agent of its core default} (D-44)
 """
 import contextlib
 import io
@@ -18,7 +19,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import addenda, constants, records
+from anomaly_loop import addenda, constants, ports, records
 from anomaly_loop.files import RecordError
 from tests.fixtures import PLUGIN, write_text
 
@@ -173,13 +174,38 @@ class PrintTest(AddendaCase):
         self.assertFalse(any('Cite the line.' in line or 'anomaly:facts' in line for line in lines), lines)
 
     def test_each_skill_in_the_table_names_each_of_its_agents_in_its_own_files(self):
-        """D-39: the table follows the skills; a skill that stops dispatching an agent fails here."""
+        """D-39: the table follows the skills; a skill that stops dispatching an agent fails here. A skill that
+        dispatches an agent through a port (SKILL_PORT_AGENTS, D-44) does not name it: the port's core default does."""
         for skill, agents in constants.SKILL_AGENTS.items():
             texts = [path.read_text(encoding='utf-8') for path in (PLUGIN / 'skills' / skill).rglob('*')
                      if path.is_file()]
             for agent in agents:
                 with self.subTest(skill=skill, agent=agent):
                     self.assertTrue(any(re.search(rf'anomaly:{agent}\b', text) for text in texts))
+        for skill, port_agents in constants.SKILL_PORT_AGENTS.items():
+            for port, agent in port_agents.items():
+                with self.subTest(skill=skill, port=port, agent=agent):
+                    self.assertTrue(any(re.search(rf'anomaly:{agent}\b', item) for item in ports.core_default(port)))
+
+    def test_conduct_prints_the_runner_addendum(self):
+        """D-44 Amended 2026-10-24."""
+        self.add('runner', 'Hand back the branch tip.', agent=True)
+        out = self.printed('conduct')
+        self.assertIn(self.HAND_OVER.format(agent='runner'), out)
+        self.assertIn('Hand back the branch tip.', out)
+
+    def test_build_prints_the_implement_addendum_while_the_implementer_port_is_its_core_default(self):
+        """D-44 Amended 2026-10-24: no profile, so the implementer port is its core default."""
+        self.add('implement', 'Run the red test first.', agent=True)
+        out = self.printed('build')
+        self.assertIn(self.HAND_OVER.format(agent='implement'), out)
+        self.assertIn('Run the red test first.', out)
+
+    def test_build_prints_no_implement_addendum_when_the_implementer_port_is_replaced(self):
+        """D-44 Amended 2026-10-24: a profile adapter replaces the port, so its agent is not `anomaly:implement`."""
+        self.add('implement', 'Run the red test first.', agent=True)
+        write_text(self.home / constants.PROFILE_FILE, '---\nimplementers: some-agent\n---\n')
+        self.assertEqual(self.printed('build'), '')
 
     def test_a_line_without_the_experiment_tag_is_not_printed_and_one_warning_names_the_file(self):
         self.add('observe', 'Ask which repo before logging.')

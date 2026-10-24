@@ -1,0 +1,46 @@
+# ADR-0039: Metrics price tokens in list-price dollars per model and price part
+
+Status: Proposed; extends ADR-0018 (its list-price model factors) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+
+Decision: `measure` adds a `cost_usd` key to each session row: tokens priced at the API list price of their model and price part, with 5-minute and 1-hour cache writes apart, from one dated price table. `weighted` and every older key keep their meaning. Dollars are shown per merged ticket in `cost_line` and the digest, and are not an experiment metric.
+Why: `weighted` prices a cache read at 0.1 of input, but Opus 5.5 and Sonnet 5.5 list 0.05 and Fable 5.1 0.025; it prices every cache write at 1.25, but the main session writes the 1-hour cache at 2; and it ignores the model, so an Opus token counts like a Sonnet token. The roadmap ranks levers by money second, so the yardstick must match the price list.
+Revisit: when the price list changes, when the weekly `/usage` lines (4 or more) show dollars per plan percent drifting, or 2027-01-24.
+
+## Context
+
+`measure` reads `message.usage` and `message.model` per API call (`metrics.read_call`) and keeps tokens per model (`tokens[scope][model]`). It weights four token types with `WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.1, 'output': 5}` (`metrics.WEIGHTS`, since commit 46855e0) and reads only `cache_creation_input_tokens` for writes (`metrics.USAGE_FIELDS`). ADR-0018 added `MODEL_FACTORS` (haiku 0.05, sonnet 1, opus 2, fable 5), which are list-price ratios to Sonnet and are looked up by family word (`constants.MODEL_FACTORS`, commit 678b812). No code prices tokens in dollars. Transcripts carry the write split: the main session writes `ephemeral_1h_input_tokens`, subagents `ephemeral_5m_input_tokens`. ADR-0002 rejected dollar cost as an experiment yardstick, because on a seat plan cost is usage-limit pressure plus time.
+
+## Decision
+
+- One price table in `constants.py`, dated 2026-10-24, source https://platform.claude.com/docs/en/about-claude/pricing, USD per MTok (input, 5-minute write, 1-hour write, read, output): Opus 5.5 4 / 5 / 8 / 0.20 / 20; Sonnet 5.5 2 / 2.50 / 4 / 0.10 / 10; Haiku 5.5 0.10 / 0.125 / 0.20 / 0.01 / 0.50, and above 100K prompt tokens 0.50 / 0.625 / 1 / 0.05 / 2.50; Fable 5.1 10 / 12.50 / 20 / 0.25 / 50.
+- A call finds its row by family and version in its model id (`claude-opus-5-5` → Opus 5.5), not by family word: older versions were priced differently. Sessions before 2026-10-07 used older ids, so they stay unpriced; every runner-era session uses a priced id.
+- `cost_usd` per row: a total, and by agent, by model and by price part. A model id with no row adds nothing and is counted; a call with no write split is priced at the 5-minute rate and counted.
+- Display only: `cost_line`, the digest, and the weekly `calibrate usage` check. No calibrate metric (ADR-0002 stands).
+- Baseline on runner-era units (a `build` line dated 2026-10-23 or later, ADR-0034), split into this repo and product repos, in list-price dollars and elapsed minutes per merged ticket (the rule and helpers of `worklog report`; the unit totals are summed, then divided by the summed merged tickets). Measured 2026-10-25 by a one-off, git-excluded script, run on a scratch copy of the home after `measure --full`, with the code of the judge branch (integration tip 5447236; the merge commit is added with the implementing commits below):
+  - This repo: 6 units, 36 merged tickets, 670.99 dollars and 1005.0 elapsed minutes in total: 18.64 dollars and 27.9 minutes per merged ticket. Units range from 10.73 to 30.06 dollars and from 18.2 to 34.4 minutes per merged ticket. No session of these units was unpriced.
+  - Product repos: 0 units. Twelve other checkouts held a `.anomaly` or `.scratch` folder; none of them holds a unit with a `build` line from 2026-10-23 on. There is no product-repo baseline yet.
+  - Listed apart: 3 units with a `build` line in the range have no folder in any given repo (1 of them is in a probe checkout) and are not in the figures.
+  - Limits: the last unit of the six was still open when measured; 176 of 496 older rows have no `cost_usd` because their transcripts are gone, the newest of them from 2026-10-18, so none of these units is affected.
+
+## Why
+
+List prices are the only published numbers for usage pressure (ADR-0018). Splitting the cache writes matters because the main session writes at 2x and subagents at 1.25x; the baseline shows their share of spend. Keeping `weighted` keeps every past verdict comparable (ADR-0013), so ADR-0002's risk on the unchecked `WEIGHTS` ratios stays open by design.
+
+## Alternatives rejected
+
+- Re-weighting `weighted` to 0.05 reads: breaks comparison with every past reading (ADR-0013).
+- One write rate for all writes: misprices the main session, which writes the 1-hour cache.
+- Dollars as an experiment metric: ADR-0002 rejected it; it stays a display number.
+
+## Accepted risks
+
+- [ ] A plan's real ratio may differ from list prices; the weekly `/usage` lines measure it. Owner: VK · revisit 2027-01-24.
+- [ ] The price table goes stale silently when prices change. Owner: VK · revisit 2027-01-24.
+
+## Revisit
+
+When the price list changes, when 4 or more `/usage` lines exist, or 2027-01-24.
+
+## Sources
+
+Commit 678b812 (model-weighted tokens per agent, ADR-0018); commit 46855e0 (`WEIGHTS` in `metrics.py`). Implementing commits: added at the merge of unit `judge`.

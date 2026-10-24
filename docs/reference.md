@@ -3322,4 +3322,4 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0007](adr/0007-one-plugin-ports-and-adapters.md) one plugin with ports and adapters,
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
-[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules.
+[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price.

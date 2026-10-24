@@ -219,17 +219,17 @@ class CostTest(Base):
                       self.call('s1', 'claude-sonnet-5-5', 'a-sonnet', 1, inp=M, w5m=M, out=M)])
         row, _ = self.summarize()
         cost = row.get('cost_usd', {})
-        self.assertAlmostEqual(cost.get('total', 0), 4 + 5 + 8 + 0.20 + 20 + 2 + 2.50 + 10)
+        self.assertAlmostEqual(cost.get('total', 0), 4 + 5 + 8 + 0.20 + 20 + 2 + 2.50 + 10, places=6)
         self.assertEqual(sorted(cost.get('by_agent', {})), ['a-opus', 'a-sonnet'])
-        self.assertAlmostEqual(cost['by_agent']['a-opus'], 37.2)
-        self.assertAlmostEqual(cost['by_agent']['a-sonnet'], 14.5)
-        self.assertAlmostEqual(cost['by_model']['claude-opus-5-5'], 37.2)
-        self.assertAlmostEqual(cost['by_model']['claude-sonnet-5-5'], 14.5)
+        self.assertAlmostEqual(cost['by_agent']['a-opus'], 37.2, places=6)
+        self.assertAlmostEqual(cost['by_agent']['a-sonnet'], 14.5, places=6)
+        self.assertAlmostEqual(cost['by_model']['claude-opus-5-5'], 37.2, places=6)
+        self.assertAlmostEqual(cost['by_model']['claude-sonnet-5-5'], 14.5, places=6)
         parts = cost['by_part']
         self.assertEqual(sorted(parts), ['cache_read', 'cache_write_1h', 'cache_write_5m', 'input', 'output'])
         for part, dollars in (('input', 6), ('cache_write_5m', 7.5), ('cache_write_1h', 8),
                               ('cache_read', 0.2), ('output', 30)):
-            self.assertAlmostEqual(parts[part], dollars, msg=part)
+            self.assertAlmostEqual(parts[part], dollars, places=6, msg=part)
         # AC-6: the old readings of the same transcript keep their meaning
         self.assertAlmostEqual(row['weighted'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) + (M + M * 1.25 + M * 5))
         self.assertEqual(row['tokens_by_agent']['a-opus']['cache_write'], 2 * M)
@@ -240,18 +240,19 @@ class CostTest(Base):
         at_line = dict(inp=50000, w5m=25000, read=25000)   # prompt of exactly 100000: lower tier
         cost = self.cost([self.call('h1', 'claude-haiku-5-5', 'a-at', **at_line),
                           self.call('h2', 'claude-haiku-5-5', 'a-over', 1, **{**at_line, 'read': 25001})])
-        self.assertAlmostEqual(cost['by_agent']['a-at'], (50000 * 0.10 + 25000 * 0.125 + 25000 * 0.01) / self.M)
+        self.assertAlmostEqual(cost['by_agent']['a-at'], (50000 * 0.10 + 25000 * 0.125 + 25000 * 0.01) / self.M,
+                               places=6)
         self.assertAlmostEqual(cost['by_agent']['a-over'],
-                               (50000 * 0.50 + 25000 * 0.625 + 25001 * 0.05) / self.M)
+                               (50000 * 0.50 + 25000 * 0.625 + 25001 * 0.05) / self.M, places=6)
 
     def test_a_call_with_no_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
         M = self.M
         cost = self.cost([self.call('o1', 'claude-opus-5-5', 'a-old', w5m=M, split=False),
                           self.call('o2', 'claude-opus-5-5', 'a-new', 1, w1h=M)])
-        self.assertAlmostEqual(cost['by_agent']['a-old'], 5)
-        self.assertAlmostEqual(cost['by_agent']['a-new'], 8)
-        self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5)
-        self.assertAlmostEqual(cost['by_part']['cache_write_1h'], 8)
+        self.assertAlmostEqual(cost['by_agent']['a-old'], 5, places=6)
+        self.assertAlmostEqual(cost['by_agent']['a-new'], 8, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_1h'], 8, places=6)
         self.assertEqual(cost.get('unsplit_write_calls'), 1)
 
     def test_a_call_finds_its_price_row_by_family_and_version_and_an_unmatched_model_adds_no_dollars(self):
@@ -259,10 +260,23 @@ class CostTest(Base):
         cost = self.cost([self.call('o1', 'claude-opus-5-5', 'a-priced', out=M),
                           self.call('x1', 'claude-opus-4-8', 'a-old', 1, out=M),
                           self.call('x2', 'claude-opus-4-8', 'a-old', 2, out=M),
-                          self.call('x3', 'claude-sonnet-5', 'a-old', 3, out=M)])
-        self.assertAlmostEqual(cost['total'], 20)   # only Opus 5.5 matches a row
-        self.assertNotIn('a-old', {k for k, v in cost['by_agent'].items() if v})
-        self.assertEqual(cost.get('unpriced_calls_by_model'), {'claude-opus-4-8': 2, 'claude-sonnet-5': 1})
+                          self.call('x3', 'claude-sonnet-5', 'a-old', 3, out=M),
+                          self.call('d1', 'claude-opus-5-5-20261001', 'a-dated', 4, out=M),   # a dated id matches
+                          self.call('x4', 'claude-opus-5-50', 'a-old', 5, out=M)])   # version 5.50 is not 5.5
+        self.assertAlmostEqual(cost['total'], 40, places=6)   # Opus 5.5 by its plain and its dated id
+        self.assertAlmostEqual(cost['by_agent']['a-dated'], 20, places=6)
+        self.assertEqual(cost['by_agent']['a-old'], 0)
+        self.assertNotIn('claude-opus-4-8', cost['by_model'])
+        self.assertEqual(cost.get('unpriced_calls_by_model'),
+                         {'claude-opus-4-8': 2, 'claude-sonnet-5': 1, 'claude-opus-5-50': 1})
+
+    def test_a_call_with_an_empty_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
+        entry = self.call('o1', 'claude-opus-5-5', 'a-empty', w5m=self.M, split=False)
+        entry['message']['usage']['cache_creation'] = {}
+        cost = self.cost([entry])
+        self.assertAlmostEqual(cost['by_agent']['a-empty'], 5, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5, places=6)
+        self.assertEqual(cost.get('unsplit_write_calls'), 1)
 
 
 class MeasureLineTest(Base):

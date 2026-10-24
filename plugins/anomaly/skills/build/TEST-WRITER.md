@@ -1,6 +1,6 @@
 # Test-writer brief
 
-Loaded at dispatch of the `test_writer` port: a separate agent, never the implementer. Fill each `<…>`. Pass the ticket and `seams.md` only, never the spec or stories file. [N7, AC-86] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a `stop:` question. [D-3]
+Loaded at dispatch of the `test_writer` port: a separate agent, never the implementer. Fill each `<…>`. Pass the ticket and `seams.md` only, never the spec or stories file. [N7, AC-86] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a question to the user (a `stop:` question in a runner). [D-3]
 
 - Ticket: <ticket path>. Write the acceptance test from its ACs: <AC ids>. Its dated `Amended` lines are later decisions.
 - Seam ledger: <seams.md path>. Call its test helpers before you write one of your own. [I11]

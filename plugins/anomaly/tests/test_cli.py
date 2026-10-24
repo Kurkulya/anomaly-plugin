@@ -51,8 +51,8 @@ class SkillFileTest(unittest.TestCase):
     BUILD_SKILL = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     BUILD_UI_DOC = BUILD_SKILL.parent / 'UI-CHECK.md'
     BUILD_DOCS = {   # the build skill's extra docs, each loaded only when used (AC-42), and their budgets
-        'BRIEFS.md': 3 * 1024 + 512,  # the implementer brief, loaded at dispatch
-        'TEST-WRITER.md': 2 * 1024 + 512, # the test-writer brief, loaded at dispatch
+        'BRIEFS.md': 3 * 1024 + 512,  # the implementer brief, loaded at dispatch (raised by autopilot-followups D-18)
+        'TEST-WRITER.md': 2 * 1024 + 512,  # the test-writer brief, loaded at dispatch (raised by autopilot-followups D-18)
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
         'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
@@ -3506,11 +3506,11 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         for name, path in self.BRIEFS.items():
             sentences = self.sentences(path)
             with self.subTest(brief=name, rule='a hint quotes the AC or D-n it serves'):
-                self.assert_sentence(sentences, (r'\bhint\b', r'\bquotes?\b', r'\bAC\b', r'\bD-n\b'), f'no sentence of {name} says a hint quotes the AC or D-n it serves')
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bquotes?\b', r'\bAC\b(?!-)', r'\bD-n\b'), f'no sentence of {name} says a hint quotes the AC or D-n it serves')
             with self.subTest(brief=name, rule='the rule holds in a follow-up too'):
                 self.assert_sentence(sentences, (r'\bhint\b', r'\bfollow-up\b'), f'no sentence of {name} says the hint rule holds in a follow-up')
             with self.subTest(brief=name, rule='a hint with no AC or D-n is a stop: question'):
-                self.assert_sentence(sentences, (r'\bhint\b', r'\bno AC\b', r'\bD-n\b', r'\bnot sent\b', r'\bstop:', r'\bquestion\b'),
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bno AC\b(?!-)', r'\bD-n\b', r'\bnot sent\b', r'\bstop:', r'\bquestion\b'),
                                      f'no sentence of {name} makes a hint with no AC or D-n a `stop:` question that is not sent')
 
     def test_each_brief_tells_its_agent_that_a_behaviour_no_ac_d_n_or_amended_line_states_is_reported_not_written(self):
@@ -3518,7 +3518,7 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         line states is not written but reported as an open question."""
         for name, path in self.BRIEFS.items():
             with self.subTest(brief=name):
-                self.assert_sentence(self.sentences(path), (r'\bbehaviou?r\b', r'\bAC\b', r'\bD-n\b', r'\bAmended\b', r'\bnot written\b|\bnever write\b|\bdo not write\b',
+                self.assert_sentence(self.sentences(path), (r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b', r'\bnot written\b|\bnever write\b|\bdo not write\b',
                                                            r'\breport', r'\bopen question'),
                                      f'no sentence of {name} says a behaviour no AC, D-n or Amended line states is not written but reported as an open question')
 

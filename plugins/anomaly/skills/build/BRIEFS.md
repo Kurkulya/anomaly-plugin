@@ -1,6 +1,6 @@
 # Implementer brief
 
-Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a `stop:` question. [D-3]
+Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a question to the user (a `stop:` question in a runner). [D-3]
 
 - Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass; on the light path (no finish), update them in the same change. Branch: <ticket branch> in <checkout>.
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]

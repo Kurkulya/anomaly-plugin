@@ -1,6 +1,8 @@
 """conduct: the helpers of the `conduct` skill.
 
   conduct status <work unit folder>     print the wave report: five lines, read-only
+  conduct next <work unit folder> --json [--context <k>]
+                                        print the next step as one JSON object, read-only (see next_step)
 
 The wave report is, in this order (the label opens each line):
 
@@ -17,12 +19,25 @@ start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket t
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
 line, which is an error of `worklog report` too (exit 2).
 """
+import json
+import sys
 from pathlib import Path
 
-from . import frontier, paths, worklog
-from .constants import TICKET_STATUS_DONE
+from . import frontier, paths, ports, records, seams, ticket, worklog
+from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
+SCHEMA = 1
+CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
+WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'   # the actions of `conduct next`
+PARALLEL, SEQUENTIAL, PAR, SEQ = 'parallel', 'sequential', 'par', 'seq'   # the mode of a wave, the pick of a ticket
+PARALLEL_PICK, CONTEXT_STOP = 'parallel_pick', 'context_stop'   # the user stops conduct next decides (ports owns them)
+if {PARALLEL_PICK, CONTEXT_STOP} - dict(USER_STOPS).keys():   # a rename in constants.USER_STOPS fails here, not at a lookup
+    raise RuntimeError(f'conduct next decides the user stops {PARALLEL_PICK} and {CONTEXT_STOP}; '
+                       'constants.USER_STOPS no longer names one of them')
+IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
+_, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
+SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 
 
 def register(commands, common):
@@ -33,6 +48,14 @@ def register(commands, common):
                                      'cost (writes nothing)')
     status.add_argument('folder', help='the work-unit folder (holds tickets/)')
     status.set_defaults(handler=run_status)
+    following = actions.add_parser('next', parents=[common],
+                                   help='print the next step of a work unit as one JSON object: wave, fresh_session, '
+                                        'ask_user or finish (writes nothing)')
+    following.add_argument('folder', help='the work-unit folder (holds tickets/)')
+    following.add_argument('--json', action='store_true', required=True, help='print JSON (the only form)')
+    following.add_argument('--context', type=records.count_option, metavar='<k>',
+                           help=f'the tokens of context in use; {CONTEXT_LIMIT} or more stops for a fresh session')
+    following.set_defaults(handler=run_next, home_notice_in_report=True)   # cli.main does not print the notice
 
 
 def counted(names):
@@ -70,4 +93,120 @@ def wave_lines(folder, home):
 def run_status(args, environ):
     for line in wave_lines(args.folder, paths.resolve_home(args.home, environ)):
         print(line)
+    return 0
+
+
+def ledger_owners(folder):
+    """[(seam name, owner paths)] of each line of the unit's seam ledger, read with the seams.py readers; none when
+    the unit has no ledger."""
+    text = seams.read_ledger(Path(folder) / SEAMS_FILE, missing_ok=True)
+    found = []
+    for body, _ in ticket.split_lines(text):
+        fields = seams.line_fields(body)
+        if fields:
+            found.append((fields[0], [owner for owner, _, _ in seams.owner_groups(fields[1])]))
+    return found
+
+
+def same_path(one, two):
+    """True when two paths may be one file: equal, one a `/`-bounded end of the other (`loop/ports.py` and
+    `plugins/x/loop/ports.py`), or one a folder the other is under (`skills/build/` and `skills/build/SKILL.md`);
+    in either order."""
+    short, long = sorted((one.rstrip('/'), two.rstrip('/')), key=len)
+    return bool(short) and (short == long or long.endswith('/' + short) or long.startswith(short + '/'))
+
+
+def touched_owners(owners, touched):
+    """The owner paths of a ledger line that one of the touched paths is (same_path, either direction)."""
+    return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
+
+
+def clash(ticket_touches, other, ledger):
+    """Why a ticket cannot run beside `other`, one text each; none when it can. Both are (stem, touched paths). They
+    clash on a shared path, and on a seam line when each touches an owner file of it (the same file or two)."""
+    (_, touched), (other_stem, other_touched) = ticket_touches, other
+    reasons = []
+    shared = [path for path in touched if any(same_path(path, theirs) for theirs in other_touched)]
+    if shared:
+        reasons.append(f'shares {", ".join(shared)} with {other_stem}')
+    for name, owners in ledger:
+        mine, theirs = touched_owners(owners, touched), touched_owners(owners, other_touched)
+        if not (mine and theirs):
+            continue
+        same = [owner for owner in mine if owner in theirs]
+        if same:
+            reasons.append(f'touches {", ".join(same)} of seam "{name}", which {other_stem} touches too')
+        else:
+            reasons.append(f'touches {", ".join(mine)} of seam "{name}", whose owner {", ".join(theirs)} '
+                           f'{other_stem} touches')
+    return reasons
+
+
+def wave_step(startable, ledger):
+    """The `wave` object for the startable tickets, [(stem, touched paths)] in frontier order. A ticket is `par`
+    when it lists a touched path and clashes with no ticket already marked `par` (PARALLEL.md step 1); the others
+    are `seq` and name the clash. The wave is `parallel` only with two or more `par` tickets; with fewer, every
+    ticket is `seq`. The size rule is not here: tickets carry no size."""
+    picks, chosen = [], []
+    for found in startable:
+        why = [text for other in chosen for text in clash(found, other, ledger)]
+        if why:
+            picks.append((found[0], SEQ, '; '.join(why)))
+        elif not found[1]:
+            picks.append((found[0], SEQ, 'lists no touched path'))
+        else:
+            picks.append((found[0], PAR, 'shares no path or seam owner with an earlier parallel ticket'))
+            chosen.append(found)
+    parallel = len(chosen) >= 2
+    if not parallel:
+        picks = [(stem, SEQ, 'no other startable ticket can run beside it' if pick == PAR else why)
+                 for stem, pick, why in picks]
+    reason = (f'{len(chosen)} of {len(picks)} startable tickets can run in parallel' if parallel
+              else f'fewer than two of {len(picks)} startable tickets can run in parallel')
+    return {'schema': SCHEMA, 'action': WAVE, 'reason': reason,
+            'mode': PARALLEL if parallel else SEQUENTIAL,
+            'tickets': [{'ticket': stem, 'pick': pick, 'reason': why} for stem, pick, why in picks]}
+
+
+def question(stop, reason, **more):
+    """An `ask_user` object; `more` are fields added after `reason`."""
+    return {'schema': SCHEMA, 'action': ASK_USER, 'stop': stop, 'reason': reason, **more}
+
+
+def next_step(folder, home, context):
+    """The object `conduct next` prints for the unit folder: the context stop first (D-7), then a ticket in progress
+    (`ask_user`), then what the frontier gives. A stop whose user_stops value is `ask` becomes `ask_user` naming it.
+    An error of the unit (see frontier.read) or a user_stops problem (ports.checked) raises RecordError."""
+    from . import progress   # a lazy import: progress.py imports this module at its top
+    folder = Path(folder)
+    tickets, entries = frontier.read(folder)
+    resolution = ports.checked(ports.resolve(home, progress.start_folder(folder)))
+    stops = {name: setting.value for name, setting in resolution.user_stops.items()}
+    if context is not None and context >= CONTEXT_LIMIT:
+        reason = f'the context is {context} tokens, {CONTEXT_LIMIT} or more'
+        if stops[CONTEXT_STOP] == ASK:
+            return question(CONTEXT_STOP, reason)
+        return {'schema': SCHEMA, 'action': FRESH_SESSION, 'reason': reason}
+    running = [entry.path.stem for entry in entries if entry.kind == frontier.RUNNING]
+    if running:
+        many = len(running) > 1
+        return question(IN_PROGRESS_STOP, f'{", ".join(running)} {"are" if many else "is"} in progress: confirm no '
+                                          f'other session runs {"them" if many else "it"}, then resume '
+                                          f'{"them" if many else "it"}')
+    if not entries:
+        return {'schema': SCHEMA, 'action': FINISH, 'reason': f'{folder.resolve().name}: every ticket is done'}
+    parsed = dict(tickets)
+    startable = [(entry.path.stem, parsed[entry.path].touches) for entry in entries if entry.kind == frontier.START]
+    if not startable:
+        return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries))
+    wave = wave_step(startable, ledger_owners(folder))
+    if wave['mode'] == PARALLEL and stops[PARALLEL_PICK] == ASK:
+        return question(PARALLEL_PICK, wave['reason'], mode=wave['mode'], tickets=wave['tickets'])   # the checklist to show
+    return wave
+
+
+def run_next(args, environ):
+    if args.home_notice:   # set by cli.main; stdout holds only the JSON
+        print(args.home_notice, file=sys.stderr)
+    print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context)))
     return 0

@@ -386,3 +386,10 @@ class PruneTest(SeamsTestCase):
         listed = [text for text in out.splitlines() if 'docs pair' in text]
         self.assertEqual(len(listed), 1, out)
         self.assertTrue(listed[0].startswith('renamed'), listed[0])
+
+    def test_a_later_span_is_an_owner_path_only_by_the_shared_file_rule_so_v1_2_and_e_g_are_not_paths_and_main_c_is(self):
+        """The file rule `seams.looks_like_file` is shared with `ticket.touched_paths`: a lowercase extension that starts with
+        a letter, two letters long or after two characters; `v1.2` and `e.g` start no group of their own, `main.c` does."""
+        from anomaly_loop import seams
+        groups = seams.owner_groups('`plugins/x/a.py` (`one`) `v1.2` `e.g` `main.c` (`run`)')
+        self.assertEqual([path for path, _, _ in groups], ['plugins/x/a.py', 'main.c'])

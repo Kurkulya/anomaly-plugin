@@ -23,6 +23,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally add --session ${CLA
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage review --session ${CLAUDE_SESSION_ID} --mode <mode> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file <printed path>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --stage review '<text>'
 ```
 
 ## Modes

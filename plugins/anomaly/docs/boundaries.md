@@ -9,7 +9,8 @@ Where each planning stage ends, and what the user is offered next.
 - `specify` ends when `stories.md` passes the spec gate: every claim checked, no open question. It may
   draft ADRs and add decisions.
 - `slice` ends when the user approves the ticket list and the tickets gate passes. It writes the
-  tickets.
+  tickets and, when the repo layer sets `command byte_caps`, adds the approved byte-cap raises to
+  `decisions.md` as one dated `D-n` (step 5 of `skills/slice/SKILL.md`).
 - `build` starts from one ticket; it is not a planning stage.
 
 Each stage ends with one line naming the next skill (shape in `formats.md`).

@@ -11,10 +11,10 @@ Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a lin
 - When the ticket reads or writes real files: one probe on a copy of real data; report what it showed. [N2]
 - Run final gates in the foreground. Never end your turn with a background command still running. [N3]
 - Before you write what a tool checks or enforces, read its config or script and cite it. [X4]
-- A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used.
+- A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used. The stop also holds when the raise in the ticket's byte-cap `D-n` from slice is not enough.
 - Edit files only with Edit or Write, never with a shell edit or a heredoc. Each command is one plain command: no chains, no inline code, no pipe into an interpreter. [X5, N12]
 - Commits: <commit port format>, atomic, no AI trailers. After the red commit, one commit per green step, code and docs together. Write the message to <scratchpad>/msg-<NN>-<n>.txt with the Write tool, then commit with `-F <file>`. Never `--no-verify`. Never push. [I28, P14, P16]
 - Inside a worktree: <the WORKTREE.md recipe>.
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict, I38).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, report the new tip. [P8]
-- Send your report as your final message text, also after each follow-up: at most 200 words (each change with `file:line`, test and gate results, open questions); put anything longer in <scratchpad>/report-<NN>.md and name the file. [I13]
+- Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: at most 200 words (each change with `file:line`, test and gate results, open questions); put anything longer in <scratchpad>/report-<NN>.md and name the file. [I13, D-5, D-40]

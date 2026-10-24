@@ -17,12 +17,13 @@ Precedence, highest first; within a tier the sources are read in the order liste
    Makefile target `deps`; for pubspec.yaml `<tool> test` and `<tool> pub get`, where the tool is
    `flutter` when it declares `sdk: flutter`, else `dart`, and the build_runner command as codegen
    when it names build_runner.
-A command that no source names stays unresolved.
+A command that no source names stays unresolved. `byte_caps` (it prints one `<path> <cap> <size>`
+line per capped file; slice's byte plan runs it) has only the override file as a source.
 
 The override file is a frontmatter block (frontmatter.py): one key per name in
 constants.REPO_COMMANDS, a `ui_check:` block with one `fact: value` line per app fact
 (constants.APP_FACTS), and `risk_patterns:` with one `- <pattern>` line per extra risk pattern.
-It may also set the profile's adapter keys and `models` (constants.OVERRIDE_KEYS, ADR-0027), written
+It may also set the profile's adapter keys, `models` and `user_stops` (constants.OVERRIDE_KEYS, ADR-0027), written
 as in profile.md; RepoLayer.adapters holds the ones it sets, and ports.merged lays them over the profile.
 A blank value or a template placeholder counts as not set (profile.is_set). Any other key is unknown:
 RepoLayer.unknown lists it, in file order, and nothing reads its value.

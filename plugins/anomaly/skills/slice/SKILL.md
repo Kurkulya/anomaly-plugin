@@ -33,7 +33,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
    - Each slice is vertical, through every layer, and checkable alone. [T6, T7]
    - A wide refactor: expand, migrate in batches, contract. [T10]
    - A docs repo: a slice is one complete change with its `Tests:` check. [N10]
-5. Show a numbered list: title, blocked by, covers, tests. Ask about the size, the edges, and what to merge or split. Iterate until the user approves it; nothing is written before the approval. [T11]
+5. Show a numbered list: title, blocked by, covers, tests. Ask about the size, the edges, and what to merge or split. Iterate until the user approves it; nothing is written before the approval. [T11] `command byte_caps` set: run it, list each ticket's expected bytes per capped file, ask one approval for every cap raise, then add them to `decisions.md` as one `D-n` each ticket copies, in formats.md's shape: the raises (path, cap constant, new cap), `Why:` the expected bytes, `Source: user, <date>`; unset: skip the list. [AC-29]
 
 ## Write the tickets
 

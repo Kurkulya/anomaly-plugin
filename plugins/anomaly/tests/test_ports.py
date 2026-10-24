@@ -14,13 +14,20 @@ from tests.fixtures import GitFixture, run_cli, write_text
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
               'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
-COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')
+COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
+IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
+TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
 MODEL_ROLES = ('explore', 'implement', 'implement_wide', 'digest', 'survey', 'review', 'review_code',
-               'review_feature', 'review_security', 'deep_analysis', 'browse')
+               'review_feature', 'review_security', 'deep_analysis', 'browse', 'orchestrate')
 REVIEW_LENSES = ('review_code', 'review_feature', 'review_security')
 EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 OVERRIDING_ENV = ('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', 'CLAUDE_CODE_EFFORT_LEVEL')
+ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` prints it is the implementation's choice
+SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
+USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
+              ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'))   # (name, core default)
+USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
 
 
@@ -71,10 +78,14 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['branch'][0], 'feat/<slug>')
         self.assertIn('built-in browser preview', found['feedback'][0])   # workflow-routes ticket 07, AC-5
 
-    def test_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
+    def test_implementer_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
+        """AC-10: the two plugin agents are the core defaults; an adapter in the profile or the override file still
+        replaces each (`test_a_profile_adapter_replaces_the_core_default_in_a_replace_port`,
+        `test_a_per_stack_value_without_a_stack_is_the_adapter_for_every_stack`,
+        `test_each_adapter_key_of_the_override_file_sets_its_port_line`)."""
         found = self.section(self.ports(), 'port')
-        self.assertEqual(found['test_writer'][0], 'a separate general-purpose dispatch with the test-writer '
-                                                  'brief, never the implementer')
+        self.assertEqual(found['implementer'], (IMPLEMENTER_DEFAULT, 'core default'))
+        self.assertEqual(found['test_writer'], (TEST_WRITER_DEFAULT, 'core default'))
         self.assertEqual(found['ui_check'][0], "built-in browser walkthrough of the ticket's UI ACs")
 
     def test_the_tracker_and_issue_source_core_defaults_name_the_anomaly_folder(self):
@@ -89,7 +100,7 @@ class PortTableTest(PortsCase):
         code, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
         self.assertEqual(code, 0)
         result = parse(out)
-        self.assertEqual({key[0] for key in result}, {'port', 'repo', 'command', 'model'})
+        self.assertEqual({key[0] for key in result} - {'user_stop'}, {'port', 'repo', 'command', 'model'})
         self.assertNotIn('profile', out)
         self.assertNotIn('repo unknown', out)   # AC-19: no override file
 
@@ -188,10 +199,12 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        self.assertLessEqual({'upstream_repo'}, set(profile.OPTIONAL_KEYS))   # a key beside the port, not a port key
-        self.assertIn('upstream_repo', TEMPLATE.read_text(encoding='utf-8'))   # commented or not
-        self.assertEqual(re.findall(r'^  (\w+): <model>$', TEMPLATE.read_text(encoding='utf-8'), re.M),
-                         list(MODEL_ROLES))   # one template line per role
+        commented = {'upstream_repo', constants.USER_STOPS_KEY}   # not port keys; the template holds them commented
+        self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
+        for key in commented:
+            self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
+        template_roles = re.findall(r'^  (\w+): <model>$', TEMPLATE.read_text(encoding='utf-8'), re.M)
+        self.assertEqual(template_roles, list(MODEL_ROLES))   # one template line per role
 
 
 class ModelRolesTest(PortsCase):
@@ -209,7 +222,8 @@ class ModelRolesTest(PortsCase):
             'survey': ('sonnet', 'core default'),
             'review': ('opus', 'core default'),
             'deep_analysis': ('opus', 'core default'),
-            'browse': ('sonnet', 'core default')})
+            'browse': ('sonnet', 'core default'),
+            'orchestrate': ('opus', 'core default')})
         self.assertEqual({role: found[role][0] for role in REVIEW_LENSES}, {role: 'opus' for role in REVIEW_LENSES})
 
     def test_the_models_key_maps_each_role_it_names(self):
@@ -279,6 +293,97 @@ class ModelRolesTest(PortsCase):
             with self.subTest(spelling=spelling):
                 self.write_profile('models:', f'  {spelling}: model-z')
                 self.assertEqual(self.section(self.ports(), 'model')['deep_analysis'], ('model-z', 'profile'))
+
+    def test_ports_warns_once_naming_the_build_runner_when_the_spawn_depth_is_below_2_and_otherwise_not(self):
+        for value, warned in (('0', True), ('1', True), ('2', False), ('3', False), (None, False), ('abc', False)):
+            with self.subTest(value=value):
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root),
+                                         environ={} if value is None else {SPAWN_DEPTH_ENV: value})
+                self.assertEqual(code, 0, err)
+                parse(out)
+                lines = err.splitlines()
+                self.assertEqual(len(lines), 1 if warned else 0, err)   # AC-58
+                if warned:
+                    self.assertIn(SPAWN_DEPTH_ENV, lines[0])
+                    self.assertIn('build runner', lines[0])
+
+
+class UserStopsTest(PortsCase):
+    """D-6, D-20: the `user_stops` key of the profile and the override file; the line is USER_STOP_LINE."""
+
+    def printed(self):
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 0, err)
+        parse(out)
+        return [line for line in out.splitlines() if line.startswith('user_stop ')]
+
+    def expected(self, **chosen):
+        """The six printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
+                                      source=chosen.get(name, (default, 'core default'))[1])
+                for name, default in USER_STOPS]
+
+    def test_no_key_gives_high_cap_ask_and_the_other_five_auto_all_from_the_core_default(self):
+        self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14
+
+    def test_the_profile_key_sets_each_name_it_names_and_leaves_the_others_on_the_core_default(self):
+        self.write_profile('user_stops:', '  parallel_pick: ask', '  high_cap: auto', '  amend_facts: ask')
+        self.assertEqual(self.printed(), self.expected(parallel_pick=('ask', 'profile'), high_cap=('auto', 'profile'),
+                                                       amend_facts=('ask', 'profile')))   # AC-14
+
+    def test_every_name_can_be_set_to_the_opposite_of_its_default(self):
+        flipped = {name: ('ask' if default == 'auto' else 'auto', 'profile') for name, default in USER_STOPS}
+        self.write_profile('user_stops:', *(f'  {name}: {value}' for name, (value, _) in flipped.items()))
+        self.assertEqual(self.printed(), self.expected(**flipped))   # AC-14
+
+    def test_the_override_file_sets_a_name_and_beats_the_profile_for_that_name_only(self):
+        self.write_profile('user_stops:', '  context_stop: ask', '  last_ticket: ask')
+        self.write_override('demo', 'user_stops:', '  last_ticket: auto', '  high_cap: auto')
+        self.assertEqual(self.printed(), self.expected(context_stop=('ask', 'profile'), last_ticket=('auto', 'override'),
+                                                       high_cap=('auto', 'override')))   # AC-14
+
+    def test_an_override_none_puts_a_name_or_the_whole_key_on_the_core_default_with_the_source_override(self):
+        self.write_profile('user_stops:', '  high_cap: auto', '  context_stop: ask')
+        self.write_override('demo', 'user_stops:', '  high_cap: none')
+        self.assertEqual(self.printed(), self.expected(high_cap=('ask', 'override'), context_stop=('ask', 'profile')))
+        self.write_override('demo', 'user_stops: none')
+        self.assertEqual(self.printed(), self.expected(**{name: (default, 'override') for name, default in USER_STOPS}))
+
+    def test_a_set_line_without_a_name_is_one_error_line_listing_the_valid_names_and_values(self):
+        for lines in (('user_stops:', '  high_cap:ask'), ('user_stops: ask',)):
+            with self.subTest(lines=lines):
+                self.write_profile(*lines)
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 2)   # D-20
+                self.assertEqual(out, '')
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertIn(repr(lines[-1].removeprefix('user_stops:').strip()), err)   # the refused line is named
+                for name, _ in USER_STOPS:
+                    self.assertIn(name, err)
+                self.assertIn('auto', err)
+
+    def test_an_unknown_name_or_a_bad_value_is_one_error_line_listing_the_valid_names_and_values(self):
+        for where in ('profile', 'override'):
+            for line in ('  bogus_stop: auto', '  parallel_pick: maybe'):
+                with self.subTest(where=where, line=line):
+                    (self.home / 'profile.md').unlink(missing_ok=True)   # only one file holds the bad line
+                    (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
+                    if where == 'profile':
+                        self.write_profile('user_stops:', line)
+                    else:
+                        self.write_override('demo', 'user_stops:', line)
+                    code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                    self.assertEqual(code, 2)   # AC-16
+                    self.assertEqual(out, '')
+                    self.assertEqual(len(err.splitlines()), 1, err)
+                    self.assertTrue(err.startswith('anomaly: '), err)
+                    for name, _ in USER_STOPS:
+                        self.assertIn(name, err)
+                    self.assertIn('auto', err)
+                    self.assertIn('ask', err)
+                    self.assertIn(line.split(':')[0].strip(), err)   # the refused name is named
+
 
 
 class RepoLayerTest(PortsCase):
@@ -386,11 +491,12 @@ class RepoLayerTest(PortsCase):
     def test_the_override_file_beats_a_guessed_command_and_fills_the_gaps(self):
         self.repo.write('package.json', json.dumps({'scripts': {'test': 'unit'}}))
         self.write_override('demo', 'verify: override-verify', 'e2e: override-e2e', 'codegen: <command>',
-                            'hook_path: .githooks')
+                            'hook_path: .githooks', 'byte_caps: python plugins/anomaly/tests/byte_caps.py')
         found = self.commands()
         self.assertEqual(found['verify'], ('override-verify', 'override'))
         self.assertEqual(found['e2e'], ('override-e2e', 'override'))
         self.assertEqual(found['hook_path'], ('.githooks', 'override'))
+        self.assertEqual(found['byte_caps'], ('python plugins/anomaly/tests/byte_caps.py', 'override'))   # AC-29: slice's byte plan runs it
         self.assertEqual(found['install'], ('npm install --ignore-scripts', 'guessed from package.json'))
         self.assertEqual(found['codegen'], ('', 'unresolved'))
 
@@ -406,6 +512,12 @@ class RepoLayerTest(PortsCase):
         self.write_override('demo', 'verify: override-verify')
         self.repo.write('CLAUDE.md', 'verify: `run-all`\n')
         self.assertEqual(self.commands()['verify'], ('run-all', 'CLAUDE.md'))
+
+    def test_byte_caps_comes_only_from_the_override_file_not_from_claude_md_or_a_package_json_script(self):
+        """AC-29, D-46: a CLAUDE.md line and a package.json script named `byte_caps` leave it unresolved."""
+        self.repo.write('CLAUDE.md', 'byte_caps: `x`\n')
+        self.repo.write('package.json', json.dumps({'scripts': {'byte_caps': 'y'}}))
+        self.assertEqual(self.commands()['byte_caps'], ('', 'unresolved'))
 
     def test_the_override_file_gives_ui_check_app_facts_and_risk_patterns(self):
         self.write_override('demo', 'ui_check:', '  port: 4000', '  width: 1280', '  theme_key: <key>',
@@ -597,6 +709,11 @@ class RepoLayerTest(PortsCase):
         found = self.section(self.ports(), 'model')
         self.assertEqual(found['review'], ('sonnet', 'override'))   # AC-7
         self.assertEqual(found['explore'], ('sonnet', 'profile'))
+
+    def test_an_override_models_block_sets_the_orchestrate_role(self):
+        self.write_profile('models:', f'  {ORCHESTRATE}: sonnet')
+        self.write_override('demo', 'models:', f'  {ORCHESTRATE}: sonnet high')
+        self.assertEqual(self.section(self.ports(), 'model')[ORCHESTRATE], ('sonnet high', 'override'))   # AC-2
 
     def test_a_lens_role_the_override_leaves_out_takes_the_value_and_source_of_the_merged_review(self):
         self.write_profile('models:', '  review: opus', '  explore: sonnet')

@@ -163,7 +163,7 @@ PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that 
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
 SKILL_AGENTS = {                     # the agents each skill dispatches, whose addenda its first CLI call prints
     'review': ('code', 'feature', 'security', 'plan'),
-    'conduct': ('facts',),
+    'conduct': ('facts', 'runner'),
     'interview': ('facts',),
     'diagnose': ('facts',),
     'architecture': ('facts',),
@@ -172,6 +172,9 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'ship': ('docs',),
     'assess': ('digest',),
     'observe': ('digest',),
+}
+SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
+    'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default
 }
 CLI_COMMAND = 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"'   # the one way a skill runs the CLI
 CLI_PATTERN = f'Bash({CLI_COMMAND} *)'   # the one entry of a pipeline skill's allowed-tools
@@ -184,9 +187,9 @@ SECURITY_REVIEWER = 'anomaly:security'   # the core security reviewer, as its to
 # (port, mode, profile key, core default items), in the order `ports` prints them. A port in
 # PER_STACK_PORTS reads one `stack: adapter` line per stack from its key.
 PORTS = (
-    ('implementer', REPLACE, 'implementers', ('general-purpose agent with the build brief',)),
+    ('implementer', REPLACE, 'implementers', ('anomaly:implement agent with the build brief',)),
     ('test_writer', REPLACE, 'test_writers',
-     ('a separate general-purpose dispatch with the test-writer brief, never the implementer',)),
+     ('anomaly:test-writer agent with the test-writer brief, never the implementer',)),
     ('conventions', EXTEND, 'conventions', ("the repo's own docs, only the sections the diff touches",)),
     ('reviewers', ADD, 'reviewers', ('anomaly:code', 'anomaly:feature', SECURITY_REVIEWER)),
     ('gather', ADD, 'gather', ("read the repo's code and docs",)),
@@ -206,7 +209,8 @@ PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
 OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
 OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
 MODELS_KEY = 'models'                # profile and repo override key: one `role: model [effort]` line per role
-OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY)   # every profile key the repo override file may set (ADR-0027)
+USER_STOPS_KEY = 'user_stops'        # profile and repo override key: one `name: auto|ask` line per user stop (ADR-0035)
+OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY, USER_STOPS_KEY)   # every profile key the override file may set (ADR-0027)
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),
     ('implement', 'sonnet'),
@@ -219,6 +223,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('review_security', ''),
     ('deep_analysis', 'opus'),
     ('browse', 'sonnet'),
+    ('orchestrate', 'opus'),         # the build runner
 )
 MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',
@@ -232,7 +237,18 @@ OVERRIDING_ENV = (                   # (variable, the warning's consequence): th
     ('CLAUDE_CODE_EFFORT_LEVEL',
      'it overrides the effort level of every dispatch, so the efforts below do not take effect'),
 )
-REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path')   # hook_path: a folder, not a command
+SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'   # `ports` warns when it is an integer below MIN_SPAWN_DEPTH
+MIN_SPAWN_DEPTH = 2                  # the build runner is a subagent that dispatches subagents of its own
+USER_STOPS = (                       # (name, core default), in the order `ports` prints them (ADR-0035)
+    ('parallel_pick', 'auto'),
+    ('context_stop', 'auto'),
+    ('last_ticket', 'auto'),
+    ('observe_offer', 'auto'),
+    ('amend_facts', 'auto'),
+    ('high_cap', 'ask'),
+)
+USER_STOP_VALUES = ('auto', 'ask')
+REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command
 GUESSED_SCRIPTS = (('verify', 'test'), ('e2e', 'test:e2e'), ('codegen', 'generate'))   # guessed, below the override

@@ -96,6 +96,7 @@ Decisions:
 - The key line is the line the `key_line` port names (core `Key:`, shown above). It holds a tracker key or `no-ticket`.
 - `Gate:` only when the ticket was gated. `Restates:` only on a ticket that changes a rule.
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
+- `conduct next` reads the file paths of `Touches:` for its parallel pick (`touched_paths` in `anomaly_loop/ticket.py`); a bracketed note is never read for paths, so write each path outside brackets.
 - `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Red:`, `Red-changed:` and `Proof:` are written later by the
   CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.
 - A light-path ticket from `diagnose` has `Blocked by: none` (`ticket show` warns without a `Blocked by:` line), `Covers: AC-1`, `Status: ready-for-agent`,
@@ -110,6 +111,9 @@ Events only. Each line is `<YYYY-MM-DD HH:MM> <stage>: <text>`, written only by 
 
 The `specify` line starts its text with `ACs: AC-1, AC-2, …;`: every AC id of `stories.md` at that
 run, then the claim-check result. `check stories` reads those ids.
+
+A choice made at a user stop without asking writes the text `auto: <stop> → <choice>`; the next stop
+report lists those lines (the stop names: User stops in the reference). Each observe candidate of a build runner's close summary or branch tip is a line with the text `candidate: <line>`, which observe's auto mode reads.
 
 ## Triage words
 

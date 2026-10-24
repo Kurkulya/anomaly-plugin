@@ -9,6 +9,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - Seam ledgers: every `.anomaly/*/seams.md`. [R6, I26]
 - A CI log is read only through the CLI's `ci log`, never by piping the CI tool's output.
 - Word limit: 500 words (delta: 250).
+- Every answer, also after a resume or an incoming message, goes through SubagentHandback if you have it; follow-ups reach you by agent ID. [D-5, D-40]
 
 ## anomaly:code
 
@@ -46,4 +47,4 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 
 A reviewer proposes a mutation probe, or byte-diff commands when it has no base copy, as plain commands and never runs them. Show each to the user and run it only after a yes, on a scratchpad copy (of the tip; for a byte diff, of the base and of the tip), never in the worktree; send the result back to that reviewer's finding.
 
-Proposed Amended lines for other tickets [X1]: keep them from all rounds. At the end of the review show one list, ask one yes, run `ticket amend <file> --after <AC-n|D-n> '<text>'` for each; a line with no AC-n or D-n gets `ticket amend <file> '<text>'`, without `--after`. Review's main window writes them, also when build is the caller; a no writes none; list them in the handoff.
+Proposed Amended lines for other tickets [X1]: keep them from all rounds; at the end of the review, read [AMENDED.md](AMENDED.md) and follow it.

@@ -1,13 +1,13 @@
 """`ports`: the one injection point of the pipeline (ADR-0007). It resolves the profile and the repo
-layer into the adapter of every port, the repo-layer commands and the model roles.
+layer into the adapter of every port, the repo-layer commands, the model roles and the user stops.
 
 resolve() returns that structure and render() turns it into lines; other commands call resolve(),
 port() and command(), never the printer. resolve() reads the profile and the repo layer's git facts
 and override file; the repository files only when a command is asked for, so a broken repository
 file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
-order inside the repo layer is in repolayer.py. The override file may also set the adapter keys
-and `models` (constants.OVERRIDE_KEYS, ADR-0027): merged() lays each value it sets over the
+order inside the repo layer is in repolayer.py. The override file may also set the adapter keys,
+`models` and `user_stops` (constants.OVERRIDE_KEYS, ADR-0027): merged() lays each value it sets over the
 profile's before the ports and models resolve, so a set override value wins, and the value `none` (any case,
 override file only) puts its port on the core default with the source `override`. A map key (MAP_KEYS)
 merges per entry: a named entry replaces the profile's, `none` removes it, unnamed entries keep the profile's.
@@ -27,11 +27,15 @@ and records a problem naming the key and its file, and `ports` refuses to print 
 `models` key (profile, then override per role) holds one `role: model` line per role; a role may be
 written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is `<model>` or
 `<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the
-value and source of `review`. `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set.
+value and source of `review`. The `user_stops` key (profile, then override per name) holds one
+`name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem.
+`ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set, and when
+constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
-unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`.
+unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`,
+`user_stop`.
 """
 import re
 import sys
@@ -39,8 +43,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter, gitrepo, paths, profile, repolayer
-from .constants import (ADD, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, OVERRIDE_NONE, OVERRIDING_ENV,
-                        PER_STACK_PORTS, PORTS, REPLACE)
+from .constants import (ADD, MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, OVERRIDE_NONE,
+                        OVERRIDING_ENV, PER_STACK_PORTS, PORTS, REPLACE, SPAWN_DEPTH_ENV, USER_STOP_VALUES, USER_STOPS,
+                        USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
 from .repolayer import Setting
@@ -50,7 +55,7 @@ PROFILE = 'profile'
 CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
-MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY)   # merged per entry
+MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,7 @@ class Port:
 class Resolution:
     ports: tuple                  # Port per table row; a per-stack port's stack lines follow its base line
     models: dict                  # role -> Setting
+    user_stops: dict              # user stop name -> Setting, in constants.USER_STOPS order
     home: Path
     folder: Path                  # a folder of the repository whose layer `layer` holds
     layer: repolayer.RepoLayer    # the repo layer of `folder`; its repository files are read on first use of commands
@@ -82,15 +88,25 @@ class Resolution:
 
 
 def resolve(home, folder=None):
-    """The ports and model roles from the profile in `home` with the adapter values of the override file of the
-    repository that holds `folder` (default: the current folder) laid over them (merged), and that repo layer."""
+    """The ports, model roles and user stops from the profile in `home` with the adapter values of the override
+    file of the repository that holds `folder` (default: the current folder) laid over them (merged), and that
+    repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
     values, origins = merged(profile.load_profile(home).values, layer)
     lines, problems = resolve_ports(values, origins)
     models, model_problems = resolve_models(values, origins)
-    return Resolution(ports=lines, models=models, home=Path(home), folder=folder, layer=layer,
-                      problems=problems + model_problems)
+    stops, stop_problems = resolve_user_stops(values, origins)
+    return Resolution(ports=lines, models=models, user_stops=stops, home=Path(home), folder=folder, layer=layer,
+                      problems=problems + model_problems + stop_problems)
+
+
+def checked(resolution):
+    """The resolution, or a RecordError listing its problems: the one refusal of a profile or override mistake,
+    for `ports` and for every command that acts on a resolved value (a mistake would run the default in silence)."""
+    if resolution.problems:
+        raise RecordError('; '.join(resolution.problems))
+    return resolution
 
 
 def merged(values, layer):
@@ -147,6 +163,14 @@ def port(resolution, name, stack=''):
     if not lines:
         raise KeyError(f'no port named {name}')
     return next((line for line in lines if line.stack == stack), lines[0])
+
+
+def is_core_default(resolution, name):
+    """True when every line of the port `name`, its stack lines included, is its core default (Port.is_default)."""
+    lines = [line for line in resolution.ports if line.name == name]
+    if not lines:
+        raise KeyError(f'no port named {name}')
+    return all(line.is_default for line in lines)
 
 
 def key_line(home, folder=None):
@@ -281,6 +305,40 @@ def valid_model(value):
     return len(words) == 1 or (len(words) == 2 and words[1] in MODEL_EFFORTS)
 
 
+def resolve_user_stops(values, origins=None):
+    """(user_stops, problems) from the merged values: name -> Setting in USER_STOPS order; `origins` maps
+    `user_stops`, or a (`user_stops`, name), the override file set to that file (merged), so the name prints the
+    source `override` (its core default when the override removed it with `none`). A name not in USER_STOPS, or a
+    value not in USER_STOP_VALUES, is a problem naming its file, the valid names and the values; the name then
+    keeps its default. A set line without a name (`high_cap:ask`, or a value on the key line) is a problem too,
+    except the override's `none` for the whole key."""
+    origins = origins or {}
+    named, other = frontmatter.nested(values.get(USER_STOPS_KEY, ''))
+    given = {name: one_line(value) for name, value in named.items() if is_set(value)}
+    defaults = dict(USER_STOPS)
+    valid = f'(names: {", ".join(defaults)}; values: {", ".join(USER_STOP_VALUES)})'
+    problems = []
+    for line in other:
+        if is_set(line) and not (origins.get(USER_STOPS_KEY) and is_none(line)):
+            where = origins.get((USER_STOPS_KEY, '')) or origins.get(USER_STOPS_KEY) or PROFILE
+            problems.append(f'{where} key {USER_STOPS_KEY}: line {line!r} names no user stop {valid}')
+    for name, value in given.items():
+        where = origins.get((USER_STOPS_KEY, name)) or origins.get(USER_STOPS_KEY) or PROFILE
+        if name not in defaults:
+            problems.append(f'{where} key {USER_STOPS_KEY}: unknown name {name!r} {valid}')
+        elif value not in USER_STOP_VALUES:
+            problems.append(f'{where} key {USER_STOPS_KEY}: {name}: {value!r} must be '
+                            f'{" or ".join(USER_STOP_VALUES)} {valid}')
+    stops = {}
+    for name, default in USER_STOPS:
+        origin = origins.get((USER_STOPS_KEY, name)) or origins.get(USER_STOPS_KEY)
+        if given.get(name) in USER_STOP_VALUES:
+            stops[name] = Setting(given[name], OVERRIDE if origin else PROFILE)
+        else:
+            stops[name] = Setting(default, OVERRIDE if origin else CORE)
+    return stops, tuple(problems)
+
+
 def entry(section, name, value, source):
     return f'{section} {name} = {value} [{source}]' if value else f'{section} {name} = [{source}]'
 
@@ -298,6 +356,7 @@ def render(resolution):
     lines += [entry('app', name, setting.value, setting.source) for name, setting in layer.app.items()]
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
     lines += [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()]
+    lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
     return lines
 
 
@@ -305,19 +364,30 @@ def render(resolution):
 
 def register(commands, common):
     command = commands.add_parser('ports', parents=[common],
-                                  help='print the adapter of every port, the repo-layer commands and the model roles')
+                                  help='print the adapter of every port, the repo-layer commands, the model roles '
+                                       'and the user stops')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
     command.set_defaults(handler=run_ports)
 
 
 def run_ports(args, environ):
     home = paths.resolve_home(args.home, environ)
-    resolution = resolve(home, gitrepo.repo_for(args.repo, outside_git=True))
-    if resolution.problems:
-        raise RecordError('; '.join(resolution.problems))
+    resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True)))
     for name, consequence in OVERRIDING_ENV:
         if environ.get(name):
             print(f'warning: {name} is set; {consequence}', file=sys.stderr)
+    depth = spawn_depth(environ)
+    if depth is not None and depth < MIN_SPAWN_DEPTH:
+        print(f'warning: {SPAWN_DEPTH_ENV} is {depth}, below {MIN_SPAWN_DEPTH}; it turns off the build runner, '
+              'so conduct builds each ticket inline', file=sys.stderr)
     for line in render(resolution):
         print(line)
     return 0
+
+
+def spawn_depth(environ):
+    """SPAWN_DEPTH_ENV as an integer, or None when it is unset or not an integer (no warning then)."""
+    try:
+        return int(environ.get(SPAWN_DEPTH_ENV, ''))
+    except ValueError:
+        return None

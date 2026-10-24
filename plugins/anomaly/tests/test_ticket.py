@@ -1532,6 +1532,25 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(ticket.parse('# 03: T\n\nCovers: none\n').has_covers_line)
         self.assertEqual(ticket.parse('# 03: T\n\nSee Covers: AC-2 in the spec.\n').covers, ())
 
+    def test_touches_are_the_paths_outside_brackets_each_once_in_order(self):
+        """`Touches:` holds paths (backticked or bare, `X and Y` joins, `(new)` markers) and bracketed notes whose
+        commas, backticks, nested brackets and paths are never paths."""
+        def touches(line):
+            return ticket.parse(f'# 03: T\n\n{line}\n').touches
+        for label in ('**Touches:**', 'Touches:'):
+            with self.subTest(label=label):
+                self.assertEqual(touches(f'{label} `a/one.py` (`register`, new `next` action), b/two.py and c.md (new)'),
+                                 ('a/one.py', 'b/two.py', 'c.md'))
+        self.assertEqual(touches('Touches: a/new.md (new, from `x/old.md`), CONTEXT.md (T-2 row; see `y/z (w).py`), a/new.md'),
+                         ('a/new.md', 'CONTEXT.md'))
+        self.assertEqual(touches('Touches: none (the probe session; `notes/` for any notes)'), ())
+        self.assertEqual(touches('Touches: a/x.py, e.g. i.e. v1.2 and b.md.'), ('a/x.py', 'b.md'))   # prose is no path
+        self.assertEqual(touches('Touches: `.gitignore`, .env.example and a/x.py (new)'),
+                         ('.gitignore', '.env.example', 'a/x.py'))   # a dotfile is a path
+        self.assertEqual(touches('Touches: `Makefile`, main.c and `Dockerfile` (new)'),
+                         ('Makefile', 'main.c', 'Dockerfile'))   # a backticked capital word, a one-letter extension
+        self.assertEqual(ticket.parse('# 03: T\n').touches, ())
+
     def test_result_plain_or_bold_with_open_text(self):
         def open_text(result):
             return ticket.parse(f'# 03: T\n\n**Result:** {result}\n').open

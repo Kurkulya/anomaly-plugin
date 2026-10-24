@@ -681,7 +681,8 @@ class MrSizeBudgetTextTest(unittest.TestCase):
 class PilotSkillTextTest(unittest.TestCase):
     """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin; short
     phrases, matched in lower case with backticks folded away. The session tool names pinned are the start line's
-    `wake_when_done`, and `clear_session` and `get_window_layout` (the clear step's layout check). The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
+    `wake_when_done`, and `clear_session` and `get_window_layout` (the clear step's layout check). The all-skills checks
+    cover the folder through ALLOWED_TOOLS_SKILLS."""
 
     def lines(self):
         path = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
@@ -795,13 +796,13 @@ class PilotSkillTextTest(unittest.TestCase):
         assert_one_sentence(self, sentences, patterns, message)
 
     def test_start_tells_the_user_when_clear_rule_is_missing_names_the_file_and_the_entry_and_goes_on(self):
-        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, the settings file, the entry and
-        that the start goes on."""
+        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, that a clear will ask or be refused,
+        the settings file, the entry and that the start goes on."""
         sentences = self.rule_sentences_of('## start', '## at each wake')
-        self.assert_sentence(sentences, (r'clear_rule', r'\bmissing\b', r'\.claude/settings\.local\.json',
+        self.assert_sentence(sentences, (r'clear_rule', r'\bmissing\b', r'\bask\b.*\brefused\b', r'\.claude/settings\.local\.json',
                                          r'mcp__ccd_session_mgmt__clear_session', r'\b(?:go(?:es)? on|continues?)\b'),
-                             'no Start sentence with clear_rule, missing, .claude/settings.local.json, the clear_session entry '
-                             'and that the start goes on')
+                             'no Start sentence with clear_rule, missing, a clear that will ask or be refused, '
+                             '.claude/settings.local.json, the clear_session entry and that the start goes on')
 
     def test_before_each_clear_the_pilot_checks_the_layout_asks_to_close_the_session_tries_no_clear_and_checks_again_on_the_reply(self):
         """AC-11, D-7, D-14: key words of each part, each inside one sentence of the pilot skill."""
@@ -809,9 +810,9 @@ class PilotSkillTextTest(unittest.TestCase):
         with self.subTest('the layout call before each clear_session'):
             self.assert_sentence(sentences, (r'get_window_layout', r'clear_session', r'\b(?:before|first|prior to|ahead of)\b'),
                                  'no sentence with get_window_layout, clear_session and before')
-        with self.subTest('the ask to close the session and reply in the pilot session'):
-            self.assert_sentence(sentences, (r'\bask', r'\bclose\b', r'\breply\b', r'pilot session'),
-                                 'no sentence with ask, close, reply and pilot session')
+        with self.subTest('the ask to close the session shown in the main window, a split pane or a pop-out window, and reply in the pilot session'):
+            self.assert_sentence(sentences, (r'\bask', r'\bclose\b', r'\breply\b', r'pilot session', r'main window|pop-out'),
+                                 'no sentence with ask, close, reply, pilot session and the main window or a pop-out window')
         with self.subTest('no clear tried while the session is on screen'):
             self.assert_sentence(sentences, (r'\bno clear\b|\btries no clear\b|\bclears? nothing\b|\b(?:does|do) not (?:try|attempt)\b'
                                              r'|\bwithout (?:trying|a) clear\b|\bnot tr(?:y|ies) (?:a )?clear',
@@ -822,5 +823,8 @@ class PilotSkillTextTest(unittest.TestCase):
                                  'no sentence with reply, layout, again and clear')
         with self.subTest('a clear not tried does not use up the once-per-at clear'):
             self.assert_sentence(sentences, (r'\bclear not tried\b|\bno clear tried\b|\buntried clear\b',
-                                             r'\buse(?:s|d)? (?:it )?up\b|\bcounts?\b'),
+                                             r"\b(?:does not|doesn't|never) uses? (?:it )?up\b|\bnot count"),
                                  'no sentence with a clear not tried and that it does not use up the once-per-at clear')
+        with self.subTest('a repeated at is one seen at Start or already cleared once'):
+            self.assert_sentence(sentences, (r'\brepeated at\b', r'\bstart\b', r'\bcleared once\b'),
+                                 'no sentence that makes a repeated at one seen at Start or already cleared once')

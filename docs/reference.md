@@ -156,14 +156,15 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
 | `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
-| `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default 1500). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
+| `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
-There are nine required keys (`tracker` to `issue_source`) and fifteen optional ones
-(`build_skills` to `mr_lines`). The pipeline reads some of them as ports (see Ports and the
-repo layer). A repository's override file may set those port keys, `models` and `user_stops`
-(see User stops) for that repository alone; the missing keys are still counted from `profile.md` only.
+The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
+(`build_skills` to `mr_lines`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
+file may set those port keys, `models` and `user_stops` (see User stops) for that repository alone;
+the missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
 
@@ -229,7 +230,8 @@ The ticket's `Model:` line picks `implement` or `implement_wide` for the impleme
 `implement`, and the test writer always uses `implement`. `check slice` refuses any other value.
 
 **MR size budget.** `mr_lines` sets the changed lines one MR may hold before slice proposes a split
-and conduct's `MR size` line adds "over budget"; without it the budget is 1500. Only `profile.md`
+and conduct's `MR size` line adds "over budget"; without it the budget is `MR_LINES_DEFAULT` in
+`plugins/anomaly/anomaly_loop/constants.py`. Only `profile.md`
 sets it: an `mr_lines` line in the override file prints as `repo unknown` and is not read. A value
 that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with one
 `anomaly: profile key mr_lines: ...` line that names the value. `ports` prints it as

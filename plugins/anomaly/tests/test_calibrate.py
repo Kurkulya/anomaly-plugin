@@ -1565,9 +1565,10 @@ class UsageCommandTest(CalibrateCase):
 
     def test_pct_stores_the_week_in_usage_jsonl_and_a_value_outside_1_to_100_is_refused_naming_the_range(self):
         self.write_week()
-        code, _, err = self.cli('usage', '--pct', '40')
+        code, out, err = self.cli('usage', '--pct', '40')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.stored(), [{'date': TODAY.isoformat(), 'usd_7d': 4.5, 'usage_pct': 40}])
+        self.assertIn('commit: ', out)
         for bad in ('0', '101'):
             with self.subTest(pct=bad):
                 assert_cli_error(self, self.cli('usage', '--pct', bad), '1 to 100')
@@ -1646,11 +1647,13 @@ class VerifyCommitCountTest(CalibrateCase):
         [count] = [line for line in out.splitlines() if re.search(self.COUNT, line)]
         self.assertRegex(count, r'\b2 commits\b')
         self.assertIn('result: keep', out)
-        self.experiment()
-        code, out, err = self.cli('verify', '--signature', 'slow-check')
-        self.assertEqual((code, err), (0, ''))
-        self.assertIn('result: keep', out)
-        self.assertNotRegex(out, self.COUNT)
+        for commit in (None, '0' * 40):   # no commit field, and a sha that names no commit in the checkout
+            with self.subTest(commit=commit):
+                self.experiment(commit=commit)
+                code, out, err = self.cli('verify', '--signature', 'slow-check')
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn('result: keep', out)
+                self.assertNotRegex(out, self.COUNT)
 
 
 class RegistrationTest(unittest.TestCase):

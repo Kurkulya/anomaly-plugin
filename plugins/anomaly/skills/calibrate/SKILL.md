@@ -42,7 +42,7 @@ The `calibrate` actions:
 | `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
 | `drop` | `<signature>`, `--reason '<text>'` | removes the addenda line of an experiment that has a verdict, keeps the result, and logs the reason under the anomaly's `## Addenda log`; a blank or `inconclusive` result is no verdict yet |
-| `usage` | optional `--pct <1 to 100>` | the list-price dollars of the last 7 days by model; `--pct` stores the week's `/usage` plan percentage, and from 4 stored weeks on it prints the median dollars per plan percent |
+| `usage` | optional `--pct <n>` | the list-price dollars of the last week by model; `--pct` stores the week's `/usage` plan percentage, and from enough stored weeks on it prints the median dollars per plan percent |
 
 Passing values safely: every value goes on the command line in single quotes, and a `'` inside
 it is written as `'\''`. Values are short single lines; never use a here-document or standard

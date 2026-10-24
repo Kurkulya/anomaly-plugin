@@ -611,6 +611,11 @@ def session_kind_record(session_id, kind, set_on):
     return {'session_id': session_id, 'kind': kind, 'set_on': set_on}
 
 
+def usage_record(day, usd_7d, usage_pct):
+    """A usage.jsonl line: the day, the list-price dollars of the week up to it, and the /usage plan percentage."""
+    return {'date': day, 'usd_7d': usd_7d, 'usage_pct': usage_pct}
+
+
 def append_session_kind(home, record):
     append_line(Path(home) / SESSION_KINDS_FILE, record)
 

@@ -49,12 +49,12 @@ The metric registry and the verdict live in verdict.py.
 import secrets
 import sys
 from collections import Counter, namedtuple
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, digest, files, flags, gitrepo, metrics, observe, privacy, profile, records, scans, trends,
-               upstream, verdict, worklog)
+from . import (addenda, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
+               verdict, worklog)
 from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
                         GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, SESSION_KINDS,
                         SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
@@ -814,12 +814,6 @@ def run_drop(args, environ):
     return 0
 
 
-def end_day(row, tz):
-    """The day a session ended (its `last_ts`), in the clock `tz`; None without a usable end time."""
-    epoch = metrics.parse_ts(row.get('last_ts'))
-    return None if epoch is None else datetime.fromtimestamp(epoch, tz).date()
-
-
 def week_dollars(context):
     """(dollars, dollars by model, unpriced calls by model) of the metrics rows whose `last_ts` falls in the last
     USAGE_DAYS days (trends.window_start), the day in the clock of context.now; the dollars are each row's
@@ -827,7 +821,7 @@ def week_dollars(context):
     since = trends.window_start(context.today, USAGE_DAYS)
     total, by_model, unpriced = 0.0, Counter(), Counter()
     for row in context.metrics_rows:
-        day, dollars = end_day(row, context.now.tzinfo), worklog.dollars_of(row)
+        day, dollars = trends.session_day(row, context.now.tzinfo, 'last_ts'), worklog.dollars_of(row)
         if day is None or not since <= day <= context.today or dollars is None:
             continue
         total += dollars
@@ -865,8 +859,9 @@ def run_usage(args, environ):
                      + ', '.join(f'{model} {flags.plural(calls, "call")}' for model, calls in unpriced.most_common()))
     path = context.home / USAGE_FILE
     if args.pct is not None:
-        files.append_line(path, {'date': context.today.isoformat(), 'usd_7d': round(total, 6), 'usage_pct': args.pct})
+        files.append_line(path, records.usage_record(context.today.isoformat(), round(total, 6), args.pct))
         lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
+        lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'))
     per_pct, count = usage_median(path)
     if count >= USAGE_MEDIAN_MIN_LINES:
         lines.append(f'median: {per_pct:.2f} list-price dollars per plan percent, over {count} lines of {USAGE_FILE}')

@@ -1,0 +1,39 @@
+# ADR-0036: A pilot session drives a unit's conduct sessions
+
+Status: Proposed; partly supersedes ADR-0017 (the writers of `mr.md`) and ADR-0035 (the four actions of `conduct next`) · Date: 2026-10-23 · Owner: VK · Revisit-by: 2027-01-23
+
+Decision: a new skill `anomaly:pilot`, started on the user's request in the desktop app, starts a conduct session for the unit with a wake on its turn end and runs `conduct next --json` at each wake. On `fresh_session` it clears the conduct session and sends it the kickoff text; on `ask_user` it waits while the user answers in the conduct session; on `done` it reports. A refused start or clear falls back to the fresh-session card; without session tools it says it needs the desktop app and stops. A shell recipe in the reference covers unattended runs with `claude --bg`, with no code.
+Why: even with build runners, a large unit may pass the context line, and each fresh session needed one click and a copied kickoff text.
+Revisit: when the app documents a limit on chained starts, when build runners leave no unit with a context handoff for a month, or 2027-01-23.
+
+## Context
+
+A probe in the desktop app showed: a session starts a child with no click on the user's turn; a wake on the child's turn end resumes the parent; `clear_session` on an idle child empties its context while the folder, model and settings stay; a message to the cleared child starts its turn; a second start from a turn the child's event woke succeeded. Not tested: a chain of three or more such starts, and `clear_session` in the default permission mode, where the app asks the user on every call.
+
+## Decision
+
+- The pilot acts on `conduct next`; at a `finish` it also reads `mr show` (below). It decides no other stop itself.
+- `conduct next` gains the action `done`: `mr ready` writes `Ready: <tip sha> <branch>` into the unit's `mr.md`, and `done` is returned only while that branch exists with that sha as its tip.
+- The term is **pilot**, not conductor, which reads too close to the stage `conduct`.
+- A recorded `fresh_session`: conduct's step 15, at a `fresh_session`, writes `log add` `fresh session` after the one yes for held `decision` lines, just before step 16's card, so the pilot never clears a session with an open question. `conduct next` without `--context` returns `fresh_session` when the unit's newest `log.md` line is that line, with the line's time in a field `at`; with `--context` it ignores the line. The pilot clears and re-sends at most once per `at`: a repeated `at` means conduct stopped again before any new log line, so the pilot reports that and waits for the next wake, and never clears twice. The pilot runs `conduct next` with no context figure, and no session tool reports another session's tokens, so without the line it would never see `fresh_session`.
+- The kickoff text: the pilot starts and re-sends `/anomaly:conduct <unit> pilot`, and conduct rebuilds its state from the unit's files; no file holds a filled `KICKOFF.md` text. With the argument `pilot`, conduct's step 16 prints the kickoff text as plain text with no chip, so no click can start a second conduct session.
+- `wave` or `finish` at a wake means the conduct session stopped where `conduct next` sees no stop (a red tip, a scope change, the ready gate): the pilot reports the action and waits for the next wake, as for `ask_user`. A `finish` on a unit whose `mr.md` has a `Ready:` line is a stop, never a new Finish: once the merged branch is deleted, `conduct next` returns `finish` again. No CLI command prints the `Ready:` line, so the pilot reads `mr show`: a state without `draft` stands for the line.
+- **Partly supersedes ADR-0017**, the Decision line that `mr.md` is written only by `mr put`, `mr reviewed` and `mr verified` (ADR-0017:20): `mr ready` also writes its `Ready:` line. The rest of ADR-0017 stands.
+- **Partly supersedes ADR-0035**, the four actions `conduct next` returns (ADR-0035:5): it also returns `done`. The rest of ADR-0035 stands.
+
+## Alternatives rejected
+
+- Build runners alone: they shrink the window but do not remove the context line for long units.
+- A CLI command that starts `claude` processes: duplicates the pilot for unattended runs at a higher cost; the recipe covers them.
+
+## Accepted risks
+
+- [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK · Revisit: 2027-01-23.
+- [ ] In the default permission mode every clear asks the user, so a run without clicks needs auto mode. Owner: VK · Revisit: 2027-01-23.
+- [ ] `mr show` stands for the `Ready:` line: an MR the user marked ready by hand also ends the pilot at a `finish`. Owner: VK · Revisit: 2027-01-23.
+
+## Sources
+
+- The desktop app's session tools (`start_session` with `wake_when_done`, `clear_session`, `SendMessage`), probed 2026-10-23.
+- The `mcp__ccd_session_mgmt__clear_session` and `mcp__ccd_session_mgmt__get_session` tool descriptions.
+- `plugins/anomaly/skills/conduct/SKILL.md:64` (step 14), `:65` (step 15), `:67` (chip mode), `:69` (step 16); `plugins/anomaly/anomaly_loop/conduct.py:178` (`is_ready`), `:196` (`next_step`); `plugins/anomaly/anomaly_loop/mr.py:483` (`ready_of`) at dfbdb51.

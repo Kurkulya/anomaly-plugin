@@ -2968,8 +2968,9 @@ only at the Run step, and the docs-pass brief
   limit in Next step the action is `fresh_session`: after the report, if any, with no question but
   the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which
   `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
-  text, in the desktop app as a chip, in a plain CLI session as the printed text. With
-  `context_stop: ask` under `user_stops:` it asks you instead.
+  text, in the desktop app as a chip, in a plain CLI session as the printed text. Under the
+  `pilot` argument (see The pilot skill) it prints the text as plain text with no chip, so no click
+  starts a second conduct session. With `context_stop: ask` under `user_stops:` it asks you instead.
 - **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
   that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
   the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or
@@ -2987,6 +2988,29 @@ only at the Run step, and the docs-pass brief
   `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
   ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
   the finish; with no such item there is no call.
+
+## The pilot skill
+
+`anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app
+([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It is model-invocable but acts only
+on an explicit request from you. Its text is `plugins/anomaly/skills/pilot/SKILL.md`, under the
+pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
+tool is the CLI.
+
+- **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it starts
+  a conduct session for the unit with a wake on its turn end and sends it
+  `/anomaly:conduct <unit> pilot`. When the app refuses a start or a clear, it shows the
+  fresh-session card and stops.
+- **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
+  the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
+  most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
+  it waits while you answer in the conduct session. `wave` and `finish`: it reports the action and
+  waits. `done`: it reports and ends.
+- **A ready MR.** No command prints the `Ready:` line of `mr.md`, so at a `finish` the pilot runs
+  `mr show`: a state without `draft` counts as that line, and the pilot reports and ends instead of
+  waiting for a new Finish.
+- **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
+  mode.
 
 ## The architecture skill
 

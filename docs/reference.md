@@ -2790,7 +2790,8 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
 - The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
   numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
   raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
-  as one dated `D-n` (path, cap constant, new cap), which each ticket copies. Without the command
+  as one `D-n` in the formats doc's decision shape, which each ticket copies: the raises (path, cap
+  constant, new cap), `Why:` the expected bytes, `Source: user, <date>`. Without the command
   it skips the list. Build's byte-cap stop stays for a file whose raise in that `D-n` is not enough.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
   `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR

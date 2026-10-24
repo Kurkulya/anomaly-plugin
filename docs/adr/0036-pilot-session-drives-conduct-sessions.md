@@ -30,6 +30,7 @@ A probe in the desktop app showed: a session starts a child with no click on the
 
 - [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK · Revisit: 2027-01-23.
 - [ ] In the default permission mode every clear asks the user, so a run without clicks needs auto mode. Owner: VK · Revisit: 2027-01-23.
+- [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK · Revisit: 2027-01-23.
 
 ## Sources
 

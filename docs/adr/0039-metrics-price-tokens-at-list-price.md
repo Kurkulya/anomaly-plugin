@@ -17,10 +17,10 @@ Revisit: when the price list changes, when the weekly `/usage` lines (4 or more)
 - `cost_usd` per row: a total, and by agent, by model and by price part. A model id with no row adds nothing and is counted; a call with no write split is priced at the 5-minute rate and counted.
 - Display only: `cost_line`, the digest, and the weekly `calibrate usage` check. No calibrate metric (ADR-0002 stands).
 - Baseline on runner-era units (a `build` line dated 2026-10-23 or later, ADR-0034), split into this repo and product repos, in list-price dollars and elapsed minutes per merged ticket (the rule and helpers of `worklog report`; the unit totals are summed, then divided by the summed merged tickets). Measured 2026-10-25 by a one-off, git-excluded script, run on a scratch copy of the home after `measure --full`, with the code of the judge branch (integration tip 5447236; the merge commit is added with the implementing commits below):
-  - This repo: 6 units, 36 merged tickets, 670.99 dollars and 1005.0 elapsed minutes in total: 18.64 dollars and 27.9 minutes per merged ticket. Units range from 10.73 to 30.06 dollars and from 18.2 to 34.4 minutes per merged ticket. No session of these units was unpriced.
+  - This repo: 7 units, 34 merged tickets, 683.80 dollars and 959.0 elapsed minutes in total: 20.11 dollars and 28.2 minutes per merged ticket. Units range from 12.16 to 43.56 dollars and from 12.0 to 34.4 minutes per merged ticket (the two light-path units have one merged ticket each). No session of these units was unpriced.
   - Product repos: 0 units. Twelve other checkouts held a `.anomaly` or `.scratch` folder; none of them holds a unit with a `build` line from 2026-10-23 on. There is no product-repo baseline yet.
-  - Listed apart: 3 units with a `build` line in the range have no folder in any given repo (1 of them is in a probe checkout) and are not in the figures.
-  - Limits: the last unit of the six was still open when measured; 176 of 496 older rows have no `cost_usd` because their transcripts are gone, the newest of them from 2026-10-18, so none of these units is affected.
+  - Left out: 1 unit still in progress when measured (the unit that implements this ADR); it is not in the figures. Listed apart: 1 unit with a `build` line in the range has no folder in any given repo (it is in a probe checkout) and is not in the figures.
+  - Limits: rows whose transcript is gone (176 of 496 in the scratch copy, all before 2026-10-23) keep their old keys and have no `cost_usd`; no unit of the baseline is affected.
 
 ## Why
 

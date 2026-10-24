@@ -74,7 +74,7 @@ agents (code, feature, security, plan) and returns their findings. `anomaly:diag
 bug's root cause and leaves a ready ticket for `build`.
 
 You start the first four stages by typing them; they are not in the skill list. `build`,
-`conduct` and `ship` act only when you ask for them.
+`conduct`, `pilot` and `ship` act only when you ask for them.
 
 ### Audits
 

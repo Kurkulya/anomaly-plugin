@@ -1,6 +1,6 @@
 # ADR-0017: The key line and the ADR folder come from ports; a work unit gains `research/`, `mr-body.md` and `mr.md`
 
-Status: Accepted · Date: 2026-10-09 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; partly superseded by ADR-0036 (`mr ready` also writes `mr.md`: its `Ready:` line) · Date: 2026-10-09 · Owner: VK · Revisit-by: 2026-12-01
 
 Decision: two new `REPLACE` ports, `key_line` (core default `Key`) and `adr_folder` (core default `docs/adr/`), name the ticket key line and the folder ADRs are moved into; the CLI still reads a `Jira:` key line until the switch-over. A work unit folder gains `research/NN-slug.md` (conduct's research notes), `mr-body.md` (written only by `mr body`) and `mr.md` (`Reviewed:`, `Verified:` and `MR:` lines of the unit's MR, written only by the CLI); `check pre-push` reads `mr.md`.
 Why: a vendor name in core text and a fixed ADR folder are org facts, which belong in the profile (ADR-0001, ADR-0007); the MR head of a work unit had no file that records its review and verify, so the "review before push" invariant could not be enforced from files and git.

@@ -3300,6 +3300,8 @@ class BuildStopsTest(unittest.TestCase):
         self.assertRegex(text, r'waiting: <agent ids?> <why>.{0,200}end your run', 'runner.md lost the waiting: hand-back after a SendMessage follow-up')
         with self.subTest(rule='waiting: names every agent with a follow-up out'):
             self.assertRegex(text, r'waiting:.{0,200}\bevery agent\b[^.]{0,60}\bfollow-up', 'runner.md: waiting: does not name every agent with a follow-up out')
+        with self.subTest(rule='waiting: is handed back again when the runner wakes with follow-ups still out'):
+            self.assertRegex(text, r'waiting:.{0,200}\bwake with follow-ups still out\b', 'runner.md: waiting: does not cover waking with follow-ups still out')
         with self.subTest(rule='the reply may reach the runner relayed by its caller'):
             self.assertRegex(text, r'waiting:.{0,400}\brelay', 'runner.md: waiting: does not say the reply may come relayed by the caller')
 

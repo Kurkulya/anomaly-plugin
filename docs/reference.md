@@ -2887,12 +2887,11 @@ only at the Run step, and the docs-pass brief
   `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
   observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
   `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
-  agent ID. A `waiting: <agent ids> <why>` while its agents answer ends the runner's run. A
-  hand-back from an agent that line names that reaches `conduct` after that run has ended, and
-  `conduct` relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
-  is no news. A runner starts
-  every agent or command whose result it needs in the foreground, several in one message, and never
-  ends a turn with only text while work runs. A run that ends
+  agent ID. A `waiting: <agent ids> <why>` while its agents answer ends the runner's run. When a
+  hand-back from an agent that line names reaches `conduct` after that run has ended, `conduct`
+  relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
+  is no news. A runner starts every agent or command whose result it needs in the foreground,
+  several in one message, and never ends a turn with only text while work runs. A run that ends
   with none of these stops the wave, naming the ticket, and a new runner resumes the ticket from its
   ticket lines. Every brief a runner sends says that each answer, also after a resume, goes through
   SubagentHandback, and names agents by agent ID. `conduct` builds inline as before, and logs

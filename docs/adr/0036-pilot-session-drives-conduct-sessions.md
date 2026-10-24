@@ -8,7 +8,7 @@ Revisit: when the app documents a limit on chained starts, when build runners le
 
 ## Context
 
-A probe in the desktop app showed: a session starts a child with no click on the user's turn; a wake on the child's turn end resumes the parent; `clear_session` on an idle child empties its context while the folder, model and settings stay; a message to the cleared child starts its turn; a second start from a turn the child's event woke succeeded. Not tested: a chain of three or more such starts, and `clear_session` in the default permission mode, where the app asks the user on every call.
+A probe in the desktop app showed: a session starts a child with no click on the user's turn; a wake on the child's turn end resumes the parent; `clear_session` on an idle child empties its context while the folder, model and settings stay; a message to the cleared child starts its turn; a second start from a turn the child's event woke succeeded. Not tested: a chain of three or more such starts, and `clear_session` in the default permission mode, where the app asks the user on every call. A live pilot run (ticket 05 probe, 2026-10-24) then showed that auto mode alone is not enough for a run with no clicks: the auto mode classifier blocked the clear, a pilot session that another session started could not start the conduct session, and the app refused to clear a session the user had open on screen. With the user typing `/anomaly:pilot <unit>` in the pilot session, an allow rule for `mcp__ccd_session_mgmt__clear_session` and the conduct session not on screen, the run made 1 clear, 1 resend and 0 clicks.
 
 ## Decision
 
@@ -29,7 +29,9 @@ A probe in the desktop app showed: a session starts a child with no click on the
 ## Accepted risks
 
 - [ ] The limit on chained starts from side events is not documented; a long unit may hit it and fall back to one click. Owner: VK · Revisit: 2027-01-23.
-- [ ] In the default permission mode every clear asks the user, so a run without clicks needs auto mode. Owner: VK · Revisit: 2027-01-23.
+- [ ] A run without clicks needs the user to type `/anomaly:pilot <unit>` in the pilot session: a pilot session that another session started cannot start the conduct session. Owner: VK · Revisit: 2027-01-23.
+- [ ] A run without clicks needs a permission allow rule for `mcp__ccd_session_mgmt__clear_session`: in the default permission mode every clear asks the user, and in auto mode the classifier blocked it. Where the rule applies, every call of that tool runs with no prompt, not only the pilot's. Owner: VK · Revisit: 2027-01-23.
+- [ ] A run without clicks needs the conduct session not open on screen: the app refuses to clear a session the user has open, and the pilot falls back to the fresh-session card. Owner: VK · Revisit: 2027-01-23.
 - [ ] Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and writes no `fresh session` line, so the pilot never sees `fresh_session`. Owner: VK · Revisit: 2027-01-23.
 - [ ] Any writer with CLI access can add the `conduct: fresh session` log line and cause one clear of the conduct session per new `at`; the once-per-`at` guard limits it to one clear per line. Owner: VK · Revisit: 2027-01-23.
 
@@ -38,3 +40,4 @@ A probe in the desktop app showed: a session starts a child with no click on the
 - The desktop app's session tools (`start_session` with `wake_when_done`, `clear_session`, `SendMessage`), probed 2026-10-23.
 - The `mcp__ccd_session_mgmt__clear_session` and `mcp__ccd_session_mgmt__get_session` tool descriptions.
 - `plugins/anomaly/skills/conduct/SKILL.md:64` (step 14), `:65` (step 15), `:67` (chip mode), `:69` (step 16); `plugins/anomaly/anomaly_loop/conduct.py:178` (`is_ready`), `:196` (`next_step`); `plugins/anomaly/anomaly_loop/mr.py:483` (`ready_of`) at dfbdb51.
+- The live pilot probe of ticket 05 (its proof, 2026-10-24): the three preconditions of a run with no clicks.

@@ -1,6 +1,6 @@
 # ADR-0023: User addenda live in home and load through CLI output
 
-Status: Proposed; partly supersedes ADR-0010 (the CLI reads the settings files at run time for the write-time deny check) · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
+Status: Proposed; partly supersedes ADR-0010 (the CLI reads the settings files at run time for the write-time deny check); partly superseded by ADR-0037 (the pilot skill also names the local settings file) · Date: 2026-10-11 · Owner: VK · Revisit-by: 2027-01-11
 
 Decision: a user with an installed copy tunes a plugin skill or agent with an addenda file in home (`<home>/addenda/<skill>.md`, `<home>/addenda/agents/<agent>.md`): plain markdown, at most 5 lines, each line one declared experiment. A call the skill already makes prints the addenda: `worklog start`, `assess check`, `observe list`, and `digest` for calibrate. Each line carries a stamp, a short sha256 of its target skill folder or agent file, and the calibrate digest lists a line whose target changed for a re-check; `calibrate drop` removes it. `measure` takes no addenda.
 Why: an installed copy has no checkout to change, and new calls or SKILL.md lines cost every user context, with no budget left (`build` SKILL.md is 9,216 B of its 9 KB cap, `plugins/anomaly/tests/test_cli.py:42`). Plain markdown read through the CLI keeps the layer open for other agents.

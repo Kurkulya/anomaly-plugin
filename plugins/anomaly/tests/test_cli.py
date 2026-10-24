@@ -51,8 +51,8 @@ class SkillFileTest(unittest.TestCase):
     BUILD_SKILL = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     BUILD_UI_DOC = BUILD_SKILL.parent / 'UI-CHECK.md'
     BUILD_DOCS = {   # the build skill's extra docs, each loaded only when used (AC-42), and their budgets
-        'BRIEFS.md': 3 * 1024,        # the implementer brief, loaded at dispatch
-        'TEST-WRITER.md': 2 * 1024,   # the test-writer brief, loaded at dispatch
+        'BRIEFS.md': 3 * 1024 + 512,  # the implementer brief, loaded at dispatch (raised by autopilot-followups D-18)
+        'TEST-WRITER.md': 2 * 1024 + 512,  # the test-writer brief, loaded at dispatch (raised by autopilot-followups D-18)
         'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
         BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
         'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
@@ -2564,6 +2564,11 @@ def rule_sentences(text):
     return [' '.join(part.split()) for part in parts if part.strip()]
 
 
+def assert_one_sentence(case, sentences, patterns, message, flags=0):
+    """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
+    case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
 class LookWavesTest(unittest.TestCase):
     """Workflow-routes ticket 06 (AC-24, AC-25, AC-33 conduct half, AC-34 conduct half; the `ui_check` and ROUTES.md halves
     of AC-23, AC-25 and AC-33 are in SkillFileTest). Key words only, so the wording stays free. Conduct's SKILL.md is at its
@@ -2580,7 +2585,7 @@ class LookWavesTest(unittest.TestCase):
 
     def any_sentence(self, patterns, message):
         """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
-        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in rule_sentences(self.conduct_text())), message)
+        assert_one_sentence(self, rule_sentences(self.conduct_text()), patterns, message)
 
     def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish_and_the_doc_fits_its_cap(self):
         """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
@@ -3485,6 +3490,55 @@ class FinishFixesTest(unittest.TestCase):
         runner = self.fold(BuildRunnerTest.RUNNER_DOC)
         self.assertRegex(runner, r'\bclose summary\b.{0,20}\bbranch tip\b.{0,40}\blog add\b.{0,40}\bobserve candidate\b.{0,20}\bcandidate: <line>',
                          'RUNNER.md does not log each observe candidate as `candidate: <line>`')
+
+
+class ApprovedRulesInBriefsTest(unittest.TestCase):
+    """Autopilot-followups ticket 02 (AC-1 to AC-4, D-3, D-4): the two build briefs and the runner's `waiting:` hand-back. Each
+    rule is checked by key words inside one sentence of `rule_sentences`, backticks removed, so the wording stays free. The
+    class sits at the end of the file so no cited line above it moves."""
+    BRIEFS = {'BRIEFS.md': BuildRunnerTest.BRIEFS['build/BRIEFS.md'], 'TEST-WRITER.md': BuildRunnerTest.BRIEFS['build/TEST-WRITER.md']}
+
+    def sentences(self, path):
+        self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', ''))
+
+    def assert_sentence(self, sentences, patterns, message):
+        assert_one_sentence(self, sentences, patterns, message, re.IGNORECASE)
+
+    def test_each_brief_tells_its_filler_that_a_hint_quotes_an_ac_or_d_n_and_a_hint_with_none_becomes_a_stop_question(self):
+        """AC-1 (BRIEFS.md) and AC-3 (TEST-WRITER.md, for the one who fills it), D-3 (Amended): a hint beyond the ticket, in
+        the brief or in a follow-up, quotes the AC, D-n, Amended line or review finding it serves; a hint with none of these
+        is not sent but becomes a question to the user (a `stop:` question in a runner)."""
+        for name, path in self.BRIEFS.items():
+            sentences = self.sentences(path)
+            with self.subTest(brief=name, rule='a hint quotes the AC, D-n, Amended line or review finding it serves'):
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bquotes?\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b', r'\breview finding\b'),
+                                     f'no sentence of {name} says a hint quotes the AC, D-n, Amended line or review finding it serves')
+            with self.subTest(brief=name, rule='the rule holds in a follow-up too'):
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bfollow-up\b'), f'no sentence of {name} says the hint rule holds in a follow-up')
+            with self.subTest(brief=name, rule='a hint with none of these is a question to the user, a stop: question in a runner'):
+                self.assert_sentence(sentences, (r'\bhint\b', r'\bnone of these\b', r'\bnot sent\b', r'\bquestion\b', r'\bto the user\b', r'\bstop:'),
+                                     f'no sentence of {name} makes a hint with none of these a question to the user '
+                                     f'(a `stop:` question in a runner) that is not sent')
+
+    def test_each_brief_tells_its_agent_that_a_behaviour_no_ac_d_n_or_amended_line_states_is_reported_not_written(self):
+        """AC-2 (BRIEFS.md, the implementer) and AC-3 (TEST-WRITER.md, the test writer), D-3: a behaviour no AC, D-n or Amended
+        line states is not written but reported as an open question."""
+        for name, path in self.BRIEFS.items():
+            with self.subTest(brief=name):
+                self.assert_sentence(self.sentences(path), (r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b', r'\bnot written\b|\bnever write\b|\bdo not write\b',
+                                                           r'\breport', r'\bopen question'),
+                                     f'no sentence of {name} says a behaviour no AC, D-n or Amended line states is not written but reported as an open question')
+
+    def test_the_runner_sends_each_agent_one_follow_up_per_round_with_every_fix_known_never_one_per_line(self):
+        """AC-4, D-4: in the runner's `waiting:` hand-back text, each agent gets at most one follow-up per round that carries
+        every fix known at that point, never one follow-up per line."""
+        runner = BuildRunnerTest.RUNNER
+        self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
+        bullet = next((line for line in runner.read_text(encoding='utf-8').replace('`', '').splitlines() if line.startswith('- **waiting:')), '')
+        self.assertTrue(bullet, 'runner.md has no waiting: hand-back bullet')
+        self.assert_sentence(rule_sentences(bullet), (r'\b(?:each|every) agent\b', r'\bone follow-up\b', r'\bround\b', r'\bevery fix\b', r'\bper line\b'),
+                             'no sentence of the runner\'s waiting: bullet says each agent gets one follow-up per round with every fix known, never one per line')
 
 
 if __name__ == '__main__':

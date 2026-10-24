@@ -27,7 +27,10 @@ Standard library only; no install step.
 - **Edit cited files last.** Docs cite other files by `file:line`. Never insert lines above a
   cited line; append, or re-check every cite below the insert.
 - **Fix cheap Lows before the merge.** At a ticket's close, fix the cheap Low and Nit review
-  findings in the same change; ask only about items that need a decision.
+  findings in the same change; ask only about items that need a decision. A Low or Nit raised
+  only by a delta round on a Low or Nit fix is not fixed in another round: it goes to the
+  ticket's `Open:` line, where, on a unit with a finish, the finish's one fix round picks it up;
+  otherwise it stays open.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.
 - **Read shared links in full** before reporting on them; say so if only a summary was seen.
@@ -35,3 +38,6 @@ Standard library only; no install step.
   the skill list.
 - **Windows paths in scripts**: write backslash paths with an editor tool or a raw string, never
   through `sed` or a plain Python literal. Write files with `newline='\n'`.
+- **Skill-text tests check one sentence.** A skill-text test checks its key tokens inside one
+  rule sentence, through the `rule_sentences` helper of `plugins/anomaly/tests/test_cli.py`,
+  never across a character window.

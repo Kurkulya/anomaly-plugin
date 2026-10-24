@@ -716,7 +716,7 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(found, 'no step with conduct next, already seen, done, a report or an end, and no session')
 
     def test_a_first_finish_with_a_ready_line_in_mr_md_is_reported_and_ends_the_pilot_with_no_session_started(self):
-        """D-67 (Amended), Amended line 34: the same Start step as the `done` rule; steps 7 and 8 do not count."""
+        """D-67 (Amended), Amended 2026-10-24 (finish with a Ready: line): the same Start step as the `done` rule; steps 7 and 8 do not count."""
         found = [line for line in self.lines_with('conduct next', 'already seen', 'finish', 'ready:', 'mr.md', 'no session')
                  if re.match(r'\d+\.', line) and re.search(r'\b(?:report|reports|end|ends)\b', line)]
         self.assertTrue(found, 'no step with conduct next, already seen, finish, ready:, mr.md, an end and no session')
@@ -736,9 +736,9 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(found, 'no line with wave, finish, wait and wake')
 
     def test_finish_on_a_unit_with_a_ready_line_in_mr_md_is_a_stop_never_a_new_finish(self):
-        found = [line for line in self.lines_with('finish', 'ready:', 'mr.md')
-                 if re.search(r'\b(?:stop|stops|end|ends)\b', line)]
-        self.assertTrue(found, 'no line with finish, ready:, mr.md and a stop')
+        found = [line for line in self.lines_with('ready:', 'mr.md')
+                 if re.match(r'\d+\.\s*finish:', line) and re.search(r'\b(?:stop|stops|end|ends)\b', line)]
+        self.assertTrue(found, 'no step that starts with finish: and holds ready:, mr.md and a stop')
 
     def test_done_reports_and_ends_the_pilot(self):
         found = [line for line in self.lines_with('done', 'report') if re.search(r'\b(?:stop|stops|end|ends)\b', line)]

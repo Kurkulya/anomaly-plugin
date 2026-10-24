@@ -1,12 +1,13 @@
 # Implementer brief
 
-Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2]
+Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a `stop:` question. [D-3]
 
 - Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass; on the light path (no finish), update them in the same change. Branch: <ticket branch> in <checkout>.
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change.
+- A behaviour no AC, `D-n` or `Amended` line states is not written: report it as an open question. [D-3]
 - Run only the tests you touched or added; never the full suite or e2e: the main window runs them once. Do not pre-run what the commit hook runs. Report how many times you ran tests and type-checks. [I12]
 - When the ticket reads or writes real files: one probe on a copy of real data; report what it showed. [N2]
 - Run final gates in the foreground. Never end your turn with a background command still running. [N3]

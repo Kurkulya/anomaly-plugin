@@ -1,6 +1,6 @@
 # Test-writer brief
 
-Loaded at dispatch of the `test_writer` port: a separate agent, never the implementer. Fill each `<…>`. Pass the ticket and `seams.md` only, never the spec or stories file. [N7, AC-86]
+Loaded at dispatch of the `test_writer` port: a separate agent, never the implementer. Fill each `<…>`. Pass the ticket and `seams.md` only, never the spec or stories file. [N7, AC-86] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC or `D-n` it serves; a hint with no AC or `D-n` is not sent but becomes a `stop:` question. [D-3]
 
 - Ticket: <ticket path>. Write the acceptance test from its ACs: <AC ids>. Its dated `Amended` lines are later decisions.
 - Seam ledger: <seams.md path>. Call its test helpers before you write one of your own. [I11]
@@ -8,6 +8,7 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - The test must fail now for the right reason: a missing feature, not an import, syntax or fixture error. Run only the test files you touched; say how many times you ran them. Then run the repo's own type-check, lint and format check (the scripts its instruction file or manifest names) on what you touched, fix what they report, and list each command with its result.
 - If the ticket has a `Repro:` line, its command is the red check: the committed test must fail for the same reason that command fails.
 - Write no production code. Do not commit: the main window commits the test alone.
+- A behaviour no AC, `D-n` or `Amended` line states is not written into a test: report it as an open question. [D-3]
 - Edit files only with Edit or Write, never with a shell edit or a heredoc. [X5]
 - A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used. The stop also holds when the raise in the ticket's byte-cap `D-n` from slice is not enough.
 - Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: each test with `file:line`, why it fails, and the run count, in at most 150 words. [I13, D-5, D-40]

@@ -646,9 +646,10 @@ but only for transcripts still on disk.
 
 A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
 and subagents), from the dated `PRICES` table in `constants.py` (USD per million tokens). `total`
-is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`), `by_model` per model id
-as written, and `by_part` per price part: `input`, `cache_write_5m`, `cache_write_1h`,
-`cache_read`, `output`. The two cache writes are priced apart from
+is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`; a call with no agent,
+such as the main session's, is in no `by_agent` key, so `by_agent` can sum to less than `total`),
+`by_model` per model id as written, and `by_part` per price part: `input`, `cache_write_5m`,
+`cache_write_1h`, `cache_read`, `output`. The two cache writes are priced apart from
 `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`; a call with no
 `cache_creation` split prices all its writes at the 5-minute rate and is counted in
 `unsplit_write_calls`. A call finds its price row by family and version in its model id

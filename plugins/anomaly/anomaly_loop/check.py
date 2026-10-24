@@ -1064,7 +1064,7 @@ def run_pre_push(args, environ):
         if not found.state.is_file():
             raise files.RecordError(f'{found.state}: no MR file; `mr reviewed` and `mr verified` write it')
         state = mr.read_state(found.state)
-        gate_lines = [(label, state.get(label)) for label in (mr.REVIEWED_LABEL, mr.VERIFIED_LABEL)]
+        gate_lines = [(label, mr.gate_sha(state, label)) for label in (mr.REVIEWED_LABEL, mr.VERIFIED_LABEL)]
     else:
         _, parsed = ticket.load(args.target)
         gate_lines = [(mr.REVIEWED_LABEL, parsed.reviewed), (mr.VERIFIED_LABEL, parsed.verified)]

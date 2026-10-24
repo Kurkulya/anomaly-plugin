@@ -1605,7 +1605,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   that `frontier` would reject (no `Blocked by:` line, a blocker with no ticket file), is left out
   and a warning names it. A unit with no `tickets/` folder has an empty list.
 - `mr`: `{"link", "reviewed", "verified"}`, the values of the `MR:`, `Reviewed:` and `Verified:`
-  lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
+  lines of `mr.md`, the last two as the sha alone (the branch on `Verified:` is left out). Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
 - `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
   behind `worklog report`: the weighted tokens of the measured sessions of the unit (a float, such
@@ -1771,8 +1771,10 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
-  Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha> <branch>` and `Ready: <sha> <branch>`, in
+  this order. Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next
+  two, and `verified` adds the current branch, the one it ran on (none on a detached head;
+  `check pre-push` reads only the sha, so an older line with the sha alone still passes), `ready`
   sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
   after the MR tool marks the MR ready (a work unit only; `conduct next` reads it, see Next step), and
   each action keeps the others. `<ref>` is a commit
@@ -2206,7 +2208,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `measure` AC, also one with a `Red:` or `Red-changed:` line: a `behaviour` and `measure` ticket needs its
   `Proof: measure` line too.
 - `check pre-push` exits 0 only when `Reviewed:` and `Verified:` both name the current head of
-  `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`);
+  `--repo`. A work-unit folder keeps the two lines in its `mr.md` (`mr reviewed`, `mr verified`;
+  only the sha of `Verified:` is read, with or without its branch);
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every
   failed line is one line on stdout, named by its label (`Reviewed:` or `Verified:`: no line, not a
   commit id, not a commit of this repository, or not the head, so a head that moved after the

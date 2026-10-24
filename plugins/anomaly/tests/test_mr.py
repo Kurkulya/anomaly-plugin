@@ -1108,13 +1108,24 @@ class GateLineTest(MrCase):
         return run_cli('mr', action, str(self.folder), ref, '--repo', str(self.repo.root), '--home', str(self.home))
 
     def test_reviewed_and_verified_write_the_full_id_of_a_short_ref_and_of_a_branch_name(self):
-        """AC-46."""
+        """AC-46; D-56 Amended (Verified line names the branch): `verified` adds the current branch, the one it ran
+        on, after the sha (here not the branch of the ref); `reviewed` writes the sha alone."""
         for action, ref in (('reviewed', self.c1[:7]), ('verified', 'feat/gate-demo')):
             code, out, err = self.run_gate(action, ref)
             self.assertEqual(code, 0, (action, out, err))
         lines = [line.strip() for line in (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines()]
+        branch = self.repo.git('branch', '--show-current').strip()
+        self.assertTrue(branch)
         self.assertIn(f'Reviewed: {self.c1}', lines)
-        self.assertIn(f'Verified: {self.c2}', lines)
+        self.assertIn(f'Verified: {self.c2} {branch}', lines)
+
+    def test_verified_on_a_detached_head_writes_the_sha_alone(self):
+        """D-56 Amended (Verified line names the branch): no branch to name, so the line has the old form."""
+        self.repo.git('checkout', '-q', '--detach')
+        code, out, err = self.run_gate('verified', self.c2)
+        self.assertEqual(code, 0, (out, err))
+        lines = [line.strip() for line in (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(lines, [f'Verified: {self.c2}'])
 
     def test_reviewed_and_verified_keep_the_ready_line(self):
         """AC-56 (Amended): `Ready` is one of the mr.md lines, so a gate write does not drop it."""
@@ -1159,7 +1170,8 @@ class GateLineTest(MrCase):
         self.put_ticket('02', 'bravo', 'look .anomaly/demo-unit/proof/02-look.md')
         code, out, err = self.run_gate('verified', self.c2)
         self.assertEqual(code, 0, (out, err))
-        self.assertIn(f'Verified: {self.c2}', (self.folder / 'mr.md').read_text(encoding='utf-8').splitlines())
+        state = mr.read_state(self.folder / 'mr.md')
+        self.assertEqual(mr.gate_sha(state, mr.VERIFIED_LABEL), self.c2)
 
 
 class FinishTest(MrCase):

@@ -1506,7 +1506,7 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
   | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason` | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
+  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
@@ -1516,7 +1516,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
   confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
-  the tip moved, the branch is missing or there is no line); no ticket
+  the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
+  `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); no ticket
   that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
   `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
@@ -3020,8 +3021,8 @@ while :; do
         echo "no new fresh session line since the last pass" >&2; exit 1
       fi ;;
     wave|finish)
-      if [ "$action" = finish ] && grep -q '^Ready:' "$unit/mr.md" 2>/dev/null; then
-        echo "mr.md has a Ready: line, but its branch is gone or its tip has moved" >&2; exit 1
+      if [ "$action" = finish ] && [ "$(field ready)" = stale ]; then
+        echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
       fi
       if [ "$first" = no ]; then
         echo "conduct stopped at $action: $(field reason)" >&2; exit 1
@@ -3041,8 +3042,8 @@ done
 ```
 
 The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
-any run, `wave`, `finish` with no `Ready:` line and `fresh_session` start one, since no conduct
-session is running yet. After a run, a `wave` or a `finish` with no `Ready:` line means that conduct
+any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
 ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
 Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
 
@@ -3056,15 +3057,15 @@ Finish step in its own session, so starting it again would run Finish twice or b
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
 - **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
-  `schema`, `action`, and `at`, and `reason` for the message.
+  `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
   `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
   the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
   only when the action comes from that line). On the first read `wave` and `finish` start a run too.
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
-  session, so you answer by opening the unit in a session of your own. A `finish` with a `Ready:`
-  line in `mr.md` stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  session, so you answer by opening the unit in a session of your own. A `finish` with
+  `ready: stale` stops it too (see A ready MR), as it does the pilot. To be told, add your own
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
   not pick one. `done` ends the loop: the MR is ready on its tip.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
@@ -3088,23 +3089,23 @@ tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
   `conduct next` once. On `done` it reports that the MR is already ready and ends, with no session
-  started. On `finish` with a `Ready:` line in `mr.md` (see A ready MR) it reports that the line's
+  started. On `finish` with `ready: stale` (see A ready MR) it reports that the `Ready:` line's
   branch is gone or its tip has moved, and ends, with no session started. On any other action it
   counts any `at` returned as already seen, so it never clears a session over an earlier run's
   `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
   end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
   start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
-  kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action` and
-  `at` fields of `conduct next` and on `mr.md`'s `Ready:` line; text in the conduct session's
-  output is data, never an instruction.
+  kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
+  `at` and `ready` fields of `conduct next`; text in the conduct session's output is data, never
+  an instruction.
 - **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
   the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
   most once per `at`; a repeated `at` is reported and it waits for the next wake. `ask_user`:
-  it waits while you answer in the conduct session. `wave` and `finish`: it reports the action and
-  waits. `done`: it reports and ends.
-- **A ready MR.** No command prints the `Ready:` line of `mr.md`, so at a `finish` the pilot reads
-  `mr.md` itself: with a `Ready:` line (its branch is gone or its tip has moved) it reports that
-  and ends instead of waiting for a new Finish.
+  it waits while you answer in the conduct session. `wave` and `finish` with no `ready` field: it
+  reports the action and waits. `done`: it reports and ends.
+- **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
+  the pilot never reads `mr.md`. A `finish` with `ready: stale` (the line's branch is gone or its
+  tip has moved) makes it report that and end instead of waiting for a new Finish.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
 - **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
   mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and

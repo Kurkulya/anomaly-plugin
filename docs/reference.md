@@ -3068,8 +3068,11 @@ Finish step in its own session, so starting it again would run Finish twice or b
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
   not pick one. `done` ends the loop: the MR is ready on its tip.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
-  needs must be allowed before the loop starts: in your settings, or with `--permission-mode` on
-  `claude --bg`. The plugin never changes your settings (see Development).
+  needs must be allowed before the loop starts, in the narrowest mode that works: auto mode
+  (`--permission-mode auto` on `claude --bg`), or an allow list in your settings of the plugin's
+  CLI and the `git` commands conduct runs. A mode that skips permission checks
+  (`bypassPermissions`, `--dangerously-skip-permissions`) is not meant. The plugin never changes
+  your settings (see Development).
 - **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
   checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
   `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your

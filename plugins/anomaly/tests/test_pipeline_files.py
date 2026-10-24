@@ -672,8 +672,8 @@ class MrSizeBudgetTextTest(unittest.TestCase):
 
 class PilotSkillTextTest(unittest.TestCase):
     """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin; short
-    phrases, matched in lower case with backticks folded away. The session tools are not named here: no repo text
-    names them. The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
+    phrases, matched in lower case with backticks folded away. No session tool name is pinned other than the
+    start line's `wake_when_done`. The all-skills checks cover the folder through ALLOWED_TOOLS_SKILLS."""
 
     def lines(self):
         path = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
@@ -695,10 +695,8 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertRegex(self.text(), r'each wake|every wake|at a wake|on a wake|when it wakes|at wake')
 
     def test_the_pilot_starts_a_conduct_session_with_a_wake_on_its_turn_end_and_sends_the_kickoff_text(self):
-        text = self.text()
-        self.assertRegex(text, r'start\w*[^.\n]*wake|wake[^.\n]*start')
-        self.assertRegex(text, r'wake[^.\n]*\bturn\b|\bturn\b[^.\n]*wake')
-        self.assertIn('/anomaly:conduct <unit> pilot', text)
+        found = self.lines_with('wake_when_done', 'start', 'turn', '/anomaly:conduct <unit> pilot')
+        self.assertTrue(found, 'no line with wake_when_done, start, turn and the kickoff text')
 
     def test_a_fresh_session_clears_the_conduct_session_and_sends_the_kickoff_text_again(self):
         found = [line for line in self.lines_with('fresh_session', 'clear') if 'send' in line]
@@ -711,8 +709,8 @@ class PilotSkillTextTest(unittest.TestCase):
         self.assertTrue(found, 'no line that waits on a repeated at')
 
     def test_ask_user_waits_for_the_next_wake_while_the_user_answers_in_the_conduct_session(self):
-        found = [line for line in self.lines_with('ask_user', 'wait') if 'wake' in line]
-        self.assertTrue(found, 'no line with ask_user, wait and wake')
+        found = [line for line in self.lines_with('wait', 'wake', 'answer') if re.match(r'\d+\.\s*ask_user:', line)]
+        self.assertTrue(found, 'no step that starts with ask_user: and holds wait, wake and answer')
 
     def test_wave_and_finish_wait_for_the_next_wake_like_ask_user(self):
         found = [line for line in self.lines_with('wave', 'finish', 'wait') if 'wake' in line]

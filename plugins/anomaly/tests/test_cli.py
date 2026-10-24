@@ -3053,6 +3053,9 @@ class ParallelRunnersTest(unittest.TestCase):
         for token in ('conduct next', 'reason it gives', 'par', 'seq'):
             with self.subTest(token=token):
                 self.assertIn(token, step)
+        demotions = [sentence for sentence in rule_sentences(step)
+                     if all(re.search(pattern, sentence, re.I) for pattern in (r'\b(move|put|demote|send)s?\b', r'\bpar\b', r'\bseq\b'))]
+        self.assertEqual([], demotions, 'step 1 holds a rule that moves a par ticket to seq: `conduct next` already made the pick')
 
     def test_conduct_merges_the_waiting_branches_one_at_a_time_in_frontier_order_each_after_check_pre_merge_through_builds_merge_step(self):
         """AC-13, D-3, D-49: one step holds the order, the one-at-a-time rule, `check pre-merge` and build's Merge step; the old

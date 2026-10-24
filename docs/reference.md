@@ -3118,8 +3118,11 @@ tool is the CLI.
   tip has moved), or a frontier `ask_user` with it (only tickets that wait for a person are left),
   makes it report that and end instead of waiting for a new Finish or an answer.
   Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
-- **Clicks.** In the default permission mode each clear asks you; a run with no clicks needs auto
-  mode. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
+- **Clicks.** A run with no clicks needs three things (the probe and the risks are in
+  [ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)): you type `/anomaly:pilot <unit>`
+  in the pilot session yourself; your settings allow `mcp__ccd_session_mgmt__clear_session`, since
+  auto mode alone blocked the clear; and the conduct session is not open on screen, since the app
+  refuses to clear it then. Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
   writes no `fresh session` line, so the pilot never sees `fresh_session`.
 
 ## The architecture skill

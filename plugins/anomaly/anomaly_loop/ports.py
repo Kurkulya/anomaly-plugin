@@ -29,13 +29,16 @@ written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role valu
 `<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the
 value and source of `review`. The `user_stops` key (profile, then override per name) holds one
 `name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem.
+The `mr_lines` key (profile only: not an override key, so the override file lists it as unknown) holds the MR size
+budget in changed lines (constants.MR_LINES_DEFAULT when not set); a value that is not a positive whole number is a
+problem.
 `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set, and when
 constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).
 
 Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty when unresolved).
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
 unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`,
-`user_stop`.
+`user_stop`, `budget`.
 """
 import re
 import sys
@@ -43,9 +46,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter, gitrepo, paths, profile, repolayer
-from .constants import (ADD, MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, OVERRIDE_NONE,
-                        OVERRIDING_ENV, PER_STACK_PORTS, PORTS, REPLACE, SPAWN_DEPTH_ENV, USER_STOP_VALUES, USER_STOPS,
-                        USER_STOPS_KEY)
+from .constants import (ADD, MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
+                        MR_LINES_KEY, OVERRIDE_NONE, OVERRIDING_ENV, PER_STACK_PORTS, PORTS, REPLACE, SPAWN_DEPTH_ENV,
+                        USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
 from .repolayer import Setting
@@ -81,6 +84,7 @@ class Resolution:
     ports: tuple                  # Port per table row; a per-stack port's stack lines follow its base line
     models: dict                  # role -> Setting
     user_stops: dict              # user stop name -> Setting, in constants.USER_STOPS order
+    mr_lines: Setting             # the MR size budget in changed lines, its value a whole number as text
     home: Path
     folder: Path                  # a folder of the repository whose layer `layer` holds
     layer: repolayer.RepoLayer    # the repo layer of `folder`; its repository files are read on first use of commands
@@ -88,17 +92,18 @@ class Resolution:
 
 
 def resolve(home, folder=None):
-    """The ports, model roles and user stops from the profile in `home` with the adapter values of the override
-    file of the repository that holds `folder` (default: the current folder) laid over them (merged), and that
-    repo layer."""
+    """The ports, model roles, user stops and MR size budget from the profile in `home` with the adapter values of
+    the override file of the repository that holds `folder` (default: the current folder) laid over them (merged),
+    and that repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
     values, origins = merged(profile.load_profile(home).values, layer)
     lines, problems = resolve_ports(values, origins)
     models, model_problems = resolve_models(values, origins)
     stops, stop_problems = resolve_user_stops(values, origins)
-    return Resolution(ports=lines, models=models, user_stops=stops, home=Path(home), folder=folder, layer=layer,
-                      problems=problems + model_problems + stop_problems)
+    budget, budget_problems = resolve_mr_lines(values)
+    return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, home=Path(home), folder=folder,
+                      layer=layer, problems=problems + model_problems + stop_problems + budget_problems)
 
 
 def checked(resolution):
@@ -339,6 +344,21 @@ def resolve_user_stops(values, origins=None):
     return stops, tuple(problems)
 
 
+def resolve_mr_lines(values):
+    """(budget, problems) from the merged values: the MR size budget as a Setting, from the `mr_lines` key or
+    MR_LINES_DEFAULT. Only the profile sets it: the key is not in OVERRIDE_KEYS, so merged() lays no override value
+    over it. A set value that is not a positive whole number is a problem naming the profile and the value; the
+    budget then keeps its core default."""
+    value = values.get(MR_LINES_KEY, '')
+    if not is_set(value):
+        return Setting(str(MR_LINES_DEFAULT), CORE), ()
+    value = one_line(value)
+    if re.fullmatch(r'[0-9]+', value) and int(value) > 0:
+        return Setting(str(int(value)), PROFILE), ()
+    return Setting(str(MR_LINES_DEFAULT), CORE), (f'{PROFILE} key {MR_LINES_KEY}: {value!r} must be a positive '
+                                                  'whole number of changed lines',)
+
+
 def entry(section, name, value, source):
     return f'{section} {name} = {value} [{source}]' if value else f'{section} {name} = [{source}]'
 
@@ -357,6 +377,7 @@ def render(resolution):
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
     lines += [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()]
     lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
+    lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
     return lines
 
 
@@ -364,8 +385,8 @@ def render(resolution):
 
 def register(commands, common):
     command = commands.add_parser('ports', parents=[common],
-                                  help='print the adapter of every port, the repo-layer commands, the model roles '
-                                       'and the user stops')
+                                  help='print the adapter of every port, the repo-layer commands, the model roles, '
+                                       'the user stops and the MR size budget')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
     command.set_defaults(handler=run_ports)
 

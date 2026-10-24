@@ -55,7 +55,7 @@ PICKED_BY_OPTION, PICKED_BY_BRANCH, PICKED_BY_NEWEST_LOG = 'unit-option', 'branc
 BRANCH_PORT, SLUG = 'branch', '<slug>'
 PLACEHOLDER = re.compile(r'<[^<>]*>')
 DONE_KIND = 'done'                    # the kind of a done ticket, which has no frontier entry
-WAVE_STAGE, WAVE_TEXT = 'conduct', 'wave '   # a wave line of log.md: `<time> conduct: wave ...`
+WAVE_STAGE, WAVE_TEXT = conduct.LOG_STAGE, 'wave '   # a wave line of log.md: `<time> conduct: wave ...`
 READ_ERRORS = (RecordError, OSError)   # a file that cannot be read, or is not UTF-8 (files.read_input)
 
 

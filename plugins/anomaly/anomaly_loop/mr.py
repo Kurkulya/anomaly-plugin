@@ -41,22 +41,25 @@ A `finish.md` that is a symlink or a hard link is refused.
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
-replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first. Before it replaces a
-body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the current branch as its
-source (`check_same_mr`). `ready` takes the draft state off and `show` prints the link and the state. The tool is the adapter the `mr` port names (constants.MR_ADAPTERS; an unknown value is an error naming
-them), run for the project of the `origin` remote, which must be on the host of the adapter (`gh`: github.com,
-`glab`: gitlab.com; any other host is an error, never guessed). With the port on its core default, or a repository
-with no `origin`, `put` only prints the title and body and nothing leaves the machine; `ready` and `show` are
-errors then. Without an `MR:` line, `ready` and `show` say to run `mr put` first.
+replaces the body of that MR (the title stays). `put` runs `check_privacy` on the title and body of the file first.
+Before it replaces a body, and before `ready` acts, the MR is viewed and must have the link of the `MR:` line and the
+current branch as its source (`check_same_mr`). `ready` takes the draft state off (for a work unit it then writes the
+`Ready:` line) and `show` prints the link and the state. The tool is the adapter the `mr` port names
+(constants.MR_ADAPTERS; an unknown value is an error naming them), run for the project of the `origin` remote, which
+must be on the host of the adapter (`gh`: github.com, `glab`: gitlab.com; any other host is an error, never guessed).
+With the port on its core default, or a repository with no `origin`, `put` only prints the title and body and
+nothing leaves the machine; `ready` and `show` are errors then. Without an `MR:` line, `ready` and `show` say to run
+`mr put` first.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>` and `Verified: <sha>`, in this order, and is written
-only here: `put` sets the first, `reviewed` and `verified` set the others (the ref is resolved to a full commit id
-through git), and each leaves the other lines as they were. A work unit folder keeps it as `<folder>/mr.md`; an
-ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`, which holds only the `MR:` line: the gate
-lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines (`ticket reviewed`, `ticket verified`), so
-`reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be a work unit folder (a folder in
-`.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the unit has an open
-`Proof: look wave <n>` line, and names each such ticket.
+The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
+order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
+to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
+after the MR tool marks the MR ready (`ready_of` reads it), and each leaves the other lines as they were. A work
+unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
+which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
+(`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
+a work unit folder (a folder in `.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the
+unit has an open `Proof: look wave <n>` line, and names each such ticket.
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
@@ -82,8 +85,8 @@ FINISH_FILE = 'finish.md'                # the finish results, in a work unit fo
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
 FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
 FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
-MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL = 'MR', 'Reviewed', 'Verified'
-STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL)   # the lines of the MR file, in file order
+MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
+STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr
 ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
@@ -460,7 +463,7 @@ def run_put(args, environ):
 
 
 def existing_mr(args, environ):
-    """(adapter module, project, number, link, repo) of the MR in the MR file, for `ready` and `show`."""
+    """(adapter module, project, number, link, repo, Target) of the MR in the MR file, for `ready` and `show`."""
     home = paths.resolve_home(args.home, environ)
     found = locate(args.target)
     repo = gitrepo.repo_for(args.repo)
@@ -474,13 +477,25 @@ def existing_mr(args, environ):
     project = project_of(repo, name)
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
-    return ADAPTERS[name], project, mr_number(link, found.state), link, repo
+    return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found
+
+
+def ready_of(state):
+    """(sha, branch) of the `Ready: <sha> <branch>` value in `state` (read_state), or None when it has no such
+    line or the line names no branch."""
+    sha, _, branch = state.get(READY_LABEL, '').partition(' ')
+    return (sha, branch.strip()) if sha and branch.strip() else None
 
 
 def run_ready(args, environ):
-    tool, project, number, link, repo = existing_mr(args, environ)
-    check_same_mr(tool, project, number, link, repo, environ)
+    tool, project, number, link, repo, found = existing_mr(args, environ)
+    check_same_mr(tool, project, number, link, repo, environ)   # the current branch is the MR's source branch
+    ready = f'{gitrepo.require_commit(repo, "HEAD")} {current_branch(repo)}' if found.unit else None
     ports.call_tool(ADAPTER_ERRORS, tool.ready_mr, project, number, environ=environ)
+    if ready is not None:   # an ad-hoc ticket's MR file holds only the MR line
+        state = read_state(found.state)
+        state[READY_LABEL] = ready
+        write_state(found.state, state)
     print(f'{link}\nstate: ready for review')
     return 0
 

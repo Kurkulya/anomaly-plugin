@@ -1491,22 +1491,29 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
   of 0 or more; with none, the context stop does not apply. At the limit `CONTEXT_LIMIT` of
   `plugins/anomaly/anomaly_loop/conduct.py` or more the action is `fresh_session`, whatever the
-  tickets say; below it, it is the action of the unit's state.
+  tickets say; below it, it is the action of the unit's state. With no `--context`, the action is
+  `fresh_session` with `at` when the unit's newest `log.md` line is the `conduct` line
+  `fresh session`, which conduct writes before its fresh-session card; with `--context` that line
+  counts for nothing.
 - Every object has `schema` (`1`, as `progress`) and `action`; the other keys depend on the action,
   and `reason` is there for every one:
 
   | action | keys after `schema` and `action` | when |
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
-  | `fresh_session` | `reason` | `--context` is at the limit or more |
+  | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
   | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason` | every ticket is done |
+  | `finish` | `reason` | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
-- The action comes from the first rule that holds, in this order: the context at the limit or more; a
+- The action comes from the first rule that holds, in this order: the context at the limit or more,
+  or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`finish`); no ticket
+  confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
+  local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
+  the tip moved, the branch is missing or there is no line); no ticket
   that can start, which is a blocked or waiting frontier (`ask_user`, `stop` is `frontier`, and
   `reason` holds the `frontier` lines); else `wave`.
 - `wave` lists the startable tickets (the `start` entries of `frontier.classify`) in ticket order, as
@@ -1525,7 +1532,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   touched paths are shared, and a touched path is an owner, by `conduct.same_path`, in either order: equal, one the `/`-bounded end of the other (`loop/ports.py`, `plugins/x/loop/ports.py`), or a folder and a path under it. The reason names the seam, the file the ticket touches and
   the other ticket. The ledger lines are read with the `seams` readers.
 - A stop set to `ask` turns its automatic choice into `ask_user` with `stop` naming it: `context_stop`
-  turns `fresh_session` into the question, and `parallel_pick` turns a `parallel` wave into it (a
+  turns the `fresh_session` of `--context` into the question (not that of the `log.md` line, written
+  after the choice), and `parallel_pick` turns a `parallel` wave into it (a
   `sequential` wave has nothing to pick); that question keeps the wave's `mode` and `tickets`, so
   conduct can show the checklist. The names, the defaults and the check of the values belong to
   `ports` (`Resolution.user_stops`, `ports.checked`); the profile mistake that `ports` refuses is
@@ -1754,13 +1762,17 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   prints the title and the body (and a `note:` line on standard error) and calls nothing. `ready` and
   `show` are errors then, since there is no tool to call.
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
-  takes the draft state off. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
+  takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
+  failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>` and `Verified: <sha>`, in this order. Only the CLI writes it:
-  `put` sets the first line, `reviewed` and `verified` set the other two, and each action keeps the
-  others. `<ref>` is a commit id, branch or tag; the file holds the full commit id, and a ref that
-  names no commit is an error that writes nothing.
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
+  Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
+  sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
+  after the MR tool marks the MR ready (a work unit only; `conduct next` reads it, see Next step), and
+  each action keeps the others. `<ref>` is a commit
+  id, branch or tag; the file holds the full commit id, and a ref that names no commit is an error
+  that writes nothing.
 - **Targets.** A folder target must be a work unit folder: a folder in `.anomaly/`, not
   `.anomaly/adhoc/`; any other folder is refused. `reviewed` and `verified` take a work unit folder
   only: an ad-hoc ticket keeps its own `Reviewed:` and `Verified:` lines (`ticket reviewed`,
@@ -2887,7 +2899,8 @@ only at the Run step, and the docs-pass brief
   handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
   pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
   `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
-  finish, and `fresh_session` goes to the context stop below. Each choice made without asking you
+  finish, `done` stops (the MR is ready on the tip), and `fresh_session` goes to the context stop
+  below. Each choice made without asking you
   writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
   the next stop report lists those `auto:` lines.
 - **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
@@ -2952,10 +2965,11 @@ only at the Run step, and the docs-pass brief
   again: `fresh_session` goes to the context stop and `finish` to Finish at once; any other result goes back to the plan (gate, claim check, research), whose last step acts on this
   same result, so no wave starts without the plan. It stops for a scope change, a red tip
   and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
-  limit in Next step the action is `fresh_session`: after the report, if any, with no question,
-  `conduct` shows the fresh-session card with the kickoff text, in the desktop app as a chip, in a
-  plain CLI session as the printed text. With `context_stop: ask` under `user_stops:` it asks you
-  instead.
+  limit in Next step the action is `fresh_session`: after the report, if any, with no question but
+  the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which
+  `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
+  text, in the desktop app as a chip, in a plain CLI session as the printed text. With
+  `context_stop: ask` under `user_stops:` it asks you instead.
 - **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
   that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
   the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or

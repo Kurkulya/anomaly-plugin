@@ -650,3 +650,14 @@ class MrSizeBudgetTextTest(unittest.TestCase):
         step = self.step('conduct', 13)
         self.assertIn('mr size', step)
         self.assertIn('over budget', step)
+
+    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_card(self):
+        """D-67 (Amended): `log add` with the text `fresh session`, after the one yes for the held `decision` lines and
+        before the card of step 16; `conduct next` reads that line."""
+        step = self.step('conduct', 15)
+        self.assertIn('log add', step)
+        written, yes = step.find('fresh session'), step.find('yes')
+        self.assertGreaterEqual(written, 0, step)
+        self.assertGreaterEqual(yes, 0, step)
+        self.assertGreater(written, yes, step)
+        self.assertLess(written, step.rfind('step 16'), step)

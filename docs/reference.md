@@ -3121,7 +3121,8 @@ tool is the CLI.
 - **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
   the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
   most once per `at`; a clear not tried while the session is on screen (see Clicks) does not use it
-  up. A repeated `at` is reported and it waits for the next wake. `ask_user`:
+  up, so the wake on your reply is not a repeated `at`. A repeated `at` (one already cleared once)
+  is reported and it waits for the next wake. `ask_user`:
   it waits while you answer in the conduct session. `wave` and `finish` with no `ready` field: it
   reports the action and waits. `done`: it reports and ends.
 - **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);

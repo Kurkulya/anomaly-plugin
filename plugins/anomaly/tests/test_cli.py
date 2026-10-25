@@ -3635,6 +3635,8 @@ class DecideSkillTest(unittest.TestCase):
                           'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and write only its decide/NN-<slug>.md')
         self.one_sentence((r'\bbrief\b', r'\bfile number\b|\bnumbers?\b', r'\btopic\b', r'\bbefore\b', r'\bdispatch\b'),
                           'no sentence of decide SKILL.md gives each topic its file number in the brief before the dispatch')
+        self.one_sentence((r'\blight\b', r'\bone file\b', r'\ball\b', r'\btopic 1\b'),
+                          'no sentence of decide SKILL.md gives the one light-mode agent one file for all topics, as topic 1')
 
     def test_in_full_mode_a_vendor_shaped_question_may_go_to_research_with_one_line_saying_so(self):
         """AC-6, D-6."""

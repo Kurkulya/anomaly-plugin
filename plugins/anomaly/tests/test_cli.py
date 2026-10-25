@@ -3640,8 +3640,8 @@ class DecideSkillTest(unittest.TestCase):
 
     def test_research_is_done_when_every_topic_file_the_brief_named_exists(self):
         """Cumulative review fix: the research step's gate, as research's step 3 has."""
-        self.one_sentence((r'\bdone when\b', r'\bevery topic file\b', r'\bbrief\b', r'\bexists\b'),
-                          'no sentence of decide SKILL.md says research is done when every topic file the brief named exists')
+        self.one_sentence((r'\bdone when\b', r'\bevery topic file\b', r'\bbrief\b', r'\bexists\b', r'\bhanded to research\b', r'\bdecision matrix\b'),
+                          'no sentence of decide SKILL.md says research is done when every topic file the brief named exists, or, for a topic handed to research, its decision matrix')
 
     def test_in_full_mode_a_vendor_shaped_question_may_go_to_research_with_one_line_saying_so(self):
         """AC-6, D-6."""

@@ -219,7 +219,9 @@ opus. A repository's override file may set
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
 the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
-change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
+lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
+[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
@@ -2079,8 +2081,9 @@ them; null when the session is unknown or merged no ticket), `blocker` and `high
 before the hidden tests are written in. After the four runs the command prints the result line
 and exits 0 whatever the result.
 
-The A/B result (`replay_result`) reads the rule written before the runs over the run records of
-the A runs and the B runs:
+The A/B result (`replay_result`) reads the rule written before the runs
+([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the
+A runs and the B runs:
 
 - `result: void: A run <n> hit its cap` when an A run hit its cap (the first one is named), or
   `result: void: no A run has elapsed minutes per merged ticket`;
@@ -3477,4 +3480,5 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0007](adr/0007-one-plugin-ports-and-adapters.md) one plugin with ports and adapters,
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
-[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price.
+[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
+[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.

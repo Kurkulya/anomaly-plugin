@@ -1,0 +1,42 @@
+# ADR-0040: A pipeline lever passes an A/B replay before it lands
+
+Status: Proposed; extends ADR-0002 and ADR-0018 (bench first), replaces neither · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+
+Decision: a pipeline lever (a change meant to make builds faster or cheaper) merges only after it passes an A/B replay: the same frozen tickets built headless by plugin snapshot A (today) and B (with the lever), 2 runs each, judged by a rule written before the runs. The calendar experiment of ADR-0002 still runs after the merge, and its `revert` still reverts.
+Why: ADR-0009's own power table gives a real -30% cut `keep` only 22% of the time at 20 sessions, and the 43 experiment records in home on 2026-10-24 hold 0 `keep` (21 `unproven`, 18 not yet judged, 3 `inconclusive`, 1 `revert`); on frozen tickets the work is the same in both arms, so the noise of different work is gone.
+Revisit: after the first three A/B results, or 2027-01-24.
+
+## Context
+
+ADR-0002 judges each fix by the 28 days before against the days after; ADR-0009 made that a permutation test due after 20 sessions. A session's tokens and minutes vary far more than the 2-30% most roadmap levers promise. ADR-0018 already asks a cheaper reviewer or facts model to pass a bench before its experiment. The plugin has `bench score` and `bench facts` (`register` in `plugins/anomaly/anomaly_loop/bench.py`), which score files; nothing replays a ticket.
+
+## Decision
+
+- `bench replay` builds a scratch repository from one `git archive` commit (no history to read the answer from), copies the frozen tickets in as `ready-for-agent`, and runs `claude -p` with a `--plugin-dir` snapshot, `--permission-mode auto`, its own home, every user stop on `auto` and a cap.
+- Snapshot A runs one cumulative review of every run's result, so a lever that weakens reviewers cannot grade itself.
+- `pass` needs: each B run's elapsed minutes per merged ticket at least 15% below the mean of the A runs; mean B list-price dollars at most 1.2x mean A; hidden tests passed not fewer, and Blocker plus High not more, than A. A B run that hits its cap fails a condition; an A run that hits its cap makes the result `void`. The config, the caps and the result lines are in `docs/reference.md` (Replay bench).
+- A spike replays one ticket first; the A/B part is built only if it ends unattended, under its cap, with its hidden tests green.
+
+## Why
+
+Same tickets, same start commit, two snapshots: what differs is the lever. The hidden tests and the fixed review guard quality, which the calendar guards (sightings from review) cannot do when the lever cuts reviews.
+
+## Alternatives rejected
+
+- Replacing the calendar verdict with the replay: ADR-0002 and ADR-0009 own the verdict; only the user reopens them.
+- Evidence only, no gate: the calendar verdict then decides, and it reads `inconclusive` for most levers.
+- Each arm reviews its own result: a weaker reviewer finds fewer defects and the guard looks better.
+
+## Accepted risks
+
+- [ ] The replay and the calendar can disagree; 2 runs per arm cannot see effects under about 15%. Owner: VK · revisit 2027-01-24.
+- [ ] Whether `--max-budget-usd` limits a subscription login is still unchecked: the spike's run (10.09 list-price dollars, 31 minutes) never reached its cap, so an A/B config says the flag does not limit the login and each run also gets the wall-time limit of 2x the spike's minutes (62). Owner: VK · revisit 2026-11-30.
+- [ ] One comparison costs about 12 ticket builds plus 4 reviews. Owner: VK · revisit 2027-01-24.
+
+## Revisit
+
+After the first three A/B results, or 2027-01-24.
+
+## Sources
+
+ADR-0002, ADR-0009, ADR-0018. Implementing commits: 4fadd5b, bb9808d and 49cf092 (the arms, the caps, the review and the result); the merges of the unit's tickets follow at the merge of unit `judge-replay`.

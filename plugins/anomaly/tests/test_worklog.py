@@ -686,9 +686,11 @@ class ElapsedAndDollarsTest(ReportCase):
             with self.subTest(dollars=dollars):
                 self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls,
                                 unmeasured=unmeasured)
-                cost = self.cost_of(self.report_lines(self.SPAN))
+                lines = self.report_lines(self.SPAN)
+                cost = self.cost_of(lines)
                 self.assertTrue(cost.endswith(f', list-price dollars per merged ticket {dollars}, '
                                               'elapsed minutes per merged ticket 45.0'), cost)
+                self.assertEqual([line for line in lines if 'price' in line], [cost])   # the cost line alone
 
 
 class ReportReadOnlyTest(ReportCase):

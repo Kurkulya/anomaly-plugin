@@ -393,7 +393,5 @@ def run_report(args, environ):
         print(f'build lines without a start time: {report.spans.count(None)} (they add no minutes)')
     if report.unmeasured:
         print(f'sessions without a metrics row: {len(report.unmeasured)} (left out of the cost; run `measure`)')
-    if report.unpriced:
-        print(f'sessions without a list price: {report.unpriced} (left out of the dollars)')
     print(cost_line(report))
     return 0

@@ -2650,9 +2650,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
   token number, because one session holds many tickets. A unit with no merged ticket prints no
   per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`; a measured session that is not priced adds no dollars and is also
-  counted on a `sessions without a list price: N (left out of the dollars)` line before `cost:`. A
-  unit with no lines stops the command with an `anomaly:` line that names the units that exist.
+  with a hint to run `measure`; a session that is not priced adds no dollars and is counted on the
+  `cost:` line. A unit with no lines stops the command with an `anomaly:` line that names the units that exist.
 
 ### log
 

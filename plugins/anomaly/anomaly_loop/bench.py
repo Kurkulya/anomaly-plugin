@@ -52,9 +52,9 @@ is rewritten keeps only the numbers, `none` when no entry is left; an unreadable
 list-price `cost_usd` total measure computes for the run's session (the `session_id` of claude's JSON
 output, found under the transcript root) and whether the budget cap ended the run. Then it finds the run's
 result (result_tree, below; `result_ref` and `result_fallback` in the record), writes the `hidden_tests` as
-`test_commit` holds them into the folder of that result, runs `test_command` there, and adds the passed and
-failed counts to the record from the first runner summary it reads (unittest, failed being failures and
-errors; vitest); null when none.
+`test_commit` holds them into the folder of that result, runs `test_command` there under a wall-time limit of
+REPLAY_TEST_MINUTES, and adds the passed and failed counts to the record from the first runner summary it reads
+(unittest, failed being failures and errors; vitest); null when none or when the limit ends the command.
 
 A config with any key of REPLAY_AB_FIELDS is an A/B config (snapshot B and the spike's dollars, minutes and
 whether `--max-budget-usd` limits the login) and needs all of them. It runs those one-run steps
@@ -66,9 +66,10 @@ session's `build` lines in the home, the run's result (result_tree: the branch a
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer parse_findings
-refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where the result is checked out (only the
-scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in the latter), under the same wall-time
-limit (null counts when it ends them). Then it prints replay_result's line.
+refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where
+the result is checked out (only the scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in
+the latter), under the same wall-time limit (null counts when it ends them). Then it prints replay_result's
+line.
 """
 import glob
 import json
@@ -119,7 +120,8 @@ REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minut
                     'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
 REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
 REPLAY_RUNS_PER_ARM = 2
-REPLAY_CAP_FACTOR = 2                # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
+REPLAY_TEST_MINUTES = 60             # the hidden tests' wall-time limit of a one-run config, which has no spike minutes
+REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
 REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
@@ -133,8 +135,8 @@ BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 TASKKILL_GONE = 128                  # taskkill's exit code when the process is already gone
-SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false',
-                  'core.hooksPath=')   # empty: no hook of the user's git configuration runs on the scratch commit
+SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
+                  'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
 # A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
@@ -653,7 +655,8 @@ def require_auto_stops(home):
 
 def make_scratch(replay):
     """A new repository on SCRATCH_BRANCH in a new temporary folder whose one commit is a `git archive` of the
-    start commit."""
+    start commit, made with SCRATCH_CONFIG and `core.hooksPath` at a new empty temporary folder, so neither a hook
+    of the user's git configuration nor one in the new repository's own hooks folder runs on it."""
     scratch = Path(tempfile.mkdtemp(prefix='anomaly-replay-'))
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / 'start.tar'
@@ -662,7 +665,8 @@ def make_scratch(replay):
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
     gitrepo.run(scratch, 'add', '--all', '--force')
-    gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=SCRATCH_CONFIG)
+    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
+        gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
     return scratch
 
 
@@ -858,7 +862,8 @@ def result_tree(scratch, first):
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
     and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
     named with REPLAY_RESULT_SUFFIX, and neither it nor that folder is a symlink or junction; else a new detached
-    worktree of it in that folder beside the scratch folder (a git error when a link already stands there).
+    worktree of it in that folder beside the scratch folder; a link that stands there raises RecordError naming it
+    and asking for its removal (bench never deletes it).
     Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
     tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
@@ -881,6 +886,9 @@ def result_tree(scratch, first):
             linked = any(path.is_symlink() or path.is_junction() for path in (held, folder))
             if not linked and held.resolve() in (scratch.resolve(), folder.resolve()):
                 return result, held, False
+    if folder.is_symlink() or folder.is_junction():   # bench never deletes it: the link may lead to the user's files
+        raise RecordError(f'the result folder {folder} is a link, so no worktree can be added there; remove the '
+                          f'link and run again')
     # detached, since git refuses a second worktree on a branch that is checked out in another folder
     gitrepo.run(scratch, 'worktree', 'add', '-q', '--detach', str(folder), result)
     return result, folder, False
@@ -1018,7 +1026,7 @@ def run_replay(args, environ):
         scratch, first, _, record = build_run(replay, path, environ)
         record['result_ref'], folder, record['result_fallback'] = result_tree(scratch, first)
         write_record(path, record)
-        add_test_counts(replay, scratch, path, record, folder)
+        add_test_counts(replay, scratch, path, record, folder, REPLAY_TEST_MINUTES * 60)
         return 0
     ab = replay.ab
     budget = str(REPLAY_CAP_FACTOR * ab.spike_usd)

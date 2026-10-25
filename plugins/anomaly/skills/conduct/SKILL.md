@@ -32,11 +32,12 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" conduct next <unit> --json --c
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr reviewed <unit> <tip> --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr verified <unit> <tip> --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr finish <unit> --open '<item>' --breaking '<item>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup --repo <main> --home '${user_config.home}'
 ```
 
 ## Start
 
-1. `worklog start` (key: the unit folder name). `ports`: `repo base` is the base; `<base>` is `origin/<repo base>` when `repo name` has source `origin` (a remote exists), else `<repo base>`. No remote: no push, MR or CI step, no override question; `ports` alone decides. [N4, N6, AC-24]
+1. `worklog start` (key: the unit folder name). `ports`: `repo base` is the base; `<base>` is `origin/<repo base>` when `repo name` has source `origin` (a remote exists), else `<repo base>`. No remote: no push, MR or CI step, no override question; `ports` alone decides. [N4, N6, AC-24] Then `mr cleanup` with no target. [AC-28]
 2. `frontier`: show its `warning:` lines. [O3] Exit 1: name the blockers, stop. [O48, AC-14] Exit 2: print the `anomaly:` line, stop. A finished line, or only "waits for a person" or "is not ready-for-agent" lines: name those, step 3, then Finish. An in-progress ticket: ask the user to confirm no other session runs it, then resume it. [O4, O12, AC-12]
 3. Integration branch: the first ticket's `Base:` (`ticket show`), else the `branch` port with the unit key as slug. A key placeholder in the port value is the `<ticket key>` from the key line of `ticket show`; stop if it is missing or a placeholder. Once: `git -C <main> worktree add <wt> -b <branch> <start>`; `<wt>` beside `<main>`, named `<repo name>-<key>`; `<start>` is `<base>` after `git fetch` (no remote: the local base). Existing: reuse it. `<main>` stays on the base branch. Then `command install` from `ports`, once, in `<wt>`. [O5, O6, O7, AC-13]
 

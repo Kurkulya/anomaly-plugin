@@ -1355,7 +1355,11 @@ skills) read the clone's history.
 The `ticket` commands read and edit the ticket files of a work unit
 (`.anomaly/<work-unit>/tickets/NN-<slug>.md`, or one file in `.anomaly/adhoc/`; see ADR-0011).
 They are the only writer of ticket lines, so a session that cannot write under the main checkout can still record
-state. They need no home and no profile, and a ticket is always named by its file path.
+state. They need no home and no profile. A `<ticket>` is its file path or, in every action but
+`adhoc` and in `check pre-merge`, `<unit folder>/NN`: the one `tickets/NN-*.md` file of that folder
+(`ticket.resolve_reference`). An argument that names an existing file is used as given. No
+matching file is an `anomaly:` line naming the folder and `NN`, and two or more are one naming each
+file; both exit 2.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ticket show       <ticket>
@@ -1881,6 +1885,17 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
 - **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
   `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
   `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
+- **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
+  `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line (`ready_units`). Only when the
+  MR state (`view_mr`, as `show` reads it) is `merged` does it run `git worktree prune`, then
+  `git branch -d` on the branch of the `Ready:` line, never `-D`. The guard is the MR state, not
+  `-d`, which also deletes an unmerged branch while its remote-tracking ref exists. An open or
+  closed MR, no `Ready:` line, no local branch of that name, the `mr` port on its core default or
+  no `origin` delete nothing and exit 0. A failed prune or a refused `-d` keeps the branch, prints
+  git's reason and exits 2. With no target, one unit's error is its line (exit 2) and the next unit
+  still runs. The remote branch is left to the repository's setting that deletes head branches.
+  `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
+  you say the MR is merged.
 
 ## Benchmark
 
@@ -2413,6 +2428,8 @@ python plugins/anomaly/scripts/anomaly.py seams prune     <ledger> [--merge <rev
 python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name> --owner <owner file> --replaces <old way> --ticket <NN>
 ```
 
+- `check pre-merge` takes `<ticket>` as the `ticket` commands do: a file path or
+  `<unit folder>/NN` (see Tickets).
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
@@ -2541,6 +2558,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   one that no longer mentions a name listed for it (a heuristic) removes the line, as its claim is
   probably stale. Each change is printed as `deleted:`, `renamed:` or `reshaped:` with the old line
   (git does not track the ledger); `--dry-run` only prints. Other lines and every other byte stay.
+  A ledger file that is missing in an existing folder reads as empty, as for `seams add`: the merge
+  is not read, the command prints that no ledger line names a changed file, writes no file and
+  exits 0. A ledger whose folder is missing is an `anomaly:` line naming it (exit 2).
 - `seams add` appends one line, `- <name> · <owner file> · replaces <old way> (ticket NN)`, with
   `NN` two digits. A field cannot hold ` · ` or a line break. The same line is added only once. The
   ledger file may be new when its folder exists.
@@ -2577,9 +2597,11 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
   set, duration). `ci watch` polls every 30 seconds while a job is active, for about `--max-min`
   minutes (default 8, under the 10-minute foreground limit; pass more for a background run). The
   limit counts polls, not the clock, so the time of the tool calls comes on top: it is not a hard
-  bound. `ci watch` reports job statuses only. `ci log` looks once, never waits, and prints the
+  bound. `ci log` looks once, never waits, and prints the
   failure lines of each failed job (at most 40 per job, without colour codes or runner
-  timestamps); it is the only way to read a CI log. When one job's log cannot be read, `ci log`
+  timestamps). `ci watch` prints the same failure lines only when it ends red (exit 1), for each
+  job whose status is `failed` (a failed `allow_failure` job too); a watch that ends passed, still
+  running or with no pipeline prints none. When one job's log cannot be read, either command
   prints one `note:` line for that job and keeps the exit code the jobs give.
 - Accepted risk: `ci log` prints the failure lines as the job wrote them, with nothing redacted,
   so a job that prints a secret shows it to the session. The prompt redaction of `measure` does
@@ -2804,19 +2826,21 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 ### log
 
 ```
-python plugins/anomaly/scripts/anomaly.py log add <folder> --stage <stage> [--] '<text>'
+python plugins/anomaly/scripts/anomaly.py log add <folder> --stage <stage> [--] '<text>' ['<text>'...]
 ```
 
 `log add` is the one writer of a work unit's `log.md` (the line shape is in
 [docs/formats.md](../plugins/anomaly/docs/formats.md)). It appends one line `<YYYY-MM-DD HH:MM> <stage>:
-<text>` to `<folder>/log.md` and writes nothing else. The time is the CLI clock, in the same format
+<text>` per text to `<folder>/log.md`, in the order given, with one time and stage, and writes
+nothing else. Every text is checked before the one write, so one refused text writes no line. The time is the CLI clock, in the same format
 as `worklog start`; the model passes none. The file is made when it is missing and is only appended
 to, so its earlier bytes stay as they are; the new line takes the file's line ending, and a last line
 without one gets it first. The folder must exist (the command never creates it) but may be anywhere,
 inside `.anomaly/` or not. A folder that does not exist, a stage that is not one word
 (letters, digits and `.` `_` `-`; a `:` is refused because it would end the stage in the line), and
 text that is empty or has a line break, and a `log.md` that is a symlink stop the command with an
-`anomaly:` line and no write. Put `--` before a text that starts with `-`. Cost numbers do not belong
+`anomaly:` line and no write. With several texts the line names the refused one as `text <n>`
+(from 1); a single refused text keeps the message `the text`. Put `--` before a text that starts with `-`. Cost numbers do not belong
 in `log.md`; the command does not check this.
 
 ## Command line
@@ -3126,6 +3150,13 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
   runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
   light path skips both).
+- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout),
+  and only when the checkout is a linked worktree, `ship` removes it with
+  `git -C <main> worktree remove <checkout>` (`<main>`: the first path of `git worktree list`); the
+  main checkout is never removed. When git refuses (changed or untracked files), the worktree stays
+  and `ship` prints git's reason; it never passes `--force`. The branch stays: when you say the MR
+  is merged, `ship` runs `mr cleanup <target>` (see MR), and the next `conduct` or `pilot` start
+  runs `mr cleanup` with no target.
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
@@ -3142,7 +3173,7 @@ only at the Run step, and the docs-pass brief
 `PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES`, `RUNNER_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
 `plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
-- **Start.** `worklog start`, `ports`, then `frontier` (its warnings are shown; blockers stop the
+- **Start.** `worklog start`, `ports`, `mr cleanup` with no target (see MR), then `frontier` (its warnings are shown; blockers stop the
   run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
   only tickets that wait for a person are left, `conduct` names them and goes to the finish, so they
   run after the MR exists).
@@ -3349,7 +3380,8 @@ pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its
 tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
-  `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
+  `conduct next` once, then `mr cleanup` with no target (see MR) whatever the action, before it
+  ends or starts a session, so a merged unit still reads as `done`. On `done` it reports that the unit is already done and ends, with no session
   started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
   `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
   other action it counts any `at` returned as already seen, so it never clears a session over an

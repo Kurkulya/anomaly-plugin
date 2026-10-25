@@ -38,6 +38,7 @@ A `finish.md` that is a symlink or a hard link is refused.
   mr reviewed <work unit folder> <ref> [--repo <dir>]
   mr verified <work unit folder> <ref> [--repo <dir>]
   mr finish <work unit folder> (--open <item> | --breaking <item>)...
+  mr cleanup [<work unit folder>] [--repo <dir>]
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
@@ -66,6 +67,12 @@ unit has an open `Proof: look wave <n>` line, and names each such ticket.
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
 check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
+
+`cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
+`Ready:` line. Only when the MR state (`view_mr`) is `merged` does it delete the branch of the `Ready:` line with
+`git branch -d` (never `-D`) and run `git worktree prune`; an open or closed MR, no `Ready:` line, no local branch of
+that name, the mr port on its core default or no origin delete nothing, exit 0. A refused `-d` keeps the branch,
+prints git's reason and exits 2.
 """
 import errno
 import os
@@ -153,6 +160,13 @@ def register(commands, common):
                             type=lambda item, option=option: (option, item),   # one list, in call order
                             help=f'{help_text}, one line (repeatable); `{option}=<item>` when it starts with `-`')
     finish.set_defaults(handler=run_finish)
+    cleanup = actions.add_parser('cleanup', parents=[common],
+                                 help='once the MR shows merged, delete the branch of the Ready: line (git branch -d) '
+                                      'and prune the worktrees; one line per unit')
+    cleanup.add_argument('target', nargs='?',
+                         help='a work-unit folder (default: each unit under .anomaly/ whose mr.md has a Ready: line)')
+    cleanup.add_argument('--repo', help=gitrepo.REPO_HELP)
+    cleanup.set_defaults(handler=run_cleanup)
 
 
 def plain(text):
@@ -474,10 +488,12 @@ def run_put(args, environ):
     return 0
 
 
-def existing_mr(args, environ):
-    """(adapter module, project, number, link, repo, Target) of the MR in the MR file, for `ready` and `show`."""
+def existing_mr(args, environ, target=None):
+    """(adapter module, project, number, link, repo, Target) of the MR in the MR file of `target` (default:
+    args.target), for `ready`, `show` and `cleanup`."""
+    target = args.target if target is None else target
     home = paths.resolve_home(args.home, environ)
-    found = locate(args.target)
+    found = locate(target)
     repo = gitrepo.repo_for(args.repo)
     name, project = tool_and_project(repo, ports.resolve(home, repo))
     if name is None:
@@ -485,7 +501,7 @@ def existing_mr(args, environ):
                           '(set mr_tool in the profile or in the repo override file, not to `none`)')
     link = read_state(found.state).get(MR_LABEL)
     if link is None:
-        raise RecordError(f'{found.state}: no MR line; run `mr put {args.target}` first')
+        raise RecordError(f'{found.state}: no MR line; run `mr put {target}` first')
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
     return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found
@@ -539,6 +555,49 @@ def run_show(args, environ):
     link, state, draft, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     print(f'{link}\nstate: {state}{", draft" if draft else ""}')
     return 0
+
+
+def ready_units(repo):
+    """The work-unit folders in the unit homes of the main checkout whose MR file has a `Ready:` line, by name."""
+    root = gitrepo.shared_root(repo)
+    return [folder for home in check.OWNER_HOME_DIRS if (root / home).is_dir()
+            for folder in sorted((root / home).iterdir())
+            if folder.is_dir() and not check.is_adhoc(folder.resolve()) and ready_of(read_state(folder / STATE_FILE))]
+
+
+def cleanup_one(args, environ, repo, target):
+    """(exit code, line) of `mr cleanup` for one target. The guard is the MR state `merged` (the view of the MR
+    tool), never `git branch -d`, which also deletes an unmerged branch while its remote-tracking ref exists."""
+    found = locate(target)
+    name = Path(target).resolve().name
+    ready = ready_of(read_state(found.state))
+    if ready is None:
+        return 0, f'{name}: no {READY_LABEL} line in {found.state}; nothing deleted'
+    branch = ready[1]
+    if gitrepo.resolve_commit(repo, f'refs/heads/{branch}') is None:
+        return 0, f'{name}: no local branch {branch}; nothing deleted'
+    tool_name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
+    if project is None:
+        return 0, f'{name}: {no_mr_reason(tool_name)}; nothing deleted'
+    tool, project, number, *_ = existing_mr(args, environ, target)
+    _, state, _, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
+    if state != 'merged':
+        return 0, f'{name}: the MR is {state}; nothing deleted'
+    refused = gitrepo.delete_branch(repo, branch)
+    if refused:
+        return 2, f'{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'
+    gitrepo.prune_worktrees(repo)
+    return 0, f'{name}: the MR is merged; deleted the branch {branch} and pruned the worktrees'
+
+
+def run_cleanup(args, environ):
+    repo = gitrepo.repo_for(args.repo)
+    code = 0
+    for target in [args.target] if args.target else ready_units(repo):
+        result, line = cleanup_one(args, environ, repo, target)
+        print(line)
+        code = max(code, result)
+    return code
 
 
 def open_wave_proofs(folder):

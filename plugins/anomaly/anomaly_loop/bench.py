@@ -41,7 +41,8 @@ the median of the counts.
 `bench replay` runs one frozen ticket set headless. Its config is a JSON object with every key of
 REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto` (or whose
 `user_stops` key has a problem), is refused before any repository is made. It makes a scratch repository
-whose one commit is a `git archive` of `start`, copies the `tickets` into `.anomaly/<unit>/tickets/` as
+on branch `main` whose one commit is a `git archive` of `start`, writes an empty `.anomaly/<unit>/seams.md`
+(a frozen unit's ledger names helpers of later tickets), copies the `tickets` into `.anomaly/<unit>/tickets/` as
 `ready-for-agent` (uncommitted) without the REPLAY_DROPPED_LINES, with every AC box unticked and with only
 the `Blocked by:` entries among the copied tickets (by the `NN-` number of a copied file name; a value that
 is rewritten keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is), runs
@@ -68,7 +69,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import files, flags, gitrepo, metrics, paths, ports, privacy, profile, records, ticket, trends
+from . import conduct, files, flags, gitrepo, metrics, paths, ports, privacy, profile, records, ticket, trends
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
                         FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
                         USER_STOPS_KEY)
@@ -104,6 +105,7 @@ PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay r
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false')
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
+SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
 UNITTEST_RAN = re.compile(r'^Ran (\d+) tests? in ', re.M)
 UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
 UNITTEST_COUNT = re.compile(r'([a-z ]+)=(\d+)')
@@ -577,14 +579,15 @@ def require_auto_stops(home):
 
 
 def make_scratch(replay):
-    """A new repository in a new temporary folder whose one commit is a `git archive` of the start commit."""
+    """A new repository on SCRATCH_BRANCH in a new temporary folder whose one commit is a `git archive` of the
+    start commit."""
     scratch = Path(tempfile.mkdtemp(prefix='anomaly-replay-'))
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / 'start.tar'
         gitrepo.run(replay.source, 'archive', '--format=tar', f'--output={archive}', replay.start)
         with tarfile.open(archive) as tar:
             tar.extractall(scratch, filter='data')
-    gitrepo.run(scratch, 'init', '-q')
+    gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
     gitrepo.run(scratch, 'add', '--all', '--force')
     gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=SCRATCH_CONFIG)
     return scratch
@@ -722,6 +725,7 @@ def run_replay(args, environ):
     scratch = make_scratch(replay)
     for name, text in replay.tickets:
         files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
+    files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
     start, end, done = run_claude(replay, scratch)
     answer = run_answer(done.stdout)
     ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))

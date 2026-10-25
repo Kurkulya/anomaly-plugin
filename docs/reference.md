@@ -2028,8 +2028,10 @@ A missing key, an invalid value, or a home whose resolved user stops (see User s
 `auto`, or whose `user_stops` key has a problem, is refused with the key or the stop named, before
 any repository is made. The command then:
 
-1. makes a scratch repository in a new temporary folder; its one commit is a `git archive` of
-   `start`, with no remote, branch or tag of the source;
+1. makes a scratch repository on branch `main` in a new temporary folder; its one commit is a
+   `git archive` of `start`, with no remote, branch or tag of the source; it writes an empty
+   `.anomaly/<unit>/seams.md`, uncommitted, so no ledger of the frozen unit names a helper that
+   later tickets added;
 2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
    without the `REPLAY_DROPPED_LINES`, with every AC box unticked and with only the `Blocked by:`
    entries among the copied tickets (matched by the `NN-` number of a copied file name; a rewritten

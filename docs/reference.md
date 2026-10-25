@@ -2637,8 +2637,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
   merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's priced sessions
   (see measure); a session is **priced** when its row has a `cost_usd` total and an empty
-  `unpriced_calls_by_model` (`worklog.is_priced`). When some measured sessions are not priced, the
-  dollars are followed by how many, out of the measured sessions:
+  `unpriced_calls_by_model` (`worklog.is_priced`); a session with no metrics row is not priced
+  either. When some sessions are not priced, the dollars are followed by how many, out of every
+  session of the unit (9 sessions, 1 with no metrics row and 2 with no `cost_usd`, give 3 of 9):
   `list-price dollars per merged ticket 4.10 (3 of 9 sessions without a price)`; when none is
   priced, the dollars are `none`: `list-price dollars per merged ticket none (9 of 9 sessions
   without a price)`; with all priced, only the number: `list-price dollars per merged ticket 4.10`.

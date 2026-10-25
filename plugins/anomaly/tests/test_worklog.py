@@ -635,16 +635,16 @@ class ElapsedAndDollarsTest(ReportCase):
                 self.line('build', 'sess-d', '14:00', started='13:20', ticket='04', feature=self.SPAN),
                 *extra]
 
-    def write_span(self, lines, unpriced=(), unpriced_calls=()):
+    def write_span(self, lines, unpriced=(), unpriced_calls=(), unmeasured=()):
         """Sessions in `unpriced` have no cost_usd; those in `unpriced_calls` have one with a call on a model with no
-        price row."""
+        price row; those in `unmeasured` have no metrics row."""
         write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
         write_metrics_rows(self.home, [
             metrics_row(session, self.DAY, weighted=1000.0,
                         **({} if session in unpriced else {'cost_usd': {
                             'total': price, 'unpriced_calls_by_model': {'claude-opus-4-8': 1} if session in
                             unpriced_calls else {}}}))
-            for session, price in self.PRICES.items()])
+            for session, price in self.PRICES.items() if session not in unmeasured])
 
     def cost_of(self, lines):
         costs = [line for line in lines if line.startswith('cost:')]
@@ -676,16 +676,19 @@ class ElapsedAndDollarsTest(ReportCase):
 
     def test_dollars_sum_only_the_priced_sessions_and_the_cost_line_names_the_sessions_without_a_price(self):
         """AC-12, AC-13 amended: b has no cost_usd and d a call with no price row, so a and c give 6.0 dollars, 1.5
-        per merged ticket; with all four unpriced the dollars are none."""
-        cases = {((), ()): '2.50',
-                 (('sess-b',), ('sess-d',)): '1.50 (2 of 4 sessions without a price)',
-                 (tuple(self.PRICES), ()): 'none (4 of 4 sessions without a price)'}
-        for (unpriced, unpriced_calls), dollars in cases.items():
+        per merged ticket; with all four unpriced the dollars are none. A session with no metrics row (a) is
+        without a price too, and the note counts every session of the unit: c and d give 0.75."""
+        cases = {((), (), ()): '2.50',
+                 (('sess-b',), ('sess-d',), ()): '1.50 (2 of 4 sessions without a price)',
+                 (tuple(self.PRICES), (), ()): 'none (4 of 4 sessions without a price)',
+                 (('sess-b',), (), ('sess-a',)): '0.75 (2 of 4 sessions without a price)'}
+        for (unpriced, unpriced_calls, unmeasured), dollars in cases.items():
             with self.subTest(dollars=dollars):
-                self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls)
-                self.assertEqual(self.cost_of(self.report_lines(self.SPAN)),
-                                 f'{self.EXISTING}, list-price dollars per merged ticket {dollars}, '
-                                 'elapsed minutes per merged ticket 45.0')
+                self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls,
+                                unmeasured=unmeasured)
+                cost = self.cost_of(self.report_lines(self.SPAN))
+                self.assertTrue(cost.endswith(f', list-price dollars per merged ticket {dollars}, '
+                                              'elapsed minutes per merged ticket 45.0'), cost)
 
 
 class ReportReadOnlyTest(ReportCase):

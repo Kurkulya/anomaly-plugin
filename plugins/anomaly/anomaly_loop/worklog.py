@@ -320,10 +320,10 @@ def cost_line(report):
     """The `cost:` line of a UnitReport; `worklog report` and `conduct status` both print it."""
     cost = f'cost: weighted tokens {report.weighted:,.0f}'
     if report.merged:
-        found = len(report.held) - len(report.unmeasured)
-        dollars = 'none' if report.unpriced and report.unpriced == found else f'{report.dollars / report.merged:,.2f}'
-        if report.unpriced:
-            dollars += f' ({report.unpriced} of {found} sessions without a price)'
+        without = report.unpriced + len(report.unmeasured)   # a session with no metrics row has no price either
+        dollars = 'none' if without and without == len(report.held) else f'{report.dollars / report.merged:,.2f}'
+        if without:
+            dollars += f' ({without} of {len(report.held)} sessions without a price)'
         cost += (f', weighted tokens per merged ticket {report.weighted / report.merged:,.0f}'
                  f', minutes per merged ticket {report.build_minutes / report.merged:,.1f}'
                  f', list-price dollars per merged ticket {dollars}'

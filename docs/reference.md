@@ -2005,6 +2005,48 @@ Haiku fails the bar: its median found count, 5, is below sonnet's, 6. Its first 
 `explore` stays sonnet, `anomaly:facts` is the only facts agent, and `anomaly:lookup` is left for a
 later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer lines.
 
+### Replay bench
+
+`bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
+records the run. The frozen tickets, the snapshots and the bench home stay outside this repository.
+
+```
+python plugins/anomaly/scripts/anomaly.py bench replay <config.json>
+```
+
+The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`):
+
+- `source`: the root folder of the source git repository; `start`: the commit the run starts from.
+- `unit`: the work unit's name (lowercase words joined by `-`); `tickets`: the ticket files to copy.
+- `snapshot`: the plugin folder `claude` loads; `snapshot_commit`: its plugin commit, a lowercase hex
+  commit id.
+- `home`: the bench home; `prompt`: the text `claude -p` gets; `max_budget_usd`: a number above 0.
+- `hidden_tests`: repository-relative paths of files `test_commit` holds; `test_command`: the command,
+  as a list of words, that runs them.
+
+A missing key, an invalid value, or a home whose resolved user stops (see User stops) are not all
+`auto`, or whose `user_stops` key has a problem, is refused with the key or the stop named, before
+any repository is made. The command then:
+
+1. makes a scratch repository in a new temporary folder; its one commit is a `git archive` of
+   `start`, with no remote, branch or tag of the source;
+2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
+   without the `REPLAY_DROPPED_LINES` and with every AC box unticked;
+3. runs `claude -p --output-format json` there once, with `--plugin-dir <snapshot>`,
+   `--permission-mode auto`, `--max-budget-usd`, the prompt on standard input and the home in
+   `CLAUDE_PLUGIN_OPTION_HOME`, and writes the run record;
+4. writes the hidden test files as `test_commit` holds them into the scratch repository, runs the
+   test command there and adds the counts to the run record.
+
+The run record is `REPLAY_RECORD_FILE` in the home, a JSON object: `snapshot_commit`, `start` and
+`end` (the run's times), `exit_code` (claude's), `list_price_usd` (the `cost_usd` total `measure`
+computes for the session named by claude's `session_id`, found under the transcript root, env
+`ANOMALY_PROJECTS`; null when no transcript is found), `capped` (true when claude's result subtype
+is `CAPPED_SUBTYPE`), and `passed` and `failed`, read from the test output's unittest summary
+(failed: failures and errors; a skipped test is neither) or vitest `Tests` line, null when neither
+is found. The command prints the scratch repository's folder and the record's path, and exits 0
+whatever claude's exit code; the record holds it.
+
 ## The build skill
 
 `anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,
@@ -2689,6 +2731,7 @@ python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|re
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
 python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
+python plugins/anomaly/scripts/anomaly.py bench     replay <config.json>
 python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
 python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
 python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
@@ -2732,7 +2775,8 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
   stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
   on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
   and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
-- `bench` takes the action `score` or `facts`; their inputs and scoring rules are in Benchmark.
+- `bench` takes the action `score`, `facts` or `replay`; their inputs, scoring rules and the run record are in
+  Benchmark.
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
 - `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.

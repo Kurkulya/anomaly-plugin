@@ -47,12 +47,14 @@ def reason(text):
     return '; '.join(kept)
 
 
-def run(repo, *args, check=True, literal=True, ok_codes=(0,)):
+def run(repo, *args, check=True, literal=True, ok_codes=(0,), config=()):
     """Run `git <args>` in `repo`; returns the completed process (text output, UTF-8). Path
     specs are literal unless `literal` is False (for `check-ignore`, which takes plain paths). With
-    `check`, an exit code outside `ok_codes` is a GitError."""
+    `check`, an exit code outside `ok_codes` is a GitError. Each `config` item (`key=value`) goes
+    before the subcommand as `-c`, for this call only."""
     env = {key: value for key, value in os.environ.items() if key not in REDIRECTING_ENV}
-    command = ['git', '--literal-pathspecs', *args] if literal else ['git', *args]
+    options = [part for item in config for part in ('-c', item)]
+    command = ['git', *options, '--literal-pathspecs', *args] if literal else ['git', *options, *args]
     try:
         done = subprocess.run(command, cwd=repo, env=env, capture_output=True,
                               text=True, encoding='utf-8', errors='replace')

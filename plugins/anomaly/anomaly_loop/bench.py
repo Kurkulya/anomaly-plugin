@@ -39,17 +39,20 @@ not used. Per run: the expected facts found, the ones missed, and each decoy hit
 the median of the counts.
 
 `bench replay` runs one frozen ticket set headless. Its config is a JSON object with every key of
-REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto`, is
-refused before any repository is made. It makes a scratch repository whose one commit is a `git archive`
-of `start`, copies the `tickets` into `.anomaly/<unit>/tickets/` as `ready-for-agent` without the
-REPLAY_DROPPED_LINES (uncommitted), runs `claude -p` once with the `snapshot` plugin, `--permission-mode
-auto`, `--max-budget-usd` and the config's `home` in paths.HOME_ENV, then writes the `hidden_tests` as
-`test_commit` holds them into the scratch repository and runs `test_command` there. The run record
-(REPLAY_RECORD_FILE in `home`) holds the snapshot commit, the run's start and end, claude's exit code,
-the `cost_usd` total measure computes for the run's session (the `session_id` of claude's JSON output,
-found under the transcript root), whether the budget cap ended the run, and the passed and failed
-counts of the unittest summary (failed: failures and errors).
+REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto` (or whose
+`user_stops` key has a problem), is refused before any repository is made. It makes a scratch repository
+whose one commit is a `git archive` of `start`, copies the `tickets` into `.anomaly/<unit>/tickets/` as
+`ready-for-agent` without the REPLAY_DROPPED_LINES and with every AC box unticked (uncommitted), runs
+`claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
+`--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record
+(REPLAY_RECORD_FILE in `home`): the snapshot commit, the run's start and end, claude's exit code, the
+list-price `cost_usd` total measure computes for the run's session (the `session_id` of claude's JSON
+output, found under the transcript root) and whether the budget cap ended the run. Then it writes the
+`hidden_tests` as `test_commit` holds them into the scratch repository, runs `test_command` there, and
+adds the passed and failed counts to the record from the first runner summary it reads (unittest,
+failed being failures and errors; vitest); null when none.
 """
+import glob
 import json
 import math
 import os
@@ -90,15 +93,18 @@ ANSWER_SHAPE = ('- <path>:<line> <dash> <fact>, with a bare path and one line nu
 REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_commit', 'home', 'prompt',
                  'max_budget_usd', 'hidden_tests', 'test_commit', 'test_command')
 REPLAY_RECORD_FILE = 'replay-run.json'   # the run record, a JSON object in the config's home
-REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Result')   # the ticket lines a replay copy leaves out
+REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
+                        'Result')   # the ticket lines a replay copy leaves out
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
-SCRATCH_GIT = ('-c', 'user.name=anomaly bench', '-c', 'user.email=bench@example.invalid', '-c', 'commit.gpgsign=false')
+SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false')
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 UNITTEST_RAN = re.compile(r'^Ran (\d+) tests? in ', re.M)
 UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
 UNITTEST_COUNT = re.compile(r'([a-z ]+)=(\d+)')
+VITEST_SUMMARY = re.compile(r'^\s*Tests\s+(.*\d+ (?:passed|failed).*?)\s+\(\d+\)\s*$', re.M)   # `Tests  1 failed | 2 passed (3)`
+VITEST_COUNT = re.compile(r'(\d+) (passed|failed)')
 
 
 @dataclass(frozen=True)
@@ -467,7 +473,8 @@ class Replay:
 
 def ready_ticket(config, path):
     """(file name, text) of the ticket at `path` as a replay copies it: `Status: ready-for-agent`, without the
-    REPLAY_DROPPED_LINES. A file that is no ticket raises RecordError naming the `tickets` field."""
+    REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done. A file that is no
+    ticket raises RecordError naming the `tickets` field."""
     path = paths.expand(path)
     if not path.is_file():
         raise RecordError(f'{config}: tickets: no ticket file at {path}')
@@ -479,6 +486,7 @@ def ready_ticket(config, path):
     ticket.put_line(lines, 'Status', TICKET_STATUS_READY)
     for key in REPLAY_DROPPED_LINES:
         ticket.remove_lines(lines, key)
+    ticket.untick(lines)
     return path.name, ticket.join_lines(lines)
 
 
@@ -545,9 +553,12 @@ def load_replay(config):
 
 
 def require_auto_stops(home):
-    """Refuse a home whose resolved user stops are not all `auto`, naming the first such stop: no claude flag
-    sets them, and a stop on `ask` would wait for an answer a headless run never gets."""
-    stops, _ = ports.resolve_user_stops(profile.load_profile(home).values)
+    """Refuse a home whose resolved user stops are not all `auto`, naming the first such stop, or whose
+    `user_stops` key has a problem (as ports.checked refuses it): no claude flag sets them, and a stop on `ask`
+    would wait for an answer a headless run never gets."""
+    stops, problems = ports.resolve_user_stops(profile.load_profile(home).values)
+    if problems:
+        raise RecordError(f'{home}: ' + '; '.join(problems))
     for name, setting in stops.items():
         if setting.value != AUTO:
             raise RecordError(f'{home}: user stop {name} is {setting.value}; a replay needs every user stop on '
@@ -564,7 +575,7 @@ def make_scratch(replay):
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q')
     gitrepo.run(scratch, 'add', '--all', '--force')
-    gitrepo.run(scratch, *SCRATCH_GIT, 'commit', '-q', '-m', SCRATCH_MESSAGE)
+    gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=SCRATCH_CONFIG)
     return scratch
 
 
@@ -573,14 +584,16 @@ def clock():
 
 
 def run_claude(replay, scratch):
-    """(start, end, completed process) of the one `claude -p` run in the scratch repository."""
+    """(start, end, completed process) of the one `claude -p` run in the scratch repository. The prompt goes on
+    standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an argument at a newline, %, &
+    or a quote."""
     command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
-               '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd, replay.prompt]
+               '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd]
     env = {**os.environ, paths.HOME_ENV: str(replay.home)}
     start = clock()
     try:
-        done = subprocess.run(command, cwd=scratch, env=env, capture_output=True, text=True, encoding='utf-8',
-                              errors='replace')
+        done = subprocess.run(command, cwd=scratch, env=env, input=replay.prompt, capture_output=True, text=True,
+                              encoding='utf-8', errors='replace')
     except OSError as error:
         raise RecordError(f'cannot run claude: {error}') from None
     return start, clock(), done
@@ -596,39 +609,59 @@ def run_answer(stdout):
 
 
 def session_dollars(session, projects, ticket_key):
-    """The `cost_usd` total measure computes for this session's transcripts under `projects`, or None when
-    no transcript of it is there."""
-    if not isinstance(session, str) or not session or not projects.is_dir():
+    """The `cost_usd` total measure computes for this session's transcripts (`<projects>/<project>/<session>.jsonl`
+    and its subagent files), or None when no transcript of it is there."""
+    if not isinstance(session, str) or not session or Path(session).name != session:
         return None
-    for project_dir, main, subs in metrics.list_sessions(projects):
-        if main.stem == session:
-            row, _ = metrics.summarize_session(session, project_dir, main, subs, ticket_key)
-            return row['cost_usd']['total'] if row else None
+    for main in sorted(projects.glob(f'*/{glob.escape(session)}.jsonl')):
+        subs = sorted((main.parent / main.stem / 'subagents').glob('agent-*.jsonl'))
+        row, _ = metrics.summarize_session(session, main.parent.name, main, subs, ticket_key)
+        return row['cost_usd']['total'] if row else None
     return None
 
 
 def unittest_counts(output):
     """(passed, failed) from the last unittest summary in `output` (failed: failures and errors; a skipped test
-    is neither), or (None, None) when it holds none."""
+    is neither), or None when it holds none."""
     ran = UNITTEST_RAN.findall(output)
     summary = UNITTEST_SUMMARY.findall(output)
     if not ran or not summary:
-        return None, None
+        return None
     counts = {name.strip(): int(value) for name, value in UNITTEST_COUNT.findall(summary[-1])}
     failed = counts.get('failures', 0) + counts.get('errors', 0)
     return int(ran[-1]) - failed - counts.get('skipped', 0), failed
 
 
+def vitest_counts(output):
+    """(passed, failed) from the last vitest `Tests` summary line in `output`, or None when it holds none."""
+    summary = VITEST_SUMMARY.findall(output)
+    if not summary:
+        return None
+    counts = {word: int(number) for number, word in VITEST_COUNT.findall(summary[-1])}
+    return counts.get('passed', 0), counts.get('failed', 0)
+
+
+def hidden_test_counts(output):
+    """(passed, failed) from the first test-runner parser that reads `output`, or (None, None) when none does."""
+    for parser in (unittest_counts, vitest_counts):
+        counts = parser(output)
+        if counts is not None:
+            return counts
+    return None, None
+
+
 def run_hidden_tests(replay, scratch):
-    """Write the hidden test files into the scratch repository, run the test command there; (passed, failed)."""
+    """Write the hidden test files into the scratch repository, run the test command there; (passed, failed).
+    The command's first word is looked up on PATH, so a `.cmd` wrapper starts on Windows."""
     for path, text in replay.hidden_tests:
         files.write_text(scratch / path, text)
+    first, *rest = replay.test_command
     try:
-        done = subprocess.run(list(replay.test_command), cwd=scratch, capture_output=True, text=True,
+        done = subprocess.run([shutil.which(first) or first, *rest], cwd=scratch, capture_output=True, text=True,
                               encoding='utf-8', errors='replace')
     except OSError as error:
         raise RecordError(f'cannot run the test command: {error}') from None
-    return unittest_counts(f'{done.stdout}\n{done.stderr}')
+    return hidden_test_counts(f'{done.stdout}\n{done.stderr}')
 
 
 def register(commands, common):
@@ -681,11 +714,13 @@ def run_replay(args, environ):
     start, end, done = run_claude(replay, scratch)
     answer = run_answer(done.stdout)
     ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))
-    passed, failed = run_hidden_tests(replay, scratch)
+    dollars = session_dollars(answer.get('session_id'), paths.resolve_projects(None, environ), ticket_key)
     record = {'snapshot_commit': replay.snapshot_commit, 'start': start, 'end': end, 'exit_code': done.returncode,
-              'cost_usd': session_dollars(answer.get('session_id'), paths.resolve_projects(None, environ), ticket_key),
-              'capped': answer.get('subtype') == CAPPED_SUBTYPE, 'passed': passed, 'failed': failed}
+              'list_price_usd': dollars, 'capped': answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None,
+              'failed': None}
     path = replay.home / REPLAY_RECORD_FILE
+    files.write_text(path, json.dumps(record, indent=2) + '\n')   # first without counts: a paid run's data survives a
+    record['passed'], record['failed'] = run_hidden_tests(replay, scratch)   # test command that cannot start
     files.write_text(path, json.dumps(record, indent=2) + '\n')
     print(f'scratch repository: {scratch}')
     print(f'run record: {path}')

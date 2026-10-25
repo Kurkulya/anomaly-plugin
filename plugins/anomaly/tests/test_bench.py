@@ -878,8 +878,10 @@ HIDDEN_TESTS = ('import unittest\n\n\nclass Hidden(unittest.TestCase):\n'
 LATER_TESTS = HIDDEN_TESTS.replace("self.fail('hidden')", 'pass')
 REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: started 2026-10-25 11:11',
                            'Blocked by: none', 'Reviewed: 2026-10-25 · clean', 'Verified: 2026-10-25 · ok',
-                           'Red: abc123 · test_x', 'Result: done · merged', 'Key: no-ticket', ''])
-DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Result:')
+                           'Red: abc123 · test_x', 'Red-changed: a flaky check', 'Proof: look report.md',
+                           'Result: done · merged', 'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
+                           '- [ ] AC-2 [behaviour]: an open criterion', ''])
+DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
 
 
 class ReplayCase(unittest.TestCase):
@@ -916,6 +918,9 @@ class ReplayCase(unittest.TestCase):
         self.commands = []
         self.claude = None
         self.claude_calls = 0
+        temp = mock.patch('tempfile.tempdir', str(self.root))   # the scratch repositories go under the test's root
+        temp.start()
+        self.addCleanup(temp.stop)
 
     def write_stops(self, **stops):
         write_text(self.home / 'profile.md',
@@ -955,7 +960,8 @@ class ReplayCase(unittest.TestCase):
                 return REAL_RUN(command, *args, **kwargs)
             self.claude_calls += 1
             scratch = Path(kwargs['cwd'])
-            self.claude = {'command': list(command), 'cwd': scratch, 'env': kwargs.get('env'), **self.inspect_scratch(scratch)}
+            self.claude = {'command': list(command), 'cwd': scratch, 'env': kwargs.get('env'), 'input': kwargs.get('input'),
+                           **self.inspect_scratch(scratch)}
             self.older_cost = self.write_transcript('older-session', [(0, 1000)])
             self.run_cost = self.write_transcript(RUN_SESSION, [(1, 1_000_000), (2, 500_000)])
             return subprocess.CompletedProcess(command, code, stdout, '')
@@ -1020,6 +1026,9 @@ class ReplayScratchTest(ReplayCase):
                 lines = text.splitlines()
                 self.assertEqual([line for line in lines if line.startswith('Status:')], ['Status: ready-for-agent'])
                 self.assertEqual([line for line in lines if line.startswith(DROPPED_LINES)], [])
+                self.assertEqual([line for line in lines if line.startswith('- [x]')], [])
+                self.assertIn('- [ ] AC-1 [behaviour]: a done criterion', lines)
+                self.assertIn('- [ ] AC-2 [behaviour]: an open criterion', lines)
                 self.assertIn('Key: no-ticket', lines)
                 self.assertIn('Blocked by: none', lines)
 
@@ -1029,7 +1038,8 @@ class ReplayRunTest(ReplayCase):
         self.replay_ok()
         command = self.claude['command']
         self.assertIn('-p', command)
-        self.assertIn('build the ready tickets', command)
+        self.assertEqual(self.claude['input'], 'build the ready tickets')
+        self.assertNotIn('build the ready tickets', command)
         self.assertEqual(Path(self.option('--plugin-dir')), self.snapshot)
         self.assertEqual(self.option('--permission-mode'), 'auto')
         self.assertEqual(float(self.option('--max-budget-usd')), 5.0)
@@ -1041,7 +1051,7 @@ class ReplayRunTest(ReplayCase):
         self.assertEqual(record['snapshot_commit'], 'c0ffee1')
         self.assertEqual(record['exit_code'], 0)
         self.assertGreater(self.run_cost, self.older_cost)
-        self.assertAlmostEqual(record['cost_usd'], self.run_cost, places=6)
+        self.assertAlmostEqual(record['list_price_usd'], self.run_cost, places=6)
         self.assertIs(record['capped'], False)
         self.assertTrue(record['start'] and record['end'] and record['start'] <= record['end'], record)
 
@@ -1050,7 +1060,7 @@ class ReplayRunTest(ReplayCase):
         record = self.record()
         self.assertIs(record['capped'], True)
         self.assertEqual(record['exit_code'], 1)
-        self.assertAlmostEqual(record['cost_usd'], self.run_cost, places=6)
+        self.assertAlmostEqual(record['list_price_usd'], self.run_cost, places=6)
 
 
 class ReplayHiddenTestsTest(ReplayCase):
@@ -1070,7 +1080,8 @@ class ReplayRefusalTest(ReplayCase):
 
     def test_a_config_with_an_invalid_field_is_refused_naming_the_field_before_any_repository(self):
         (self.root / 'plain').mkdir()
-        invalid = (('source', str(self.root / 'plain')), ('start', 'no-such-commit'),
+        invalid = (('source', str(self.root / 'plain')), ('start', 'no-such-commit'), ('unit', 'Demo Unit'),
+                   ('snapshot_commit', 'XYZ'),
                    ('tickets', [str(self.root / 'frozen' / 'missing.md')]), ('snapshot', str(self.root / 'no-snapshot')),
                    ('prompt', ''), ('max_budget_usd', 0), ('max_budget_usd', 'five'),
                    ('hidden_tests', ['tests/missing.py']), ('test_commit', 'no-such-commit'), ('test_command', []))
@@ -1085,10 +1096,25 @@ class ReplayRefusalTest(ReplayCase):
                 self.write_stops(**{name: 'ask' if name == stop else 'auto' for name, _ in constants.USER_STOPS})
                 assert_cli_error(self, self.replay(), stop)
                 self.assert_nothing_made()
+        with self.subTest(stop='context_stop: Auto, a value the profile cannot hold'):
+            self.write_stops(**{name: 'Auto' if name == 'context_stop' else 'auto' for name, _ in constants.USER_STOPS})
+            assert_cli_error(self, self.replay(), 'context_stop')
+            self.assert_nothing_made()
         with self.subTest(stop='high_cap, no profile'):
             (self.home / 'profile.md').unlink()
             assert_cli_error(self, self.replay(), 'high_cap')
             self.assert_nothing_made()
+
+
+class HiddenTestCountsTest(unittest.TestCase):
+    def test_each_runner_summary_gives_the_passed_and_failed_counts_and_none_gives_nulls(self):
+        cases = (('unittest skipped', 'Ran 5 tests in 0.1s\n\nOK (skipped=2)\n', (3, 0)),
+                 ('unittest errors', 'Ran 4 tests in 0.1s\n\nFAILED (failures=1, errors=2)\n', (1, 3)),
+                 ('vitest', ' Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n   Duration  1s\n', (2, 1)),
+                 ('no summary', 'Traceback (most recent call last):\nImportError: no module\n', (None, None)))
+        for name, output, counts in cases:
+            with self.subTest(name):
+                self.assertEqual(bench.hidden_test_counts(output), counts)
 
 
 if __name__ == '__main__':

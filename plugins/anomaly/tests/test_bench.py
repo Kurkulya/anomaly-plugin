@@ -1070,6 +1070,13 @@ class ReplayHiddenTestsTest(ReplayCase):
         record = self.record()
         self.assertEqual((record['passed'], record['failed']), (2, 1))
 
+    def test_a_test_command_that_cannot_start_is_refused_after_the_run_record_is_written(self):
+        assert_cli_error(self, self.replay(test_command=['no-such-runner-xyz']), 'test command')
+        self.assertEqual(self.claude_calls, 1)
+        record = self.record()
+        self.assertAlmostEqual(record['list_price_usd'], self.run_cost, places=6)
+        self.assertEqual((record['passed'], record['failed']), (None, None))
+
 
 class ReplayRefusalTest(ReplayCase):
     def test_a_config_with_a_missing_field_is_refused_naming_the_field_before_any_repository(self):

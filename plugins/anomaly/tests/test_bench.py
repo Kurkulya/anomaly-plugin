@@ -1094,6 +1094,15 @@ class ReplayScratchTest(ReplayCase):
             self.replay_ok()
         self.assertEqual(self.claude['refs'], ['refs/heads/main'])
 
+    def test_a_commit_hook_of_the_users_git_configuration_does_not_run_on_the_scratch_commit(self):
+        hook = self.root / 'user-hooks' / 'pre-commit'
+        write_text(hook, '#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+        hooks = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': str(hook.parent)}
+        with mock.patch.dict(os.environ, hooks):
+            self.replay_ok()
+        self.assertEqual(self.claude['commits'], 1)
+
     def test_the_scratch_unit_folder_holds_an_empty_seams_file_and_no_copy_of_a_frozen_one(self):
         for frozen in (self.root / 'seams.md', self.root / 'frozen' / 'seams.md'):
             write_text(frozen, '- a helper a later ticket added\n')

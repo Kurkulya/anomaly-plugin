@@ -127,7 +127,8 @@ AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.
 BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
-SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false')
+SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false',
+                  'core.hooksPath=')   # empty: no hook of the user's git configuration runs on the scratch commit
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
 REPLAY_MINUTES_CUT_PCT = 15          # A/B result: each B run's elapsed minutes per merged ticket this far below the A mean

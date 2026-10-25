@@ -2339,6 +2339,13 @@ class PilotSkillTest(unittest.TestCase):
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
         assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
 
+    def test_the_start_runs_conduct_next_before_mr_cleanup(self):
+        """Ticket 06 review: cleanup first would delete a merged unit's branch, and `conduct next` would then read
+        its `Ready:` line as stale instead of done."""
+        start = self.SKILL.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(start), [re.escape('`conduct next`') + r'[^.;]*' + re.escape('`mr cleanup`')],
+                            'no Start sentence runs `conduct next` before `mr cleanup`')
+
 
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`

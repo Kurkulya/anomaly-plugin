@@ -50,7 +50,7 @@ class PortsCase(SharedRepoMixin, unittest.TestCase):
         self.root = Path(tmp.name)
         self.home = self.root / 'home'
         self.home.mkdir()
-        self.repo = self.built(lambda folder: GitFixture(folder / 'demo'))
+        self.repo = self.shared_build(lambda folder: GitFixture(folder / 'demo'))
 
     def write_profile(self, *lines):
         write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
@@ -315,9 +315,8 @@ class ModelRolesTest(PortsCase):
 
 
 class UserStopsTest(PortsCase):
-    shared_repo = True
-
     """D-6, D-20: the `user_stops` key of the profile and the override file; the line is USER_STOP_LINE."""
+    shared_repo = True
 
     def printed(self):
         code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
@@ -394,9 +393,8 @@ class UserStopsTest(PortsCase):
 
 
 class BudgetTest(PortsCase):
-    shared_repo = True
-
     """AC-48, D-15, D-69: the `mr_lines` key of the profile sets the MR size budget; the line is BUDGET_LINE."""
+    shared_repo = True
 
     def printed(self):
         code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))

@@ -938,7 +938,7 @@ class ReplayCase(SharedRepoMixin, unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.source, self.start, self.test_commit = self.built(self.build_source)
+        self.source, self.start, self.test_commit = self.shared_build(self.build_source)
         self.snapshot = self.root / 'snapshot'
         write_text(self.snapshot / 'plugin.json', '{}\n')
         self.tickets = [self.root / 'frozen' / '01-alpha.md', self.root / 'frozen' / '02-bravo.md']

@@ -19,7 +19,8 @@ class RepoCase(unittest.TestCase):
 
 class SharedRepoCase(unittest.TestCase):
     """The repository is built once per class: a subclass only reads it, and a test that writes
-    into it belongs to a RepoCase class."""
+    into it belongs to a RepoCase class. Not SharedRepoMixin: these classes build the repository eagerly
+    in their own setUpClass and keep class attributes such as `cls.first` and `cls.copy`."""
 
     @classmethod
     def setUpClass(cls):
@@ -118,7 +119,7 @@ class PluginRepoTest(SharedRepoCase):
 
     def test_an_ignored_copy_without_a_usable_key_has_no_repository(self):
         plain = self.root / 'plain'
-        plain.mkdir()
+        plain.mkdir(exist_ok=True)
         for values in ({}, {'plugin_repo': ''}, {'plugin_repo': '<path to the plugin repository>'},
                        {'plugin_repo': str(plain)}, {'plugin_repo': str(self.root / 'missing')}):
             with self.subTest(values=values):
@@ -440,7 +441,7 @@ class ResolveCommitTest(SharedRepoCase):
 
     def test_a_folder_that_is_not_a_repository_gives_none(self):
         plain = self.root / 'plain'
-        plain.mkdir()
+        plain.mkdir(exist_ok=True)
         self.assertIsNone(gitrepo.resolve_commit(plain, 'HEAD'))
 
     def test_require_commit_gives_the_full_id_like_resolve_commit(self):

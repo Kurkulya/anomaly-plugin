@@ -23,7 +23,7 @@ class FlagsCase(SharedRepoMixin, unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
         self.home = self.root / 'home'
-        self.user = self.built(lambda folder: GitFixture(folder / 'user-config'))
+        self.user = self.shared_build(lambda folder: GitFixture(folder / 'user-config'))
         self.context = self.make()
 
     def make(self, **overrides):

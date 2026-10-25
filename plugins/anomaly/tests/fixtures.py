@@ -152,7 +152,7 @@ class GitFixture:
 
 
 class SharedRepoMixin:
-    """For a TestCase base whose setUp builds a git repository through `self.built(build)`. A subclass
+    """For a TestCase base whose setUp builds a git repository through `self.shared_build(build)`. A subclass
     whose tests never write into that repository sets `shared_repo = True`: `build(folder)` then runs
     once per class, in a folder of its own, and every test gets the same result; any other class runs
     it per test in `self.root`."""
@@ -165,14 +165,15 @@ class SharedRepoMixin:
             tmp = tempfile.TemporaryDirectory()
             cls.addClassCleanup(tmp.cleanup)
             cls.shared_root = Path(tmp.name).resolve()
-            cls.shared_value = None
+            cls.shared_built = False
 
-    def built(self, build):
+    def shared_build(self, build):
         if not self.shared_repo:
             return build(self.root)
         cls = type(self)
-        if cls.shared_value is None:
+        if not cls.shared_built:
             cls.shared_value = build(cls.shared_root)
+            cls.shared_built = True
         return cls.shared_value
 
 

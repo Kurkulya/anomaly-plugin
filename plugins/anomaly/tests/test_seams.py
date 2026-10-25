@@ -35,7 +35,7 @@ class SeamsTestCase(SharedRepoMixin, unittest.TestCase):
         self.home = self.root / 'home'
         self.home.mkdir()
         self.ledger = self.root / 'ledger' / 'seams.md'
-        self.repo = self.built(lambda folder: GitFixture(folder / 'repo'))
+        self.repo = self.shared_build(lambda folder: GitFixture(folder / 'repo'))
 
     def seams(self, action, *argv, ledger=None):
         return run_cli('seams', action, str(ledger or self.ledger), *argv, '--home', str(self.home))

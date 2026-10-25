@@ -95,7 +95,8 @@ class SkillFileTest(unittest.TestCase):
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer'], build_tools),
-                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage']}
+                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
+                 'stress': ['Read', 'Grep', 'Glob']}   # AC-9, D-14: read-only, replies with its findings
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
@@ -103,6 +104,13 @@ class SkillFileTest(unittest.TestCase):
                 self.assertEqual(fields.get('name'), path.stem)
                 self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
+
+    def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
+        """AC-9, D-7, D-17: one sentence of the agent file names each lens."""
+        sentences = rule_sentences((PLUGIN / 'agents' / 'stress.md').read_text(encoding='utf-8').replace('`', ''))
+        for lens_name in ('redteam', 'premortem', 'blindspots'):
+            with self.subTest(lens=lens_name):
+                assert_one_sentence(self, sentences, (rf'\b{lens_name}\b',), f'stress.md names no {lens_name} lens')
 
     DISPATCH_ROLES = tuple(role for role, _ in constants.MODEL_ROLES)
     MODEL_NAME = re.compile(r'\b(?:sonnet|haiku|opus)\b', re.I)

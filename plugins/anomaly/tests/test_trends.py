@@ -79,16 +79,17 @@ class SessionKindTest(TrendsCase):
 
     def test_the_kind_order_is_override_build_plan_loop_research_config(self):
         config_cwd = str(self.root / 'user-config')
-        write_text(self.home / 'session-kinds.jsonl', '{"session_id":"o1","kind":"debug","set_on":"2026-10-02"}\n')
+        write_text(self.home / 'session-kinds.jsonl', '{"session_id":"o1","kind":"debug","set_on":"2026-10-02"}\n'
+                                                      '{"session_id":"o2","kind":"debug","set_on":"2026-10-02"}\n')
         for session, skills, cwd, expected in (
                 ('o1', ['implement', 'interview', 'calibrate'], config_cwd, 'debug'),
                 ('b1', ['implement', 'interview', 'calibrate'], config_cwd, 'build'),
                 ('p1', ['interview', 'calibrate'], config_cwd, 'plan'),
                 ('l1', ['calibrate'], config_cwd, 'loop'),
-                ('o1', ['decide'], config_cwd, 'debug'),
-                ('b1', ['implement', 'decide'], config_cwd, 'build'),
-                ('p1', ['interview', 'research'], config_cwd, 'plan'),
-                ('l1', ['calibrate', 'decide'], config_cwd, 'loop'),
+                ('o2', ['decide'], config_cwd, 'debug'),
+                ('b2', ['implement', 'decide'], config_cwd, 'build'),
+                ('p2', ['interview', 'research'], config_cwd, 'plan'),
+                ('l2', ['calibrate', 'decide'], config_cwd, 'loop'),
                 ('r1', ['decide'], config_cwd, 'research')):
             with self.subTest(session=session):
                 self.assertEqual(self.kind(metrics_row(session, '2026-10-01', skills=skills, cwd=cwd)), expected)

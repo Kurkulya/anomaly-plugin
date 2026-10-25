@@ -1669,6 +1669,16 @@ class AbResultBranchTest(AbReplayCase):
         self.assertRegex(self.review_prompt('A1'), r'[0-9a-f]{7,40}\.\.\.feat-a')
         self.assertTrue(self.hidden_in(self.result_folder(self.build_of('A1'))))
 
+    def test_a_one_run_config_also_runs_the_hidden_tests_on_the_result_branch_and_records_it(self):
+        self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x']}}, **{field: None for field in AB_FIELDS})
+        built = self.build_of('A1')
+        self.assertEqual(len(self.calls), 1)
+        record = self.record()
+        self.assertEqual((record['result_ref'], record['result_fallback']), ('feat-x', False))
+        self.assertTrue(self.hidden_in(self.result_folder(built)))
+        self.assertFalse(self.hidden_in(built['cwd']))
+        self.assertEqual((record['passed'], record['failed']), (2, 1))
+
     def test_with_more_than_one_branch_ahead_of_the_start_the_result_is_head_and_the_record_says_so(self):
         self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x', 'feat-y']}})
         built = self.build_of('A1')

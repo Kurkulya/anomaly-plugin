@@ -17,7 +17,8 @@ simply has no fix date. The experiment's optional fields are written only when s
 before them keep their shape: `kind` (a session kind), `skill` (the new skill of a switch-over,
 ADR-0013), `batch` (the id that the anomalies of one batch experiment share: each holds the same
 block, ADR-0031; batch_members), `declared_on` (the day `calibrate declare`
-wrote it; a fix cannot be dated before it) and `reason` (the verdict's one-line reason). When a new
+wrote it; a fix cannot be dated before it), `commit` (the plugin checkout's HEAD when it was declared)
+and `reason` (the verdict's one-line reason). When a new
 experiment replaces one, the old one becomes a line under `## Earlier experiments`
 (archive_experiment, newest first, with the whole `fixed_by` and the reason), so a reverted attempt
 is never lost.
@@ -27,7 +28,8 @@ Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, p
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
-`doc_bytes`, `ticket` and `mode` on the lines that have them.
+`doc_bytes`, `ticket` and `mode` on the lines that have them;
+`usage.jsonl` holds {date, usd_7d, usage_pct}, one line per `calibrate usage --pct`.
 """
 import argparse
 import dataclasses
@@ -46,9 +48,9 @@ from .files import RecordError, append_line, load_lines, read_input, write_lines
 
 FIELDS = ('signature', 'kind', 'category', 'target', 'scope', 'impact', 'occurrences', 'effort', 'status',
           'first_seen', 'last_seen', 'fixed_by')
-EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'check_by', 'result',
-                     'reason')
-EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'reason')   # written only when set
+EXPERIMENT_FIELDS = ('expect', 'metric', 'guard', 'kind', 'skill', 'batch', 'declared_on', 'commit', 'check_by',
+                     'result', 'reason')
+EXPERIMENT_OPTIONAL_FIELDS = ('kind', 'skill', 'batch', 'declared_on', 'commit', 'reason')   # written only when set
 VOCABULARY_FIELDS = ('kind', 'category', 'impact', 'occurrences', 'effort', 'status', 'first_seen', 'last_seen')
 EXPERIMENT_VOCABULARY_FIELDS = ('kind', 'declared_on', 'check_by', 'result')
 FIX_HEADING = 'Proposed fix'
@@ -74,6 +76,7 @@ class Experiment:
     skill: str = ''
     batch: str = ''
     declared_on: str = ''
+    commit: str = ''
     check_by: str = ''
     result: str = ''
     reason: str = ''
@@ -606,6 +609,11 @@ def session_kind_record(session_id, kind, set_on):
         raise RecordError(f'a session kind line needs a session id, a kind ({", ".join(SESSION_KINDS)}) '
                           'and a date')
     return {'session_id': session_id, 'kind': kind, 'set_on': set_on}
+
+
+def usage_record(day, usd_7d, usage_pct):
+    """A usage.jsonl line: the day, the list-price dollars of the week up to it, and the /usage plan percentage."""
+    return {'date': day, 'usd_7d': usd_7d, 'usage_pct': usage_pct}
 
 
 def append_session_kind(home, record):

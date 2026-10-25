@@ -7,7 +7,7 @@ from pathlib import Path
 # ---------- thresholds and windows ----------
 
 NUDGE_MIN_SCORE = 4                  # nudge: open problems with at least this score
-DIGEST_TOP = 3                       # digest backlog section: this many top anomalies
+DIGEST_TOP = 3                       # digest backlog section: this many top problems, and this many top wins
 REPEAT_MIN_SIGHTINGS = 3             # repeated action: seen this many times ...
 REPEAT_MIN_SESSIONS = 2              # ... in at least this many sessions ...
 REPEAT_WINDOW_DAYS = 14              # ... within this many days
@@ -22,7 +22,11 @@ EXPERIMENT_CHECK_SESSIONS = 20       # default check: this many sessions of the 
 EXPERIMENT_CHECK_DAYS = 21           # ... or this many days
 BASELINE_DAYS = 28                   # experiment baseline before the fix
 ACTIVE_GAP_SECONDS = 5 * 60          # a gap longer than this between entries is idle time
+ELAPSED_GAP_MINUTES = 30             # a unit's elapsed minutes leave out a gap longer than this with no build line open
 PROMPT_CACHE_DAYS = 30               # prompt excerpts older than this are pruned
+USAGE_DAYS = 7                       # calibrate usage: the list-price dollars of this many days, today included
+USAGE_PCT_RANGE = (1, 100)           # calibrate usage --pct: the /usage plan percentage, both ends included
+USAGE_MEDIAN_MIN_LINES = 4           # calibrate usage: the median dollars per plan percent from this many usage lines on
 METRICS_LOCK_WAIT_SECONDS = 30       # a measure run waits this long for METRICS_LOCK_FILE before it skips
 METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is taken over
 # Price of one weighted token by model family relative to sonnet (= 1), from the API list prices
@@ -33,6 +37,16 @@ METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is ta
 MODEL_FACTORS = {'haiku': 0.05, 'sonnet': 1, 'opus': 2, 'fable': 5}
 LONG_PROMPT_TOKENS = 100_000
 LONG_PROMPT_FACTORS = {'haiku': 0.25}
+# List prices in USD per million tokens, one row per model, in the order of PRICE_PARTS, read PRICES_DATE from
+# platform.claude.com/docs/en/about-claude/pricing. A call's row is the one whose `<family>-<major>-<minor>` key
+# is in its model id, not followed by another digit; a call over LONG_PROMPT_TOKENS of prompt takes its
+# LONG_PROMPT_PRICES row when there is one. Re-read the prices before changing a value; a model with no row
+# adds no dollars and is never guessed.
+PRICES_DATE = '2026-10-24'
+PRICE_PARTS = ('input', 'cache_write_5m', 'cache_write_1h', 'cache_read', 'output')
+PRICES = {'opus-5-5': (4, 5, 8, 0.20, 20), 'sonnet-5-5': (2, 2.50, 4, 0.10, 10),
+          'haiku-5-5': (0.10, 0.125, 0.20, 0.01, 0.50), 'fable-5-1': (10, 12.50, 20, 0.25, 50)}
+LONG_PROMPT_PRICES = {'haiku-5-5': (0.50, 0.625, 1, 0.05, 2.50)}
 
 # ---------- vocabularies ----------
 
@@ -67,6 +81,8 @@ SESSION_KINDS_FILE = 'session-kinds.jsonl'
 PROFILE_FILE = 'profile.md'
 WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {feature, stage, session, date, ended}
                                         # plus started, doc_bytes, ticket and mode when they apply
+USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
+PLUGIN_CODE = ('skills', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode
 WORKLOG_TICKET_STAGES = (WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE)   # the stages whose line, and start, may name one ticket (--ticket)

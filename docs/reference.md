@@ -441,6 +441,7 @@ Everything under `home`:
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
+| `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
@@ -497,10 +498,11 @@ Run the fast suite first.
   `anomaly_loop/constants.py`; see Session kind) the change is measured on. `skill` is the new skill of a switch-over (see
   calibrate). `batch` is the id that the anomalies of one batch experiment share, each holding
   the same block (see calibrate). `declared_on` is the day `calibrate declare` wrote the
-  experiment. `result` is blank until checked, then `keep`, `revert`, `inconclusive` or
-  `unproven` (kept, but not proven: see Verdict), and `reason` is the verdict's one-line reason.
-  `kind`, `skill`, `batch`, `declared_on` and `reason` are optional and written only when set, so older
-  files keep their shape.
+  experiment. `commit` is the plugin checkout's HEAD sha when `calibrate declare` wrote it; with
+  no plugin checkout there is none. `result` is blank until checked, then `keep`, `revert`,
+  `inconclusive` or `unproven` (kept, but not proven: see Verdict), and `reason` is the verdict's
+  one-line reason. `kind`, `skill`, `batch`, `declared_on`, `commit` and `reason` are optional and
+  written only when set, so older files keep their shape.
 - When a new experiment replaces a finished one, the old one becomes one line under
   `## Earlier experiments` (result, the whole `fixed_by`, metric, guard, expectation, skill, reason),
   newest first, so a reverted attempt stays on record.
@@ -609,6 +611,11 @@ a spawn's seconds are the latest minus the earliest timestamp of its `agent-*.js
 to a whole second, summed per `agentType` and per `model` (`unknown` when the `.meta.json` has
 none). A spawn file with fewer than two timestamps adds 0. Rows scanned before these two keys
 existed lack them; `measure --full` adds them, but only for transcripts still on disk.
+`active_seconds_by_type` and `active_seconds_by_model` sum the same spawns per `agentType` and per
+`model`, but leave out every gap longer than `ACTIVE_GAP_SECONDS` between two timestamps, as
+`active_min` does; each spawn's value is rounded to a whole second. Idle time between warm resumes
+stays in the span keys only. Rows scanned before these fields existed lack them; `measure --full`
+fills them, but only for transcripts still on disk.
 
 After `weighted tokens:`, the summary prints one `subagent seconds:` line: the `seconds_by_type`
 of all rows added up per agent type, largest first (for example
@@ -636,6 +643,22 @@ never guessed. `skipped_entries` counts assistant entries without `message.model
 is not a string) or `message.usage` (a `<synthetic>` entry is not counted) and `skipped_spawns` the spawn files without
 a `.meta.json`. Rows scanned before these fields existed lack them; `measure --full` fills them,
 but only for transcripts still on disk.
+
+A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
+and subagents), from the dated `PRICES` table in `constants.py` (USD per million tokens). `total`
+is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`; a call with no agent,
+the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_agent` has no `main`),
+`by_model` per model id as written, and `by_part` per price part: `input`, `cache_write_5m`,
+`cache_write_1h`, `cache_read`, `output`. The two cache writes are priced apart from
+`usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`; a call with no
+`cache_creation` split prices all its writes at the 5-minute rate and, when it has writes, is counted in
+`unsplit_write_calls`. A call finds its price row by family and version in its model id
+(`claude-opus-5-5` is Opus 5.5); a Haiku call whose prompt is over `LONG_PROMPT_TOKENS` takes the
+higher Haiku row (`LONG_PROMPT_PRICES`). A call whose model id matches no row adds no dollars, is
+never guessed, and is counted per model in `unpriced_calls_by_model`; its agent shows in
+`by_agent` with 0, its model is left out of `by_model`. Each dollar value is rounded to 6
+decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
+only for transcripts still on disk.
 
 After the `subagent seconds` lines, the summary prints one `not measured:` line when the
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example
@@ -713,7 +736,7 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 
 ### The digest: trends
 
-`digest` opens with direction. Five sections come first, all computed from files, at no
+`digest` opens with direction. Six sections come first, all computed from files, at no
 model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
@@ -745,6 +768,23 @@ model cost:
   check date, the first line of the proposed fix and the verdict's reason; then one `earlier:`
   line for each reverted attempt kept under `## Earlier experiments`. It is information only
   and never blocks a new proposal.
+- **Per merged ticket**: list-price dollars and elapsed minutes per merged ticket, the last
+  `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days against the same number of days before,
+  under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit
+  belongs to the window of the day its last `build` line ended; the units of a window are pooled
+  (their dollars, elapsed minutes and merged tickets each added up, then divided), by the rules of
+  the `cost:` line of `worklog report`. The elapsed minutes pool every unit of the window, and
+  their n is all its merged tickets. The dollars pool only the units whose sessions are all
+  measured and priced (`worklog.is_priced`), so their n is the merged tickets of those units; a
+  session with lines in two units of one window adds its dollars once.
+  Each window names the units it left out:
+  `- list-price dollars 5.50 (n=3, 1 unit without a price left out) vs 7.00 (n=2, 4 units without
+  a price left out)`; with none left out, `- list-price dollars 5.50 (n=3) vs 7.00 (n=2)`; a window
+  whose units are all left out shows `none`: `vs none (n=0, 4 units without a price left out)`.
+  The minutes line is `- elapsed minutes <last> (n=<merged>) vs <before> (n=<merged>)`. Dollars
+  have two decimals and minutes one, `-` for a window with no merged ticket. The section is left
+  out when neither window has a merged ticket. Display only, never an
+  experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
 
 A section with nothing to show is left out, except Experiment results, which always shows.
 
@@ -872,8 +912,9 @@ uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 
 `calibrate` is the weekly review. Say "calibrate" or "review the backlog" (or follow the
 nudge). The skill is `anomaly:calibrate`; it runs only when asked. It runs `measure`, shows the
-digest, tidies the backlog, lets you pick one batch of problems to fix, and records the batch
-as one experiment. A script does the ranking, the recording and the arithmetic:
+digest and the week's list-price dollars by model (`calibrate usage`; the skill asks you for the
+`/usage` percentage), tidies the backlog, lets you pick one batch of problems to fix, and records
+the batch as one experiment. A script does the ranking, the recording and the arithmetic:
 
 ```
 python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
@@ -885,6 +926,7 @@ python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signa
 python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
 python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
 python plugins/anomaly/scripts/anomaly.py calibrate drop    --home <dir> <signature> --reason '<text>'
+python plugins/anomaly/scripts/anomaly.py calibrate usage   --home <dir> [--pct <n>]
 ```
 
 Every action also takes the `--data`, `--user-config` and `--plugin-root` options of `digest`.
@@ -930,26 +972,27 @@ Marks on a problem:
 
 **Declare, then change, then record.** `declare` writes the experiment before the change: the
 expected effect, exactly one primary metric, exactly one guard, the session kind, `declared_on`
-(today) and, only when given, `check_by`. The guard must be a quality signal: `rework sightings`,
-`late-catch sightings` or `interrupts`. `declare` refuses a second `--metric` or `--guard`, a
-missing guard, any other guard, an unknown metric name, a guard equal to the metric, a win, a
-closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
-result blank or `inconclusive`). It also refuses any new experiment while more than
-`OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix recorded, a check date on
-or before today and no result (`records.is_due`, by date only, not the session trigger of Due), or
-are `inconclusive` with a moved check date on or before today (waiting on `decide`), and names that
-count and the limit: verify or decide them first. A batch counts once, and a
-switch-over is left out, since its check date alone never makes it due. It says how many sessions of the chosen kind ran in the last
-28 days, and warns below 20, the number an experiment waits for (then leave the kind out). When
-the metric or the guard counts sightings and the backlog does not yet cover the 28 days before
-today, it names the first fix day that can be judged on them and suggests the `interrupts`
-guard; it says nothing of the kind when the metric is `sightings since the fix`, which needs no
-baseline. A finished experiment is moved to `## Earlier experiments` and the new one takes its
-place. A target that is part of this plugin (`anomaly:<skill>` in any case, or a path inside the
-plugin folder or its checkout) needs `--approved`: the loop proposes changes to itself and
-applies them only after your explicit yes. After the change, `fix` writes `fixed_by` as
-`YYYY-MM-DD · <ref>` and sets the status to `fixed`. It refuses an experiment that `declare` did
-not write, and a `--date` before `declared_on`. A blank `check_by` becomes the fix day + 21 days.
+(today), with a plugin checkout `commit` (its HEAD sha) and, only when given, `check_by`. The
+guard must be a quality signal: `rework sightings`, `late-catch sightings` or `interrupts`.
+`declare` refuses a second `--metric` or `--guard`, a missing guard, any other guard, an unknown
+metric name, a guard equal to the metric, a win, a closed anomaly, and an anomaly whose experiment
+is still running (its fix recorded and its result blank or `inconclusive`). It also refuses any new
+experiment while more than `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix
+recorded, a check date on or before today and no result (`records.is_due`, by date only, not the
+session trigger of Due), or are `inconclusive` with a moved check date on or before today (waiting
+on `decide`), and names that count and the limit: verify or decide them first. A batch counts once,
+and a switch-over is left out, since its check date alone never makes it due. It says how many
+sessions of the chosen kind ran in the last 28 days, and warns below 20, the number an experiment
+waits for (then leave the kind out). When the metric or the guard counts sightings and the backlog
+does not yet cover the 28 days before today, it names the first fix day that can be judged on them
+and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings
+since the fix`, which needs no baseline. A finished experiment is moved to `## Earlier
+experiments` and the new one takes its place. A target that is part of this plugin
+(`anomaly:<skill>` in any case, or a path inside the plugin folder or its checkout) needs
+`--approved`: the loop proposes changes to itself and applies them only after your explicit yes.
+After the change, `fix` writes `fixed_by` as `YYYY-MM-DD · <ref>` and sets the status to `fixed`.
+It refuses an experiment that `declare` did not write, and a `--date` before `declared_on`. A
+blank `check_by` becomes the fix day + 21 days.
 
 **The rule budget.** When `--ref` names a commit of the plugin checkout that adds more lines than
 it removes in any plugin `skills/<name>/SKILL.md` (the commit against its first parent, so a merge
@@ -1126,6 +1169,16 @@ windows that have no value because the agent had a call on a model with no facto
 without `.meta.json`. A session with both is counted on the second line only. Each line is left out when
 its N is 0.
 
+When the experiment has a `commit` and there is a plugin checkout, `verify` prints one more line just
+before the result: `- plugin changes since the declare (<short sha>): N commits to skills/ and
+anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
+out, that touch the plugin's `PLUGIN_CODE` folders (`anomaly_loop/constants.py`). The line never
+changes the result or the exit code. When the commit is not an ancestor of HEAD (`git merge-base
+--is-ancestor`; for example a declare on a branch that was not merged), nothing is counted and the
+line is `- plugin changes since the declare (<short sha>): not counted, the commit is not an ancestor
+of HEAD (a warning only)`. With no `commit`, no plugin checkout, or a sha that names no commit
+there, the line is left out.
+
 **Housekeeping writes.** `effort` sets the effort of several anomalies in one step. `close` marks
 active anomalies `wontfix`, or `stale` with `--stale`, the close for the stale offer: a later
 sighting reopens a `stale` one, while a `wontfix` one keeps its status. `merge` adds the sightings of one anomaly to another (occurrences added up,
@@ -1136,6 +1189,23 @@ and keeps that result: use it for a line in Addenda to re-check whose rule the c
 holds, or to make room in a full file. It logs `dropped <date> · <reason>` under the anomaly's
 `## Addenda log`, prints `removed: <line>` and `dropped: <signature>; the result <result> stays`,
 and refuses an anomaly with no tagged line in the file its fix names.
+
+**Usage.** `usage` sets list-price dollars against the plan percentage that `/usage` shows, once a
+week ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). It sums the `cost_usd` of the
+metrics rows whose `last_ts` falls in the last `USAGE_DAYS` days, today included, and prints
+`usage: <dollars> list-price dollars of the sessions that ended from <first day> to <today>, by
+model:`, then one `- <model>: <dollars>` line per model, largest first. A row with no `cost_usd`
+adds nothing. When a call had a model with no price row, one more line names each such model and
+its calls: `unpriced (no price row, not in the dollars): <model> N calls`. `--pct <n>` takes a
+whole number in `USAGE_PCT_RANGE`, refuses any other with the range named, appends one
+`{date, usd_7d, usage_pct}` line to `usage.jsonl` in home, prints a `stored:` line and commits that
+file alone (it does not regenerate `INDEX.md`). The file keeps one line per date, so each date counts
+once in the median: a `--pct` on a date that already has a line replaces that line in place (a later
+line of the same date goes too; other lines stay as they are), and the commit message ends with
+` (replaced)`. With `USAGE_MEDIAN_MIN_LINES` or more lines in
+`usage.jsonl` (each a number `usd_7d` and a `usage_pct` above 0), it also prints `median: <dollars>
+list-price dollars per plan percent, over N lines of usage.jsonl`. The constants are in
+`anomaly_loop/constants.py`. Dollars are display only, never an experiment metric.
 
 **Upstream reports.** With no plugin checkout, you can send the plugin's owner what you found, as
 a GitHub issue ([ADR-0024](adr/0024-upstream-reports-through-an-upstream-port.md)). Each
@@ -1454,7 +1524,7 @@ done: 1
 failed: 1 (02-bravo)
 open: 2 (03-charlie, 04-delta)
 next: 03-charlie
-cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0
+cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50 (1 of 3 sessions without a price), elapsed minutes per merged ticket 35.0
 ```
 
 - The lines come in this order, and the label opens each line. The three counts split the tickets:
@@ -2564,12 +2634,25 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   minutes are `ended` minus `started` of its `build` lines; a `build` line without a start adds no
   minutes, and the report counts those lines. Each session counts once, however many tickets or
   stages it holds, and the report counts the sessions that hold more than one ticket. The last line
-  is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens and the minutes
-  per merged ticket, which are the unit total divided by the merged tickets. There is no per-ticket
+  is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens, the minutes, the
+  list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
+  merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's priced sessions
+  (see measure); a session is **priced** when its row has a `cost_usd` total and an empty
+  `unpriced_calls_by_model` (`worklog.is_priced`); a session with no metrics row is not priced
+  either. When some sessions are not priced, the dollars are followed by how many, out of every
+  session of the unit (9 sessions, 1 with no metrics row and 2 with no `cost_usd`, give 3 of 9):
+  `list-price dollars per merged ticket 4.10 (3 of 9 sessions without a price)`; when none is
+  priced, the dollars are `none`: `list-price dollars per merged ticket none (9 of 9 sessions
+  without a price)`; with all priced, only the number: `list-price dollars per merged ticket 4.10`.
+  The **elapsed minutes** run from the first `build` start to the last `build` end, minus
+  every gap longer than `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) in which no `build`
+  line is open, so parallel tickets count once (`worklog.elapsed_minutes`); a `build` line without
+  both times is left out of the span. Both are display only, never an experiment metric
+  ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
   token number, because one session holds many tickets. A unit with no merged ticket prints no
   per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`. A unit with no lines stops the command with an `anomaly:` line that
-  names the units that exist.
+  with a hint to run `measure`; a session that is not priced adds no dollars and is counted on the
+  `cost:` line. A unit with no lines stops the command with an `anomaly:` line that names the units that exist.
 
 ### log
 
@@ -2600,7 +2683,7 @@ python plugins/anomaly/scripts/anomaly.py index     --home <dir>
 python plugins/anomaly/scripts/anomaly.py digest    --home <dir> [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
 python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
 python plugins/anomaly/scripts/anomaly.py assess    check|record ...
-python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop ...
+python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage ...
 python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
 python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
@@ -2635,10 +2718,12 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
   closed are stale (`backlog_summary` in `anomaly_loop/index.py`).
 - `digest` prints the review summary for `calibrate`: one block per section, and a section with
   nothing to show is left out, except Experiment results, which always shows. The backlog
-  section (counts and the top three anomalies by score) belongs to the index; the others are
-  described under The digest, the last one being `## Addenda to re-check`. After the sections
-  it prints the addenda of calibrate (see Addenda files). The data folder is optional here, and
-  a section that needs it says so.
+  section belongs to the index: the counts, then the top problems and the top wins by score as two
+  lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
+  `wins` label, so wins do not crowd problems out; a kind with no active entry has no list. The
+  others are described under The digest, the last one being `## Addenda to re-check`. After the
+  sections it prints the addenda of calibrate (see Addenda files). The data folder is optional
+  here, and a section that needs it says so.
 - `observe`, `assess` and `calibrate` take an action; their options are in their sections.
 - `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
   subagent Bash check).
@@ -3300,4 +3385,4 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0007](adr/0007-one-plugin-ports-and-adapters.md) one plugin with ports and adapters,
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
-[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules.
+[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price.

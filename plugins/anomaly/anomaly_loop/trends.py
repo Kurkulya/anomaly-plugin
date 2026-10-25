@@ -104,9 +104,9 @@ def context_session_kind(context, row):
 
 # ---------- windows ----------
 
-def session_day(row, tz):
-    """The day a session started, in the clock `tz`; None without a usable start time."""
-    epoch = metrics.parse_ts(row.get('first_ts'))
+def session_day(row, tz, key='first_ts'):
+    """The day a session started (with `key` 'last_ts': ended), in the clock `tz`; None without a usable time."""
+    epoch = metrics.parse_ts(row.get(key))
     return None if epoch is None else datetime.fromtimestamp(epoch, tz).date()
 
 
@@ -124,11 +124,17 @@ def rows_in_window(context, since):
     return [(day, row) for day, row in days if day is not None and since <= day <= context.today]
 
 
+def window_starts(today):
+    """(first day of the last window, first day of the window before): TREND_WINDOW_DAYS each, the last
+    one ending `today` (window_start). The one split of the digest's last window against the one before."""
+    recent_start = window_start(today, TREND_WINDOW_DAYS)
+    return recent_start, window_start(recent_start - timedelta(days=1), TREND_WINDOW_DAYS)
+
+
 def windows(context):
     """(last window rows, the window before): TREND_WINDOW_DAYS each, the last one ending
-    context.today (window_start, rows_in_window)."""
-    recent_start = window_start(context.today, TREND_WINDOW_DAYS)
-    previous_start = window_start(recent_start - timedelta(days=1), TREND_WINDOW_DAYS)
+    context.today (window_starts, rows_in_window)."""
+    recent_start, previous_start = window_starts(context.today)
     rows = rows_in_window(context, previous_start)
     return [row for day, row in rows if day >= recent_start], [row for day, row in rows if day < recent_start]
 

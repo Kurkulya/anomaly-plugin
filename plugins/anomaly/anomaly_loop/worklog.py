@@ -48,14 +48,17 @@ merge; `ended` is on every line, so it does not mark a merge). A unit with no ti
 (an ad-hoc unit) counts a `build` line as its one merged ticket. A ticket's minutes are `ended` minus `started`
 of its `build` lines, and a line without a start adds none. Each session counts once, however many tickets
 or stages it holds; the per-merged-ticket numbers are the unit total divided by the merged tickets, and
-there is no per-ticket token number, because one session holds many tickets.
+there is no per-ticket token number, because one session holds many tickets. The elapsed minutes run from the
+first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
+line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
 """
 from datetime import datetime
 from typing import NamedTuple
 
-from . import addenda, files, observe, paths, privacy, records
-from .constants import (COMMIT_SCOPE, METRICS_FILE, NO_START_WARNING, REVIEW_MODES, TICKET_TIME_FORMAT,
-                        WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
+from . import addenda, files, flags, observe, paths, privacy, records, trends
+from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
+                        TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
+                        WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
 LABEL = 'worklog'
@@ -189,6 +192,33 @@ def minutes_of(row):
     return round(span.total_seconds() / 60)
 
 
+def elapsed_minutes(builds):
+    """Minutes from the first `started` to the last `ended` of the `build` lines `builds`, minus every gap over
+    ELAPSED_GAP_MINUTES in which no line is open; a line without either time is left out (0 when none has both)."""
+    spans = sorted((datetime.strptime(row['started'], TICKET_TIME_FORMAT),
+                    datetime.strptime(row['ended'], TICKET_TIME_FORMAT)) for row in builds if minutes_of(row) is not None)
+    total, first, last = 0.0, None, None
+    for start, end in spans:
+        if last is not None and (start - last).total_seconds() > ELAPSED_GAP_MINUTES * 60:
+            total += (last - first).total_seconds() / 60
+            first = None
+        if first is None:
+            first, last = start, end
+        last = max(last, end)
+    return total if first is None else total + (last - first).total_seconds() / 60
+
+
+def dollars_of(row):
+    """The list-price dollars of a metrics row (its `cost_usd` total), or None when it has none."""
+    cost = row.get('cost_usd')
+    return records.number(cost.get('total')) if isinstance(cost, dict) else None
+
+
+def is_priced(row):
+    """True when a metrics row has list-price dollars (dollars_of) and no call on a model with no price row."""
+    return dollars_of(row) is not None and not row['cost_usd'].get('unpriced_calls_by_model')
+
+
 def stage_lines(rows, adhoc):
     """One line per work-unit line, grouped by ticket (lines without one first), in file order inside a group.
     A `review` line is one review round, numbered within its ticket. In an ad-hoc unit a `build` line is
@@ -217,8 +247,9 @@ def stage_lines(rows, adhoc):
 
 class UnitReport(NamedTuple):
     """What `worklog report` reads of one work unit: its lines, the sessions they hold (each once, with its
-    tickets), the merged tickets, the minutes of each `build` line, the sessions with no metrics row and the
-    weighted tokens of the measured ones."""
+    tickets), the merged tickets, the minutes of each `build` line, the sessions with no metrics row, the
+    weighted tokens of the measured ones, the elapsed minutes of the `build` lines (elapsed_minutes), the
+    list-price dollars of the priced sessions and the count of measured sessions with no price."""
     unit: str
     rows: list
     adhoc: bool
@@ -227,6 +258,9 @@ class UnitReport(NamedTuple):
     spans: list
     unmeasured: list
     weighted: float
+    elapsed: float
+    dollars: float
+    unpriced: int
 
     @property
     def build_minutes(self):
@@ -260,6 +294,11 @@ def read_report(home, unit):
         raise NoUnitLines(f"{LABEL}: no lines for work unit {unit}; the units that exist: "
                           f"{', '.join(units) or 'none'}")
     measured = {row.get('session_id'): row for row in files.load_lines(home / METRICS_FILE)}
+    return unit_report(unit, rows, measured)
+
+
+def unit_report(unit, rows, measured):
+    """The UnitReport of the work-unit lines `rows` of `unit`, with `measured` the metrics rows by session id."""
     held = {}   # each session of the unit once, with the tickets its lines name
     for row in rows:
         tickets = held.setdefault(row.get('session'), set())
@@ -271,16 +310,77 @@ def read_report(home, unit):
     spans = [minutes_of(row) for row in builds]
     unmeasured = [session for session in held if session not in measured]
     weighted = sum(records.number(measured[session].get('weighted')) or 0 for session in held if session in measured)
-    return UnitReport(unit, rows, adhoc, held, merged, spans, unmeasured, weighted)
+    found = [measured[session] for session in held if session in measured]
+    priced = [row for row in found if is_priced(row)]
+    return UnitReport(unit, rows, adhoc, held, merged, spans, unmeasured, weighted, elapsed_minutes(builds),
+                      sum(dollars_of(row) for row in priced), len(found) - len(priced))
 
 
 def cost_line(report):
     """The `cost:` line of a UnitReport; `worklog report` and `conduct status` both print it."""
     cost = f'cost: weighted tokens {report.weighted:,.0f}'
     if report.merged:
+        without = report.unpriced + len(report.unmeasured)   # a session with no metrics row has no price either
+        dollars = 'none' if without and without == len(report.held) else f'{report.dollars / report.merged:,.2f}'
+        if without:
+            dollars += f' ({without} of {len(report.held)} sessions without a price)'
         cost += (f', weighted tokens per merged ticket {report.weighted / report.merged:,.0f}'
-                 f', minutes per merged ticket {report.build_minutes / report.merged:,.1f}')
+                 f', minutes per merged ticket {report.build_minutes / report.merged:,.1f}'
+                 f', list-price dollars per merged ticket {dollars}'
+                 f', elapsed minutes per merged ticket {report.elapsed / report.merged:,.1f}')
     return cost
+
+
+def per_ticket_section(context):
+    """Digest: list-price dollars and elapsed minutes per merged ticket, pooled over the units whose last `build`
+    line ended in the last TREND_WINDOW_DAYS days, against the TREND_WINDOW_DAYS before (display only, D-7)."""
+    recent_start, previous_start = trends.window_starts(context.today)
+    measured = {row.get('session_id'): row for row in context.metrics_rows}
+    units = {}
+    for row in records.load_work_units(context.home):
+        units.setdefault(row.get('feature'), []).append(row)
+    # recent or not: all merged tickets and elapsed minutes; the merged tickets and dollars of the priced units
+    # (every session measured and is_priced), the sessions whose dollars are in, each once, and the count of the units
+    # left out of the dollars
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'priced': 0, 'dollars': 0.0, 'sessions': set(), 'left_out': 0}
+              for recent in (True, False)}
+    for unit, rows in units.items():
+        ends = [row['ended'] for row in rows
+                if row.get('stage') == WORKLOG_BUILD_STAGE and records.is_ticket_time(row.get('ended'))]
+        day = max(datetime.strptime(end, TICKET_TIME_FORMAT) for end in ends).date() if ends else None
+        if day is None or not previous_start <= day <= context.today:
+            continue
+        report = unit_report(unit, rows, measured)
+        totals = pooled[day >= recent_start]
+        totals['merged'] += report.merged
+        totals['elapsed'] += report.elapsed
+        if report.unmeasured or report.unpriced:
+            totals['left_out'] += 1
+        else:
+            totals['priced'] += report.merged
+            new = [session for session in report.held if session not in totals['sessions']]
+            totals['sessions'].update(new)
+            totals['dollars'] += sum(dollars_of(measured[session]) for session in new)
+    if not pooled[True]['merged'] and not pooled[False]['merged']:
+        return []
+    lines = [f'## Per merged ticket: last {TREND_WINDOW_DAYS} days vs the {TREND_WINDOW_DAYS} before '
+             '(n = merged tickets)']
+    # dollars with two decimals, minutes with one, as cost_line
+    now, before = (dollars_text(totals) for totals in (pooled[True], pooled[False]))
+    lines.append(f'- list-price dollars {now} vs {before}')
+    now, before = (trends.shown(totals['elapsed'] / totals['merged'] if totals['merged'] else None, '{:,.1f}'.format)
+                   + f" (n={totals['merged']})" for totals in (pooled[True], pooled[False]))
+    lines.append(f'- elapsed minutes {now} vs {before}')
+    return lines
+
+
+def dollars_text(totals):
+    """One window of the digest's dollars line: dollars per merged ticket of the priced units and their merged
+    tickets as n, then the units left out; `none` when units were left out and none is priced."""
+    value = totals['dollars'] / totals['priced'] if totals['priced'] else None
+    text = 'none' if value is None and totals['left_out'] else trends.shown(value, '{:,.2f}'.format)
+    left_out = f", {flags.plural(totals['left_out'], 'unit')} without a price left out" if totals['left_out'] else ''
+    return f"{text} (n={totals['priced']}{left_out})"
 
 
 def run_report(args, environ):

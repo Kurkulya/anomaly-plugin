@@ -7,7 +7,7 @@ ones. An invalid record stops the index.
 from pathlib import Path
 
 from . import paths, records
-from .constants import ANOMALIES_DIR, DIGEST_TOP, INDEX_FILE
+from .constants import ANOMALIES_DIR, DIGEST_TOP, INDEX_FILE, KINDS
 from .files import write_lines
 
 
@@ -62,9 +62,15 @@ def write_index(home, today, anomalies=None):
 
 
 def digest_section(context):
+    """The backlog count line, then the top problems and the top wins as two lists of up to DIGEST_TOP each
+    (D-9: wins score high and would crowd problems out of one list); a kind with no active entry has no list."""
     active = records.ranked(context.anomalies)
     lines = ['## Backlog', backlog_summary(context.anomalies)]
-    return lines + [f'- {a.score}  {a.signature}' for a in active[:DIGEST_TOP]]
+    for kind in KINDS:
+        top = [a for a in active if a.kind == kind][:DIGEST_TOP]
+        if top:
+            lines += [f'**{kind}s**'] + [f'- {a.score}  {a.signature}' for a in top]
+    return lines
 
 
 # ---------- the index subcommand ----------

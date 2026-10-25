@@ -6,18 +6,23 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   effort   set the effort of one or more anomalies (`--set signature=S`)
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
-           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031)
+           experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
+           the block's `commit` is its HEAD
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
            (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
            file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
-           once, from any member, and the result is written into every member
+           once, from any member, and the result is written into every member; an experiment with a `commit`
+           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
+  usage    the list-price dollars of the last USAGE_DAYS days by model; `--pct` stores the week's /usage plan
+           percentage in USAGE_FILE in home, and from USAGE_MEDIAN_MIN_LINES lines on the median dollars per
+           plan percent is printed
 
 Batches. Open and reopened problems are grouped: a `repo:` or `plugin:` scope is one batch;
 any other scope (`global` and the like) is split by target, and problems without a target share one
@@ -41,16 +46,20 @@ any case, or a path inside the plugin folder or its checkout) needs --approved.
 
 The metric registry and the verdict live in verdict.py.
 """
+import json
 import secrets
 import sys
 from collections import Counter, namedtuple
 from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
+from statistics import median
 
-from . import addenda, digest, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream, verdict
+from . import (addenda, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
+               verdict, worklog)
 from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
-                        GUARD_HELP, IMPACT_RANGE, QUALITY_GUARDS, SESSION_KINDS,
-                        SIGHTING_MAX_CHARS, WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
+                        GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, SESSION_KINDS,
+                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
+                        WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
 from .files import RecordError
 
 MERGED_HEADING = 'Merged'
@@ -453,6 +462,31 @@ def check_overdue(anomalies, today, label):
                           f'{OVERDUE_LIMIT}; verify or decide them first (`calibrate verify`, `calibrate decide`)')
 
 
+def plugin_head(context):
+    """The full sha of the plugin checkout's HEAD (gitrepo.plugin_repo), or '' with no checkout or no commit."""
+    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile)
+    return '' if plugin is None else gitrepo.resolve_commit(plugin[0], 'HEAD') or ''
+
+
+def plugin_commits_line(context, experiment):
+    """Verify's line with the number of commits to the plugin's PLUGIN_CODE folders since the experiment's `commit`, a
+    warning only; a `not counted` line when that commit is not an ancestor of HEAD; None when it has no `commit`, there
+    is no plugin checkout, or the sha names no commit there."""
+    plugin = gitrepo.plugin_repo(context.plugin_root, context.profile) if experiment.commit else None
+    if plugin is None:
+        return None
+    repo, folder = plugin
+    lead = f'- plugin changes since the declare ({gitrepo.short(experiment.commit)}):'
+    try:
+        count = gitrepo.commits_since(repo, experiment.commit, [Path(folder) / name for name in PLUGIN_CODE])
+    except gitrepo.NotAncestor:
+        return f'{lead} not counted, the commit is not an ancestor of HEAD (a warning only)'
+    if count is None:
+        return None
+    return (f'{lead} {flags.plural(count, "commit")} to {" and ".join(f"{name}/" for name in PLUGIN_CODE)} '
+            '(a warning only)')
+
+
 def run_declare(args, environ):
     """One experiment for every `--signature`: with several, each anomaly gets the same block and one new `batch`
     id (ADR-0031); options left out keep the draft of the first one."""
@@ -504,10 +538,12 @@ def run_declare(args, environ):
             member.effort = args.effort
     earlier = list(dict.fromkeys(text for member in members for text in tried_before(anomalies.values(), member)))
     batch = new_batch_id(anomalies.values()) if len(members) > 1 else ''
+    commit = plugin_head(context)
     for member in members:
         archive_for_declare(home, member)
         member.experiment = records.Experiment(expect=expect, metric=metric, guard=guard, kind=kind, skill=skill,
-                                               batch=batch, declared_on=today.isoformat(), check_by=check_by)
+                                               batch=batch, declared_on=today.isoformat(), commit=commit,
+                                               check_by=check_by)
     lines = [f'declared: {", ".join(signatures)} · metric {metric} · guard {guard} · kind {kind or "any"} · '
              + (f'skill {skill} · due after {EXPERIMENT_CHECK_SESSIONS} {skill} sessions' if skill else
                 f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')
@@ -667,6 +703,9 @@ def run_verify(args, environ):
     on_fix_day = verdict.fix_day_line(seen, found)
     if on_fix_day:
         lines.append(on_fix_day)
+    changes = plugin_commits_line(context, seen.experiment)
+    if changes:
+        lines.append(changes)
     lines.append(f'result: {found.result} ({found.reason})')
     if found.result != 'inconclusive':
         removed = [line for member in members for line in write_result(context.home, member, found.result,
@@ -781,6 +820,85 @@ def run_drop(args, environ):
     return 0
 
 
+def week_dollars(context):
+    """(dollars, dollars by model, unpriced calls by model) of the metrics rows whose `last_ts` falls in the last
+    USAGE_DAYS days (trends.window_start), the day in the clock of context.now; the dollars are each row's
+    worklog.dollars_of, and a row without them adds nothing."""
+    since = trends.window_start(context.today, USAGE_DAYS)
+    total, by_model, unpriced = 0.0, Counter(), Counter()
+    for row in context.metrics_rows:
+        day, dollars = trends.session_day(row, context.now.tzinfo, 'last_ts'), worklog.dollars_of(row)
+        if day is None or not since <= day <= context.today or dollars is None:
+            continue
+        total += dollars
+        for key, into in (('by_model', by_model), ('unpriced_calls_by_model', unpriced)):
+            values = row['cost_usd'].get(key)
+            for model, value in (values.items() if isinstance(values, dict) else ()):
+                if records.number(value) is not None:
+                    into[model] += value
+    return total, by_model, unpriced
+
+
+def usage_median(path):
+    """(median list-price dollars per plan percent, lines read) over the lines of the usage file `path` that hold a
+    number `usd_7d` and a `usage_pct` above 0."""
+    ratios = [line['usd_7d'] / line['usage_pct'] for line in files.load_lines(path)
+              if records.number(line.get('usd_7d')) is not None and (records.number(line.get('usage_pct')) or 0) > 0]
+    return (median(ratios) if ratios else None), len(ratios)
+
+
+def store_usage(path, record):
+    """Write the usage line `record` to the usage file `path`, one line per date so each date counts once in the
+    median: the first line of its date becomes `record` and any later one of that date goes, every other line stays
+    as it is (a damaged one included); with no line of its date it is appended. True when a line was replaced."""
+    day = record['date']
+    if not any(line.get('date') == day for line in files.load_lines(path)):
+        files.append_line(path, record)
+        return False
+    kept = []
+    for line in files.read_input(path).splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not (isinstance(row, dict) and row.get('date') == day):
+            kept.append(line)
+        elif record is not None:
+            kept.append(files.dump(record))
+            record = None
+    files.write_lines(path, kept)
+    return True
+
+
+def run_usage(args, environ):
+    """The last USAGE_DAYS days of list-price dollars by model, and the models with no price row; `--pct` stores
+    {date, usd_7d, usage_pct} in USAGE_FILE in home (store_usage); from USAGE_MEDIAN_MIN_LINES lines on, the median dollars per
+    plan percent."""
+    low, high = USAGE_PCT_RANGE
+    if args.pct is not None and not low <= args.pct <= high:
+        raise RecordError(f'--pct {args.pct}: the /usage percentage is a whole number from {low} to {high}')
+    context = digest.context_from_args(args, environ)
+    total, by_model, unpriced = week_dollars(context)
+    since = trends.window_start(context.today, USAGE_DAYS)
+    lines = [f'usage: {total:.2f} list-price dollars of the sessions that ended from {since} to {context.today}, '
+             'by model:']
+    lines += [f'- {model}: {dollars:.2f}' for model, dollars in by_model.most_common()]
+    if unpriced:
+        lines.append('unpriced (no price row, not in the dollars): '
+                     + ', '.join(f'{model} {flags.plural(calls, "call")}' for model, calls in unpriced.most_common()))
+    path = context.home / USAGE_FILE
+    if args.pct is not None:
+        replaced = store_usage(path, records.usage_record(context.today.isoformat(), round(total, 6), args.pct))
+        lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
+        lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'
+                                         + (' (replaced)' if replaced else '')))
+    per_pct, count = usage_median(path)
+    if count >= USAGE_MEDIAN_MIN_LINES:
+        lines.append(f'median: {per_pct:.2f} list-price dollars per plan percent, over {count} lines of {USAGE_FILE}')
+    print('\n'.join(lines))
+    return 0
+
+
 def register(commands, common):
     command = commands.add_parser('calibrate', help='plan, declare, fix and verify experiments for the weekly review')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
@@ -834,4 +952,8 @@ def register(commands, common):
     drop.add_argument('signature', help='the experiment whose line goes')
     drop.add_argument('--reason', required=True, help="why the line goes, one line; logged under the anomaly's "
                                                       f'## {addenda.LOG_HEADING}')
+    usage = action('usage', run_usage, f'the list-price dollars of the last {USAGE_DAYS} days by model; --pct stores '
+                                       "the week's /usage plan percentage")
+    usage.add_argument('--pct', type=int, help=f'the /usage plan percentage of the week, {USAGE_PCT_RANGE[0]} to '
+                                               f'{USAGE_PCT_RANGE[1]}; one line in {USAGE_FILE} in home')
 

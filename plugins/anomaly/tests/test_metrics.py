@@ -192,6 +192,105 @@ class ModelWeightedTest(Base):
         self.assertEqual(row['unknown_model_by_agent'], {'anomaly:facts': 2})
 
 
+class CostTest(Base):
+    """`cost_usd` of a session row: list-price dollars of each API call (D-3 table, USD per MTok), as a
+    `total` plus the same sum split `by_agent`, `by_model` (the model id as written) and `by_part`
+    (`input`, `cache_write_5m`, `cache_write_1h`, `cache_read`, `output`); `unsplit_write_calls` counts the
+    calls with no `cache_creation` split; `unpriced_calls_by_model` the calls on a model with no price row.
+    Token counts here are whole millions or the 100K line, so the expected dollars are the table rates."""
+    M = 1_000_000
+
+    def call(self, msg_id, model, agent=None, minute=0, inp=0, w5m=0, w1h=0, read=0, out=0, split=True):
+        entry = assistant(ts(minute), msg_id, model=model, inp=inp, out=out, cache_read=read,
+                          cache_write=w5m + w1h, **({'attributionAgent': agent} if agent else {}))
+        if split:
+            entry['message']['usage']['cache_creation'] = {'ephemeral_5m_input_tokens': w5m,
+                                                           'ephemeral_1h_input_tokens': w1h}
+        return entry
+
+    def cost(self, entries):
+        self.session(entries)
+        row, _ = self.summarize()
+        return row.get('cost_usd', {})
+
+    def test_each_session_row_splits_its_dollars_by_agent_model_and_price_part(self):
+        M = self.M
+        self.session([self.call('o1', 'claude-opus-5-5', 'a-opus', inp=M, w5m=M, w1h=M, read=M, out=M),
+                      self.call('s1', 'claude-sonnet-5-5', 'a-sonnet', 1, inp=M, w5m=M, out=M)])
+        row, _ = self.summarize()
+        cost = row.get('cost_usd', {})
+        self.assertAlmostEqual(cost.get('total', 0), 4 + 5 + 8 + 0.20 + 20 + 2 + 2.50 + 10, places=6)
+        self.assertEqual(sorted(cost.get('by_agent', {})), ['a-opus', 'a-sonnet'])
+        self.assertAlmostEqual(cost['by_agent']['a-opus'], 37.2, places=6)
+        self.assertAlmostEqual(cost['by_agent']['a-sonnet'], 14.5, places=6)
+        self.assertAlmostEqual(cost['by_model']['claude-opus-5-5'], 37.2, places=6)
+        self.assertAlmostEqual(cost['by_model']['claude-sonnet-5-5'], 14.5, places=6)
+        parts = cost['by_part']
+        self.assertEqual(sorted(parts), ['cache_read', 'cache_write_1h', 'cache_write_5m', 'input', 'output'])
+        for part, dollars in (('input', 6), ('cache_write_5m', 7.5), ('cache_write_1h', 8),
+                              ('cache_read', 0.2), ('output', 30)):
+            self.assertAlmostEqual(parts[part], dollars, places=6, msg=part)
+        # AC-6: the old readings of the same transcript keep their meaning
+        self.assertAlmostEqual(row['weighted'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) + (M + M * 1.25 + M * 5))
+        self.assertEqual(row['tokens_by_agent']['a-opus']['cache_write'], 2 * M)
+        self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) * 2)
+        self.assertAlmostEqual(row['model_weighted_by_agent']['a-sonnet'], M + M * 1.25 + M * 5)
+
+    def test_the_main_sessions_dollars_are_in_by_agent_under_main_so_by_agent_sums_to_total(self):
+        """AC-1 amended: a call with no agent is the main session's; tokens_by_agent keeps no `main` key (D-2)."""
+        M = self.M
+        self.session([self.call('o1', 'claude-opus-5-5', out=M),
+                      self.call('s1', 'claude-sonnet-5-5', 'a-sonnet', 1, out=M)])
+        row, _ = self.summarize()
+        cost = row.get('cost_usd', {})
+        self.assertAlmostEqual(cost['by_agent'].get('main', 0), 20, places=6)
+        self.assertAlmostEqual(sum(cost['by_agent'].values()), cost['total'], places=6)
+        self.assertNotIn('main', row['tokens_by_agent'])
+
+    def test_a_haiku_call_with_a_prompt_over_100k_tokens_is_priced_at_the_higher_tier(self):
+        at_line = dict(inp=50000, w5m=25000, read=25000)   # prompt of exactly 100000: lower tier
+        cost = self.cost([self.call('h1', 'claude-haiku-5-5', 'a-at', **at_line),
+                          self.call('h2', 'claude-haiku-5-5', 'a-over', 1, **{**at_line, 'read': 25001})])
+        self.assertAlmostEqual(cost['by_agent']['a-at'], (50000 * 0.10 + 25000 * 0.125 + 25000 * 0.01) / self.M,
+                               places=6)
+        self.assertAlmostEqual(cost['by_agent']['a-over'],
+                               (50000 * 0.50 + 25000 * 0.625 + 25001 * 0.05) / self.M, places=6)
+
+    def test_a_call_with_no_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
+        M = self.M
+        cost = self.cost([self.call('o1', 'claude-opus-5-5', 'a-old', w5m=M, split=False),
+                          self.call('o2', 'claude-opus-5-5', 'a-new', 1, w1h=M),
+                          self.call('o3', 'claude-opus-5-5', 'a-none', 2, out=M, split=False)])   # no writes
+        self.assertAlmostEqual(cost['by_agent']['a-old'], 5, places=6)
+        self.assertAlmostEqual(cost['by_agent']['a-new'], 8, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_1h'], 8, places=6)
+        self.assertEqual(cost.get('unsplit_write_calls'), 1)
+
+    def test_a_call_finds_its_price_row_by_family_and_version_and_an_unmatched_model_adds_no_dollars(self):
+        M = self.M
+        cost = self.cost([self.call('o1', 'claude-opus-5-5', 'a-priced', out=M),
+                          self.call('x1', 'claude-opus-4-8', 'a-old', 1, out=M),
+                          self.call('x2', 'claude-opus-4-8', 'a-old', 2, out=M),
+                          self.call('x3', 'claude-sonnet-5', 'a-old', 3, out=M),
+                          self.call('d1', 'claude-opus-5-5-20261001', 'a-dated', 4, out=M),   # a dated id matches
+                          self.call('x4', 'claude-opus-5-50', 'a-old', 5, out=M)])   # version 5.50 is not 5.5
+        self.assertAlmostEqual(cost['total'], 40, places=6)   # Opus 5.5 by its plain and its dated id
+        self.assertAlmostEqual(cost['by_agent']['a-dated'], 20, places=6)
+        self.assertEqual(cost['by_agent']['a-old'], 0)
+        self.assertNotIn('claude-opus-4-8', cost['by_model'])
+        self.assertEqual(cost.get('unpriced_calls_by_model'),
+                         {'claude-opus-4-8': 2, 'claude-sonnet-5': 1, 'claude-opus-5-50': 1})
+
+    def test_a_call_with_an_empty_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
+        entry = self.call('o1', 'claude-opus-5-5', 'a-empty', w5m=self.M, split=False)
+        entry['message']['usage']['cache_creation'] = {}
+        cost = self.cost([entry])
+        self.assertAlmostEqual(cost['by_agent']['a-empty'], 5, places=6)
+        self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5, places=6)
+        self.assertEqual(cost.get('unsplit_write_calls'), 1)
+
+
 class MeasureLineTest(Base):
     """The summary line of `measure` about what it could not read: it starts with `not measured:` and
     holds the count of assistant entries without model or usage, then the count of spawns without
@@ -323,7 +422,7 @@ class SubagentTest(Base):
         row, _ = self.summarize()
         self.assertEqual(row['tokens']['subagent']['claude-sonnet-5']['output'], 70)
         self.assertEqual(row['tokens']['main']['claude-opus-4']['output'], 10)
-        self.assertEqual(row['subagents'], {
+        self.assertEqual({k: v for k, v in row['subagents'].items() if not k.startswith('active_')}, {
             'count': 3,
             'by_type': {'Explore': 2, 'general-purpose': 1},
             'by_model': {'sonnet': 2, 'opus': 1},
@@ -333,6 +432,24 @@ class SubagentTest(Base):
             'seconds_by_model': {'sonnet': 100, 'opus': 31},
         })
         self.assertEqual(row['skipped_spawns'], 0)   # every spawn here has a .meta.json
+
+    def test_active_seconds_by_type_and_model_leave_out_every_gap_over_the_active_gap(self):
+        gap_minutes = constants.ACTIVE_GAP_SECONDS // 60 + 10
+        self.session([assistant(ts(0), 'm1')])
+        # a1: 60 s, a gap over the limit, then 30 s: 90 s active, 90 + gap seconds in span
+        self.subagent('agent-a1', [assistant(ts(1), 's1'), assistant(ts(2), 's2'),
+                                   assistant(ts(2 + gap_minutes), 's3'),
+                                   assistant(ts(2 + gap_minutes, 30), 's4')],
+                      {'agentType': 'Explore', 'model': 'sonnet'})
+        self.subagent('agent-a2', [assistant(ts(3), 'x1'), assistant(ts(3, 20), 'x2')],
+                      {'agentType': 'Explore', 'model': 'opus'})
+        self.subagent('agent-a3', [assistant(ts(4), 'y1'), assistant(ts(4, 15), 'y2')],
+                      {'agentType': 'Plan', 'model': 'sonnet'})
+        row, _ = self.summarize()
+        subagents = row['subagents']
+        self.assertEqual(subagents.get('active_seconds_by_type'), {'Explore': 110, 'Plan': 15})
+        self.assertEqual(subagents.get('active_seconds_by_model'), {'sonnet': 105, 'opus': 20})
+        self.assertEqual(subagents['seconds_by_type']['Explore'], 90 + gap_minutes * 60 + 20)   # the span keys stay
 
     def test_subagent_files_are_not_listed_as_sessions(self):
         self.session([assistant(ts(0), 'm1')])

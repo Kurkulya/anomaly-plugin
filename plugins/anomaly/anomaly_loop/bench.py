@@ -135,8 +135,8 @@ BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 TASKKILL_GONE = 128                  # taskkill's exit code when the process is already gone
-SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false',
-                  'core.hooksPath=')   # empty: no hook of the user's git configuration runs on the scratch commit
+SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
+                  'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
 # A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
@@ -655,7 +655,8 @@ def require_auto_stops(home):
 
 def make_scratch(replay):
     """A new repository on SCRATCH_BRANCH in a new temporary folder whose one commit is a `git archive` of the
-    start commit."""
+    start commit, made with SCRATCH_CONFIG and `core.hooksPath` at a new empty temporary folder, so neither a hook
+    of the user's git configuration nor one in the new repository's own hooks folder runs on it."""
     scratch = Path(tempfile.mkdtemp(prefix='anomaly-replay-'))
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / 'start.tar'
@@ -664,7 +665,8 @@ def make_scratch(replay):
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
     gitrepo.run(scratch, 'add', '--all', '--force')
-    gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=SCRATCH_CONFIG)
+    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
+        gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
     return scratch
 
 

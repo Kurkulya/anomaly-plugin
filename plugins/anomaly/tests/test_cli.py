@@ -2194,7 +2194,7 @@ class ShipSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(),
                             [re.escape('git -C <main> worktree remove <checkout>'), r'\blinked\b', re.escape('`mr ready`')],
                             'no sentence names `mr ready`, a linked worktree and `git -C <main> worktree remove <checkout>`')
-        assert_one_sentence(self, self.sentences(), [r'\bmain\b', r'\b(?:never|not)\b', r'(?i)\bremov'],
+        assert_one_sentence(self, self.sentences(), [r'\bmain checkout\b', r'\bnever\b', r'\bremoved\b'],
                             'no sentence says the main checkout is never removed')
 
     def test_a_refused_worktree_remove_keeps_the_worktree_prints_git_s_reason_and_never_passes_force(self):
@@ -2329,12 +2329,7 @@ class ConductSkillTest(unittest.TestCase):
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
         """Time-levers ticket 06, AC-28, conduct half: a sentence of the Start steps names `mr cleanup` and "no target";
         the command list has one `mr cleanup` line."""
-        text = self.text()
-        start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence(self, rule_sentences(start), [re.escape('`mr cleanup`'), r'(?i)\b(?:no|without)\b[^.;]{0,20}\btarget\b'],
-                            'no Start sentence runs `mr cleanup` with no target')
-        calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
-        self.assertEqual(len(calls), 1, 'the command list has no single `mr cleanup` line')
+        assert_start_runs_mr_cleanup(self, self.text())
 
 
 class PilotSkillTest(unittest.TestCase):
@@ -2342,12 +2337,7 @@ class PilotSkillTest(unittest.TestCase):
     SKILL = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
 
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
-        text = self.SKILL.read_text(encoding='utf-8')
-        start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence(self, rule_sentences(start), [re.escape('`mr cleanup`'), r'(?i)\b(?:no|without)\b[^.;]{0,20}\btarget\b'],
-                            'no Start sentence runs `mr cleanup` with no target')
-        calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
-        self.assertEqual(len(calls), 1, 'the CLI block has no single `mr cleanup` line')
+        assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
 
 
 class ModelPickSkillTest(unittest.TestCase):
@@ -2660,6 +2650,16 @@ def rule_sentences(text):
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
     """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
     case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
+def assert_start_runs_mr_cleanup(case, text):
+    """Fails `case` unless a sentence of the skill's Start section runs `mr cleanup` with no target and the skill
+    has one `mr cleanup` CLI line (time-levers ticket 06, AC-28)."""
+    start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
+    assert_one_sentence(case, rule_sentences(start), [re.escape('`mr cleanup`'), r'(?i)\b(?:no|without)\b[^.;]{0,20}\btarget\b'],
+                        'no Start sentence runs `mr cleanup` with no target')
+    calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
+    case.assertEqual(len(calls), 1, 'the skill has no single `mr cleanup` CLI line')
 
 
 class LookWavesTest(unittest.TestCase):

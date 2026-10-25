@@ -754,8 +754,9 @@ class FakeGh:
     for a ready, JSON for a view). `failure` set to a text makes every call fail with it."""
 
     def __init__(self):
-        self.records, self.environs, self.failure, self.states = [], [], None, {}
+        self.records, self.environs, self.failure, self.states, self.sources = [], [], None, {}, {}
         self.source = None   # the source branch of the MR a view answers (`headRefName`); PutSetup sets the current branch
+        # `sources` maps an MR number to its own source branch
         self.state = 'OPEN'   # the state a view answers; `states` maps an MR number to its own state
 
     def run(self, *args, environ=None, **kwargs):
@@ -764,10 +765,11 @@ class FakeGh:
         if self.failure:
             return finished('gh', args, code=1, stderr=self.failure)
         kind = self.records[-1].kind
+        number = args[2] if len(args) > 2 else ''
         stdout = {'create': LINKS['gh'] + '\n', 'update': LINKS['gh'] + '\n', 'ready': '',
                   'show': json.dumps({'url': LINKS['gh'], 'number': 7, 'isDraft': True,
-                                      'state': self.states.get(args[2] if len(args) > 2 else '', self.state),
-                                      'headRefName': self.source})}[kind]
+                                      'state': self.states.get(number, self.state),
+                                      'headRefName': self.sources.get(number, self.source)})}[kind]
         return finished('gh', args, stdout)
 
 
@@ -1056,9 +1058,11 @@ class CleanupTest(PutSetup, MrCase):
         self.repo.git('checkout', '-q', 'main')
 
     def unit_for(self, name, branch, number=7, ready=True):
-        """A unit folder whose mr.md has the MR line of `number` and, with `ready`, a Ready line for `branch`."""
+        """A unit folder whose mr.md has the MR line of `number` and, with `ready`, a Ready line for `branch`; the
+        view of MR `number` answers `branch` as its source branch."""
         folder = self.repo.root / '.anomaly' / name
         sha = self.repo.git('rev-parse', 'main').strip()
+        self.gh.sources[str(number)] = branch
         link = LINKS['gh'].replace('/pull/7', f'/pull/{number}')
         write_text(folder / 'mr.md', f'MR: {link}\n' + (f'Ready: {sha} {branch}\n' if ready else ''))
         return folder
@@ -1112,6 +1116,19 @@ class CleanupTest(PutSetup, MrCase):
                 self.assertEqual(code, 0, (out, err))
                 self.assertIn(state.lower(), out.lower())
                 self.assertIn(self.BRANCH, self.branches())
+
+    def test_a_merged_mr_of_another_source_branch_deletes_nothing_and_writes_no_merged_line(self):
+        """AC-23 and D-26 (Amended, cumulative review): the view of the MR answers a source branch that is not the
+        branch of the Ready line."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.sources['7'] = 'feat/another-branch'
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(f'the MR source is feat/another-branch, not {self.BRANCH}; nothing deleted', out)
+        self.assertIn(self.BRANCH, self.branches())
+        self.assertNotIn('Merged:', (folder / 'mr.md').read_text(encoding='utf-8'))
 
     def test_a_refused_branch_delete_keeps_the_branch_prints_gits_reason_and_exits_2(self):
         """AC-25: the branch holds a commit main lacks, so `git branch -d` refuses; `-D` would delete it."""

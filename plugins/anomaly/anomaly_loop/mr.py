@@ -69,8 +69,9 @@ and prints its path; a line the file already holds is not written again. Each it
 check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
 
 `cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
-`Ready:` line. Only when the MR state (`view_mr`) is `merged` does it first write the `Merged:` line, then run
-`git worktree prune` and delete the branch of the `Ready:` line with `git branch -d` (never `-D`); an open or closed MR, no `Ready:` line, no local branch
+`Ready:` line. Only when the MR state (`view_mr`) is `merged` and the MR source branch is the branch of the
+`Ready:` line does it first write the `Merged:` line, then run `git worktree prune` and delete that branch with
+`git branch -d` (never `-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no local branch
 of that name, the mr port on its core default or no origin delete nothing, exit 0. A refused `-d` keeps the branch,
 prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
@@ -572,8 +573,9 @@ def ready_units(repo):
 
 
 def cleanup_one(args, environ, repo, target):
-    """(exit code, line) of `mr cleanup` for one target. The guard is the MR state `merged` (the view of the MR
-    tool), never `git branch -d`, which also deletes an unmerged branch while its remote-tracking ref exists."""
+    """(exit code, line) of `mr cleanup` for one target. The guard is the MR state `merged` and the MR source branch
+    being the branch of the `Ready:` line (the view of the MR tool), never `git branch -d`, which also deletes an
+    unmerged branch while its remote-tracking ref exists."""
     found = locate(target)
     name = Path(target).resolve().name
     lines = read_state(found.state)
@@ -587,9 +589,12 @@ def cleanup_one(args, environ, repo, target):
     if project is None:
         return 0, f'{name}: {no_mr_reason(tool_name)}; nothing deleted'
     number = mr_number(mr_link(lines, found, target), found.state)
-    _, state, _, _ = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number, environ=environ)
+    _, state, _, source = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
+                                          environ=environ)
     if state != 'merged':
         return 0, f'{name}: the MR is {state}; nothing deleted'
+    if source != branch:
+        return 0, f'{name}: the MR source is {source}, not {branch}; nothing deleted'
     lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
     write_state(found.state, lines)
     failed = gitrepo.prune_worktrees(repo)   # then: a worktree whose folder is gone holds its branch until pruned

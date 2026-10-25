@@ -52,9 +52,9 @@ is rewritten keeps only the numbers, `none` when no entry is left; an unreadable
 list-price `cost_usd` total measure computes for the run's session (the `session_id` of claude's JSON
 output, found under the transcript root) and whether the budget cap ended the run. Then it finds the run's
 result (result_tree, below; `result_ref` and `result_fallback` in the record), writes the `hidden_tests` as
-`test_commit` holds them into the folder of that result, runs `test_command` there, and adds the passed and
-failed counts to the record from the first runner summary it reads (unittest, failed being failures and
-errors; vitest); null when none.
+`test_commit` holds them into the folder of that result, runs `test_command` there under a wall-time limit of
+REPLAY_TEST_MINUTES, and adds the passed and failed counts to the record from the first runner summary it reads
+(unittest, failed being failures and errors; vitest); null when none or when the limit ends the command.
 
 A config with any key of REPLAY_AB_FIELDS is an A/B config (snapshot B and the spike's dollars, minutes and
 whether `--max-budget-usd` limits the login) and needs all of them. It runs those one-run steps
@@ -120,7 +120,8 @@ REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minut
                     'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
 REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
 REPLAY_RUNS_PER_ARM = 2
-REPLAY_CAP_FACTOR = 2                # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
+REPLAY_TEST_MINUTES = 60             # the hidden tests' wall-time limit of a one-run config, which has no spike minutes
+REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
 REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
@@ -1019,7 +1020,7 @@ def run_replay(args, environ):
         scratch, first, _, record = build_run(replay, path, environ)
         record['result_ref'], folder, record['result_fallback'] = result_tree(scratch, first)
         write_record(path, record)
-        add_test_counts(replay, scratch, path, record, folder)
+        add_test_counts(replay, scratch, path, record, folder, REPLAY_TEST_MINUTES * 60)
         return 0
     ab = replay.ab
     budget = str(REPLAY_CAP_FACTOR * ab.spike_usd)

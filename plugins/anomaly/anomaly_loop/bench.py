@@ -42,7 +42,8 @@ the median of the counts.
 REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto` (or whose
 `user_stops` key has a problem), is refused before any repository is made. It makes a scratch repository
 whose one commit is a `git archive` of `start`, copies the `tickets` into `.anomaly/<unit>/tickets/` as
-`ready-for-agent` without the REPLAY_DROPPED_LINES and with every AC box unticked (uncommitted), runs
+`ready-for-agent` without the REPLAY_DROPPED_LINES, with every AC box unticked and with only the
+`Blocked by:` entries among the copied tickets (by ticket number; `none` when no entry is left) (uncommitted), runs
 `claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
 `--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record
 (REPLAY_RECORD_FILE in `home`): the snapshot commit, the run's start and end, claude's exit code, the
@@ -471,10 +472,11 @@ class Replay:
     test_command: tuple
 
 
-def ready_ticket(config, path):
+def ready_ticket(config, path, copied):
     """(file name, text) of the ticket at `path` as a replay copies it: `Status: ready-for-agent`, without the
-    REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done. A file that is no
-    ticket raises RecordError naming the `tickets` field."""
+    REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done, and with only the
+    `Blocked by:` entries whose number is in `copied` (the ticket numbers of the copied files; `none` when no
+    entry is left). A file that is no ticket raises RecordError naming the `tickets` field."""
     path = paths.expand(path)
     if not path.is_file():
         raise RecordError(f'{config}: tickets: no ticket file at {path}')
@@ -487,6 +489,10 @@ def ready_ticket(config, path):
     for key in REPLAY_DROPPED_LINES:
         ticket.remove_lines(lines, key)
     ticket.untick(lines)
+    blockers = ticket.parse(ticket.join_lines(lines)).blockers
+    kept = [number for number in blockers if number in copied]
+    if len(kept) < len(blockers):
+        ticket.put_line(lines, 'Blocked by', ', '.join(kept) or 'none')
     return path.name, ticket.join_lines(lines)
 
 
@@ -527,7 +533,9 @@ def load_replay(config):
     unit = text_of('unit')
     if not records.is_slug(unit):
         raise refused('unit', f'is lowercase words joined by - (letters and digits), got: {unit}')
-    tickets = tuple(ready_ticket(config, path) for path in texts_of('tickets'))
+    ticket_paths = texts_of('tickets')
+    copied = {paths.expand(path).name[:ticket.TICKET_NUMBER_DIGITS] for path in ticket_paths}
+    tickets = tuple(ready_ticket(config, path, copied) for path in ticket_paths)
     snapshot = paths.expand(text_of('snapshot'))
     if not snapshot.is_dir():
         raise refused('snapshot', f'is not a folder: {snapshot}')

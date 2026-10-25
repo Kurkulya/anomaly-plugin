@@ -2031,7 +2031,8 @@ any repository is made. The command then:
 1. makes a scratch repository in a new temporary folder; its one commit is a `git archive` of
    `start`, with no remote, branch or tag of the source;
 2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
-   without the `REPLAY_DROPPED_LINES` and with every AC box unticked;
+   without the `REPLAY_DROPPED_LINES`, with every AC box unticked and with only the `Blocked by:`
+   entries among the copied tickets (matched by ticket number; `none` when no entry is left);
 3. runs `claude -p --output-format json` there once, with `--plugin-dir <snapshot>`,
    `--permission-mode auto`, `--max-budget-usd`, the prompt on standard input and the home in
    `CLAUDE_PLUGIN_OPTION_HOME`, and writes the run record;

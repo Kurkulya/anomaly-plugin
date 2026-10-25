@@ -1240,6 +1240,8 @@ class HiddenTestCountsTest(unittest.TestCase):
         cases = (('unittest skipped', 'Ran 5 tests in 0.1s\n\nOK (skipped=2)\n', (3, 0)),
                  ('unittest errors', 'Ran 4 tests in 0.1s\n\nFAILED (failures=1, errors=2)\n', (1, 3)),
                  ('vitest', ' Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n   Duration  1s\n', (2, 1)),
+                 ('vitest with colour codes', '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[31m1 failed\x1b[39m\x1b[22m\x1b[2m | '
+                  '\x1b[22m\x1b[1m\x1b[32m2 passed\x1b[39m\x1b[22m\x1b[90m (3)\x1b[39m\n', (2, 1)),
                  ('no summary', 'Traceback (most recent call last):\nImportError: no module\n', (None, None)))
         for name, output, counts in cases:
             with self.subTest(name):

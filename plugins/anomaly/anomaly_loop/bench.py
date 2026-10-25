@@ -138,6 +138,7 @@ UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
 UNITTEST_COUNT = re.compile(r'([a-z ]+)=(\d+)')
 VITEST_SUMMARY = re.compile(r'^\s*Tests\s+(.*\d+ (?:passed|failed).*?)\s+\(\d+\)\s*$', re.M)   # `Tests  1 failed | 2 passed (3)`
 VITEST_COUNT = re.compile(r'(\d+) (passed|failed)')
+ANSI_COLOUR = re.compile(r'\x1b\[[0-9;]*m')   # a terminal colour code, as vitest prints around its counts
 
 
 @dataclass(frozen=True)
@@ -738,8 +739,9 @@ def unittest_counts(output):
 
 
 def vitest_counts(output):
-    """(passed, failed) from the last vitest `Tests` summary line in `output`, or None when it holds none."""
-    summary = VITEST_SUMMARY.findall(output)
+    """(passed, failed) from the last vitest `Tests` summary line in `output` (colour codes removed), or None when it
+    holds none."""
+    summary = VITEST_SUMMARY.findall(ANSI_COLOUR.sub('', output))
     if not summary:
         return None
     counts = {word: int(number) for number, word in VITEST_COUNT.findall(summary[-1])}

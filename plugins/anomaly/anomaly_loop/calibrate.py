@@ -470,16 +470,21 @@ def plugin_head(context):
 
 def plugin_commits_line(context, experiment):
     """Verify's line with the number of commits to the plugin's PLUGIN_CODE folders since the experiment's `commit`, a
-    warning only; None when it has no `commit`, there is no plugin checkout, or the sha names no commit there."""
+    warning only; a `not counted` line when that commit is not an ancestor of HEAD; None when it has no `commit`, there
+    is no plugin checkout, or the sha names no commit there."""
     plugin = gitrepo.plugin_repo(context.plugin_root, context.profile) if experiment.commit else None
     if plugin is None:
         return None
     repo, folder = plugin
-    count = gitrepo.commits_since(repo, experiment.commit, [Path(folder) / name for name in PLUGIN_CODE])
+    lead = f'- plugin changes since the declare ({gitrepo.short(experiment.commit)}):'
+    try:
+        count = gitrepo.commits_since(repo, experiment.commit, [Path(folder) / name for name in PLUGIN_CODE])
+    except gitrepo.NotAncestor:
+        return f'{lead} not counted, the commit is not an ancestor of HEAD (a warning only)'
     if count is None:
         return None
-    return (f'- plugin changes since the declare ({gitrepo.short(experiment.commit)}): {flags.plural(count, "commit")} '
-            f'to {" and ".join(f"{name}/" for name in PLUGIN_CODE)} (a warning only)')
+    return (f'{lead} {flags.plural(count, "commit")} to {" and ".join(f"{name}/" for name in PLUGIN_CODE)} '
+            '(a warning only)')
 
 
 def run_declare(args, environ):

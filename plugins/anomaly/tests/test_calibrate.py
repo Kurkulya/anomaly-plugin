@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, cli, constants, files, index, records, trends
+from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, records, trends
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -1661,6 +1661,18 @@ class VerifyCommitCountTest(CalibrateCase):
                 self.assertEqual((code, err), (0, ''))
                 self.assertIn('result: keep', out)
                 self.assertNotRegex(out, self.COUNT)
+
+    def test_a_declared_commit_that_is_not_an_ancestor_of_head_is_not_counted_and_says_so(self):
+        """AC-21 amended: the declared commit was reset away, so it still resolves but HEAD no longer holds it."""
+        self.baseline_and_after(before_active=20, after_active=10)
+        declared = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
+        self.repo.git('reset', '-q', '--hard', 'HEAD~1')
+        self.experiment(commit=declared)
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f'- plugin changes since the declare ({gitrepo.short(declared)}): not counted, the commit is not an '
+                      'ancestor of HEAD (a warning only)', out.splitlines())
+        self.assertIn('result: keep', out)
 
 
 class RegistrationTest(unittest.TestCase):

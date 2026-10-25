@@ -273,12 +273,19 @@ def commit_count(repo, path, since, until):
     return sum(1 for day in commit_dates(repo, path) if since <= day <= until)
 
 
+class NotAncestor(Exception):
+    """commits_since of a commit that HEAD does not hold, so there is no count of commits since it."""
+
+
 def commits_since(repo, sha, paths):
     """How many commits after `sha`, up to HEAD, touched any of `paths` (files, or folders and anything in them), or
-    None when `sha` names no commit in `repo` (resolve_commit)."""
+    None when `sha` names no commit in `repo` (resolve_commit); NotAncestor when that commit is not an ancestor of
+    HEAD."""
     commit = resolve_commit(repo, sha)
     if commit is None:
         return None
+    if run(repo, 'merge-base', '--is-ancestor', commit, 'HEAD', ok_codes=(0, 1)).returncode == 1:
+        raise NotAncestor(commit)
     specs = relative_specs(repo, paths)
     return int(run(repo, 'rev-list', '--count', '--no-merges', f'{commit}..HEAD', '--', *specs).stdout.strip())
 

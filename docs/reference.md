@@ -1171,8 +1171,11 @@ When the experiment has a `commit` and there is a plugin checkout, `verify` prin
 before the result: `- plugin changes since the declare (<short sha>): N commits to skills/ and
 anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
 out, that touch the plugin's `PLUGIN_CODE` folders (`anomaly_loop/constants.py`). The line never
-changes the result or the exit code. With no `commit`, no plugin checkout, or a sha that names no
-commit there, the line is left out.
+changes the result or the exit code. When the commit is not an ancestor of HEAD (`git merge-base
+--is-ancestor`; for example a declare on a branch that was not merged), nothing is counted and the
+line is `- plugin changes since the declare (<short sha>): not counted, the commit is not an ancestor
+of HEAD (a warning only)`. With no `commit`, no plugin checkout, or a sha that names no commit
+there, the line is left out.
 
 **Housekeeping writes.** `effort` sets the effort of several anomalies in one step. `close` marks
 active anomalies `wontfix`, or `stale` with `--stale`, the close for the stale offer: a later

@@ -2331,6 +2331,14 @@ class ConductSkillTest(unittest.TestCase):
         the command list has one `mr cleanup` line."""
         assert_start_runs_mr_cleanup(self, self.text())
 
+    def test_the_start_re_adds_a_worktree_for_an_existing_branch_without_b(self):
+        """Time-levers finish, D-11 (Amended 2026-10-25): ship removes the worktree, so an existing branch can have
+        none; the Start sentence for that case adds the worktree with no `-b`."""
+        start = self.text().split('\n## Start', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(start), [r'(?i)\bno worktree\b|\bworktree gone\b',
+                                                          re.escape('`git -C <main> worktree add <wt> <branch>`')],
+                            'no Start sentence re-adds a worktree for an existing branch with no -b')
+
 
 class PilotSkillTest(unittest.TestCase):
     """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""

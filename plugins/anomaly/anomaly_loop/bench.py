@@ -126,7 +126,8 @@ REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of
                  'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
 REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
-REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')   # the `<number>-*.md` shape ticket.find_blocker globs
+# the `<number>-*.md` shape ticket.find_blocker globs
+REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
@@ -136,12 +137,14 @@ SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
                   'core.hooksPath=')   # empty: no hook of the user's git configuration runs on the scratch commit
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
-REPLAY_MINUTES_CUT_PCT = 15          # A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
+# A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
+REPLAY_MINUTES_CUT_PCT = 15
 REPLAY_DOLLARS_RISE_PCT = 20         # A/B result: the mean B list-price dollars at most this far above the A mean
 UNITTEST_RAN = re.compile(r'^Ran (\d+) tests? in ', re.M)
 UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
 UNITTEST_COUNT = re.compile(r'([a-z ]+)=(\d+)')
-VITEST_SUMMARY = re.compile(r'^\s*Tests\s+(.*\d+ (?:passed|failed).*?)\s+\(\d+\)\s*$', re.M)   # `Tests  1 failed | 2 passed (3)`
+# `Tests  1 failed | 2 passed (3)`
+VITEST_SUMMARY = re.compile(r'^\s*Tests\s+(.*\d+ (?:passed|failed).*?)\s+\(\d+\)\s*$', re.M)
 VITEST_COUNT = re.compile(r'(\d+) (passed|failed)')
 ANSI_COLOUR = re.compile(r'\x1b\[[0-9;]*m')   # a terminal colour code, as vitest prints around its counts
 
@@ -525,7 +528,8 @@ def ready_ticket(config, path, copied):
     """(file name, text) of the ticket at `path` as a replay copies it: `Status: ready-for-agent`, without the
     REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done, and with only the
     `Blocked by:` entries whose number is in `copied` (the ticket numbers of the copied files; `none` when no
-    entry is left; a value ticket.parse reads as unreadable is left as it is). A file that is no ticket raises RecordError naming the `tickets` field."""
+    entry is left; a value ticket.parse reads as unreadable is left as it is). A file that is no ticket raises
+    RecordError naming the `tickets` field."""
     path = paths.expand(path)
     if not path.is_file():
         raise RecordError(f'{config}: tickets: no ticket file at {path}')
@@ -570,7 +574,8 @@ def load_replay(config):
 
     def texts_of(field):
         value = data[field]
-        if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
+        if not isinstance(value, list) or not value \
+                or not all(isinstance(item, str) and item.strip() for item in value):
             raise refused(field, 'is a list of at least one text that is not blank')
         return value
 
@@ -609,7 +614,8 @@ def load_replay(config):
     for path in texts_of('hidden_tests'):
         held = gitrepo.file_at(source, test_commit, path)
         if held is None:
-            raise refused('hidden_tests', f'names {path}, which is no file at the test commit {gitrepo.short(test_commit)}')
+            raise refused('hidden_tests',
+                          f'names {path}, which is no file at the test commit {gitrepo.short(test_commit)}')
         hidden.append((path, held))
     test_command = tuple(texts_of('test_command'))
     ab = None
@@ -710,8 +716,8 @@ def run_claude(replay, scratch, prompt=None, timeout=None):
     repository, with `prompt` (default: the config's), `--max-budget-usd` and the limit `timeout` (seconds) of
     run_limited. The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an
     argument at a newline, %, & or a quote."""
-    command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
-               '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd]
+    command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir',
+               str(replay.snapshot), '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd]
     env = {**os.environ, paths.HOME_ENV: str(replay.home)}
     start = clock()
     try:

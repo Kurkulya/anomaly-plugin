@@ -972,25 +972,26 @@ Marks on a problem:
 **Declare, then change, then record.** `declare` writes the experiment before the change: the
 expected effect, exactly one primary metric, exactly one guard, the session kind, `declared_on`
 (today), with a plugin checkout `commit` (its HEAD sha) and, only when given, `check_by`. The
-guard must be a quality signal: `rework sightings`, `late-catch sightings` or `interrupts`. `declare` refuses a second `--metric` or `--guard`, a
-missing guard, any other guard, an unknown metric name, a guard equal to the metric, a win, a
-closed anomaly, and an anomaly whose experiment is still running (its fix recorded and its
-result blank or `inconclusive`). It also refuses any new experiment while more than
-`OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix recorded, a check date on
-or before today and no result (`records.is_due`, by date only, not the session trigger of Due), or
-are `inconclusive` with a moved check date on or before today (waiting on `decide`), and names that
-count and the limit: verify or decide them first. A batch counts once, and a
-switch-over is left out, since its check date alone never makes it due. It says how many sessions of the chosen kind ran in the last
-28 days, and warns below 20, the number an experiment waits for (then leave the kind out). When
-the metric or the guard counts sightings and the backlog does not yet cover the 28 days before
-today, it names the first fix day that can be judged on them and suggests the `interrupts`
-guard; it says nothing of the kind when the metric is `sightings since the fix`, which needs no
-baseline. A finished experiment is moved to `## Earlier experiments` and the new one takes its
-place. A target that is part of this plugin (`anomaly:<skill>` in any case, or a path inside the
-plugin folder or its checkout) needs `--approved`: the loop proposes changes to itself and
-applies them only after your explicit yes. After the change, `fix` writes `fixed_by` as
-`YYYY-MM-DD · <ref>` and sets the status to `fixed`. It refuses an experiment that `declare` did
-not write, and a `--date` before `declared_on`. A blank `check_by` becomes the fix day + 21 days.
+guard must be a quality signal: `rework sightings`, `late-catch sightings` or `interrupts`.
+`declare` refuses a second `--metric` or `--guard`, a missing guard, any other guard, an unknown
+metric name, a guard equal to the metric, a win, a closed anomaly, and an anomaly whose experiment
+is still running (its fix recorded and its result blank or `inconclusive`). It also refuses any new
+experiment while more than `OVERDUE_LIMIT` (in `anomaly_loop/calibrate.py`) experiments have a fix
+recorded, a check date on or before today and no result (`records.is_due`, by date only, not the
+session trigger of Due), or are `inconclusive` with a moved check date on or before today (waiting
+on `decide`), and names that count and the limit: verify or decide them first. A batch counts once,
+and a switch-over is left out, since its check date alone never makes it due. It says how many
+sessions of the chosen kind ran in the last 28 days, and warns below 20, the number an experiment
+waits for (then leave the kind out). When the metric or the guard counts sightings and the backlog
+does not yet cover the 28 days before today, it names the first fix day that can be judged on them
+and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings
+since the fix`, which needs no baseline. A finished experiment is moved to `## Earlier
+experiments` and the new one takes its place. A target that is part of this plugin
+(`anomaly:<skill>` in any case, or a path inside the plugin folder or its checkout) needs
+`--approved`: the loop proposes changes to itself and applies them only after your explicit yes.
+After the change, `fix` writes `fixed_by` as `YYYY-MM-DD · <ref>` and sets the status to `fixed`.
+It refuses an experiment that `declare` did not write, and a `--date` before `declared_on`. A
+blank `check_by` becomes the fix day + 21 days.
 
 **The rule budget.** When `--ref` names a commit of the plugin checkout that adds more lines than
 it removes in any plugin `skills/<name>/SKILL.md` (the commit against its first parent, so a merge

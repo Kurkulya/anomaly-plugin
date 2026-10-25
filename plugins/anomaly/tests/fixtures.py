@@ -166,14 +166,23 @@ class SharedRepoMixin:
             cls.addClassCleanup(tmp.cleanup)
             cls.shared_root = Path(tmp.name).resolve()
             cls.shared_built = False
+            cls.shared_error = None
 
     def shared_build(self, build):
+        """A build that fails runs once: the later tests of the class fail on its error, never a second build in
+        the half-built folder."""
         if not self.shared_repo:
             return build(self.root)
         cls = type(self)
         if not cls.shared_built:
-            cls.shared_value = build(cls.shared_root)
             cls.shared_built = True
+            try:
+                cls.shared_value = build(cls.shared_root)
+            except Exception as error:
+                cls.shared_error = error
+                raise
+        if cls.shared_error is not None:
+            raise RuntimeError(f'the shared build of {cls.__name__} failed in an earlier test') from cls.shared_error
         return cls.shared_value
 
 

@@ -107,11 +107,15 @@ class RegistryTest(CheckTestCase):
 
 class PreMergeTest(CheckTestCase):
     def test_passes_when_reviewed_and_verified_are_the_head_and_the_test_is_unchanged(self):
+        """The pass line names the ticket file, also for a `<unit folder>/NN` reference (D-5)."""
         self.record()
         code, out, err = self.check()
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn(self.code[:12], out)
         self.assertEqual(len(out.splitlines()), 1, out)
+        code, out, err = self.check(ticket=self.ticket.parent.parent / '06')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(f'passed for {self.ticket.name} at', out)
 
     def test_no_reviewed_line_fails_and_names_reviewed_only(self):
         self.record(reviewed=None)

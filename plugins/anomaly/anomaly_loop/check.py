@@ -1041,7 +1041,8 @@ def run_subagent_bash(args, environ):
 
 
 def run_pre_merge(args, environ):
-    _, parsed = ticket.load(args.ticket)
+    path = ticket.resolve_reference(args.ticket)   # a `<unit folder>/NN` reference becomes its ticket file
+    parsed = ticket.parse(ticket.read_text(path), slug=Path(path).stem)
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
     gitrepo.refresh_index(repo)
@@ -1052,7 +1053,7 @@ def run_pre_merge(args, environ):
         return 1
     for line in notes:
         print(line)
-    print(f'pre-merge check passed for {Path(args.ticket).name} at {gitrepo.short(head)}')
+    print(f'pre-merge check passed for {Path(path).name} at {gitrepo.short(head)}')
     return 0
 
 

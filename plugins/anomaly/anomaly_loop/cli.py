@@ -3,7 +3,7 @@
   python scripts/anomaly.py <command> [--home DIR] [--data DIR] ...
 
 Each area module that offers a subcommand exposes `register(commands, common)` and is named
-once in COMMANDS, each top-level name it registers in COMMAND_MODULES; it adds its parser (with `parents=[common]`) and sets `handler`. A handler is `handler(args, environ) -> int`:
+in COMMAND_MODULES beside each top-level name it registers (COMMANDS derives from it); it adds its parser (with `parents=[common]`) and sets `handler`. A handler is `handler(args, environ) -> int`:
 0 for success, or 1 for a negative result that is not an error (`ticket gate` with an open or unreadable
 blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read, `upstream defect|tuning` with a plugin checkout or no target repository); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
 it prints one `anomaly:` line itself) and 5 (no pipeline yet: a plain message, not an error),
@@ -25,35 +25,7 @@ from importlib import import_module
 
 from . import gitrepo, glab, paths, records
 
-# Subcommand modules, by name, in help order.
-COMMANDS = (
-    'metrics',
-    'index',
-    'observe',
-    'digest',
-    'assess',
-    'nudge',
-    'calibrate',
-    'ticket',
-    'ports',
-    'bench',
-    'check',
-    'seams',
-    'ci',
-    'risk',
-    'lens',
-    'worklog',
-    'log',
-    'frontier',
-    'conduct',
-    'progress',
-    'mr',
-    'docscan',
-    'pkg_facts',
-    'terms_grep',
-    'upstream',
-)
-# Top-level command name -> the module in COMMANDS that registers it: a call imports only that module;
+# Top-level command name -> the module that registers it, in help order: a call imports only that module;
 # `--help` and an unknown name import every module. tests/test_cli.py checks it against the modules.
 COMMAND_MODULES = {
     'measure': 'metrics',
@@ -82,6 +54,7 @@ COMMAND_MODULES = {
     'terms-grep': 'terms_grep',
     'upstream': 'upstream',
 }
+COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 
 
 class UsageError(Exception):

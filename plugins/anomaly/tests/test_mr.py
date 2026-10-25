@@ -1074,19 +1074,28 @@ class CleanupTest(PutSetup, MrCase):
         return run_cli('mr', 'cleanup', *(str(item) for item in target), '--repo', str(self.repo.root),
                        '--home', str(self.home))
 
-    def test_a_merged_mr_deletes_the_ready_branch_and_prunes_the_worktrees(self):
-        """AC-23: the branch of the Ready line is gone; a worktree whose folder was removed is no longer listed, and
-        the branch it still had checked out is deleted too (the prune runs first)."""
-        self.make_branch(self.BRANCH)
-        folder = self.unit_for(UNIT, self.BRANCH)
-        gone = self.root / 'wt'
-        self.repo.git('worktree', 'add', '-q', str(gone), self.BRANCH)
+    def stale_worktree(self, folder_name, branch):
+        """A worktree of `branch` in `folder_name` under the temp root, whose folder is then removed."""
+        gone = self.root / folder_name
+        self.repo.git('worktree', 'add', '-q', str(gone), branch)
         shutil.rmtree(gone)
+
+    def test_a_merged_mr_deletes_the_ready_branch_and_only_its_stale_worktree_record(self):
+        """AC-23 (Amended, cumulative review) and D-11: two worktrees whose folders were removed; the record of the
+        one that holds the Ready branch goes, and that branch is deleted too (the record goes first); the record of
+        the other worktree stays."""
+        self.make_branch(self.BRANCH)
+        self.make_branch('feat/other-unit')
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.stale_worktree('wt-ready', self.BRANCH)
+        self.stale_worktree('wt-other', 'feat/other-unit')
         self.gh.state = 'MERGED'
         code, out, err = self.run_cleanup(folder)
         self.assertEqual(code, 0, (out, err))
         self.assertNotIn(self.BRANCH, self.branches())
-        self.assertNotIn('wt', self.repo.git('worktree', 'list'))
+        listed = self.repo.git('worktree', 'list')
+        self.assertNotIn('wt-ready', listed)
+        self.assertIn('wt-other', listed)
         self.assertTrue(self.calls('show'), self.gh.records)
         self.assertEqual([call for call in self.gh.records if call.kind != 'show'], [])
 
@@ -1211,26 +1220,25 @@ class CleanupTest(PutSetup, MrCase):
         self.assertIn('feat/broken-unit', self.branches())
         self.assertNotIn('feat/merged-unit', self.branches())
 
-    def test_without_a_target_a_failed_prune_keeps_the_branch_exits_2_and_the_next_unit_still_runs(self):
-        """AC-27: git's `worktree prune` is stubbed to fail; no real repository makes it exit non-zero on demand."""
+    def test_without_a_target_a_failed_worktree_remove_keeps_the_branch_exits_2_and_the_next_unit_still_runs(self):
+        """AC-27: git's `worktree remove` is stubbed to fail; no real repository makes it exit non-zero on demand."""
         real_run = mr.gitrepo.run
 
         def run(repo, *args, **kwargs):
-            if args[:2] == ('worktree', 'prune') and not run.failed:   # the first unit's prune only
-                run.failed = True
-                return subprocess.CompletedProcess(['git', *args], 1, '', 'fatal: prune failed here\n')
+            if args[:2] == ('worktree', 'remove'):
+                return subprocess.CompletedProcess(['git', *args], 1, '', 'fatal: remove failed here\n')
             return real_run(repo, *args, **kwargs)
 
-        run.failed = False
         for branch in ('feat/first-unit', 'feat/second-unit'):
             self.make_branch(branch)
+        self.stale_worktree('wt-first', 'feat/first-unit')   # the first unit's record only
         self.unit_for('a-first-unit', 'feat/first-unit', number=8)
         self.unit_for('b-second-unit', 'feat/second-unit', number=9)
         self.gh.states = {'8': 'MERGED', '9': 'MERGED'}
         with mock.patch.object(mr.gitrepo, 'run', run):
             code, out, err = self.run_cleanup()
         self.assertEqual(code, 2, (out, err))
-        self.assertEqual(len([line for line in out.splitlines() if 'a-first-unit' in line and 'prune failed here' in line]), 1, out)
+        self.assertEqual(len([line for line in out.splitlines() if 'a-first-unit' in line and 'remove failed here' in line]), 1, out)
         self.assertIn('feat/first-unit', self.branches())
         self.assertNotIn('feat/second-unit', self.branches())
 

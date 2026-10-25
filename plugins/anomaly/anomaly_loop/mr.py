@@ -70,9 +70,10 @@ check before anything is written. An ad-hoc ticket and a `finish.md` that is a s
 
 `cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
 `Ready:` line. Only when the MR state (`view_mr`) is `merged` and the MR source branch is the branch of the
-`Ready:` line does it first write the `Merged:` line, then run `git worktree prune` and delete that branch with
-`git branch -d` (never `-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no local branch
-of that name, the mr port on its core default or no origin delete nothing, exit 0. A refused `-d` keeps the branch,
+`Ready:` line does it first write the `Merged:` line, then remove the stale record of the worktree that holds that
+branch (`git worktree remove`; other worktree records stay) and delete the branch with `git branch -d` (never
+`-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no local branch of that name, the mr
+port on its core default or no origin delete nothing, exit 0. A failed remove or a refused `-d` keeps the branch,
 prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
 import errno
@@ -164,7 +165,7 @@ def register(commands, common):
     finish.set_defaults(handler=run_finish)
     cleanup = actions.add_parser('cleanup', parents=[common],
                                  help='once the MR shows merged, delete the branch of the Ready: line (git branch -d) '
-                                      'and prune the worktrees; one line per unit')
+                                      'after removing its stale worktree record; one line per unit')
     cleanup.add_argument('target', nargs='?',
                          help='a work-unit folder (default: each unit under .anomaly/ whose mr.md has a Ready: line)')
     cleanup.add_argument('--repo', help=gitrepo.REPO_HELP)
@@ -597,13 +598,13 @@ def cleanup_one(args, environ, repo, target):
         return 0, f'{name}: the MR source is {source}, not {branch}; nothing deleted'
     lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
     write_state(found.state, lines)
-    failed = gitrepo.prune_worktrees(repo)   # then: a worktree whose folder is gone holds its branch until pruned
+    failed = gitrepo.remove_stale_worktree(repo, branch)   # then: a worktree whose folder is gone holds its branch
     if failed:
-        return 2, f'{name}: the MR is merged, but git worktree prune failed, so {branch} is kept: {failed}'
+        return 2, f'{name}: the MR is merged, but git worktree remove failed, so {branch} is kept: {failed}'
     refused = gitrepo.delete_branch(repo, branch)
     if refused:
         return 2, f'{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'
-    return 0, f'{name}: the MR is merged; pruned the worktrees and deleted the branch {branch}'
+    return 0, f'{name}: the MR is merged; deleted the branch {branch}'
 
 
 def run_cleanup(args, environ):

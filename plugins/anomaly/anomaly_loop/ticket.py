@@ -316,7 +316,7 @@ def resolve_reference(path):
     given = Path(path)
     if not records.is_ticket_number(given.name) or given.exists():
         return path
-    matches = sorted(find_blockers(given.parent / 'tickets', given.name))
+    matches = find_blockers(given.parent / 'tickets', given.name)
     if len(matches) != 1:
         if matches:
             raise RecordError(f'{len(matches)} ticket files match {given.name} in {given.parent}: '

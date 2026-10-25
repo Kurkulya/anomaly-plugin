@@ -316,6 +316,11 @@ def unit_report(unit, rows, measured):
                       sum(dollars_of(row) for row in priced), len(found) - len(priced))
 
 
+def elapsed_per_merged(report):
+    """The elapsed minutes per merged ticket of a UnitReport, or None when it merged no ticket."""
+    return report.elapsed / report.merged if report.merged else None
+
+
 def cost_line(report):
     """The `cost:` line of a UnitReport; `worklog report` and `conduct status` both print it."""
     cost = f'cost: weighted tokens {report.weighted:,.0f}'
@@ -327,7 +332,7 @@ def cost_line(report):
         cost += (f', weighted tokens per merged ticket {report.weighted / report.merged:,.0f}'
                  f', minutes per merged ticket {report.build_minutes / report.merged:,.1f}'
                  f', list-price dollars per merged ticket {dollars}'
-                 f', elapsed minutes per merged ticket {report.elapsed / report.merged:,.1f}')
+                 f', elapsed minutes per merged ticket {elapsed_per_merged(report):,.1f}')
     return cost
 
 

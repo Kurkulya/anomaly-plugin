@@ -2033,7 +2033,8 @@ A missing key, an invalid value, or a home whose resolved user stops (see User s
 any repository is made. The command then:
 
 1. makes a scratch repository on branch `SCRATCH_BRANCH` in a new temporary folder; its one
-   commit is a `git archive` of `start`, with no remote, branch or tag of the source; it writes an
+   commit is a `git archive` of `start`, with no remote, branch or tag of the source, made with
+   `SCRATCH_CONFIG` (no hook of your git configuration runs on it); it writes an
    empty `.anomaly/<unit>/seams.md`, uncommitted, so no ledger of the frozen unit names a helper
    that later tickets added;
 2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
@@ -2043,17 +2044,21 @@ any repository is made. The command then:
 3. runs `claude -p --output-format json` there once, with `--plugin-dir <snapshot>`,
    `--permission-mode auto`, `--max-budget-usd`, the prompt on standard input and the home in the
    environment variable `paths.HOME_ENV` (see Configuration), and writes the run record;
-4. writes the hidden test files as `test_commit` holds them into the scratch repository, runs the
-   test command there and adds the counts to the run record.
+4. finds the run's result and the folder it is checked out in (see the result branch below),
+   writes the hidden test files as `test_commit` holds them into that folder, runs the test
+   command there and adds the counts to the run record. A first word of the command with a path
+   separator is looked up under that folder, not the folder you run bench from.
 
 The run record is `REPLAY_RECORD_FILE` in the home, a JSON object: `snapshot_commit`, `start` and
 `end` (the run's times), `exit_code` (claude's), `list_price_usd` (the `cost_usd` total `measure`
 computes for the session named by claude's `session_id`, found under the transcript root (its
 environment variable, else its default; see Configuration); null when no transcript is found),
-`capped` (true when claude's result subtype is `CAPPED_SUBTYPE`), and `passed` and `failed`, read
-from the test output's unittest summary (failed: failures and errors; a skipped test is neither)
-or vitest `Tests` line, null when neither is found. The command prints the scratch repository's folder and the record's path, and exits 0
-whatever claude's exit code; the record holds it.
+`capped` (true when claude's result subtype is `CAPPED_SUBTYPE`), `result_ref` and
+`result_fallback` (see the result branch below), and `passed` and `failed`, read from the test
+output's unittest summary (failed: failures and errors; a skipped test is neither) or vitest
+`Tests` line (colour codes removed), null when neither is found. The command prints the scratch
+repository's folder and the record's path, and exits 0 whatever claude's exit code; the record
+holds it.
 
 **A/B replay.** A config with any key of `REPLAY_AB_FIELDS` is an A/B config and needs all of them,
 each checked like the keys above, before any repository is made:
@@ -2073,38 +2078,48 @@ first, then snapshot B, each in a fresh scratch repository with the same home. E
 that limit ends a run, the command kills its whole process tree (`taskkill /F /T` on Windows, the
 process group elsewhere, where the run starts in a new session), collects the output it left and
 records the run as `capped`, with a null `exit_code`. A `taskkill` that fails stops the command
-with an error naming the pid; a process group that is already gone is not an error.
+with an error naming the pid; a process or process group that is already gone (`taskkill` exit
+code `TASKKILL_GONE`) is not an error.
 
-The run's result is found among the local branches other than `SCRATCH_BRANCH` whose tip is ahead of the
-scratch repository's start commit: it is the branch whose tip contains every other ahead tip
-(`git merge-base --is-ancestor`), so an integration branch wins over a branch merged into it. With
-no such branch, or more than one, it is `HEAD`. The record keeps `result_ref` (the branch name, or
-`HEAD`) and `result_fallback` (true when `HEAD` stands in).
+**The result branch.** In a one-run and in an A/B replay, the run's result is found among the
+local branches other than `SCRATCH_BRANCH` whose tip is ahead of the scratch repository's start
+commit: it is the branch whose tip contains every other ahead tip (`git merge-base
+--is-ancestor`), so an integration branch wins over a branch merged into it; branches that all
+stand at one tip count as one, the first by name. With no such branch, or more than one tip, it
+is `HEAD`. The record keeps `result_ref` (the branch name, or `HEAD`) and `result_fallback` (true
+when `HEAD` stands in). The hidden tests run where the branch is checked out (`git worktree
+list`) only when that folder is the scratch repository or the folder beside it whose name is the
+scratch folder's name plus `REPLAY_RESULT_SUFFIX`; otherwise the command adds a detached
+worktree of the branch in that folder beside the scratch folder and runs them there. When the
+result is `HEAD`, they run in the scratch repository.
 
-After each run, snapshot A runs one cumulative review of the run's result: `claude -p` in the
-scratch repository with the home, `--plugin-dir <snapshot>` and no cap of its own, and the fixed
-prompt `REVIEW_PROMPT` (`anomaly:review` cumulative on `<start commit>...<result_ref>`, last review
-yes, no file changed, findings in the finding-line shape). Its finding lines are read with
-`parse_findings`. When `parse_findings` refuses the answer (no text, or a line that starts like a
-finding but has another shape), the command writes the answer beside the run record as
-`REPLAY_REVIEW_FILE`, one per arm and run, and stops with an error that names the run, such as
-`A run 1`. The review's cost is not in the run's dollars. The record of each run is
-`REPLAY_ARM_RECORD_FILE`, one per arm and run, and adds
-`minutes_per_ticket` (the elapsed minutes per merged ticket of the `build` lines of the run's
-session in the home's `work-units.jsonl`, as `worklog report` computes them; null when the session
-is unknown or merged no ticket), `blocker` and `high`. The review runs before the hidden tests are
-written in; they are written and run in the folder where the result branch is checked out (`git
-worktree list`). When no worktree holds the branch, the command adds one beside the scratch folder
-(`git worktree add <scratch>-result <branch>`) and runs them there. When the result is `HEAD`,
-they run in the scratch repository. After the last run the command prints the result line and
-exits 0 whatever the result.
+After each A/B run, the command runs the hidden tests, then snapshot A runs one cumulative review
+of the run's result, so the review cannot change the counts: `claude -p` in the scratch
+repository with the home, `--plugin-dir <snapshot>`, the run's `--max-budget-usd` and, when the
+runs have one, the run's wall-time limit, and the fixed prompt `REVIEW_PROMPT` (`anomaly:review`
+cumulative on `<start commit>...<result_ref>`, last review yes, no file changed, findings in the
+finding-line shape). The review's finding lines are read with `parse_findings`. When
+`parse_findings` refuses the answer (no text, or a line that starts like a finding but has
+another shape), the command writes the answer beside the run record as `REPLAY_REVIEW_FILE`,
+one per arm and run, and stops with an error that names the run, such as `A run 1`. The
+review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM_RECORD_FILE`,
+one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the `build` lines of the run's
+session and the config's `unit` in the home's `work-units.jsonl`, as `worklog report` computes
+them; null when the session is unknown or merged no ticket), `review_capped` (true when the
+review's budget cap or wall-time limit ended it; a review it ended with no text stops the command
+as above), `blocker` and `high`. The hidden test command of an A/B run gets the same wall-time
+limit, starts in a new session (elsewhere than Windows) and has its process tree killed when the
+limit ends it; its counts are then null. After the last run the command prints the result line
+and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs
 ([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the
 A runs and the B runs:
 
-- `result: void: A run <n> hit its cap` when an A run hit its cap (the first one is named), or
-  `result: void: no A run has elapsed minutes per merged ticket`;
+- `result: void: <reason>`, checked in this order, when the result cannot be judged:
+  `A run <n> hit its cap` (the first such A run is named), `no A run has elapsed minutes per
+  merged ticket`, `no A run has list-price dollars`, `no B run has list-price dollars`, or
+  `A run <n> has no hidden tests passed count` (the first such A run is named);
 - `result: pass` when each B run's elapsed minutes per merged ticket is at least
   `REPLAY_MINUTES_CUT_PCT` below the mean of the A runs that have a value, the mean B
   list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` above the mean A dollars, B's
@@ -2114,8 +2129,8 @@ A runs and the B runs:
   `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
   hit its cap`. A B run with no value fails as `B run <n> has no elapsed minutes per merged ticket`.
 
-A dollars value or a passed count that is null is left out of its mean or sum; when every dollars
-value of an arm is null, the dollars condition is not checked.
+A dollars value that is null is left out of its arm's mean; a B run's passed count that is null
+adds none to B's sum.
 
 ## The build skill
 

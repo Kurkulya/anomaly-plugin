@@ -770,12 +770,13 @@ model cost:
   and never blocks a new proposal.
 - **Per merged ticket**: list-price dollars and elapsed minutes per merged ticket, the last
   `TREND_WINDOW_DAYS` (`anomaly_loop/constants.py`) days against the same number of days before,
-  under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit belongs to the window of the day its last `build` line ended; the
-  units of a window are pooled (their dollars, elapsed minutes and merged tickets each added up,
-  then divided), by the rules of the `cost:` line of `worklog report`. The elapsed minutes pool
-  every unit of the window, and their n is all its merged tickets. The dollars pool only the
-  units whose sessions are all measured and priced (`worklog.is_priced`), so their n is the merged
-  tickets of those units; a session with lines in two units of one window adds its dollars once.
+  under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit
+  belongs to the window of the day its last `build` line ended; the units of a window are pooled
+  (their dollars, elapsed minutes and merged tickets each added up, then divided), by the rules of
+  the `cost:` line of `worklog report`. The elapsed minutes pool every unit of the window, and
+  their n is all its merged tickets. The dollars pool only the units whose sessions are all
+  measured and priced (`worklog.is_priced`), so their n is the merged tickets of those units; a
+  session with lines in two units of one window adds its dollars once.
   Each window names the units it left out:
   `- list-price dollars 5.50 (n=3, 1 unit without a price left out) vs 7.00 (n=2, 4 units without
   a price left out)`; with none left out, `- list-price dollars 5.50 (n=3) vs 7.00 (n=2)`; a window
@@ -2637,8 +2638,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
   merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's priced sessions
   (see measure); a session is **priced** when its row has a `cost_usd` total and an empty
-  `unpriced_calls_by_model` (`worklog.is_priced`). When some measured sessions are not priced, the
-  dollars are followed by how many, out of the measured sessions:
+  `unpriced_calls_by_model` (`worklog.is_priced`); a session with no metrics row is not priced
+  either. When some sessions are not priced, the dollars are followed by how many, out of every
+  session of the unit (9 sessions, 1 with no metrics row and 2 with no `cost_usd`, give 3 of 9):
   `list-price dollars per merged ticket 4.10 (3 of 9 sessions without a price)`; when none is
   priced, the dollars are `none`: `list-price dollars per merged ticket none (9 of 9 sessions
   without a price)`; with all priced, only the number: `list-price dollars per merged ticket 4.10`.
@@ -2649,9 +2651,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
   token number, because one session holds many tickets. A unit with no merged ticket prints no
   per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`; a measured session that is not priced adds no dollars and is also
-  counted on a `sessions without a list price: N (left out of the dollars)` line before `cost:`. A
-  unit with no lines stops the command with an `anomaly:` line that names the units that exist.
+  with a hint to run `measure`; a session that is not priced adds no dollars and is counted on the
+  `cost:` line. A unit with no lines stops the command with an `anomaly:` line that names the units that exist.
 
 ### log
 

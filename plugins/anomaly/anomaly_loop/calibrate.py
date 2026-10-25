@@ -851,7 +851,8 @@ def store_usage(path, record):
     """Write the usage line `record` to the usage file `path`, one line per date so each date counts once in the
     median: the first line of its date becomes `record` and any later one of that date goes, every other line stays
     as it is (a damaged one included); with no line of its date it is appended. True when a line was replaced."""
-    if not any(line.get('date') == record['date'] for line in files.load_lines(path)):
+    day = record['date']
+    if not any(line.get('date') == day for line in files.load_lines(path)):
         files.append_line(path, record)
         return False
     kept = []
@@ -860,7 +861,7 @@ def store_usage(path, record):
             row = json.loads(line)
         except ValueError:
             row = None
-        if not (isinstance(row, dict) and row.get('date') == record['date']):
+        if not (isinstance(row, dict) and row.get('date') == day):
             kept.append(line)
         elif record is not None:
             kept.append(files.dump(record))

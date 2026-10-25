@@ -393,3 +393,17 @@ def tracked_files(repo):
     """The repository-relative paths (forward slashes) git tracks, in git's order. This is the index, so a
     tracked file that is deleted from the working folder is still listed, and one that is untracked is not."""
     return [name for name in run(repo, 'ls-files', '-z').stdout.split('\0') if name]
+
+
+def delete_branch(repo, branch):
+    """Delete the local branch with `git branch -d`, never `-D`: git refuses a branch it does not see as merged.
+    Returns None when the branch is gone, else git's reason, on one line."""
+    done = run(repo, 'branch', '-d', '--end-of-options', branch, check=False)
+    return None if done.returncode == 0 else reason(done.stderr) or reason(done.stdout) or f'exit code {done.returncode}'
+
+
+def prune_worktrees(repo):
+    """Drop the records of the worktrees whose folders are gone (`git worktree prune`). Returns None when it ran,
+    else git's reason, on one line."""
+    done = run(repo, 'worktree', 'prune', check=False)
+    return None if done.returncode == 0 else reason(done.stderr) or reason(done.stdout) or f'exit code {done.returncode}'

@@ -8,8 +8,9 @@ argument lists, and its JSON is read here. A repository with no `origin` remote 
 "no CI gate: no origin remote" and exits 0, as conduct runs no CI step without a remote. A pipeline
 is found by commit (or ref) in the project of the `origin` remote, or, with
 `--pipeline`, by its number; the newest merge request pipeline of the commit wins over a newer
-branch pipeline, which runs only the static checks. `ci watch` reports job statuses; the failure
-lines of a job trace are read only through `ci log`.
+branch pipeline, which runs only the static checks. `ci watch` reports job statuses and, only when
+it ends on a failed blocking job, the failure lines of the failed blocking jobs; `ci log` reads them
+without waiting.
 
 A job that is not active and is not allowed to fail must have succeeded (or been skipped): a
 failed, canceled or blocked (manual) job is a red pipeline, whatever its status word. A blocking
@@ -172,7 +173,11 @@ def look(args, environ, polls, failures):
     if is_waiting(jobs):
         print('still running: run again to keep waiting')
         return constants.CI_RUNNING
-    return constants.CI_FAILED if blocking_bad(jobs) else constants.CI_PASSED
+    if not blocking_bad(jobs):
+        return constants.CI_PASSED
+    if not failures:   # a watch that ends red prints the failure lines of its blocking jobs, as `ci log` does
+        print_failures(api, [job for job in jobs if not job.get('allow_failure')], environ)
+    return constants.CI_FAILED
 
 
 def gate(args, environ, polls, failures):

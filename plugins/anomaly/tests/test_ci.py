@@ -168,6 +168,7 @@ class WatchTest(CiCase):
 
     def test_a_blocking_failed_job_exits_1_and_a_failed_allow_failure_job_does_not(self):
         self.pipeline([[job('build'), job('e2e', 'failed')]])
+        self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
         self.assertEqual(self.ci('watch', 'HEAD')[0], FAILED)
         self.fake.on(f'{PROJECT}/pipelines/7/jobs?per_page=100',
                      answer([job('build'), job('lint', 'failed', allow_failure=True)]))
@@ -255,6 +256,7 @@ class WatchTest(CiCase):
         for status in ('failed', 'canceled', 'manual', 'something-new'):
             with self.subTest(status=status):
                 self.pipeline([[job('build'), job('deploy', status)]])
+                self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
                 code, out, _ = self.ci('watch', 'HEAD')
                 self.assertEqual(code, FAILED)
                 self.assertIn(status, out)
@@ -366,6 +368,7 @@ class NetworkFailureTest(CiCase):
         self.pipeline([[job('build', 'running')]])
         self.fake.on(self.jobs_path, answer([job('build', 'running')]), done(code=1, stderr=NETWORK_ERROR),
                      answer([job('build', 'failed')]))
+        self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
         self.assertEqual(self.ci('watch', 'HEAD')[0], FAILED)
 
     def test_a_tool_that_never_answers_gives_up_with_its_own_exit_code_never_0(self):

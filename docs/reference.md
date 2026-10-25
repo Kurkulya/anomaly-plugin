@@ -909,7 +909,8 @@ python plugins/anomaly/scripts/anomaly.py check subagent-bash < <hook JSON>
 
 The third hook in `plugins/anomaly/hooks/hooks.json` is a `PreToolUse` hook on `Bash` that runs this
 check on every Bash call, with the same `python` command and no shell as the nudge. It reads the hook
-JSON on standard input and, for a subagent that is not `anomaly:survey`, denies a command that writes
+JSON on standard input and, for a subagent that is not the exempt agent (`SUBAGENT_BASH_EXEMPT` in
+`anomaly_loop/subagent_gate.py`), denies a command that writes
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
@@ -2140,9 +2141,11 @@ one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merg
 `worklog report` computes them; null when the session is unknown or merged no ticket),
 `review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
 `high` (null when a capped review left no text; its answer is then not read, and the command
-goes on). The hidden test command of an A/B run gets the same wall-time
-limit, starts in a new session (elsewhere than Windows) and has its process tree killed when the
-limit ends it; its counts are then null. After the last run the command prints the result line
+goes on). The hidden test command of an A/B run gets the run's wall-time limit when
+`spike_flag_limits_login` is `false`, and a limit of `REPLAY_TEST_MINUTES` when it is `true` (the
+run then has no wall-time limit; `run_replay` in `anomaly_loop/bench.py`). It starts in a new
+session (elsewhere than Windows) and has its process tree killed when the limit ends it; its
+counts are then null. After the last run the command prints the result line
 and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs
@@ -2520,7 +2523,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   run prints `slice check passed for <folder>`). Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
-  `anomaly:survey`, it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  the exempt agent (`SUBAGENT_BASH_EXEMPT` in `anomaly_loop/subagent_gate.py`), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`
   that holds, outside quotes: a heredoc `<<` or `<<-` (whatever it feeds, `python3 - <<'EOF'`
   included), `sed -i`, `tee`, a `>`, `>>`, `>|`, `&>`, `&>>` or `>&file` redirection to anything
@@ -2532,7 +2535,10 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   checked as a command), inline code with `-c` or `-e`, pipes and chains. The check returns before it
   reads the command when `agent_id` is absent (the main window, also a session started with
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
-  allow with no output. An unclosed quote ends the scan of the command, but a write before it still
+  allow with no output. Input with no `agent_id`, from the exempt agent or that is not JSON is
+  allowed by `scripts/anomaly.py` before any command module loads (`reads` and `hook_text` in
+  `anomaly_loop/subagent_gate.py`, the one owner of that test); other input is read once and
+  passed on to the check. An unclosed quote ends the scan of the command, but a write before it still
   counts: `echo x > f 'oops` and a heredoc whose body holds an apostrophe are denied, `echo "a > b`
   is allowed. The exit code is always 0. A `tee`, `sed`,
   `curl` or `wget` counts only as the name of a command, not as an argument: the first word after
@@ -2850,7 +2856,10 @@ in `log.md`; the command does not check this.
 ## Command line
 
 The skills run these; they are also usable by hand. Every command takes `--home <dir>`, and
-the ones that keep state take `--data <dir>` (see Configuration for the fallbacks).
+the ones that keep state take `--data <dir>` (see Configuration for the fallbacks). A call loads
+only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`, which a test checks
+against the names each module registers); `--help` and an unknown command load every module, so
+both still list every command.
 
 ```
 python plugins/anomaly/scripts/anomaly.py measure   --home <dir> --data <dir> [--projects <dir>] [--full] [--quiet]
@@ -2871,13 +2880,14 @@ python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--projec
 python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
 python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
-python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>'
+python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>' ['<text>'...]
 python plugins/anomaly/scripts/anomaly.py frontier  <work unit folder>
 python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr        cleanup [<work unit folder>] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
@@ -3181,8 +3191,8 @@ only at the Run step, and the docs-pass brief
   run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
   only tickets that wait for a person are left, `conduct` names them and goes to the finish, so they
   run after the MR exists).
-  The integration worktree is made once with `git worktree add`; the main checkout stays on the base
-  branch. With no `origin` there is no push, MR or CI step and no question about it: the `ports`
+  The integration worktree is made once with `git worktree add` and removed only by `ship`'s ready
+  step (see ship), never with a ticket's worktree; the main checkout stays on the base branch. With no `origin` there is no push, MR or CI step and no question about it: the `ports`
   lines decide.
 - **Plan.** Before each wave, one `anomaly:facts` agent on the `explore` model role checks the
   wave's code claims and returns only the false or moved ones; each becomes a `ticket amend` line,

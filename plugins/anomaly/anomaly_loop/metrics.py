@@ -474,6 +474,7 @@ def build_row(acc, session_id, project_dir, ticket_key):
                       key=lambda kv: kv[1]['weighted'], reverse=True)
     by_agent = sorted(((k, with_weighted(v)) for k, v in acc.by_agent.items()),
                       key=lambda kv: kv[1]['weighted'], reverse=True)
+    by_part = {k: round(v, 6) for k, v in acc.dollars_by_part.items()}
     return {
         'session_id': session_id,
         'project_dir': project_dir,
@@ -493,10 +494,10 @@ def build_row(acc, session_id, project_dir, ticket_key):
         'tokens_by_agent': dict(by_agent),
         'model_weighted_by_agent': {k: round(acc.model_weighted[k], 4) for k, _ in by_agent},
         'unknown_model_by_agent': ranked(acc.unknown_models),
-        'cost_usd': {'total': round(sum(acc.dollars_by_part.values()), 6),
+        'cost_usd': {'total': round(sum(by_part.values()), 6),   # the sum of the rounded parts
                      'by_agent': {k: round(v, 6) for k, v in ranked(acc.dollars_by_agent).items()},
                      'by_model': {k: round(v, 6) for k, v in ranked(acc.dollars_by_model).items()},
-                     'by_part': {k: round(v, 6) for k, v in acc.dollars_by_part.items()},
+                     'by_part': by_part,
                      'unsplit_write_calls': acc.unsplit_write_calls,
                      'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,

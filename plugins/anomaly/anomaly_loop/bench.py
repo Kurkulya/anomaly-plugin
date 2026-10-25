@@ -54,6 +54,15 @@ output, found under the transcript root) and whether the budget cap ended the ru
 `hidden_tests` as `test_commit` holds them into the scratch repository, runs `test_command` there, and
 adds the passed and failed counts to the record from the first runner summary it reads (unittest,
 failed being failures and errors; vitest); null when none.
+
+A config with any key of REPLAY_AB_FIELDS is an A/B config (snapshot B and the spike's dollars, minutes and
+whether `--max-budget-usd` limits the login) and needs all of them. It runs those one-run steps
+REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a fresh scratch repository with
+`--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
+a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends is capped). Each run's record is
+REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run session's `build` lines in the
+home, and the Blocker and High counts of one cumulative review of the run's result by snapshot A
+(REVIEW_PROMPT, no cap; its cost is not in the run's dollars). Then it prints replay_result's line.
 """
 import glob
 import json
@@ -64,15 +73,16 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from . import conduct, files, flags, gitrepo, metrics, paths, ports, privacy, profile, records, ticket, trends
+from . import (conduct, files, flags, gitrepo, metrics, paths, ports, privacy, profile, records, ticket, trends,
+               worklog)
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
                         FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
-                        USER_STOPS_KEY)
+                        USER_STOPS_KEY, WORKLOG_BUILD_STAGE)
 from .files import RecordError
 
 SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
@@ -97,10 +107,18 @@ ANSWER_SHAPE = ('- <path>:<line> <dash> <fact>, with a bare path and one line nu
 REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_commit', 'home', 'prompt',
                  'max_budget_usd', 'hidden_tests', 'test_commit', 'test_command')
 REPLAY_RECORD_FILE = 'replay-run.json'   # the run record, a JSON object in the config's home
+REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minutes',
+                    'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
+REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
+REPLAY_RUNS_PER_ARM = 2
+REPLAY_CAP_FACTOR = 2                # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
+REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...HEAD of this repository, last review: yes. '
+                 'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
 REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
 REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')   # the `<number>-*.md` shape ticket.find_blocker globs
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
+BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false')
@@ -464,6 +482,16 @@ def render_facts(facts, runs):
 
 
 @dataclass(frozen=True)
+class AbReplay:
+    """The A/B part of a replay config: snapshot B and the spike's values."""
+    snapshot_b: Path
+    snapshot_commit_b: str
+    spike_usd: float
+    spike_minutes: float
+    spike_flag_limits_login: bool
+
+
+@dataclass(frozen=True)
 class Replay:
     source: Path
     start: str               # the full id of the start commit
@@ -477,6 +505,7 @@ class Replay:
     hidden_tests: tuple      # (repository-relative path, text at the test commit) per hidden test file
     test_commit: str
     test_command: tuple
+    ab: AbReplay = None      # None for a one-run config
 
 
 def ready_ticket(config, path, copied):
@@ -504,7 +533,8 @@ def ready_ticket(config, path, copied):
 
 
 def load_replay(config):
-    """The Replay of the config file `config`; a missing or invalid field raises RecordError naming it."""
+    """The Replay of the config file `config`; a missing or invalid field raises RecordError naming it. A config
+    with any key of REPLAY_AB_FIELDS is an A/B config and needs every one of them."""
     text = files.read_input(config)
     try:
         data = json.loads(text)
@@ -551,9 +581,14 @@ def load_replay(config):
         raise refused('snapshot_commit', f'is not a commit id in lowercase hex: {snapshot_commit}')
     home = paths.expand(text_of('home'))
     prompt = text_of('prompt')
-    budget = data['max_budget_usd']
-    if type(budget) not in (int, float) or not math.isfinite(budget) or budget <= 0:
-        raise refused('max_budget_usd', f'is a number of dollars above 0, got: {budget!r}')
+
+    def above_zero(field, unit):
+        value = data[field]
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise refused(field, f'is a number of {unit} above 0, got: {value!r}')
+        return value
+
+    budget = above_zero('max_budget_usd', 'dollars')
     test_commit = gitrepo.resolve_commit(source, text_of('test_commit'))
     if test_commit is None:
         raise refused('test_commit', f'is not a commit in {source}: {data["test_commit"]}')
@@ -563,8 +598,25 @@ def load_replay(config):
         if held is None:
             raise refused('hidden_tests', f'names {path}, which is no file at the test commit {gitrepo.short(test_commit)}')
         hidden.append((path, held))
+    test_command = tuple(texts_of('test_command'))
+    ab = None
+    if any(field in data for field in REPLAY_AB_FIELDS):
+        for field in REPLAY_AB_FIELDS:
+            if field not in data:
+                raise RecordError(f'{config}: the A/B replay config has no {field}')
+        snapshot_b = paths.expand(text_of('snapshot_b'))
+        if not snapshot_b.is_dir():
+            raise refused('snapshot_b', f'is not a folder: {snapshot_b}')
+        snapshot_commit_b = text_of('snapshot_commit_b')
+        if not privacy.COMMIT_ID.fullmatch(snapshot_commit_b):
+            raise refused('snapshot_commit_b', f'is not a commit id in lowercase hex: {snapshot_commit_b}')
+        spike_usd, spike_minutes = above_zero('spike_usd', 'dollars'), above_zero('spike_minutes', 'minutes')
+        limits = data['spike_flag_limits_login']
+        if type(limits) is not bool:
+            raise refused('spike_flag_limits_login', f'is true or false, got: {limits!r}')
+        ab = AbReplay(snapshot_b, snapshot_commit_b, spike_usd, spike_minutes, limits)
     return Replay(source, start, unit, tickets, snapshot, snapshot_commit, home, prompt, str(budget), tuple(hidden),
-                  test_commit, tuple(texts_of('test_command')))
+                  test_commit, test_command, ab)
 
 
 def require_auto_stops(home):
@@ -599,17 +651,22 @@ def clock():
     return datetime.now().astimezone().isoformat(timespec='seconds')
 
 
-def run_claude(replay, scratch):
-    """(start, end, completed process) of the one `claude -p` run in the scratch repository. The prompt goes on
-    standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an argument at a newline, %, &
-    or a quote."""
+def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
+    """(start, end, completed process) of one `claude -p` run in the scratch repository, with `prompt` (default:
+    the config's) and, when `budget`, `--max-budget-usd`; the process is None when the wall-time limit `timeout`
+    (seconds) ended the run. The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe,
+    which can cut an argument at a newline, %, & or a quote."""
     command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
-               '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd]
+               '--permission-mode', PERMISSION_MODE]
+    if budget:
+        command += ['--max-budget-usd', replay.max_budget_usd]
     env = {**os.environ, paths.HOME_ENV: str(replay.home)}
     start = clock()
     try:
-        done = subprocess.run(command, cwd=scratch, env=env, input=replay.prompt, capture_output=True, text=True,
-                              encoding='utf-8', errors='replace')
+        done = subprocess.run(command, cwd=scratch, env=env, input=replay.prompt if prompt is None else prompt,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+    except subprocess.TimeoutExpired:
+        done = None
     except OSError as error:
         raise RecordError(f'cannot run claude: {error}') from None
     return start, clock(), done
@@ -678,6 +735,61 @@ def run_hidden_tests(replay, scratch):
     except OSError as error:
         raise RecordError(f'cannot run the test command: {error}') from None
     return hidden_test_counts(f'{done.stdout}\n{done.stderr}')
+
+
+def write_record(path, record):
+    files.write_text(path, json.dumps(record, indent=2) + '\n')
+
+
+def build_run(replay, path, environ, timeout=None):
+    """The one-run steps up to the run record: a scratch repository with the ready tickets and an empty seam
+    ledger, the `claude -p` run, and the run record written to `path` without test counts, so a paid run's data
+    survives a test command that cannot start. Returns (scratch, its start commit, the run's session id, record);
+    a run the wall-time limit `timeout` ended is capped, with no exit code and no session id."""
+    scratch = make_scratch(replay)
+    first = gitrepo.resolve_commit(scratch, 'HEAD')
+    for name, text in replay.tickets:
+        files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
+    files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
+    start, end, done = run_claude(replay, scratch, timeout=timeout)
+    answer = run_answer(done.stdout) if done else {}
+    session = answer.get('session_id')
+    ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))
+    record = {'snapshot_commit': replay.snapshot_commit, 'start': start, 'end': end,
+              'exit_code': done.returncode if done else None,
+              'list_price_usd': session_dollars(session, paths.resolve_projects(None, environ), ticket_key),
+              'capped': done is None or answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None, 'failed': None}
+    write_record(path, record)
+    return scratch, first, session, record
+
+
+def add_test_counts(replay, scratch, path, record):
+    record['passed'], record['failed'] = run_hidden_tests(replay, scratch)
+    write_record(path, record)
+    print(f'scratch repository: {scratch}')
+    print(f'run record: {path}')
+
+
+def minutes_per_ticket(replay, session):
+    """The elapsed minutes per merged ticket of the run session's `build` lines in the home's `work-units.jsonl`
+    (worklog.unit_report), or None when the session is unknown or merged no ticket."""
+    builds = [row for row in records.load_work_units(replay.home)
+              if session and row.get('session') == session and row.get('stage') == WORKLOG_BUILD_STAGE]
+    if not builds:
+        return None
+    report = worklog.unit_report(replay.unit, builds, {})
+    return report.elapsed / report.merged if report.merged else None
+
+
+def review_counts(replay, scratch, first):
+    """(Blocker count, High count) of the finding lines of one cumulative review of the run's result, from `first`
+    (the scratch repository's start commit) to HEAD, run with the config's `snapshot` (A) and no cap of its own.
+    A review with no text raises RecordError (parse_findings)."""
+    _, _, done = run_claude(replay, scratch, prompt=REVIEW_PROMPT.format(start=first), budget=False)
+    text = run_answer(done.stdout).get('result')
+    findings = parse_findings(text if isinstance(text, str) else '', f'the review in {scratch}')
+    return (sum(finding.severity == BLOCKER for finding in findings),
+            sum(finding.severity == HIGH for finding in findings))
 
 
 def known_mean(values):
@@ -768,21 +880,25 @@ def run_facts(args, environ):
 def run_replay(args, environ):
     replay = load_replay(args.config)
     require_auto_stops(replay.home)
-    scratch = make_scratch(replay)
-    for name, text in replay.tickets:
-        files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
-    files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
-    start, end, done = run_claude(replay, scratch)
-    answer = run_answer(done.stdout)
-    ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))
-    dollars = session_dollars(answer.get('session_id'), paths.resolve_projects(None, environ), ticket_key)
-    record = {'snapshot_commit': replay.snapshot_commit, 'start': start, 'end': end, 'exit_code': done.returncode,
-              'list_price_usd': dollars, 'capped': answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None,
-              'failed': None}
-    path = replay.home / REPLAY_RECORD_FILE
-    files.write_text(path, json.dumps(record, indent=2) + '\n')   # first without counts: a paid run's data survives a
-    record['passed'], record['failed'] = run_hidden_tests(replay, scratch)   # test command that cannot start
-    files.write_text(path, json.dumps(record, indent=2) + '\n')
-    print(f'scratch repository: {scratch}')
-    print(f'run record: {path}')
+    if replay.ab is None:
+        path = replay.home / REPLAY_RECORD_FILE
+        scratch, _, _, record = build_run(replay, path, environ)
+        add_test_counts(replay, scratch, path, record)
+        return 0
+    ab = replay.ab
+    budget = str(REPLAY_CAP_FACTOR * ab.spike_usd)
+    timeout = None if ab.spike_flag_limits_login else REPLAY_CAP_FACTOR * ab.spike_minutes * 60
+    arms = {'A': replace(replay, max_budget_usd=budget),
+            'B': replace(replay, snapshot=ab.snapshot_b, snapshot_commit=ab.snapshot_commit_b, max_budget_usd=budget)}
+    runs = {}
+    for arm, armed in arms.items():
+        for run in range(1, REPLAY_RUNS_PER_ARM + 1):
+            path = replay.home / REPLAY_ARM_RECORD_FILE.format(arm=arm, run=run)
+            scratch, first, session, record = build_run(armed, path, environ, timeout)
+            record['minutes_per_ticket'] = minutes_per_ticket(replay, session)
+            record['blocker'], record['high'] = review_counts(replay, scratch, first)
+            write_record(path, record)
+            add_test_counts(replay, scratch, path, record)
+            runs.setdefault(arm, []).append(record)
+    print(replay_result(runs['A'], runs['B']))
     return 0

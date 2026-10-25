@@ -2008,7 +2008,8 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 ### Replay bench
 
 `bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
-records the run. The frozen tickets, the snapshots and the bench home stay outside this repository.
+records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
+tickets, the snapshots and the bench home stay outside this repository.
 
 ```
 python plugins/anomaly/scripts/anomaly.py bench replay <config.json>
@@ -2050,6 +2051,33 @@ is `CAPPED_SUBTYPE`), and `passed` and `failed`, read from the test output's uni
 (failed: failures and errors; a skipped test is neither) or vitest `Tests` line, null when neither
 is found. The command prints the scratch repository's folder and the record's path, and exits 0
 whatever claude's exit code; the record holds it.
+
+**A/B replay.** A config with any key of `REPLAY_AB_FIELDS` is an A/B config and needs all of them,
+each checked like the keys above, before any repository is made:
+
+- `snapshot_b`: the plugin folder of snapshot B (the lever); `snapshot_commit_b`: its plugin commit.
+- `spike_usd` and `spike_minutes`: the list-price dollars and the minutes of the spike's one-ticket
+  run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
+  limits the login the runs use.
+
+The command runs the steps above `REPLAY_RUNS_PER_ARM` (2) times per arm, snapshot A (`snapshot`)
+first, then snapshot B, each in a fresh scratch repository with the same home. Each run's
+`--max-budget-usd` is `REPLAY_CAP_FACTOR` (2) times `spike_usd`; when `spike_flag_limits_login` is
+`false`, the run also gets a wall-time limit of 2 times `spike_minutes`, and a run that limit ends
+is `capped`, with a null `exit_code` and no session. With the spike's 10.09 dollars and 31 minutes
+and a cap the spike never reached, a run gets `--max-budget-usd 20.18` and a 62-minute limit.
+
+After each run, snapshot A runs one cumulative review of the run's result: `claude -p` in the
+scratch repository with the home, `--plugin-dir <snapshot>` and no cap of its own, and the fixed
+prompt `REVIEW_PROMPT` (`anomaly:review` cumulative on `<start commit>...HEAD`, last review yes, no
+file changed, findings in the finding-line shape). Its finding lines are read with
+`parse_findings`; a review with no text stops the command. The review's cost is not in the run's
+dollars. The record of each run is `REPLAY_ARM_RECORD_FILE` (`replay-run-A-1.json` to
+`replay-run-B-2.json`) and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
+`build` lines of the run's session in the home's `work-units.jsonl`, as `worklog report` computes
+them; null when the session is unknown or merged no ticket), `blocker` and `high`. The review runs
+before the hidden tests are written in. After the four runs the command prints the result line
+and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs over the run records of
 the A runs and the B runs:

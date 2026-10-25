@@ -2034,7 +2034,8 @@ any repository is made. The command then:
 
 1. makes a scratch repository on branch `SCRATCH_BRANCH` in a new temporary folder; its one
    commit is a `git archive` of `start`, with no remote, branch or tag of the source, made with
-   `SCRATCH_CONFIG` (no hook of your git configuration runs on it); it writes an
+   `SCRATCH_CONFIG` and `core.hooksPath` at a new empty temporary folder, removed after the
+   commit, so no hook of your git configuration or of the new repository runs on it; it writes an
    empty `.anomaly/<unit>/seams.md`, uncommitted, so no ledger of the frozen unit names a helper
    that later tickets added;
 2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
@@ -2046,8 +2047,10 @@ any repository is made. The command then:
    environment variable `paths.HOME_ENV` (see Configuration), and writes the run record;
 4. finds the run's result and the folder it is checked out in (see the result branch below),
    writes the hidden test files as `test_commit` holds them into that folder, runs the test
-   command there and adds the counts to the run record. A first word of the command with a path
-   separator is looked up under that folder, not the folder you run bench from.
+   command there under a wall-time limit of `REPLAY_TEST_MINUTES` (counts null when it ends the
+   command; an A/B run uses its own limit, below) and adds the counts to the run record. A first
+   word of the command with a path separator is looked up under that folder, not the folder you
+   run bench from.
 
 The run record is `REPLAY_RECORD_FILE` in the home, a JSON object: `snapshot_commit`, `start` and
 `end` (the run's times), `exit_code` (claude's), `list_price_usd` (the `cost_usd` total `measure`
@@ -2091,8 +2094,9 @@ when `HEAD` stands in). The hidden tests run where the branch is checked out (`g
 list`) only when that folder is the scratch repository or the folder beside it whose name is the
 scratch folder's name plus `REPLAY_RESULT_SUFFIX`, and neither it nor that folder is a symlink or
 junction; otherwise the command adds a detached worktree of the branch in that folder beside the
-scratch folder and runs them there (git refuses that while a link stands there, and the command
-stops). When the result is `HEAD`, they run in the scratch repository. Before it writes a hidden
+scratch folder and runs them there. When a link already stands at that folder, the command stops
+with an error that names the link and asks you to remove it; it never deletes the link itself.
+When the result is `HEAD`, they run in the scratch repository. Before it writes a hidden
 test file, the command checks that the file's resolved path is inside the resolved folder, and
 stops if one is not. The test command gets an empty standard input, never your terminal.
 

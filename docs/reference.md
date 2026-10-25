@@ -448,6 +448,7 @@ Everything under `home`:
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `upstream/<signature>.defect.md`, `upstream/<signature>.tuning.md` | the issue text of an upstream report, written by `upstream defect` or `upstream tuning` (see Upstream reports) |
+| `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 
 ### Anomaly file
 

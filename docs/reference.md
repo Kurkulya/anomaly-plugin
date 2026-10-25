@@ -219,7 +219,9 @@ opus. A repository's override file may set
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
 the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
-change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
+lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
+[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
@@ -2008,7 +2010,8 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 ### Replay bench
 
 `bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
-records the run. The frozen tickets, the snapshots and the bench home stay outside this repository.
+records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
+tickets, the snapshots and the bench home stay outside this repository.
 
 ```
 python plugins/anomaly/scripts/anomaly.py bench replay <config.json>
@@ -2028,8 +2031,10 @@ A missing key, an invalid value, or a home whose resolved user stops (see User s
 `auto`, or whose `user_stops` key has a problem, is refused with the key or the stop named, before
 any repository is made. The command then:
 
-1. makes a scratch repository in a new temporary folder; its one commit is a `git archive` of
-   `start`, with no remote, branch or tag of the source;
+1. makes a scratch repository on branch `main` in a new temporary folder; its one commit is a
+   `git archive` of `start`, with no remote, branch or tag of the source; it writes an empty
+   `.anomaly/<unit>/seams.md`, uncommitted, so no ledger of the frozen unit names a helper that
+   later tickets added;
 2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
    without the `REPLAY_DROPPED_LINES`, with every AC box unticked and with only the `Blocked by:`
    entries among the copied tickets (matched by the `NN-` number of a copied file name; a rewritten
@@ -2048,6 +2053,66 @@ is `CAPPED_SUBTYPE`), and `passed` and `failed`, read from the test output's uni
 (failed: failures and errors; a skipped test is neither) or vitest `Tests` line, null when neither
 is found. The command prints the scratch repository's folder and the record's path, and exits 0
 whatever claude's exit code; the record holds it.
+
+**A/B replay.** A config with any key of `REPLAY_AB_FIELDS` is an A/B config and needs all of them,
+each checked like the keys above, before any repository is made:
+
+- `snapshot_b`: the plugin folder of snapshot B (the lever); `snapshot_commit_b`: its plugin commit.
+- `spike_usd` and `spike_minutes`: the list-price dollars and the minutes of the spike's one-ticket
+  run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
+  limits the login the runs use.
+
+`max_budget_usd` is still required and checked in an A/B config, but the runs do not use it: the
+cap comes from `spike_usd`.
+
+The command runs the steps above `REPLAY_RUNS_PER_ARM` times per arm, snapshot A (`snapshot`)
+first, then snapshot B, each in a fresh scratch repository with the same home. Each run's
+`--max-budget-usd` is `REPLAY_CAP_FACTOR` times `spike_usd`; when `spike_flag_limits_login` is
+`false`, the run also gets a wall-time limit of `REPLAY_CAP_FACTOR` times `spike_minutes`. When
+that limit ends a run, the command kills its whole process tree (`taskkill /F /T` on Windows, the
+process group elsewhere, where the run starts in a new session), collects the output it left and
+records the run as `capped`, with a null `exit_code`. A `taskkill` that fails stops the command
+with an error naming the pid; a process group that is already gone is not an error.
+
+The run's result is found among the local branches other than `main` whose tip is ahead of the
+scratch repository's start commit: it is the branch whose tip contains every other ahead tip
+(`git merge-base --is-ancestor`), so an integration branch wins over a branch merged into it. With
+no such branch, or more than one, it is `HEAD`. The record keeps `result_ref` (the branch name, or
+`HEAD`) and `result_fallback` (true when `HEAD` stands in).
+
+After each run, snapshot A runs one cumulative review of the run's result: `claude -p` in the
+scratch repository with the home, `--plugin-dir <snapshot>` and no cap of its own, and the fixed
+prompt `REVIEW_PROMPT` (`anomaly:review` cumulative on `<start commit>...<result_ref>`, last review
+yes, no file changed, findings in the finding-line shape). Its finding lines are read with
+`parse_findings`. When `parse_findings` refuses the answer (no text, or a line that starts like a
+finding but has another shape), the command writes the answer beside the run record as
+`REPLAY_REVIEW_FILE` (`replay-review-<arm>-<run>.txt`) and stops with an error that names the run,
+such as `A run 1`. The review's cost is not in the run's dollars. The record of each run is
+`REPLAY_ARM_RECORD_FILE` (`replay-run-A-1.json` to `replay-run-B-2.json`) and adds
+`minutes_per_ticket` (the elapsed minutes per merged ticket of the `build` lines of the run's
+session in the home's `work-units.jsonl`, as `worklog report` computes them; null when the session
+is unknown or merged no ticket), `blocker` and `high`. The review runs before the hidden tests are
+written in; they are written and run in the folder where the result branch is checked out (`git
+worktree list`). When no worktree holds the branch, the command adds one beside the scratch folder
+(`git worktree add <scratch>-result <branch>`) and runs them there. When the result is `HEAD`,
+they run in the scratch repository. After the last run the command prints the result line and exits 0 whatever the result.
+
+The A/B result (`replay_result`) reads the rule written before the runs
+([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the
+A runs and the B runs:
+
+- `result: void: A run <n> hit its cap` when an A run hit its cap (the first one is named), or
+  `result: void: no A run has elapsed minutes per merged ticket`;
+- `result: pass` when each B run's elapsed minutes per merged ticket is at least
+  `REPLAY_MINUTES_CUT_PCT` below the mean of the A runs that have a value, the mean B
+  list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` above the mean A dollars, B's
+  hidden tests passed are not fewer than A's, B's Blocker plus High count is not more than A's
+  (sums over runs), and no B run hit its cap;
+- else `result: fail: ` and each failed condition in that order, joined by `; `, for example
+  `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
+  hit its cap`. A B run with no value fails as `B run <n> has no elapsed minutes per merged ticket`.
+
+A dollars value or a passed count that is null is left out of its mean or sum.
 
 ## The build skill
 
@@ -3431,4 +3496,5 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0007](adr/0007-one-plugin-ports-and-adapters.md) one plugin with ports and adapters,
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
-[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price.
+[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
+[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.

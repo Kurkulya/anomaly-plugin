@@ -61,11 +61,12 @@ REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a f
 `--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
 a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends has its process tree killed and is
 capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run
-session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose
-tip contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that result by snapshot A (REVIEW_PROMPT,
-no cap; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
-and stops the command). The hidden tests run where the result is checked out. Then it prints replay_result's
-line.
+session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
+contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
+result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
+ended it; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
+and stops the command). The hidden tests run where the result is checked out, under the same wall-time limit
+(null counts when it ends them). Then it prints replay_result's line.
 """
 import glob
 import json
@@ -662,7 +663,7 @@ def clock():
 
 def kill_tree(process):
     """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
-    (run_claude starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
+    (run_limited starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
     process under it outlives the wall-time limit. A failed `taskkill` raises RecordError naming the pid; a process
     or process group already gone (TASKKILL_GONE, ProcessLookupError) is not an error."""
     if sys.platform == 'win32':
@@ -678,27 +679,17 @@ def kill_tree(process):
             pass
 
 
-def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
-    """(start, end, completed process, whether the wall-time limit ended it) of one `claude -p` run in the scratch
-    repository, with `prompt` (default: the config's) and, when `budget`, `--max-budget-usd`. When the limit
-    `timeout` (seconds) ends the run, its process tree is killed (kill_tree) and the output it left is collected.
-    The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an argument at a
-    newline, %, & or a quote."""
-    command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
-               '--permission-mode', PERMISSION_MODE]
-    if budget:
-        command += ['--max-budget-usd', replay.max_budget_usd]
-    env = {**os.environ, paths.HOME_ENV: str(replay.home)}
-    start = clock()
-    try:
-        process = subprocess.Popen(command, cwd=scratch, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
-                                   start_new_session=sys.platform != 'win32')
-    except OSError as error:
-        raise RecordError(f'cannot run claude: {error}') from None
+def run_limited(command, folder, timeout, env=None, text=None):
+    """(completed process, whether the wall-time limit `timeout` (seconds; None: no limit) ended it) of `command` in
+    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: the input is
+    left as it is). At the limit its process tree is killed (kill_tree) and the output it left is collected; when
+    the tree kill fails, the process itself is killed before the error. An OSError of the start is raised."""
+    process = subprocess.Popen(command, cwd=folder, env=env, stdin=None if text is None else subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
+                               errors='replace', start_new_session=sys.platform != 'win32')
     with process:
         try:
-            stdout, stderr = process.communicate(replay.prompt if prompt is None else prompt, timeout=timeout)
+            stdout, stderr = process.communicate(text, timeout=timeout)
             timed_out = False
         except subprocess.TimeoutExpired:
             try:
@@ -708,7 +699,28 @@ def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
                 raise
             stdout, stderr = process.communicate()
             timed_out = True
-    return start, clock(), subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
+
+
+def run_claude(replay, scratch, prompt=None, timeout=None):
+    """(start, end, completed process, whether the wall-time limit ended it) of one `claude -p` run in the scratch
+    repository, with `prompt` (default: the config's), `--max-budget-usd` and the limit `timeout` (seconds) of
+    run_limited. The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an
+    argument at a newline, %, & or a quote."""
+    command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
+               '--permission-mode', PERMISSION_MODE, '--max-budget-usd', replay.max_budget_usd]
+    env = {**os.environ, paths.HOME_ENV: str(replay.home)}
+    start = clock()
+    try:
+        done, timed_out = run_limited(command, scratch, timeout, env, replay.prompt if prompt is None else prompt)
+    except OSError as error:
+        raise RecordError(f'cannot run claude: {error}') from None
+    return start, clock(), done, timed_out
+
+
+def hit_cap(answer, timed_out):
+    """True when the wall-time limit or the budget cap (CAPPED_SUBTYPE in claude's answer) ended a run."""
+    return timed_out or answer.get('subtype') == CAPPED_SUBTYPE
 
 
 def run_answer(stdout):
@@ -762,21 +774,21 @@ def hidden_test_counts(output):
     return None, None
 
 
-def run_hidden_tests(replay, scratch):
-    """Write the hidden test files into the scratch repository, run the test command there; (passed, failed).
-    The command's first word is looked up on PATH, so a `.cmd` wrapper starts on Windows; a first word with a
-    path separator is looked up under the scratch repository, not the current folder."""
+def run_hidden_tests(replay, scratch, timeout=None):
+    """Write the hidden test files into the scratch repository, run the test command there; (passed, failed),
+    (None, None) when the wall-time limit `timeout` (seconds, run_limited) ends it. The command's first word is
+    looked up on PATH, so a `.cmd` wrapper starts on Windows; a first word with a path separator is looked up
+    under the scratch repository, not the current folder."""
     for path, text in replay.hidden_tests:
         files.write_text(scratch / path, text)
     first, *rest = replay.test_command
     if os.sep in first or (os.altsep and os.altsep in first):
         first = str(scratch / first)
     try:
-        done = subprocess.run([shutil.which(first) or first, *rest], cwd=scratch, capture_output=True, text=True,
-                              encoding='utf-8', errors='replace')
+        done, timed_out = run_limited([shutil.which(first) or first, *rest], scratch, timeout)
     except OSError as error:
         raise RecordError(f'cannot run the test command: {error}') from None
-    return hidden_test_counts(f'{done.stdout}\n{done.stderr}')
+    return (None, None) if timed_out else hidden_test_counts(f'{done.stdout}\n{done.stderr}')
 
 
 def write_record(path, record):
@@ -801,14 +813,15 @@ def build_run(replay, path, environ, timeout=None):
     record = {'snapshot_commit': replay.snapshot_commit, 'start': start, 'end': end,
               'exit_code': None if timed_out else done.returncode,
               'list_price_usd': session_dollars(session, paths.resolve_projects(None, environ), ticket_key),
-              'capped': timed_out or answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None, 'failed': None}
+              'capped': hit_cap(answer, timed_out), 'passed': None, 'failed': None}
     write_record(path, record)
     return scratch, first, session, record
 
 
-def add_test_counts(replay, scratch, path, record, folder=None):
-    """Run the hidden tests in `folder` (default: the scratch repository) and add their counts to the record."""
-    record['passed'], record['failed'] = run_hidden_tests(replay, folder or scratch)
+def add_test_counts(replay, scratch, path, record, folder=None, timeout=None):
+    """Run the hidden tests in `folder` (default: the scratch repository) under the wall-time limit `timeout` and
+    add their counts to the record."""
+    record['passed'], record['failed'] = run_hidden_tests(replay, folder or scratch, timeout)
     write_record(path, record)
     print(f'scratch repository: {scratch}')
     print(f'run record: {path}')
@@ -852,13 +865,20 @@ def result_tree(scratch, first):
     return result, folder, False
 
 
-def review_counts(replay, scratch, first, ref, kept, run_name):
-    """(Blocker count, High count) of the finding lines of one cumulative review of the run's result, from `first`
-    (the scratch repository's start commit) to `ref`, run with the config's `snapshot` (A) and no cap of its own.
-    An answer parse_findings refuses is written to `kept`, then raises RecordError naming the run `run_name`."""
-    _, _, done, _ = run_claude(replay, scratch, prompt=REVIEW_PROMPT.format(start=first, result=ref), budget=False)
-    text = run_answer(done.stdout).get('result')
-    text = text if isinstance(text, str) else ''
+def run_review(replay, scratch, first, ref, timeout):
+    """(answer text, whether a limit ended it) of one cumulative review of the run's result, from `first` (the
+    scratch repository's start commit) to `ref`, run with `replay`'s snapshot and `--max-budget-usd` and the
+    wall-time limit `timeout` (run_claude)."""
+    _, _, done, timed_out = run_claude(replay, scratch, prompt=REVIEW_PROMPT.format(start=first, result=ref),
+                                       timeout=timeout)
+    answer = run_answer(done.stdout)
+    text = answer.get('result')
+    return text if isinstance(text, str) else '', hit_cap(answer, timed_out)
+
+
+def review_counts(text, kept, run_name):
+    """(Blocker count, High count) of the finding lines of a review answer `text`. An answer parse_findings refuses
+    is written to `kept`, then raises RecordError naming the run `run_name`."""
     try:
         findings = parse_findings(text, f'the review of {run_name}')
     except RecordError as error:
@@ -982,10 +1002,12 @@ def run_replay(args, environ):
             ref, folder, record['result_fallback'] = result_tree(scratch, first)
             record['result_ref'] = ref
             write_record(path, record)
-            record['blocker'], record['high'] = review_counts(
-                replay, scratch, first, ref, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
+            text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout)
             write_record(path, record)
-            add_test_counts(replay, scratch, path, record, folder)
+            record['blocker'], record['high'] = review_counts(
+                text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
+            write_record(path, record)
+            add_test_counts(replay, scratch, path, record, folder, timeout)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B']))
     return 0

@@ -964,6 +964,7 @@ class ReplayCase(unittest.TestCase):
         self.events = []
         self.processes = 0
         self.taskkill_code = 0   # the exit code of the faked `taskkill`
+        self.faked_runs = {}     # command name: the run that stands in for it (popen_of)
         self.claude = None
         self.claude_calls = 0
         temp = mock.patch('tempfile.tempdir', str(self.root))   # the scratch repositories go under the test's root
@@ -1019,11 +1020,11 @@ class ReplayCase(unittest.TestCase):
 
     def popen_of(self, run):
         """The faked `subprocess.Popen`: a `claude` process runs `run(command, **options)` at its first
-        `communicate`; a `taskkill` is not run, its tree kill is the event ('tree-kill', pid, command); any
-        other command starts for real."""
+        `communicate`, a command named in self.faked_runs its own run there; a `taskkill` is not run, its tree
+        kill is the event ('tree-kill', pid, command); any other command starts for real."""
         def popen(command, *args, **kwargs):
             name = Path(str(command[0])).stem.lower()
-            if name not in ('claude', 'taskkill'):
+            if name not in ('claude', 'taskkill', *self.faked_runs):
                 self.commands.append([str(part) for part in command])
                 self.events.append(('start', [str(part) for part in command], kwargs.get('cwd')))
                 return REAL_POPEN(command, *args, **kwargs)
@@ -1034,7 +1035,7 @@ class ReplayCase(unittest.TestCase):
                 self.events.append(('tree-kill', numbers[-1] if numbers else None, [str(part) for part in command]))
                 run_it = lambda command, **options: subprocess.CompletedProcess(command, self.taskkill_code, '', '')
             else:
-                run_it = run
+                run_it = self.faked_runs.get(name, run)
             return FakeProcess(command, kwargs, run_it, self.events, pid)
         return popen
 
@@ -1280,7 +1281,8 @@ class AbReplayCase(ReplayCase):
     (`A1`, `A2`, `B1`, `B2` in call order within its arm); self.plan gives per run the keys `tokens`,
     `subtype`, `code`, `timeout` (the run ends by the wall-time limit), `builds` (work-unit lines the run
     writes into the home: (stage, ticket, started, ended)), `other_unit_builds` (such lines of another unit, same
-    session), `review` (the review run's text),
+    session), `review` (the review run's text), `review_subtype` (its result subtype), `review_timeout` (the
+    review ends by the wall-time limit),
     `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed)
@@ -1378,9 +1380,11 @@ class AbReplayCase(ReplayCase):
         call['key'] = built['key']
         session = f"{built['session']}-review"
         self.review_costs[built['key']] = self.write_transcript(session, [(5, 3_000_000)])   # dearer than any run
-        text = self.plan.get(built['key'], {}).get('review', 'No findings.')
-        stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': session,
-                             'result': text})
+        plan = self.plan.get(built['key'], {})
+        if plan.get('review_timeout'):
+            raise subprocess.TimeoutExpired(command, call['timeout'] or 0)
+        stdout = json.dumps({'type': 'result', 'subtype': plan.get('review_subtype', 'success'), 'is_error': False,
+                             'session_id': session, 'result': plan.get('review', 'No findings.')})
         return subprocess.CompletedProcess(command, 0, stdout, '')
 
     def append_work_units(self, session, rows, feature='demo-unit'):
@@ -1390,6 +1394,19 @@ class AbReplayCase(ReplayCase):
             json.dumps({'feature': feature, 'stage': stage, 'session': session, 'date': '2026-10-25',
                         'ticket': ticket, 'started': f'2026-10-25 {started}', 'ended': f'2026-10-25 {ended}'}) + '\n'
             for stage, ticket, started, ended in rows))
+
+    @contextlib.contextmanager
+    def tree_kill_faked(self):
+        """The host's tree kill, faked so that no real process or group is signalled: `taskkill` already is
+        (the Popen fake, Windows); elsewhere os.killpg and os.getpgid are, and a group kill is the event
+        ('tree-kill', group, signal). Only the host's branch runs: patching sys.platform or os.name would break
+        pathlib and the platform checks of other modules."""
+        if sys.platform == 'win32':
+            yield
+        else:
+            record = lambda group, signal: self.events.append(('tree-kill', group, signal))
+            with mock.patch('os.getpgid', side_effect=lambda pid: pid), mock.patch('os.killpg', side_effect=record):
+                yield
 
     def calls_of(self, kind):
         return [call for call in self.calls if call['kind'] == kind]
@@ -1474,19 +1491,6 @@ class AbRunsTest(AbReplayCase):
                 self.assertEqual({key: self.ab_record(key)['capped'] for key in AB_RECORDS},
                                  {'A1': False, 'A2': False, 'B1': True, 'B2': False})
 
-    @contextlib.contextmanager
-    def tree_kill_faked(self):
-        """The host's tree kill, faked so that no real process or group is signalled: `taskkill` already is
-        (the Popen fake, Windows); elsewhere os.killpg and os.getpgid are, and a group kill is the event
-        ('tree-kill', group, signal). Only the host's branch runs: patching sys.platform or os.name would break
-        pathlib and the platform checks of other modules."""
-        if sys.platform == 'win32':
-            yield
-        else:
-            record = lambda group, signal: self.events.append(('tree-kill', group, signal))
-            with mock.patch('os.getpgid', side_effect=lambda pid: pid), mock.patch('os.killpg', side_effect=record):
-                yield
-
     def test_a_run_the_wall_limit_ends_has_its_process_tree_killed_its_output_collected_and_is_recorded_capped(self):
         with self.tree_kill_faked():
             self.ab_ok(plan={'B1': {'timeout': True}}, flag_limits=False)
@@ -1528,6 +1532,21 @@ class AbRunsTest(AbReplayCase):
             self.ab_ok(plan={'B1': {'timeout': True}}, flag_limits=False)
         self.assertEqual(killpg.call_count, 1)
         self.assertIs(self.ab_record('B1')['capped'], True)
+
+    def test_the_hidden_test_command_gets_the_wall_time_limit_in_a_new_session_and_counts_null_when_it_ends_it(self):
+        def slow_tests(command, **options):
+            self.events.append(('slow-tests', options['timeout'], options.get('start_new_session')))
+            raise subprocess.TimeoutExpired(command, options['timeout'])
+
+        self.faked_runs['slow-tests'] = slow_tests
+        with self.tree_kill_faked():
+            self.ab_ok(flag_limits=False, test_command=['slow-tests'])
+        self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
+                         [('slow-tests', 2 * SPIKE_MINUTES * 60, sys.platform != 'win32')] * 4)
+        self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)
+        for key in AB_RECORDS:
+            with self.subTest(run=key):
+                self.assertEqual((self.ab_record(key)['passed'], self.ab_record(key)['failed']), (None, None))
 
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),
@@ -1629,7 +1648,7 @@ class AbResultBranchTest(AbReplayCase):
 
 
 class AbReviewTest(AbReplayCase):
-    def test_snapshot_a_reviews_each_runs_result_with_the_fixed_prompt_and_no_cap_of_its_own(self):
+    def test_snapshot_a_reviews_each_runs_result_with_the_fixed_prompt_and_the_runs_budget_cap(self):
         self.ab_ok()
         reviews = self.calls_of('review')
         self.assertEqual(len(reviews), 4)
@@ -1641,7 +1660,8 @@ class AbReviewTest(AbReplayCase):
                 self.assertIn('-p', call['command'])
                 self.assertEqual(Path(call['command'][call['command'].index('--plugin-dir') + 1]), self.snapshot)
                 self.assertEqual(Path(call['env'][paths.HOME_ENV]), self.home)
-                self.assertNotIn('--max-budget-usd', call['command'])
+                self.assertAlmostEqual(float(call['command'][call['command'].index('--max-budget-usd') + 1]),
+                                       2 * SPIKE_USD, places=6)
                 self.assertIsNone(call['timeout'])
                 prompt = call['input']
                 self.assertIn('anomaly:review', prompt)
@@ -1651,6 +1671,28 @@ class AbReviewTest(AbReplayCase):
                 head = re.search(r'([0-9a-f]{7,40})\.\.\.HEAD', prompt)
                 self.assertIsNotNone(head, prompt)
                 self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))
+
+    def test_the_review_gets_the_wall_time_limit_of_the_runs_when_the_flag_does_not_limit_the_login(self):
+        self.ab_ok(flag_limits=False)
+        reviews = self.calls_of('review')
+        self.assertEqual(len(reviews), 4)
+        for call in reviews:
+            with self.subTest(run=call['key']):
+                self.assertEqual(call['timeout'], 2 * SPIKE_MINUTES * 60)
+                self.assertAlmostEqual(float(call['command'][call['command'].index('--max-budget-usd') + 1]),
+                                       2 * SPIKE_USD, places=6)
+
+    def test_a_review_the_budget_cap_ended_is_recorded_as_review_capped(self):
+        self.ab_ok(plan={'A2': {'review_subtype': 'error_max_budget_usd'}})
+        self.assertEqual({key: self.ab_record(key)['review_capped'] for key in AB_RECORDS},
+                         {'A1': False, 'A2': True, 'B1': False, 'B2': False})
+
+    def test_a_review_the_wall_limit_ends_has_its_tree_killed_and_is_recorded_before_its_empty_answer_stops(self):
+        with self.tree_kill_faked():
+            result = self.ab(plan={'A1': {'review_timeout': True}}, flag_limits=False)
+        assert_cli_error(self, result, 'A run 1')
+        self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 1, self.events)
+        self.assertIs(self.ab_record('A1')['review_capped'], True)
 
     def test_a_run_record_keeps_the_blocker_and_high_counts_of_its_review_and_not_the_review_cost(self):
         text = {'A1': [finding('Blocker', 'a.py', 1), finding('High', 'a.py', 2), finding('High', 'a.py', 3),

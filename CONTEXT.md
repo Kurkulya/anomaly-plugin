@@ -83,3 +83,4 @@
 | **stress lens** | One way the stress agent (`anomaly:stress`) argues against a draft recommendation: `redteam`, `premortem` or `blindspots` (ADR-0042). | stress mode, stress check |
 | **light mode** | A `decide` run with 1 research agent and 1 stress lens (ADR-0041). | quick mode, lite |
 | **full mode** | A `decide` run with one research agent per topic and all 3 stress lenses (ADR-0041). | deep mode, complete mode |
+| **plain change** | A speed change that keeps every agent's inputs and steps the same; it is proven by a direct timing or behaviour test and merges with no A/B replay (ADR-0043). | non-lever, mechanical change |

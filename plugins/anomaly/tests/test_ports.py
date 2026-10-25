@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from anomaly_loop import constants, ports, profile, repolayer
-from tests.fixtures import GitFixture, run_cli, write_text
+from tests.fixtures import GitFixture, SharedRepoMixin, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
@@ -43,14 +43,14 @@ def parse(out):
     return found
 
 
-class PortsCase(unittest.TestCase):
+class PortsCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.home = self.root / 'home'
         self.home.mkdir()
-        self.repo = GitFixture(self.root / 'demo')
+        self.repo = self.built(lambda folder: GitFixture(folder / 'demo'))
 
     def write_profile(self, *lines):
         write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
@@ -69,6 +69,8 @@ class PortsCase(unittest.TestCase):
 
 
 class PortTableTest(PortsCase):
+    shared_repo = True
+
     def test_empty_profile_puts_every_port_on_its_core_default(self):
         found = self.section(self.ports(), 'port')
         self.assertEqual(set(found), PORT_NAMES)
@@ -209,6 +211,8 @@ class ProfileKeysTest(unittest.TestCase):
 
 
 class ModelRolesTest(PortsCase):
+    shared_repo = True
+
     def resolved_models(self):
         return ports.resolve(self.home, self.repo.root).models
 
@@ -311,6 +315,8 @@ class ModelRolesTest(PortsCase):
 
 
 class UserStopsTest(PortsCase):
+    shared_repo = True
+
     """D-6, D-20: the `user_stops` key of the profile and the override file; the line is USER_STOP_LINE."""
 
     def printed(self):
@@ -388,6 +394,8 @@ class UserStopsTest(PortsCase):
 
 
 class BudgetTest(PortsCase):
+    shared_repo = True
+
     """AC-48, D-15, D-69: the `mr_lines` key of the profile sets the MR size budget; the line is BUDGET_LINE."""
 
     def printed(self):

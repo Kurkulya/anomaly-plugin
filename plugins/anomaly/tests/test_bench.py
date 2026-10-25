@@ -1487,12 +1487,30 @@ class AbRunsTest(AbReplayCase):
     def test_a_failed_taskkill_of_a_run_the_wall_limit_ends_is_an_error_naming_the_pid(self):
         if sys.platform != 'win32':
             self.skipTest('taskkill is the Windows branch of the tree kill')
-        self.taskkill_code = 128
+        self.taskkill_code = 1
         with self.tree_kill_faked():
             result = self.ab(plan={'B1': {'timeout': True}}, flag_limits=False)
         kills = [event for event in self.events if event[0] == 'tree-kill']
         self.assertEqual(len(kills), 1, self.events)
         assert_cli_error(self, result, str(kills[0][1]))
+
+    def test_a_taskkill_of_a_process_already_gone_is_no_error_and_the_run_is_capped(self):
+        if sys.platform != 'win32':
+            self.skipTest('taskkill is the Windows branch of the tree kill')
+        self.taskkill_code = 128   # taskkill: the process is already gone
+        with self.tree_kill_faked():
+            self.ab_ok(plan={'B1': {'timeout': True}}, flag_limits=False)
+        self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 1, self.events)
+        self.assertIs(self.ab_record('B1')['capped'], True)
+
+    def test_a_process_group_already_gone_is_no_error_and_the_run_is_capped(self):
+        if sys.platform == 'win32':
+            self.skipTest('os.killpg is the POSIX branch of the tree kill')
+        with mock.patch('os.getpgid', side_effect=lambda pid: pid), \
+                mock.patch('os.killpg', side_effect=ProcessLookupError) as killpg:
+            self.ab_ok(plan={'B1': {'timeout': True}}, flag_limits=False)
+        self.assertEqual(killpg.call_count, 1)
+        self.assertIs(self.ab_record('B1')['capped'], True)
 
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),

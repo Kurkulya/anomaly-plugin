@@ -127,6 +127,7 @@ AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.
 BLOCKER, HIGH, *_ = FINDING_SEVERITIES
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
+TASKKILL_GONE = 128                  # taskkill's exit code when the process is already gone
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false',
                   'core.hooksPath=')   # empty: no hook of the user's git configuration runs on the scratch commit
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
@@ -663,11 +664,11 @@ def kill_tree(process):
     """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
     (run_claude starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
     process under it outlives the wall-time limit. A failed `taskkill` raises RecordError naming the pid; a process
-    group already gone is not an error."""
+    or process group already gone (TASKKILL_GONE, ProcessLookupError) is not an error."""
     if sys.platform == 'win32':
         done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
                               encoding='utf-8', errors='replace')
-        if done.returncode != 0:
+        if done.returncode not in (0, TASKKILL_GONE):
             raise RecordError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
                               f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
     else:

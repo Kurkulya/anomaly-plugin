@@ -1643,11 +1643,18 @@ class VerifyCommitCountTest(CalibrateCase):
     def test_the_commits_to_skills_and_anomaly_loop_since_the_sha_are_counted_and_no_commit_prints_no_line(self):
         self.baseline_and_after(before_active=20, after_active=10)
         declared = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
-        for relative, text in (('skills/calibrate/SKILL.md', 'c\n'), ('anomaly_loop/calibrate.py', '# code\n'),
-                               ('docs/reference.md', '# docs\n')):
+        def change(relative, text):
             path = f'plugins/anomaly/{relative}'
             self.repo.write(path, text)
             self.repo.commit([path], f'feat: {relative}', FIX_DAY)
+        self.repo.git('branch', 'side')
+        change('anomaly_loop/calibrate.py', '# code\n')
+        change('docs/reference.md', '# docs\n')
+        self.repo.git('checkout', '-q', 'side')
+        change('skills/calibrate/SKILL.md', 'c\n')
+        self.repo.git('checkout', '-q', '-')
+        # the merge differs from both parents in the counted folders, so only --no-merges keeps it out of the count
+        self.repo.git('merge', '-q', '--no-ff', '-m', 'merge side', 'side', when=FIX_DAY)
         self.experiment(commit=declared)
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))

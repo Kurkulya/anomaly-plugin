@@ -772,10 +772,16 @@ model cost:
   against the 14 days before, under `## Per merged ticket: last 14 days vs the 14 before (n =
   merged tickets)`. A work unit belongs to the window of the day its last `build` line ended; the
   units of a window are pooled (their dollars, elapsed minutes and merged tickets each added up,
-  then divided), by the rules of the `cost:` line of `worklog report`, and a session with no
-  `cost_usd` adds no dollars. Each line is `- <label> <last> (n=<merged>) vs <before>
-  (n=<merged>)`, dollars with two decimals and minutes with one, `-` for a window with no merged
-  ticket. The section is left out when neither window has a merged ticket. Display only, never an
+  then divided), by the rules of the `cost:` line of `worklog report`. The elapsed minutes pool
+  every unit of the window, and their n is all its merged tickets. The dollars pool only the
+  units whose sessions are all measured and priced (`worklog.is_priced`), so their n is the merged
+  tickets of those units, and each window names the units it left out:
+  `- list-price dollars 5.50 (n=3, 1 unit without a price left out) vs 7.00 (n=2, 4 units without
+  a price left out)`; with none left out, `- list-price dollars 5.50 (n=3) vs 7.00 (n=2)`; a window
+  whose units are all left out shows `none`: `vs none (n=0, 4 units without a price left out)`.
+  The minutes line is `- elapsed minutes <last> (n=<merged>) vs <before> (n=<merged>)`. Dollars
+  have two decimals and minutes one, `-` for a window with no merged ticket. The section is left
+  out when neither window has a merged ticket. Display only, never an
   experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
 
 A section with nothing to show is left out, except Experiment results, which always shows.
@@ -1509,7 +1515,7 @@ done: 1
 failed: 1 (02-bravo)
 open: 2 (03-charlie, 04-delta)
 next: 03-charlie
-cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50, elapsed minutes per merged ticket 35.0
+cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes per merged ticket 40.0, list-price dollars per merged ticket 2.50 (1 of 3 sessions without a price), elapsed minutes per merged ticket 35.0
 ```
 
 - The lines come in this order, and the label opens each line. The three counts split the tickets:
@@ -2621,15 +2627,21 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   stages it holds, and the report counts the sessions that hold more than one ticket. The last line
   is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens, the minutes, the
   list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
-  merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's sessions (see
-  measure); the **elapsed minutes** run from the first `build` start to the last `build` end, minus
+  merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's priced sessions
+  (see measure); a session is **priced** when its row has a `cost_usd` total and an empty
+  `unpriced_calls_by_model` (`worklog.is_priced`). When some measured sessions are not priced, the
+  dollars are followed by how many, out of the measured sessions:
+  `list-price dollars per merged ticket 4.10 (3 of 9 sessions without a price)`; when none is
+  priced, the dollars are `none`: `list-price dollars per merged ticket none (9 of 9 sessions
+  without a price)`; with all priced, only the number: `list-price dollars per merged ticket 4.10`.
+  The **elapsed minutes** run from the first `build` start to the last `build` end, minus
   every gap longer than `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) in which no `build`
   line is open, so parallel tickets count once (`worklog.elapsed_minutes`); a `build` line without
   both times is left out of the span. Both are display only, never an experiment metric
   ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
   token number, because one session holds many tickets. A unit with no merged ticket prints no
   per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`; a measured session with no `cost_usd` adds no dollars and is
+  with a hint to run `measure`; a measured session that is not priced adds no dollars and is also
   counted on a `sessions without a list price: N (left out of the dollars)` line before `cost:`. A
   unit with no lines stops the command with an `anomaly:` line that names the units that exist.
 

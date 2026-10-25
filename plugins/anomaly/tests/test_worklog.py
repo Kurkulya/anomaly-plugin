@@ -644,11 +644,15 @@ class ElapsedAndDollarsTest(ReportCase):
                 self.line('build', 'sess-d', '14:00', started='13:20', ticket='04', feature=self.SPAN),
                 *extra]
 
-    def write_span(self, lines, unpriced=()):
+    def write_span(self, lines, unpriced=(), unpriced_calls=()):
+        """Sessions in `unpriced` have no cost_usd; those in `unpriced_calls` have one with a call on a model with no
+        price row."""
         write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
         write_metrics_rows(self.home, [
             metrics_row(session, self.DAY, weighted=1000.0,
-                        **({} if session in unpriced else {'cost_usd': {'total': price}}))
+                        **({} if session in unpriced else {'cost_usd': {
+                            'total': price, 'unpriced_calls_by_model': {'claude-opus-4-8': 1} if session in
+                            unpriced_calls else {}}}))
             for session, price in self.PRICES.items()])
 
     def cost_of(self, lines):
@@ -679,16 +683,18 @@ class ElapsedAndDollarsTest(ReportCase):
         self.assertTrue(value_in(added, '2.5'), cost)
         self.assertTrue(value_in(added, '45'), cost)
 
-    def test_dollars_sum_only_the_priced_sessions_and_the_report_counts_the_sessions_without_a_price(self):
-        """AC-12: b and d have no cost_usd, so a and c give 6.0 dollars, 1.5 per merged ticket."""
-        self.write_span(self.span_lines(), unpriced=('sess-b', 'sess-d'))
-        lines = self.report_lines(self.SPAN)
-        cost = self.cost_of(lines)
-        self.assertTrue(value_in(cost, '1.5'), cost)
-        self.assertFalse(value_in(cost, '2.5'), cost)
-        named = [line for line in lines if value_in(line, '2')
-                 and any(word in line.lower() for word in ('cost_usd', 'price', 'priced', 'dollar', 'usd', '$'))]
-        self.assertTrue(named, lines)
+    def test_dollars_sum_only_the_priced_sessions_and_the_cost_line_names_the_sessions_without_a_price(self):
+        """AC-12, AC-13 amended: b has no cost_usd and d a call with no price row, so a and c give 6.0 dollars, 1.5
+        per merged ticket; with all four unpriced the dollars are none."""
+        cases = {((), ()): '2.50',
+                 (('sess-b',), ('sess-d',)): '1.50 (2 of 4 sessions without a price)',
+                 (tuple(self.PRICES), ()): 'none (4 of 4 sessions without a price)'}
+        for (unpriced, unpriced_calls), dollars in cases.items():
+            with self.subTest(dollars=dollars):
+                self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls)
+                self.assertEqual(self.cost_of(self.report_lines(self.SPAN)),
+                                 f'{self.EXISTING}, list-price dollars per merged ticket {dollars}, '
+                                 'elapsed minutes per merged ticket 45.0')
 
 
 class ReportReadOnlyTest(ReportCase):

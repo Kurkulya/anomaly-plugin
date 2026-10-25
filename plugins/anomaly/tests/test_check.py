@@ -7,6 +7,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -14,8 +16,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from anomaly_loop import check, cli, subagent_gate
+from tests.fixtures import PLUGIN, GitFixture, assert_cli_error, run_cli, write_text
 
 TEST_PATH = 'tests/test_a.py'
 TICKET_TEXT = """# 06: A ticket
@@ -1267,3 +1269,58 @@ class SubagentBashCliTest(unittest.TestCase):
     def test_input_that_is_not_json_prints_nothing_and_exits_0(self):
         """AC-27, the input-parse path."""
         self.assertEqual(self.run_check('not json {'), (0, '', ''))
+
+
+class ScriptImportsTest(unittest.TestCase):
+    """`scripts/anomaly.py` as a real subprocess; a runner reports which `anomaly_loop` modules it imported."""
+    SCRIPT = PLUGIN / 'scripts' / 'anomaly.py'
+    RUNNER = ('import json, os, runpy, sys\n'
+              'script = sys.argv[1]\n'
+              'sys.argv = sys.argv[1:]\n'
+              'code = 0\n'
+              'try:\n'
+              '    runpy.run_path(script, run_name="__main__")\n'
+              'except SystemExit as stop:\n'
+              '    code = stop.code or 0\n'
+              'with open(os.environ["IMPORTS_FILE"], "w", encoding="utf-8") as out:\n'
+              '    json.dump(sorted(m for m in sys.modules if m.startswith("anomaly_loop")), out)\n'
+              'sys.exit(code)\n')
+
+    def run_script(self, *argv, stdin=''):
+        """Returns (exit code, stdout, stderr, the `anomaly_loop` modules imported)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            dump = Path(tmp) / 'imports.json'
+            env = {**os.environ, 'IMPORTS_FILE': str(dump), 'PYTHONUTF8': '1'}
+            done = subprocess.run([sys.executable, '-c', self.RUNNER, str(self.SCRIPT), *argv], input=stdin,
+                                  capture_output=True, text=True, encoding='utf-8', env=env, cwd=tmp)
+            imported = json.loads(dump.read_text(encoding='utf-8')) if dump.exists() else None
+        return done.returncode, done.stdout, done.stderr, imported
+
+    def command_modules_imported(self, imported):
+        return {name for name in (f'anomaly_loop.{c}' for c in cli.COMMANDS) if name in imported}
+
+    def test_a_call_imports_only_its_own_command_module(self):
+        """AC-15."""
+        with tempfile.TemporaryDirectory() as home:
+            code, out, err, imported = self.run_script('ports', '--home', home)
+        self.assertIsNotNone(imported, err)
+        self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports'})
+
+    def test_the_hook_without_agent_id_or_for_the_exempt_agent_or_with_non_json_exits_0_importing_no_command_module(self):
+        """AC-18."""
+        no_agent = hook_input('echo x > f')
+        del no_agent['agent_id']
+        exempt = hook_input('echo x > f', agent_type=subagent_gate.SUBAGENT_BASH_EXEMPT)
+        for label, text in (('no agent_id', json.dumps(no_agent)), ('exempt agent', json.dumps(exempt)),
+                            ('not JSON', 'not json {')):
+            with self.subTest(label):
+                code, out, err, imported = self.run_script('check', 'subagent-bash', stdin=text)
+                self.assertEqual((code, out, err), (0, '', ''))
+                self.assertEqual(self.command_modules_imported(imported), set())
+
+    def test_the_hook_with_a_subagent_heredoc_prints_the_deny(self):
+        """AC-19, through the script: the stdin the early exit read is passed on to the check."""
+        code, out, err, imported = self.run_script('check', 'subagent-bash',
+                                                   stdin=json.dumps(hook_input('cat <<EOF\nx\nEOF')))
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')

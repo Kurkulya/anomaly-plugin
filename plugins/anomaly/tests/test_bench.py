@@ -1602,9 +1602,11 @@ class AbRunsTest(AbReplayCase):
         limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench.REPLAY_TEST_MINUTES * 60))
         for flag_limits, limit in limits:
             with self.subTest(flag_limits=flag_limits):
+                self.home, self.calls, self.built = self.root / f'home-{flag_limits}', [], {'A': 0, 'B': 0}
+                self.write_stops(**{stop: 'auto' for stop, _ in constants.USER_STOPS})
                 self.events.clear()
                 with self.tree_kill_faked():
-                    self.ab_ok(flag_limits=flag_limits, test_command=['slow-tests'])
+                    self.ab_ok(flag_limits=flag_limits, test_command=['slow-tests'], home=str(self.home))
                 self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
                                  [('slow-tests', limit, sys.platform != 'win32')] * 4)
                 self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)

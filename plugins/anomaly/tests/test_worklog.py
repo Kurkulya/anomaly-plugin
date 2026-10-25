@@ -13,8 +13,8 @@ import unittest
 from pathlib import Path
 
 from anomaly_loop import addenda, cli
-from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, write_metrics_rows,
-                            write_text)
+from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
+                            write_metrics_rows, write_text)
 
 TODAY = NOW.date().isoformat()
 LATER = NOW.replace(day=9)
@@ -615,15 +615,6 @@ class ReportTest(ReportCase):
         self.assertEqual(len(costs), 1, lines)
         self.assertEqual(costs[0].count('per merged ticket'), 4, costs[0])   # tokens, minutes, dollars, elapsed
         self.assertTrue(number_in(costs[0], 2034) and number_in(costs[0], 47), costs[0])
-
-
-def value_in(text, value):
-    """True when the decimal `value` (given as text, such as '2.5' or '45') stands alone in `text`; a
-    fraction may carry trailing zeros, a whole number may carry `.0`."""
-    plain = re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)
-    whole, _, fraction = value.partition('.')
-    tail = rf'\.{fraction}0*' if fraction else r'(?:\.0+)?'
-    return re.search(rf'(?<![\d.]){whole}{tail}(?![\d.])', plain) is not None
 
 
 class ElapsedAndDollarsTest(ReportCase):

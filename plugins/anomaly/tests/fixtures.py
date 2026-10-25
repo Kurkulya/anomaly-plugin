@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -231,3 +232,12 @@ def assert_cli_error(test, result, *fragments):
     for fragment in fragments:
         test.assertIn(fragment, err)
     test.assertNotIn('Traceback', out + err)
+
+
+def value_in(text, value):
+    """True when the decimal `value` (given as text, such as '2.5' or '45') stands alone in `text`; a
+    fraction may carry trailing zeros, a whole number may carry `.0`."""
+    plain = re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)
+    whole, _, fraction = value.partition('.')
+    tail = rf'\.{fraction}0*' if fraction else r'(?:\.0+)?'
+    return re.search(rf'(?<![\d.]){whole}{tail}(?![\d.])', plain) is not None

@@ -7,8 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, digest, ideas, index, profile, records, worklog
-from tests.fixtures import anomaly_text, context, run_cli, write_experiment_anomaly, write_text
-from tests.test_worklog import value_in
+from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
 class DigestCase(unittest.TestCase):

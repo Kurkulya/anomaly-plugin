@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import cli
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import GitFixture, SharedRepoMixin, assert_cli_error, run_cli, write_text
 
 PROJECT = 'projects/group%2Fsub%2Fproject'
 NETWORK_ERROR = 'Get "https://example.com/api/v4/projects": dial tcp: i/o timeout'
@@ -56,18 +56,23 @@ class FakeGlab:
         return [call[-1] for call in self.calls]
 
 
-class CiCase(unittest.TestCase):
+class CiCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.home = self.root / 'home'
         self.home.mkdir()
-        self.repo = GitFixture(self.root / 'demo')
-        self.repo.write('a.txt', 'a\n')
-        self.sha = self.repo.commit(['a.txt'], 'one', date(2026, 10, 1))
-        self.repo.git('remote', 'add', 'origin', 'git@gitlab.com:group/sub/project.git')
+        self.repo, self.sha = self.shared_build(self.build_repo)
         self.fake = FakeGlab()
+
+    @staticmethod
+    def build_repo(folder):
+        repo = GitFixture(folder / 'demo')
+        repo.write('a.txt', 'a\n')
+        sha = repo.commit(['a.txt'], 'one', date(2026, 10, 1))
+        repo.git('remote', 'add', 'origin', 'git@gitlab.com:group/sub/project.git')
+        return repo, sha
 
     def use_glab(self):
         """Fake the CI tool at its wrapper; raises when the wrapper does not exist yet."""
@@ -352,6 +357,7 @@ class WatchTest(CiCase):
 
 class NetworkFailureTest(CiCase):
     """A network failure never reads as green: it is retried, and a watch that gives up never exits 0."""
+    shared_repo = True
 
     def setUp(self):
         super().setUp()
@@ -419,6 +425,8 @@ class NetworkFailureTest(CiCase):
 
 
 class LogTest(CiCase):
+    shared_repo = True
+
     def setUp(self):
         super().setUp()
         self.set_ci()
@@ -483,6 +491,8 @@ class LogTest(CiCase):
 
 
 class UsageTest(CiCase):
+    shared_repo = True
+
     def help_text(self, *argv):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):

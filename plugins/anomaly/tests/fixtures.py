@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -148,6 +149,32 @@ class GitFixture:
 
     def status(self):
         return self.git('status', '--porcelain', '--untracked-files=all').splitlines()
+
+
+class SharedRepoMixin:
+    """For a TestCase base whose setUp builds a git repository through `self.shared_build(build)`. A subclass
+    whose tests never write into that repository sets `shared_repo = True`: `build(folder)` then runs
+    once per class, in a folder of its own, and every test gets the same result; any other class runs
+    it per test in `self.root`."""
+    shared_repo = False
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if cls.shared_repo:
+            tmp = tempfile.TemporaryDirectory()
+            cls.addClassCleanup(tmp.cleanup)
+            cls.shared_root = Path(tmp.name).resolve()
+            cls.shared_built = False
+
+    def shared_build(self, build):
+        if not self.shared_repo:
+            return build(self.root)
+        cls = type(self)
+        if not cls.shared_built:
+            cls.shared_value = build(cls.shared_root)
+            cls.shared_built = True
+        return cls.shared_value
 
 
 def observed(signature='slow-check', **changes):

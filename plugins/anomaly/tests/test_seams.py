@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import cli
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import GitFixture, SharedRepoMixin, assert_cli_error, run_cli, write_text
 
 PARSE = 'def parse():\n    pass\n\n\ndef load():\n    pass\n'
 LEDGER = """# Seam ledger — demo
@@ -27,7 +27,7 @@ A closing note that names plugins/x/old.py but is not a ledger line.
 """
 
 
-class SeamsTestCase(unittest.TestCase):
+class SeamsTestCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -35,7 +35,7 @@ class SeamsTestCase(unittest.TestCase):
         self.home = self.root / 'home'
         self.home.mkdir()
         self.ledger = self.root / 'ledger' / 'seams.md'
-        self.repo = GitFixture(self.root / 'repo')
+        self.repo = self.shared_build(lambda folder: GitFixture(folder / 'repo'))
 
     def seams(self, action, *argv, ledger=None):
         return run_cli('seams', action, str(ledger or self.ledger), *argv, '--home', str(self.home))
@@ -45,6 +45,8 @@ class SeamsTestCase(unittest.TestCase):
 
 
 class RegistryTest(SeamsTestCase):
+    shared_repo = True
+
     def test_seams_is_registered_once_and_lists_prune_and_add(self):
         self.assertEqual(cli.COMMANDS.count('seams'), 1)
         out = io.StringIO()
@@ -63,6 +65,8 @@ class RegistryTest(SeamsTestCase):
 
 
 class AddTest(SeamsTestCase):
+    shared_repo = True
+
     def add(self, **values):
         fields = dict(name='ledger writer', owner='plugins/anomaly/anomaly_loop/seams.py',
                       replaces='hand edits of seams.md', ticket='06')

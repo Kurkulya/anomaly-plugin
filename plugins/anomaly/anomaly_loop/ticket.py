@@ -310,8 +310,25 @@ def state_lines(text, key_line=KEY_LINE_CORE):
     return shown
 
 
+def resolve_reference(path):
+    """The ticket file a ticket argument names: `<unit folder>/NN` is the one `tickets/NN-*.md` file of that
+    folder; any other argument (a full file path, an existing file) is returned as given."""
+    given = Path(path)
+    if not records.is_ticket_number(given.name) or given.exists():
+        return path
+    matches = find_blockers(given.parent / 'tickets', given.name)
+    if len(matches) != 1:
+        if matches:
+            raise RecordError(f'{len(matches)} ticket files match {given.name} in {given.parent}: '
+                              + ', '.join(match.name for match in matches))
+        raise RecordError(f'no ticket file {given.name}-*.md in {given.parent / "tickets"} '
+                          f'(folder {given.parent}, number {given.name})')
+    return matches[0]
+
+
 def load(path, key_line=KEY_LINE_CORE):
     """(text, Ticket) of a ticket file, read as bytes so no line ending is translated."""
+    path = resolve_reference(path)
     text = read_text(path)
     return text, parse(text, slug=Path(path).stem, key_line=key_line)
 
@@ -329,7 +346,12 @@ def read_text(path, what='ticket'):
 
 def find_blocker(folder, number):
     """The ticket file `<number>-*.md` beside the ticket, or None."""
-    return next(iter(sorted(Path(folder).glob(f'{number}-*.md'))), None)
+    return next(iter(find_blockers(folder, number)), None)
+
+
+def find_blockers(folder, number):
+    """Every ticket file `<number>-*.md` in the folder, sorted."""
+    return sorted(Path(folder).glob(f'{number}-*.md'))
 
 
 def unfinished_blockers(folder, parsed):
@@ -719,6 +741,7 @@ def register(commands, common):
 
 def edit(path, change):
     """Read the ticket, apply `change(text)` and save; a refusal names the file."""
+    path = resolve_reference(path)
     text = read_text(path)
     try:
         files.write_text(path, change(text))
@@ -737,20 +760,22 @@ def print_blocker_warnings(path, parsed):
 
 
 def run_show(args, environ):
-    text = read_text(args.ticket)   # a missing ticket is named before its folder is resolved
-    key_line = ports.key_line(paths.resolve_home(args.home, environ), Path(args.ticket).parent)
-    parsed = parse(text, slug=Path(args.ticket).stem, key_line=key_line)
+    ticket = resolve_reference(args.ticket)
+    text = read_text(ticket)   # a missing ticket is named before its folder is resolved
+    key_line = ports.key_line(paths.resolve_home(args.home, environ), Path(ticket).parent)
+    parsed = parse(text, slug=Path(ticket).stem, key_line=key_line)
     for line in state_lines(text, key_line):
         print(line)
-    print_blocker_warnings(args.ticket, parsed)
+    print_blocker_warnings(ticket, parsed)
     return 0
 
 
 def run_gate(args, environ):
-    _, parsed = load(args.ticket)
-    print_blocker_warnings(args.ticket, parsed)
-    unfinished = unfinished_blockers(Path(args.ticket).parent, parsed)
-    for line in blocker_lines(args.ticket, unfinished):
+    ticket = resolve_reference(args.ticket)
+    parsed = parse(read_text(ticket), slug=Path(ticket).stem)
+    print_blocker_warnings(ticket, parsed)
+    unfinished = unfinished_blockers(Path(ticket).parent, parsed)
+    for line in blocker_lines(ticket, unfinished):
         print(line)
     if waits(parsed):
         print(wait_text(parsed))

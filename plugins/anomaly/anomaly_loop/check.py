@@ -46,7 +46,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, ticket
+from . import files, gitrepo, log, paths, ports, subagent_gate, ticket
 from .constants import (KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
@@ -660,7 +660,6 @@ def slice(folder, key_line=KEY_LINE_CORE):
 
 # ---------- subagent-bash ----------
 
-SUBAGENT_BASH_EXEMPT = 'anomaly:survey'   # its brief allows shell writes (ADR-0022)
 SHELL_OPERATOR_CHARS = ';&|<>()`'
 SHELL_OPERATOR = re.compile(r'&>>|&>|>>|>\||>&|<<<|<<|<&|&&|\|\||\|&|.')
 FILE_REDIRECTS = frozenset({'>', '>>', '>|', '&>', '&>>'})
@@ -913,7 +912,7 @@ def shell_write(command):
 def subagent_bash(data):
     """The deny for a subagent's Bash call (the parsed PreToolUse hook input) that writes a file through the
     shell, or None to allow it. The main window has no `agent_id` and returns before the command is read."""
-    if not isinstance(data, dict) or not data.get('agent_id') or data.get('agent_type') == SUBAGENT_BASH_EXEMPT:
+    if not subagent_gate.reads(data):
         return None
     tool_input = data.get('tool_input')
     command = tool_input.get('command') if isinstance(tool_input, dict) else None
@@ -1042,7 +1041,8 @@ def run_subagent_bash(args, environ):
 
 
 def run_pre_merge(args, environ):
-    _, parsed = ticket.load(args.ticket)
+    path = ticket.resolve_reference(args.ticket)   # a `<unit folder>/NN` reference becomes its ticket file
+    parsed = ticket.parse(ticket.read_text(path), slug=Path(path).stem)
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
     gitrepo.refresh_index(repo)
@@ -1053,7 +1053,7 @@ def run_pre_merge(args, environ):
         return 1
     for line in notes:
         print(line)
-    print(f'pre-merge check passed for {Path(args.ticket).name} at {gitrepo.short(head)}')
+    print(f'pre-merge check passed for {Path(path).name} at {gitrepo.short(head)}')
     return 0
 
 

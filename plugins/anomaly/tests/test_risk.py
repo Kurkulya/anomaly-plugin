@@ -10,20 +10,25 @@ from datetime import date
 from pathlib import Path
 
 from anomaly_loop import cli, gitrepo, risk
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import GitFixture, SharedRepoMixin, assert_cli_error, run_cli, write_text
 
 NO_MATCH = 'no risk area matched'
 
 
-class RiskCase(unittest.TestCase):
+class RiskCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.home = self.root / 'home'
-        self.repo = GitFixture(self.root / 'repo')
-        self.repo.write('README.md', 'a repository\n')
-        self.repo.commit(['README.md'], 'chore: start', date(2026, 10, 1))
+        self.repo = self.shared_build(self.build_repo)
+
+    @staticmethod
+    def build_repo(folder):
+        repo = GitFixture(folder / 'repo')
+        repo.write('README.md', 'a repository\n')
+        repo.commit(['README.md'], 'chore: start', date(2026, 10, 1))
+        return repo
 
     def change(self, *names, text='changed\n'):
         """Commit new or edited files (relative paths) on top of the repository; a name given as
@@ -50,6 +55,8 @@ class RiskCase(unittest.TestCase):
 
 
 class RegistryTest(RiskCase):
+    shared_repo = True
+
     def test_risk_is_registered_once(self):
         self.assertEqual(cli.COMMANDS.count('risk'), 1)
         out = io.StringIO()
@@ -215,6 +222,8 @@ class PathsFormTest(RiskCase):
 
 
 class ErrorTest(RiskCase):
+    shared_repo = True
+
     def test_a_range_that_does_not_resolve_is_one_anomaly_line(self):
         for spec in ('nope..HEAD', 'HEAD..nope', 'nope...nope'):
             with self.subTest(spec=spec):

@@ -120,6 +120,41 @@ class RegistryTest(TicketTestCase):
         self.assertEqual(list(folder.iterdir()), [])
 
 
+class UnitNumberReferenceTest(TicketTestCase):
+    """AC-4..AC-7, D-5: `<unit folder>/NN` names the one `tickets/NN-*.md` file of that folder. AC-7 (a full
+    path acts as before) is the full-path form every other test here and in tests/test_check.py runs."""
+
+    def reference(self, number):
+        return f'{self.tickets_dir.parent}/{number}'
+
+    def test_ticket_actions_and_check_pre_merge_act_on_the_one_numbered_file(self):
+        """AC-4: a reader (show, gate), an editor (set-status) and `check pre-merge` resolve the reference."""
+        path = self.ticket_path()
+        self.ticket_path(TICKET_TEXT.replace('# 02', '# 03'), name='03-other.md')
+        full = self.run_ticket('show', str(path))
+        self.assertEqual(self.run_ticket('show', self.reference('02')), full)
+        code, out, err = self.run_ticket('gate', self.reference('02'))
+        self.assertEqual((code, err), (0, ''), out)
+        code, out, err = self.run_ticket('set-status', self.reference('02'), 'ready-for-human')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.read(path), TICKET_TEXT.replace('Status: ready-for-agent', 'Status: ready-for-human'))
+        code, out, err = run_cli('check', 'pre-merge', self.reference('02'), '--repo', str(SHARED_REPO.root),
+                                 '--home', str(self.home))
+        self.assertEqual((code, err), (1, ''), out)
+        self.assertTrue([line for line in out.splitlines() if line.startswith('Reviewed:')], out)
+
+    def test_no_matching_file_exits_2_naming_the_folder_and_the_number(self):
+        """AC-5."""
+        self.ticket_path()
+        self.assert_error(self.run_ticket('show', self.reference('07')), str(self.tickets_dir.parent), '07')
+
+    def test_two_matching_files_exit_2_naming_each_file(self):
+        """AC-6."""
+        self.ticket_path(name='02-first.md')
+        self.ticket_path(name='02-second.md')
+        self.assert_error(self.run_ticket('show', self.reference('02')), '02-first.md', '02-second.md')
+
+
 class ShowTest(TicketTestCase):
     def test_prints_the_state_lines_in_a_fixed_order(self):
         """`Base:` (the integration branch, plain or bold) is shown too: build reads it through `ticket show`."""

@@ -393,3 +393,30 @@ def tracked_files(repo):
     """The repository-relative paths (forward slashes) git tracks, in git's order. This is the index, so a
     tracked file that is deleted from the working folder is still listed, and one that is untracked is not."""
     return [name for name in run(repo, 'ls-files', '-z').stdout.split('\0') if name]
+
+
+def delete_branch(repo, branch):
+    """Delete the local branch with `git branch -d`, never `-D`: git refuses a branch it does not see as merged.
+    Returns None when the branch is gone, else git's reason, on one line."""
+    return failure(run(repo, 'branch', '-d', '--end-of-options', branch, check=False))
+
+
+def failure(done):
+    """None when the git call `done` exited 0, else git's reason, on one line."""
+    return None if done.returncode == 0 else reason(done.stderr) or reason(done.stdout) or f'exit code {done.returncode}'
+
+
+def remove_stale_worktree(repo, branch):
+    """Drop the record of the worktree that holds `branch` when git lists it as prunable (its folder is gone), with
+    `git worktree remove`, which needs no `--force` for a missing folder; the records of other worktrees stay.
+    Returns None when it ran or no such record exists, else git's reason, on one line."""
+    done = run(repo, 'worktree', 'list', '--porcelain', '-z', check=False)
+    if done.returncode != 0:
+        return failure(done)
+    for record in done.stdout.split('\0\0'):
+        fields = record.split('\0')
+        if (f'branch refs/heads/{branch}' in fields and fields[0].startswith('worktree ')
+                and any(field == 'prunable' or field.startswith('prunable ') for field in fields)):
+            return failure(run(repo, 'worktree', 'remove', '--end-of-options', fields[0][len('worktree '):],
+                               check=False))
+    return None

@@ -43,6 +43,14 @@ class AddTest(LogCase):
         self.assertEqual(self.log.read_bytes().decode().splitlines(),
                          [f'{STAMP} build: one', f'{STAMP} review: two'])
 
+    def test_several_texts_append_one_line_each_in_order_with_one_time_and_stage(self):
+        self.log.write_bytes(b'2026-10-03 09:00 build: old\n')
+        code, out, err = run_cli('log', 'add', str(self.folder), '--stage', 'review', 'first', 'second', 'third')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.log.read_bytes().decode().splitlines(),
+                         ['2026-10-03 09:00 build: old', f'{STAMP} review: first', f'{STAMP} review: second',
+                          f'{STAMP} review: third'])
+
     def test_nothing_else_is_written_in_the_folder(self):
         before = self.listing()
         self.add_ok()
@@ -94,6 +102,20 @@ class RefusalTest(LogCase):
         assert_cli_error(self, self.add('two\nlines'))
         self.assertEqual(self.listing(), before)
         self.assertFalse(self.log.exists())
+
+    def test_one_refused_text_among_several_names_its_number_and_writes_none(self):
+        self.control()
+        before = b'2026-10-03 09:00 build: old\n'
+        for number, texts in ((2, ('fine', '', 'also fine')), (3, ('fine', 'ok', 'two\nlines'))):
+            with self.subTest(number=number):
+                self.log.write_bytes(before)
+                assert_cli_error(self, run_cli('log', 'add', str(self.folder), '--stage', 'build', *texts),
+                                 f'text {number}')
+                self.assertEqual(self.log.read_bytes(), before)
+        with self.subTest('no log.md yet'):
+            self.log.unlink()
+            assert_cli_error(self, run_cli('log', 'add', str(self.folder), '--stage', 'build', 'fine', ''), 'text 2')
+            self.assertFalse(self.log.exists())
 
     def test_a_refused_newline_leaves_an_existing_log_as_it_was(self):
         self.control()

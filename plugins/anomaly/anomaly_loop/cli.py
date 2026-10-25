@@ -3,7 +3,7 @@
   python scripts/anomaly.py <command> [--home DIR] [--data DIR] ...
 
 Each area module that offers a subcommand exposes `register(commands, common)` and is named
-once in COMMANDS; it adds its parser (with `parents=[common]`) and sets `handler`. A handler is `handler(args, environ) -> int`:
+in COMMAND_MODULES beside each top-level name it registers (COMMANDS derives from it); it adds its parser (with `parents=[common]`) and sets `handler`. A handler is `handler(args, environ) -> int`:
 0 for success, or 1 for a negative result that is not an error (`ticket gate` with an open or unreadable
 blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read, `upstream defect|tuning` with a plugin checkout or no target repository); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
 it prints one `anomaly:` line itself) and 5 (no pipeline yet: a plain message, not an error),
@@ -25,34 +25,36 @@ from importlib import import_module
 
 from . import gitrepo, glab, paths, records
 
-# Subcommand modules, by name, in help order.
-COMMANDS = (
-    'metrics',
-    'index',
-    'observe',
-    'digest',
-    'assess',
-    'nudge',
-    'calibrate',
-    'ticket',
-    'ports',
-    'bench',
-    'check',
-    'seams',
-    'ci',
-    'risk',
-    'lens',
-    'worklog',
-    'log',
-    'frontier',
-    'conduct',
-    'progress',
-    'mr',
-    'docscan',
-    'pkg_facts',
-    'terms_grep',
-    'upstream',
-)
+# Top-level command name -> the module that registers it, in help order: a call imports only that module;
+# `--help` and an unknown name import every module. tests/test_cli.py checks it against the modules.
+COMMAND_MODULES = {
+    'measure': 'metrics',
+    'index': 'index',
+    'observe': 'observe',
+    'digest': 'digest',
+    'assess': 'assess',
+    'nudge': 'nudge',
+    'calibrate': 'calibrate',
+    'ticket': 'ticket',
+    'ports': 'ports',
+    'bench': 'bench',
+    'check': 'check',
+    'seams': 'seams',
+    'ci': 'ci',
+    'risk': 'risk',
+    'lens': 'lens',
+    'worklog': 'worklog',
+    'log': 'log',
+    'frontier': 'frontier',
+    'conduct': 'conduct',
+    'progress': 'progress',
+    'mr': 'mr',
+    'docs': 'docscan',
+    'pkg-facts': 'pkg_facts',
+    'terms-grep': 'terms_grep',
+    'upstream': 'upstream',
+}
+COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 
 
 class UsageError(Exception):
@@ -68,26 +70,29 @@ class Parser(argparse.ArgumentParser):
         raise UsageError(message)
 
 
-def command_modules():
-    return [import_module(f'.{name}', __package__) for name in COMMANDS]
+def command_modules(names=COMMANDS):
+    return [import_module(f'.{name}', __package__) for name in names]
 
 
-def build_parser():
+def build_parser(argv=None):
+    """The parser for `argv`: with only the module of its command when COMMAND_MODULES names it, else with all."""
+    module_name = COMMAND_MODULES.get(argv[0]) if argv else None
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--home', help='home folder (durable loop data; default: env '
                                        f'CLAUDE_PLUGIN_OPTION_HOME, then {paths.DEFAULT_HOME})')
     common.add_argument('--data', help='throwaway state folder (default: env CLAUDE_PLUGIN_DATA; no fallback)')
     parser = Parser(prog='anomaly', description='Feedback loop helpers for Claude Code.')
     commands = parser.add_subparsers(dest='command', required=True, metavar='command')
-    for module in command_modules():
+    for module in command_modules((module_name,) if module_name else COMMANDS):
         module.register(commands, common)
     return parser
 
 
 def main(argv=None, environ=None, now=None):
     environ = os.environ if environ is None else environ
+    argv = sys.argv[1:] if argv is None else argv
     try:
-        args = build_parser().parse_args(argv)
+        args = build_parser(argv).parse_args(argv)
     except UsageError as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2

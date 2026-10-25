@@ -909,7 +909,8 @@ python plugins/anomaly/scripts/anomaly.py check subagent-bash < <hook JSON>
 
 The third hook in `plugins/anomaly/hooks/hooks.json` is a `PreToolUse` hook on `Bash` that runs this
 check on every Bash call, with the same `python` command and no shell as the nudge. It reads the hook
-JSON on standard input and, for a subagent that is not `anomaly:survey`, denies a command that writes
+JSON on standard input and, for a subagent that is not the exempt agent (`SUBAGENT_BASH_EXEMPT` in
+`anomaly_loop/subagent_gate.py`), denies a command that writes
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
@@ -1355,7 +1356,11 @@ skills) read the clone's history.
 The `ticket` commands read and edit the ticket files of a work unit
 (`.anomaly/<work-unit>/tickets/NN-<slug>.md`, or one file in `.anomaly/adhoc/`; see ADR-0011).
 They are the only writer of ticket lines, so a session that cannot write under the main checkout can still record
-state. They need no home and no profile, and a ticket is always named by its file path.
+state. They need no home and no profile. A `<ticket>` is its file path or, in every action but
+`adhoc` and in `check pre-merge`, `<unit folder>/NN`: the one `tickets/NN-*.md` file of that folder
+(`ticket.resolve_reference`). An argument that names an existing file is used as given. No
+matching file is an `anomaly:` line naming the folder and `NN`, and two or more are one naming each
+file; both exit 2.
 
 ```
 python plugins/anomaly/scripts/anomaly.py ticket show       <ticket>
@@ -1583,9 +1588,9 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` holds no `Ready:` line whose sha is the tip of its branch |
-  | `done` | `reason` | every ticket is done or waits for a person, and the `Ready: <sha> <branch>` line of `mr.md` (`mr ready`, also with no MR to mark ready) names the tip of that branch |
+  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
@@ -1602,7 +1607,9 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 - The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
-  confirm that no other session runs it, then resume it); no ticket left to do (`done` when the
+  confirm that no other session runs it, then resume it); no ticket left to do (`done` when `mr.md`
+  has a `Merged:` line, which `mr cleanup` writes for a merged MR and which comes before the `Ready:`
+  check, so a deleted branch is not stale; else `done` when the
   local tip `refs/heads/<branch>` of the branch on the `Ready:` line equals its sha, else `finish`:
   the tip moved, the branch is missing or there is no line; a moved tip or a missing branch adds
   `ready: stale`, and a line with a sha but no branch is no line, as `mr.ready_of` reads it); every
@@ -1827,6 +1834,7 @@ python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 ```
 
 - **Adapter.** The `mr` port (profile key `mr_tool`) names the tool: `glab` or `gh`
@@ -1864,7 +1872,8 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
-  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this order.
+  lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,
+  in this order (`Merged:` is written by `cleanup` alone, with the value of the `Ready:` line).
   Only the CLI writes it: `put` sets the first line, `reviewed` and `verified` set the next two, `ready`
   sets `Ready:` to the full id of the current head and the current branch, the MR's source branch,
   after the MR tool marks the MR ready, or with no MR to mark ready at once (a work unit only;
@@ -1880,6 +1889,21 @@ python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open
 - **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
   `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
   `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
+- **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
+  `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line or cannot be read
+  (`ready_units`). Only when the MR state (`view_mr`, as `show` reads it) is `merged` and the MR's
+  source branch is the branch of the `Ready:` line does it write the `Merged:` line into `mr.md`
+  (`conduct next` reads it as `done` while it equals the `Ready:` line), remove the stale record of
+  the worktree that holds that branch (`git worktree remove` on a worktree git lists as prunable;
+  the records of other worktrees stay), then `git branch -d` on the branch, never `-D`. The guard is
+  the MR state and source branch, not `-d`, which also deletes an unmerged branch while its
+  remote-tracking ref exists. An open or closed MR, an MR of another source branch, no `Ready:`
+  line, no `MR:` line, no local branch of that name, the `mr` port on its core default or no
+  `origin` delete nothing and exit 0. A failed `worktree remove` or a refused `-d` keeps the branch,
+  prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
+  its line (exit 2) and the next unit still runs. The remote branch is left to the repository's setting that deletes head branches.
+  `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
+  you say the MR is merged.
 
 ## Benchmark
 
@@ -2120,9 +2144,11 @@ one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merg
 `worklog report` computes them; null when the session is unknown or merged no ticket),
 `review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
 `high` (null when a capped review left no text; its answer is then not read, and the command
-goes on). The hidden test command of an A/B run gets the same wall-time
-limit, starts in a new session (elsewhere than Windows) and has its process tree killed when the
-limit ends it; its counts are then null. After the last run the command prints the result line
+goes on). The hidden test command of an A/B run gets the run's wall-time limit when
+`spike_flag_limits_login` is `false`, and a limit of `REPLAY_TEST_MINUTES` when it is `true` (the
+run then has no wall-time limit; `run_replay` in `anomaly_loop/bench.py`). It starts in a new
+session (elsewhere than Windows) and has its process tree killed when the limit ends it; its
+counts are then null. After the last run the command prints the result line
 and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs
@@ -2412,6 +2438,8 @@ python plugins/anomaly/scripts/anomaly.py seams prune     <ledger> [--merge <rev
 python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name> --owner <owner file> --replaces <old way> --ticket <NN>
 ```
 
+- `check pre-merge` takes `<ticket>` as the `ticket` commands do: a file path or
+  `<unit folder>/NN` (see Tickets).
 - `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
@@ -2498,7 +2526,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   run prints `slice check passed for <folder>`). Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
-  `anomaly:survey`, it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  the exempt agent (`SUBAGENT_BASH_EXEMPT` in `anomaly_loop/subagent_gate.py`), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`
   that holds, outside quotes: a heredoc `<<` or `<<-` (whatever it feeds, `python3 - <<'EOF'`
   included), `sed -i`, `tee`, a `>`, `>>`, `>|`, `&>`, `&>>` or `>&file` redirection to anything
@@ -2510,7 +2538,10 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   checked as a command), inline code with `-c` or `-e`, pipes and chains. The check returns before it
   reads the command when `agent_id` is absent (the main window, also a session started with
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
-  allow with no output. An unclosed quote ends the scan of the command, but a write before it still
+  allow with no output. Input with no `agent_id`, from the exempt agent or that is not JSON is
+  allowed by `scripts/anomaly.py` before any command module loads (`reads` and `hook_text` in
+  `anomaly_loop/subagent_gate.py`, the one owner of that test); other input is read once and
+  passed on to the check. An unclosed quote ends the scan of the command, but a write before it still
   counts: `echo x > f 'oops` and a heredoc whose body holds an apostrophe are denied, `echo "a > b`
   is allowed. The exit code is always 0. A `tee`, `sed`,
   `curl` or `wget` counts only as the name of a command, not as an argument: the first word after
@@ -2540,6 +2571,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   one that no longer mentions a name listed for it (a heuristic) removes the line, as its claim is
   probably stale. Each change is printed as `deleted:`, `renamed:` or `reshaped:` with the old line
   (git does not track the ledger); `--dry-run` only prints. Other lines and every other byte stay.
+  A ledger file that is missing in an existing folder reads as empty, as for `seams add`: the merge
+  is not read, the command prints that no ledger line names a changed file, writes no file and
+  exits 0. A ledger whose folder is missing is an `anomaly:` line naming it (exit 2).
 - `seams add` appends one line, `- <name> · <owner file> · replaces <old way> (ticket NN)`, with
   `NN` two digits. A field cannot hold ` · ` or a line break. The same line is added only once. The
   ledger file may be new when its folder exists.
@@ -2576,9 +2610,11 @@ python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--
   set, duration). `ci watch` polls every 30 seconds while a job is active, for about `--max-min`
   minutes (default 8, under the 10-minute foreground limit; pass more for a background run). The
   limit counts polls, not the clock, so the time of the tool calls comes on top: it is not a hard
-  bound. `ci watch` reports job statuses only. `ci log` looks once, never waits, and prints the
+  bound. `ci log` looks once, never waits, and prints the
   failure lines of each failed job (at most 40 per job, without colour codes or runner
-  timestamps); it is the only way to read a CI log. When one job's log cannot be read, `ci log`
+  timestamps). `ci watch` prints the same failure lines only when it ends red (exit 1), for each
+  job whose status is `failed` (a failed `allow_failure` job too); a watch that ends passed, still
+  running or with no pipeline prints none. When one job's log cannot be read, either command
   prints one `note:` line for that job and keeps the exit code the jobs give.
 - Accepted risk: `ci log` prints the failure lines as the job wrote them, with nothing redacted,
   so a job that prints a secret shows it to the session. The prompt redaction of `measure` does
@@ -2803,25 +2839,30 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 ### log
 
 ```
-python plugins/anomaly/scripts/anomaly.py log add <folder> --stage <stage> [--] '<text>'
+python plugins/anomaly/scripts/anomaly.py log add <folder> --stage <stage> [--] '<text>' ['<text>'...]
 ```
 
 `log add` is the one writer of a work unit's `log.md` (the line shape is in
 [docs/formats.md](../plugins/anomaly/docs/formats.md)). It appends one line `<YYYY-MM-DD HH:MM> <stage>:
-<text>` to `<folder>/log.md` and writes nothing else. The time is the CLI clock, in the same format
+<text>` per text to `<folder>/log.md`, in the order given, with one time and stage, and writes
+nothing else. Every text is checked before the one write, so one refused text writes no line. The time is the CLI clock, in the same format
 as `worklog start`; the model passes none. The file is made when it is missing and is only appended
 to, so its earlier bytes stay as they are; the new line takes the file's line ending, and a last line
 without one gets it first. The folder must exist (the command never creates it) but may be anywhere,
 inside `.anomaly/` or not. A folder that does not exist, a stage that is not one word
 (letters, digits and `.` `_` `-`; a `:` is refused because it would end the stage in the line), and
 text that is empty or has a line break, and a `log.md` that is a symlink stop the command with an
-`anomaly:` line and no write. Put `--` before a text that starts with `-`. Cost numbers do not belong
+`anomaly:` line and no write. With several texts the line names the refused one as `text <n>`
+(from 1); a single refused text keeps the message `the text`. Put `--` before a text that starts with `-`. Cost numbers do not belong
 in `log.md`; the command does not check this.
 
 ## Command line
 
 The skills run these; they are also usable by hand. Every command takes `--home <dir>`, and
-the ones that keep state take `--data <dir>` (see Configuration for the fallbacks).
+the ones that keep state take `--data <dir>` (see Configuration for the fallbacks). A call loads
+only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`, which a test checks
+against the names each module registers); `--help` and an unknown command load every module, so
+both still list every command.
 
 ```
 python plugins/anomaly/scripts/anomaly.py measure   --home <dir> --data <dir> [--projects <dir>] [--full] [--quiet]
@@ -2842,13 +2883,14 @@ python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--projec
 python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
 python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
-python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>'
+python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>' ['<text>'...]
 python plugins/anomaly/scripts/anomaly.py frontier  <work unit folder>
 python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr        cleanup [<work unit folder>] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
@@ -3125,6 +3167,13 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
   runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
   light path skips both).
+- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout),
+  and only when the checkout is a linked worktree, `ship` removes it with
+  `git -C <main> worktree remove <checkout>` (`<main>`: the first path of `git worktree list`); the
+  main checkout is never removed. When git refuses (changed or untracked files), the worktree stays
+  and `ship` prints git's reason; it never passes `--force`. The branch stays: when you say the MR
+  is merged, `ship` runs `mr cleanup <target>` (see MR), and the next `conduct` or `pilot` start
+  runs `mr cleanup` with no target.
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 
@@ -3141,12 +3190,12 @@ only at the Run step, and the docs-pass brief
 `PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES`, `RUNNER_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
 `plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
-- **Start.** `worklog start`, `ports`, then `frontier` (its warnings are shown; blockers stop the
+- **Start.** `worklog start`, `ports`, `mr cleanup` with no target (see MR), then `frontier` (its warnings are shown; blockers stop the
   run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
   only tickets that wait for a person are left, `conduct` names them and goes to the finish, so they
   run after the MR exists).
-  The integration worktree is made once with `git worktree add`; the main checkout stays on the base
-  branch. With no `origin` there is no push, MR or CI step and no question about it: the `ports`
+  The integration worktree is made once with `git worktree add` and removed only by `ship`'s ready
+  step (see ship), never with a ticket's worktree; the main checkout stays on the base branch. With no `origin` there is no push, MR or CI step and no question about it: the `ports`
   lines decide.
 - **Plan.** Before each wave, one `anomaly:facts` agent on the `explore` model role checks the
   wave's code claims and returns only the false or moved ones; each becomes a `ticket amend` line,
@@ -3348,7 +3397,8 @@ pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its
 tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
-  `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
+  `conduct next` once, then `mr cleanup` with no target (see MR) whatever the action, before it
+  ends or starts a session, so a merged unit still reads as `done`. On `done` it reports that the unit is already done and ends, with no session
   started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
   `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
   other action it counts any `at` returned as already seen, so it never clears a session over an

@@ -38,6 +38,7 @@ A `finish.md` that is a symlink or a hard link is refused.
   mr reviewed <work unit folder> <ref> [--repo <dir>]
   mr verified <work unit folder> <ref> [--repo <dir>]
   mr finish <work unit folder> (--open <item> | --breaking <item>)...
+  mr cleanup [<work unit folder>] [--repo <dir>]
 
 `put` reads the title from the first `Title:` line of the body file and the body from the lines after the blank line,
 and opens a draft MR from the current branch to the base branch, or, when the MR file already has an `MR:` line,
@@ -52,12 +53,13 @@ nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alon
 line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
 run `mr put` first.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
-order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
-to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
-after the MR tool marks the MR ready, or at once with no MR to mark ready, and each leaves the other lines as they
-were. `gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work
-unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
+The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and
+`Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
+the next two (the ref is resolved to a full commit id through git), `ready` sets the fourth to the full id of the
+current head and the current branch after the MR tool marks the MR ready, or at once with no MR to mark ready,
+`cleanup` alone sets the last (the value of the `Ready:` line), and each leaves the other lines as they were.
+`gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work unit folder
+keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
 which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
 (`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
 a work unit folder (a folder in `.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the
@@ -66,6 +68,14 @@ unit has an open `Proof: look wave <n>` line, and names each such ticket.
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
 check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
+
+`cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
+`Ready:` line. Only when the MR state (`view_mr`) is `merged` and the MR source branch is the branch of the
+`Ready:` line does it first write the `Merged:` line, then remove the stale record of the worktree that holds that
+branch (`git worktree remove`; other worktree records stay) and delete the branch with `git branch -d` (never
+`-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no `MR:` line, no local branch of that
+name, the mr port on its core default or no origin delete nothing, exit 0. A failed remove or a refused `-d` keeps the branch,
+prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
 import errno
 import os
@@ -88,7 +98,8 @@ FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label 
 FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
 FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
-STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL)   # the lines of the MR file, in file order
+MERGED_LABEL = 'Merged'
+STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL, MERGED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr
 ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
@@ -153,6 +164,13 @@ def register(commands, common):
                             type=lambda item, option=option: (option, item),   # one list, in call order
                             help=f'{help_text}, one line (repeatable); `{option}=<item>` when it starts with `-`')
     finish.set_defaults(handler=run_finish)
+    cleanup = actions.add_parser('cleanup', parents=[common],
+                                 help='once the MR shows merged, delete the branch of the Ready: line (git branch -d) '
+                                      'after removing its stale worktree record; one line per unit')
+    cleanup.add_argument('target', nargs='?',
+                         help='a work-unit folder (default: each unit under .anomaly/ whose mr.md has a Ready: line)')
+    cleanup.add_argument('--repo', help=gitrepo.REPO_HELP)
+    cleanup.set_defaults(handler=run_cleanup)
 
 
 def plain(text):
@@ -474,6 +492,15 @@ def run_put(args, environ):
     return 0
 
 
+def mr_link(state, found, target):
+    """The link of the `MR:` line in `state` (read_state of found.state); no such line is an error that says to
+    run `mr put` first."""
+    link = state.get(MR_LABEL)
+    if link is None:
+        raise RecordError(f'{found.state}: no MR line; run `mr put {target}` first')
+    return link
+
+
 def existing_mr(args, environ):
     """(adapter module, project, number, link, repo, Target) of the MR in the MR file, for `ready` and `show`."""
     home = paths.resolve_home(args.home, environ)
@@ -483,9 +510,7 @@ def existing_mr(args, environ):
     if name is None:
         raise RecordError('the mr port is on its core default: there is no MR tool to call '
                           '(set mr_tool in the profile or in the repo override file, not to `none`)')
-    link = read_state(found.state).get(MR_LABEL)
-    if link is None:
-        raise RecordError(f'{found.state}: no MR line; run `mr put {args.target}` first')
+    link = mr_link(read_state(found.state), found, args.target)
     if project is None:
         raise RecordError('the repository has no origin remote: there is no MR to call')
     return ADAPTERS[name], project, mr_number(link, found.state), link, repo, found
@@ -539,6 +564,76 @@ def run_show(args, environ):
     link, state, draft, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     print(f'{link}\nstate: {state}{", draft" if draft else ""}')
     return 0
+
+
+def ready_units(repo):
+    """The work-unit folders in the unit homes of the main checkout whose MR file has a `Ready:` line, by name; a
+    folder whose MR file cannot be read stays in, so `run_cleanup` prints its error as that unit's line."""
+    root = gitrepo.shared_root(repo)
+    return [folder for home in check.OWNER_HOME_DIRS if (root / home).is_dir()
+            for folder in sorted((root / home).iterdir())
+            if folder.is_dir() and not check.is_adhoc(folder.resolve()) and has_ready_line(folder)]
+
+
+def has_ready_line(folder):
+    """True when the folder's MR file has a `Ready:` line or cannot be read (RecordError)."""
+    try:
+        return ready_of(read_state(folder / STATE_FILE)) is not None
+    except RecordError:
+        return True
+
+
+def cleanup_one(args, environ, repo, target):
+    """(exit code, line) of `mr cleanup` for one target. The guard is the MR state `merged` and the MR source branch
+    being the branch of the `Ready:` line (the view of the MR tool), never `git branch -d`, which also deletes an
+    unmerged branch while its remote-tracking ref exists."""
+    found = locate(target)
+    name = Path(target).resolve().name
+    lines = read_state(found.state)
+    ready = ready_of(lines)
+    if ready is None:
+        return 0, f'{name}: no {READY_LABEL} line in {found.state}; nothing deleted'
+    branch = ready[1]
+    if gitrepo.resolve_commit(repo, f'refs/heads/{branch}') is None:
+        return 0, f'{name}: no local branch {branch}; nothing deleted'
+    tool_name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
+    if project is None:
+        return 0, f'{name}: {no_mr_reason(tool_name)}; nothing deleted'
+    if MR_LABEL not in lines:
+        return 0, f'{name}: no MR line in {found.state}; nothing deleted'
+    number = mr_number(lines[MR_LABEL], found.state)
+    _, state, _, source = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
+                                          environ=environ)
+    if state != 'merged':
+        return 0, f'{name}: the MR is {state}; nothing deleted'
+    if source != branch:
+        return 0, f'{name}: the MR source is {source}, not {branch}; nothing deleted'
+    lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
+    write_state(found.state, lines)
+    failed = gitrepo.remove_stale_worktree(repo, branch)   # then: a worktree whose folder is gone holds its branch
+    if failed:
+        return 2, f'{name}: the MR is merged, but git worktree remove failed, so {branch} is kept: {failed}'
+    refused = gitrepo.delete_branch(repo, branch)
+    if refused:
+        return 2, f'{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'
+    return 0, f'{name}: the MR is merged; deleted the branch {branch}'
+
+
+def run_cleanup(args, environ):
+    """With no target, an error of one unit (a RecordError; ports.call_tool turns a tool error into one) is that
+    unit's line and exit 2, and the next unit still runs; with a target it stops the command as usual."""
+    repo = gitrepo.repo_for(args.repo)
+    code = 0
+    for target in [args.target] if args.target else ready_units(repo):
+        try:
+            result, line = cleanup_one(args, environ, repo, target)
+        except RecordError as error:
+            if args.target:
+                raise
+            result, line = 2, f'{Path(target).name}: {error}; nothing deleted'
+        print(line)
+        code = max(code, result)
+    return code
 
 
 def open_wave_proofs(folder):

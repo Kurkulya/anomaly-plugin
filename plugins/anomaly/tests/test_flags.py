@@ -7,7 +7,7 @@ from unittest import mock
 
 from anomaly_loop import constants, digest, flags, gitrepo, metrics, records, repeats
 from tests import test_metrics
-from tests.fixtures import (GitFixture, assistant, context, metrics_row, run_cli, ts,
+from tests.fixtures import (GitFixture, SharedRepoMixin, assistant, context, metrics_row, run_cli, ts,
                             write_anomaly_with, write_metrics_rows, write_text)
 
 LONG_AGO = '2026-07-01'
@@ -17,13 +17,13 @@ def days(*texts):
     return [date.fromisoformat(text) for text in texts]
 
 
-class FlagsCase(unittest.TestCase):
+class FlagsCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
         self.home = self.root / 'home'
-        self.user = GitFixture(self.root / 'user-config')
+        self.user = self.shared_build(lambda folder: GitFixture(folder / 'user-config'))
         self.context = self.make()
 
     def make(self, **overrides):
@@ -254,6 +254,8 @@ class TargetOwnersTest(FlagsCase):
 
 
 class PluginRepoNoticeTest(FlagsCase):
+    shared_repo = True
+
     def test_the_notice_is_printed_once_when_the_plugin_has_skills_but_no_repository(self):
         write_text(self.root / 'plain' / 'skills' / 'measure' / 'SKILL.md', '# m\n')
         plain = self.make(plugin_root=self.root / 'plain')
@@ -268,6 +270,8 @@ class PluginRepoNoticeTest(FlagsCase):
 
 
 class StaleTest(FlagsCase):
+    shared_repo = True
+
     def test_a_single_sighting_older_than_21_days_is_offered_as_stale(self):
         write_anomaly_with(self.home, 'old-one', last_seen='2026-09-12')
         write_anomaly_with(self.home, 'twenty-one-days', last_seen='2026-09-13')
@@ -289,6 +293,8 @@ class StaleTest(FlagsCase):
 
 
 class NearDuplicatesTest(FlagsCase):
+    shared_repo = True
+
     def test_same_target_and_category_are_listed_as_a_pair(self):
         write_anomaly_with(self.home, 'first-thing', target='deploy', category='rework')
         write_anomaly_with(self.home, 'other-words', target='deploy', category='rework')
@@ -363,6 +369,8 @@ class NearDuplicatesTest(FlagsCase):
 
 
 class LensRatesTest(FlagsCase):
+    shared_repo = True
+
     def add(self, session, lens, accepted, rejected, day='2026-10-01'):
         records.append_lens(self.home, records.lens_record(session, day, lens, accepted, rejected))
 
@@ -624,6 +632,8 @@ class RepeatedActionsTest(FlagsCase):
 
 
 class DigestWiringTest(FlagsCase):
+    shared_repo = True
+
     def test_the_sections_are_registered_in_order_and_resolve_to_functions(self):
         names = [name for module, name in digest.SECTIONS if module in ('flags', 'repeats')]
         self.assertEqual(names, ['plugin_repo_notice', 'needs_rework', 'repeated_actions', 'stale',

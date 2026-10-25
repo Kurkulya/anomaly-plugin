@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import cli
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import GitFixture, SharedRepoMixin, assert_cli_error, run_cli, write_text
 
 PROJECT = 'projects/group%2Fsub%2Fproject'
 NETWORK_ERROR = 'Get "https://example.com/api/v4/projects": dial tcp: i/o timeout'
@@ -56,18 +56,23 @@ class FakeGlab:
         return [call[-1] for call in self.calls]
 
 
-class CiCase(unittest.TestCase):
+class CiCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.home = self.root / 'home'
         self.home.mkdir()
-        self.repo = GitFixture(self.root / 'demo')
-        self.repo.write('a.txt', 'a\n')
-        self.sha = self.repo.commit(['a.txt'], 'one', date(2026, 10, 1))
-        self.repo.git('remote', 'add', 'origin', 'git@gitlab.com:group/sub/project.git')
+        self.repo, self.sha = self.shared_build(self.build_repo)
         self.fake = FakeGlab()
+
+    @staticmethod
+    def build_repo(folder):
+        repo = GitFixture(folder / 'demo')
+        repo.write('a.txt', 'a\n')
+        sha = repo.commit(['a.txt'], 'one', date(2026, 10, 1))
+        repo.git('remote', 'add', 'origin', 'git@gitlab.com:group/sub/project.git')
+        return repo, sha
 
     def use_glab(self):
         """Fake the CI tool at its wrapper; raises when the wrapper does not exist yet."""
@@ -168,6 +173,7 @@ class WatchTest(CiCase):
 
     def test_a_blocking_failed_job_exits_1_and_a_failed_allow_failure_job_does_not(self):
         self.pipeline([[job('build'), job('e2e', 'failed')]])
+        self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
         self.assertEqual(self.ci('watch', 'HEAD')[0], FAILED)
         self.fake.on(f'{PROJECT}/pipelines/7/jobs?per_page=100',
                      answer([job('build'), job('lint', 'failed', allow_failure=True)]))
@@ -197,17 +203,67 @@ class WatchTest(CiCase):
         code, out, _ = self.ci('watch', '42', '--pipeline', '--project', 'group/sub/project', folder=outside)
         self.assertEqual((code, out.splitlines()[0]), (PASSED, 'pipeline 42'))
 
-    def test_a_watch_reports_the_job_statuses_and_never_reads_a_trace(self):
-        self.pipeline([[job('e2e', 'failed', job_id=5)]])
-        code, out, _ = self.ci('watch', 'HEAD')
-        self.assertEqual(code, FAILED)
-        self.assertIn('e2e', out)
-        self.assertFalse([path for path in self.fake.paths() if path.endswith('/trace')])
+    def test_a_watch_that_ends_on_a_failed_blocking_job_prints_the_failure_lines_of_each_failed_job_as_log_does(self):
+        trace = '\n'.join(['2026-10-01T10:00:01.000000Z 01E \x1b[31m FAIL \x1b[0m src/a.test.ts > adds',
+                           'plain output line', 'ERROR: Job failed: exit code 1'])
+        self.pipeline([[job('build'), job('test', 'failed', job_id=5), job('e2e', 'failed', job_id=6),
+                        job('lint', 'failed', allow_failure=True, job_id=7)]])
+        self.fake.on(f'{PROJECT}/jobs/5/trace', done(trace))
+        self.fake.on(f'{PROJECT}/jobs/6/trace', done(' FAIL  e2e case\n'))
+        self.fake.on(f'{PROJECT}/jobs/7/trace', done(' FAIL  lint case\n'))
+        code, out, err = self.ci('watch', 'HEAD')
+        self.assertEqual((code, err), (FAILED, ''))
+        self.assertIn('--- test (job 5) ---', out)
+        self.assertIn('--- e2e (job 6) ---', out)
+        self.assertIn('FAIL  src/a.test.ts > adds', out)
+        self.assertIn('ERROR: Job failed: exit code 1', out)
+        self.assertIn(' FAIL  e2e case', out)
+        self.assertNotIn('\x1b', out)
+        self.assertNotIn('2026-10-01T', out)
+        self.assertNotIn('plain output line', out)
+        self.assertIn('--- lint (job 7) ---', out)
+        self.assertIn(' FAIL  lint case', out)
+
+    def test_a_watch_shows_at_most_forty_failure_lines_per_job(self):
+        self.pipeline([[job('test', 'failed', job_id=5)]])
+        self.fake.on(f'{PROJECT}/jobs/5/trace', done(''.join(f' FAIL  case {n}\n' for n in range(60))))
+        out = self.ci('watch', 'HEAD')[1]
+        self.assertEqual(out.count(' FAIL  case'), 40)
+
+    def test_a_watch_whose_failed_job_trace_cannot_be_read_prints_one_note_per_job_and_exits_1(self):
+        self.pipeline([[job('test', 'failed', job_id=5), job('e2e', 'failed', job_id=6)]])
+        self.fake.on(f'{PROJECT}/jobs/5/trace', done(code=1, stderr='glab: 404 Not Found'))
+        self.fake.on(f'{PROJECT}/jobs/6/trace', done(code=1, stderr=NETWORK_ERROR))
+        code, out, err = self.ci('watch', 'HEAD')
+        self.assertEqual((code, err), (FAILED, ''))
+        notes = [line for line in out.splitlines() if line.startswith('note:')]
+        self.assertEqual(len(notes), 2, out)
+        self.assertIn('test', notes[0])
+        self.assertIn('e2e', notes[1])
+
+    def test_a_watch_that_ends_passed_running_or_with_no_pipeline_prints_no_failure_lines(self):
+        for case, jobs, code in (('passed', [job('build'), job('lint', 'failed', allow_failure=True, job_id=7)], PASSED),
+                                 ('running', [job('build', 'running', job_id=8)], RUNNING)):
+            with self.subTest(case):
+                self.pipeline([jobs])
+                got, out, _ = self.ci('watch', 'HEAD', '--max-min', '0')
+                self.assertEqual(got, code)
+                self.assertNotIn('---', out)
+                self.assertNotIn('note:', out)
+                self.assertFalse([path for path in self.fake.paths() if path.endswith('/trace')])
+        with self.subTest('no pipeline'):
+            self.fake.on(f'{PROJECT}/pipelines?sha={self.sha}&per_page=10', answer([]))
+            got, out, _ = self.ci('watch', 'HEAD')
+            self.assertEqual(got, NO_PIPELINE)
+            self.assertNotIn('---', out)
+            self.assertNotIn('note:', out)
+            self.assertFalse([path for path in self.fake.paths() if path.endswith('/trace')])
 
     def test_a_job_that_did_not_succeed_and_is_not_allowed_to_fail_blocks_whatever_its_status(self):
         for status in ('failed', 'canceled', 'manual', 'something-new'):
             with self.subTest(status=status):
                 self.pipeline([[job('build'), job('deploy', status)]])
+                self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
                 code, out, _ = self.ci('watch', 'HEAD')
                 self.assertEqual(code, FAILED)
                 self.assertIn(status, out)
@@ -301,6 +357,7 @@ class WatchTest(CiCase):
 
 class NetworkFailureTest(CiCase):
     """A network failure never reads as green: it is retried, and a watch that gives up never exits 0."""
+    shared_repo = True
 
     def setUp(self):
         super().setUp()
@@ -319,6 +376,7 @@ class NetworkFailureTest(CiCase):
         self.pipeline([[job('build', 'running')]])
         self.fake.on(self.jobs_path, answer([job('build', 'running')]), done(code=1, stderr=NETWORK_ERROR),
                      answer([job('build', 'failed')]))
+        self.fake.on(f'{PROJECT}/jobs/1/trace', done(''))
         self.assertEqual(self.ci('watch', 'HEAD')[0], FAILED)
 
     def test_a_tool_that_never_answers_gives_up_with_its_own_exit_code_never_0(self):
@@ -367,6 +425,8 @@ class NetworkFailureTest(CiCase):
 
 
 class LogTest(CiCase):
+    shared_repo = True
+
     def setUp(self):
         super().setUp()
         self.set_ci()
@@ -431,6 +491,8 @@ class LogTest(CiCase):
 
 
 class UsageTest(CiCase):
+    shared_repo = True
+
     def help_text(self, *argv):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):

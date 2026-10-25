@@ -17,6 +17,7 @@ import collections
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -753,8 +754,10 @@ class FakeGh:
     for a ready, JSON for a view). `failure` set to a text makes every call fail with it."""
 
     def __init__(self):
-        self.records, self.environs, self.failure = [], [], None
+        self.records, self.environs, self.failure, self.states, self.sources = [], [], None, {}, {}
         self.source = None   # the source branch of the MR a view answers (`headRefName`); PutSetup sets the current branch
+        # `sources` maps an MR number to its own source branch
+        self.state = 'OPEN'   # the state a view answers; `states` maps an MR number to its own state
 
     def run(self, *args, environ=None, **kwargs):
         self.records.append(record(args, kwargs))
@@ -762,9 +765,11 @@ class FakeGh:
         if self.failure:
             return finished('gh', args, code=1, stderr=self.failure)
         kind = self.records[-1].kind
+        number = args[2] if len(args) > 2 else ''
         stdout = {'create': LINKS['gh'] + '\n', 'update': LINKS['gh'] + '\n', 'ready': '',
-                  'show': json.dumps({'url': LINKS['gh'], 'number': 7, 'state': 'OPEN', 'isDraft': True,
-                                      'headRefName': self.source})}[kind]
+                  'show': json.dumps({'url': LINKS['gh'], 'number': 7, 'isDraft': True,
+                                      'state': self.states.get(number, self.state),
+                                      'headRefName': self.sources.get(number, self.source)})}[kind]
         return finished('gh', args, stdout)
 
 
@@ -1036,6 +1041,226 @@ class GhPutTest(PutTests, PutSetup, MrCase):
 
 class GlabPutTest(PutTests, PutSetup, MrCase):
     ADAPTER = 'glab'
+
+
+class CleanupTest(PutSetup, MrCase):
+    """`mr cleanup [<target>]` (ticket 05, D-25, D-26): the MR state is the view the fake answers, the branches and
+    worktrees are real, in the temporary repository."""
+    ADAPTER = 'gh'
+    BRANCH = 'feat/widget-list-unit'
+
+    def make_branch(self, name, merged=True):
+        """A local branch cut from main; with `merged` False it holds a commit that main lacks. Main stays checked out."""
+        self.repo.git('checkout', '-q', '-b', name)
+        if not merged:
+            self.repo.write(f'{name.replace("/", "-")}.txt', 'work\n')
+            self.repo.commit([f'{name.replace("/", "-")}.txt'], f'chore: work on {name}', DAY)
+        self.repo.git('checkout', '-q', 'main')
+
+    def unit_for(self, name, branch, number=7, ready=True):
+        """A unit folder whose mr.md has the MR line of `number` and, with `ready`, a Ready line for `branch`; the
+        view of MR `number` answers `branch` as its source branch."""
+        folder = self.repo.root / '.anomaly' / name
+        sha = self.repo.git('rev-parse', 'main').strip()
+        self.gh.sources[str(number)] = branch
+        link = LINKS['gh'].replace('/pull/7', f'/pull/{number}')
+        write_text(folder / 'mr.md', f'MR: {link}\n' + (f'Ready: {sha} {branch}\n' if ready else ''))
+        return folder
+
+    def branches(self):
+        return self.repo.git('branch', '--format=%(refname:short)').split()
+
+    def run_cleanup(self, *target):
+        return run_cli('mr', 'cleanup', *(str(item) for item in target), '--repo', str(self.repo.root),
+                       '--home', str(self.home))
+
+    def stale_worktree(self, folder_name, branch):
+        """A worktree of `branch` in `folder_name` under the temp root, whose folder is then removed."""
+        gone = self.root / folder_name
+        self.repo.git('worktree', 'add', '-q', str(gone), branch)
+        shutil.rmtree(gone)
+
+    def test_a_merged_mr_deletes_the_ready_branch_and_only_its_stale_worktree_record(self):
+        """AC-23 (Amended, cumulative review) and D-11: two worktrees whose folders were removed; the record of the
+        one that holds the Ready branch goes, and that branch is deleted too (the record goes first); the record of
+        the other worktree stays."""
+        self.make_branch(self.BRANCH)
+        self.make_branch('feat/other-unit')
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.stale_worktree('wt-ready', self.BRANCH)
+        self.stale_worktree('wt-other', 'feat/other-unit')
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertNotIn(self.BRANCH, self.branches())
+        listed = self.repo.git('worktree', 'list')
+        self.assertNotIn('wt-ready', listed)
+        self.assertIn('wt-other', listed)
+        self.assertTrue(self.calls('show'), self.gh.records)
+        self.assertEqual([call for call in self.gh.records if call.kind != 'show'], [])
+
+    def test_a_merged_mr_writes_a_merged_line_into_mr_md_and_an_open_one_does_not(self):
+        """AC-30 (D-26, Amended): the record `conduct next` reads as done once the branch is gone."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.state = 'OPEN'
+        self.run_cleanup(folder)
+        self.assertNotIn('Merged:', (folder / 'mr.md').read_text(encoding='utf-8'))
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        lines = (folder / 'mr.md').read_text(encoding='utf-8').splitlines()
+        sha = self.repo.git('rev-parse', 'main').strip()
+        self.assertEqual([line for line in lines if line.startswith('Merged:')], [f'Merged: {sha} {self.BRANCH}'])
+        self.assertEqual([line for line in lines if line.startswith('Ready:')], [f'Ready: {sha} {self.BRANCH}'])
+
+    def test_an_open_or_closed_mr_deletes_nothing_and_prints_the_state(self):
+        """AC-24."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        for state in ('OPEN', 'CLOSED'):
+            with self.subTest(state=state):
+                self.gh.state = state
+                code, out, err = self.run_cleanup(folder)
+                self.assertEqual(code, 0, (out, err))
+                self.assertIn(state.lower(), out.lower())
+                self.assertIn(self.BRANCH, self.branches())
+
+    def test_a_merged_mr_of_another_source_branch_deletes_nothing_and_writes_no_merged_line(self):
+        """AC-23 and D-26 (Amended, cumulative review): the view of the MR answers a source branch that is not the
+        branch of the Ready line."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.sources['7'] = 'feat/another-branch'
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(f'the MR source is feat/another-branch, not {self.BRANCH}; nothing deleted', out)
+        self.assertIn(self.BRANCH, self.branches())
+        self.assertNotIn('Merged:', (folder / 'mr.md').read_text(encoding='utf-8'))
+
+    def test_a_refused_branch_delete_keeps_the_branch_prints_gits_reason_and_exits_2(self):
+        """AC-25: the branch holds a commit main lacks, so `git branch -d` refuses; `-D` would delete it."""
+        self.make_branch(self.BRANCH, merged=False)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('not fully merged', out + err)
+        self.assertIn(self.BRANCH, self.branches())
+        sha = self.repo.git('rev-parse', 'main').strip()
+        self.assertIn(f'Merged: {sha} {self.BRANCH}', (folder / 'mr.md').read_text(encoding='utf-8').splitlines())
+
+    def test_a_target_with_nothing_to_delete_says_which_and_exits_0(self):
+        """AC-26 (Amended, cumulative review): no Ready line, no MR line, no local branch, no MR tool, no origin; each
+        keeps the other branch and says why."""
+        self.make_branch(self.BRANCH)
+        self.gh.state = 'MERGED'
+        sha = self.repo.git('rev-parse', 'main').strip()
+        no_mr_line = self.repo.root / '.anomaly' / 'no-mr-unit'
+        cases = {
+            'no Ready line': (lambda: self.unit_for(UNIT, self.BRANCH, ready=False), 'Ready'),
+            'no MR line': (lambda: (write_text(no_mr_line / 'mr.md', f'Ready: {sha} {self.BRANCH}\n'), no_mr_line)[1],
+                           f'no MR line in {no_mr_line / "mr.md"}; nothing deleted'),
+            'no local branch': (lambda: self.unit_for(UNIT, 'feat/no-such-branch'), 'feat/no-such-branch'),
+            'no MR tool': (lambda: (self.set_port(''), self.unit_for(UNIT, self.BRANCH))[1], 'core default'),
+            'no origin': (lambda: (self.set_port('gh'), self.repo.git('remote', 'remove', 'origin'),
+                                   self.unit_for(UNIT, self.BRANCH))[2], 'origin'),
+        }
+        for label, (build, word) in cases.items():
+            with self.subTest(label):
+                folder = build()
+                before = self.branches()
+                code, out, err = self.run_cleanup(folder)
+                self.assertEqual(code, 0, (out, err))
+                self.assertIn(word, out + err)
+                self.assertEqual(self.branches(), before)
+                if label not in ('no Ready line', 'no MR line', 'no local branch'):
+                    self.assertEqual(self.gh.records, [])
+
+    def test_without_a_target_each_unit_with_a_ready_line_gets_one_line(self):
+        """AC-27: a merged unit loses its branch, an open one keeps it; a unit without a Ready line is not listed."""
+        for branch in ('feat/merged-unit', 'feat/open-unit'):
+            self.make_branch(branch)
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.unit_for('open-unit', 'feat/open-unit', number=9)
+        self.unit_for('plain-unit', 'feat/plain-unit', number=10, ready=False)
+        self.make_branch('feat/adhoc-unit')
+        self.unit_for('adhoc', 'feat/adhoc-unit', number=12)   # the ad-hoc folder is no work unit
+        self.gh.states = {'8': 'MERGED', '9': 'OPEN', '10': 'MERGED', '12': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 0, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'merged-unit' in line and 'open-unit' not in line]), 1, out)
+        self.assertEqual(len([line for line in out.splitlines() if 'open-unit' in line]), 1, out)
+        self.assertEqual([line for line in out.splitlines() if 'plain-unit' in line], [])
+        self.assertEqual([line for line in out.splitlines() if 'adhoc' in line], [])
+        self.assertEqual(self.branches().count('feat/merged-unit'), 0)
+        self.assertIn('feat/open-unit', self.branches())
+        self.assertIn('feat/adhoc-unit', self.branches())
+
+    def test_without_a_target_a_refused_unit_exits_2_and_a_later_unit_is_still_deleted(self):
+        """AC-25 and AC-27: the refused unit sorts first; the exit is the worst of the units."""
+        self.make_branch('feat/refused-unit', merged=False)
+        self.make_branch('feat/merged-unit')
+        self.unit_for('a-refused-unit', 'feat/refused-unit', number=11)
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED', '11': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len(out.splitlines()), 2, out)
+        self.assertIn('feat/refused-unit', self.branches())
+        self.assertNotIn('feat/merged-unit', self.branches())
+
+    def test_without_a_target_an_error_of_one_unit_is_its_line_and_the_next_unit_still_runs(self):
+        """AC-27: an MR line with no merge request number is an error for that unit only; the exit is 2."""
+        self.make_branch('feat/broken-unit')
+        self.make_branch('feat/merged-unit')
+        sha = self.repo.git('rev-parse', 'main').strip()
+        write_text(self.repo.root / '.anomaly' / 'a-broken-unit' / 'mr.md',
+                   f'MR: {LINKS["gh"].replace("/pull/7", "/pull/")}\nReady: {sha} feat/broken-unit\n')
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'no merge request number' in line]), 1, out)
+        self.assertIn('feat/broken-unit', self.branches())
+        self.assertNotIn('feat/merged-unit', self.branches())
+
+    def test_without_a_target_an_unreadable_mr_file_is_its_units_line_and_the_next_unit_still_runs(self):
+        """AC-27: the unit list itself reads each mr.md; one that is not UTF-8 keeps its unit in the list, so its
+        error is that unit's line, exit 2."""
+        self.make_branch('feat/merged-unit')
+        broken = self.repo.root / '.anomaly' / 'a-broken-unit'
+        broken.mkdir(parents=True)
+        (broken / 'mr.md').write_bytes(b'Ready: \xff\n')
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'not UTF-8' in line]), 1, out)
+        self.assertNotIn('feat/merged-unit', self.branches())
+
+    def test_without_a_target_a_failed_worktree_remove_keeps_the_branch_exits_2_and_the_next_unit_still_runs(self):
+        """AC-27: git's `worktree remove` is stubbed to fail; no real repository makes it exit non-zero on demand."""
+        real_run = mr.gitrepo.run
+
+        def run(repo, *args, **kwargs):
+            if args[:2] == ('worktree', 'remove'):
+                return subprocess.CompletedProcess(['git', *args], 1, '', 'fatal: remove failed here\n')
+            return real_run(repo, *args, **kwargs)
+
+        for branch in ('feat/first-unit', 'feat/second-unit'):
+            self.make_branch(branch)
+        self.stale_worktree('wt-first', 'feat/first-unit')   # the first unit's record only
+        self.unit_for('a-first-unit', 'feat/first-unit', number=8)
+        self.unit_for('b-second-unit', 'feat/second-unit', number=9)
+        self.gh.states = {'8': 'MERGED', '9': 'MERGED'}
+        with mock.patch.object(mr.gitrepo, 'run', run):
+            code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-first-unit' in line and 'remove failed here' in line]), 1, out)
+        self.assertIn('feat/first-unit', self.branches())
+        self.assertNotIn('feat/second-unit', self.branches())
 
 
 class PrintOnlyTest(PutSetup, MrCase):

@@ -40,7 +40,7 @@ class RegistryTest(unittest.TestCase):
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
     BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1496   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1440   # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1734  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -757,6 +757,39 @@ class ErrorContractTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             run_cli('--help')
         self.assertEqual(raised.exception.code, 0)
+
+    def test_help_lists_every_command_and_an_unknown_command_is_refused_with_the_full_list(self):
+        """AC-16."""
+        names = {name for found in registered_names().values() for name in found}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['--help'], environ={})
+        code, _, err = run_cli('no-such-command')
+        self.assertEqual(code, 2)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertIn(name, out.getvalue())
+                self.assertRegex(err, rf'(?:\(choose from |, ){re.escape(name)}(?:,|\))')
+
+
+def registered_names():
+    """{module name: the top-level command names its `register` adds}, each module built on its own parser."""
+    common = cli.argparse.ArgumentParser(add_help=False)
+    found = {}
+    for module_name in cli.COMMANDS:
+        commands = cli.Parser(prog='anomaly').add_subparsers(dest='command')
+        cli.import_module(f'anomaly_loop.{module_name}').register(commands, common)
+        found[module_name] = set(commands.choices)
+    return found
+
+
+class CommandModuleMapTest(unittest.TestCase):
+    def test_the_name_to_module_map_equals_the_names_the_modules_register(self):
+        """AC-17: the map is `cli.COMMAND_MODULES`, a dict from each top-level command name to its module name."""
+        mapped = getattr(cli, 'COMMAND_MODULES', None)
+        self.assertIsInstance(mapped, dict, 'cli.COMMAND_MODULES (command name -> module name) is missing')
+        expected = {name: module for module, names in registered_names().items() for name in names}
+        self.assertEqual(mapped, expected)
 
 
 class CliTest(unittest.TestCase):
@@ -2103,7 +2136,7 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 185   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23); +25: no /clear line either then, conduct offers it after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +4: the light-path wording of step 8 (autopilot-pilot finish, 2026-10-24; the user approved the raise)
+    SKILL_MAX_BYTES = 5 * 1024 + 730   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23); +25: no /clear line either then, conduct offers it after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +4: the light-path wording of step 8 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +545: the `mr cleanup` CLI line, the worktree removal and the "merged" sentence (time-levers ticket 06, D-32, 2026-10-25)
     GATE_MAX_BYTES = 2 * 1024
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
@@ -2151,6 +2184,34 @@ class ShipSkillTest(unittest.TestCase):
         self.assertRegex(example, rf'(?m)^{re.escape(mr.HOW_TO_REVIEW_LINE)}\n- \S',
                          'How to review is not the line of mr.HOW_TO_REVIEW_LINE followed by `- <subject>` lines '
                          '(mr-body-finish-results ticket 05, AC-18)')
+
+    def sentences(self):
+        return rule_sentences(self.text())
+
+    def test_the_ready_step_removes_a_linked_worktree_after_mr_ready_and_never_the_main_checkout(self):
+        """Time-levers ticket 06, AC-22 (D-26), by key tokens in one sentence: after `mr ready`, only for a linked
+        worktree, `git -C <main> worktree remove <checkout>`; a second sentence says the main checkout is never removed."""
+        assert_one_sentence(self, self.sentences(),
+                            [re.escape('git -C <main> worktree remove <checkout>'), r'\blinked\b', re.escape('`mr ready`')],
+                            'no sentence names `mr ready`, a linked worktree and `git -C <main> worktree remove <checkout>`')
+        assert_one_sentence(self, self.sentences(), [r'\bmain checkout\b', r'\bnever\b', r'\bremoved\b'],
+                            'no sentence says the main checkout is never removed')
+
+    def test_a_refused_worktree_remove_keeps_the_worktree_prints_git_s_reason_and_never_passes_force(self):
+        """Time-levers ticket 06, AC-29, by key tokens: one sentence for the refusal (keeps the worktree, git's
+        reason), one that never passes `--force`."""
+        assert_one_sentence(self, self.sentences(), [r'(?i)\brefus', r'(?i)\bkeeps?\b', r'(?i)\breason\b'],
+                            'no sentence says a refused remove keeps the worktree and prints git’s reason')
+        assert_one_sentence(self, self.sentences(), [re.escape('--force'), r'(?i)\b(?:never|not|no)\b'],
+                            'no sentence says `--force` is never passed')
+
+    def test_ship_runs_mr_cleanup_with_the_target_when_the_user_says_the_mr_is_merged_and_lists_the_call(self):
+        """Time-levers ticket 06, AC-28, ship half: one sentence names `mr cleanup <target>` and "merged"; the CLI
+        block has one `mr cleanup` line."""
+        assert_one_sentence(self, self.sentences(), [re.escape('`mr cleanup <target>`'), r'(?i)\bmerged\b'],
+                            'no sentence names `mr cleanup <target>` and "merged"')
+        calls = [line for line in self.text().splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
+        self.assertEqual(len(calls), 1, 'the CLI block has no single `mr cleanup` line')
 
 
 class ConductSkillTest(unittest.TestCase):
@@ -2264,6 +2325,42 @@ class ConductSkillTest(unittest.TestCase):
         self.assertTrue(any('finding' in part for part in sentences), 'the delta round sentence names no findings')
         self.assertRegex(step, r'(?i)\b(no|without|skip|none|nothing)\b[^.;\[]*`mr finish`|`mr finish`[^.;\[]*'
                                r'\b(skip|none|nothing|no call)\b', 'step 18 does not say "no call" when nothing is left')
+
+    def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
+        """Time-levers ticket 06, AC-28, conduct half: a sentence of the Start steps names `mr cleanup` and "no target";
+        the command list has one `mr cleanup` line."""
+        assert_start_runs_mr_cleanup(self, self.text())
+
+    def test_the_start_shows_the_mr_cleanup_lines_and_its_exit_code_never_stops_the_start(self):
+        """Time-levers finish, D-31: the next start retries a failed cleanup."""
+        assert_start_shows_mr_cleanup_lines(self, self.text())
+
+    def test_the_start_re_adds_a_worktree_for_an_existing_branch_without_b(self):
+        """Time-levers finish, D-11 (Amended 2026-10-25): ship removes the worktree, so an existing branch can have
+        none; the Start sentence for that case adds the worktree with no `-b`."""
+        start = self.text().split('\n## Start', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(start), [r'(?i)\bno worktree\b|\bworktree gone\b',
+                                                          re.escape('`git -C <main> worktree add <wt> <branch>`')],
+                            'no Start sentence re-adds a worktree for an existing branch with no -b')
+
+
+class PilotSkillTest(unittest.TestCase):
+    """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""
+    SKILL = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
+
+    def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
+        assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
+
+    def test_the_start_runs_conduct_next_before_mr_cleanup(self):
+        """Ticket 06 review: cleanup first would delete a merged unit's branch, and `conduct next` would then read
+        its `Ready:` line as stale instead of done."""
+        start = self.SKILL.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(start), [re.escape('`conduct next`') + r'[^.;]*' + re.escape('`mr cleanup`')],
+                            'no Start sentence runs `conduct next` before `mr cleanup`')
+
+    def test_the_start_shows_the_mr_cleanup_lines_and_its_exit_code_never_stops_the_start(self):
+        """Time-levers finish, D-31: the next start retries a failed cleanup."""
+        assert_start_shows_mr_cleanup_lines(self, self.SKILL.read_text(encoding='utf-8'))
 
 
 class ModelPickSkillTest(unittest.TestCase):
@@ -2576,6 +2673,25 @@ def rule_sentences(text):
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
     """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
     case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
+def assert_start_runs_mr_cleanup(case, text):
+    """Fails `case` unless a sentence of the skill's Start section runs `mr cleanup` with no target and the skill
+    has one `mr cleanup` CLI line (time-levers ticket 06, AC-28)."""
+    start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
+    assert_one_sentence(case, rule_sentences(start), [re.escape('`mr cleanup`'), r'(?i)\b(?:no|without)\b[^.;]{0,20}\btarget\b'],
+                        'no Start sentence runs `mr cleanup` with no target')
+    calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
+    case.assertEqual(len(calls), 1, 'the skill has no single `mr cleanup` CLI line')
+
+
+def assert_start_shows_mr_cleanup_lines(case, text):
+    """Fails `case` unless a sentence of the skill's Start section shows the `mr cleanup` lines and says its exit
+    code never stops the start (time-levers finish, D-31)."""
+    start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
+    assert_one_sentence(case, rule_sentences(start), [re.escape('`mr cleanup`'), r'(?i)\bshow\b[^.;]*\blines\b',
+                                                      r'(?i)\bexit code never stops\b'],
+                        'no Start sentence shows the `mr cleanup` lines and says its exit code never stops the start')
 
 
 class LookWavesTest(unittest.TestCase):

@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import bench, cli, constants, flags, metrics, paths, ticket
-from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, assert_cli_error, assistant, run_cli, ts, write_jsonl,
+from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
 DASH = '\u2014'
@@ -928,7 +928,7 @@ REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: star
 DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
 
 
-class ReplayCase(unittest.TestCase):
+class ReplayCase(SharedRepoMixin, unittest.TestCase):
     """`bench replay` through the CLI in-process with `subprocess.Popen` faked for `claude` and `taskkill` only
     (a `subprocess.run` goes through Popen, so it is faked too): git and the hidden test command run for real,
     in temp repositories. What the scratch repo held while `claude` ran is read inside the fake (self.claude),
@@ -938,18 +938,7 @@ class ReplayCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.source = GitFixture(self.root / 'source')
-        self.source.write('app.py', 'print(1)\n')
-        self.source.write('README.md', 'demo\n')
-        self.start = self.source.commit(['app.py', 'README.md'], 'chore: start', date(2026, 10, 1))
-        self.source.git('tag', 'v1')
-        self.source.git('branch', 'side')
-        self.source.git('remote', 'add', 'origin', 'https://example.invalid/demo.git')
-        self.source.write('tests/test_hidden.py', HIDDEN_TESTS)
-        self.test_commit = self.source.commit(['tests/test_hidden.py'], 'test: hidden', date(2026, 10, 2))
-        self.source.write('tests/test_hidden.py', LATER_TESTS)
-        self.source.write('later.txt', 'later\n')
-        self.source.commit(['tests/test_hidden.py', 'later.txt'], 'chore: later', date(2026, 10, 3))
+        self.source, self.start, self.test_commit = self.shared_build(self.build_source)
         self.snapshot = self.root / 'snapshot'
         write_text(self.snapshot / 'plugin.json', '{}\n')
         self.tickets = [self.root / 'frozen' / '01-alpha.md', self.root / 'frozen' / '02-bravo.md']
@@ -970,6 +959,22 @@ class ReplayCase(unittest.TestCase):
         temp = mock.patch('tempfile.tempdir', str(self.root))   # the scratch repositories go under the test's root
         temp.start()
         self.addCleanup(temp.stop)
+
+    @staticmethod
+    def build_source(folder):
+        source = GitFixture(folder / 'source')
+        source.write('app.py', 'print(1)\n')
+        source.write('README.md', 'demo\n')
+        start = source.commit(['app.py', 'README.md'], 'chore: start', date(2026, 10, 1))
+        source.git('tag', 'v1')
+        source.git('branch', 'side')
+        source.git('remote', 'add', 'origin', 'https://example.invalid/demo.git')
+        source.write('tests/test_hidden.py', HIDDEN_TESTS)
+        test_commit = source.commit(['tests/test_hidden.py'], 'test: hidden', date(2026, 10, 2))
+        source.write('tests/test_hidden.py', LATER_TESTS)
+        source.write('later.txt', 'later\n')
+        source.commit(['tests/test_hidden.py', 'later.txt'], 'chore: later', date(2026, 10, 3))
+        return source, start, test_commit
 
     def write_stops(self, **stops):
         write_text(self.home / 'profile.md',
@@ -1076,6 +1081,8 @@ class ReplayCase(unittest.TestCase):
 
 
 class ReplayScratchTest(ReplayCase):
+    shared_repo = True
+
     def test_the_scratch_repo_is_one_new_commit_of_the_start_archive_with_nothing_from_the_source(self):
         self.replay_ok()
         found = self.claude
@@ -1168,6 +1175,8 @@ class ReplayScratchTest(ReplayCase):
 
 
 class ReplayRunTest(ReplayCase):
+    shared_repo = True
+
     def test_claude_runs_once_with_the_snapshot_the_auto_mode_the_budget_and_the_config_home(self):
         self.replay_ok()
         command = self.claude['command']
@@ -1250,6 +1259,8 @@ class ReplayHiddenTestsTest(ReplayCase):
 
 
 class ReplayRefusalTest(ReplayCase):
+    shared_repo = True
+
     def test_a_config_with_a_missing_field_is_refused_naming_the_field_before_any_repository(self):
         for field in REPLAY_FIELDS:
             with self.subTest(field=field):
@@ -1332,6 +1343,7 @@ class AbReplayCase(ReplayCase):
     pairs: a branch made at the tip of that branch), `linked_result_branches` (such a branch whose worktree the
     `<scratch>-result` folder links to: make_link), `linked_tests_folder` (a folder outside the scratch that its
     `tests` folder links to) and `idle_branches` (branches left at the start)."""
+    shared_repo = True
 
     def setUp(self):
         super().setUp()
@@ -1599,14 +1611,19 @@ class AbRunsTest(AbReplayCase):
             raise subprocess.TimeoutExpired(command, options['timeout'])
 
         self.faked_runs['slow-tests'] = slow_tests
-        with self.tree_kill_faked():
-            self.ab_ok(flag_limits=False, test_command=['slow-tests'])
-        self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
-                         [('slow-tests', 2 * SPIKE_MINUTES * 60, sys.platform != 'win32')] * 4)
-        self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)
-        for key in AB_RECORDS:
-            with self.subTest(run=key):
-                self.assertEqual((self.ab_record(key)['passed'], self.ab_record(key)['failed']), (None, None))
+        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench.REPLAY_TEST_MINUTES * 60))
+        for flag_limits, limit in limits:
+            with self.subTest(flag_limits=flag_limits):
+                self.home, self.calls, self.built = self.root / f'home-{flag_limits}', [], {'A': 0, 'B': 0}
+                self.write_stops(**{stop: 'auto' for stop, _ in constants.USER_STOPS})
+                self.events.clear()
+                with self.tree_kill_faked():
+                    self.ab_ok(flag_limits=flag_limits, test_command=['slow-tests'], home=str(self.home))
+                self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
+                                 [('slow-tests', limit, sys.platform != 'win32')] * 4)
+                self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)
+                for key in AB_RECORDS:
+                    self.assertEqual((self.ab_record(key)['passed'], self.ab_record(key)['failed']), (None, None))
 
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),

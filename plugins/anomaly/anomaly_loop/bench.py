@@ -701,7 +701,11 @@ def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
             stdout, stderr = process.communicate(replay.prompt if prompt is None else prompt, timeout=timeout)
             timed_out = False
         except subprocess.TimeoutExpired:
-            kill_tree(process)
+            try:
+                kill_tree(process)
+            except RecordError:
+                process.kill()   # else Popen's exit waits for a process the tree kill left running
+                raise
             stdout, stderr = process.communicate()
             timed_out = True
     return start, clock(), subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out

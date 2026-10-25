@@ -1484,7 +1484,7 @@ class AbRunsTest(AbReplayCase):
         self.assertEqual(mine[0][2], 2 * SPIKE_MINUTES * 60)
         self.assertIs(self.ab_record('B1')['capped'], True)
 
-    def test_a_failed_taskkill_of_a_run_the_wall_limit_ends_is_an_error_naming_the_pid(self):
+    def test_a_failed_taskkill_of_a_run_the_wall_limit_ends_kills_the_process_and_is_an_error_naming_the_pid(self):
         if sys.platform != 'win32':
             self.skipTest('taskkill is the Windows branch of the tree kill')
         self.taskkill_code = 1
@@ -1493,6 +1493,7 @@ class AbRunsTest(AbReplayCase):
         kills = [event for event in self.events if event[0] == 'tree-kill']
         self.assertEqual(len(kills), 1, self.events)
         assert_cli_error(self, result, str(kills[0][1]))
+        self.assertIn(('kill', kills[0][1]), self.events[self.events.index(kills[0]):])
 
     def test_a_taskkill_of_a_process_already_gone_is_no_error_and_the_run_is_capped(self):
         if sys.platform != 'win32':

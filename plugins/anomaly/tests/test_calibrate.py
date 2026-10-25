@@ -1585,6 +1585,17 @@ class UsageCommandTest(CalibrateCase):
         lines = [{'date': f'2026-09-{10 + n:02d}', 'usd_7d': usd, 'usage_pct': pct} for n, (usd, pct) in enumerate(pairs)]
         write_text(self.usage_file(), ''.join(json.dumps(line) + '\n' for line in lines))
 
+    def test_pct_on_a_date_with_two_lines_leaves_one_line_of_that_date_and_keeps_the_lines_after_it(self):
+        today, other = TODAY.isoformat(), '2026-09-01'
+        write_text(self.usage_file(), ''.join(json.dumps(line) + '\n' for line in (
+            {'date': today, 'usd_7d': 1.0, 'usage_pct': 10}, {'date': today, 'usd_7d': 2.0, 'usage_pct': 20},
+            {'date': other, 'usd_7d': 3.0, 'usage_pct': 30})))
+        self.write_week()
+        code, out, err = self.cli('usage', '--pct', '40')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.stored(), [{'date': today, 'usd_7d': 4.5, 'usage_pct': 40},
+                                         {'date': other, 'usd_7d': 3.0, 'usage_pct': 30}])
+
     def test_from_4_lines_on_the_median_dollars_per_plan_percent_is_printed(self):
         self.write_week()
         self.seed_usage([(10.0, 10), (20.0, 10), (30.0, 10)])

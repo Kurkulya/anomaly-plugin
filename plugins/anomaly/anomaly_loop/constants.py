@@ -38,9 +38,8 @@ MODEL_FACTORS = {'haiku': 0.05, 'sonnet': 1, 'opus': 2, 'fable': 5}
 LONG_PROMPT_TOKENS = 100_000
 LONG_PROMPT_FACTORS = {'haiku': 0.25}
 # List prices in USD per million tokens, one row per model, in the order of PRICE_PARTS, read PRICES_DATE from
-# platform.claude.com/docs/en/about-claude/pricing
-# A call's row is the one whose `<family>-<major>-<minor>`
-# key is in its model id, not followed by another digit; a call over LONG_PROMPT_TOKENS of prompt takes its
+# platform.claude.com/docs/en/about-claude/pricing. A call's row is the one whose `<family>-<major>-<minor>` key
+# is in its model id, not followed by another digit; a call over LONG_PROMPT_TOKENS of prompt takes its
 # LONG_PROMPT_PRICES row when there is one. Re-read the prices before changing a value; a model with no row
 # adds no dollars and is never guessed.
 PRICES_DATE = '2026-10-24'

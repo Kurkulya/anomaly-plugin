@@ -1086,6 +1086,21 @@ class CleanupTest(PutSetup, MrCase):
         self.assertTrue(self.calls('show'), self.gh.records)
         self.assertEqual([call for call in self.gh.records if call.kind != 'show'], [])
 
+    def test_a_merged_mr_writes_a_merged_line_into_mr_md_and_an_open_one_does_not(self):
+        """AC-30 (D-26, Amended): the record `conduct next` reads as done once the branch is gone."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.state = 'OPEN'
+        self.run_cleanup(folder)
+        self.assertNotIn('Merged:', (folder / 'mr.md').read_text(encoding='utf-8'))
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        lines = (folder / 'mr.md').read_text(encoding='utf-8').splitlines()
+        sha = self.repo.git('rev-parse', 'main').strip()
+        self.assertEqual([line for line in lines if line.startswith('Merged:')], [f'Merged: {sha} {self.BRANCH}'])
+        self.assertEqual([line for line in lines if line.startswith('Ready:')], [f'Ready: {sha} {self.BRANCH}'])
+
     def test_an_open_or_closed_mr_deletes_nothing_and_prints_the_state(self):
         """AC-24."""
         self.make_branch(self.BRANCH)
@@ -1107,6 +1122,8 @@ class CleanupTest(PutSetup, MrCase):
         self.assertEqual(code, 2, (out, err))
         self.assertIn('not fully merged', out + err)
         self.assertIn(self.BRANCH, self.branches())
+        sha = self.repo.git('rev-parse', 'main').strip()
+        self.assertIn(f'Merged: {sha} {self.BRANCH}', (folder / 'mr.md').read_text(encoding='utf-8').splitlines())
 
     def test_a_target_with_nothing_to_delete_says_which_and_exits_0(self):
         """AC-26: no Ready line, no local branch, no MR tool, no origin; each keeps the other branch and says why."""

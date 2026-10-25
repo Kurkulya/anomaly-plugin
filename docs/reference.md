@@ -2051,6 +2051,22 @@ is `CAPPED_SUBTYPE`), and `passed` and `failed`, read from the test output's uni
 is found. The command prints the scratch repository's folder and the record's path, and exits 0
 whatever claude's exit code; the record holds it.
 
+The A/B result (`replay_result`) reads the rule written before the runs over the run records of
+the A runs and the B runs:
+
+- `result: void: A run <n> hit its cap` when an A run hit its cap (the first one is named), or
+  `result: void: no A run has elapsed minutes per merged ticket`;
+- `result: pass` when each B run's elapsed minutes per merged ticket is at least
+  `REPLAY_MINUTES_CUT_PCT` (15%) below the mean of the A runs that have a value, the mean B
+  list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` (20%) above the mean A dollars, B's
+  hidden tests passed are not fewer than A's, B's Blocker plus High count is not more than A's
+  (sums over runs), and no B run hit its cap;
+- else `result: fail: ` and each failed condition in that order, joined by `; `, for example
+  `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
+  hit its cap`. A B run with no value fails as `B run <n> has no elapsed minutes per merged ticket`.
+
+A dollars value or a passed count that is null is left out of its mean or sum.
+
 ## The build skill
 
 `anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,

@@ -106,6 +106,8 @@ CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` 
 SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid', 'commit.gpgsign=false')
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
+REPLAY_MINUTES_CUT_PCT = 15          # A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
+REPLAY_DOLLARS_RISE_PCT = 20         # A/B result: the mean B list-price dollars at most this far above the A mean
 UNITTEST_RAN = re.compile(r'^Ran (\d+) tests? in ', re.M)
 UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
 UNITTEST_COUNT = re.compile(r'([a-z ]+)=(\d+)')
@@ -676,6 +678,50 @@ def run_hidden_tests(replay, scratch):
     except OSError as error:
         raise RecordError(f'cannot run the test command: {error}') from None
     return hidden_test_counts(f'{done.stdout}\n{done.stderr}')
+
+
+def known_mean(values):
+    """The mean of the values that are not None, or None when every one is."""
+    known = [value for value in values if value is not None]
+    return sum(known) / len(known) if known else None
+
+
+def replay_result(a_runs, b_runs):
+    """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
+    when an A run hit its cap (the first one named) or no A run has elapsed minutes per merged ticket; else
+    `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the rule: each B
+    run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B run with
+    none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden tests
+    passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run under its cap.
+    A dollars value or a passed count that is None is left out of its mean or sum."""
+    for number, run in enumerate(a_runs, start=1):
+        if run['capped']:
+            return f'result: void: A run {number} hit its cap'
+    a_minutes = known_mean(run['minutes_per_ticket'] for run in a_runs)
+    if a_minutes is None:
+        return 'result: void: no A run has elapsed minutes per merged ticket'
+    failed = []
+    for number, run in enumerate(b_runs, start=1):
+        minutes = run['minutes_per_ticket']
+        if minutes is None:
+            failed.append(f'B run {number} has no elapsed minutes per merged ticket')
+        elif minutes * 100 > a_minutes * (100 - REPLAY_MINUTES_CUT_PCT):
+            failed.append(f'B run {number} elapsed minutes per merged ticket {minutes:.1f} not '
+                          f'{REPLAY_MINUTES_CUT_PCT}% below A mean {a_minutes:.1f}')
+    a_dollars = known_mean(run['list_price_usd'] for run in a_runs)
+    b_dollars = known_mean(run['list_price_usd'] for run in b_runs)
+    if a_dollars is not None and b_dollars is not None \
+            and b_dollars * 100 > a_dollars * (100 + REPLAY_DOLLARS_RISE_PCT):
+        failed.append(f'B mean dollars {b_dollars:.2f} above {1 + REPLAY_DOLLARS_RISE_PCT / 100:g}x '
+                      f'A mean {a_dollars:.2f}')
+    a_passed, b_passed = (sum(run['passed'] or 0 for run in runs) for runs in (a_runs, b_runs))
+    if b_passed < a_passed:
+        failed.append(f'B hidden tests passed {b_passed} fewer than A {a_passed}')
+    a_found, b_found = (sum(run['blocker'] + run['high'] for run in runs) for runs in (a_runs, b_runs))
+    if b_found > a_found:
+        failed.append(f'B Blocker plus High {b_found} more than A {a_found}')
+    failed += [f'B run {number} hit its cap' for number, run in enumerate(b_runs, start=1) if run['capped']]
+    return 'result: fail: ' + '; '.join(failed) if failed else 'result: pass'
 
 
 def register(commands, common):

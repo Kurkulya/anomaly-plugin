@@ -84,5 +84,3 @@
 | **light mode** | A `decide` run with 1 research agent and 1 stress lens (ADR-0041). | quick mode, lite |
 | **full mode** | A `decide` run with one research agent per topic and all 3 stress lenses (ADR-0041). | deep mode, complete mode |
 | **plain change** | A speed change that keeps every agent's inputs and steps the same; it is proven by a direct timing or behaviour test and merges with no A/B replay (ADR-0043). | non-lever, mechanical change |
-| **bundle command** | One CLI command that runs a fixed group of existing commands with no judgment between them and stops at the first failed step. | macro, batch command |
-| **fresh fixer** | A new implementer agent that fixes only a round of Medium, Low or Nit findings, given the findings, the ticket and the diff, instead of the warm author. | small fixer, cold fixer |

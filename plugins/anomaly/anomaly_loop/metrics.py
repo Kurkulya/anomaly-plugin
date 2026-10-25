@@ -277,8 +277,8 @@ class Accumulator:
             for part, value in dollars.items():
                 self.dollars_by_part[part] += value
             self.dollars_by_model[call['model']] += sum(dollars.values())
-        if call['agent']:
-            self.dollars_by_agent[call['agent']] += 0 if dollars is None else sum(dollars.values())
+        # a call with no agent is the main session's, so by_agent sums to the total
+        self.dollars_by_agent[call['agent'] or 'main'] += 0 if dollars is None else sum(dollars.values())
 
     def add_trigrams(self, names):
         """Count the runs of three consecutive tool names of one transcript (in first-use order)."""

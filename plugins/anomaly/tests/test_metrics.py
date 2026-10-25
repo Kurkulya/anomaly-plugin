@@ -236,6 +236,17 @@ class CostTest(Base):
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) * 2)
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-sonnet'], M + M * 1.25 + M * 5)
 
+    def test_the_main_sessions_dollars_are_in_by_agent_under_main_so_by_agent_sums_to_total(self):
+        """AC-1 amended: a call with no agent is the main session's; tokens_by_agent keeps no `main` key (D-2)."""
+        M = self.M
+        self.session([self.call('o1', 'claude-opus-5-5', out=M),
+                      self.call('s1', 'claude-sonnet-5-5', 'a-sonnet', 1, out=M)])
+        row, _ = self.summarize()
+        cost = row.get('cost_usd', {})
+        self.assertAlmostEqual(cost['by_agent'].get('main', 0), 20, places=6)
+        self.assertAlmostEqual(sum(cost['by_agent'].values()), cost['total'], places=6)
+        self.assertNotIn('main', row['tokens_by_agent'])
+
     def test_a_haiku_call_with_a_prompt_over_100k_tokens_is_priced_at_the_higher_tier(self):
         at_line = dict(inp=50000, w5m=25000, read=25000)   # prompt of exactly 100000: lower tier
         cost = self.cost([self.call('h1', 'claude-haiku-5-5', 'a-at', **at_line),

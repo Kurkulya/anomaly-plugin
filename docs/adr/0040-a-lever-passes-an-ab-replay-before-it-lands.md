@@ -39,4 +39,4 @@ After the first three A/B results, or 2027-01-24.
 
 ## Sources
 
-ADR-0002, ADR-0009, ADR-0018. Implementing commits: 4fadd5b (the spike fixes: the scratch repository on `main`, an empty `seams.md`); bb9808d, 49cf092 and 8a385d9 (the result, the arms, the caps and the review, then the process-tree kill, the result branch and the kept review answer); the merges of the unit's tickets follow at the merge of unit `judge-replay`.
+ADR-0002, ADR-0009, ADR-0018. Implementing commits: 4fadd5b (the spike fixes: the scratch repository on `main`, an empty `seams.md`); bb9808d, 49cf092, 8a385d9 and 32864e1 (the result, the arms, the caps and the review, then the process-tree kill, the result branch and the kept review answer, then the result branch that contains the other ahead tips and the tree-kill guards); the merges of the unit's tickets follow at the merge of unit `judge-replay`.

@@ -300,9 +300,18 @@ class PruneTest(SeamsTestCase):
         self.assertEqual(self.read(), line)
         self.assertNotIn('ambiguous', out)
 
-    def test_a_ledger_that_does_not_exist_is_an_error(self):
+    def test_a_missing_ledger_file_in_an_existing_folder_is_an_empty_ledger_and_writes_no_file(self):
         self.ledger.unlink()
-        assert_cli_error(self, self.prune(), 'ledger')
+        code, out, err = self.prune()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertFalse(self.ledger.exists())
+
+    def test_a_ledger_whose_folder_is_missing_is_an_error_naming_the_ledger(self):
+        self.ledger.unlink()
+        self.ledger.parent.rmdir()
+        assert_cli_error(self, self.prune(), str(self.ledger))
+        self.assertFalse(self.ledger.parent.exists())
 
     def test_a_merge_that_is_not_a_commit_is_an_error(self):
         assert_cli_error(self, self.prune('--merge', 'no-such-commit'), 'no-such-commit')

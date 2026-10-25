@@ -8,13 +8,17 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import bench, cli, constants, flags
-from tests.fixtures import BENCH, assert_cli_error, run_cli, write_text
+from anomaly_loop import bench, cli, constants, flags, metrics, paths
+from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, assert_cli_error, assistant, run_cli, ts, write_jsonl,
+                            write_text)
 
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
@@ -74,12 +78,12 @@ class ScoreCase(unittest.TestCase):
 
 
 class RegistryTest(ScoreCase):
-    def test_bench_is_registered_once_with_the_score_and_facts_actions(self):
+    def test_bench_is_registered_once_with_the_score_facts_and_replay_actions(self):
         self.assertEqual(cli.COMMANDS.count('bench'), 1)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['bench', '--help'], environ={})
-        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'score'])
+        self.assertEqual(sorted(re.findall(r'^ {4}([a-z-]+)\s{2,}\S', out.getvalue(), re.M)), ['facts', 'replay', 'score'])
 
 
 class FoundTest(ScoreCase):
@@ -858,6 +862,233 @@ class FactsCommandTest(FactsCase):
         code, out, err = run_cli('bench', 'facts', str(self.write_facts()), str(answers))
         self.assertEqual((code, err), (0, ''))
         self.assertIn('run 1: found 1 (F1), missed 1 (F2), decoy hits 1 (X1)', out)
+
+
+REAL_RUN = subprocess.run   # kept before a test fakes `subprocess.run`, for the git and test commands that must run for real
+
+# The names the replay tests fix in one place (the config's JSON keys, the run record's file and keys):
+REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_commit', 'home', 'prompt',
+                 'max_budget_usd', 'hidden_tests', 'test_commit', 'test_command')
+REPLAY_RECORD = 'replay-run.json'   # the run record, a JSON object in the config's home
+RUN_SESSION = 'run-session'         # the session the faked `claude` reports; its transcript is what `measure` prices
+REPLAY_PROJECT = 'scratch-project'  # the transcript folder of the faked run, under the ANOMALY_PROJECTS root
+HIDDEN_TESTS = ('import unittest\n\n\nclass Hidden(unittest.TestCase):\n'
+                '    def test_one(self):\n        pass\n\n    def test_two(self):\n        pass\n\n'
+                "    def test_three(self):\n        self.fail('hidden')\n")
+LATER_TESTS = HIDDEN_TESTS.replace("self.fail('hidden')", 'pass')
+REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: started 2026-10-25 11:11',
+                           'Blocked by: none', 'Reviewed: 2026-10-25 · clean', 'Verified: 2026-10-25 · ok',
+                           'Red: abc123 · test_x', 'Result: done · merged', 'Key: no-ticket', ''])
+DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Result:')
+
+
+class ReplayCase(unittest.TestCase):
+    """`bench replay` through the CLI in-process with `subprocess.run` faked for `claude` only: git and the
+    hidden test command run for real, in temp repositories. What the scratch repo held while `claude` ran
+    is read inside the fake (self.claude), because the agent sees that state."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.source = GitFixture(self.root / 'source')
+        self.source.write('app.py', 'print(1)\n')
+        self.source.write('README.md', 'demo\n')
+        self.start = self.source.commit(['app.py', 'README.md'], 'chore: start', date(2026, 10, 1))
+        self.source.git('tag', 'v1')
+        self.source.git('branch', 'side')
+        self.source.git('remote', 'add', 'origin', 'https://example.invalid/demo.git')
+        self.source.write('tests/test_hidden.py', HIDDEN_TESTS)
+        self.test_commit = self.source.commit(['tests/test_hidden.py'], 'test: hidden', date(2026, 10, 2))
+        self.source.write('tests/test_hidden.py', LATER_TESTS)
+        self.source.write('later.txt', 'later\n')
+        self.source.commit(['tests/test_hidden.py', 'later.txt'], 'chore: later', date(2026, 10, 3))
+        self.snapshot = self.root / 'snapshot'
+        write_text(self.snapshot / 'plugin.json', '{}\n')
+        self.tickets = [self.root / 'frozen' / '01-alpha.md', self.root / 'frozen' / '02-bravo.md']
+        write_text(self.tickets[0], REPLAY_TICKET.format(n='01', status='done'))
+        write_text(self.tickets[1], REPLAY_TICKET.format(n='02', status='in-progress'))
+        self.home = self.root / 'home'
+        self.projects = self.root / 'projects'
+        self.projects.mkdir()
+        self.run_cost = self.older_cost = None
+        self.write_stops(**{name: 'auto' for name, _ in constants.USER_STOPS})
+        self.commands = []
+        self.claude = None
+        self.claude_calls = 0
+
+    def write_stops(self, **stops):
+        write_text(self.home / 'profile.md',
+                   '\n'.join(['---', 'user_stops:', *(f'  {name}: {value}' for name, value in stops.items()), '---', '']))
+
+    def config(self, **changes):
+        """The config file; a value of None leaves that field out."""
+        values = {'source': str(self.source.root), 'start': self.start, 'unit': 'demo-unit',
+                  'tickets': [str(path) for path in self.tickets], 'snapshot': str(self.snapshot),
+                  'snapshot_commit': 'c0ffee1', 'home': str(self.home), 'prompt': 'build the ready tickets',
+                  'max_budget_usd': 5, 'hidden_tests': ['tests/test_hidden.py'], 'test_commit': self.test_commit,
+                  'test_command': [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_hidden.py']}
+        for field, value in changes.items():
+            if value is None:
+                values.pop(field)
+            else:
+                values[field] = value
+        path = self.root / 'replay.json'
+        write_text(path, json.dumps(values))
+        return path
+
+    def inspect_scratch(self, scratch):
+        def git(*args):
+            return REAL_RUN(['git', *args], cwd=scratch, capture_output=True, text=True, encoding='utf-8')
+        files = sorted(path.relative_to(scratch).as_posix() for path in scratch.rglob('*')
+                       if path.is_file() and '.git' not in path.relative_to(scratch).parts)
+        folder = scratch / '.anomaly' / 'demo-unit' / 'tickets'
+        return {'commits': int(git('rev-list', '--all', '--count').stdout), 'refs': git('for-each-ref', '--format=%(refname)').stdout.split(),
+                'remotes': git('remote').stdout.split(), 'head_files': git('ls-tree', '-r', '--name-only', 'HEAD').stdout.split(),
+                'start_known': git('cat-file', '-e', f'{self.start}^{{commit}}').returncode == 0, 'files': files,
+                'tickets': {path.name: path.read_text(encoding='utf-8') for path in folder.glob('*')} if folder.is_dir() else {}}
+
+    def fake_run(self, stdout, code):
+        def run(command, *args, **kwargs):
+            self.commands.append([str(part) for part in command])
+            if Path(str(command[0])).stem != 'claude':
+                return REAL_RUN(command, *args, **kwargs)
+            self.claude_calls += 1
+            scratch = Path(kwargs['cwd'])
+            self.claude = {'command': list(command), 'cwd': scratch, 'env': kwargs.get('env'), **self.inspect_scratch(scratch)}
+            self.older_cost = self.write_transcript('older-session', [(0, 1000)])
+            self.run_cost = self.write_transcript(RUN_SESSION, [(1, 1_000_000), (2, 500_000)])
+            return subprocess.CompletedProcess(command, code, stdout, '')
+        return run
+
+    def write_transcript(self, session, calls):
+        """The session's transcript under the projects root, one API call of `inp` input tokens for each
+        (minute, inp) pair; returns the `cost_usd` total `measure` computes for that same file."""
+        main = self.projects / REPLAY_PROJECT / f'{session}.jsonl'
+        write_jsonl(main, [assistant(ts(minute), f'{session}-{minute}', model='claude-opus-5-5', inp=inp, out=1000)
+                           for minute, inp in calls])
+        row, _ = metrics.summarize_session(session, REPLAY_PROJECT, main, [], TICKET_KEY)
+        return row['cost_usd']['total']
+
+    def replay(self, subtype='success', code=0, **changes):
+        stdout = json.dumps({'type': 'result', 'subtype': subtype, 'is_error': code != 0, 'session_id': RUN_SESSION})
+        with mock.patch('subprocess.run', side_effect=self.fake_run(stdout, code)):
+            return run_cli('bench', 'replay', str(self.config(**changes)),
+                           environ={paths.PROJECTS_ENV: str(self.projects)})
+
+    def replay_ok(self, **kwargs):
+        result = self.replay(**kwargs)
+        self.assertEqual(result[0], 0, result)
+        self.assertEqual(self.claude_calls, 1)
+        return result
+
+    def record(self):
+        self.assertTrue((self.home / REPLAY_RECORD).is_file(), 'no run record in the home')
+        return json.loads((self.home / REPLAY_RECORD).read_text(encoding='utf-8'))
+
+    def assert_nothing_made(self):
+        self.assertEqual(self.claude_calls, 0)
+        self.assertEqual([command for command in self.commands
+                          if command[0] == 'git' and ('archive' in command or 'init' in command)], [])
+        self.assertFalse((self.home / REPLAY_RECORD).exists())
+
+    def option(self, name):
+        command = self.claude['command']
+        return command[command.index(name) + 1]
+
+
+class ReplayScratchTest(ReplayCase):
+    def test_the_scratch_repo_is_one_new_commit_of_the_start_archive_with_nothing_from_the_source(self):
+        self.replay_ok()
+        found = self.claude
+        self.assertNotEqual(found['cwd'], self.source.root)
+        self.assertEqual(found['commits'], 1)
+        self.assertEqual(found['head_files'], ['README.md', 'app.py'])
+        self.assertFalse(found['start_known'])
+        self.assertEqual(found['remotes'], [])
+        self.assertEqual(len(found['refs']), 1, found['refs'])
+        self.assertTrue(found['refs'][0].startswith('refs/heads/'), found['refs'])
+        self.assertNotEqual(found['refs'][0], 'refs/heads/side')
+        self.assertNotIn('later.txt', found['files'])
+
+    def test_the_tickets_are_copied_ready_for_agent_without_the_record_lines(self):
+        self.replay_ok()
+        folder = self.claude['tickets']
+        self.assertEqual(sorted(folder), ['01-alpha.md', '02-bravo.md'])
+        for name, text in folder.items():
+            with self.subTest(ticket=name):
+                lines = text.splitlines()
+                self.assertEqual([line for line in lines if line.startswith('Status:')], ['Status: ready-for-agent'])
+                self.assertEqual([line for line in lines if line.startswith(DROPPED_LINES)], [])
+                self.assertIn('Key: no-ticket', lines)
+                self.assertIn('Blocked by: none', lines)
+
+
+class ReplayRunTest(ReplayCase):
+    def test_claude_runs_once_with_the_snapshot_the_auto_mode_the_budget_and_the_config_home(self):
+        self.replay_ok()
+        command = self.claude['command']
+        self.assertIn('-p', command)
+        self.assertIn('build the ready tickets', command)
+        self.assertEqual(Path(self.option('--plugin-dir')), self.snapshot)
+        self.assertEqual(self.option('--permission-mode'), 'auto')
+        self.assertEqual(float(self.option('--max-budget-usd')), 5.0)
+        self.assertEqual(Path(self.claude['env'][paths.HOME_ENV]), self.home)
+
+    def test_the_run_record_holds_the_snapshot_commit_the_times_the_exit_code_and_the_run_sessions_dollars(self):
+        self.replay_ok()
+        record = self.record()
+        self.assertEqual(record['snapshot_commit'], 'c0ffee1')
+        self.assertEqual(record['exit_code'], 0)
+        self.assertGreater(self.run_cost, self.older_cost)
+        self.assertAlmostEqual(record['cost_usd'], self.run_cost, places=6)
+        self.assertIs(record['capped'], False)
+        self.assertTrue(record['start'] and record['end'] and record['start'] <= record['end'], record)
+
+    def test_a_run_the_budget_cap_ended_is_recorded_as_capped_with_its_exit_code(self):
+        self.replay(subtype='error_max_budget_usd', code=1)
+        record = self.record()
+        self.assertIs(record['capped'], True)
+        self.assertEqual(record['exit_code'], 1)
+        self.assertAlmostEqual(record['cost_usd'], self.run_cost, places=6)
+
+
+class ReplayHiddenTestsTest(ReplayCase):
+    def test_the_hidden_tests_are_copied_in_at_the_test_commit_after_the_run_and_their_counts_are_recorded(self):
+        self.replay_ok()
+        self.assertNotIn('tests/test_hidden.py', self.claude['files'])
+        record = self.record()
+        self.assertEqual((record['passed'], record['failed']), (2, 1))
+
+
+class ReplayRefusalTest(ReplayCase):
+    def test_a_config_with_a_missing_field_is_refused_naming_the_field_before_any_repository(self):
+        for field in REPLAY_FIELDS:
+            with self.subTest(field=field):
+                assert_cli_error(self, self.replay(**{field: None}), field)
+                self.assert_nothing_made()
+
+    def test_a_config_with_an_invalid_field_is_refused_naming_the_field_before_any_repository(self):
+        (self.root / 'plain').mkdir()
+        invalid = (('source', str(self.root / 'plain')), ('start', 'no-such-commit'),
+                   ('tickets', [str(self.root / 'frozen' / 'missing.md')]), ('snapshot', str(self.root / 'no-snapshot')),
+                   ('prompt', ''), ('max_budget_usd', 0), ('max_budget_usd', 'five'),
+                   ('hidden_tests', ['tests/missing.py']), ('test_commit', 'no-such-commit'), ('test_command', []))
+        for field, value in invalid:
+            with self.subTest(field=field, value=value):
+                assert_cli_error(self, self.replay(**{field: value}), field)
+                self.assert_nothing_made()
+
+    def test_a_home_with_a_user_stop_that_is_not_auto_is_refused_naming_the_stop_before_any_repository(self):
+        for stop, _ in constants.USER_STOPS:
+            with self.subTest(stop=stop):
+                self.write_stops(**{name: 'ask' if name == stop else 'auto' for name, _ in constants.USER_STOPS})
+                assert_cli_error(self, self.replay(), stop)
+                self.assert_nothing_made()
+        with self.subTest(stop='high_cap, no profile'):
+            (self.home / 'profile.md').unlink()
+            assert_cli_error(self, self.replay(), 'high_cap')
+            self.assert_nothing_made()
 
 
 if __name__ == '__main__':

@@ -57,7 +57,8 @@ from typing import NamedTuple
 
 from . import addenda, files, flags, observe, paths, privacy, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
-                        TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
+                        TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
+                        WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
 LABEL = 'worklog'

@@ -183,6 +183,15 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             'vs none (n=0, 2 units without a price left out)',
             '- elapsed minutes 22.4 (n=5) vs 43.0 (n=2)'])
 
+    def test_a_session_whose_lines_belong_to_two_units_of_a_window_adds_its_dollars_once(self):
+        """s1 holds a build line of `alpha` and one of `beta`: 3.0 + 3.0 over 3 tickets is 2.00, not 3.00."""
+        self.write_units([
+            self.build('alpha', 's1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('beta', 's1', '01', '2026-10-01 10:30', '2026-10-01 11:00'),
+            self.build('beta', 's2', '02', '2026-10-02 10:00', '2026-10-02 10:30'),
+        ], {'s1': 3.0, 's2': 3.0})
+        self.assertEqual(worklog.per_ticket_section(self.context)[1], '- list-price dollars 2.00 (n=3) vs - (n=0)')
+
 
 class RecheckSectionTest(DigestCase):
     """AC-16 and AC-17: an addenda line whose target changed since the line was written, or whose target

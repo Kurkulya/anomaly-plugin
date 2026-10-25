@@ -775,7 +775,8 @@ model cost:
   then divided), by the rules of the `cost:` line of `worklog report`. The elapsed minutes pool
   every unit of the window, and their n is all its merged tickets. The dollars pool only the
   units whose sessions are all measured and priced (`worklog.is_priced`), so their n is the merged
-  tickets of those units, and each window names the units it left out:
+  tickets of those units; a session with lines in two units of one window adds its dollars once.
+  Each window names the units it left out:
   `- list-price dollars 5.50 (n=3, 1 unit without a price left out) vs 7.00 (n=2, 4 units without
   a price left out)`; with none left out, `- list-price dollars 5.50 (n=3) vs 7.00 (n=2)`; a window
   whose units are all left out shows `none`: `vs none (n=0, 4 units without a price left out)`.

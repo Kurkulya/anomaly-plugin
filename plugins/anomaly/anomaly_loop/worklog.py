@@ -339,8 +339,9 @@ def per_ticket_section(context):
     for row in records.load_work_units(context.home):
         units.setdefault(row.get('feature'), []).append(row)
     # recent or not: all merged tickets and elapsed minutes; the merged tickets and dollars of the priced units
-    # (every session measured and is_priced), and the count of the units left out of the dollars
-    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'priced': 0, 'dollars': 0.0, 'left_out': 0}
+    # (every session measured and is_priced), the sessions whose dollars are in, each once, and the count of the units
+    # left out of the dollars
+    pooled = {recent: {'merged': 0, 'elapsed': 0.0, 'priced': 0, 'dollars': 0.0, 'sessions': set(), 'left_out': 0}
               for recent in (True, False)}
     for unit, rows in units.items():
         ends = [row['ended'] for row in rows
@@ -356,7 +357,9 @@ def per_ticket_section(context):
             totals['left_out'] += 1
         else:
             totals['priced'] += report.merged
-            totals['dollars'] += report.dollars
+            new = [session for session in report.held if session not in totals['sessions']]
+            totals['sessions'].update(new)
+            totals['dollars'] += sum(dollars_of(measured[session]) for session in new)
     if not pooled[True]['merged'] and not pooled[False]['merged']:
         return []
     lines = [f'## Per merged ticket: last {TREND_WINDOW_DAYS} days vs the {TREND_WINDOW_DAYS} before '

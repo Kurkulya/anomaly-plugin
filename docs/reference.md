@@ -3150,12 +3150,13 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
   runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
   light path skips both).
-- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout), and only when the checkout is a linked worktree, `ship`
-  removes it with `git -C <main> worktree remove <checkout>` (`<main>`: the first path of
-  `git worktree list`); the main checkout is never removed. When git refuses (changed or untracked
-  files), the worktree stays and `ship` prints git's reason; it never passes `--force`. The branch
-  stays: when you say the MR is merged, `ship` runs `mr cleanup <target>` (see MR), and the next
-  `conduct` or `pilot` start runs `mr cleanup` with no target.
+- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout),
+  and only when the checkout is a linked worktree, `ship` removes it with
+  `git -C <main> worktree remove <checkout>` (`<main>`: the first path of `git worktree list`); the
+  main checkout is never removed. When git refuses (changed or untracked files), the worktree stays
+  and `ship` prints git's reason; it never passes `--force`. The branch stays: when you say the MR
+  is merged, `ship` runs `mr cleanup <target>` (see MR), and the next `conduct` or `pilot` start
+  runs `mr cleanup` with no target.
 - **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
   and one `ship` work-unit line.
 

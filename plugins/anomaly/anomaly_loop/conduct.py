@@ -208,11 +208,9 @@ def step_object(folder, repo, home, context):
     """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
     every ticket done is `done` when mr.md has a `Merged:` line (`mr cleanup`, D-26) or its `Ready:` line names the
-    tip of its branch (D-56), else `finish`, with
-    `ready: stale` when the line names another commit or a missing branch; with the tickets left all waiting for a
-    person, that line gives `done` too, before the frontier question, which adds `ready: stale` as `finish` does.
-    With no MR to mark ready, `mr ready` still
-    writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
+    tip of its branch (D-56), else `finish`, with `ready: stale` when the line names another commit or a missing
+    branch; with the tickets left all waiting for a person, that line gives `done` too, before the frontier question,
+    which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready` still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
     unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     tickets, entries = frontier.read(folder)
     resolution = ports.checked(ports.resolve(home, repo))

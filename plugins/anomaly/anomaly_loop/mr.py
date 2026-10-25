@@ -53,11 +53,11 @@ nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alon
 line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
 run `mr put` first.
 
-The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>` and `Ready: <sha> <branch>`, in this
-order, and is written only here: `put` sets the first, `reviewed` and `verified` set the next two (the ref is resolved
-to a full commit id through git), `ready` sets the last to the full id of the current head and the current branch
-after the MR tool marks the MR ready, or at once with no MR to mark ready, and each leaves the other lines as they
-were. `gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work
+The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and
+`Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
+the next two (the ref is resolved to a full commit id through git), `ready` sets the fourth to the full id of the
+current head and the current branch after the MR tool marks the MR ready, or at once with no MR to mark ready,
+`cleanup` alone sets the last (the value of the `Ready:` line), and each leaves the other lines as they were. `gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work
 unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
 which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
 (`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
@@ -69,8 +69,8 @@ and prints its path; a line the file already holds is not written again. Each it
 check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
 
 `cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
-`Ready:` line. Only when the MR state (`view_mr`) is `merged` does it run `git worktree prune` and then delete the
-branch of the `Ready:` line with `git branch -d` (never `-D`); an open or closed MR, no `Ready:` line, no local branch
+`Ready:` line. Only when the MR state (`view_mr`) is `merged` does it first write the `Merged:` line, then run
+`git worktree prune` and delete the branch of the `Ready:` line with `git branch -d` (never `-D`); an open or closed MR, no `Ready:` line, no local branch
 of that name, the mr port on its core default or no origin delete nothing, exit 0. A refused `-d` keeps the branch,
 prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
@@ -592,7 +592,7 @@ def cleanup_one(args, environ, repo, target):
         return 0, f'{name}: the MR is {state}; nothing deleted'
     lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
     write_state(found.state, lines)
-    failed =gitrepo.prune_worktrees(repo)   # first: a worktree whose folder is gone holds its branch until pruned
+    failed = gitrepo.prune_worktrees(repo)   # then: a worktree whose folder is gone holds its branch until pruned
     if failed:
         return 2, f'{name}: the MR is merged, but git worktree prune failed, so {branch} is kept: {failed}'
     refused = gitrepo.delete_branch(repo, branch)

@@ -3581,29 +3581,26 @@ class DecideSkillTest(unittest.TestCase):
     def one_sentence(self, patterns, message):
         assert_one_sentence(self, rule_sentences(frontmatter.split(self.text())[1].replace('`', '')), patterns, message, re.IGNORECASE)
 
-    def test_the_skill_is_limited_to_the_cli_fits_8_KB_and_runs_worklog_start_and_add_with_stage_decide(self):
+    def test_the_skill_is_limited_to_the_cli_and_runs_worklog_start_and_add_with_stage_decide(self):
         """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills 8 KB check run over the folder once it exists)."""
         text = self.text()
         fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'decide')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
-        self.assertLess(self.SKILL.stat().st_size, 8 * 1024)
         self.assertRegex(text, r'worklog start <unit> decide\b')
         self.assertRegex(text, r'worklog add\b[^\n]*--stage decide\b')
 
     def test_the_description_says_it_is_suggested_for_open_options_starts_on_a_yes_and_names_what_research_does(self):
-        """AC-1, D-6, D-13: within 250 characters; names `research` and what research does that decide does not."""
+        """AC-1, D-6, D-13: names `research` and what research does that decide does not (the 250-character cap is the all-skills check)."""
         description = frontmatter.split(self.text())[0].get('description', '')
         self.assertTrue(description, 'decide has no description')
-        self.assertLessEqual(len(description), 250)
         for pattern in (r'\bsuggest', r'\bopen options\b', r'\byes\b', r'\bresearch\b', r'\bvendor|\bmatrix|\bproofs?\b'):
             with self.subTest(pattern=pattern):
                 self.assertRegex(description, re.compile(pattern, re.IGNORECASE))
 
-    def test_the_research_description_names_what_decide_does_and_fits_250_characters(self):
-        """AC-1, D-6: research is reworded to name decide (its own cap is also in the all-skills check)."""
+    def test_the_research_description_names_what_decide_does(self):
+        """AC-1, D-6: research is reworded to name decide (its 250-character cap is the all-skills check)."""
         description = frontmatter.split(self.RESEARCH.read_text(encoding='utf-8'))[0].get('description', '')
-        self.assertLessEqual(len(description), 250)
         self.assertRegex(description, r'\bdecide\b', 'the research description does not name decide')
 
     def test_the_scope_dialog_asks_the_real_limit_first_and_before_any_dispatch(self):
@@ -3634,7 +3631,7 @@ class DecideSkillTest(unittest.TestCase):
 
     def test_each_survey_agent_reads_the_brief_and_writes_only_the_numbered_file_the_brief_gave_its_topic(self):
         """AC-5, D-18: the brief gives each topic its file number before the dispatch."""
-        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
+        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
                           'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and write only its decide/NN-<slug>.md')
         self.one_sentence((r'\bbrief\b', r'\bfile number\b|\bnumbers?\b', r'\btopic\b', r'\bbefore\b', r'\bdispatch\b'),
                           'no sentence of decide SKILL.md gives each topic its file number in the brief before the dispatch')

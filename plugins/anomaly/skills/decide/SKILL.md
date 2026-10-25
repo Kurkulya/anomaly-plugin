@@ -36,8 +36,9 @@ command for the path: in a worktree `.git` is a file.
    or standalone. Then run `worklog start` and `ports`.
 2. **Write the brief** at `decide/NN-brief.md`: the choice, the limit, the mode, the options and
    the topics with their questions. Give each topic its file number in the brief (the next free numbers after the brief) before the dispatch, so parallel agents never pick the same one.
+   In light mode the brief gives the one agent one file for all its topics, as topic 1.
 3. **Research.** Dispatch `anomaly:survey` agents in parallel, in one message (`survey` role: model, effort if set): exactly 1 in light mode, one per topic in full mode.
-   The prompt is three lines: read `decide/NN-brief.md` fully and write only `decide/NN-<slug>.md`, the file the brief gave your topic, then reply in 8 lines.
+   The prompt is three lines: read `decide/NN-brief.md` fully, you own topic N and write only `decide/NN-<slug>.md` (the path the brief names for topic N), then reply in 8 lines.
    In full mode a vendor-shaped question may go to `anomaly:research` instead, with one line to the user that says so.
 4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files, before any stress dispatch.
 5. **Stress.** Dispatch `anomaly:stress` (`stress` role: model, effort if set) with one lens each, and pass the lens, the path of `decide/NN-draft.md`, `<checkout>` and a word limit.
@@ -52,8 +53,8 @@ command for the path: in a worktree `.git` is a file.
    A stress row may take its finding from the verdict line that ends each `decide/NN-stress-<lens>.md`.
 8. **Close.** Run `worklog add` (stage `decide`, `--docs` the unit folder) first. Then end by how
    the run started, with one line:
-   - From an interview `Open:` item: `/anomaly:interview Work unit <unit>. Idea: answer Open: <item> from <file>`, where `<file>` is `decide/NN-recommendation.md`.
-   - Standalone and hard to reverse: one line that suggests an ADR through `/anomaly:interview`, naming `decide/NN-recommendation.md`.
+   - From an interview `Open:` item: `/anomaly:interview Work unit <unit>. Idea: answer Open: <item> from <file>`, where `<file>` is `.anomaly/<unit>/decide/NN-recommendation.md`.
+   - Standalone and hard to reverse: one line that suggests an ADR through `/anomaly:interview`, naming `.anomaly/<unit>/decide/NN-recommendation.md`.
    - Otherwise no line.
 
    Interview does not read `decide/` on its own, so the line names the file; its decisions cite

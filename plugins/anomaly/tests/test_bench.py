@@ -865,7 +865,50 @@ class FactsCommandTest(FactsCase):
         self.assertIn('run 1: found 1 (F1), missed 1 (F2), decoy hits 1 (X1)', out)
 
 
-REAL_RUN = subprocess.run   # kept before a test fakes `subprocess.run`, for the git and test commands that must run for real
+REAL_RUN = subprocess.run   # kept before a test fakes `subprocess.Popen`, for the git and test commands that must run for real
+REAL_POPEN = subprocess.Popen
+FAKE_PID = 2_000_000_000    # the pids of the faked processes count up from here: no real process has one
+
+
+class FakeProcess:
+    """A process of the Popen fake. The faked run happens at the first `communicate`, with the `input` and
+    `timeout` it gets and the other options of the Popen call. A run that raises TimeoutExpired leaves empty
+    output for the next `communicate`, as a killed process does. `events` gets one tuple per call:
+    ('communicate', pid, timeout) and ('kill', pid)."""
+
+    def __init__(self, command, kwargs, run, events, pid):
+        self.args, self.kwargs, self.run, self.events, self.pid = command, kwargs, run, events, pid
+        self.returncode = self.done = None
+
+    def communicate(self, input=None, timeout=None):
+        self.events.append(('communicate', self.pid, timeout))
+        if self.done is None:
+            try:
+                self.done = self.run(self.args, **{**self.kwargs, 'input': input, 'timeout': timeout})
+            except subprocess.TimeoutExpired:
+                self.done = subprocess.CompletedProcess(self.args, 1, '', '')
+                raise
+        self.returncode = self.done.returncode
+        return self.done.stdout, self.done.stderr
+
+    def kill(self):
+        self.events.append(('kill', self.pid))
+
+    terminate = kill
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            self.returncode = self.done.returncode if self.done else 1
+        return self.returncode
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return None
 
 # The names the replay tests fix in one place (the config's JSON keys, the run record's file and keys):
 REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_commit', 'home', 'prompt',
@@ -886,9 +929,10 @@ DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Red-changed:', '
 
 
 class ReplayCase(unittest.TestCase):
-    """`bench replay` through the CLI in-process with `subprocess.run` faked for `claude` only: git and the
-    hidden test command run for real, in temp repositories. What the scratch repo held while `claude` ran
-    is read inside the fake (self.claude), because the agent sees that state."""
+    """`bench replay` through the CLI in-process with `subprocess.Popen` faked for `claude` and `taskkill` only
+    (a `subprocess.run` goes through Popen, so it is faked too): git and the hidden test command run for real,
+    in temp repositories. What the scratch repo held while `claude` ran is read inside the fake (self.claude),
+    because the agent sees that state."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -917,6 +961,8 @@ class ReplayCase(unittest.TestCase):
         self.run_cost = self.older_cost = None
         self.write_stops(**{name: 'auto' for name, _ in constants.USER_STOPS})
         self.commands = []
+        self.events = []
+        self.processes = 0
         self.claude = None
         self.claude_calls = 0
         temp = mock.patch('tempfile.tempdir', str(self.root))   # the scratch repositories go under the test's root
@@ -970,6 +1016,26 @@ class ReplayCase(unittest.TestCase):
             return subprocess.CompletedProcess(command, code, stdout, '')
         return run
 
+    def popen_of(self, run):
+        """The faked `subprocess.Popen`: a `claude` process runs `run(command, **options)` at its first
+        `communicate`; a `taskkill` is not run, its tree kill is the event ('tree-kill', pid, command); any
+        other command starts for real."""
+        def popen(command, *args, **kwargs):
+            name = Path(str(command[0])).stem.lower()
+            if name not in ('claude', 'taskkill'):
+                self.commands.append([str(part) for part in command])
+                return REAL_POPEN(command, *args, **kwargs)
+            self.processes += 1
+            pid = FAKE_PID + self.processes
+            if name == 'taskkill':
+                numbers = [int(part) for part in command if str(part).isdigit()]
+                self.events.append(('tree-kill', numbers[-1] if numbers else None, [str(part) for part in command]))
+                run_it = lambda command, **options: subprocess.CompletedProcess(command, 0, '', '')
+            else:
+                run_it = run
+            return FakeProcess(command, kwargs, run_it, self.events, pid)
+        return popen
+
     def write_transcript(self, session, calls):
         """The session's transcript under the projects root, one API call of `inp` input tokens for each
         (minute, inp) pair; returns the `cost_usd` total `measure` computes for that same file."""
@@ -981,7 +1047,7 @@ class ReplayCase(unittest.TestCase):
 
     def replay(self, subtype='success', code=0, **changes):
         stdout = json.dumps({'type': 'result', 'subtype': subtype, 'is_error': code != 0, 'session_id': RUN_SESSION})
-        with mock.patch('subprocess.run', side_effect=self.fake_run(stdout, code)):
+        with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, code))):
             return run_cli('bench', 'replay', str(self.config(**changes)),
                            environ={paths.PROJECTS_ENV: str(self.projects)})
 
@@ -1180,11 +1246,13 @@ BUILD_PROMPT = 'build the ready tickets'
 
 
 class AbReplayCase(ReplayCase):
-    """`bench replay` of a config with snapshots A and B: `subprocess.run` is faked for `claude` only. A build
-    call is told from a review call by its prompt. Each build call is one run of an arm (`A1`, `A2`, `B1`, `B2`
-    in call order within its arm); self.plan gives per run the keys `tokens`, `subtype`, `code`, `timeout`
-    (the run ends by the wall-time limit), `builds` (work-unit lines the run writes into the home: (stage,
-    ticket, started, ended)) and `review` (the review run's text)."""
+    """`bench replay` of a config with snapshots A and B: `subprocess.Popen` is faked for `claude` only (see
+    ReplayCase). A build call is told from a review call by its prompt. Each build call is one run of an arm
+    (`A1`, `A2`, `B1`, `B2` in call order within its arm); self.plan gives per run the keys `tokens`,
+    `subtype`, `code`, `timeout` (the run ends by the wall-time limit), `builds` (work-unit lines the run
+    writes into the home: (stage, ticket, started, ended)), `review` (the review run's text),
+    `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
+    checked out in a worktree beside the scratch folder) and `idle_branches` (branches left at the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1205,7 +1273,7 @@ class AbReplayCase(ReplayCase):
         self.plan = plan or {}
         values = {**self.ab_fields(flag_limits), **changes}
         values = {name: value for name, value in values.items() if value is not None or name not in AB_FIELDS}
-        with mock.patch('subprocess.run', side_effect=self.fake_ab()):
+        with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_ab())):
             return run_cli('bench', 'replay', str(self.config(**values)),
                            environ={paths.PROJECTS_ENV: str(self.projects)})
 
@@ -1236,6 +1304,9 @@ class AbReplayCase(ReplayCase):
         call.update(key=key, session=f'run-{key}', start_commit=start.stdout.strip(), **self.inspect_scratch(scratch))
         self.runs_by_scratch[scratch] = call
         write_text(scratch / 'left-by-run.txt', 'left by an earlier run\n')
+        call['branch_folders'] = {name: self.add_branch(scratch, name, call) for name in plan.get('ahead_branches', ())}
+        for name in plan.get('idle_branches', ()):
+            self.git_in(scratch, 'branch', name)
         self.append_work_units(call['session'], plan.get('builds', ()))
         self.costs[key] = self.write_transcript(call['session'], [(1, plan.get('tokens', AB_TOKENS.get(key, 1_000_000)))])
         if plan.get('timeout'):
@@ -1244,6 +1315,22 @@ class AbReplayCase(ReplayCase):
         stdout = json.dumps({'type': 'result', 'subtype': plan.get('subtype', 'success'), 'is_error': code != 0,
                              'session_id': call['session']})
         return subprocess.CompletedProcess(command, code, stdout, '')
+
+    def git_in(self, folder, *args):
+        done = REAL_RUN(['git', '-c', 'user.name=anomaly bench', '-c', 'user.email=bench@example.invalid',
+                         '-c', 'commit.gpgsign=false', *args], cwd=folder, capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def add_branch(self, scratch, name, call):
+        """A local branch with one commit more than the scratch's start commit, checked out in a worktree beside
+        the scratch folder (as conduct does); a review run may start in that folder. Returns the folder."""
+        folder = scratch.parent / f'{scratch.name}-{name}'
+        self.git_in(scratch, 'worktree', 'add', '-q', '-b', name, str(folder))
+        write_text(folder / f'{name}.txt', 'work of the branch\n')
+        self.git_in(folder, 'add', '--all')
+        self.git_in(folder, 'commit', '-q', '-m', f'feat: {name}')
+        self.runs_by_scratch[folder] = call
+        return folder
 
     def fake_review(self, command, call):
         built = self.runs_by_scratch[call['cwd']]
@@ -1323,6 +1410,7 @@ class AbRunsTest(AbReplayCase):
             with self.subTest(run=call['key']):
                 self.assertAlmostEqual(float(call['command'][call['command'].index('--max-budget-usd') + 1]),
                                        2 * SPIKE_USD, places=6)
+                self.assertIsNone(call['timeout'])
 
     def test_a_run_gets_a_wall_time_limit_of_twice_the_spike_minutes_when_the_flag_does_not_limit_the_login(self):
         self.ab_ok(flag_limits=False)
@@ -1345,6 +1433,32 @@ class AbRunsTest(AbReplayCase):
                 self.assertEqual({key: self.ab_record(key)['capped'] for key in AB_RECORDS},
                                  {'A1': False, 'A2': False, 'B1': True, 'B2': False})
 
+    @contextlib.contextmanager
+    def tree_kill_faked(self):
+        """The host's tree kill, faked so that no real process or group is signalled: `taskkill` already is
+        (the Popen fake, Windows); elsewhere os.killpg and os.getpgid are, and a group kill is the event
+        ('tree-kill', group, signal). Only the host's branch runs: patching sys.platform or os.name would break
+        pathlib and the platform checks of other modules."""
+        if sys.platform == 'win32':
+            yield
+        else:
+            record = lambda group, signal: self.events.append(('tree-kill', group, signal))
+            with mock.patch('os.getpgid', side_effect=lambda pid: pid), mock.patch('os.killpg', side_effect=record):
+                yield
+
+    def test_a_run_the_wall_limit_ends_has_its_process_tree_killed_its_output_collected_and_is_recorded_capped(self):
+        with self.tree_kill_faked():
+            self.ab_ok(plan={'B1': {'timeout': True}}, flag_limits=False)
+        kills = [event for event in self.events if event[0] == 'tree-kill']
+        self.assertEqual(len(kills), 1, self.events)
+        pid = kills[0][1]
+        if sys.platform == 'win32':
+            self.assertEqual(kills[0][2][1:], ['/F', '/T', '/PID', str(pid)])
+        mine = [event for event in self.events if event[0] in ('communicate', 'tree-kill') and event[1] == pid]
+        self.assertEqual([event[0] for event in mine], ['communicate', 'tree-kill', 'communicate'], self.events)
+        self.assertEqual(mine[0][2], 2 * SPIKE_MINUTES * 60)
+        self.assertIs(self.ab_record('B1')['capped'], True)
+
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),
                        ('review', '03', '11:00', '11:40')],
@@ -1360,6 +1474,54 @@ class AbRunsTest(AbReplayCase):
         code, out, err = self.ab_ok(plan={'A1': same, 'A2': same, 'B1': same, 'B2': quick})
         self.assertIn('result: fail: B run 1 elapsed minutes per merged ticket 20.0 not 15% below A mean 20.0',
                       out.splitlines())
+
+
+class AbResultBranchTest(AbReplayCase):
+    """The run's result is the one local branch other than main that is ahead of the scratch start commit:
+    the record keys are `result_ref` (that branch, or HEAD) and `result_fallback` (true when HEAD stands in)."""
+
+    def build_of(self, key):
+        return next(call for call in self.calls_of('build') if call['key'] == key)
+
+    def review_prompt(self, key):
+        return next(call['input'] for call in self.calls_of('review') if call['key'] == key)
+
+    def hidden_in(self, folder):
+        return (folder / 'tests' / 'test_hidden.py').is_file()
+
+    def test_the_result_is_the_one_branch_ahead_of_the_start_reviewed_and_tested_where_it_is_checked_out(self):
+        self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x'], 'idle_branches': ['idle']}})
+        built = self.build_of('A1')
+        folder = built['branch_folders']['feat-x']
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'feat-x')
+        self.assertIs(record['result_fallback'], False)
+        prompt = self.review_prompt('A1')
+        self.assertNotIn('...HEAD', prompt)
+        head = re.search(r'([0-9a-f]{7,40})\.\.\.feat-x', prompt)
+        self.assertIsNotNone(head, prompt)
+        self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))
+        self.assertTrue(self.hidden_in(folder))
+        self.assertFalse(self.hidden_in(built['cwd']))
+        self.assertEqual((record['passed'], record['failed']), (2, 1))
+
+    def test_with_no_branch_ahead_of_the_start_the_result_is_head_and_the_record_says_so(self):
+        self.ab_ok(plan={'A1': {'idle_branches': ['idle']}})
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'HEAD')
+        self.assertIs(record['result_fallback'], True)
+        self.assertIn('...HEAD', self.review_prompt('A1'))
+        self.assertTrue(self.hidden_in(self.build_of('A1')['cwd']))
+
+    def test_with_more_than_one_branch_ahead_of_the_start_the_result_is_head_and_the_record_says_so(self):
+        self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x', 'feat-y']}})
+        built = self.build_of('A1')
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'HEAD')
+        self.assertIs(record['result_fallback'], True)
+        self.assertIn('...HEAD', self.review_prompt('A1'))
+        self.assertTrue(self.hidden_in(built['cwd']))
+        self.assertEqual([self.hidden_in(folder) for folder in built['branch_folders'].values()], [False, False])
 
 
 class AbReviewTest(AbReplayCase):
@@ -1399,6 +1561,14 @@ class AbReviewTest(AbReplayCase):
             with self.subTest(run=key):
                 self.assertGreater(self.review_costs[key], self.costs[key])
                 self.assertAlmostEqual(self.ab_record(key)['list_price_usd'], self.costs[key], places=6)
+
+    def test_a_review_answer_that_parse_findings_refuses_is_kept_beside_the_run_record_and_stops_naming_the_run(self):
+        text = 'some prose\n- [High] a.py:1 a finding without the dashes'
+        assert_cli_error(self, self.ab(plan={'A1': {'review': text}}), 'A run 1')
+        kept = self.home / 'replay-review-A-1.txt'
+        self.assertTrue(kept.is_file(), 'the refused review text is not kept beside the run record')
+        self.assertEqual(kept.read_text(encoding='utf-8').rstrip('\n'), text)
+        self.assertEqual(len(self.calls_of('build')), 1)
 
 
 def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0):

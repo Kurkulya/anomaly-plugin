@@ -1276,6 +1276,16 @@ class HiddenTestCountsTest(unittest.TestCase):
                 self.assertEqual(bench.hidden_test_counts(output), counts)
 
 
+def make_link(target, link):
+    """A folder link at `link` to the folder `target`: a junction on Windows (no privilege needed), else a
+    symlink. Raises OSError where the host cannot make one."""
+    if sys.platform == 'win32':
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
 # The names the A/B tests fix in one place (the extra config keys, the record file of each arm and run, the
 # run values the result reads, the words of the result lines):
 AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minutes', 'spike_flag_limits_login')
@@ -1299,8 +1309,8 @@ class AbReplayCase(ReplayCase):
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed),
     `scratch_branches` (such a branch checked out in the scratch folder itself), `twin_branches` ((name, branch)
     pairs: a branch made at the tip of that branch), `linked_result_branches` (such a branch whose worktree the
-    `<scratch>-result` folder links to: a symlink, or a junction on Windows) and `idle_branches` (branches left at
-    the start)."""
+    `<scratch>-result` folder links to: make_link), `linked_tests_folder` (a folder outside the scratch that its
+    `tests` folder links to) and `idle_branches` (branches left at the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1367,11 +1377,9 @@ class AbReplayCase(ReplayCase):
         for name in plan.get('linked_result_branches', ()):   # such a branch, the result folder a link to its worktree
             target, link = self.add_branch(scratch, name, call), scratch.parent / f'{scratch.name}-result'
             call['branch_folders'][name] = target
-            if sys.platform == 'win32':
-                import _winapi
-                _winapi.CreateJunction(str(target), str(link))
-            else:
-                os.symlink(target, link, target_is_directory=True)
+            make_link(target, link)
+        if 'linked_tests_folder' in plan:   # the scratch `tests` folder, a link to this folder outside it
+            make_link(plan['linked_tests_folder'], scratch / 'tests')
         if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
             inner, outer = plan['merged_branches']
             call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
@@ -1689,6 +1697,17 @@ class AbResultBranchTest(AbReplayCase):
         self.assertFalse(self.hidden_in(built['branch_folders']['feat-x']))
         self.assertFalse(self.hidden_in(built['cwd']))
         self.assertEqual(self.calls_of('review'), [])
+
+    def test_a_hidden_test_path_that_resolves_outside_the_folder_is_refused_and_nothing_is_written_there(self):
+        outside = self.root / 'outside'
+        outside.mkdir()
+        try:
+            make_link(outside, self.root / 'probe-link')
+        except OSError as error:
+            self.skipTest(f'this host cannot make a folder link: {error}')
+        one_run = {field: None for field in AB_FIELDS}
+        assert_cli_error(self, self.ab(plan={'A1': {'linked_tests_folder': outside}}, **one_run), 'hidden_tests')
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_of_two_branches_ahead_at_one_tip_the_first_by_name_is_the_result(self):
         self.ab_ok(plan={'A1': {'scratch_branches': ['feat-b'], 'twin_branches': [('feat-a', 'feat-b')]}})

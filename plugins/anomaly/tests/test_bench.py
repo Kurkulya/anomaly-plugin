@@ -1599,14 +1599,17 @@ class AbRunsTest(AbReplayCase):
             raise subprocess.TimeoutExpired(command, options['timeout'])
 
         self.faked_runs['slow-tests'] = slow_tests
-        with self.tree_kill_faked():
-            self.ab_ok(flag_limits=False, test_command=['slow-tests'])
-        self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
-                         [('slow-tests', 2 * SPIKE_MINUTES * 60, sys.platform != 'win32')] * 4)
-        self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)
-        for key in AB_RECORDS:
-            with self.subTest(run=key):
-                self.assertEqual((self.ab_record(key)['passed'], self.ab_record(key)['failed']), (None, None))
+        limits = ((False, 2 * SPIKE_MINUTES * 60), (True, bench.REPLAY_TEST_MINUTES * 60))
+        for flag_limits, limit in limits:
+            with self.subTest(flag_limits=flag_limits):
+                self.events.clear()
+                with self.tree_kill_faked():
+                    self.ab_ok(flag_limits=flag_limits, test_command=['slow-tests'])
+                self.assertEqual([event for event in self.events if event[0] == 'slow-tests'],
+                                 [('slow-tests', limit, sys.platform != 'win32')] * 4)
+                self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 4, self.events)
+                for key in AB_RECORDS:
+                    self.assertEqual((self.ab_record(key)['passed'], self.ab_record(key)['failed']), (None, None))
 
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),

@@ -515,6 +515,17 @@ class ConductNextTest(test_progress.ProgressCase):
         found = self.decision()
         self.assertEqual((found[ACTION], found.get(READY)), (DONE, None))
 
+    def test_a_merged_record_of_another_ready_value_is_read_through_the_branch_tip(self):
+        """AC-30 (Amended, cumulative review): a reopened unit has a new `Ready:` value, so the old `Merged:` line no
+        longer gives `done`; the `Ready:` line is read as before, here a missing branch, `ready: stale`."""
+        self.all_done()
+        tip = self.commit_on('main', 'base')
+        self.write_ready(tip, 'feat/reopened')
+        with (self.folder / 'mr.md').open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write(f'Merged: {tip} feat/gone\n')
+        found = self.decision()
+        self.assertEqual((found[ACTION], found.get(READY)), (FINISH, STALE))
+
     def test_a_newest_fresh_session_line_comes_before_a_ticket_in_progress(self):
         """D-67: the order of Next step, the line beside the context stop and before the `in_progress` question."""
         self.unit(self.wave_tickets())

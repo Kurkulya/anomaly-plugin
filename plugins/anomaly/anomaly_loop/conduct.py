@@ -207,11 +207,12 @@ def clear_rule(repo):
 def step_object(folder, repo, home, context):
     """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
-    every ticket done is `done` when mr.md has a `Merged:` line (`mr cleanup`, D-26) or its `Ready:` line names the
-    tip of its branch (D-56), else `finish`, with `ready: stale` when the line names another commit or a missing
-    branch; with the tickets left all waiting for a person, that line gives `done` too, before the frontier question,
-    which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready` still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of the
-    unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
+    every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
+    its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
+    another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
+    before the frontier question, which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready`
+    still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
+    the unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     tickets, entries = frontier.read(folder)
     resolution = ports.checked(ports.resolve(home, repo))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
@@ -234,7 +235,9 @@ def step_object(folder, repo, home, context):
     if all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
            for entry in entries):   # every ticket is done, or the ones left wait for a person
         settled = f'{folder.resolve().name}: every ticket is done{" or waits for a person" if entries else ""}'
-        if mr.MERGED_LABEL in mr.read_state(folder / mr.STATE_FILE):
+        state = mr.read_state(folder / mr.STATE_FILE)
+        line = mr.ready_of(state)   # a Merged line counts only for the Ready value it was written for
+        if line is not None and state.get(mr.MERGED_LABEL) == ' '.join(line):
             return {'schema': SCHEMA, 'action': DONE, 'reason': f'{settled} and the {mr.STATE_FILE} has a Merged line'}
         ready = ready_on_tip(folder, repo)
         if ready:

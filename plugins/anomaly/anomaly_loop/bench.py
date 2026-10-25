@@ -866,18 +866,27 @@ def known_mean(values):
 
 def replay_result(a_runs, b_runs):
     """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
-    when an A run hit its cap (the first one named) or no A run has elapsed minutes per merged ticket; else
+    when an A run hit its cap (the first one named), no A run has elapsed minutes per merged ticket, no run of an
+    arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one named); else
     `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the rule: each B
     run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B run with
     none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden tests
     passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run under its cap.
-    A dollars value or a passed count that is None is left out of its mean or sum."""
+    A dollars value that is None is left out of its arm's mean; a B passed count that is None adds none."""
     for number, run in enumerate(a_runs, start=1):
         if run['capped']:
             return f'result: void: A run {number} hit its cap'
     a_minutes = known_mean(run['minutes_per_ticket'] for run in a_runs)
     if a_minutes is None:
         return 'result: void: no A run has elapsed minutes per merged ticket'
+    a_dollars = known_mean(run['list_price_usd'] for run in a_runs)
+    b_dollars = known_mean(run['list_price_usd'] for run in b_runs)
+    for arm, dollars in (('A', a_dollars), ('B', b_dollars)):
+        if dollars is None:
+            return f'result: void: no {arm} run has list-price dollars'
+    for number, run in enumerate(a_runs, start=1):
+        if run['passed'] is None:
+            return f'result: void: A run {number} has no hidden tests passed count'
     failed = []
     for number, run in enumerate(b_runs, start=1):
         minutes = run['minutes_per_ticket']
@@ -886,13 +895,11 @@ def replay_result(a_runs, b_runs):
         elif minutes * 100 > a_minutes * (100 - REPLAY_MINUTES_CUT_PCT):
             failed.append(f'B run {number} elapsed minutes per merged ticket {minutes:.1f} not '
                           f'{REPLAY_MINUTES_CUT_PCT}% below A mean {a_minutes:.1f}')
-    a_dollars = known_mean(run['list_price_usd'] for run in a_runs)
-    b_dollars = known_mean(run['list_price_usd'] for run in b_runs)
-    if a_dollars is not None and b_dollars is not None \
-            and b_dollars * 100 > a_dollars * (100 + REPLAY_DOLLARS_RISE_PCT):
+    if b_dollars * 100 > a_dollars * (100 + REPLAY_DOLLARS_RISE_PCT):
         failed.append(f'B mean dollars {b_dollars:.2f} above {1 + REPLAY_DOLLARS_RISE_PCT / 100:g}x '
                       f'A mean {a_dollars:.2f}')
-    a_passed, b_passed = (sum(run['passed'] or 0 for run in runs) for runs in (a_runs, b_runs))
+    a_passed = sum(run['passed'] for run in a_runs)
+    b_passed = sum(run['passed'] or 0 for run in b_runs)   # a B run with no count reads as none passed, never better
     if b_passed < a_passed:
         failed.append(f'B hidden tests passed {b_passed} fewer than A {a_passed}')
     a_found, b_found = (sum(run['blocker'] + run['high'] for run in runs) for runs in (a_runs, b_runs))

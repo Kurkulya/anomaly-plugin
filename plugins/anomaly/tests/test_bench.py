@@ -1692,6 +1692,25 @@ class ReplayResultTest(unittest.TestCase):
             with self.subTest(name):
                 self.assert_result(a, b, line)
 
+    def test_void_when_an_arm_has_no_dollars_value_or_an_a_run_has_no_passed_count(self):
+        fast_b = [replay_run(10.0), replay_run(10.0)]
+        cases = (('no A run has dollars', [replay_run(dollars=None), replay_run(dollars=None)], fast_b,
+                  'result: void: no A run has list-price dollars'),
+                 ('no B run has dollars', [replay_run(), replay_run()],
+                  [replay_run(10.0, dollars=None), replay_run(10.0, dollars=None)],
+                  'result: void: no B run has list-price dollars'),
+                 ('the second A run has no passed count', [replay_run(), replay_run(passed=None)], fast_b,
+                  'result: void: A run 2 has no hidden tests passed count'))
+        for name, a, b, line in cases:
+            with self.subTest(name):
+                self.assert_result(a, b, line)
+
+    def test_the_dollars_mean_of_an_arm_leaves_out_a_run_with_no_dollars_value(self):
+        a = [replay_run(dollars=10.0), replay_run(dollars=None)]
+        self.assert_result(a, [replay_run(10.0, dollars=12.0), replay_run(10.0, dollars=12.0)], 'result: pass')
+        self.assert_result(a, [replay_run(10.0, dollars=12.5), replay_run(10.0, dollars=None)],
+                           'result: fail: B mean dollars 12.50 above 1.2x A mean 10.00')
+
 
 if __name__ == '__main__':
     unittest.main()

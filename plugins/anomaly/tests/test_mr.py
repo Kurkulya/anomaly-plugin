@@ -1217,7 +1217,7 @@ class CleanupTest(PutSetup, MrCase):
         self.make_branch('feat/merged-unit')
         sha = self.repo.git('rev-parse', 'main').strip()
         write_text(self.repo.root / '.anomaly' / 'a-broken-unit' / 'mr.md',
-                   f'MR: https://github.com/owner/repo/pull/\nReady: {sha} feat/broken-unit\n')
+                   f'MR: {LINKS["gh"].replace("/pull/7", "/pull/")}\nReady: {sha} feat/broken-unit\n')
         self.unit_for('merged-unit', 'feat/merged-unit', number=8)
         self.gh.states = {'8': 'MERGED'}
         code, out, err = self.run_cleanup()

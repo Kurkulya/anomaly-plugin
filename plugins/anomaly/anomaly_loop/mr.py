@@ -95,7 +95,8 @@ FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label 
 FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
 FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
-STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL)   # the lines of the MR file, in file order
+MERGED_LABEL = 'Merged'
+STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL, MERGED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr
 ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
@@ -589,7 +590,9 @@ def cleanup_one(args, environ, repo, target):
     _, state, _, _ = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number, environ=environ)
     if state != 'merged':
         return 0, f'{name}: the MR is {state}; nothing deleted'
-    failed = gitrepo.prune_worktrees(repo)   # first: a worktree whose folder is gone holds its branch until pruned
+    lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
+    write_state(found.state, lines)
+    failed =gitrepo.prune_worktrees(repo)   # first: a worktree whose folder is gone holds its branch until pruned
     if failed:
         return 2, f'{name}: the MR is merged, but git worktree prune failed, so {branch} is kept: {failed}'
     refused = gitrepo.delete_branch(repo, branch)

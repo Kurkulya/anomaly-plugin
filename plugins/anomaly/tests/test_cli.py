@@ -3566,5 +3566,132 @@ class CalibrateUsageSkillTest(unittest.TestCase):
                             re.IGNORECASE)
 
 
+class DecideSkillTest(unittest.TestCase):
+    """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per
+    step rule, backticks removed, key words only. The all-skills checks (folder set, CLI-call parse, 250-character
+    description, 8 KB) cover the folder through ALLOWED_TOOLS_SKILLS; the file-missing message below is the one a missing
+    SKILL.md fails with here."""
+    SKILL = PLUGIN / 'skills' / 'decide' / 'SKILL.md'
+    RESEARCH = PLUGIN / 'skills' / 'research' / 'SKILL.md'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/decide/SKILL.md is missing')
+        return self.SKILL.read_text(encoding='utf-8')
+
+    def one_sentence(self, patterns, message):
+        assert_one_sentence(self, rule_sentences(frontmatter.split(self.text())[1].replace('`', '')), patterns, message, re.IGNORECASE)
+
+    def test_the_skill_is_limited_to_the_cli_and_runs_worklog_start_and_add_with_stage_decide(self):
+        """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills 8 KB check run over the folder once it exists)."""
+        text = self.text()
+        fields = frontmatter.split(text)[0]
+        self.assertEqual(fields.get('name'), 'decide')
+        self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
+        self.assertRegex(text, r'worklog start <unit> decide\b')
+        self.assertRegex(text, r'worklog add\b[^\n]*--stage decide\b')
+
+    def test_the_description_says_it_is_suggested_for_open_options_starts_on_a_yes_and_names_what_research_does(self):
+        """AC-1, D-6, D-13: names `research` and what research does that decide does not (the 250-character cap is the all-skills check)."""
+        description = frontmatter.split(self.text())[0].get('description', '')
+        self.assertTrue(description, 'decide has no description')
+        for pattern in (r'\bsuggest', r'\bopen options\b', r'\byes\b', r'\bresearch\b', r'\bvendor|\bmatrix|\bproofs?\b'):
+            with self.subTest(pattern=pattern):
+                self.assertRegex(description, re.compile(pattern, re.IGNORECASE))
+
+    def test_the_research_description_names_what_decide_does(self):
+        """AC-1, D-6: research is reworded to name decide (its 250-character cap is the all-skills check)."""
+        description = frontmatter.split(self.RESEARCH.read_text(encoding='utf-8'))[0].get('description', '')
+        self.assertRegex(description, r'\bdecide\b', 'the research description does not name decide')
+
+    def test_the_scope_dialog_asks_the_real_limit_first_and_before_any_dispatch(self):
+        """AC-2, D-2."""
+        self.one_sentence((r'\breal limit\b', r'\bfirst\b', r'\btime\b', r'\bmoney\b', r'\bteam\b', r'\breversible\b', r'\bone-way\b'),
+                          'no sentence of decide SKILL.md asks the real limit (time, money, team, reversible or one-way) first')
+        self.one_sentence((r'\blimit\b', r'\bbefore\b', r'\b(?:dispatch|research|agent)'),
+                          'no sentence of decide SKILL.md puts the limit question before any dispatch')
+
+    def test_the_dialog_recommends_full_for_a_hard_to_reverse_choice_or_3_options_else_light_and_the_pick_sets_the_mode(self):
+        """AC-3, D-10."""
+        self.one_sentence((r'\brecommend', r'\bfull\b', r'\bhard to reverse\b', r'\b(?:3|three) or more\b', r'\blight\b'),
+                          'no sentence of decide SKILL.md recommends full for a hard-to-reverse choice or 3 or more options, else light')
+        self.one_sentence((r"\b(?:user|their|pick|picks|choice|chooses)\b", r'\bmode\b', r'\b(?:sets|decides|is the mode|becomes)\b'),
+                          "no sentence of decide SKILL.md says the user's pick sets the mode")
+
+    def test_before_its_first_write_it_adds_the_anomaly_exclude_line_when_missing(self):
+        """AC-4, D-8."""
+        self.one_sentence((r'\.anomaly/', r'git rev-parse --git-path info/exclude', r'\bfirst write\b|\bbefore\b', r'\bmissing\b'),
+                          'no sentence of decide SKILL.md adds a .anomaly/ line to the info/exclude file when missing, before its first write')
+
+    def test_research_dispatches_survey_agents_in_one_message_one_in_light_mode_one_per_topic_in_full_mode(self):
+        """AC-5, D-1, D-10."""
+        self.one_sentence((r'anomaly:survey', r'\bsurvey\b[^.]*\brole\b', r'\bparallel\b|\bone message\b'),
+                          'no sentence of decide SKILL.md dispatches anomaly:survey agents on the survey role in parallel in one message')
+        self.one_sentence((r'\blight\b', r'\b(?:exactly )?(?:1|one)\b', r'\bfull\b', r'\bper topic\b'),
+                          'no sentence of decide SKILL.md gives exactly 1 survey agent in light mode and one per topic in full mode')
+
+    def test_each_survey_agent_reads_the_brief_and_writes_only_the_numbered_file_the_brief_gave_its_topic(self):
+        """AC-5, D-18: the brief gives each topic its file number before the dispatch."""
+        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
+                          'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and write only its decide/NN-<slug>.md')
+        self.one_sentence((r'\bbrief\b', r'\bfile number\b|\bnumbers?\b', r'\btopic\b', r'\bbefore\b', r'\bdispatch\b'),
+                          'no sentence of decide SKILL.md gives each topic its file number in the brief before the dispatch')
+        self.one_sentence((r'\blight\b', r'\bone file\b', r'\ball\b', r'\btopic 1\b'),
+                          'no sentence of decide SKILL.md gives the one light-mode agent one file for all topics, as topic 1')
+
+    def test_in_full_mode_a_vendor_shaped_question_may_go_to_research_with_one_line_saying_so(self):
+        """AC-6, D-6."""
+        self.one_sentence((r'\bfull\b', r'\bvendor', r'anomaly:research', r'\b(?:one|1) line\b'),
+                          'no sentence of decide SKILL.md hands a vendor-shaped question to anomaly:research in full mode with one line')
+
+    def test_the_main_session_writes_the_draft_before_any_stress_dispatch(self):
+        """AC-7."""
+        self.one_sentence((r'\bmain session\b', r'decide/NN-draft\.md', r'\bbefore\b', r'\bstress\b'),
+                          'no sentence of decide SKILL.md has the main session write decide/NN-draft.md before any stress dispatch')
+
+    def test_stress_dispatches_one_lens_each_redteam_only_in_light_and_all_three_in_parallel_in_full(self):
+        """AC-8, D-7, D-11, D-14."""
+        self.one_sentence((r'anomaly:stress', r'\bstress\b[^.]*\brole\b', r'\bone lens\b'),
+                          'no sentence of decide SKILL.md dispatches anomaly:stress on the stress role with one lens each')
+        self.one_sentence((r'\bredteam\b', r'\blight\b', r'\bonly\b'),
+                          'no sentence of decide SKILL.md runs only redteam in light mode')
+        self.one_sentence((r'\bredteam\b', r'\bpremortem\b', r'\bblindspots\b', r'\bfull\b', r'\bparallel\b'),
+                          'no sentence of decide SKILL.md runs redteam, premortem and blindspots in parallel in full mode')
+
+    def test_the_main_session_writes_each_stress_reply_to_its_lens_file_and_the_skill_restates_no_lens_rule(self):
+        """AC-8, D-14; the seam ledger: the lens text is owned by agents/stress.md, never restated in the dispatching skill."""
+        self.one_sentence((r'\bmain session\b', r'\bwrites?\b', r'\breply\b|\breplies\b', r'decide/NN-stress-<lens>\.md'),
+                          'no sentence of decide SKILL.md has the main session write each stress reply to decide/NN-stress-<lens>.md')
+        for token in (r'\battacks\b', r'\bsix months\b', r'\bdoes not discuss\b'):
+            with self.subTest(token=token):
+                self.assertNotRegex(self.text().replace('`', ''), token)
+
+    def test_the_main_session_rereads_each_deciding_claim_and_records_quote_source_and_proven_or_a_correction(self):
+        """AC-10, D-3."""
+        self.one_sentence((r'\bmain session\b', r'\bre-?read', r'\bclaim', r'\bsource\b'),
+                          'no sentence of decide SKILL.md has the main session re-read each deciding claim from its source')
+        self.one_sentence((r'\b15 words\b', r'\bsource\b', r'\bProven\b', r'\bcorrection\b', r'decide/NN-verifications\.md'),
+                          'no sentence of decide SKILL.md records a quote of at most 15 words, the source and Proven or a correction in decide/NN-verifications.md')
+
+    def test_the_recommendation_file_is_last_and_holds_the_what_changed_table(self):
+        """AC-11, D-4."""
+        self.one_sentence((r'decide/NN-recommendation\.md', r'\blast\b'),
+                          'no sentence of decide SKILL.md names decide/NN-recommendation.md as the last file')
+        self.one_sentence((r'\btable\b', r'\bdraft\b', r'\bstress finding', r'\bfinal\b', r'\bflip\b'),
+                          'no sentence of decide SKILL.md lists the draft, the stress findings that changed it, the final recommendation and the flip facts as one table')
+
+    def test_the_run_ends_with_one_line_by_how_it_started(self):
+        """AC-12, D-9. The command is split at `. ` by rule_sentences, so its two halves are checked as two sentences."""
+        self.one_sentence((r'/anomaly:interview Work unit <unit>',), 'no sentence of decide SKILL.md has the /anomaly:interview Work unit <unit> line')
+        self.one_sentence((r'\bIdea: answer Open: <item> from\b',), 'no sentence of decide SKILL.md ends an interview Open: run with Idea: answer Open: <item> from <file>')
+        self.one_sentence((r'\bstandalone\b', r'\bhard to reverse\b', r'\bADR\b', r'\binterview\b'),
+                          'no sentence of decide SKILL.md ends a standalone hard-to-reverse run with an ADR suggestion through interview')
+        self.one_sentence((r'\botherwise\b', r'\b(?:no line|none|no next-step line)\b'),
+                          'no sentence of decide SKILL.md ends any other run with no line')
+
+    def test_skill_agents_maps_decide_to_survey_and_stress(self):
+        """AC-14 (this ticket's part), D-7: the addenda test names each agent in the skill's files once both exist."""
+        self.assertEqual(constants.SKILL_AGENTS.get('decide'), ('survey', 'stress'))
+
+
 if __name__ == '__main__':
     unittest.main()

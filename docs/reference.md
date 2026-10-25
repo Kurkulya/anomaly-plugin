@@ -43,6 +43,9 @@ for each, and ends in an `interview` line, `diagnose` lines or a report.
 **research** compares options or vendors with evidence: a brief, topic agents, deciding sources
 re-read by the main session, and a decision matrix where every claim carries a source and a label.
 
+**decide** recommends one option for any choice: research, a draft, stress lenses against it, a
+claim check and a "what changed" table.
+
 **tests** audits a repo's tests on any stack, through a stack profile, and reports the tests that
 can be cut, each with a cover that fails on a break, with no source changed.
 
@@ -65,7 +68,7 @@ claude plugin install anomaly@anomaly-local
 Inside a running session, run `/reload-plugins` (or start a new session). The four skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
-`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
+`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
@@ -3531,3 +3534,40 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
 [0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.
+
+## The decide skill
+
+`anomaly:decide` is model-invocable: the model suggests it in one line when a choice has open
+options (architecture, process, library, plugin), and it starts only after your yes
+([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). It ends in a recommendation that the
+stress lenses argued against and the main session checked. Its text is
+`plugins/anomaly/skills/decide/SKILL.md` (8 KB or less); the lens rules are in the
+`anomaly:stress` agent ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). Its only
+pre-approved tool is the CLI. Every file goes in `.anomaly/<unit>/decide/`, git-excluded, and the
+skill adds the `.anomaly/` exclude line when it is missing.
+
+- **Scope.** One dialog asks the real limit first (time, money, team, reversible or one-way), then
+  recommends a mode: **full mode** when the choice is hard to reverse or has 3 or more options, else
+  **light mode**. Your pick sets the mode. `worklog start <unit> decide` and `ports` run.
+- **Brief.** The main session writes `decide/NN-brief.md`, with a file number for each topic.
+- **Research.** `anomaly:survey` agents in parallel, in one message, on the `survey` model role, with
+  effort when set: exactly 1 in light mode, one per topic in full mode. Each reads the brief and
+  writes only its own topic file. In full mode a vendor-shaped question may go to `anomaly:research`
+  instead, with one line that says so.
+- **Draft.** The main session writes `decide/NN-draft.md` before any stress dispatch.
+- **Stress.** `anomaly:stress` on the `stress` model role, with effort when set, one lens each:
+  `redteam` only in light mode; `redteam`, `premortem` and `blindspots` in parallel in full mode. The
+  main session writes each reply to `decide/NN-stress-<lens>.md`.
+- **Claim check.** The main session re-reads each claim that decides the recommendation from its
+  source and records a quote of at most 15 words, the source and Proven or a correction in
+  `decide/NN-verifications.md`. An unproven claim stays `Unknown` and never decides.
+- **Recommendation.** The last file, `decide/NN-recommendation.md`, holds the "what changed" table:
+  the draft, each stress finding that changed it (from the verdict line of each stress file), the
+  final recommendation and the facts that would flip it.
+- **Hand-off.** `worklog add` (stage `decide`, `--docs` the unit folder), then one line by how the
+  run started: from an interview `Open:` item,
+  `/anomaly:interview Work unit <unit>. Idea: answer Open: <item> from <file>`; standalone and hard
+  to reverse, an ADR suggestion through `/anomaly:interview`; otherwise no line.
+
+`anomaly:research` stays the skill for a vendor comparison: a decision matrix, `terms-grep` and
+`pkg-facts` proofs, passes and vendor letters, which decide does not repeat.

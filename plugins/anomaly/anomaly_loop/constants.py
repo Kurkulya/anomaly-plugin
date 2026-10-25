@@ -184,6 +184,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'diagnose': ('facts',),
     'architecture': ('facts',),
     'research': ('survey',),
+    'decide': ('survey', 'stress'),
     'tests': ('survey',),
     'ship': ('docs',),
     'assess': ('digest',),

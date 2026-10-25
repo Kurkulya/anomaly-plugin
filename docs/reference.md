@@ -2071,11 +2071,14 @@ first, then snapshot B, each in a fresh scratch repository with the same home. E
 `false`, the run also gets a wall-time limit of `REPLAY_CAP_FACTOR` times `spike_minutes`. When
 that limit ends a run, the command kills its whole process tree (`taskkill /F /T` on Windows, the
 process group elsewhere, where the run starts in a new session), collects the output it left and
-records the run as `capped`, with a null `exit_code`.
+records the run as `capped`, with a null `exit_code`. A `taskkill` that fails stops the command
+with an error naming the pid; a process group that is already gone is not an error.
 
-The run's result is the one local branch other than `main` whose tip is ahead of the scratch
-repository's start commit; with no such branch, or more than one, it is `HEAD`. The record keeps
-`result_ref` (the branch name, or `HEAD`) and `result_fallback` (true when `HEAD` stands in).
+The run's result is found among the local branches other than `main` whose tip is ahead of the
+scratch repository's start commit: it is the branch whose tip contains every other ahead tip
+(`git merge-base --is-ancestor`), so an integration branch wins over a branch merged into it. With
+no such branch, or more than one, it is `HEAD`. The record keeps `result_ref` (the branch name, or
+`HEAD`) and `result_fallback` (true when `HEAD` stands in).
 
 After each run, snapshot A runs one cumulative review of the run's result: `claude -p` in the
 scratch repository with the home, `--plugin-dir <snapshot>` and no cap of its own, and the fixed
@@ -2090,8 +2093,9 @@ such as `A run 1`. The review's cost is not in the run's dollars. The record of 
 session in the home's `work-units.jsonl`, as `worklog report` computes them; null when the session
 is unknown or merged no ticket), `blocker` and `high`. The review runs before the hidden tests are
 written in; they are written and run in the folder where the result branch is checked out (`git
-worktree list`), or in the scratch repository when the result is `HEAD` or no worktree has the
-branch. After the last run the command prints the result line and exits 0 whatever the result.
+worktree list`). When no worktree holds the branch, the command adds one beside the scratch folder
+(`git worktree add <scratch>-result <branch>`) and runs them there. When the result is `HEAD`,
+they run in the scratch repository. After the last run the command prints the result line and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs
 ([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the

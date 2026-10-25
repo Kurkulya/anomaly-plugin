@@ -61,8 +61,8 @@ REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a f
 `--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
 a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends has its process tree killed and is
 capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run
-session's `build` lines in the home, the run's result (result_tree: the one branch ahead of the start, else
-HEAD), and the Blocker and High counts of one cumulative review of that result by snapshot A (REVIEW_PROMPT,
+session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose
+tip contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that result by snapshot A (REVIEW_PROMPT,
 no cap; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
 and stops the command). The hidden tests run where the result is checked out. Then it prints replay_result's
 line.
@@ -660,12 +660,19 @@ def clock():
 def kill_tree(process):
     """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
     (run_claude starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
-    process under it outlives the wall-time limit."""
+    process under it outlives the wall-time limit. A failed `taskkill` raises RecordError naming the pid; a process
+    group already gone is not an error."""
     if sys.platform == 'win32':
-        subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
-                       encoding='utf-8', errors='replace')
+        done = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace')
+        if done.returncode != 0:
+            raise RecordError(f'taskkill could not kill the process tree of pid {process.pid} (exit code '
+                              f'{done.returncode}): {(done.stderr or done.stdout).strip()}')
     else:
-        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
@@ -809,20 +816,30 @@ def minutes_per_ticket(replay, session):
 
 
 def result_tree(scratch, first):
-    """(ref, folder, fallback) of a run's result: the one local branch other than SCRATCH_BRANCH whose tip is ahead
-    of the start commit `first`, and the folder `git worktree list` shows it checked out in (the scratch folder
-    when none does); with no such branch, or more than one, HEAD and the scratch folder, and fallback True."""
+    """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
+    of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
+    and the folder `git worktree list` shows it checked out in; when no worktree holds it, a new worktree of it
+    beside the scratch folder (`<scratch>-result`). With no such branch, or more than one, HEAD and the scratch
+    folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
     ahead = [name for name in names if name != SCRATCH_BRANCH
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
-    if len(ahead) != 1:
+
+    def contains(outer, inner):
+        return gitrepo.run(scratch, 'merge-base', '--is-ancestor', f'refs/heads/{inner}', f'refs/heads/{outer}',
+                           ok_codes=(0, 1)).returncode == 0
+
+    results = [name for name in ahead if all(contains(name, other) for other in ahead if other != name)]
+    if len(results) != 1:
         return 'HEAD', scratch, True
-    folder = scratch
+    result = results[0]
     for block in gitrepo.run(scratch, 'worktree', 'list', '--porcelain').stdout.split('\n\n'):
         lines = block.splitlines()
-        if f'branch refs/heads/{ahead[0]}' in lines:
-            folder = Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):])
-    return ahead[0], folder, False
+        if f'branch refs/heads/{result}' in lines:
+            return result, Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):]), False
+    folder = scratch.parent / f'{scratch.name}-result'
+    gitrepo.run(scratch, 'worktree', 'add', '-q', str(folder), result)
+    return result, folder, False
 
 
 def review_counts(replay, scratch, first, ref, kept, run_name):

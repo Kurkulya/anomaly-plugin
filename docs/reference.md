@@ -798,12 +798,13 @@ A section with nothing to show is left out, except Experiment results, which alw
 **Session kind** is never stored in a metrics row; it is worked out when it is read, so it
 also works for older rows. The order is: an entry for the session
 in `session-kinds.jsonl` (the last line wins); else a build skill used in the session
-(`build`); else a plan skill (`plan`); else a loop skill (`loop`); else a first working folder
-inside the Claude Code user folder (`config`); else `unknown`
-([ADR-0033](adr/0033-plan-and-loop-session-kinds.md)). The build skills are the ones named by the
+(`build`); else a plan skill (`plan`); else a loop skill (`loop`); else a research skill
+(`research`); else a first working folder inside the Claude Code user folder (`config`); else
+`unknown` ([ADR-0033](adr/0033-plan-and-loop-session-kinds.md),
+[ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). The build skills are the ones named by the
 profile key `build_skills`; the plugin ships no default list, so without that key no session
-counts as build. The plan and loop skills are this plugin's own, `PLAN_SKILLS` and `LOOP_SKILLS`
-in `anomaly_loop/constants.py`, not profile keys. A skill counts as
+counts as build. The plan, loop and research skills are this plugin's own, `PLAN_SKILLS`,
+`LOOP_SKILLS` and `RESEARCH_SKILLS` in `anomaly_loop/constants.py`, not profile keys. A skill counts as
 used when it was invoked or typed as a slash command, with
 or without its plugin name. The rules live in one place, `trends.py`; other code asks it for a
 kind and does not repeat them.
@@ -2326,7 +2327,7 @@ has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 25
 fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
 keep the same size and description limits. The eighth, `anomaly:survey`, is not read-only: it
-runs Bash and writes files, for the research and tests
+runs Bash and writes files, for the research, tests and decide
 dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md)). It pins no model either
 and keeps the same limits. Three more agents are not read-only either
 ([ADR-0034](adr/0034-build-runs-in-a-build-runner.md)): `anomaly:implement` and
@@ -3419,7 +3420,7 @@ it in one line when a library, service or vendor choice rests on unverified fact
 after your yes. It ends in a decision matrix whose every claim carries a source and one label. Its
 text is `plugins/anomaly/skills/research/SKILL.md` (8 KB or less) with `BRIEF-TEMPLATE.md` beside
 it: the brief, the evidence protocol, the labels, the search budget and the topic file shape. Its
-only pre-approved tool is the CLI.
+only pre-approved tool is the CLI. A draft to stress-test goes to `anomaly:decide` (see The decide skill).
 
 - **Scope and brief.** One dialog asks the kind (library, service or vendor), the work unit, the
   options, the markets, the platforms and the user type. `worklog start <unit> research` runs, and the
@@ -3533,7 +3534,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
-[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.
+[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands,
+[0041](adr/0041-decide-is-a-skill-beside-research.md) decide is a skill beside research,
+[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent.
 
 ## The decide skill
 
@@ -3541,7 +3544,8 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 options (architecture, process, library, plugin), and it starts only after your yes
 ([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). It ends in a recommendation that the
 stress lenses argued against and the main session checked. Its text is
-`plugins/anomaly/skills/decide/SKILL.md` (8 KB or less); the lens rules are in the
+`plugins/anomaly/skills/decide/SKILL.md`, within the pipeline skill cap `SKILL_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`; the lens rules are in the
 `anomaly:stress` agent ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). Its only
 pre-approved tool is the CLI. Every file goes in `.anomaly/<unit>/decide/`, git-excluded, and the
 skill adds the `.anomaly/` exclude line when it is missing.

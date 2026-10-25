@@ -205,6 +205,7 @@ class WatchTest(CiCase):
                         job('lint', 'failed', allow_failure=True, job_id=7)]])
         self.fake.on(f'{PROJECT}/jobs/5/trace', done(trace))
         self.fake.on(f'{PROJECT}/jobs/6/trace', done(' FAIL  e2e case\n'))
+        self.fake.on(f'{PROJECT}/jobs/7/trace', done(' FAIL  lint case\n'))
         code, out, err = self.ci('watch', 'HEAD')
         self.assertEqual((code, err), (FAILED, ''))
         self.assertIn('--- test (job 5) ---', out)
@@ -215,7 +216,8 @@ class WatchTest(CiCase):
         self.assertNotIn('\x1b', out)
         self.assertNotIn('2026-10-01T', out)
         self.assertNotIn('plain output line', out)
-        self.assertNotIn('(job 7)', out)
+        self.assertIn('--- lint (job 7) ---', out)
+        self.assertIn(' FAIL  lint case', out)
 
     def test_a_watch_shows_at_most_forty_failure_lines_per_job(self):
         self.pipeline([[job('test', 'failed', job_id=5)]])

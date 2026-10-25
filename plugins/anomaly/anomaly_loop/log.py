@@ -23,7 +23,7 @@ LINE = re.compile(r'(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^\s:]+): (.*)')   # a line
 def register(commands, common):
     command = commands.add_parser('log', help="write a work unit's log.md")
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
-    add = actions.add_parser('add', parents=[common], help='append one line to the log.md of a work-unit folder')
+    add = actions.add_parser('add', parents=[common], help='append one line per text to the log.md of a work-unit folder')
     add.add_argument('folder', help='the work-unit folder; it must exist')
     add.add_argument('--stage', required=True, help='the pipeline stage, one word, such as build or review')
     add.add_argument('text', nargs='+',

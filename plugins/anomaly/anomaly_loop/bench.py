@@ -121,7 +121,8 @@ REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minut
                     'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
 REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
 REPLAY_RUNS_PER_ARM = 2
-REPLAY_TEST_MINUTES = 60             # the hidden tests' limit when a run has no spike-minutes limit (one-run config; A/B flag limits login)
+# the hidden tests' limit when a run has no spike-minutes limit (a one-run config; an A/B one with flag limits login)
+REPLAY_TEST_MINUTES = 60
 REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree

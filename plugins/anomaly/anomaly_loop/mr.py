@@ -57,8 +57,9 @@ The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, 
 `Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
 the next two (the ref is resolved to a full commit id through git), `ready` sets the fourth to the full id of the
 current head and the current branch after the MR tool marks the MR ready, or at once with no MR to mark ready,
-`cleanup` alone sets the last (the value of the `Ready:` line), and each leaves the other lines as they were. `gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work
-unit folder keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
+`cleanup` alone sets the last (the value of the `Ready:` line), and each leaves the other lines as they were.
+`gate_sha` reads the sha of a gate line, `ready_of` the sha and branch of the `Ready:` line. A work unit folder
+keeps it as `<folder>/mr.md`; an ad-hoc ticket as the sibling `<ticket name>.mr.md` in `.anomaly/adhoc/`,
 which holds only the `MR:` line: the gate lines of an ad-hoc ticket are its own `Reviewed:` and `Verified:` lines
 (`ticket reviewed`, `ticket verified`), so `reviewed` and `verified` refuse an ad-hoc ticket. A folder target must be
 a work unit folder (a folder in `.anomaly/`, not `adhoc`). `verified` refuses, writing nothing, while a ticket of the

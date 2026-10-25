@@ -12,7 +12,7 @@ Roadmap unit U5 asks for stress agents (redteam, premortem, blindspots) as the p
 
 ## Decision
 
-- `anomaly:stress` holds the 3 lenses in one file under the 6 KB agent cap, with no `model` key.
+- `anomaly:stress` holds the 3 lenses in one file within `AGENT_MAX_BYTES` (tests/test_cli.py), with no `model` key.
 - The model role `stress` is listed in `MODEL_ROLES` and in every role list that repeats it (test, reference, profile template).
 - Light mode dispatches the `redteam` lens only; full mode dispatches the 3 lenses in parallel in one message.
 - `SKILL_AGENTS` maps `decide` to `survey` and `stress`.
@@ -29,7 +29,7 @@ One role means one metric, `model-weighted tokens per dispatch stress`, and one 
 
 ## Accepted risks
 
-- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a bench and a calibrate experiment (ADR-0018). Owner: VK · revisit 2027-01-25.
+- [ ] Opus for every lens may cost more than the lens is worth in light mode; a cheaper model must first pass a calibrate experiment (ADR-0018). Owner: VK · revisit 2027-01-25.
 - [ ] Stress findings are not counted as a lens tally, so how often they change a recommendation is seen only in the "what changed" tables. Owner: VK · revisit 2026-12-15.
 
 ## Revisit

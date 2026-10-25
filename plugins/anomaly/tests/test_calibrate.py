@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, cli, constants, files, index, records, trends
+from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, records, trends
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -1575,6 +1575,11 @@ class UsageCommandTest(CalibrateCase):
             with self.subTest(pct=bad):
                 assert_cli_error(self, self.cli('usage', '--pct', bad), '1 to 100')
         self.assertEqual(len(self.stored()), 1)
+        # AC-17 amended: a second --pct on the same date replaces that date's line
+        code, out, err = self.cli('usage', '--pct', '45')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.stored(), [{'date': TODAY.isoformat(), 'usd_7d': 4.5, 'usage_pct': 45}])
+        self.assertTrue(repo.git('log', '-1', '--format=%s').strip().endswith(' (replaced)'), out)
 
     def seed_usage(self, pairs):
         lines = [{'date': f'2026-09-{10 + n:02d}', 'usd_7d': usd, 'usage_pct': pct} for n, (usd, pct) in enumerate(pairs)]
@@ -1638,11 +1643,18 @@ class VerifyCommitCountTest(CalibrateCase):
     def test_the_commits_to_skills_and_anomaly_loop_since_the_sha_are_counted_and_no_commit_prints_no_line(self):
         self.baseline_and_after(before_active=20, after_active=10)
         declared = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
-        for relative, text in (('skills/calibrate/SKILL.md', 'c\n'), ('anomaly_loop/calibrate.py', '# code\n'),
-                               ('docs/reference.md', '# docs\n')):
+        def change(relative, text):
             path = f'plugins/anomaly/{relative}'
             self.repo.write(path, text)
             self.repo.commit([path], f'feat: {relative}', FIX_DAY)
+        self.repo.git('branch', 'side')
+        change('anomaly_loop/calibrate.py', '# code\n')
+        change('docs/reference.md', '# docs\n')
+        self.repo.git('checkout', '-q', 'side')
+        change('skills/calibrate/SKILL.md', 'c\n')
+        self.repo.git('checkout', '-q', '-')
+        # the merge differs from both parents in the counted folders, so only --no-merges keeps it out of the count
+        self.repo.git('merge', '-q', '--no-ff', '-m', 'merge side', 'side', when=FIX_DAY)
         self.experiment(commit=declared)
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))
@@ -1656,6 +1668,18 @@ class VerifyCommitCountTest(CalibrateCase):
                 self.assertEqual((code, err), (0, ''))
                 self.assertIn('result: keep', out)
                 self.assertNotRegex(out, self.COUNT)
+
+    def test_a_declared_commit_that_is_not_an_ancestor_of_head_is_not_counted_and_says_so(self):
+        """AC-21 amended: the declared commit was reset away, so it still resolves but HEAD no longer holds it."""
+        self.baseline_and_after(before_active=20, after_active=10)
+        declared = self.plugin_commit('skills/calibrate/SKILL.md', 'a\n', 'b\n')
+        self.repo.git('reset', '-q', '--hard', 'HEAD~1')
+        self.experiment(commit=declared)
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f'- plugin changes since the declare ({gitrepo.short(declared)}): not counted, the commit is not an '
+                      'ancestor of HEAD (a warning only)', out.splitlines())
+        self.assertIn('result: keep', out)
 
 
 class RegistrationTest(unittest.TestCase):

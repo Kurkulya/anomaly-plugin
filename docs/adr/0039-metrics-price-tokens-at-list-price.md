@@ -43,4 +43,4 @@ When the price list changes, when 4 or more `/usage` lines exist, or 2027-01-24.
 
 ## Sources
 
-Commit 678b812 (model-weighted tokens per agent, ADR-0018); commit 46855e0 (`WEIGHTS` in `metrics.py`). Implementing commits: added at the merge of unit `judge`.
+Commit 678b812 (model-weighted tokens per agent, ADR-0018); commit 46855e0 (`WEIGHTS` in `metrics.py`). Implementing commits: the ticket merges 71296997, ca9cbaab, 54472364 and 5d85eb3f; the merge of the finish fixes follows in the same merge request.

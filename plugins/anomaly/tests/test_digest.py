@@ -6,9 +6,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, digest, ideas, index, profile, records
-from tests.fixtures import anomaly_text, context, run_cli, write_experiment_anomaly, write_text
-from tests.test_worklog import value_in
+from anomaly_loop import addenda, digest, ideas, index, profile, records, worklog
+from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
 class DigestCase(unittest.TestCase):
@@ -121,9 +120,16 @@ class ElapsedAndDollarsSectionTest(DigestCase):
                 'started': started, 'ended': ended}
 
     def write_units(self, rows, prices):
+        """`prices` maps a session to its cost_usd total; None writes no cost_usd, a pair (total, calls) a cost_usd
+        with that many calls on a model with no price row."""
+        def cost(price):
+            if price is None:
+                return {}
+            total, calls = price if isinstance(price, tuple) else (price, 0)
+            return {'cost_usd': {'total': total, 'unpriced_calls_by_model': {'claude-opus-4-8': calls} if calls else {}}}
         write_text(self.home / 'work-units.jsonl', ''.join(json.dumps(row) + '\n' for row in rows))
         write_text(self.home / 'metrics.jsonl', ''.join(
-            json.dumps({'session_id': session, 'weighted': 1.0, 'cost_usd': {'total': price},
+            json.dumps({'session_id': session, 'weighted': 1.0, **cost(price),
                         'first_ts': '2026-10-01T10:00:00.000Z', 'last_ts': '2026-10-01T10:30:00.000Z'}) + '\n'
             for session, price in prices.items()))
 
@@ -157,6 +163,33 @@ class ElapsedAndDollarsSectionTest(DigestCase):
             self.assertTrue(value_in(found[0], number), found[0])
         for number in ('777', '457'):
             self.assertNotIn(number, found[0])
+
+    def test_the_dollars_pool_only_units_whose_sessions_are_all_priced_and_each_window_names_the_units_left_out(self):
+        """AC-13 amended: `gap` has a session with no cost_usd, so the last window's dollars stay 16.5 over 3 tickets
+        while its minutes add gap's 10 (112 over 5); both units of the window before have an unpriced session (one
+        with no cost_usd, one with a call on a model with no price row), so its dollars are none."""
+        self.write_units([
+            self.build('recent', 'r1', '01', '2026-10-01 10:00', '2026-10-01 10:34'),
+            self.build('recent', 'r2', '02', '2026-10-01 10:34', '2026-10-01 11:08'),
+            self.build('edge-in', 'e1', '01', '2026-09-21 10:00', '2026-09-21 10:34'),
+            self.build('gap', 'g1', '01', '2026-10-02 10:00', '2026-10-02 10:05'),
+            self.build('gap', 'g2', '02', '2026-10-02 10:05', '2026-10-02 10:10'),
+            self.build('prior', 'q1', '01', '2026-09-10 10:00', '2026-09-10 10:53'),
+            self.build('edge-out', 'e2', '01', '2026-09-20 10:00', '2026-09-20 10:33'),
+        ], {'r1': 6.0, 'r2': 7.0, 'e1': 3.5, 'g1': 2.0, 'g2': None, 'q1': (9.5, 2), 'e2': None})
+        self.assertEqual(worklog.per_ticket_section(self.context)[1:], [
+            '- list-price dollars 5.50 (n=3, 1 unit without a price left out) '
+            'vs none (n=0, 2 units without a price left out)',
+            '- elapsed minutes 22.4 (n=5) vs 43.0 (n=2)'])
+
+    def test_a_session_whose_lines_belong_to_two_units_of_a_window_adds_its_dollars_once(self):
+        """s1 holds a build line of `alpha` and one of `beta`: 3.0 + 3.0 over 3 tickets is 2.00, not 3.00."""
+        self.write_units([
+            self.build('alpha', 's1', '01', '2026-10-01 10:00', '2026-10-01 10:30'),
+            self.build('beta', 's1', '01', '2026-10-01 10:30', '2026-10-01 11:00'),
+            self.build('beta', 's2', '02', '2026-10-02 10:00', '2026-10-02 10:30'),
+        ], {'s1': 3.0, 's2': 3.0})
+        self.assertEqual(worklog.per_ticket_section(self.context)[1], '- list-price dollars 2.00 (n=3) vs - (n=0)')
 
 
 class RecheckSectionTest(DigestCase):

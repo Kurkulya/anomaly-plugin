@@ -72,8 +72,8 @@ check before anything is written. An ad-hoc ticket and a `finish.md` that is a s
 `Ready:` line. Only when the MR state (`view_mr`) is `merged` and the MR source branch is the branch of the
 `Ready:` line does it first write the `Merged:` line, then remove the stale record of the worktree that holds that
 branch (`git worktree remove`; other worktree records stay) and delete the branch with `git branch -d` (never
-`-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no local branch of that name, the mr
-port on its core default or no origin delete nothing, exit 0. A failed remove or a refused `-d` keeps the branch,
+`-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no `MR:` line, no local branch of that
+name, the mr port on its core default or no origin delete nothing, exit 0. A failed remove or a refused `-d` keeps the branch,
 prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
 import errno
@@ -589,7 +589,9 @@ def cleanup_one(args, environ, repo, target):
     tool_name, project = tool_and_project(repo, ports.resolve(paths.resolve_home(args.home, environ), repo))
     if project is None:
         return 0, f'{name}: {no_mr_reason(tool_name)}; nothing deleted'
-    number = mr_number(mr_link(lines, found, target), found.state)
+    if MR_LABEL not in lines:
+        return 0, f'{name}: no MR line in {found.state}; nothing deleted'
+    number = mr_number(lines[MR_LABEL], found.state)
     _, state, _, source = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
                                           environ=environ)
     if state != 'merged':

@@ -1152,11 +1152,16 @@ class CleanupTest(PutSetup, MrCase):
         self.assertIn(f'Merged: {sha} {self.BRANCH}', (folder / 'mr.md').read_text(encoding='utf-8').splitlines())
 
     def test_a_target_with_nothing_to_delete_says_which_and_exits_0(self):
-        """AC-26: no Ready line, no local branch, no MR tool, no origin; each keeps the other branch and says why."""
+        """AC-26 (Amended, cumulative review): no Ready line, no MR line, no local branch, no MR tool, no origin; each
+        keeps the other branch and says why."""
         self.make_branch(self.BRANCH)
         self.gh.state = 'MERGED'
+        sha = self.repo.git('rev-parse', 'main').strip()
+        no_mr_line = self.repo.root / '.anomaly' / 'no-mr-unit'
         cases = {
             'no Ready line': (lambda: self.unit_for(UNIT, self.BRANCH, ready=False), 'Ready'),
+            'no MR line': (lambda: (write_text(no_mr_line / 'mr.md', f'Ready: {sha} {self.BRANCH}\n'), no_mr_line)[1],
+                           f'no MR line in {no_mr_line / "mr.md"}; nothing deleted'),
             'no local branch': (lambda: self.unit_for(UNIT, 'feat/no-such-branch'), 'feat/no-such-branch'),
             'no MR tool': (lambda: (self.set_port(''), self.unit_for(UNIT, self.BRANCH))[1], 'core default'),
             'no origin': (lambda: (self.set_port('gh'), self.repo.git('remote', 'remove', 'origin'),
@@ -1170,7 +1175,7 @@ class CleanupTest(PutSetup, MrCase):
                 self.assertEqual(code, 0, (out, err))
                 self.assertIn(word, out + err)
                 self.assertEqual(self.branches(), before)
-                if label != 'no Ready line' and label != 'no local branch':
+                if label not in ('no Ready line', 'no MR line', 'no local branch'):
                     self.assertEqual(self.gh.records, [])
 
     def test_without_a_target_each_unit_with_a_ready_line_gets_one_line(self):
@@ -1207,16 +1212,17 @@ class CleanupTest(PutSetup, MrCase):
         self.assertNotIn('feat/merged-unit', self.branches())
 
     def test_without_a_target_an_error_of_one_unit_is_its_line_and_the_next_unit_still_runs(self):
-        """AC-27: a Ready line with no MR line is an error for that unit only; the exit is 2."""
+        """AC-27: an MR line with no merge request number is an error for that unit only; the exit is 2."""
         self.make_branch('feat/broken-unit')
         self.make_branch('feat/merged-unit')
         sha = self.repo.git('rev-parse', 'main').strip()
-        write_text(self.repo.root / '.anomaly' / 'a-broken-unit' / 'mr.md', f'Ready: {sha} feat/broken-unit\n')
+        write_text(self.repo.root / '.anomaly' / 'a-broken-unit' / 'mr.md',
+                   f'MR: https://github.com/owner/repo/pull/\nReady: {sha} feat/broken-unit\n')
         self.unit_for('merged-unit', 'feat/merged-unit', number=8)
         self.gh.states = {'8': 'MERGED'}
         code, out, err = self.run_cleanup()
         self.assertEqual(code, 2, (out, err))
-        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'no MR line' in line]), 1, out)
+        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'no merge request number' in line]), 1, out)
         self.assertIn('feat/broken-unit', self.branches())
         self.assertNotIn('feat/merged-unit', self.branches())
 

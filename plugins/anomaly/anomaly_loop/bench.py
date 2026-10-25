@@ -61,8 +61,9 @@ whether `--max-budget-usd` limits the login) and needs all of them. It runs thos
 REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a fresh scratch repository with
 `--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
 a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends has its process tree killed and is
-capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run
-session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
+capped). Its hidden tests run under that minutes limit too, or under REPLAY_TEST_MINUTES when the flag
+limits the login. Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of
+the run session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer parse_findings
@@ -120,7 +121,7 @@ REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minut
                     'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
 REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
 REPLAY_RUNS_PER_ARM = 2
-REPLAY_TEST_MINUTES = 60             # the hidden tests' wall-time limit of a one-run config, which has no spike minutes
+REPLAY_TEST_MINUTES = 60             # the hidden tests' limit when a run has no spike-minutes limit (one-run config; A/B flag limits login)
 REPLAY_CAP_FACTOR = 2               # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
@@ -1031,6 +1032,7 @@ def run_replay(args, environ):
     ab = replay.ab
     budget = str(REPLAY_CAP_FACTOR * ab.spike_usd)
     timeout = None if ab.spike_flag_limits_login else REPLAY_CAP_FACTOR * ab.spike_minutes * 60
+    test_timeout = REPLAY_TEST_MINUTES * 60 if ab.spike_flag_limits_login else timeout
     arms = {'A': replace(replay, max_budget_usd=budget),
             'B': replace(replay, snapshot=ab.snapshot_b, snapshot_commit=ab.snapshot_commit_b, max_budget_usd=budget)}
     runs = {}
@@ -1042,7 +1044,7 @@ def run_replay(args, environ):
             ref, folder, record['result_fallback'] = result_tree(scratch, first)
             record['result_ref'] = ref
             write_record(path, record)
-            add_test_counts(replay, scratch, path, record, folder, timeout)   # before the review: it cannot edit them
+            add_test_counts(replay, scratch, path, record, folder, test_timeout)   # before the review: it cannot edit them
             text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout)
             write_record(path, record)
             if record['review_capped'] and not text.strip():   # a capped review that left no answer: counts unknown

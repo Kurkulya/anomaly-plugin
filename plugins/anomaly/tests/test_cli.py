@@ -1,3 +1,4 @@
+import argparse
 import contextlib
 import io
 import json
@@ -7,6 +8,7 @@ import tempfile
 import types
 import unittest
 from datetime import datetime, timezone
+from importlib import import_module
 from pathlib import Path
 from unittest import mock
 
@@ -757,6 +759,39 @@ class ErrorContractTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             run_cli('--help')
         self.assertEqual(raised.exception.code, 0)
+
+    def test_help_lists_every_command_and_an_unknown_command_is_refused_with_the_full_list(self):
+        """AC-16."""
+        names = {name for found in registered_names().values() for name in found}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['--help'], environ={})
+        code, _, err = run_cli('no-such-command')
+        self.assertEqual(code, 2)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertIn(name, out.getvalue())
+                self.assertRegex(err, rf'(?:\(choose from |, ){re.escape(name)}(?:,|\))')
+
+
+def registered_names():
+    """{module name: the top-level command names its `register` adds}, each module built on its own parser."""
+    common = argparse.ArgumentParser(add_help=False)
+    found = {}
+    for module_name in cli.COMMANDS:
+        commands = cli.Parser(prog='anomaly').add_subparsers(dest='command')
+        import_module(f'anomaly_loop.{module_name}').register(commands, common)
+        found[module_name] = set(commands.choices)
+    return found
+
+
+class CommandModuleMapTest(unittest.TestCase):
+    def test_the_name_to_module_map_equals_the_names_the_modules_register(self):
+        """AC-17: the map is `cli.COMMAND_MODULES`, a dict from each top-level command name to its module name."""
+        mapped = getattr(cli, 'COMMAND_MODULES', None)
+        self.assertIsInstance(mapped, dict, 'cli.COMMAND_MODULES (command name -> module name) is missing')
+        expected = {name: module for module, names in registered_names().items() for name in names}
+        self.assertEqual(mapped, expected)
 
 
 class CliTest(unittest.TestCase):

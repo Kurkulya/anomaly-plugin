@@ -259,7 +259,8 @@ class CostTest(Base):
     def test_a_call_with_no_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
         M = self.M
         cost = self.cost([self.call('o1', 'claude-opus-5-5', 'a-old', w5m=M, split=False),
-                          self.call('o2', 'claude-opus-5-5', 'a-new', 1, w1h=M)])
+                          self.call('o2', 'claude-opus-5-5', 'a-new', 1, w1h=M),
+                          self.call('o3', 'claude-opus-5-5', 'a-none', 2, out=M, split=False)])   # no writes
         self.assertAlmostEqual(cost['by_agent']['a-old'], 5, places=6)
         self.assertAlmostEqual(cost['by_agent']['a-new'], 8, places=6)
         self.assertAlmostEqual(cost['by_part']['cache_write_5m'], 5, places=6)

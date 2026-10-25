@@ -270,7 +270,7 @@ class Accumulator:
 
     def add_dollars(self, call):
         dollars = call_dollars(call['model'], call['tokens'], call['split'])
-        self.unsplit_write_calls += call['split'] is None
+        self.unsplit_write_calls += call['split'] is None and call['tokens']['cache_write'] > 0
         if dollars is None:
             self.unpriced_calls[call['model']] += 1
         else:

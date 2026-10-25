@@ -651,7 +651,7 @@ the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_a
 `by_model` per model id as written, and `by_part` per price part: `input`, `cache_write_5m`,
 `cache_write_1h`, `cache_read`, `output`. The two cache writes are priced apart from
 `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`; a call with no
-`cache_creation` split prices all its writes at the 5-minute rate and is counted in
+`cache_creation` split prices all its writes at the 5-minute rate and, when it has writes, is counted in
 `unsplit_write_calls`. A call finds its price row by family and version in its model id
 (`claude-opus-5-5` is Opus 5.5); a Haiku call whose prompt is over `LONG_PROMPT_TOKENS` takes the
 higher Haiku row (`LONG_PROMPT_PRICES`). A call whose model id matches no row adds no dollars, is

@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, cli, constants, flags, metrics, paths
+from anomaly_loop import bench, cli, constants, flags, metrics, paths, ticket
 from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
@@ -1031,6 +1031,36 @@ class ReplayScratchTest(ReplayCase):
                 self.assertIn('- [ ] AC-2 [behaviour]: an open criterion', lines)
                 self.assertIn('Key: no-ticket', lines)
                 self.assertIn('Blocked by: none', lines)
+
+    def test_a_copied_ticket_keeps_only_the_blockers_among_the_copied_tickets(self):
+        second, third = self.tickets[1], self.root / 'frozen' / '03-charlie.md'
+        write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 01'))
+        write_text(third, REPLAY_TICKET.format(n='03', status='in-progress').replace('Blocked by: none', 'Blocked by: 01, 02'))
+        self.replay_ok(tickets=[str(second), str(third)])
+        folder = self.claude['tickets']
+        self.assertEqual(sorted(folder), ['02-bravo.md', '03-charlie.md'])
+        only_missing = ticket.parse(folder['02-bravo.md'])
+        self.assertEqual(only_missing.blockers, ())
+        self.assertFalse(only_missing.blockers_unreadable)
+        self.assertEqual(ticket.parse(folder['03-charlie.md']).blockers, ('02',))
+
+    def test_a_blocked_by_value_that_does_not_read_is_copied_as_it_is(self):
+        second = self.tickets[1]
+        write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 01, 3'))
+        self.replay_ok(tickets=[str(second)])
+        copy = ticket.parse(self.claude['tickets']['02-bravo.md'])
+        self.assertEqual(copy.blocked_by, '01, 3')
+        self.assertTrue(copy.blockers_unreadable)
+
+    def test_a_file_name_without_the_number_shape_is_no_copied_ticket_number(self):
+        second, dated = self.tickets[1], self.root / 'frozen' / '2026-10-25-x.md'
+        write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 20'))
+        write_text(dated, REPLAY_TICKET.format(n='03', status='in-progress'))
+        self.replay_ok(tickets=[str(second), str(dated)])
+        copy = ticket.parse(self.claude['tickets']['02-bravo.md'])
+        self.assertEqual(copy.blockers, ())
+        self.assertFalse(copy.blockers_unreadable)
+        self.assertEqual(copy.blocked_by, 'none')
 
 
 class ReplayRunTest(ReplayCase):

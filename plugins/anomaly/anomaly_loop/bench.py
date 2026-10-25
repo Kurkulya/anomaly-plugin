@@ -42,7 +42,9 @@ the median of the counts.
 REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto` (or whose
 `user_stops` key has a problem), is refused before any repository is made. It makes a scratch repository
 whose one commit is a `git archive` of `start`, copies the `tickets` into `.anomaly/<unit>/tickets/` as
-`ready-for-agent` without the REPLAY_DROPPED_LINES and with every AC box unticked (uncommitted), runs
+`ready-for-agent` (uncommitted) without the REPLAY_DROPPED_LINES, with every AC box unticked and with only
+the `Blocked by:` entries among the copied tickets (by the `NN-` number of a copied file name; a value that
+is rewritten keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is), runs
 `claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
 `--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record
 (REPLAY_RECORD_FILE in `home`): the snapshot commit, the run's start and end, claude's exit code, the
@@ -68,7 +70,8 @@ from statistics import median
 
 from . import files, flags, gitrepo, metrics, paths, ports, privacy, profile, records, ticket, trends
 from .constants import (BENCH_FALSE_HIGH, BENCH_FOUND_FLOOR, BENCH_MAX_RUNS, BENCH_WINDOW, FINDING_SEVERITIES,
-                        FINDING_STATES, OWASP_2021, TICKET_STATUS_READY, USER_STOP_VALUES, USER_STOPS_KEY)
+                        FINDING_STATES, OWASP_2021, TICKET_NUMBER_DIGITS, TICKET_STATUS_READY, USER_STOP_VALUES,
+                        USER_STOPS_KEY)
 from .files import RecordError
 
 SEVERITY_WORDS = '|'.join(FINDING_SEVERITIES)
@@ -95,6 +98,7 @@ REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_com
 REPLAY_RECORD_FILE = 'replay-run.json'   # the run record, a JSON object in the config's home
 REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
+REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')   # the `<number>-*.md` shape ticket.find_blocker globs
 AUTO, _ = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
@@ -471,10 +475,11 @@ class Replay:
     test_command: tuple
 
 
-def ready_ticket(config, path):
+def ready_ticket(config, path, copied):
     """(file name, text) of the ticket at `path` as a replay copies it: `Status: ready-for-agent`, without the
-    REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done. A file that is no
-    ticket raises RecordError naming the `tickets` field."""
+    REPLAY_DROPPED_LINES, every AC box unticked, so a done ticket does not read as done, and with only the
+    `Blocked by:` entries whose number is in `copied` (the ticket numbers of the copied files; `none` when no
+    entry is left; a value ticket.parse reads as unreadable is left as it is). A file that is no ticket raises RecordError naming the `tickets` field."""
     path = paths.expand(path)
     if not path.is_file():
         raise RecordError(f'{config}: tickets: no ticket file at {path}')
@@ -487,6 +492,10 @@ def ready_ticket(config, path):
     for key in REPLAY_DROPPED_LINES:
         ticket.remove_lines(lines, key)
     ticket.untick(lines)
+    parsed = ticket.parse(ticket.join_lines(lines))
+    kept = [number for number in parsed.blockers if number in copied]
+    if not parsed.blockers_unreadable and len(kept) < len(parsed.blockers):
+        ticket.put_line(lines, 'Blocked by', ', '.join(kept) or 'none')
     return path.name, ticket.join_lines(lines)
 
 
@@ -527,7 +536,9 @@ def load_replay(config):
     unit = text_of('unit')
     if not records.is_slug(unit):
         raise refused('unit', f'is lowercase words joined by - (letters and digits), got: {unit}')
-    tickets = tuple(ready_ticket(config, path) for path in texts_of('tickets'))
+    ticket_paths = texts_of('tickets')
+    copied = {match[1] for path in ticket_paths if (match := REPLAY_TICKET_FILE.fullmatch(paths.expand(path).name))}
+    tickets = tuple(ready_ticket(config, path, copied) for path in ticket_paths)
     snapshot = paths.expand(text_of('snapshot'))
     if not snapshot.is_dir():
         raise refused('snapshot', f'is not a folder: {snapshot}')

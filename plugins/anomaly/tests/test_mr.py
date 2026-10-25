@@ -1071,11 +1071,12 @@ class CleanupTest(PutSetup, MrCase):
                        '--home', str(self.home))
 
     def test_a_merged_mr_deletes_the_ready_branch_and_prunes_the_worktrees(self):
-        """AC-23: the branch of the Ready line is gone; a worktree whose folder was removed is no longer listed."""
+        """AC-23: the branch of the Ready line is gone; a worktree whose folder was removed is no longer listed, and
+        the branch it still had checked out is deleted too (the prune runs first)."""
         self.make_branch(self.BRANCH)
         folder = self.unit_for(UNIT, self.BRANCH)
         gone = self.root / 'wt'
-        self.repo.git('worktree', 'add', '-q', '-b', 'scratch', str(gone))
+        self.repo.git('worktree', 'add', '-q', str(gone), self.BRANCH)
         shutil.rmtree(gone)
         self.gh.state = 'MERGED'
         code, out, err = self.run_cleanup(folder)
@@ -1136,14 +1137,45 @@ class CleanupTest(PutSetup, MrCase):
         self.unit_for('merged-unit', 'feat/merged-unit', number=8)
         self.unit_for('open-unit', 'feat/open-unit', number=9)
         self.unit_for('plain-unit', 'feat/plain-unit', number=10, ready=False)
-        self.gh.states = {'8': 'MERGED', '9': 'OPEN', '10': 'MERGED'}
+        self.make_branch('feat/adhoc-unit')
+        self.unit_for('adhoc', 'feat/adhoc-unit', number=12)   # the ad-hoc folder is no work unit
+        self.gh.states = {'8': 'MERGED', '9': 'OPEN', '10': 'MERGED', '12': 'MERGED'}
         code, out, err = self.run_cleanup()
         self.assertEqual(code, 0, (out, err))
         self.assertEqual(len([line for line in out.splitlines() if 'merged-unit' in line and 'open-unit' not in line]), 1, out)
         self.assertEqual(len([line for line in out.splitlines() if 'open-unit' in line]), 1, out)
         self.assertEqual([line for line in out.splitlines() if 'plain-unit' in line], [])
+        self.assertEqual([line for line in out.splitlines() if 'adhoc' in line], [])
         self.assertEqual(self.branches().count('feat/merged-unit'), 0)
         self.assertIn('feat/open-unit', self.branches())
+        self.assertIn('feat/adhoc-unit', self.branches())
+
+    def test_without_a_target_a_refused_unit_exits_2_and_a_later_unit_is_still_deleted(self):
+        """AC-25 and AC-27: the refused unit sorts first; the exit is the worst of the units."""
+        self.make_branch('feat/refused-unit', merged=False)
+        self.make_branch('feat/merged-unit')
+        self.unit_for('a-refused-unit', 'feat/refused-unit', number=11)
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED', '11': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len(out.splitlines()), 2, out)
+        self.assertIn('feat/refused-unit', self.branches())
+        self.assertNotIn('feat/merged-unit', self.branches())
+
+    def test_without_a_target_an_error_of_one_unit_is_its_line_and_the_next_unit_still_runs(self):
+        """AC-27: a Ready line with no MR line is an error for that unit only; the exit is 2."""
+        self.make_branch('feat/broken-unit')
+        self.make_branch('feat/merged-unit')
+        sha = self.repo.git('rev-parse', 'main').strip()
+        write_text(self.repo.root / '.anomaly' / 'a-broken-unit' / 'mr.md', f'Ready: {sha} feat/broken-unit\n')
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'no MR line' in line]), 1, out)
+        self.assertIn('feat/broken-unit', self.branches())
+        self.assertNotIn('feat/merged-unit', self.branches())
 
 
 class PrintOnlyTest(PutSetup, MrCase):

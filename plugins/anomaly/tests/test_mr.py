@@ -1086,6 +1086,20 @@ class CleanupTest(PutSetup, MrCase):
         self.assertTrue(self.calls('show'), self.gh.records)
         self.assertEqual([call for call in self.gh.records if call.kind != 'show'], [])
 
+    def test_a_merged_mr_writes_a_merged_line_into_mr_md_and_an_open_one_does_not(self):
+        """AC-30 (D-26, Amended): the record `conduct next` reads as done once the branch is gone."""
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.gh.state = 'OPEN'
+        self.run_cleanup(folder)
+        self.assertNotIn('Merged:', (folder / 'mr.md').read_text(encoding='utf-8'))
+        self.gh.state = 'MERGED'
+        code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        lines = (folder / 'mr.md').read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len([line for line in lines if line.startswith('Merged:')]), 1, lines)
+        self.assertTrue([line for line in lines if line.startswith('Ready:')], lines)
+
     def test_an_open_or_closed_mr_deletes_nothing_and_prints_the_state(self):
         """AC-24."""
         self.make_branch(self.BRANCH)

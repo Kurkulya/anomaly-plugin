@@ -1209,6 +1209,17 @@ class ReplayHiddenTestsTest(ReplayCase):
         record = self.record()
         self.assertEqual((record['passed'], record['failed']), (2, 1))
 
+    def test_the_test_command_gets_an_empty_input_not_the_operators_terminal(self):
+        def runner(command, **options):
+            self.events.append(('runner-stdin', options.get('stdin'), options.get('input')))
+            return subprocess.CompletedProcess(command, 0, 'Ran 2 tests in 0.1s\n\nOK\n', '')
+
+        self.faked_runs['fake-runner'] = runner
+        self.replay_ok(test_command=['fake-runner'])
+        self.assertEqual([event for event in self.events if event[0] == 'runner-stdin'],
+                         [('runner-stdin', subprocess.DEVNULL, None)])
+        self.assertEqual((self.record()['passed'], self.record()['failed']), (2, 0))
+
     def test_a_test_command_that_cannot_start_is_refused_after_the_run_record_is_written(self):
         assert_cli_error(self, self.replay(test_command=['no-such-runner-xyz']), 'test command')
         self.assertEqual(self.claude_calls, 1)
@@ -1287,7 +1298,9 @@ class AbReplayCase(ReplayCase):
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed),
     `scratch_branches` (such a branch checked out in the scratch folder itself), `twin_branches` ((name, branch)
-    pairs: a branch made at the tip of that branch) and `idle_branches` (branches left at the start)."""
+    pairs: a branch made at the tip of that branch), `linked_result_branches` (such a branch whose worktree the
+    `<scratch>-result` folder links to: a symlink, or a junction on Windows) and `idle_branches` (branches left at
+    the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1351,6 +1364,14 @@ class AbReplayCase(ReplayCase):
             call['branch_folders'][name] = scratch
         for name, tip in plan.get('twin_branches', ()):   # (name, an ahead branch): a branch at that branch's tip
             self.git_in(scratch, 'branch', name, tip)
+        for name in plan.get('linked_result_branches', ()):   # such a branch, the result folder a link to its worktree
+            target, link = self.add_branch(scratch, name, call), scratch.parent / f'{scratch.name}-result'
+            call['branch_folders'][name] = target
+            if sys.platform == 'win32':
+                import _winapi
+                _winapi.CreateJunction(str(target), str(link))
+            else:
+                os.symlink(target, link, target_is_directory=True)
         if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
             inner, outer = plan['merged_branches']
             call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
@@ -1661,6 +1682,14 @@ class AbResultBranchTest(AbReplayCase):
         self.assertTrue(self.hidden_in(folder))
         self.assertFalse(self.hidden_in(built['cwd']))
 
+    def test_a_result_folder_that_is_a_link_is_refused_and_no_hidden_test_is_written_through_it(self):
+        result = self.ab(plan={'A1': {'linked_result_branches': ['feat-x']}})
+        assert_cli_error(self, result, 'worktree')
+        built = self.build_of('A1')
+        self.assertFalse(self.hidden_in(built['branch_folders']['feat-x']))
+        self.assertFalse(self.hidden_in(built['cwd']))
+        self.assertEqual(self.calls_of('review'), [])
+
     def test_of_two_branches_ahead_at_one_tip_the_first_by_name_is_the_result(self):
         self.ab_ok(plan={'A1': {'scratch_branches': ['feat-b'], 'twin_branches': [('feat-a', 'feat-b')]}})
         record = self.ab_record('A1')
@@ -1736,12 +1765,16 @@ class AbReviewTest(AbReplayCase):
         self.assertEqual({key: self.ab_record(key)['review_capped'] for key in AB_RECORDS},
                          {'A1': False, 'A2': True, 'B1': False, 'B2': False})
 
-    def test_a_review_the_wall_limit_ends_has_its_tree_killed_and_is_recorded_before_its_empty_answer_stops(self):
+    def test_a_review_the_wall_limit_ends_with_no_answer_records_null_counts_and_the_command_goes_on(self):
         with self.tree_kill_faked():
-            result = self.ab(plan={'A1': {'review_timeout': True}}, flag_limits=False)
-        assert_cli_error(self, result, 'A run 1')
+            built = {'builds': [('build', '02', '10:00', '10:20')]}
+            plan = {'A1': built, 'A2': built, 'B1': built, 'B2': {**built, 'review_timeout': True}}
+            code, out, err = self.ab_ok(plan=plan, flag_limits=False)
         self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 1, self.events)
-        self.assertIs(self.ab_record('A1')['review_capped'], True)
+        record = self.ab_record('B2')
+        self.assertEqual((record['review_capped'], record['blocker'], record['high']), (True, None, None))
+        self.assertFalse((self.home / 'replay-review-B-2.txt').exists())
+        self.assertIn('B run 2 review hit its cap', out)
 
     def test_a_run_record_keeps_the_blocker_and_high_counts_of_its_review_and_not_the_review_cost(self):
         text = {'A1': [finding('Blocker', 'a.py', 1), finding('High', 'a.py', 2), finding('High', 'a.py', 3),
@@ -1766,10 +1799,10 @@ class AbReviewTest(AbReplayCase):
         self.assertEqual(len(self.calls_of('build')), 1)
 
 
-def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0):
+def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False):
     """The values of one run that bench.replay_result reads: the keys of a run record."""
     return {'minutes_per_ticket': minutes, 'list_price_usd': dollars, 'capped': capped, 'passed': passed,
-            'failed': 1, 'blocker': blocker, 'high': high}
+            'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
 
 
 class ReplayResultTest(unittest.TestCase):
@@ -1850,6 +1883,29 @@ class ReplayResultTest(unittest.TestCase):
         for name, a, b, line in cases:
             with self.subTest(name):
                 self.assert_result(a, b, line)
+
+    def test_a_capped_review_voids_an_a_run_and_fails_a_named_condition_for_a_b_run(self):
+        cases = (('an A review hit its cap', [replay_run(), replay_run(review_capped=True, blocker=None, high=None)],
+                  [replay_run(10.0), replay_run(10.0)], 'result: void: A run 2 review hit its cap'),
+                 ('the A run cap is named before its review cap', [replay_run(capped=True, review_capped=True),
+                                                                   replay_run()],
+                  [replay_run(10.0), replay_run(10.0)], 'result: void: A run 1 hit its cap'),
+                 ('a B review hit its cap, its counts null', [replay_run(), replay_run()],
+                  [replay_run(10.0, review_capped=True, blocker=None, high=None), replay_run(10.0)],
+                  'result: fail: B run 1 review hit its cap'),
+                 ('a B run and its review hit their caps, in rule order', [replay_run(), replay_run()],
+                  [replay_run(10.0, capped=True, review_capped=True, blocker=None, high=None),
+                   replay_run(10.0, high=1)],
+                  'result: fail: B Blocker plus High 1 more than A 0; B run 1 hit its cap; B run 1 review hit its cap'))
+        for name, a, b, line in cases:
+            with self.subTest(name):
+                self.assert_result(a, b, line)
+
+    def test_a_b_run_with_no_passed_count_adds_none_to_the_b_sum(self):
+        a = [replay_run(passed=2), replay_run(passed=2)]
+        self.assert_result(a, [replay_run(10.0, passed=4), replay_run(10.0, passed=None)], 'result: pass')
+        self.assert_result(a, [replay_run(10.0, passed=3), replay_run(10.0, passed=None)],
+                           'result: fail: B hidden tests passed 3 fewer than A 4')
 
     def test_the_dollars_mean_of_an_arm_leaves_out_a_run_with_no_dollars_value(self):
         a = [replay_run(dollars=10.0), replay_run(dollars=None)]

@@ -2089,12 +2089,15 @@ stand at one tip count as one, the first by name. With no such branch, or more t
 is `HEAD`. The record keeps `result_ref` (the branch name, or `HEAD`) and `result_fallback` (true
 when `HEAD` stands in). The hidden tests run where the branch is checked out (`git worktree
 list`) only when that folder is the scratch repository or the folder beside it whose name is the
-scratch folder's name plus `REPLAY_RESULT_SUFFIX`; otherwise the command adds a detached
-worktree of the branch in that folder beside the scratch folder and runs them there. When the
-result is `HEAD`, they run in the scratch repository.
+scratch folder's name plus `REPLAY_RESULT_SUFFIX`, and neither it nor that folder is a symlink or
+junction; otherwise the command adds a detached worktree of the branch in that folder beside the
+scratch folder and runs them there (git refuses that while a link stands there, and the command
+stops). When the result is `HEAD`, they run in the scratch repository. Before it writes a hidden
+test file, the command checks that the file's resolved path is inside the resolved folder, and
+stops if one is not. The test command gets an empty standard input, never your terminal.
 
-After each A/B run, the command runs the hidden tests, then snapshot A runs one cumulative review
-of the run's result, so the review cannot change the counts: `claude -p` in the scratch
+After each A/B run, the command first runs the hidden tests and only then has snapshot A run one
+cumulative review of the run's result, so the review cannot change the counts: `claude -p` in the scratch
 repository with the home, `--plugin-dir <snapshot>`, the run's `--max-budget-usd` and, when the
 runs have one, the run's wall-time limit, and the fixed prompt `REVIEW_PROMPT` (`anomaly:review`
 cumulative on `<start commit>...<result_ref>`, last review yes, no file changed, findings in the
@@ -2103,11 +2106,12 @@ finding-line shape). The review's finding lines are read with `parse_findings`. 
 another shape), the command writes the answer beside the run record as `REPLAY_REVIEW_FILE`,
 one per arm and run, and stops with an error that names the run, such as `A run 1`. The
 review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM_RECORD_FILE`,
-one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the `build` lines of the run's
-session and the config's `unit` in the home's `work-units.jsonl`, as `worklog report` computes
-them; null when the session is unknown or merged no ticket), `review_capped` (true when the
-review's budget cap or wall-time limit ended it; a review it ended with no text stops the command
-as above), `blocker` and `high`. The hidden test command of an A/B run gets the same wall-time
+one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
+`build` lines of the run's session and the config's `unit` in the home's `work-units.jsonl`, as
+`worklog report` computes them; null when the session is unknown or merged no ticket),
+`review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
+`high` (null when a capped review left no text; its answer is then not read, and the command
+goes on). The hidden test command of an A/B run gets the same wall-time
 limit, starts in a new session (elsewhere than Windows) and has its process tree killed when the
 limit ends it; its counts are then null. After the last run the command prints the result line
 and exits 0 whatever the result.
@@ -2117,20 +2121,22 @@ The A/B result (`replay_result`) reads the rule written before the runs
 A runs and the B runs:
 
 - `result: void: <reason>`, checked in this order, when the result cannot be judged:
-  `A run <n> hit its cap` (the first such A run is named), `no A run has elapsed minutes per
+  `A run <n> hit its cap` or `A run <n> review hit its cap` (the first such A run is named, its
+  run cap before its review cap), `no A run has elapsed minutes per
   merged ticket`, `no A run has list-price dollars`, `no B run has list-price dollars`, or
   `A run <n> has no hidden tests passed count` (the first such A run is named);
 - `result: pass` when each B run's elapsed minutes per merged ticket is at least
   `REPLAY_MINUTES_CUT_PCT` below the mean of the A runs that have a value, the mean B
   list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` above the mean A dollars, B's
   hidden tests passed are not fewer than A's, B's Blocker plus High count is not more than A's
-  (sums over runs), and no B run hit its cap;
+  (sums over runs), and no B run or its review hit its cap;
 - else `result: fail: ` and each failed condition in that order, joined by `; `, for example
   `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
-  hit its cap`. A B run with no value fails as `B run <n> has no elapsed minutes per merged ticket`.
+  hit its cap; B run 2 review hit its cap`. A B run with no value fails as `B run <n> has no
+  elapsed minutes per merged ticket`.
 
-A dollars value that is null is left out of its arm's mean; a B run's passed count that is null
-adds none to B's sum.
+A dollars value that is null is left out of its arm's mean; a B run's passed, Blocker or High
+count that is null adds none to B's sum.
 
 ## The build skill
 

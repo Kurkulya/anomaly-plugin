@@ -65,8 +65,8 @@ capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minute
 session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
-ended it; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
-and stops the command). The hidden tests run before the review, where the result is checked out (only the
+ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer parse_findings
+refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where the result is checked out (only the
 scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in the latter), under the same wall-time
 limit (null counts when it ends them). Then it prints replay_result's line.
 """
@@ -690,10 +690,12 @@ def kill_tree(process):
 
 def run_limited(command, folder, timeout, env=None, text=None):
     """(completed process, whether the wall-time limit `timeout` (seconds; None: no limit) ended it) of `command` in
-    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: the input is
-    left as it is). At the limit its process tree is killed (kill_tree) and the output it left is collected; when
-    the tree kill fails, the process itself is killed before the error. An OSError of the start is raised."""
-    process = subprocess.Popen(command, cwd=folder, env=env, stdin=None if text is None else subprocess.PIPE,
+    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: an empty input,
+    so it never reads the operator's terminal). At the limit its process tree is killed (kill_tree) and the output
+    it left is collected; when the tree kill fails, the process itself is killed before the error. An OSError of the
+    start is raised."""
+    process = subprocess.Popen(command, cwd=folder, env=env,
+                               stdin=subprocess.DEVNULL if text is None else subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
                                errors='replace', start_new_session=sys.platform != 'win32')
     with process:
@@ -787,7 +789,11 @@ def run_hidden_tests(replay, scratch, timeout=None):
     """Write the hidden test files into the scratch repository, run the test command there; (passed, failed),
     (None, None) when the wall-time limit `timeout` (seconds, run_limited) ends it. The command's first word is
     looked up on PATH, so a `.cmd` wrapper starts on Windows; a first word with a path separator is looked up
-    under the scratch repository, not the current folder."""
+    under the scratch repository, not the current folder. A hidden test file whose resolved target is outside the
+    resolved folder raises RecordError before anything is written."""
+    for path, _ in replay.hidden_tests:
+        if not (scratch / path).resolve().is_relative_to(scratch.resolve()):
+            raise RecordError(f'hidden_tests: {path} resolves outside the folder the tests run in ({scratch})')
     for path, text in replay.hidden_tests:
         files.write_text(scratch / path, text)
     first, *rest = replay.test_command
@@ -851,7 +857,8 @@ def result_tree(scratch, first):
     """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
     and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
-    named with REPLAY_RESULT_SUFFIX; else a new detached worktree of it in that folder beside the scratch folder.
+    named with REPLAY_RESULT_SUFFIX, and neither it nor that folder is a symlink or junction; else a new detached
+    worktree of it in that folder beside the scratch folder (a git error when a link already stands there).
     Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
     tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
@@ -871,7 +878,8 @@ def result_tree(scratch, first):
         lines = block.splitlines()
         if f'branch refs/heads/{result}' in lines:
             held = Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):])
-            if held.resolve() in (scratch.resolve(), folder.resolve()):
+            linked = any(path.is_symlink() or path.is_junction() for path in (held, folder))
+            if not linked and held.resolve() in (scratch.resolve(), folder.resolve()):
                 return result, held, False
     # detached, since git refuses a second worktree on a branch that is checked out in another folder
     gitrepo.run(scratch, 'worktree', 'add', '-q', '--detach', str(folder), result)
@@ -909,16 +917,19 @@ def known_mean(values):
 
 def replay_result(a_runs, b_runs):
     """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
-    when an A run hit its cap (the first one named), no A run has elapsed minutes per merged ticket, no run of an
-    arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one named); else
-    `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the rule: each B
-    run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B run with
-    none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden tests
-    passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run under its cap.
-    A dollars value that is None is left out of its arm's mean; a B passed count that is None adds none."""
+    when an A run or its review hit its cap (the first one named), no A run has elapsed minutes per merged ticket,
+    no run of an arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one
+    named); else `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the
+    rule: each B run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B
+    run with none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden
+    tests passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run and its
+    review under its cap. A dollars value that is None is left out of its arm's mean; a B passed, Blocker or High
+    count that is None adds none."""
     for number, run in enumerate(a_runs, start=1):
         if run['capped']:
             return f'result: void: A run {number} hit its cap'
+        if run['review_capped']:
+            return f'result: void: A run {number} review hit its cap'
     a_minutes = known_mean(run['minutes_per_ticket'] for run in a_runs)
     if a_minutes is None:
         return 'result: void: no A run has elapsed minutes per merged ticket'
@@ -945,10 +956,15 @@ def replay_result(a_runs, b_runs):
     b_passed = sum(run['passed'] or 0 for run in b_runs)   # a B run with no count reads as none passed, never better
     if b_passed < a_passed:
         failed.append(f'B hidden tests passed {b_passed} fewer than A {a_passed}')
-    a_found, b_found = (sum(run['blocker'] + run['high'] for run in runs) for runs in (a_runs, b_runs))
+    a_found = sum(run['blocker'] + run['high'] for run in a_runs)
+    b_found = sum((run['blocker'] or 0) + (run['high'] or 0) for run in b_runs)   # null after a capped review
     if b_found > a_found:
         failed.append(f'B Blocker plus High {b_found} more than A {a_found}')
-    failed += [f'B run {number} hit its cap' for number, run in enumerate(b_runs, start=1) if run['capped']]
+    for number, run in enumerate(b_runs, start=1):
+        if run['capped']:
+            failed.append(f'B run {number} hit its cap')
+        if run['review_capped']:
+            failed.append(f'B run {number} review hit its cap')
     return 'result: fail: ' + '; '.join(failed) if failed else 'result: pass'
 
 
@@ -1021,8 +1037,11 @@ def run_replay(args, environ):
             add_test_counts(replay, scratch, path, record, folder, timeout)   # before the review: it cannot edit them
             text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout)
             write_record(path, record)
-            record['blocker'], record['high'] = review_counts(
-                text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
+            if record['review_capped'] and not text.strip():   # a capped review that left no answer: counts unknown
+                record['blocker'] = record['high'] = None
+            else:
+                record['blocker'], record['high'] = review_counts(
+                    text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
             write_record(path, record)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B']))

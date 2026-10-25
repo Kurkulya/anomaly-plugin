@@ -845,7 +845,8 @@ def result_tree(scratch, first):
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
     and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
     named with REPLAY_RESULT_SUFFIX; else a new detached worktree of it in that folder beside the scratch folder.
-    With no such branch, or more than one, HEAD and the scratch folder, and fallback True."""
+    Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
+    tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
     ahead = [name for name in names if name != SCRATCH_BRANCH
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
@@ -855,7 +856,7 @@ def result_tree(scratch, first):
                            ok_codes=(0, 1)).returncode == 0
 
     results = [name for name in ahead if all(contains(name, other) for other in ahead if other != name)]
-    if len(results) != 1:
+    if len({gitrepo.resolve_commit(scratch, f'refs/heads/{name}') for name in results}) != 1:
         return 'HEAD', scratch, True
     result = results[0]
     folder = scratch.parent / f'{scratch.name}{REPLAY_RESULT_SUFFIX}'

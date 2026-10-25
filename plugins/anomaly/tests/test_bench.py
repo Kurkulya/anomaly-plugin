@@ -1286,8 +1286,8 @@ class AbReplayCase(ReplayCase):
     `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed),
-    `scratch_branches` (such a branch checked out in the scratch folder itself) and `idle_branches` (branches
-    left at the start)."""
+    `scratch_branches` (such a branch checked out in the scratch folder itself), `twin_branches` ((name, branch)
+    pairs: a branch made at the tip of that branch) and `idle_branches` (branches left at the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1349,6 +1349,8 @@ class AbReplayCase(ReplayCase):
             self.git_in(scratch, 'add', f'{name}.txt')
             self.git_in(scratch, 'commit', '-q', '-m', f'feat: {name}')
             call['branch_folders'][name] = scratch
+        for name, tip in plan.get('twin_branches', ()):   # (name, an ahead branch): a branch at that branch's tip
+            self.git_in(scratch, 'branch', name, tip)
         if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
             inner, outer = plan['merged_branches']
             call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
@@ -1658,6 +1660,14 @@ class AbResultBranchTest(AbReplayCase):
         self.assertEqual(len(ran), 1, [event for event in self.events if event[0] == 'start' and 'unittest' in event[1]])
         self.assertTrue(self.hidden_in(folder))
         self.assertFalse(self.hidden_in(built['cwd']))
+
+    def test_of_two_branches_ahead_at_one_tip_the_first_by_name_is_the_result(self):
+        self.ab_ok(plan={'A1': {'scratch_branches': ['feat-b'], 'twin_branches': [('feat-a', 'feat-b')]}})
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'feat-a')
+        self.assertIs(record['result_fallback'], False)
+        self.assertRegex(self.review_prompt('A1'), r'[0-9a-f]{7,40}\.\.\.feat-a')
+        self.assertTrue(self.hidden_in(self.result_folder(self.build_of('A1'))))
 
     def test_with_more_than_one_branch_ahead_of_the_start_the_result_is_head_and_the_record_says_so(self):
         self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x', 'feat-y']}})

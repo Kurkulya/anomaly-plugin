@@ -660,7 +660,6 @@ def slice(folder, key_line=KEY_LINE_CORE):
 
 # ---------- subagent-bash ----------
 
-SUBAGENT_BASH_EXEMPT = subagent_gate.SUBAGENT_BASH_EXEMPT   # subagent_gate owns which input the check reads
 SHELL_OPERATOR_CHARS = ';&|<>()`'
 SHELL_OPERATOR = re.compile(r'&>>|&>|>>|>\||>&|<<<|<<|<&|&&|\|\||\|&|.')
 FILE_REDIRECTS = frozenset({'>', '>>', '>|', '&>', '&>>'})

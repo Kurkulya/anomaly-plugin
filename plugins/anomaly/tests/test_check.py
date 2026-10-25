@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import check, cli
+from anomaly_loop import check, cli, subagent_gate
 from tests.fixtures import PLUGIN, GitFixture, assert_cli_error, run_cli, write_text
 
 TEST_PATH = 'tests/test_a.py'
@@ -1310,7 +1310,7 @@ class ScriptImportsTest(unittest.TestCase):
         """AC-18."""
         no_agent = hook_input('echo x > f')
         del no_agent['agent_id']
-        exempt = hook_input('echo x > f', agent_type=check.SUBAGENT_BASH_EXEMPT)
+        exempt = hook_input('echo x > f', agent_type=subagent_gate.SUBAGENT_BASH_EXEMPT)
         for label, text in (('no agent_id', json.dumps(no_agent)), ('exempt agent', json.dumps(exempt)),
                             ('not JSON', 'not json {')):
             with self.subTest(label):

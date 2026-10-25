@@ -1,4 +1,3 @@
-import argparse
 import contextlib
 import io
 import json
@@ -8,7 +7,6 @@ import tempfile
 import types
 import unittest
 from datetime import datetime, timezone
-from importlib import import_module
 from pathlib import Path
 from unittest import mock
 
@@ -776,11 +774,11 @@ class ErrorContractTest(unittest.TestCase):
 
 def registered_names():
     """{module name: the top-level command names its `register` adds}, each module built on its own parser."""
-    common = argparse.ArgumentParser(add_help=False)
+    common = cli.argparse.ArgumentParser(add_help=False)
     found = {}
     for module_name in cli.COMMANDS:
         commands = cli.Parser(prog='anomaly').add_subparsers(dest='command')
-        import_module(f'anomaly_loop.{module_name}').register(commands, common)
+        cli.import_module(f'anomaly_loop.{module_name}').register(commands, common)
         found[module_name] = set(commands.choices)
     return found
 

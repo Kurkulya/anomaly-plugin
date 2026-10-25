@@ -1226,6 +1226,20 @@ class CleanupTest(PutSetup, MrCase):
         self.assertIn('feat/broken-unit', self.branches())
         self.assertNotIn('feat/merged-unit', self.branches())
 
+    def test_without_a_target_an_unreadable_mr_file_is_its_units_line_and_the_next_unit_still_runs(self):
+        """AC-27: the unit list itself reads each mr.md; one that is not UTF-8 keeps its unit in the list, so its
+        error is that unit's line, exit 2."""
+        self.make_branch('feat/merged-unit')
+        broken = self.repo.root / '.anomaly' / 'a-broken-unit'
+        broken.mkdir(parents=True)
+        (broken / 'mr.md').write_bytes(b'Ready: \xff\n')
+        self.unit_for('merged-unit', 'feat/merged-unit', number=8)
+        self.gh.states = {'8': 'MERGED'}
+        code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-broken-unit' in line and 'not UTF-8' in line]), 1, out)
+        self.assertNotIn('feat/merged-unit', self.branches())
+
     def test_without_a_target_a_failed_worktree_remove_keeps_the_branch_exits_2_and_the_next_unit_still_runs(self):
         """AC-27: git's `worktree remove` is stubbed to fail; no real repository makes it exit non-zero on demand."""
         real_run = mr.gitrepo.run

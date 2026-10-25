@@ -566,11 +566,20 @@ def run_show(args, environ):
 
 
 def ready_units(repo):
-    """The work-unit folders in the unit homes of the main checkout whose MR file has a `Ready:` line, by name."""
+    """The work-unit folders in the unit homes of the main checkout whose MR file has a `Ready:` line, by name; a
+    folder whose MR file cannot be read stays in, so `run_cleanup` prints its error as that unit's line."""
     root = gitrepo.shared_root(repo)
     return [folder for home in check.OWNER_HOME_DIRS if (root / home).is_dir()
             for folder in sorted((root / home).iterdir())
-            if folder.is_dir() and not check.is_adhoc(folder.resolve()) and ready_of(read_state(folder / STATE_FILE))]
+            if folder.is_dir() and not check.is_adhoc(folder.resolve()) and has_ready_line(folder)]
+
+
+def has_ready_line(folder):
+    """True when the folder's MR file has a `Ready:` line or cannot be read (RecordError)."""
+    try:
+        return ready_of(read_state(folder / STATE_FILE)) is not None
+    except RecordError:
+        return True
 
 
 def cleanup_one(args, environ, repo, target):

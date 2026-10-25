@@ -2062,24 +2062,36 @@ each checked like the keys above, before any repository is made:
   run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
   limits the login the runs use.
 
-The command runs the steps above `REPLAY_RUNS_PER_ARM` (2) times per arm, snapshot A (`snapshot`)
+`max_budget_usd` is still required and checked in an A/B config, but the runs do not use it: the
+cap comes from `spike_usd`.
+
+The command runs the steps above `REPLAY_RUNS_PER_ARM` times per arm, snapshot A (`snapshot`)
 first, then snapshot B, each in a fresh scratch repository with the same home. Each run's
-`--max-budget-usd` is `REPLAY_CAP_FACTOR` (2) times `spike_usd`; when `spike_flag_limits_login` is
-`false`, the run also gets a wall-time limit of 2 times `spike_minutes`, and a run that limit ends
-is `capped`, with a null `exit_code` and no session. With the spike's 10.09 dollars and 31 minutes
-and a cap the spike never reached, a run gets `--max-budget-usd 20.18` and a 62-minute limit.
+`--max-budget-usd` is `REPLAY_CAP_FACTOR` times `spike_usd`; when `spike_flag_limits_login` is
+`false`, the run also gets a wall-time limit of `REPLAY_CAP_FACTOR` times `spike_minutes`. When
+that limit ends a run, the command kills its whole process tree (`taskkill /F /T` on Windows, the
+process group elsewhere, where the run starts in a new session), collects the output it left and
+records the run as `capped`, with a null `exit_code`.
+
+The run's result is the one local branch other than `main` whose tip is ahead of the scratch
+repository's start commit; with no such branch, or more than one, it is `HEAD`. The record keeps
+`result_ref` (the branch name, or `HEAD`) and `result_fallback` (true when `HEAD` stands in).
 
 After each run, snapshot A runs one cumulative review of the run's result: `claude -p` in the
 scratch repository with the home, `--plugin-dir <snapshot>` and no cap of its own, and the fixed
-prompt `REVIEW_PROMPT` (`anomaly:review` cumulative on `<start commit>...HEAD`, last review yes, no
-file changed, findings in the finding-line shape). Its finding lines are read with
-`parse_findings`; a review with no text stops the command. The review's cost is not in the run's
-dollars. The record of each run is `REPLAY_ARM_RECORD_FILE` (`replay-run-A-1.json` to
-`replay-run-B-2.json`) and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
-`build` lines of the run's session in the home's `work-units.jsonl`, as `worklog report` computes
-them; null when the session is unknown or merged no ticket), `blocker` and `high`. The review runs
-before the hidden tests are written in. After the four runs the command prints the result line
-and exits 0 whatever the result.
+prompt `REVIEW_PROMPT` (`anomaly:review` cumulative on `<start commit>...<result_ref>`, last review
+yes, no file changed, findings in the finding-line shape). Its finding lines are read with
+`parse_findings`. When `parse_findings` refuses the answer (no text, or a line that starts like a
+finding but has another shape), the command writes the answer beside the run record as
+`REPLAY_REVIEW_FILE` (`replay-review-<arm>-<run>.txt`) and stops with an error that names the run,
+such as `A run 1`. The review's cost is not in the run's dollars. The record of each run is
+`REPLAY_ARM_RECORD_FILE` (`replay-run-A-1.json` to `replay-run-B-2.json`) and adds
+`minutes_per_ticket` (the elapsed minutes per merged ticket of the `build` lines of the run's
+session in the home's `work-units.jsonl`, as `worklog report` computes them; null when the session
+is unknown or merged no ticket), `blocker` and `high`. The review runs before the hidden tests are
+written in; they are written and run in the folder where the result branch is checked out (`git
+worktree list`), or in the scratch repository when the result is `HEAD` or no worktree has the
+branch. After the last run the command prints the result line and exits 0 whatever the result.
 
 The A/B result (`replay_result`) reads the rule written before the runs
 ([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the
@@ -2088,8 +2100,8 @@ A runs and the B runs:
 - `result: void: A run <n> hit its cap` when an A run hit its cap (the first one is named), or
   `result: void: no A run has elapsed minutes per merged ticket`;
 - `result: pass` when each B run's elapsed minutes per merged ticket is at least
-  `REPLAY_MINUTES_CUT_PCT` (15%) below the mean of the A runs that have a value, the mean B
-  list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` (20%) above the mean A dollars, B's
+  `REPLAY_MINUTES_CUT_PCT` below the mean of the A runs that have a value, the mean B
+  list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` above the mean A dollars, B's
   hidden tests passed are not fewer than A's, B's Blocker plus High count is not more than A's
   (sums over runs), and no B run hit its cap;
 - else `result: fail: ` and each failed condition in that order, joined by `; `, for example

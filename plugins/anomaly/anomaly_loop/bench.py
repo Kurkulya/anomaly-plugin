@@ -59,10 +59,13 @@ A config with any key of REPLAY_AB_FIELDS is an A/B config (snapshot B and the s
 whether `--max-budget-usd` limits the login) and needs all of them. It runs those one-run steps
 REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a fresh scratch repository with
 `--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
-a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends is capped). Each run's record is
-REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run session's `build` lines in the
-home, and the Blocker and High counts of one cumulative review of the run's result by snapshot A
-(REVIEW_PROMPT, no cap; its cost is not in the run's dollars). Then it prints replay_result's line.
+a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends has its process tree killed and is
+capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of the run
+session's `build` lines in the home, the run's result (result_tree: the one branch ahead of the start, else
+HEAD), and the Blocker and High counts of one cumulative review of that result by snapshot A (REVIEW_PROMPT,
+no cap; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
+and stops the command). The hidden tests run where the result is checked out. Then it prints replay_result's
+line.
 """
 import glob
 import json
@@ -70,7 +73,9 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 from dataclasses import dataclass, replace
@@ -112,7 +117,8 @@ REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minut
 REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one arm and run of an A/B replay
 REPLAY_RUNS_PER_ARM = 2
 REPLAY_CAP_FACTOR = 2                # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
-REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...HEAD of this repository, last review: yes. '
+REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
+REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
                  'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
 REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
@@ -651,11 +657,23 @@ def clock():
     return datetime.now().astimezone().isoformat(timespec='seconds')
 
 
+def kill_tree(process):
+    """Kill the process and every process it started: `taskkill /F /T` on Windows, its process group elsewhere
+    (run_claude starts it in a new session). A plain kill ends only a `claude.cmd` wrapper, and the claude
+    process under it outlives the wall-time limit."""
+    if sys.platform == 'win32':
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    else:
+        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+
+
 def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
-    """(start, end, completed process) of one `claude -p` run in the scratch repository, with `prompt` (default:
-    the config's) and, when `budget`, `--max-budget-usd`; the process is None when the wall-time limit `timeout`
-    (seconds) ended the run. The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe,
-    which can cut an argument at a newline, %, & or a quote."""
+    """(start, end, completed process, whether the wall-time limit ended it) of one `claude -p` run in the scratch
+    repository, with `prompt` (default: the config's) and, when `budget`, `--max-budget-usd`. When the limit
+    `timeout` (seconds) ends the run, its process tree is killed (kill_tree) and the output it left is collected.
+    The prompt goes on standard input: a `claude.cmd` wrapper runs through cmd.exe, which can cut an argument at a
+    newline, %, & or a quote."""
     command = [shutil.which('claude') or 'claude', '-p', '--output-format', 'json', '--plugin-dir', str(replay.snapshot),
                '--permission-mode', PERMISSION_MODE]
     if budget:
@@ -663,13 +681,20 @@ def run_claude(replay, scratch, prompt=None, budget=True, timeout=None):
     env = {**os.environ, paths.HOME_ENV: str(replay.home)}
     start = clock()
     try:
-        done = subprocess.run(command, cwd=scratch, env=env, input=replay.prompt if prompt is None else prompt,
-                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
-    except subprocess.TimeoutExpired:
-        done = None
+        process = subprocess.Popen(command, cwd=scratch, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                                   start_new_session=sys.platform != 'win32')
     except OSError as error:
         raise RecordError(f'cannot run claude: {error}') from None
-    return start, clock(), done
+    with process:
+        try:
+            stdout, stderr = process.communicate(replay.prompt if prompt is None else prompt, timeout=timeout)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            kill_tree(process)
+            stdout, stderr = process.communicate()
+            timed_out = True
+    return start, clock(), subprocess.CompletedProcess(command, process.returncode, stdout, stderr), timed_out
 
 
 def run_answer(stdout):
@@ -745,26 +770,28 @@ def build_run(replay, path, environ, timeout=None):
     """The one-run steps up to the run record: a scratch repository with the ready tickets and an empty seam
     ledger, the `claude -p` run, and the run record written to `path` without test counts, so a paid run's data
     survives a test command that cannot start. Returns (scratch, its start commit, the run's session id, record);
-    a run the wall-time limit `timeout` ended is capped, with no exit code and no session id."""
+    a run the wall-time limit `timeout` ended is capped, with no exit code, and its session id is read from the
+    output it left."""
     scratch = make_scratch(replay)
     first = gitrepo.resolve_commit(scratch, 'HEAD')
     for name, text in replay.tickets:
         files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
     files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
-    start, end, done = run_claude(replay, scratch, timeout=timeout)
-    answer = run_answer(done.stdout) if done else {}
+    start, end, done, timed_out = run_claude(replay, scratch, timeout=timeout)
+    answer = run_answer(done.stdout)
     session = answer.get('session_id')
     ticket_key = profile.ticket_key_pattern(profile.load_profile(replay.home))
     record = {'snapshot_commit': replay.snapshot_commit, 'start': start, 'end': end,
-              'exit_code': done.returncode if done else None,
+              'exit_code': None if timed_out else done.returncode,
               'list_price_usd': session_dollars(session, paths.resolve_projects(None, environ), ticket_key),
-              'capped': done is None or answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None, 'failed': None}
+              'capped': timed_out or answer.get('subtype') == CAPPED_SUBTYPE, 'passed': None, 'failed': None}
     write_record(path, record)
     return scratch, first, session, record
 
 
-def add_test_counts(replay, scratch, path, record):
-    record['passed'], record['failed'] = run_hidden_tests(replay, scratch)
+def add_test_counts(replay, scratch, path, record, folder=None):
+    """Run the hidden tests in `folder` (default: the scratch repository) and add their counts to the record."""
+    record['passed'], record['failed'] = run_hidden_tests(replay, folder or scratch)
     write_record(path, record)
     print(f'scratch repository: {scratch}')
     print(f'run record: {path}')
@@ -781,13 +808,35 @@ def minutes_per_ticket(replay, session):
     return report.elapsed / report.merged if report.merged else None
 
 
-def review_counts(replay, scratch, first):
+def result_tree(scratch, first):
+    """(ref, folder, fallback) of a run's result: the one local branch other than SCRATCH_BRANCH whose tip is ahead
+    of the start commit `first`, and the folder `git worktree list` shows it checked out in (the scratch folder
+    when none does); with no such branch, or more than one, HEAD and the scratch folder, and fallback True."""
+    names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
+    ahead = [name for name in names if name != SCRATCH_BRANCH
+             and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
+    if len(ahead) != 1:
+        return 'HEAD', scratch, True
+    folder = scratch
+    for block in gitrepo.run(scratch, 'worktree', 'list', '--porcelain').stdout.split('\n\n'):
+        lines = block.splitlines()
+        if f'branch refs/heads/{ahead[0]}' in lines:
+            folder = Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):])
+    return ahead[0], folder, False
+
+
+def review_counts(replay, scratch, first, ref, kept, run_name):
     """(Blocker count, High count) of the finding lines of one cumulative review of the run's result, from `first`
-    (the scratch repository's start commit) to HEAD, run with the config's `snapshot` (A) and no cap of its own.
-    A review with no text raises RecordError (parse_findings)."""
-    _, _, done = run_claude(replay, scratch, prompt=REVIEW_PROMPT.format(start=first), budget=False)
+    (the scratch repository's start commit) to `ref`, run with the config's `snapshot` (A) and no cap of its own.
+    An answer parse_findings refuses is written to `kept`, then raises RecordError naming the run `run_name`."""
+    _, _, done, _ = run_claude(replay, scratch, prompt=REVIEW_PROMPT.format(start=first, result=ref), budget=False)
     text = run_answer(done.stdout).get('result')
-    findings = parse_findings(text if isinstance(text, str) else '', f'the review in {scratch}')
+    text = text if isinstance(text, str) else ''
+    try:
+        findings = parse_findings(text, f'the review of {run_name}')
+    except RecordError as error:
+        files.write_text(kept, text)
+        raise RecordError(f'{run_name}: the review answer is kept in {kept}: {error}') from None
     return (sum(finding.severity == BLOCKER for finding in findings),
             sum(finding.severity == HIGH for finding in findings))
 
@@ -896,9 +945,13 @@ def run_replay(args, environ):
             path = replay.home / REPLAY_ARM_RECORD_FILE.format(arm=arm, run=run)
             scratch, first, session, record = build_run(armed, path, environ, timeout)
             record['minutes_per_ticket'] = minutes_per_ticket(replay, session)
-            record['blocker'], record['high'] = review_counts(replay, scratch, first)
+            ref, folder, record['result_fallback'] = result_tree(scratch, first)
+            record['result_ref'] = ref
             write_record(path, record)
-            add_test_counts(replay, scratch, path, record)
+            record['blocker'], record['high'] = review_counts(
+                replay, scratch, first, ref, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
+            write_record(path, record)
+            add_test_counts(replay, scratch, path, record, folder)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B']))
     return 0

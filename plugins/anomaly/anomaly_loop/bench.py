@@ -764,10 +764,13 @@ def hidden_test_counts(output):
 
 def run_hidden_tests(replay, scratch):
     """Write the hidden test files into the scratch repository, run the test command there; (passed, failed).
-    The command's first word is looked up on PATH, so a `.cmd` wrapper starts on Windows."""
+    The command's first word is looked up on PATH, so a `.cmd` wrapper starts on Windows; a first word with a
+    path separator is looked up under the scratch repository, not the current folder."""
     for path, text in replay.hidden_tests:
         files.write_text(scratch / path, text)
     first, *rest = replay.test_command
+    if os.sep in first or (os.altsep and os.altsep in first):
+        first = str(scratch / first)
     try:
         done = subprocess.run([shutil.which(first) or first, *rest], cwd=scratch, capture_output=True, text=True,
                               encoding='utf-8', errors='replace')

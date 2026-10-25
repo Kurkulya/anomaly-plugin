@@ -1192,6 +1192,22 @@ class ReplayHiddenTestsTest(ReplayCase):
         record = self.record()
         self.assertEqual((record['passed'], record['failed']), (2, 1))
 
+    def test_a_test_command_word_with_a_path_is_found_under_the_scratch_repo_not_the_current_folder(self):
+        discover = f'"{sys.executable}" -m unittest discover -s tests -p test_hidden.py'
+        if sys.platform == 'win32':
+            name, text = 'tools/runner.cmd', f'@{discover}\n'
+        else:
+            name, text = 'tools/runner', f'#!/bin/sh\nexec {discover}\n'
+        self.source.write(name, text)
+        (self.source.root / name).chmod(0o755)
+        start = self.source.commit([name], 'chore: a test runner', date(2026, 10, 4))
+        self.replay_ok(start=start, test_command=['tools/runner'])
+        started = [event[1][0] for event in self.events if event[0] == 'start' and 'runner' in event[1][0]]
+        self.assertEqual(len(started), 1, self.events)
+        self.assertEqual(Path(started[0]).parent.resolve(), (self.claude['cwd'] / 'tools').resolve())
+        record = self.record()
+        self.assertEqual((record['passed'], record['failed']), (2, 1))
+
     def test_a_test_command_that_cannot_start_is_refused_after_the_run_record_is_written(self):
         assert_cli_error(self, self.replay(test_command=['no-such-runner-xyz']), 'test command')
         self.assertEqual(self.claude_calls, 1)

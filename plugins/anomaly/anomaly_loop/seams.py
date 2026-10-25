@@ -229,9 +229,11 @@ def read_ledger(path, missing_ok=False):
 def run_prune(args, environ):
     repo = gitrepo.repo_for(args.repo)
     merge = gitrepo.require_commit(repo, args.merge)
-    text = read_ledger(args.ledger)
-    changes = gitrepo.changed_files(repo, gitrepo.merge_range(merge))
-    new_text, report = prune(text, changes, lambda path: gitrepo.file_at(repo, merge, path))
+    text = read_ledger(args.ledger, missing_ok=True)
+    new_text, report = text, []
+    if text:   # an empty or missing ledger names no file, so the merge is not read
+        changes = gitrepo.changed_files(repo, gitrepo.merge_range(merge))
+        new_text, report = prune(text, changes, lambda path: gitrepo.file_at(repo, merge, path))
     for line in report:
         print(line)
     if not report:

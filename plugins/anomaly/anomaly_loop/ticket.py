@@ -772,7 +772,7 @@ def run_show(args, environ):
 
 def run_gate(args, environ):
     ticket = resolve_reference(args.ticket)
-    _, parsed = load(ticket)
+    parsed = parse(read_text(ticket), slug=Path(ticket).stem)
     print_blocker_warnings(ticket, parsed)
     unfinished = unfinished_blockers(Path(ticket).parent, parsed)
     for line in blocker_lines(ticket, unfinished):

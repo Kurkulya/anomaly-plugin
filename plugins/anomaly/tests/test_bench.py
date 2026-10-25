@@ -1298,7 +1298,9 @@ class AbReplayCase(ReplayCase):
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed),
     `scratch_branches` (such a branch checked out in the scratch folder itself), `twin_branches` ((name, branch)
-    pairs: a branch made at the tip of that branch) and `idle_branches` (branches left at the start)."""
+    pairs: a branch made at the tip of that branch), `linked_result_branches` (such a branch whose worktree the
+    `<scratch>-result` folder links to: a symlink, or a junction on Windows) and `idle_branches` (branches left at
+    the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1362,6 +1364,14 @@ class AbReplayCase(ReplayCase):
             call['branch_folders'][name] = scratch
         for name, tip in plan.get('twin_branches', ()):   # (name, an ahead branch): a branch at that branch's tip
             self.git_in(scratch, 'branch', name, tip)
+        for name in plan.get('linked_result_branches', ()):   # such a branch, the result folder a link to its worktree
+            target, link = self.add_branch(scratch, name, call), scratch.parent / f'{scratch.name}-result'
+            call['branch_folders'][name] = target
+            if sys.platform == 'win32':
+                import _winapi
+                _winapi.CreateJunction(str(target), str(link))
+            else:
+                os.symlink(target, link, target_is_directory=True)
         if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
             inner, outer = plan['merged_branches']
             call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
@@ -1671,6 +1681,14 @@ class AbResultBranchTest(AbReplayCase):
         self.assertEqual(len(ran), 1, [event for event in self.events if event[0] == 'start' and 'unittest' in event[1]])
         self.assertTrue(self.hidden_in(folder))
         self.assertFalse(self.hidden_in(built['cwd']))
+
+    def test_a_result_folder_that_is_a_link_is_refused_and_no_hidden_test_is_written_through_it(self):
+        result = self.ab(plan={'A1': {'linked_result_branches': ['feat-x']}})
+        assert_cli_error(self, result, 'worktree')
+        built = self.build_of('A1')
+        self.assertFalse(self.hidden_in(built['branch_folders']['feat-x']))
+        self.assertFalse(self.hidden_in(built['cwd']))
+        self.assertEqual(self.calls_of('review'), [])
 
     def test_of_two_branches_ahead_at_one_tip_the_first_by_name_is_the_result(self):
         self.ab_ok(plan={'A1': {'scratch_branches': ['feat-b'], 'twin_branches': [('feat-a', 'feat-b')]}})

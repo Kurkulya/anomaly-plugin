@@ -789,7 +789,11 @@ def run_hidden_tests(replay, scratch, timeout=None):
     """Write the hidden test files into the scratch repository, run the test command there; (passed, failed),
     (None, None) when the wall-time limit `timeout` (seconds, run_limited) ends it. The command's first word is
     looked up on PATH, so a `.cmd` wrapper starts on Windows; a first word with a path separator is looked up
-    under the scratch repository, not the current folder."""
+    under the scratch repository, not the current folder. A hidden test file whose resolved target is outside the
+    resolved folder raises RecordError before anything is written."""
+    for path, _ in replay.hidden_tests:
+        if not (scratch / path).resolve().is_relative_to(scratch.resolve()):
+            raise RecordError(f'hidden_tests: {path} resolves outside the folder the tests run in ({scratch})')
     for path, text in replay.hidden_tests:
         files.write_text(scratch / path, text)
     first, *rest = replay.test_command
@@ -853,7 +857,8 @@ def result_tree(scratch, first):
     """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
     and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
-    named with REPLAY_RESULT_SUFFIX; else a new detached worktree of it in that folder beside the scratch folder.
+    named with REPLAY_RESULT_SUFFIX, and neither it nor that folder is a symlink or junction; else a new detached
+    worktree of it in that folder beside the scratch folder (a git error when a link already stands there).
     Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
     tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
@@ -873,7 +878,8 @@ def result_tree(scratch, first):
         lines = block.splitlines()
         if f'branch refs/heads/{result}' in lines:
             held = Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):])
-            if held.resolve() in (scratch.resolve(), folder.resolve()):
+            linked = any(path.is_symlink() or path.is_junction() for path in (held, folder))
+            if not linked and held.resolve() in (scratch.resolve(), folder.resolve()):
                 return result, held, False
     # detached, since git refuses a second worktree on a branch that is checked out in another folder
     gitrepo.run(scratch, 'worktree', 'add', '-q', '--detach', str(folder), result)

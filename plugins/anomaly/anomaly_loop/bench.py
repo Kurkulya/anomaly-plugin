@@ -719,8 +719,7 @@ def session_dollars(session, projects, ticket_key):
     if not isinstance(session, str) or not session or Path(session).name != session:
         return None
     for main in sorted(projects.glob(f'*/{glob.escape(session)}.jsonl')):
-        subs = sorted((main.parent / main.stem / 'subagents').glob('agent-*.jsonl'))
-        row, _ = metrics.summarize_session(session, main.parent.name, main, subs, ticket_key)
+        row, _ = metrics.summarize_session(session, main.parent.name, main, metrics.subagent_files(main), ticket_key)
         return row['cost_usd']['total'] if row else None
     return None
 

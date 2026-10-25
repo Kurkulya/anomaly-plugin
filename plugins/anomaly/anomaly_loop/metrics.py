@@ -73,12 +73,17 @@ def parse_ts(value):
     return parsed.timestamp()
 
 
+def subagent_files(main):
+    """The subagent transcripts of the main transcript `main` (`<project>/<session>/subagents/agent-*.jsonl`),
+    sorted."""
+    return sorted((main.parent / main.stem / 'subagents').glob('agent-*.jsonl'))
+
+
 def list_sessions(root):
     """Yield (project_dir_name, main_transcript, [subagent transcripts])."""
     for project in sorted(p for p in root.iterdir() if p.is_dir()):
         for main in sorted(project.glob('*.jsonl')):
-            subs = sorted((project / main.stem / 'subagents').glob('agent-*.jsonl'))
-            yield project.name, main, subs
+            yield project.name, main, subagent_files(main)
 
 
 def meta_path(spawn):

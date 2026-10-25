@@ -65,8 +65,9 @@ session's `build` lines in the home, the run's result (result_tree: the branch a
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
-and stops the command). The hidden tests run before the review, where the result is checked out, under the same
-wall-time limit (null counts when it ends them). Then it prints replay_result's line.
+and stops the command). The hidden tests run before the review, where the result is checked out (only the
+scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in the latter), under the same wall-time
+limit (null counts when it ends them). Then it prints replay_result's line.
 """
 import glob
 import json
@@ -119,6 +120,7 @@ REPLAY_ARM_RECORD_FILE = 'replay-run-{arm}-{run}.json'   # the run record of one
 REPLAY_RUNS_PER_ARM = 2
 REPLAY_CAP_FACTOR = 2                # an A/B run's cap: this times the spike's dollars, or its minutes of wall time
 REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_findings refused, beside the run record
+REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
 REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
                  'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
 REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
@@ -841,9 +843,9 @@ def minutes_per_ticket(replay, session):
 def result_tree(scratch, first):
     """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
-    and the folder `git worktree list` shows it checked out in; when no worktree holds it, a new worktree of it
-    beside the scratch folder (`<scratch>-result`). With no such branch, or more than one, HEAD and the scratch
-    folder, and fallback True."""
+    and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
+    named with REPLAY_RESULT_SUFFIX; else a new detached worktree of it in that folder beside the scratch folder.
+    With no such branch, or more than one, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
     ahead = [name for name in names if name != SCRATCH_BRANCH
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
@@ -856,12 +858,15 @@ def result_tree(scratch, first):
     if len(results) != 1:
         return 'HEAD', scratch, True
     result = results[0]
+    folder = scratch.parent / f'{scratch.name}{REPLAY_RESULT_SUFFIX}'
     for block in gitrepo.run(scratch, 'worktree', 'list', '--porcelain').stdout.split('\n\n'):
         lines = block.splitlines()
         if f'branch refs/heads/{result}' in lines:
-            return result, Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):]), False
-    folder = scratch.parent / f'{scratch.name}-result'
-    gitrepo.run(scratch, 'worktree', 'add', '-q', str(folder), result)
+            held = Path(next(line for line in lines if line.startswith('worktree '))[len('worktree '):])
+            if held.resolve() in (scratch.resolve(), folder.resolve()):
+                return result, held, False
+    # detached, since git refuses a second worktree on a branch that is checked out in another folder
+    gitrepo.run(scratch, 'worktree', 'add', '-q', '--detach', str(folder), result)
     return result, folder, False
 
 

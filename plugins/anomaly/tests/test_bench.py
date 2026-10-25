@@ -1285,8 +1285,9 @@ class AbReplayCase(ReplayCase):
     review ends by the wall-time limit),
     `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
-    branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed)
-    and `idle_branches` (branches left at the start)."""
+    branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed),
+    `scratch_branches` (such a branch checked out in the scratch folder itself) and `idle_branches` (branches
+    left at the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1342,6 +1343,12 @@ class AbReplayCase(ReplayCase):
         call['branch_folders'] = {name: self.add_branch(scratch, name, call) for name in plan.get('ahead_branches', ())}
         for name in plan.get('idle_branches', ()):
             self.git_in(scratch, 'branch', name)
+        for name in plan.get('scratch_branches', ()):   # ahead of the start, checked out in the scratch folder itself
+            self.git_in(scratch, 'checkout', '-q', '-b', name)
+            write_text(scratch / f'{name}.txt', 'work of the branch\n')
+            self.git_in(scratch, 'add', f'{name}.txt')
+            self.git_in(scratch, 'commit', '-q', '-m', f'feat: {name}')
+            call['branch_folders'][name] = scratch
         if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
             inner, outer = plan['merged_branches']
             call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
@@ -1586,10 +1593,12 @@ class AbResultBranchTest(AbReplayCase):
     def hidden_in(self, folder):
         return (folder / 'tests' / 'test_hidden.py').is_file()
 
+    def result_folder(self, built):
+        return built['cwd'].parent / f"{built['cwd'].name}-result"
+
     def test_the_result_is_the_one_branch_ahead_of_the_start_reviewed_and_tested_where_it_is_checked_out(self):
-        self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x'], 'idle_branches': ['idle']}})
+        self.ab_ok(plan={'A1': {'scratch_branches': ['feat-x'], 'idle_branches': ['idle']}})
         built = self.build_of('A1')
-        folder = built['branch_folders']['feat-x']
         record = self.ab_record('A1')
         self.assertEqual(record['result_ref'], 'feat-x')
         self.assertIs(record['result_fallback'], False)
@@ -1598,7 +1607,19 @@ class AbResultBranchTest(AbReplayCase):
         head = re.search(r'([0-9a-f]{7,40})\.\.\.feat-x', prompt)
         self.assertIsNotNone(head, prompt)
         self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))
-        self.assertTrue(self.hidden_in(folder))
+        self.assertTrue(self.hidden_in(built['cwd']))
+        self.assertFalse(self.result_folder(built).exists())
+        self.assertEqual((record['passed'], record['failed']), (2, 1))
+
+    def test_a_result_branch_checked_out_in_another_folder_gets_a_fresh_result_worktree_for_the_hidden_tests(self):
+        self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x']}})
+        built = self.build_of('A1')
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'feat-x')
+        self.assertIs(record['result_fallback'], False)
+        self.assertTrue(self.hidden_in(self.result_folder(built)))
+        self.assertTrue((self.result_folder(built) / 'feat-x.txt').is_file())
+        self.assertFalse(self.hidden_in(built['branch_folders']['feat-x']))
         self.assertFalse(self.hidden_in(built['cwd']))
         self.assertEqual((record['passed'], record['failed']), (2, 1))
 
@@ -1619,8 +1640,9 @@ class AbResultBranchTest(AbReplayCase):
         prompt = self.review_prompt('A1')
         self.assertRegex(prompt, r'[0-9a-f]{7,40}\.\.\.feat-int')
         self.assertNotIn('...HEAD', prompt)
-        self.assertTrue(self.hidden_in(built['branch_folders']['feat-int']))
-        self.assertFalse(self.hidden_in(built['branch_folders']['feat-docs']))
+        self.assertTrue(self.hidden_in(self.result_folder(built)))
+        self.assertTrue((self.result_folder(built) / 'feat-docs.txt').is_file())
+        self.assertEqual([self.hidden_in(folder) for folder in built['branch_folders'].values()], [False, False])
         self.assertFalse(self.hidden_in(built['cwd']))
 
     def test_a_result_branch_checked_out_in_no_worktree_gets_one_beside_the_scratch_folder_for_the_hidden_tests(self):

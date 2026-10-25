@@ -1588,9 +1588,9 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   |---|---|---|
   | `wave` | `reason`, `mode`, `tickets` | tickets can start |
   | `fresh_session` | `reason`; `at` (the time of the line) for the `log.md` line | `--context` is at the limit or more, or with no `--context` the newest `log.md` line is the `conduct` line `fresh session` |
-  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
-  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line and holds no `Ready:` line whose sha is the tip of its branch |
-  | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
+  | `ask_user` | `stop`, `reason` (`mode` and `tickets` too for the stop `parallel_pick`; `ready` (`stale`) for the stop `frontier` when only tickets that wait for a person are left, `mr.md` has no `Merged:` line equal to its `Ready:` line and the `Ready:` line's sha is not the tip of its branch) | a stop is set to `ask`, a ticket is in progress, or no ticket can start |
+  | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
+  | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
 - `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
   removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
@@ -1890,15 +1890,18 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
   `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 - **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
-  `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line (`ready_units`). Only when the
-  MR state (`view_mr`, as `show` reads it) is `merged` does it write the `Merged:` line into `mr.md`
-  (`conduct next` reads it as `done`), run `git worktree prune`, then
-  `git branch -d` on the branch of the `Ready:` line, never `-D`. The guard is the MR state, not
-  `-d`, which also deletes an unmerged branch while its remote-tracking ref exists. An open or
-  closed MR, no `Ready:` line, no local branch of that name, the `mr` port on its core default or
-  no `origin` delete nothing and exit 0. A failed prune or a refused `-d` keeps the branch, prints
-  git's reason and exits 2. With no target, one unit's error is its line (exit 2) and the next unit
-  still runs. The remote branch is left to the repository's setting that deletes head branches.
+  `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line or cannot be read
+  (`ready_units`). Only when the MR state (`view_mr`, as `show` reads it) is `merged` and the MR's
+  source branch is the branch of the `Ready:` line does it write the `Merged:` line into `mr.md`
+  (`conduct next` reads it as `done` while it equals the `Ready:` line), remove the stale record of
+  the worktree that holds that branch (`git worktree remove` on a worktree git lists as prunable;
+  the records of other worktrees stay), then `git branch -d` on the branch, never `-D`. The guard is
+  the MR state and source branch, not `-d`, which also deletes an unmerged branch while its
+  remote-tracking ref exists. An open or closed MR, an MR of another source branch, no `Ready:`
+  line, no `MR:` line, no local branch of that name, the `mr` port on its core default or no
+  `origin` delete nothing and exit 0. A failed `worktree remove` or a refused `-d` keeps the branch,
+  prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
+  its line (exit 2) and the next unit still runs. The remote branch is left to the repository's setting that deletes head branches.
   `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
   you say the MR is merged.
 

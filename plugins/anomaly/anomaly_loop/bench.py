@@ -66,9 +66,10 @@ session's `build` lines in the home, the run's result (result_tree: the branch a
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer parse_findings
-refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where the result is checked out (only the
-scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in the latter), under the same wall-time
-limit (null counts when it ends them). Then it prints replay_result's line.
+refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where
+the result is checked out (only the scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in
+the latter), under the same wall-time limit (null counts when it ends them). Then it prints replay_result's
+line.
 """
 import glob
 import json

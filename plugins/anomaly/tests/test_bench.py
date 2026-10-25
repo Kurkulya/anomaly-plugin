@@ -1736,12 +1736,16 @@ class AbReviewTest(AbReplayCase):
         self.assertEqual({key: self.ab_record(key)['review_capped'] for key in AB_RECORDS},
                          {'A1': False, 'A2': True, 'B1': False, 'B2': False})
 
-    def test_a_review_the_wall_limit_ends_has_its_tree_killed_and_is_recorded_before_its_empty_answer_stops(self):
+    def test_a_review_the_wall_limit_ends_with_no_answer_records_null_counts_and_the_command_goes_on(self):
         with self.tree_kill_faked():
-            result = self.ab(plan={'A1': {'review_timeout': True}}, flag_limits=False)
-        assert_cli_error(self, result, 'A run 1')
+            built = {'builds': [('build', '02', '10:00', '10:20')]}
+            plan = {'A1': built, 'A2': built, 'B1': built, 'B2': {**built, 'review_timeout': True}}
+            code, out, err = self.ab_ok(plan=plan, flag_limits=False)
         self.assertEqual(len([event for event in self.events if event[0] == 'tree-kill']), 1, self.events)
-        self.assertIs(self.ab_record('A1')['review_capped'], True)
+        record = self.ab_record('B2')
+        self.assertEqual((record['review_capped'], record['blocker'], record['high']), (True, None, None))
+        self.assertFalse((self.home / 'replay-review-B-2.txt').exists())
+        self.assertIn('B run 2 review hit its cap', out)
 
     def test_a_run_record_keeps_the_blocker_and_high_counts_of_its_review_and_not_the_review_cost(self):
         text = {'A1': [finding('Blocker', 'a.py', 1), finding('High', 'a.py', 2), finding('High', 'a.py', 3),
@@ -1766,10 +1770,10 @@ class AbReviewTest(AbReplayCase):
         self.assertEqual(len(self.calls_of('build')), 1)
 
 
-def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0):
+def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False):
     """The values of one run that bench.replay_result reads: the keys of a run record."""
     return {'minutes_per_ticket': minutes, 'list_price_usd': dollars, 'capped': capped, 'passed': passed,
-            'failed': 1, 'blocker': blocker, 'high': high}
+            'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
 
 
 class ReplayResultTest(unittest.TestCase):
@@ -1850,6 +1854,29 @@ class ReplayResultTest(unittest.TestCase):
         for name, a, b, line in cases:
             with self.subTest(name):
                 self.assert_result(a, b, line)
+
+    def test_a_capped_review_voids_an_a_run_and_fails_a_named_condition_for_a_b_run(self):
+        cases = (('an A review hit its cap', [replay_run(), replay_run(review_capped=True, blocker=None, high=None)],
+                  [replay_run(10.0), replay_run(10.0)], 'result: void: A run 2 review hit its cap'),
+                 ('the A run cap is named before its review cap', [replay_run(capped=True, review_capped=True),
+                                                                   replay_run()],
+                  [replay_run(10.0), replay_run(10.0)], 'result: void: A run 1 hit its cap'),
+                 ('a B review hit its cap, its counts null', [replay_run(), replay_run()],
+                  [replay_run(10.0, review_capped=True, blocker=None, high=None), replay_run(10.0)],
+                  'result: fail: B run 1 review hit its cap'),
+                 ('a B run and its review hit their caps, in rule order', [replay_run(), replay_run()],
+                  [replay_run(10.0, capped=True, review_capped=True, blocker=None, high=None),
+                   replay_run(10.0, high=1)],
+                  'result: fail: B Blocker plus High 1 more than A 0; B run 1 hit its cap; B run 1 review hit its cap'))
+        for name, a, b, line in cases:
+            with self.subTest(name):
+                self.assert_result(a, b, line)
+
+    def test_a_b_run_with_no_passed_count_adds_none_to_the_b_sum(self):
+        a = [replay_run(passed=2), replay_run(passed=2)]
+        self.assert_result(a, [replay_run(10.0, passed=4), replay_run(10.0, passed=None)], 'result: pass')
+        self.assert_result(a, [replay_run(10.0, passed=3), replay_run(10.0, passed=None)],
+                           'result: fail: B hidden tests passed 3 fewer than A 4')
 
     def test_the_dollars_mean_of_an_arm_leaves_out_a_run_with_no_dollars_value(self):
         a = [replay_run(dollars=10.0), replay_run(dollars=None)]

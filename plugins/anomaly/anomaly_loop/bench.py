@@ -65,8 +65,8 @@ capped). Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minute
 session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
-ended it; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
-and stops the command). The hidden tests run before the review, where the result is checked out (only the
+ended it, null counts when it left no answer; its cost is not in the run's dollars; an answer parse_findings
+refuses is kept as REPLAY_REVIEW_FILE and stops the command). The hidden tests run before the review, where the result is checked out (only the
 scratch folder or its REPLAY_RESULT_SUFFIX folder; else a new worktree in the latter), under the same wall-time
 limit (null counts when it ends them). Then it prints replay_result's line.
 """
@@ -909,16 +909,19 @@ def known_mean(values):
 
 def replay_result(a_runs, b_runs):
     """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
-    when an A run hit its cap (the first one named), no A run has elapsed minutes per merged ticket, no run of an
-    arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one named); else
-    `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the rule: each B
-    run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B run with
-    none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden tests
-    passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run under its cap.
-    A dollars value that is None is left out of its arm's mean; a B passed count that is None adds none."""
+    when an A run or its review hit its cap (the first one named), no A run has elapsed minutes per merged ticket,
+    no run of an arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one
+    named); else `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the
+    rule: each B run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B
+    run with none fails), the mean B dollars at most REPLAY_DOLLARS_RISE_PCT above the mean A dollars, B's hidden
+    tests passed not fewer and B's Blocker plus High not more than A's (sums over runs), and each B run and its
+    review under its cap. A dollars value that is None is left out of its arm's mean; a B passed, Blocker or High
+    count that is None adds none."""
     for number, run in enumerate(a_runs, start=1):
         if run['capped']:
             return f'result: void: A run {number} hit its cap'
+        if run['review_capped']:
+            return f'result: void: A run {number} review hit its cap'
     a_minutes = known_mean(run['minutes_per_ticket'] for run in a_runs)
     if a_minutes is None:
         return 'result: void: no A run has elapsed minutes per merged ticket'
@@ -945,10 +948,15 @@ def replay_result(a_runs, b_runs):
     b_passed = sum(run['passed'] or 0 for run in b_runs)   # a B run with no count reads as none passed, never better
     if b_passed < a_passed:
         failed.append(f'B hidden tests passed {b_passed} fewer than A {a_passed}')
-    a_found, b_found = (sum(run['blocker'] + run['high'] for run in runs) for runs in (a_runs, b_runs))
+    a_found = sum(run['blocker'] + run['high'] for run in a_runs)
+    b_found = sum((run['blocker'] or 0) + (run['high'] or 0) for run in b_runs)   # null after a capped review
     if b_found > a_found:
         failed.append(f'B Blocker plus High {b_found} more than A {a_found}')
-    failed += [f'B run {number} hit its cap' for number, run in enumerate(b_runs, start=1) if run['capped']]
+    for number, run in enumerate(b_runs, start=1):
+        if run['capped']:
+            failed.append(f'B run {number} hit its cap')
+        if run['review_capped']:
+            failed.append(f'B run {number} review hit its cap')
     return 'result: fail: ' + '; '.join(failed) if failed else 'result: pass'
 
 
@@ -1021,8 +1029,11 @@ def run_replay(args, environ):
             add_test_counts(replay, scratch, path, record, folder, timeout)   # before the review: it cannot edit them
             text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout)
             write_record(path, record)
-            record['blocker'], record['high'] = review_counts(
-                text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
+            if record['review_capped'] and not text.strip():   # a capped review that left no answer: counts unknown
+                record['blocker'] = record['high'] = None
+            else:
+                record['blocker'], record['high'] = review_counts(
+                    text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
             write_record(path, record)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B']))

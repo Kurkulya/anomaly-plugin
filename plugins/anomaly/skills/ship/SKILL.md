@@ -42,7 +42,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --
 5. `mr put <target>` with the integration branch checked out: opens a draft MR, or replaces only the body. [N5]
 6. Draft: `worklog add` (light path: no `--docs`), stop.
 7. Ready, after `mr put`: the CI wait, then the tracker re-check, both in the file of step 3. [OM9, OM10, AC-56]
-8. `mr ready`, `mr show` (no MR tool or `origin`: skip `mr show`; light path: skip both). The MR is the user's merge. [CL1, CL6] After `mr ready` succeeds, only when `<checkout>` is a linked worktree (not `<main>`): `git -C <main> worktree remove <checkout>`; the main checkout is never removed. A refused remove (changed or untracked files) keeps the worktree and prints git's reason; never pass `--force`. [AC-22, AC-29] When the user says the MR is merged: `mr cleanup <target>`. [AC-28]
+8. `mr ready`, `mr show` (no MR tool or `origin`: skip `mr show`; light path: skip both). The MR is the user's merge. [CL1, CL6] After `mr ready` succeeds and any `mr show`, only when `<checkout>` is a linked worktree: `git -C <main> worktree remove <checkout>`; the main checkout is never removed. A refused remove (changed or untracked files) keeps the worktree and prints git's reason; never pass `--force`. [AC-22, AC-29] When the user says the MR is merged: `mr cleanup <target>`. [AC-28]
 9. One line each: offer `/anomaly:observe`, then `/clear`; not if `conduct` called you and `observe_offer` is `auto` (conduct offers `/clear`). [OM13, AC-57] `worklog add`.
 
 `mr body` owns the body shape. [PR5, PR8, PR9, OM5, N1, N2, N6] A unit's:

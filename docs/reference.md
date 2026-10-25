@@ -3150,7 +3150,7 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
   `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
   runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
   light path skips both).
-- **Worktree.** After `mr ready` succeeds, and only when the checkout is a linked worktree, `ship`
+- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout), and only when the checkout is a linked worktree, `ship`
   removes it with `git -C <main> worktree remove <checkout>` (`<main>`: the first path of
   `git worktree list`); the main checkout is never removed. When git refuses (changed or untracked
   files), the worktree stays and `ship` prints git's reason; it never passes `--force`. The branch
@@ -3379,7 +3379,8 @@ pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its
 tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
-  `mr cleanup` with no target (see MR), then `conduct next` once. On `done` it reports that the unit is already done and ends, with no session
+  `conduct next` once, then `mr cleanup` with no target (see MR) whatever the action, before it
+  ends or starts a session, so a merged unit still reads as `done`. On `done` it reports that the unit is already done and ends, with no session
   started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
   `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
   other action it counts any `at` returned as already seen, so it never clears a session over an

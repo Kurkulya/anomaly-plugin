@@ -1713,8 +1713,10 @@ class AbResultBranchTest(AbReplayCase):
 
     def test_a_result_folder_that_is_a_link_is_refused_and_no_hidden_test_is_written_through_it(self):
         result = self.ab(plan={'A1': {'linked_result_branches': ['feat-x']}})
-        assert_cli_error(self, result, 'worktree')
         built = self.build_of('A1')
+        link = built['cwd'].parent / f"{built['cwd'].name}-result"
+        assert_cli_error(self, result, str(link), 'remove the link')
+        self.assertTrue(link.is_junction() or link.is_symlink())
         self.assertFalse(self.hidden_in(built['branch_folders']['feat-x']))
         self.assertFalse(self.hidden_in(built['cwd']))
         self.assertEqual(self.calls_of('review'), [])

@@ -862,7 +862,8 @@ def result_tree(scratch, first):
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
     and the folder `git worktree list` shows it checked out in when that is the scratch folder or the one beside it
     named with REPLAY_RESULT_SUFFIX, and neither it nor that folder is a symlink or junction; else a new detached
-    worktree of it in that folder beside the scratch folder (a git error when a link already stands there).
+    worktree of it in that folder beside the scratch folder; a link that stands there raises RecordError naming it
+    and asking for its removal (bench never deletes it).
     Such branches that all stand at one tip count as one, the first by name. With no such branch, or more than one
     tip, HEAD and the scratch folder, and fallback True."""
     names = gitrepo.run(scratch, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').stdout.splitlines()
@@ -885,6 +886,9 @@ def result_tree(scratch, first):
             linked = any(path.is_symlink() or path.is_junction() for path in (held, folder))
             if not linked and held.resolve() in (scratch.resolve(), folder.resolve()):
                 return result, held, False
+    if folder.is_symlink() or folder.is_junction():   # bench never deletes it: the link may lead to the user's files
+        raise RecordError(f'the result folder {folder} is a link, so no worktree can be added there; remove the '
+                          f'link and run again')
     # detached, since git refuses a second worktree on a branch that is checked out in another folder
     gitrepo.run(scratch, 'worktree', 'add', '-q', '--detach', str(folder), result)
     return result, folder, False

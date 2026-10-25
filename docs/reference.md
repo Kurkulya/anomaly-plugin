@@ -150,7 +150,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -214,7 +214,7 @@ override file (other commands use the first line). An extend port lists every su
 one `anomaly:` line naming the role and its file, the profile or the override file. Without the
 key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
 sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
-opus. A repository's override file may set
+opus, `stress` (the stress agent) opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
@@ -383,6 +383,7 @@ model review_security = opus [core default]
 model deep_analysis = opus [core default]
 model browse = sonnet [core default]
 model orchestrate = opus [core default]
+model stress = opus [core default]
 user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
@@ -2327,8 +2328,11 @@ dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md)). It pins no mo
 and keeps the same limits. Three more agents are not read-only either
 ([ADR-0034](adr/0034-build-runs-in-a-build-runner.md)): `anomaly:implement` and
 `anomaly:test-writer`, the core defaults of the `implementer` and `test_writer` ports, and
-`anomaly:runner`, the build runner `conduct` dispatches (eleven agents in all). They pin no model
-and keep the same limits.
+`anomaly:runner`, the build runner `conduct` dispatches. They pin no model
+and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it argues against a
+draft recommendation under one stress lens and replies with its findings, and the main session
+writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md); twelve
+agents in all). It pins no model and keeps the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2343,6 +2347,7 @@ and keep the same limits.
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
+| `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam` (how the recommendation breaks), `premortem` (why it failed six months later), `blindspots` (what the draft never discusses) |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats

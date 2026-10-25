@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, cli, constants, flags, metrics, paths
+from anomaly_loop import bench, cli, constants, flags, metrics, paths, ticket
 from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
@@ -1031,6 +1031,18 @@ class ReplayScratchTest(ReplayCase):
                 self.assertIn('- [ ] AC-2 [behaviour]: an open criterion', lines)
                 self.assertIn('Key: no-ticket', lines)
                 self.assertIn('Blocked by: none', lines)
+
+    def test_a_copied_ticket_keeps_only_the_blockers_among_the_copied_tickets(self):
+        second, third = self.tickets[1], self.root / 'frozen' / '03-charlie.md'
+        write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 01'))
+        write_text(third, REPLAY_TICKET.format(n='03', status='in-progress').replace('Blocked by: none', 'Blocked by: 01, 02'))
+        self.replay_ok(tickets=[str(second), str(third)])
+        folder = self.claude['tickets']
+        self.assertEqual(sorted(folder), ['02-bravo.md', '03-charlie.md'])
+        only_missing = ticket.parse(folder['02-bravo.md'])
+        self.assertEqual(only_missing.blockers, ())
+        self.assertFalse(only_missing.blockers_unreadable)
+        self.assertEqual(ticket.parse(folder['03-charlie.md']).blockers, ('02',))
 
 
 class ReplayRunTest(ReplayCase):

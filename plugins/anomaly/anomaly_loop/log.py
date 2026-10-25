@@ -1,6 +1,6 @@
 """log: the one writer of a work unit's `log.md` (docs/formats.md owns the line shape).
 
-  log add FOLDER --stage S [--] TEXT    append `<YYYY-MM-DD HH:MM> <stage>: <text>` to FOLDER/log.md
+  log add FOLDER --stage S [--] TEXT...    append `<YYYY-MM-DD HH:MM> <stage>: <text>` to FOLDER/log.md, one per TEXT
 
 The time is the CLI clock in constants.TICKET_TIME_FORMAT (worklog.now_text); the model passes none. The
 file is made when it is missing and is only appended to, so earlier bytes (a byte order mark included) are
@@ -23,10 +23,12 @@ LINE = re.compile(r'(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^\s:]+): (.*)')   # a line
 def register(commands, common):
     command = commands.add_parser('log', help="write a work unit's log.md")
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
-    add = actions.add_parser('add', parents=[common], help='append one line to the log.md of a work-unit folder')
+    add = actions.add_parser('add', parents=[common], help='append one line per text to the log.md of a work-unit folder')
     add.add_argument('folder', help='the work-unit folder; it must exist')
     add.add_argument('--stage', required=True, help='the pipeline stage, one word, such as build or review')
-    add.add_argument('text', help='the log text, one line; put `--` before a text that starts with `-`')
+    add.add_argument('text', nargs='+',
+                     help='the log text, one line; several texts append one line each, in order, all or none; '
+                          'put `--` before a text that starts with `-`')
     add.set_defaults(handler=run_add)
 
 
@@ -37,14 +39,18 @@ def run_add(args, environ):
     if not privacy.is_identifier(args.stage) or ':' in args.stage:   # a ":" would end the stage in the line
         raise RecordError(f'{LABEL}: stage must be one word of letters, digits and . _ - '
                           f'(at most {privacy.IDENTIFIER_MAX_CHARS} characters), with no spaces or line breaks')
-    text = records.require_one_line(f'{LABEL}: the text', args.text)
+    if len(args.text) == 1:   # a one-text message stays as it is
+        texts = [records.require_one_line(f'{LABEL}: the text', args.text[0])]
+    else:   # name the refused text's place; every text is checked before the one write
+        texts = [records.require_one_line(f'{LABEL}: text {number}', text) for number, text in enumerate(args.text, 1)]
     path = folder / FILE_NAME
     if path.is_symlink():
         raise RecordError(f'{LABEL}: {FILE_NAME} is a symlink, refused: {path}')
     lines = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(lines)
     separator = ending if lines and not lines[-1][1] else ''
-    line = f'{separator}{worklog.now_text(args)} {args.stage}: {text}{ending}'
+    stamp = worklog.now_text(args)
+    line = separator + ''.join(f'{stamp} {args.stage}: {text}{ending}' for text in texts)
     try:
         files.append_text(path, line, no_follow=True)   # the file may have become a symlink since the check
     except OSError as error:

@@ -1252,7 +1252,8 @@ class AbReplayCase(ReplayCase):
     ReplayCase). A build call is told from a review call by its prompt. Each build call is one run of an arm
     (`A1`, `A2`, `B1`, `B2` in call order within its arm); self.plan gives per run the keys `tokens`,
     `subtype`, `code`, `timeout` (the run ends by the wall-time limit), `builds` (work-unit lines the run
-    writes into the home: (stage, ticket, started, ended)), `review` (the review run's text),
+    writes into the home: (stage, ticket, started, ended)), `other_unit_builds` (such lines of another unit, same
+    session), `review` (the review run's text),
     `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
     checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
     branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed)
@@ -1320,6 +1321,7 @@ class AbReplayCase(ReplayCase):
             call['branch_folders'][name] = scratch.parent / f'{scratch.name}-result'   # where bench should add one
             self.runs_by_scratch[call['branch_folders'][name]] = call
         self.append_work_units(call['session'], plan.get('builds', ()))
+        self.append_work_units(call['session'], plan.get('other_unit_builds', ()), feature='other-unit')
         self.costs[key] = self.write_transcript(call['session'], [(1, plan.get('tokens', AB_TOKENS.get(key, 1_000_000)))])
         if plan.get('timeout'):
             raise subprocess.TimeoutExpired(command, call['timeout'] or 0)
@@ -1354,11 +1356,11 @@ class AbReplayCase(ReplayCase):
                              'result': text})
         return subprocess.CompletedProcess(command, 0, stdout, '')
 
-    def append_work_units(self, session, rows):
+    def append_work_units(self, session, rows, feature='demo-unit'):
         path = self.home / 'work-units.jsonl'
         held = path.read_text(encoding='utf-8') if path.is_file() else ''
         write_text(path, held + ''.join(
-            json.dumps({'feature': 'demo-unit', 'stage': stage, 'session': session, 'date': '2026-10-25',
+            json.dumps({'feature': feature, 'stage': stage, 'session': session, 'date': '2026-10-25',
                         'ticket': ticket, 'started': f'2026-10-25 {started}', 'ended': f'2026-10-25 {ended}'}) + '\n'
             for stage, ticket, started, ended in rows))
 
@@ -1489,6 +1491,13 @@ class AbRunsTest(AbReplayCase):
         self.ab_ok(plan={key: {'builds': value} for key, value in rows.items()})
         self.assertEqual({key: self.ab_record(key)['minutes_per_ticket'] for key in AB_RECORDS},
                          {'A1': 22.5, 'A2': 30.0, 'B1': None, 'B2': 10.0})
+
+    def test_the_minutes_per_merged_ticket_leave_out_a_build_line_of_another_unit(self):
+        self.ab_ok(plan={'A1': {'builds': [('build', '02', '10:00', '10:20')],
+                                'other_unit_builds': [('build', '03', '10:25', '11:25')]},
+                         'A2': {'other_unit_builds': [('build', '02', '11:00', '11:30')]}})
+        self.assertEqual((self.ab_record('A1')['minutes_per_ticket'], self.ab_record('A2')['minutes_per_ticket']),
+                         (20.0, None))
 
     def test_the_result_line_is_printed_after_the_runs_naming_the_failed_condition(self):
         same = {'tokens': 1_000_000, 'builds': [('build', '02', '10:00', '10:20')]}

@@ -805,14 +805,14 @@ def add_test_counts(replay, scratch, path, record, folder=None):
 
 
 def minutes_per_ticket(replay, session):
-    """The elapsed minutes per merged ticket of the run session's `build` lines in the home's `work-units.jsonl`
-    (worklog.unit_report), or None when the session is unknown or merged no ticket."""
+    """The elapsed minutes per merged ticket of the run session's `build` lines of the config's unit in the home's
+    `work-units.jsonl` (worklog.elapsed_per_merged), or None when the session is unknown or merged no ticket."""
     builds = [row for row in records.load_work_units(replay.home)
-              if session and row.get('session') == session and row.get('stage') == WORKLOG_BUILD_STAGE]
+              if session and row.get('session') == session and row.get('feature') == replay.unit
+              and row.get('stage') == WORKLOG_BUILD_STAGE]
     if not builds:
         return None
-    report = worklog.unit_report(replay.unit, builds, {})
-    return report.elapsed / report.merged if report.merged else None
+    return worklog.elapsed_per_merged(worklog.unit_report(replay.unit, builds, {}))
 
 
 def result_tree(scratch, first):

@@ -1209,6 +1209,17 @@ class ReplayHiddenTestsTest(ReplayCase):
         record = self.record()
         self.assertEqual((record['passed'], record['failed']), (2, 1))
 
+    def test_the_test_command_gets_an_empty_input_not_the_operators_terminal(self):
+        def runner(command, **options):
+            self.events.append(('runner-stdin', options.get('stdin'), options.get('input')))
+            return subprocess.CompletedProcess(command, 0, 'Ran 2 tests in 0.1s\n\nOK\n', '')
+
+        self.faked_runs['fake-runner'] = runner
+        self.replay_ok(test_command=['fake-runner'])
+        self.assertEqual([event for event in self.events if event[0] == 'runner-stdin'],
+                         [('runner-stdin', subprocess.DEVNULL, None)])
+        self.assertEqual((self.record()['passed'], self.record()['failed']), (2, 0))
+
     def test_a_test_command_that_cannot_start_is_refused_after_the_run_record_is_written(self):
         assert_cli_error(self, self.replay(test_command=['no-such-runner-xyz']), 'test command')
         self.assertEqual(self.claude_calls, 1)

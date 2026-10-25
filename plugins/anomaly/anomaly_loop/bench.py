@@ -690,10 +690,12 @@ def kill_tree(process):
 
 def run_limited(command, folder, timeout, env=None, text=None):
     """(completed process, whether the wall-time limit `timeout` (seconds; None: no limit) ended it) of `command` in
-    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: the input is
-    left as it is). At the limit its process tree is killed (kill_tree) and the output it left is collected; when
-    the tree kill fails, the process itself is killed before the error. An OSError of the start is raised."""
-    process = subprocess.Popen(command, cwd=folder, env=env, stdin=None if text is None else subprocess.PIPE,
+    `folder`, started in a new session elsewhere than Windows, with `text` on standard input (None: an empty input,
+    so it never reads the operator's terminal). At the limit its process tree is killed (kill_tree) and the output
+    it left is collected; when the tree kill fails, the process itself is killed before the error. An OSError of the
+    start is raised."""
+    process = subprocess.Popen(command, cwd=folder, env=env,
+                               stdin=subprocess.DEVNULL if text is None else subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
                                errors='replace', start_new_session=sys.platform != 'win32')
     with process:

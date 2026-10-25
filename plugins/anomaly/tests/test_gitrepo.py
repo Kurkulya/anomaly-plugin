@@ -17,6 +17,19 @@ class RepoCase(unittest.TestCase):
         self.repo = GitFixture(self.root / 'repo')
 
 
+class SharedRepoCase(unittest.TestCase):
+    """The repository is built once per class: a subclass only reads it, and a test that writes
+    into it belongs to a RepoCase class."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.root = Path(tmp.name).resolve()
+        cls.repo = GitFixture(cls.root / 'repo')
+
+
 class FindRepoTest(RepoCase):
     def test_a_folder_a_file_and_a_path_not_yet_created_find_the_repository(self):
         self.repo.write('sub/note.md', 'x\n')
@@ -42,16 +55,17 @@ class RedirectingEnvironmentTest(RepoCase):
         self.assertTrue((inside.root / '.git').is_dir())
 
 
-class IgnoredCopyTest(RepoCase):
+class IgnoredCopyTest(SharedRepoCase):
     """The installed plugin is a git-ignored copy inside the user config repository."""
 
-    def setUp(self):
-        super().setUp()
-        self.repo.write('.gitignore', 'cache/\n*.tmp\n')
-        self.repo.write('kept.md', 'k\n')
-        self.repo.commit(['.gitignore', 'kept.md'], 'chore: start', date(2026, 9, 1))
-        self.repo.write('cache/plugin/skill.md', 's\n')
-        self.repo.write('note.tmp', 'n\n')
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.repo.write('.gitignore', 'cache/\n*.tmp\n')
+        cls.repo.write('kept.md', 'k\n')
+        cls.repo.commit(['.gitignore', 'kept.md'], 'chore: start', date(2026, 9, 1))
+        cls.repo.write('cache/plugin/skill.md', 's\n')
+        cls.repo.write('note.tmp', 'n\n')
 
     def test_an_ignored_folder_file_and_path_beneath_have_no_repository(self):
         for path in ('cache', 'cache/plugin', 'cache/plugin/skill.md', 'note.tmp', 'cache/plugin/not-yet/x.md'):
@@ -66,21 +80,24 @@ class IgnoredCopyTest(RepoCase):
         self.assertEqual(gitrepo.find_repo(self.repo.root), self.repo.root)
 
 
-class PluginRepoTest(RepoCase):
+class PluginRepoTest(SharedRepoCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.repo.write('.gitignore', 'cache/\n')
+        cls.repo.write('plugins/anomaly/a.md', 'a\n')
+        cls.repo.commit(['.gitignore', 'plugins/anomaly/a.md'], 'chore: start', date(2026, 9, 1))
+        cls.repo.write('cache/anomaly/a.md', 'a\n')
+        cls.copy = cls.repo.root / 'cache' / 'anomaly'
+        cls.source = GitFixture(cls.root / 'source')
+        cls.source.write('plugins/anomaly/a.md', 'a\n')
+        cls.source.commit(['plugins/anomaly/a.md'], 'chore: start', date(2026, 9, 1))
+
     def setUp(self):
-        super().setUp()
         fake_user_folder = {'HOME': str(self.root), 'USERPROFILE': str(self.root)}
         patcher = mock.patch.dict(os.environ, fake_user_folder)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.repo.write('.gitignore', 'cache/\n')
-        self.repo.write('plugins/anomaly/a.md', 'a\n')
-        self.repo.commit(['.gitignore', 'plugins/anomaly/a.md'], 'chore: start', date(2026, 9, 1))
-        self.repo.write('cache/anomaly/a.md', 'a\n')
-        self.copy = self.repo.root / 'cache' / 'anomaly'
-        self.source = GitFixture(self.root / 'source')
-        self.source.write('plugins/anomaly/a.md', 'a\n')
-        self.source.commit(['plugins/anomaly/a.md'], 'chore: start', date(2026, 9, 1))
 
     def profile(self, **values):
         return profile.Profile(values=values, exists=True)
@@ -396,13 +413,14 @@ class RepoIdentityTest(RepoCase):
         self.assertEqual(gitrepo.main_checkout(worktree), worktree)
 
 
-class ResolveCommitTest(RepoCase):
-    def setUp(self):
-        super().setUp()
-        self.repo.write('a.md', 'a\n')
-        self.first = self.repo.commit(['a.md'], 'chore: start', date(2026, 10, 1))
-        self.repo.write('b.md', 'b\n')
-        self.second = self.repo.commit(['b.md'], 'chore: more', date(2026, 10, 2))
+class ResolveCommitTest(SharedRepoCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.repo.write('a.md', 'a\n')
+        cls.first = cls.repo.commit(['a.md'], 'chore: start', date(2026, 10, 1))
+        cls.repo.write('b.md', 'b\n')
+        cls.second = cls.repo.commit(['b.md'], 'chore: more', date(2026, 10, 2))
 
     def test_a_full_id_a_short_id_and_a_ref_all_give_the_full_id(self):
         branch = self.repo.git('rev-parse', '--abbrev-ref', 'HEAD').strip()

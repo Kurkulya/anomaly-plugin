@@ -1827,6 +1827,7 @@ python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 ```
 
 - **Adapter.** The `mr` port (profile key `mr_tool`) names the tool: `glab` or `gh`

@@ -963,6 +963,7 @@ class ReplayCase(unittest.TestCase):
         self.commands = []
         self.events = []
         self.processes = 0
+        self.taskkill_code = 0   # the exit code of the faked `taskkill`
         self.claude = None
         self.claude_calls = 0
         temp = mock.patch('tempfile.tempdir', str(self.root))   # the scratch repositories go under the test's root
@@ -1024,13 +1025,14 @@ class ReplayCase(unittest.TestCase):
             name = Path(str(command[0])).stem.lower()
             if name not in ('claude', 'taskkill'):
                 self.commands.append([str(part) for part in command])
+                self.events.append(('start', [str(part) for part in command], kwargs.get('cwd')))
                 return REAL_POPEN(command, *args, **kwargs)
             self.processes += 1
             pid = FAKE_PID + self.processes
             if name == 'taskkill':
                 numbers = [int(part) for part in command if str(part).isdigit()]
                 self.events.append(('tree-kill', numbers[-1] if numbers else None, [str(part) for part in command]))
-                run_it = lambda command, **options: subprocess.CompletedProcess(command, 0, '', '')
+                run_it = lambda command, **options: subprocess.CompletedProcess(command, self.taskkill_code, '', '')
             else:
                 run_it = run
             return FakeProcess(command, kwargs, run_it, self.events, pid)
@@ -1252,7 +1254,9 @@ class AbReplayCase(ReplayCase):
     `subtype`, `code`, `timeout` (the run ends by the wall-time limit), `builds` (work-unit lines the run
     writes into the home: (stage, ticket, started, ended)), `review` (the review run's text),
     `ahead_branches` (local branches the run leaves with one commit more than the scratch start commit, each
-    checked out in a worktree beside the scratch folder) and `idle_branches` (branches left at the start)."""
+    checked out in a worktree beside the scratch folder), `merged_branches` (an (inner, outer) pair of such
+    branches, outer with the merge of inner), `unchecked_branches` (such a branch with its worktree removed)
+    and `idle_branches` (branches left at the start)."""
 
     def setUp(self):
         super().setUp()
@@ -1307,6 +1311,14 @@ class AbReplayCase(ReplayCase):
         call['branch_folders'] = {name: self.add_branch(scratch, name, call) for name in plan.get('ahead_branches', ())}
         for name in plan.get('idle_branches', ()):
             self.git_in(scratch, 'branch', name)
+        if 'merged_branches' in plan:   # (inner, outer): outer has a commit of its own and a merge of inner
+            inner, outer = plan['merged_branches']
+            call['branch_folders'].update({name: self.add_branch(scratch, name, call) for name in (inner, outer)})
+            self.git_in(call['branch_folders'][outer], 'merge', '-q', '--no-ff', '-m', f'merge {inner}', inner)
+        for name in plan.get('unchecked_branches', ()):   # ahead of the start, checked out in no worktree
+            self.git_in(scratch, 'worktree', 'remove', '--force', str(self.add_branch(scratch, name, call)))
+            call['branch_folders'][name] = scratch.parent / f'{scratch.name}-result'   # where bench should add one
+            self.runs_by_scratch[call['branch_folders'][name]] = call
         self.append_work_units(call['session'], plan.get('builds', ()))
         self.costs[key] = self.write_transcript(call['session'], [(1, plan.get('tokens', AB_TOKENS.get(key, 1_000_000)))])
         if plan.get('timeout'):
@@ -1459,6 +1471,16 @@ class AbRunsTest(AbReplayCase):
         self.assertEqual(mine[0][2], 2 * SPIKE_MINUTES * 60)
         self.assertIs(self.ab_record('B1')['capped'], True)
 
+    def test_a_failed_taskkill_of_a_run_the_wall_limit_ends_is_an_error_naming_the_pid(self):
+        if sys.platform != 'win32':
+            self.skipTest('taskkill is the Windows branch of the tree kill')
+        self.taskkill_code = 128
+        with self.tree_kill_faked():
+            result = self.ab(plan={'B1': {'timeout': True}}, flag_limits=False)
+        kills = [event for event in self.events if event[0] == 'tree-kill']
+        self.assertEqual(len(kills), 1, self.events)
+        assert_cli_error(self, result, str(kills[0][1]))
+
     def test_a_run_record_holds_the_minutes_per_merged_ticket_of_the_run_sessions_build_lines_in_the_home(self):
         rows = {'A1': [('build', '02', '10:00', '10:20'), ('build', '03', '10:25', '10:45'),
                        ('review', '03', '11:00', '11:40')],
@@ -1512,6 +1534,33 @@ class AbResultBranchTest(AbReplayCase):
         self.assertIs(record['result_fallback'], True)
         self.assertIn('...HEAD', self.review_prompt('A1'))
         self.assertTrue(self.hidden_in(self.build_of('A1')['cwd']))
+
+    def test_of_two_branches_ahead_the_one_whose_tip_contains_the_other_is_the_result(self):
+        self.ab_ok(plan={'A1': {'merged_branches': ('feat-docs', 'feat-int')}})
+        built = self.build_of('A1')
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'feat-int')
+        self.assertIs(record['result_fallback'], False)
+        prompt = self.review_prompt('A1')
+        self.assertRegex(prompt, r'[0-9a-f]{7,40}\.\.\.feat-int')
+        self.assertNotIn('...HEAD', prompt)
+        self.assertTrue(self.hidden_in(built['branch_folders']['feat-int']))
+        self.assertFalse(self.hidden_in(built['branch_folders']['feat-docs']))
+        self.assertFalse(self.hidden_in(built['cwd']))
+
+    def test_a_result_branch_checked_out_in_no_worktree_gets_one_beside_the_scratch_folder_for_the_hidden_tests(self):
+        self.ab_ok(plan={'A1': {'unchecked_branches': ['feat-x']}})
+        built = self.build_of('A1')
+        folder = built['branch_folders']['feat-x']
+        self.assertEqual(folder.name, f"{built['cwd'].name}-result")
+        record = self.ab_record('A1')
+        self.assertEqual(record['result_ref'], 'feat-x')
+        self.assertIs(record['result_fallback'], False)
+        ran = [event for event in self.events if event[0] == 'start' and 'unittest' in event[1]
+               and Path(event[2]).resolve() == folder.resolve()]
+        self.assertEqual(len(ran), 1, [event for event in self.events if event[0] == 'start' and 'unittest' in event[1]])
+        self.assertTrue(self.hidden_in(folder))
+        self.assertFalse(self.hidden_in(built['cwd']))
 
     def test_with_more_than_one_branch_ahead_of_the_start_the_result_is_head_and_the_record_says_so(self):
         self.ab_ok(plan={'A1': {'ahead_branches': ['feat-x', 'feat-y']}})

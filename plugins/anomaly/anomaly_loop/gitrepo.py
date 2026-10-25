@@ -403,5 +403,7 @@ def delete_branch(repo, branch):
 
 
 def prune_worktrees(repo):
-    """Drop the records of the worktrees whose folders are gone (`git worktree prune`)."""
-    run(repo, 'worktree', 'prune')
+    """Drop the records of the worktrees whose folders are gone (`git worktree prune`). Returns None when it ran,
+    else git's reason, on one line."""
+    done = run(repo, 'worktree', 'prune', check=False)
+    return None if done.returncode == 0 else reason(done.stderr) or reason(done.stdout) or f'exit code {done.returncode}'

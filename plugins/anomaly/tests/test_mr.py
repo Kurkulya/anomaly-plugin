@@ -1177,6 +1177,29 @@ class CleanupTest(PutSetup, MrCase):
         self.assertIn('feat/broken-unit', self.branches())
         self.assertNotIn('feat/merged-unit', self.branches())
 
+    def test_without_a_target_a_failed_prune_keeps_the_branch_exits_2_and_the_next_unit_still_runs(self):
+        """AC-27: git's `worktree prune` is stubbed to fail; no real repository makes it exit non-zero on demand."""
+        real_run = mr.gitrepo.run
+
+        def run(repo, *args, **kwargs):
+            if args[:2] == ('worktree', 'prune') and not run.failed:   # the first unit's prune only
+                run.failed = True
+                return subprocess.CompletedProcess(['git', *args], 1, '', 'fatal: prune failed here\n')
+            return real_run(repo, *args, **kwargs)
+
+        run.failed = False
+        for branch in ('feat/first-unit', 'feat/second-unit'):
+            self.make_branch(branch)
+        self.unit_for('a-first-unit', 'feat/first-unit', number=8)
+        self.unit_for('b-second-unit', 'feat/second-unit', number=9)
+        self.gh.states = {'8': 'MERGED', '9': 'MERGED'}
+        with mock.patch.object(mr.gitrepo, 'run', run):
+            code, out, err = self.run_cleanup()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len([line for line in out.splitlines() if 'a-first-unit' in line and 'prune failed here' in line]), 1, out)
+        self.assertIn('feat/first-unit', self.branches())
+        self.assertNotIn('feat/second-unit', self.branches())
+
 
 class PrintOnlyTest(PutSetup, MrCase):
     def assert_printed_and_unchanged(self, folder):

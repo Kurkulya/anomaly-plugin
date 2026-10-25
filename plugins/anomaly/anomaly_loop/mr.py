@@ -589,7 +589,9 @@ def cleanup_one(args, environ, repo, target):
     _, state, _, _ = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number, environ=environ)
     if state != 'merged':
         return 0, f'{name}: the MR is {state}; nothing deleted'
-    gitrepo.prune_worktrees(repo)   # first: a worktree whose folder is gone still holds its branch until pruned
+    failed = gitrepo.prune_worktrees(repo)   # first: a worktree whose folder is gone holds its branch until pruned
+    if failed:
+        return 2, f'{name}: the MR is merged, but git worktree prune failed, so {branch} is kept: {failed}'
     refused = gitrepo.delete_branch(repo, branch)
     if refused:
         return 2, f'{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'

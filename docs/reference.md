@@ -219,7 +219,9 @@ opus. A repository's override file may set
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
 the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
-change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)).
+change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
+lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
+[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
@@ -446,6 +448,7 @@ Everything under `home`:
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `upstream/<signature>.defect.md`, `upstream/<signature>.tuning.md` | the issue text of an upstream report, written by `upstream defect` or `upstream tuning` (see Upstream reports) |
+| `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 
 ### Anomaly file
 
@@ -2005,6 +2008,140 @@ Haiku fails the bar: its median found count, 5, is below sonnet's, 6. Its first 
 `explore` stays sonnet, `anomaly:facts` is the only facts agent, and `anomaly:lookup` is left for a
 later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer lines.
 
+### Replay bench
+
+`bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
+records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
+tickets, the snapshots and the bench home stay outside this repository.
+
+```
+python plugins/anomaly/scripts/anomaly.py bench replay <config.json>
+```
+
+The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`):
+
+- `source`: the root folder of the source git repository; `start`: the commit the run starts from.
+- `unit`: the work unit's name (lowercase words joined by `-`); `tickets`: the ticket files to copy.
+- `snapshot`: the plugin folder `claude` loads; `snapshot_commit`: its plugin commit, a lowercase hex
+  commit id.
+- `home`: the bench home; `prompt`: the text `claude -p` gets; `max_budget_usd`: a number above 0.
+- `hidden_tests`: repository-relative paths of files `test_commit` holds; `test_command`: the command,
+  as a list of words, that runs them.
+
+A missing key, an invalid value, or a home whose resolved user stops (see User stops) are not all
+`auto`, or whose `user_stops` key has a problem, is refused with the key or the stop named, before
+any repository is made. The command then:
+
+1. makes a scratch repository on branch `SCRATCH_BRANCH` in a new temporary folder; its one
+   commit is a `git archive` of `start`, with no remote, branch or tag of the source, made with
+   `SCRATCH_CONFIG` and `core.hooksPath` at a new empty temporary folder, removed after the
+   commit, so no hook of your git configuration or of the new repository runs on it; it writes an
+   empty `.anomaly/<unit>/seams.md`, uncommitted, so no ledger of the frozen unit names a helper
+   that later tickets added;
+2. copies each ticket, uncommitted, into `.anomaly/<unit>/tickets/` with `Status: ready-for-agent`,
+   without the `REPLAY_DROPPED_LINES`, with every AC box unticked and with only the `Blocked by:`
+   entries among the copied tickets (matched by the `NN-` number of a copied file name; a rewritten
+   value keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is);
+3. runs `claude -p --output-format json` there once, with `--plugin-dir <snapshot>`,
+   `--permission-mode auto`, `--max-budget-usd`, the prompt on standard input and the home in the
+   environment variable `paths.HOME_ENV` (see Configuration), and writes the run record;
+4. finds the run's result and the folder it is checked out in (see the result branch below),
+   writes the hidden test files as `test_commit` holds them into that folder, runs the test
+   command there under a wall-time limit of `REPLAY_TEST_MINUTES` (counts null when it ends the
+   command; an A/B run uses its own limit, below) and adds the counts to the run record. A first
+   word of the command with a path separator is looked up under that folder, not the folder you
+   run bench from.
+
+The run record is `REPLAY_RECORD_FILE` in the home, a JSON object: `snapshot_commit`, `start` and
+`end` (the run's times), `exit_code` (claude's), `list_price_usd` (the `cost_usd` total `measure`
+computes for the session named by claude's `session_id`, found under the transcript root (its
+environment variable, else its default; see Configuration); null when no transcript is found),
+`capped` (true when claude's result subtype is `CAPPED_SUBTYPE`), `result_ref` and
+`result_fallback` (see the result branch below), and `passed` and `failed`, read from the test
+output's unittest summary (failed: failures and errors; a skipped test is neither) or vitest
+`Tests` line (colour codes removed), null when neither is found. The command prints the scratch
+repository's folder and the record's path, and exits 0 whatever claude's exit code; the record
+holds it.
+
+**A/B replay.** A config with any key of `REPLAY_AB_FIELDS` is an A/B config and needs all of them,
+each checked like the keys above, before any repository is made:
+
+- `snapshot_b`: the plugin folder of snapshot B (the lever); `snapshot_commit_b`: its plugin commit.
+- `spike_usd` and `spike_minutes`: the list-price dollars and the minutes of the spike's one-ticket
+  run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
+  limits the login the runs use.
+
+`max_budget_usd` is still required and checked in an A/B config, but the runs do not use it: the
+cap comes from `spike_usd`.
+
+The command runs the steps above `REPLAY_RUNS_PER_ARM` times per arm, snapshot A (`snapshot`)
+first, then snapshot B, each in a fresh scratch repository with the same home. Each run's
+`--max-budget-usd` is `REPLAY_CAP_FACTOR` times `spike_usd`; when `spike_flag_limits_login` is
+`false`, the run also gets a wall-time limit of `REPLAY_CAP_FACTOR` times `spike_minutes`. When
+that limit ends a run, the command kills its whole process tree (`taskkill /F /T` on Windows, the
+process group elsewhere, where the run starts in a new session), collects the output it left and
+records the run as `capped`, with a null `exit_code`. A `taskkill` that fails stops the command
+with an error naming the pid; a process or process group that is already gone (`taskkill` exit
+code `TASKKILL_GONE`) is not an error.
+
+**The result branch.** In a one-run and in an A/B replay, the run's result is found among the
+local branches other than `SCRATCH_BRANCH` whose tip is ahead of the scratch repository's start
+commit: it is the branch whose tip contains every other ahead tip (`git merge-base
+--is-ancestor`), so an integration branch wins over a branch merged into it; branches that all
+stand at one tip count as one, the first by name. With no such branch, or more than one tip, it
+is `HEAD`. The record keeps `result_ref` (the branch name, or `HEAD`) and `result_fallback` (true
+when `HEAD` stands in). The hidden tests run where the branch is checked out (`git worktree
+list`) only when that folder is the scratch repository or the folder beside it whose name is the
+scratch folder's name plus `REPLAY_RESULT_SUFFIX`, and neither it nor that folder is a symlink or
+junction; otherwise the command adds a detached worktree of the branch in that folder beside the
+scratch folder and runs them there. When a link already stands at that folder, the command stops
+with an error that names the link and asks you to remove it; it never deletes the link itself.
+When the result is `HEAD`, they run in the scratch repository. Before it writes a hidden
+test file, the command checks that the file's resolved path is inside the resolved folder, and
+stops if one is not. The test command gets an empty standard input, never your terminal.
+
+After each A/B run, the command first runs the hidden tests and only then has snapshot A run one
+cumulative review of the run's result, so the review cannot change the counts: `claude -p` in the scratch
+repository with the home, `--plugin-dir <snapshot>`, the run's `--max-budget-usd` and, when the
+runs have one, the run's wall-time limit, and the fixed prompt `REVIEW_PROMPT` (`anomaly:review`
+cumulative on `<start commit>...<result_ref>`, last review yes, no file changed, findings in the
+finding-line shape). The review's finding lines are read with `parse_findings`. When
+`parse_findings` refuses the answer (no text, or a line that starts like a finding but has
+another shape), the command writes the answer beside the run record as `REPLAY_REVIEW_FILE`,
+one per arm and run, and stops with an error that names the run, such as `A run 1`. The
+review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM_RECORD_FILE`,
+one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
+`build` lines of the run's session and the config's `unit` in the home's `work-units.jsonl`, as
+`worklog report` computes them; null when the session is unknown or merged no ticket),
+`review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
+`high` (null when a capped review left no text; its answer is then not read, and the command
+goes on). The hidden test command of an A/B run gets the same wall-time
+limit, starts in a new session (elsewhere than Windows) and has its process tree killed when the
+limit ends it; its counts are then null. After the last run the command prints the result line
+and exits 0 whatever the result.
+
+The A/B result (`replay_result`) reads the rule written before the runs
+([ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)) over the run records of the
+A runs and the B runs:
+
+- `result: void: <reason>`, checked in this order, when the result cannot be judged:
+  `A run <n> hit its cap` or `A run <n> review hit its cap` (the first such A run is named, its
+  run cap before its review cap), `no A run has elapsed minutes per
+  merged ticket`, `no A run has list-price dollars`, `no B run has list-price dollars`, or
+  `A run <n> has no hidden tests passed count` (the first such A run is named);
+- `result: pass` when each B run's elapsed minutes per merged ticket is at least
+  `REPLAY_MINUTES_CUT_PCT` below the mean of the A runs that have a value, the mean B
+  list-price dollars are at most `REPLAY_DOLLARS_RISE_PCT` above the mean A dollars, B's
+  hidden tests passed are not fewer than A's, B's Blocker plus High count is not more than A's
+  (sums over runs), and no B run or its review hit its cap;
+- else `result: fail: ` and each failed condition in that order, joined by `; `, for example
+  `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
+  hit its cap; B run 2 review hit its cap`. A B run with no value fails as `B run <n> has no
+  elapsed minutes per merged ticket`.
+
+A dollars value that is null is left out of its arm's mean; a B run's passed, Blocker or High
+count that is null adds none to B's sum.
+
 ## The build skill
 
 `anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,
@@ -2689,6 +2826,7 @@ python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|re
 python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
 python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
+python plugins/anomaly/scripts/anomaly.py bench     replay <config.json>
 python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
 python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
 python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
@@ -2732,7 +2870,8 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
   stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
   on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
   and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
-- `bench` takes the action `score` or `facts`; their inputs and scoring rules are in Benchmark.
+- `bench` takes the action `score`, `facts` or `replay`; their inputs, scoring rules and the run record are in
+  Benchmark.
 - `check` and `seams` take an action; their options are in The pre-merge check and the seam
   ledger.
 - `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.
@@ -3385,4 +3524,5 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0007](adr/0007-one-plugin-ports-and-adapters.md) one plugin with ports and adapters,
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
-[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price.
+[0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
+[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.

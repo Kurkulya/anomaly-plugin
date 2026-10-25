@@ -516,6 +516,15 @@ def tick(lines, number, explicit):
         raise RecordError(f'no checkbox for AC-{number} in the ticket')
 
 
+def untick(lines):
+    """Untick every ticked AC checkbox outside fenced code blocks."""
+    skip = fenced(lines)
+    for index, line in enumerate(lines):
+        match = None if index in skip else CHECKBOX.match(line[0])
+        if match and match.group(2) != ' ':
+            line[0] = match.group(1) + ' ' + line[0][match.end(2):]
+
+
 def close(text, branch, merge, open_items, now, counts, acs=()):
     """The text of a merged ticket: ACs ticked (the named ones, else those on `Covers:`),
     `Status: done`, `Metrics:` and `Result:`. `counts` holds suites, type_checks, reviewer_passes,

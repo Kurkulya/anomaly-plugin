@@ -65,8 +65,8 @@ session's `build` lines in the home, the run's result (result_tree: the branch a
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
 ended it; its cost is not in the run's dollars; an answer parse_findings refuses is kept as REPLAY_REVIEW_FILE
-and stops the command). The hidden tests run where the result is checked out, under the same wall-time limit
-(null counts when it ends them). Then it prints replay_result's line.
+and stops the command). The hidden tests run before the review, where the result is checked out, under the same
+wall-time limit (null counts when it ends them). Then it prints replay_result's line.
 """
 import glob
 import json
@@ -1002,12 +1002,12 @@ def run_replay(args, environ):
             ref, folder, record['result_fallback'] = result_tree(scratch, first)
             record['result_ref'] = ref
             write_record(path, record)
+            add_test_counts(replay, scratch, path, record, folder, timeout)   # before the review: it cannot edit them
             text, record['review_capped'] = run_review(arms['A'], scratch, first, ref, timeout)
             write_record(path, record)
             record['blocker'], record['high'] = review_counts(
                 text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
             write_record(path, record)
-            add_test_counts(replay, scratch, path, record, folder, timeout)
             runs.setdefault(arm, []).append(record)
     print(replay_result(runs['A'], runs['B']))
     return 0

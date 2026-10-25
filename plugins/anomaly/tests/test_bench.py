@@ -1325,6 +1325,7 @@ class AbReplayCase(ReplayCase):
                     'input': kwargs.get('input'), 'timeout': kwargs.get('timeout')}
             call['kind'] = 'build' if call['input'] == BUILD_PROMPT else 'review'
             self.calls.append(call)
+            self.events.append(('claude', call['kind']))
             return self.fake_build(command, call) if call['kind'] == 'build' else self.fake_review(command, call)
         return run
 
@@ -1671,6 +1672,12 @@ class AbReviewTest(AbReplayCase):
                 head = re.search(r'([0-9a-f]{7,40})\.\.\.HEAD', prompt)
                 self.assertIsNotNone(head, prompt)
                 self.assertTrue(built['start_commit'].startswith(head[1]), (head[1], built['start_commit']))
+
+    def test_the_hidden_tests_of_each_run_run_before_its_review(self):
+        self.ab_ok()
+        steps = [event[1] if event[0] == 'claude' else 'tests' for event in self.events
+                 if event[0] == 'claude' or (event[0] == 'start' and 'unittest' in event[1])]
+        self.assertEqual(steps, ['build', 'tests', 'review'] * 4)
 
     def test_the_review_gets_the_wall_time_limit_of_the_runs_when_the_flag_does_not_limit_the_login(self):
         self.ab_ok(flag_limits=False)

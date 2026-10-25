@@ -176,6 +176,7 @@ TICKET_STATUS_WONTFIX = 'wontfix'
 
 LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess')   # every other skill is a pipeline skill
 PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that make a session 'plan' (ADR-0033)
+RESEARCH_SKILLS = ('decide', 'research')                      # the skills that make a session 'research' (ADR-0041)
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
 SKILL_AGENTS = {                     # the agents each skill dispatches, whose addenda its first CLI call prints
     'review': ('code', 'feature', 'security', 'plan'),
@@ -184,6 +185,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'diagnose': ('facts',),
     'architecture': ('facts',),
     'research': ('survey',),
+    'decide': ('survey', 'stress'),
     'tests': ('survey',),
     'ship': ('docs',),
     'assess': ('digest',),
@@ -240,6 +242,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('deep_analysis', 'opus'),
     ('browse', 'sonnet'),
     ('orchestrate', 'opus'),         # the build runner
+    ('stress', 'opus'),              # the stress agent, one dispatch per stress lens
 )
 MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',

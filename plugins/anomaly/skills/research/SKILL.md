@@ -1,6 +1,6 @@
 ---
 name: research
-description: Evidence-graded comparison of options or vendors with a decision matrix. For "research with proofs", not narrative reports. When a library, service or vendor choice rests on unverified facts, suggest it in one line; start only after the user's yes.
+description: Compares options or vendors in a decision matrix, for "research with proofs". When a library, service or vendor choice rests on unverified facts, suggest it in one line; start only after the user's yes. To stress-test a draft, use decide.
 allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
 ---
 

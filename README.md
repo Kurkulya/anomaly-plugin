@@ -71,7 +71,8 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer
 agents (code, feature, security, plan) and returns their findings. `anomaly:diagnose` finds a
-bug's root cause and leaves a ready ticket for `build`.
+bug's root cause and leaves a ready ticket for `build`. The read-only `anomaly:stress` agent
+argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
 You start the first four stages by typing them; they are not in the skill list. `build`,
 `conduct`, `pilot` and `ship` act only when you ask for them.
@@ -82,6 +83,7 @@ You start the first four stages by typing them; they are not in the skill list. 
 |---|---|
 | `anomaly:architecture` | Audits a repo in 7 areas against 6 principles, with a score and a lock for each area. |
 | `anomaly:research` | Compares options or vendors in a decision matrix. Every claim has a source and a label. |
+| `anomaly:decide` | Recommends one option for a choice: research, a draft, stress lenses against it, a claim check and a "what changed" table. Light mode or full mode. |
 | `anomaly:tests` | Finds tests you can cut, on any stack. Each cut is proven by a deliberate break. Changes no code. |
 
 ## Quick start

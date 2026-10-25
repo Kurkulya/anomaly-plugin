@@ -43,6 +43,9 @@ for each, and ends in an `interview` line, `diagnose` lines or a report.
 **research** compares options or vendors with evidence: a brief, topic agents, deciding sources
 re-read by the main session, and a decision matrix where every claim carries a source and a label.
 
+**decide** recommends one option for any choice: research, a draft, stress lenses against it, a
+claim check and a "what changed" table.
+
 **tests** audits a repo's tests on any stack, through a stack profile, and reports the tests that
 can be cut, each with a cover that fails on a break, with no source changed.
 
@@ -65,7 +68,7 @@ claude plugin install anomaly@anomaly-local
 Inside a running session, run `/reload-plugins` (or start a new session). The four skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
-`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research` and
+`anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
@@ -150,7 +153,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -214,7 +217,7 @@ override file (other commands use the first line). An extend port lists every su
 one `anomaly:` line naming the role and its file, the profile or the override file. Without the
 key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
 sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
-opus. A repository's override file may set
+opus, `stress` (the stress agent) opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
@@ -383,6 +386,7 @@ model review_security = opus [core default]
 model deep_analysis = opus [core default]
 model browse = sonnet [core default]
 model orchestrate = opus [core default]
+model stress = opus [core default]
 user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
@@ -794,12 +798,13 @@ A section with nothing to show is left out, except Experiment results, which alw
 **Session kind** is never stored in a metrics row; it is worked out when it is read, so it
 also works for older rows. The order is: an entry for the session
 in `session-kinds.jsonl` (the last line wins); else a build skill used in the session
-(`build`); else a plan skill (`plan`); else a loop skill (`loop`); else a first working folder
-inside the Claude Code user folder (`config`); else `unknown`
-([ADR-0033](adr/0033-plan-and-loop-session-kinds.md)). The build skills are the ones named by the
+(`build`); else a plan skill (`plan`); else a loop skill (`loop`); else a research skill
+(`research`); else a first working folder inside the Claude Code user folder (`config`); else
+`unknown` ([ADR-0033](adr/0033-plan-and-loop-session-kinds.md),
+[ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). The build skills are the ones named by the
 profile key `build_skills`; the plugin ships no default list, so without that key no session
-counts as build. The plan and loop skills are this plugin's own, `PLAN_SKILLS` and `LOOP_SKILLS`
-in `anomaly_loop/constants.py`, not profile keys. A skill counts as
+counts as build. The plan, loop and research skills are this plugin's own, `PLAN_SKILLS`,
+`LOOP_SKILLS` and `RESEARCH_SKILLS` in `anomaly_loop/constants.py`, not profile keys. A skill counts as
 used when it was invoked or typed as a slash command, with
 or without its plugin name. The rules live in one place, `trends.py`; other code asks it for a
 kind and does not repeat them.
@@ -2322,13 +2327,16 @@ has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 25
 fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
 keep the same size and description limits. The eighth, `anomaly:survey`, is not read-only: it
-runs Bash and writes files, for the research and tests
+runs Bash and writes files, for the research, tests and decide
 dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md)). It pins no model either
 and keeps the same limits. Three more agents are not read-only either
 ([ADR-0034](adr/0034-build-runs-in-a-build-runner.md)): `anomaly:implement` and
 `anomaly:test-writer`, the core defaults of the `implementer` and `test_writer` ports, and
-`anomaly:runner`, the build runner `conduct` dispatches (eleven agents in all). They pin no model
-and keep the same limits.
+`anomaly:runner`, the build runner `conduct` dispatches. They pin no model
+and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it argues against a
+draft recommendation under one stress lens and replies with its findings, and the main session
+writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md); twelve
+agents in all). It pins no model and keeps the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2343,6 +2351,7 @@ and keep the same limits.
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
+| `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
@@ -3411,7 +3420,7 @@ it in one line when a library, service or vendor choice rests on unverified fact
 after your yes. It ends in a decision matrix whose every claim carries a source and one label. Its
 text is `plugins/anomaly/skills/research/SKILL.md` (8 KB or less) with `BRIEF-TEMPLATE.md` beside
 it: the brief, the evidence protocol, the labels, the search budget and the topic file shape. Its
-only pre-approved tool is the CLI.
+only pre-approved tool is the CLI. A draft to stress-test goes to `anomaly:decide` (see The decide skill).
 
 - **Scope and brief.** One dialog asks the kind (library, service or vendor), the work unit, the
   options, the markets, the platforms and the user type. `worklog start <unit> research` runs, and the
@@ -3525,4 +3534,44 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0008](adr/0008-rewrite-judged-per-switch-over.md) a rewrite is judged at its switch-over,
 [0009](adr/0009-verdicts-use-a-permutation-test.md) verdicts use a permutation test,
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
-[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands.
+[0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands,
+[0041](adr/0041-decide-is-a-skill-beside-research.md) decide is a skill beside research,
+[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent.
+
+## The decide skill
+
+`anomaly:decide` is model-invocable: the model suggests it in one line when a choice has open
+options (architecture, process, library, plugin), and it starts only after your yes
+([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). It ends in a recommendation that the
+stress lenses argued against and the main session checked. Its text is
+`plugins/anomaly/skills/decide/SKILL.md`, within the pipeline skill cap `SKILL_MAX_BYTES` in
+`plugins/anomaly/tests/test_cli.py`; the lens rules are in the
+`anomaly:stress` agent ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). Its only
+pre-approved tool is the CLI. Every file goes in `.anomaly/<unit>/decide/`, git-excluded, and the
+skill adds the `.anomaly/` exclude line when it is missing.
+
+- **Scope.** One dialog asks the real limit first (time, money, team, reversible or one-way), then
+  recommends a mode: **full mode** when the choice is hard to reverse or has 3 or more options, else
+  **light mode**. Your pick sets the mode. `worklog start <unit> decide` and `ports` run.
+- **Brief.** The main session writes `decide/NN-brief.md`, with a file number for each topic.
+- **Research.** `anomaly:survey` agents in parallel, in one message, on the `survey` model role, with
+  effort when set: exactly 1 in light mode, one per topic in full mode. Each reads the brief and
+  writes only its own topic file. In full mode a vendor-shaped question may go to `anomaly:research`
+  instead, with one line that says so.
+- **Draft.** The main session writes `decide/NN-draft.md` before any stress dispatch.
+- **Stress.** `anomaly:stress` on the `stress` model role, with effort when set, one lens each:
+  `redteam` only in light mode; `redteam`, `premortem` and `blindspots` in parallel in full mode. The
+  main session writes each reply to `decide/NN-stress-<lens>.md`.
+- **Claim check.** The main session re-reads each claim that decides the recommendation from its
+  source and records a quote of at most 15 words, the source and Proven or a correction in
+  `decide/NN-verifications.md`. An unproven claim stays `Unknown` and never decides.
+- **Recommendation.** The last file, `decide/NN-recommendation.md`, holds the "what changed" table:
+  the draft, each stress finding that changed it (a stress row may take its finding from the verdict line of its stress file), the
+  final recommendation and the facts that would flip it.
+- **Hand-off.** `worklog add` (stage `decide`, `--docs` the unit folder), then one line by how the
+  run started: from an interview `Open:` item,
+  `/anomaly:interview Work unit <unit>. Idea: answer Open: <item> from <file>`; standalone and hard
+  to reverse, an ADR suggestion through `/anomaly:interview`; otherwise no line.
+
+`anomaly:research` stays the skill for a vendor comparison: a decision matrix, `terms-grep` and
+`pkg-facts` proofs, passes and vendor letters, which decide does not repeat.

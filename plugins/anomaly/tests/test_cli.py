@@ -87,15 +87,16 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(agent=path.stem):
                 self.assertLessEqual(path.stat().st_size, self.AGENT_MAX_BYTES)
 
-    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_and_runner_each_with_its_own_tools_and_no_pinned_model(self):
+    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_and_stress_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
-        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh;
+        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only;
         the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement and test-writer also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer'], build_tools),
-                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage']}
+                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
+                 'stress': ['Read', 'Grep', 'Glob']}   # AC-9, D-14: read-only, replies with its findings
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
@@ -103,6 +104,14 @@ class SkillFileTest(unittest.TestCase):
                 self.assertEqual(fields.get('name'), path.stem)
                 self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
+
+    def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
+        """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""
+        body = frontmatter.split((PLUGIN / 'agents' / 'stress.md').read_text(encoding='utf-8'))[1]
+        sentences = rule_sentences(body.replace('`', ''))
+        for lens_name, token in (('redteam', r'\battacks\b'), ('premortem', r'\bsix months\b'), ('blindspots', r'\bdoes not discuss\b')):
+            with self.subTest(lens=lens_name):
+                assert_one_sentence(self, sentences, (rf'\bThe {lens_name} lens\b', token), f'stress.md states no {lens_name} lens')
 
     DISPATCH_ROLES = tuple(role for role, _ in constants.MODEL_ROLES)
     MODEL_NAME = re.compile(r'\b(?:sonnet|haiku|opus)\b', re.I)

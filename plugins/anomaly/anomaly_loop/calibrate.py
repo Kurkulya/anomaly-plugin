@@ -46,6 +46,7 @@ any case, or a path inside the plugin folder or its checkout) needs --approved.
 
 The metric registry and the verdict live in verdict.py.
 """
+import json
 import secrets
 import sys
 from collections import Counter, namedtuple
@@ -841,9 +842,31 @@ def usage_median(path):
     return (median(ratios) if ratios else None), len(ratios)
 
 
+def store_usage(path, record):
+    """Write the usage line `record` to the usage file `path`, one line per date so each date counts once in the
+    median: the first line of its date becomes `record` and any later one of that date goes, every other line stays
+    as it is (a damaged one included); with no line of its date it is appended. True when a line was replaced."""
+    if not any(line.get('date') == record['date'] for line in files.load_lines(path)):
+        files.append_line(path, record)
+        return False
+    kept = []
+    for line in files.read_input(path).splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not (isinstance(row, dict) and row.get('date') == record['date']):
+            kept.append(line)
+        elif record is not None:
+            kept.append(files.dump(record))
+            record = None
+    files.write_lines(path, kept)
+    return True
+
+
 def run_usage(args, environ):
-    """The last USAGE_DAYS days of list-price dollars by model, and the models with no price row; `--pct` appends
-    {date, usd_7d, usage_pct} to USAGE_FILE in home; from USAGE_MEDIAN_MIN_LINES lines on, the median dollars per
+    """The last USAGE_DAYS days of list-price dollars by model, and the models with no price row; `--pct` stores
+    {date, usd_7d, usage_pct} in USAGE_FILE in home (store_usage); from USAGE_MEDIAN_MIN_LINES lines on, the median dollars per
     plan percent."""
     low, high = USAGE_PCT_RANGE
     if args.pct is not None and not low <= args.pct <= high:
@@ -859,9 +882,10 @@ def run_usage(args, environ):
                      + ', '.join(f'{model} {flags.plural(calls, "call")}' for model, calls in unpriced.most_common()))
     path = context.home / USAGE_FILE
     if args.pct is not None:
-        files.append_line(path, records.usage_record(context.today.isoformat(), round(total, 6), args.pct))
+        replaced = store_usage(path, records.usage_record(context.today.isoformat(), round(total, 6), args.pct))
         lines.append(f'stored: {context.today} · {total:.2f} dollars · {args.pct}% of the plan, in {USAGE_FILE}')
-        lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'))
+        lines.append(observe.commit_home(context.home, [path], COMMIT_PREFIX + f'usage {args.pct}% on {context.today}'
+                                         + (' (replaced)' if replaced else '')))
     per_pct, count = usage_median(path)
     if count >= USAGE_MEDIAN_MIN_LINES:
         lines.append(f'median: {per_pct:.2f} list-price dollars per plan percent, over {count} lines of {USAGE_FILE}')

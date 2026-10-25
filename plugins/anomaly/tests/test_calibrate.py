@@ -1575,6 +1575,11 @@ class UsageCommandTest(CalibrateCase):
             with self.subTest(pct=bad):
                 assert_cli_error(self, self.cli('usage', '--pct', bad), '1 to 100')
         self.assertEqual(len(self.stored()), 1)
+        # AC-17 amended: a second --pct on the same date replaces that date's line
+        code, out, err = self.cli('usage', '--pct', '45')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.stored(), [{'date': TODAY.isoformat(), 'usd_7d': 4.5, 'usage_pct': 45}])
+        self.assertTrue(repo.git('log', '-1', '--format=%s').strip().endswith(' (replaced)'), out)
 
     def seed_usage(self, pairs):
         lines = [{'date': f'2026-09-{10 + n:02d}', 'usd_7d': usd, 'usage_pct': pct} for n, (usd, pct) in enumerate(pairs)]

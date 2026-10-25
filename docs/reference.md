@@ -1194,7 +1194,10 @@ adds nothing. When a call had a model with no price row, one more line names eac
 its calls: `unpriced (no price row, not in the dollars): <model> N calls`. `--pct <n>` takes a
 whole number in `USAGE_PCT_RANGE`, refuses any other with the range named, appends one
 `{date, usd_7d, usage_pct}` line to `usage.jsonl` in home, prints a `stored:` line and commits that
-file alone (it does not regenerate `INDEX.md`). With `USAGE_MEDIAN_MIN_LINES` or more lines in
+file alone (it does not regenerate `INDEX.md`). The file keeps one line per date, so each date counts
+once in the median: a `--pct` on a date that already has a line replaces that line in place (a later
+line of the same date goes too; other lines stay as they are), and the commit message ends with
+` (replaced)`. With `USAGE_MEDIAN_MIN_LINES` or more lines in
 `usage.jsonl` (each a number `usd_7d` and a `usage_pct` above 0), it also prints `median: <dollars>
 list-price dollars per plan percent, over N lines of usage.jsonl`. The constants are in
 `anomaly_loop/constants.py`. Dollars are display only, never an experiment metric.

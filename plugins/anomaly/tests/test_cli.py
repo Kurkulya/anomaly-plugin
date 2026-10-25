@@ -3638,6 +3638,11 @@ class DecideSkillTest(unittest.TestCase):
         self.one_sentence((r'\blight\b', r'\bone file\b', r'\ball\b', r'\btopic 1\b'),
                           'no sentence of decide SKILL.md gives the one light-mode agent one file for all topics, as topic 1')
 
+    def test_research_is_done_when_every_topic_file_the_brief_named_exists(self):
+        """Cumulative review fix: the research step's gate, as research's step 3 has."""
+        self.one_sentence((r'\bdone when\b', r'\bevery topic file\b', r'\bbrief\b', r'\bexists\b'),
+                          'no sentence of decide SKILL.md says research is done when every topic file the brief named exists')
+
     def test_in_full_mode_a_vendor_shaped_question_may_go_to_research_with_one_line_saying_so(self):
         """AC-6, D-6."""
         self.one_sentence((r'\bfull\b', r'\bvendor', r'anomaly:research', r'\b(?:one|1) line\b'),

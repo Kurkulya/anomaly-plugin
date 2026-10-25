@@ -38,9 +38,9 @@ command for the path: in a worktree `.git` is a file.
    the topics with their questions. Give each topic its file number in the brief (the next free numbers after the brief) before the dispatch, so parallel agents never pick the same one.
    In light mode the brief gives the one agent one file for all its topics, as topic 1.
 3. **Research.** Dispatch `anomaly:survey` agents in parallel, in one message (`survey` role: model, effort if set): exactly 1 in light mode, one per topic in full mode.
-   The prompt is three lines: read `decide/NN-brief.md` fully, you own topic N and write only `decide/NN-<slug>.md` (the path the brief names for topic N), then reply in 8 lines.
-   In full mode a vendor-shaped question may go to `anomaly:research` instead, with one line to the user that says so.
-4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files, before any stress dispatch.
+   The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N and write only `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` (the path the brief names for topic N), then reply in 8 lines.
+   In full mode the main session may run `anomaly:research` for a vendor-shaped topic instead of a survey agent, with one line to the user that says so. Done when every topic file the brief named exists.
+4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files and the latest `research/NN-decision-matrix*.md` for a topic handed to research, before any stress dispatch.
 5. **Stress.** Dispatch `anomaly:stress` (`stress` role: model, effort if set) with one lens each, and pass the lens, the path of `decide/NN-draft.md`, `<checkout>` and a word limit.
    In light mode run only `redteam`.
    In full mode run `redteam`, `premortem` and `blindspots` in parallel, in one message.

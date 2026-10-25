@@ -12,7 +12,7 @@ Roadmap unit U5 asks for a general decide flow shipped in the plugin, with its o
 
 ## Decision
 
-- `anomaly:decide` is a pipeline skill: its `allowed-tools` is the CLI only, it sits in `ALLOWED_TOOLS_SKILLS`, its SKILL.md stays under the 8 KB skill cap, and its worklog stage is `decide`.
+- `anomaly:decide` is a pipeline skill: its `allowed-tools` is the CLI only, it sits in `ALLOWED_TOOLS_SKILLS`, its SKILL.md stays within `SKILL_MAX_BYTES` (tests/test_cli.py), and its worklog stage is `decide`.
 - Its description says it is suggested when a choice has open options and starts only on a yes.
 - A run has a light mode (1 research agent, the `redteam` lens) and a full mode (one research agent per topic, all 3 lenses); the scope dialog recommends one and the user picks.
 - A run writes only under `.anomaly/<unit>/decide/`, git-excluded, as research writes under `research/`.
@@ -31,6 +31,7 @@ A mode of research would add a fourth kind whose steps differ from step 2 onward
 
 - [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK · revisit 2027-01-25.
 - [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 0515d9f, so its text gets reworded. Owner: VK · revisit 2026-12-15.
+- [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK · revisit 2027-01-25.
 
 ## Revisit
 

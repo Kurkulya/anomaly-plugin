@@ -2351,7 +2351,7 @@ agents in all). It pins no model and keeps the same limits.
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
-| `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam` (how the recommendation breaks), `premortem` (why it failed six months later), `blindspots` (what the draft never discusses) |
+| `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
@@ -3566,7 +3566,7 @@ skill adds the `.anomaly/` exclude line when it is missing.
   source and records a quote of at most 15 words, the source and Proven or a correction in
   `decide/NN-verifications.md`. An unproven claim stays `Unknown` and never decides.
 - **Recommendation.** The last file, `decide/NN-recommendation.md`, holds the "what changed" table:
-  the draft, each stress finding that changed it (from the verdict line of each stress file), the
+  the draft, each stress finding that changed it (a stress row may take its finding from the verdict line of its stress file), the
   final recommendation and the facts that would flip it.
 - **Hand-off.** `worklog add` (stage `decide`, `--docs` the unit folder), then one line by how the
   run started: from an interview `Open:` item,

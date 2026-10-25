@@ -14,7 +14,7 @@ ADR-0002 judges each fix by the 28 days before against the days after; ADR-0009 
 
 - `bench replay` builds a scratch repository from one `git archive` commit (no history to read the answer from), copies the frozen tickets in as `ready-for-agent`, and runs `claude -p` with a `--plugin-dir` snapshot, `--permission-mode auto`, its own home, every user stop on `auto` and a cap.
 - Snapshot A runs one cumulative review of every run's result, so a lever that weakens reviewers cannot grade itself.
-- `pass` needs: each B run's elapsed minutes per merged ticket at least 15% below the mean of the A runs; mean B list-price dollars at most 1.2x mean A; hidden tests passed not fewer, and Blocker plus High not more, than A. A B run that hits its cap fails a condition; an A run that hits its cap makes the result `void`. The config, the caps and the result lines are in `docs/reference.md` (Replay bench).
+- `pass` needs: each B run's elapsed minutes per merged ticket at least 15% below the mean of the A runs; mean B list-price dollars at most 1.2x mean A; hidden tests passed not fewer, and Blocker plus High not more, than A (sums over runs). A B run that hits its cap fails a condition; an A run that hits its cap makes the result `void`. The config, the caps and the result lines are in `docs/reference.md` (Replay bench).
 - A spike replays one ticket first; the A/B part is built only if it ends unattended, under its cap, with its hidden-test counts recorded.
 
 ## Why
@@ -39,4 +39,4 @@ After the first three A/B results, or 2027-01-24.
 
 ## Sources
 
-ADR-0002, ADR-0009, ADR-0018. Implementing commits: 4fadd5b (the spike fixes: the scratch repository on `main`, an empty `seams.md`); bb9808d, 49cf092, 8a385d9 and 32864e1 (the result, the arms, the caps and the review, then the process-tree kill, the result branch and the kept review answer, then the result branch that contains the other ahead tips and the tree-kill guards); the merges of the unit's tickets follow at the merge of unit `judge-replay`.
+ADR-0002, ADR-0009, ADR-0018. Implementing commits: the ticket merges 69eb4b0 (one ticket set replayed headless in a scratch repository), e357f5c (the spike: a copy keeps only the blockers among the copied tickets) and f08e584 (the A/B arms and the result); within them 4fadd5b (the spike fixes: the scratch repository on `main`, an empty `seams.md`); bb9808d, 49cf092, 8a385d9 and 32864e1 (the result, the arms, the caps and the review, then the process-tree kill, the result branch and the kept review answer, then the result branch that contains the other ahead tips and the tree-kill guards).

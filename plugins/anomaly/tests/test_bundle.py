@@ -119,7 +119,7 @@ class BuildCloseTest(BundleCase):
                          [('build', '02', True, 5)])
 
     def test_one_model_pick_count_alone_is_refused_before_any_step_runs(self):
-        """A lone count would fail inside `lens tally add`, after `ticket result` had written."""
+        """Amended 2026-10-26 (user decision A at review): a lone count would fail inside `lens tally add`, after `ticket result` had written."""
         code, out, err = self.close('--model-pick-accepted', '1')
         self.assertEqual(code, 2, (out, err))
         self.assertEqual(self.read_ticket(), STARTED_TEXT)

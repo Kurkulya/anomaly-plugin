@@ -357,8 +357,8 @@ class SkillFileTest(unittest.TestCase):
     def test_the_lens_tally_call_passes_the_serious_count_and_step_9_defines_it(self):
         """Autopilot-loop ticket 01, AC-37 (D-31): the call line carries `--serious <n>`, the accepted Blocker and High findings."""
         text = self.REVIEW_SKILL.read_text(encoding='utf-8')
-        call = next(line for line in text.splitlines() if 'lens tally add' in line)
-        self.assertIn('--serious <n>', call)
+        call = next(line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} review close '))
+        self.assertIn(':<serious>', call)   # time-levers-ab ticket 02: the tally is the `--item` of `review close`
         step9 = ' '.join(next(line for line in text.splitlines() if line.startswith('9. ')).split())
         self.assertRegex(step9, r'(?i)\bserious\b[^.;]*\bBlocker\b[^.;]*\bHigh\b')
 
@@ -2390,7 +2390,7 @@ class ModelPickSkillTest(unittest.TestCase):
         """AC-17, AC-18: the calls sit in the CLI block, where the exact-form checks of test_pipeline_files read them."""
         text = self.build_text()
         cli_command = re.escape(constants.CLI_COMMAND)
-        for call in (r'lens tally add\b[^\n]*--lens model_pick\b', r'lens tally sum\b', r'observe apply\b'):
+        for call in (r'build close\b[^\n]*--model-pick-accepted\b', r'lens tally sum\b', r'observe apply\b'):   # time-levers-ab ticket 02: the tally is in `build close`
             with self.subTest(call=call):
                 self.assertRegex(text, rf'(?m)^{cli_command} {call}')
 

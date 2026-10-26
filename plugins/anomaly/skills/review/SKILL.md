@@ -12,15 +12,11 @@ The caller passes: mode, range (spec and tickets: the work-unit folder instead),
 
 ## The CLI calls
 
-One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Always pass `--revised` and `--serious`, 0 included.
+One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Each `--item` gives all five counts, 0 included.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> review --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --ticket <NN>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" risk <range> --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket reviewed <ticket> <head sha> --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally add --session ${CLAUDE_SESSION_ID} --lens <lens> --accepted <n> --rejected <n> --revised <n> --serious <n> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage review --session ${CLAUDE_SESSION_ID} --mode <mode> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" review start --feature <key> --range <range> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" review close --feature <key> --session ${CLAUDE_SESSION_ID} --mode <mode> --reviewed <ticket> <head sha> --item <lens>:<accepted>:<rejected>:<revised>:<serious> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file <printed path>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --stage review '<text>'
@@ -42,15 +38,15 @@ Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff 
 
 ## Steps
 
-1. `worklog start`. Run `risk` on the range (error: unresolved range) and `git diff --name-only <range>` in the checkout (no files: empty diff). Rules, spec and tickets modes skip both. Rules mode or a rule trace: check the brief and the SKILL.md exist; spec and tickets: the work-unit folder. On any failure, stop before dispatch and tell the caller.
+1. `review start` once: `worklog start`, `risk` on `--range` (error: unresolved range), `ports`. Run `git diff --name-only <range>` in the checkout (no files: empty diff). Rules, spec and tickets modes skip both (no `--range`). Rules mode or a rule trace: check the brief and the SKILL.md exist; spec and tickets: the work-unit folder. On any failure, stop before dispatch and tell the caller.
 2. `ports`: `reviewers` lists the agents (the core three and each environment reviewer); spec and tickets dispatch only `anomaly:plan`, which is not from the port. From `conventions`, load only the sections for the touched areas, for `anomaly:code` only. [R5, I23] Model roles (model, then effort if set): `review_code` for `anomaly:code`, `review_feature` for `anomaly:feature` (also in rules mode), `review_security` for `anomaly:security`; `review` for `anomaly:plan` and environment reviewers. [R1, N2]
 3. Security joins when the first line of `risk` starts with `risk areas:`; its brief gets the `<area>: <path>` lines as printed. [N4]
 4. Fill [BRIEFS.md](BRIEFS.md) per agent; send the first round in one message, in the background. [R1] Each agent file owns read-only git and the finding shape. [R2, I25, R3]
 5. Present findings per axis, one heading per agent, as reported; never merge or re-rank across axes. [N6] When two axes report the same file:line with the same cause, mark the later one `also <axis>` and count it once, in the lens that owns the cause: correctness `code`, spec or docs `feature`, OWASP `security`. An unverified finding is Medium at most; an unrun test outcome is never High. [R4, N8] Spec and tickets: a Blocker stops the calling skill; every other finding (warnings and nits) is listed in its handoff.
 6. After each round run `git status --short` on the reviewed checkout and report files a reviewer left [X6]; show the user each command a reviewer proposes; run it only after a yes ([BRIEFS.md](BRIEFS.md), last section). Re-read a reviewer's `file:line` before it goes into a ticket line. [X7]
-7. Only when no Blocker or High is open (in the rules pass too), `ticket reviewed` writes `Reviewed: <head sha>` (on the light path, in the adhoc ticket); spec and tickets skip it. [N12]
-8. `worklog add` with the mode, once per round.
-9. Once per agent, when done (after its last delta round, or its first if none of its findings was fixed; spec and tickets: no Blocker): `lens tally add` under its lens (`code`, `feature`, `security`, `plan`, or an environment reviewer's adapter name), counts over all its rounds, 0/0 included. Accepted = fixed or kept as an `Open:` item; rejected = judged wrong, with one reason; revised = accepted, but fixed differently than proposed; serious = accepted Blocker and High findings. A finding marked `also <axis>` counts only in the lens that owns its cause (step 5). [N5, N14]
+7. Only when no Blocker or High is open (in the rules pass too), `--reviewed <ticket> <head sha>` writes `Reviewed: <head sha>` (on the light path, in the adhoc ticket); spec and tickets skip it. [N12]
+8. `review close` with the mode once per round: `ticket reviewed`, `worklog add`, `lens tally add`.
+9. One `--item` per agent, at that agent's last round, when done (after its last delta round, or its first if none of its findings was fixed; spec and tickets: no Blocker): under its lens (`code`, `feature`, `security`, `plan`, or an environment reviewer's adapter name), counts over all its rounds, 0/0 included. Accepted = fixed or kept as an `Open:` item; rejected = judged wrong, with one reason; revised = accepted, but fixed differently than proposed; serious = accepted Blocker and High findings. A finding marked `also <axis>` counts only in the lens that owns its cause (step 5). [N5, N14]
 10. Once, at the end of the session's last review (the caller says "last review: yes": the user, `specify`, `slice`, or `conduct` in its cumulative review; `build` says "no" and sums itself when its caller said "yes", or when it asks the user at its close and the user says yes): `lens tally sum`, then `observe apply --file <printed path>`; a later apply replaces the session's line of each lens.
 
 ## Delta rounds

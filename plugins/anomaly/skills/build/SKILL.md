@@ -33,7 +33,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 ## Start
 
 1. Pass "build 01" as `<unit folder>/NN` (`.anomaly/<work unit>/01`), or a path. Work-unit key = that folder's name. `build start`: `worklog start` to `ticket gate`. [I1]
-2. `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess.
+2. Its `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess.
 3. `ticket gate`: exit 1 blocked, 2 error: stop. Already `Status: done`: stop. Resume: `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`: skip to the Close with that sha, after Merge step 5 if the branch exists. Skip a step whose ticket line exists (`Red:`; `Reviewed:`, `Verified:` only if it names the current ticket tip). [I5, I6]
 4. Under-specified ticket: stop and ask; never widen scope. [I37] Stack and size come from the ticket, else ask. [K2]
 5. `ticket set-status in-progress`. [I7]
@@ -75,7 +75,7 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 
 No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the same agent fixes it, a delta round, verify again. Then `build verify`.
 
-**CI check** [I29, O20, O21]. `ci log` (after `ticket verified` in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so; 2 or 4: stop, report, never green.
+**CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so; 2 or 4: stop, report, never green.
 
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.
@@ -88,8 +88,8 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 1. `seams prune`. An `ambiguous:` line: ask the user.
 2. `seams add` per new single-owner seam, after a grep for a second owner; owner as `` `<path>` (`name`, …) ``.
 3. `ticket result`: `--branch` and every count, 0 included (resuming: only the counts you know); `--open` lists flakes and kept findings, if any.
-4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--model-pick-rejected 1`, else `--model-pick-accepted 1`, the other flag 0. Resuming (count unknown): add no line.
-5. `build close` runs steps 3 and 4, then `worklog add`.
+4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--model-pick-rejected 1`, else `--model-pick-accepted 1`, the other 0. Resuming (count unknown): add no line.
+5. `build close` runs steps 3, 4 (no line: no `--model-pick-*`), then `worklog add`.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`last_ticket` `auto`: yes if `frontier` lists no startable ticket, exit 1 too; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`, and, only if the user called you directly (not `conduct`), `anomaly:observe` auto mode.
 
 Only these ticket lines and `seams.md` change. [O47]

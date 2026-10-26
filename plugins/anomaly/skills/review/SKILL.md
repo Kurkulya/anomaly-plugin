@@ -12,7 +12,7 @@ The caller passes: mode, range (spec and tickets: the work-unit folder instead),
 
 ## The CLI calls
 
-One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number. Each `--item` gives all five counts, 0 included.
+One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number, `--reviewed` while a Blocker or High is open, `--item` before an agent's last round. Each `--item` gives the lens and all four counts, 0 included.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" review start --feature <key> --range <range> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
@@ -38,7 +38,7 @@ Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff 
 
 ## Steps
 
-1. `review start` once: `worklog start`, `risk` on `--range` (error: unresolved range), `ports`. Run `git diff --name-only <range>` in the checkout (no files: empty diff). Rules, spec and tickets modes skip both (no `--range`). Rules mode or a rule trace: check the brief and the SKILL.md exist; spec and tickets: the work-unit folder. On any failure, stop before dispatch and tell the caller.
+1. `review start` once per round: `worklog start`, `risk` on `--range` (error: unresolved range), `ports`. Run `git diff --name-only <range>` in the checkout (no files: empty diff). Rules, spec and tickets modes skip both (no `--range`). Rules mode or a rule trace: check the brief and the SKILL.md exist; spec and tickets: the work-unit folder. On any failure, stop before dispatch and tell the caller.
 2. `ports`: `reviewers` lists the agents (the core three and each environment reviewer); spec and tickets dispatch only `anomaly:plan`, which is not from the port. From `conventions`, load only the sections for the touched areas, for `anomaly:code` only. [R5, I23] Model roles (model, then effort if set): `review_code` for `anomaly:code`, `review_feature` for `anomaly:feature` (also in rules mode), `review_security` for `anomaly:security`; `review` for `anomaly:plan` and environment reviewers. [R1, N2]
 3. Security joins when the first line of `risk` starts with `risk areas:`; its brief gets the `<area>: <path>` lines as printed. [N4]
 4. Fill [BRIEFS.md](BRIEFS.md) per agent; send the first round in one message, in the background. [R1] Each agent file owns read-only git and the finding shape. [R2, I25, R3]

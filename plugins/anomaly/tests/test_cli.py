@@ -324,7 +324,7 @@ class SkillFileTest(unittest.TestCase):
     def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
         """Dogfood AC-11: `worklog add` consumes the start, so a later round's add had none to read."""
         section = self.delta_text()
-        self.assertIn('worklog start', section)
+        self.assertIn('review start', section)   # time-levers-ab ticket 02: `review start` runs `worklog start`
         self.assertIn('docs-only included', section)   # calibrate-fixes-1 ticket 05: every fix round gets a delta round
 
     def test_the_delta_row_gives_every_agent_whose_finding_was_fixed_a_delta_round_after_any_fix_round(self):

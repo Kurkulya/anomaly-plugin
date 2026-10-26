@@ -6,4 +6,4 @@ On the caller's request, after every fix round, docs-only included (delta row). 
 
 A conflict-merge round (the caller merged the integration tip into the ticket branch): `anomaly:code` warm by SendMessage on `<old tip>..<new tip>`, naming the conflicted files, whose merge resolution it reviews; the tip-merge rule does not apply.
 
-Every delta and conflict-merge round: `worklog start` before its dispatch, `worklog add --mode delta` after. [N18]
+Every delta and conflict-merge round: `review start` with no `--range` (no `risk`) before its dispatch, `review close --mode delta` after. [N18]

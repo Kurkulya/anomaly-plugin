@@ -224,7 +224,7 @@ the profile's (see the override file below). `review_code`, `review_feature` and
 the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
 lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
-[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)).
+[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment with metric `active minutes per merged ticket` and guard `late-catch sightings`, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
@@ -2234,11 +2234,7 @@ never the spec or stories file.
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
   (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` tally, `worklog add`).
-  A review fix round with a Blocker or High open stays with the same warm implementer; a round of
-  only Medium, Low or Nit findings goes to a fresh `anomaly:implement` agent on the `implement`
-  model role, briefed with the ticket, the findings and the diff. A real verify failure and a merge
-  conflict go to the ticket's first implementer, also after a fresh-fixer round. In a parallel
-  wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
+  In a parallel wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
   back the ticket branch tip without merging; `conduct` then enters at the merge with it, with no
   second start or implement step: first the CI check on the current integration tip, and the
   close takes the runner's counts. Every commit and merge message goes through a

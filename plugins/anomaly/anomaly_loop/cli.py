@@ -53,12 +53,17 @@ COMMAND_MODULES = {
     'pkg-facts': 'pkg_facts',
     'terms-grep': 'terms_grep',
     'upstream': 'upstream',
+    'build': 'bundle',
+    'review': 'bundle',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 
 
 class UsageError(Exception):
     """A command line that does not parse; main prints it like any other error."""
+
+
+HANDLED_ERRORS = (UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError, OSError)   # main prints these as `anomaly: <message>`, exit 2
 
 
 class Parser(argparse.ArgumentParser):
@@ -104,6 +109,6 @@ def main(argv=None, environ=None, now=None):
         if args.home_notice and not hidden:
             print(args.home_notice)
         return args.handler(args, environ)
-    except (paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError, OSError) as error:
+    except HANDLED_ERRORS as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2

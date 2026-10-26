@@ -11,7 +11,7 @@ positional values after `--`, so a value that starts with `-` survives.
 import argparse
 import sys
 
-from . import cli, gitrepo, lens, records
+from . import cli, gitrepo, lens, records, worklog
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -159,6 +159,10 @@ def run_build_verify(args, environ):
 def run_build_close(args, environ):
     if (args.model_pick_accepted is None) != (args.model_pick_rejected is None):
         raise cli.UsageError('build close: give --model-pick-accepted and --model-pick-rejected together, or neither')
+    if args.ticket_number is not None:
+        records.check_ticket_number('build close: --ticket', args.ticket_number)
+    if args.docs is not None:
+        worklog.docs_folder(args.docs)
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
               *passed(args, [('--repo', 'repo')])]
     steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]

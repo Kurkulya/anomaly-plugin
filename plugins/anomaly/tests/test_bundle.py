@@ -125,6 +125,13 @@ class BuildCloseTest(BundleCase):
         self.assertEqual(self.read_ticket(), STARTED_TEXT)
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
+    def test_a_docs_path_that_is_not_a_folder_is_refused_before_any_step_runs(self):
+        """`--docs` would fail inside `worklog add`, after `ticket result` had written `Status: done`."""
+        code, out, err = self.close('--docs', str(self.root / 'missing'))
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('--docs is not a folder', err)
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+
 
 class BundleStopTest(BundleCase):
     def test_a_step_that_exits_1_is_named_with_its_code_and_is_the_bundle_exit_code(self):

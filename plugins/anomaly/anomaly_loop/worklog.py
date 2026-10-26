@@ -101,11 +101,17 @@ def now_text(args):
     return args.now.strftime(TICKET_TIME_FORMAT)
 
 
-def doc_bytes(folder):
-    """The bytes of every `.md` file under `folder`, sub-folders included; symbolic links are skipped."""
+def docs_folder(folder):
+    """The `--docs` folder as a path, refused when it is not a folder."""
     root = paths.expand(folder)
     if not root.is_dir():
         raise RecordError(f'{LABEL}: --docs is not a folder: {folder}')
+    return root
+
+
+def doc_bytes(folder):
+    """The bytes of every `.md` file under `folder`, sub-folders included; symbolic links are skipped."""
+    root = docs_folder(folder)
     return sum(path.stat().st_size for path in root.rglob('*.md') if path.is_file() and not path.is_symlink())
 
 

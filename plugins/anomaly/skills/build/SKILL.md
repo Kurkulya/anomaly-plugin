@@ -43,7 +43,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 ## Light path: a free-text task [N8, N9, AC-39]
 
 Start as above, but:
-1. `ticket adhoc` prints the ticket's path, for `<unit folder>/NN`. Work-unit key = that file name without `.md`. `build start`/`close` take no `--ticket` or `--docs`. Resume by that path.
+1. `ticket adhoc` prints the ticket's path; pass that path where `<unit folder>/NN` stands. Work-unit key = that file name without `.md`. `build start`/`close` take no `--ticket` or `--docs`. Resume by that path.
 2. A `branch` or `commit` value that holds `<key>`: as Start step 2. [I2]
 3. Start branch = the head's branch; read it for the integration branch, `<integration>` and `<checkout>` below (no step 6). Detached head, head on the base branch, or (resuming) off the start branch: ask the user. [I8] Ticket-branch slug and merge subject use the adhoc stem.
 4. Red first, Implement and the Shared close, with a combined review and no `seams prune` or `seams add`; `high_cap`, `last_ticket` ask.
@@ -75,7 +75,7 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 
 No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the same agent fixes it, a delta round, verify again. Then `build verify`.
 
-**CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so; 2 or 4: stop, report, never green.
+**CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so (`build verify`'s stop line is expected); 2 or 4: stop, report, never green.
 
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.

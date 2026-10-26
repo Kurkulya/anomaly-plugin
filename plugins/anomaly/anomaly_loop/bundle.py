@@ -8,9 +8,10 @@ raises one of the errors cli.main handles counts as exit 2, with the same `anoma
 bundled commands are unchanged and still run alone. Option values go to a step as `--flag=value` and
 positional values after `--`, so a value that starts with `-` survives.
 """
+import argparse
 import sys
 
-from . import cli, gitrepo, lens, records
+from . import cli, gitrepo, lens, records, worklog
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -21,6 +22,24 @@ TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog
 def item_text(text):
     """The argparse type of `--item`: the text as given, checked by `lens tally add`'s own item type."""
     lens.item_option(text)
+    return text
+
+
+def mode_text(text):
+    """The argparse type of `--mode`: the text as given, checked by the work-unit record's own mode check."""
+    try:
+        records.check_review_mode(text)
+    except records.RecordError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+    return text
+
+
+def ticket_text(text):
+    """The argparse type of `--ticket`: the text as given, checked by records.check_ticket_number."""
+    try:
+        records.check_ticket_number('--ticket', text)
+    except records.RecordError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
     return text
 
 
@@ -74,12 +93,12 @@ def register(commands, common):
                                          '(only with --item)')
     end.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     end.add_argument('--session', required=True, help='the session id (one word)')
-    end.add_argument('--mode', help='the review mode, as `worklog add`')
+    end.add_argument('--mode', type=mode_text, help='the review mode, as `worklog add`')
     end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
     end.add_argument('--item', action='append', type=item_text,
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, as `lens tally add --item` (repeatable)')
-    end.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    end.add_argument('--ticket', dest='ticket_number', type=ticket_text, help=TICKET_HELP)
     end.add_argument('--repo', help=gitrepo.REPO_HELP)
     end.set_defaults(handler=run_review_close)
 
@@ -140,6 +159,10 @@ def run_build_verify(args, environ):
 def run_build_close(args, environ):
     if (args.model_pick_accepted is None) != (args.model_pick_rejected is None):
         raise cli.UsageError('build close: give --model-pick-accepted and --model-pick-rejected together, or neither')
+    if args.ticket_number is not None:
+        records.check_ticket_number('build close: --ticket', args.ticket_number)
+    if args.docs is not None:
+        worklog.docs_folder(args.docs)
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
               *passed(args, [('--repo', 'repo')])]
     steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]

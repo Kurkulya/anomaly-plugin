@@ -42,6 +42,7 @@ SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to re
                    'skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
+CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0]}   # placeholders whose option type refuses 1
 HOME_OPTION = "--home '${user_config.home}'"
 HOME_FALLBACK = 'falls back to the default home'
 FREE_TEXT_OPTION = re.compile(r"(?:\bticket adhoc|\bticket amend\s+\S+(?:\s+--after\s+\S+)?|--open|--changed|--name|--owner|--replaces)(?:\s+|=)(?=\S)(?!'<|--after\b|--from\s+(?:<[^>]*>|\S+)(?:\s+--[\w-]+\s+(?:<[^>]*>|\S+))*\s*$)")
@@ -142,9 +143,10 @@ def cli_calls(root):
 
 def refused(parser, call):
     """True when the CLI's own parser refuses the call: an unknown command, action or option, or a missing
-    argument. Each `<placeholder>` is filled with 1, which every argument type takes."""
+    argument. Each `<placeholder>` is filled with 1, which every other argument type takes, or with its value in
+    CHECKED_PLACEHOLDERS."""
     try:
-        parser.parse_args(shlex.split(PLACEHOLDER.sub('1', call)))
+        parser.parse_args(shlex.split(PLACEHOLDER.sub(lambda match: CHECKED_PLACEHOLDERS.get(match[0], '1'), call)))
     except (cli.UsageError, ValueError):
         return True
     return False

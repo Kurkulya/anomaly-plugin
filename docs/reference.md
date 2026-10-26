@@ -2191,9 +2191,9 @@ with a `look`, `measure` or `docs` AC. The byte cap of each file is in
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
-- **Start.** Resolve "build 01" or a path, `worklog start`, `ports` (unresolved `command verify`:
-  stop and ask), `ticket gate`, stop and ask on an under-specified ticket, `ticket set-status
-  in-progress`. The integration branch is the ticket's `Base:` line, else the `branch` port with
+- **Start.** Pass "build 01" as `<unit folder>/NN` (see Tickets) or a path, `build start` (see Bundle commands; unresolved `command verify`:
+  stop and ask), stop and ask on an under-specified ticket, then `ticket set-status
+  in-progress` alone. The integration branch is the ticket's `Base:` line, else the `branch` port with
   the work-unit key as slug, created once from the `repo base` branch (see Ports and the repo
   layer). The ticket branch starts at the integration tip; no commit on base or integration branch.
 - **Resume.** After a stop, run the same `build`. If the ticket's merge subject `merge <NN-slug>`
@@ -2228,11 +2228,16 @@ never the spec or stories file.
   ticket, in the brief or in a follow-up, names what approved it, else it becomes a question to
   you; an agent reports a behaviour nothing approved as an open question and does not write it.
   Which lines count as approval is in `BRIEFS.md` and `TEST-WRITER.md`.
-- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`), one full verify (`ticket
-  verified`), the CI check (`ci log` on the integration tip), the merge (`check pre-merge`, then
+- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`, for a docs-only diff,
+  or for a `behaviour` ticket's small diff, by the mode rule of The review skill), one full verify and the CI check (`build
+  verify`: `ticket verified`, then `ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
-  (`seams prune`, `seams add`, `ticket result`, a `model_pick` tally, `worklog add`). In a parallel
+  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` tally, `worklog add`).
+  A review fix round with a Blocker or High open stays with the same warm implementer; a round of
+  only Medium, Low or Nit findings goes to a fresh `anomaly:implement` agent on the `implement`
+  model role, briefed with the ticket, the findings and the diff. A real verify failure and a merge
+  conflict go to the ticket's first implementer, also after a fresh-fixer round. In a parallel
   wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
   back the ticket branch tip without merging; `conduct` then enters at the merge with it, with no
   second start or implement step: first the CI check on the current integration tip, and the
@@ -2287,9 +2292,9 @@ The modes, in one line each (the full dispatch table is in
   round. The rules live in `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
   into the ticket branch, one `anomaly:code` round on `<old tip>..<new tip>`, with the conflicted
   files named. Each delta or conflict-merge
-  round runs `worklog start` before its dispatch, so `worklog add --mode delta` has a start time.
+  round runs `review start` with no `--range` (so no `risk`) before its dispatch, so `review close --mode delta` has a start time.
 - **cumulative**: the whole branch before the MR, all three reviewers.
-- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff or the light path, one code reviewer with the feature checklist.
+- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff, a `behaviour` ticket's small diff or the light path, one code reviewer with the feature checklist.
 - **rules**: a rewritten skill checked against its rule ledger by the feature reviewer.
 - **`spec`** and **`tickets`** (the plan gate): the end of `specify` and `slice`. No range, no
   diff, no `risk`; the caller passes the work-unit folder and `anomaly:plan` checks it, counted
@@ -2297,7 +2302,9 @@ The modes, in one line each (the full dispatch table is in
   fix gets a delta round from the same agent, on the lines changed since its report.
 
 - It stops before any dispatch when the range does not resolve or the diff is empty. A docs-only
-  diff (no source, config, script or test file), or a ticket whose ACs are all `look` or `docs`, uses combined mode.
+  diff (no source, config, script or test file) of any size, a ticket whose ACs are all `look` or `docs`, or a `behaviour`
+  ticket's small diff uses combined mode; the size limits of a small diff, and which files they count, are in the Combined
+  mode rule of [SKILL.md](../plugins/anomaly/skills/review/SKILL.md). A larger diff that is not docs-only gets ticket mode.
 - The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
   and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
   model and effort are those of the agent's lens model role (see Reviewer agents). The first round
@@ -2328,11 +2335,13 @@ The modes, in one line each (the full dispatch table is in
   reads these rules from `AMENDED.md` beside the review skill, only at the review's end;
   `BRIEFS.md` points to it, and its byte cap is `AMENDED_MAX_BYTES` in
   `plugins/anomaly/tests/test_cli.py`.
-- Only when no Blocker or High is open does `ticket reviewed` write `Reviewed: <head sha>`. Each
+- Each round opens with `review start` (`--range` in ticket, combined and cumulative modes) and
+  closes with `review close` (see Bundle commands). Only when no Blocker or High is open does
+  `review close` get `--reviewed`, so `ticket reviewed` writes `Reviewed: <head sha>`. Each
   round leaves its work-unit line with `worklog add --mode`. Each reviewer, when it is done (after
   its last delta round, or after its first round when none of its findings was fixed), stores its
-  counts over all its rounds with `lens tally add`, `--revised` and `--serious` always passed (0
-  included), a finding marked `also <axis>` counted only in the lens that owns its cause; when the caller
+  counts over all its rounds as one `--item` of `review close` (`lens tally add`), all four counts
+  given (0 included), a finding marked `also <axis>` counted only in the lens that owns its cause; when the caller
   says "last review: yes" (you, `specify`, `slice`, or `conduct` in its cumulative review; `build`
   says "no" and sums itself when its caller said "yes", or when it asks you at its close and you
   say yes), `lens tally sum` and one `observe apply` put each lens's session totals into home,
@@ -2882,10 +2891,11 @@ their own output and exit codes; a bundle copies none of their logic. All output
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone.
-`ticket result`'s options reach it as given. `build start`, `build close`, `review start` and `review close` take an optional `--ticket <NN>`, and
-`build close` an optional `--docs <folder>`; they go to `worklog start` and `worklog add`, which check
-them, and without `--ticket` those calls run without it. `build close` refuses one model_pick count given
-alone, and `review close` refuses a malformed `--item`, before any step runs.
+`ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
+`review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
+they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
+run without it. `build close` refuses one model_pick count given alone, and `review close` refuses
+a malformed `--item`, before any step runs.
 
 ## Command line
 
@@ -3191,7 +3201,8 @@ Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
 - **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
   fixed or waived in the Tested section, or on the light path in one chat line and a `ticket amend`;
-  `anomaly:docs` runs only when you ask), `mr body`, the push, `mr put`, `ci watch`, the tracker AC
+  `anomaly:docs` runs only when you ask), `mr body`, the push, `mr put`, `ci watch` (on exit 1 `ship` reads the
+  failure lines it prints and runs no `ci log` after it; see CI), the tracker AC
   re-check against the stories' `Gathered:` date, and `mr ready`, which for a work unit writes the
   `Ready:` line that `conduct next` reads for `done` (see MR).
 - **Pushes.** Before every push `check pre-push` must pass; on a stale head `ship` runs a delta review
@@ -3277,9 +3288,11 @@ only at the Run step, and the docs-pass brief
   which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
   `git push` after each merge (never forced, never to the base branch); the first push calls
   `anomaly:ship` for the draft MR; a `ci` port that is not on its core default starts `ci watch` in
-  the background.
+  the background; on its exit 1 `conduct` reads the failure lines it prints and runs no `ci log` after it (see CI).
+  `conduct` passes a ticket to the CLI as `<unit folder>/NN` (see Tickets).
 - **Report.** `log add` events (a `wave <n>` line at the start of each wave, then merge, push and
-  stop; no cost numbers), then `measure --quiet` once, just before `conduct status`: it prints
+  stop; no cost numbers; lines that follow each other, such as a runner's observe candidates, go in
+  one `log add` with several texts), then `measure --quiet` once, just before `conduct status`: it prints
   nothing, and a nonzero exit does not stop the run. Then `conduct status`: only when it
   answers "no lines for work unit" (exit 2) does `conduct` write `worklog add` and run it again.
   The end-of-run `worklog add` still runs once for the run (at the finish, or at the first stop

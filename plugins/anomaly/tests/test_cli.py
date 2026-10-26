@@ -556,6 +556,27 @@ class SkillFileTest(unittest.TestCase):
         self.assertNotRegex(block, rf'(?is)(?:with|has|needs|having) an? `?{behaviour}`? AC[^.]{{0,40}}ticket mode|ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC')
         self.assertRegex(block, r'(?is)\b(?:risk|security)\b[^.]*\b(?:both|either)\b|\b(?:both|either)\b[^.]*\b(?:risk|security)\b')
 
+    def test_review_picks_combined_mode_for_a_small_behaviour_diff_and_ticket_mode_for_a_larger_diff_that_is_not_docs_only(self):
+        """Time-levers ticket 04, AC-16 and AC-17 (D-14, D-41; Amended 2026-10-26: skill text only, review/SKILL.md combined-mode
+        rule): 40 lines or fewer in 2 or fewer files, counting only source, config and script files, is combined; over either
+        limit, a diff that is not docs-only is ticket mode. AC-18's rest (risk adds security, docs-only and all-look-or-docs
+        stay combined) is held by the test above."""
+        sentences = rule_sentences(self.review_text())
+        assert_one_sentence(self, sentences, [r'(?i)\bcombined\b', r'\b40\b', r'\b2\b', r'(?i)\bsource\b', r'(?i)\bdocs\b', r'(?i)\btests?\b'],
+                            'no review sentence gives a diff of 40 lines or fewer in 2 or fewer files, counting only source, config and script files, combined mode')
+        assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)\b(?:over|more than|above|exceed\w*)\b', r'\b40\b', r'(?i)docs-only'],
+                            'no review sentence gives a diff over either limit that is not docs-only ticket mode')
+
+    def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
+        """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md:67 Review names the small-diff case where it
+        picks the mode; agents/code.md's combined line (:45) names the small diff."""
+        build = rule_sentences(self.build_text())
+        assert_one_sentence(self, build, [r'(?i)\bcombined\b', r'(?i)\bsmall[- ]diff\b'], 'no build sentence names the small diff beside combined mode')
+        lines = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8').splitlines()
+        combined = [line for line in lines if line.startswith('- combined')]
+        self.assertEqual(len(combined), 1, 'agents/code.md has no single combined line')
+        self.assertRegex(combined[0], r'(?i)\bsmall[- ]diff\b')
+
     def routes_sentences(self):
         """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
         return rule_sentences(self.build_routes_text())

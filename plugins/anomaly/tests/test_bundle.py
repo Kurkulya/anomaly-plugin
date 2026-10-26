@@ -209,3 +209,12 @@ class ReviewCloseTest(BundleCase):
         self.assertEqual(code, 2, (out, err))
         self.assertNotIn('Reviewed:', self.read_ticket())
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
+    def test_a_bad_mode_fails_before_ticket_reviewed_writes_with_the_work_unit_message(self):
+        """`--mode` is checked when the bundle's command line is parsed, by the work-unit record's own check."""
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second, '--mode', 'bogus')
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('a work-unit mode is one of', err)
+        self.assertNotIn('Reviewed:', self.read_ticket())
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])

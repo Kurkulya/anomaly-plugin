@@ -39,7 +39,7 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1589  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise)
+    BUILD_SKILL_MAX_BYTES = 11250  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise); +445: the fresh fixer for a fix round of only Medium, Low or Nit findings (time-levers-ab ticket 03, 2026-10-26; the user approved the raise)
     CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1834  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25); +100: one `log add` with several texts, the `ci watch` failure lines, `<unit folder>/NN` (time-levers-ab ticket 02, D-43, 2026-10-26)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
@@ -3880,7 +3880,6 @@ class SkillsCallBundlesTest(unittest.TestCase):
     CONDUCT = SKILLS / 'conduct' / 'SKILL.md'
     RUNNER_DOC = SKILLS / 'conduct' / 'RUNNER.md'
     GATE = SKILLS / 'ship' / 'DOCS-GATE.md'
-    BUILD_BYTES_TODAY = 10805   # build/SKILL.md before this ticket (byte_caps, 2026-10-26)
     REVIEW_BYTES_TODAY = 7958   # review/SKILL.md before this ticket (byte_caps, 2026-10-26)
 
     def text(self, path):
@@ -3923,9 +3922,9 @@ class SkillsCallBundlesTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'\bticket set-status\b', r'\bin-progress\b'],
                             'no sentence of build SKILL.md calls `ticket set-status` with in-progress')
 
-    def test_build_and_review_skills_end_smaller_than_before(self):
-        """The ticket's What to build: the bundles replace CLI lines, so each file ends below its size before the ticket."""
-        self.assertLess(self.BUILD.stat().st_size, self.BUILD_BYTES_TODAY)
+    def test_review_skill_ends_smaller_than_before(self):
+        """The ticket's What to build: the bundles replace CLI lines, so review/SKILL.md ends below its size before the ticket
+        (build/SKILL.md is bounded by BUILD_SKILL_MAX_BYTES; time-levers-ab ticket 03 Amended, option B)."""
         self.assertLess(self.REVIEW.stat().st_size, self.REVIEW_BYTES_TODAY)
 
     def test_review_calls_review_start_once_and_review_close_once_per_round_with_one_item_per_agent_at_its_last_round(self):
@@ -3979,6 +3978,31 @@ class SkillsCallBundlesTest(unittest.TestCase):
             self.assertTrue(lines, f'conduct has no `{command}` CLI line')
             self.assertTrue(all(re.search(r'<unit(?: folder)?>/NN\b', line) for line in lines if '--after' not in line),
                             f'a conduct `{command}` CLI line does not pass the ticket as `<unit folder>/NN`')
+
+
+class FreshFixerRoutingTest(unittest.TestCase):
+    """Time-levers-ab ticket 03 (AC-13, AC-14, D-13): build's Review step routes a fix round by its findings. Key words in one rule
+    sentence each, through `rule_sentences`. AC-15 is an owner step outside the repo: no test."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def review_sentences(self):
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n**Review**', text, 'build SKILL.md has no Review step')
+        return rule_sentences(text.split('\n**Review**', 1)[1].split('\n**', 1)[0])
+
+    def test_a_fix_round_of_only_medium_low_or_nit_goes_to_a_fresh_implement_agent_on_the_implement_role(self):
+        """AC-13: one sentence names the Medium, Low and Nit round, a fresh anomaly:implement agent, the implement role, and
+        the findings, the ticket and the diff it is given."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'\bMedium\b', r'\bLow\b', r'\bNit\b', r'(?i)\bonly\b', r'(?i)\bfresh\b', r'anomaly:implement',
+                             r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\bfindings\b', r'(?i)\bticket\b', r'(?i)\bdiff\b'],
+                            'no Review sentence sends a Medium, Low or Nit only fix round to a fresh anomaly:implement agent on the implement role')
+
+    def test_a_fix_round_with_a_blocker_or_high_open_stays_with_the_same_warm_implementer(self):
+        """AC-14: one sentence names Blocker and High and keeps the round with the same warm implementer."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
+                            'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
 
 if __name__ == '__main__':

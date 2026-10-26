@@ -1,0 +1,170 @@
+"""`build start | verify | close` and `review start | close` through the CLI, in-process: each bundle runs
+its steps in a fixed order, stops at the first step that exits nonzero, and runs the optional parts only when
+their arguments are given. Each test sets up the way the tests of its steps do (test_ticket, test_worklog,
+test_lens, test_ports, test_risk, test_ci). The steps alone are covered by those tests (AC-5)."""
+import json
+import re
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from tests.fixtures import SID, GitFixture, run_cli, write_text
+from tests.test_ticket import TICKET_TEXT
+
+STARTED_TEXT = TICKET_TEXT.replace('Status: ready-for-agent',
+                                   'Status: in-progress\nMetrics: started 2026-10-04 11:00')
+
+
+class BundleCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home = self.root / 'home'
+        self.home.mkdir()
+        self.data = self.root / 'data'
+        self.repo = GitFixture(self.root / 'demo')
+        self.repo.write('a.txt', 'one\n')
+        self.first = self.repo.commit(['a.txt'], 'one', date(2026, 10, 1))
+        self.repo.write('b.txt', 'two\n')
+        self.second = self.repo.commit(['b.txt'], 'two', date(2026, 10, 2))
+        self.ticket = self.root / '.anomaly' / 'unit' / 'tickets' / '02-ticket-commands.md'
+
+    def write_ticket(self, text=TICKET_TEXT):
+        write_text(self.ticket, text)
+        return str(self.ticket)
+
+    def read_ticket(self):
+        return self.ticket.read_bytes().decode('utf-8')
+
+    def options(self):
+        return ['--home', str(self.home), '--data', str(self.data), '--repo', str(self.repo.root)]
+
+    def jsonl(self, folder, name):
+        path = folder / name
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_bytes().decode('utf-8').splitlines()]
+
+    def positions(self, out, *fragments):
+        """The index in `out` of each fragment, failing when one is missing."""
+        found = []
+        for fragment in fragments:
+            self.assertIn(fragment, out)
+            found.append(out.index(fragment))
+        return found
+
+
+class BuildStartTest(BundleCase):
+    def test_runs_worklog_start_ports_ticket_show_and_ticket_gate_in_order_and_writes_no_status(self):
+        """AC-1 (D-40)."""
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        started, ports, shown = self.positions(out, 'start: unit build', 'port implementer', 'Status: ready-for-agent')
+        self.assertLess(started, ports)
+        self.assertLess(ports, shown)
+        self.assertEqual(len(self.jsonl(self.data, 'worklog-starts.jsonl')), 1)
+        self.assertEqual(self.read_ticket(), TICKET_TEXT)
+
+
+class BuildVerifyTest(BundleCase):
+    def test_runs_ticket_verified_then_ci_log(self):
+        """AC-2: a repo with no CI adapter makes `ci log` print `no CI gate`."""
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'verify', path, self.second, '--integration', self.second, *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(f'\nVerified: {self.second}\n', self.read_ticket())
+        self.assertIn('no CI gate', out)
+
+
+class BuildCloseTest(BundleCase):
+    def close(self, *extra):
+        path = self.write_ticket(STARTED_TEXT)
+        return run_cli('build', 'close', path, '--feature', 'unit', '--session', SID, '--branch', 'feat/x',
+                       '--merge', self.second, '--changed-lines', '1', *extra, *self.options())
+
+    def test_without_counts_runs_ticket_result_and_worklog_add_and_no_model_pick_tally(self):
+        """AC-3, D-36."""
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('Status: done', self.read_ticket())
+        self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['build'])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+    def test_with_its_counts_adds_the_model_pick_tally_between_ticket_result_and_worklog_add(self):
+        """AC-3, D-36."""
+        code, out, err = self.close('--model-pick-accepted', '1', '--model-pick-rejected', '0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('Status: done', self.read_ticket())
+        self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
+                          for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('model_pick', 1, 0)])
+        tallied, logged = self.positions(out, 'tally: model_pick', 'work unit: unit build')
+        self.assertLess(tallied, logged)
+
+
+class BundleStopTest(BundleCase):
+    def test_a_step_that_exits_1_is_named_with_its_code_and_is_the_bundle_exit_code(self):
+        """AC-4: `ticket gate` of a ticket that waits for a person exits 1."""
+        path = self.write_ticket(TICKET_TEXT.replace('Status: ready-for-agent', 'Status: needs-info'))
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', *self.options())
+        self.assertEqual(code, 1, (out, err))
+        self.assertRegex(out + err, r'ticket gate.*\b1\b')
+
+    def test_a_failed_step_stops_the_bundle_before_its_later_steps(self):
+        """AC-4: `ticket verified` refuses `HEAD` (exit 2), so `ci log` never runs. Assumes a step's raised
+        error counts as exit 2, the code `cli.main` gives it."""
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'verify', path, 'HEAD', '--integration', self.second, *self.options())
+        self.assertEqual(code, 2, (out, err))
+        self.assertRegex(out + err, r'ticket verified.*\b2\b')
+        self.assertNotIn('no CI gate', out)
+        self.assertNotIn('Verified:', self.read_ticket())
+
+
+class ReviewStartTest(BundleCase):
+    def test_with_a_range_runs_worklog_start_risk_and_ports_in_order(self):
+        """AC-6 (D-35)."""
+        code, out, err = run_cli('review', 'start', '--feature', 'unit', '--range', f'{self.first}..{self.second}',
+                                 *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        started, risk, ports = self.positions(out, 'start: unit review', 'risk area', 'port implementer')
+        self.assertLess(started, risk)
+        self.assertLess(risk, ports)
+
+    def test_without_a_range_runs_worklog_start_and_ports_only(self):
+        """AC-6 (D-35)."""
+        code, out, err = run_cli('review', 'start', '--feature', 'unit', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        started, ports = self.positions(out, 'start: unit review', 'port implementer')
+        self.assertLess(started, ports)
+        self.assertNotIn('risk area', out)
+
+
+class ReviewCloseTest(BundleCase):
+    def close(self, *extra):
+        return run_cli('review', 'close', '--feature', 'unit', '--session', SID, '--mode', 'ticket', *extra,
+                       *self.options())
+
+    def test_with_reviewed_and_items_runs_ticket_reviewed_worklog_add_and_one_tally_line_per_item(self):
+        """AC-7, D-36."""
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:2:1', '--item', 'feature:1:0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(f'\nReviewed: {self.second}\n', self.read_ticket())
+        self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['review'])
+        self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
+                          for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('code', 2, 1), ('feature', 1, 0)])
+        logged, tallied = self.positions(out, 'work unit: unit review', 'tally: code')
+        self.assertLess(logged, tallied)
+
+    def test_without_reviewed_and_items_runs_worklog_add_alone(self):
+        """AC-7, D-36."""
+        self.write_ticket()
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.read_ticket(), TICKET_TEXT)
+        self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['review'])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+        self.assertIsNone(re.search(r'tally:', out))

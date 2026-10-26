@@ -34,7 +34,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --s
 | spec | work-unit folder; no range, no diff | `anomaly:plan` in spec mode, lens `plan` | never |
 | tickets | work-unit folder; no range, no diff | `anomaly:plan` in tickets mode, lens `plan` | never |
 
-Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff (no source, config, script or test file); ticket mode: any other ticket but the light path; `risk` adds security in both. [I22] Ticket or combined mode, when the ticket's `Tests:` line (`ticket show`) names `rule trace <brief path> <SKILL.md path>` (SKILL.md in the checkout; brief absolute or relative to the main checkout), also dispatches `anomaly:feature` in rules mode on that pair, budgets from the brief; its High findings go back to the caller, its counts join the `feature` lens. No rule trace: reviewed as before. [AC-1]
+Combined mode: a ticket whose ACs are all `look` or `docs`, or a docs-only diff (no source, config, script or test file), or a `behaviour` ticket's small diff: up to 40 lines in up to 2 files, counting only source, config and script files (no docs or tests); ticket mode: any other ticket but the light path, so over 40 lines or 2 files, not docs-only; `risk` adds security in both. [I22] Ticket or combined mode, when the ticket's `Tests:` line (`ticket show`) names `rule trace <brief path> <SKILL.md path>` (SKILL.md in the checkout; brief absolute or relative to the main checkout), also dispatches `anomaly:feature` in rules mode on that pair, budgets from the brief; its High findings go back to the caller, its counts join the `feature` lens. No rule trace: reviewed as before. [AC-1]
 
 ## Steps
 

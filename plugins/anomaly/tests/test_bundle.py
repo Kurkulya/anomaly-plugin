@@ -103,6 +103,20 @@ class BuildCloseTest(BundleCase):
         tallied, logged = self.positions(out, 'tally: model_pick', 'work unit: unit build')
         self.assertLess(tallied, logged)
 
+    def test_with_ticket_the_build_worklog_line_carries_it(self):
+        """The worklog step gets --ticket from the bundle."""
+        code, out, err = self.close('--ticket', '02')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual([(row['stage'], row['ticket']) for row in self.jsonl(self.home, 'work-units.jsonl')],
+                         [('build', '02')])
+
+    def test_one_model_pick_count_alone_is_refused_before_any_step_runs(self):
+        """A lone count would fail inside `lens tally add`, after `ticket result` had written."""
+        code, out, err = self.close('--model-pick-accepted', '1')
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
 
 class BundleStopTest(BundleCase):
     def test_a_step_that_exits_1_is_named_with_its_code_and_is_the_bundle_exit_code(self):
@@ -168,3 +182,11 @@ class ReviewCloseTest(BundleCase):
         self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['review'])
         self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
         self.assertIsNone(re.search(r'tally:', out))
+
+    def test_a_malformed_item_fails_before_ticket_reviewed_and_worklog_add_write(self):
+        """The `--item` text is checked when the bundle's command line is parsed."""
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:x:1')
+        self.assertEqual(code, 2, (out, err))
+        self.assertNotIn('Reviewed:', self.read_ticket())
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])

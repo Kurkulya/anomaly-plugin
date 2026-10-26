@@ -63,6 +63,9 @@ class UsageError(Exception):
     """A command line that does not parse; main prints it like any other error."""
 
 
+HANDLED_ERRORS = (UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError, OSError)   # main prints these as `anomaly: <message>`, exit 2
+
+
 class Parser(argparse.ArgumentParser):
     """argparse with the CLI error contract: a usage error raises UsageError instead of printing the
     usage and exiting. Subcommand parsers are made of the same class (add_subparsers uses the
@@ -106,6 +109,6 @@ def main(argv=None, environ=None, now=None):
         if args.home_notice and not hidden:
             print(args.home_notice)
         return args.handler(args, environ)
-    except (paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError, OSError) as error:
+    except HANDLED_ERRORS as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2

@@ -5,16 +5,23 @@ parser (the step's argv is built from the bundle's options) and its handler runs
 `home_notice` that cli.main set on the bundle's arguments. A bundle stops at the first step that exits nonzero,
 prints `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises one of the errors cli.main handles counts as exit 2, with the same `anomaly: <message>` line. The
-bundled commands are unchanged and still run alone.
+bundled commands are unchanged and still run alone. Option values go to a step as `--flag=value` and
+positional values after `--`, so a value that starts with `-` survives.
 """
 import sys
 
-from . import cli, gitrepo, glab, paths, records
+from . import cli, gitrepo, lens, records
 
-STEP_ERRORS = (cli.UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError, OSError)
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
                   ('--fix-rounds', 'fix_rounds'), ('--changed-lines', 'changed_lines'))
+TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog add`'
+
+
+def item_text(text):
+    """The argparse type of `--item`: the text as given, checked by `lens tally add`'s own item type."""
+    lens.item_option(text)
+    return text
 
 
 def register(commands, common):
@@ -24,6 +31,7 @@ def register(commands, common):
                                      help='worklog start, ports, ticket show and ticket gate; writes no status')
     start.add_argument('ticket', help='path of the ticket file')
     start.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
+    start.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
     start.add_argument('--repo', help=gitrepo.REPO_HELP)
     start.set_defaults(handler=run_build_start)
     verify = build_actions.add_parser('verify', parents=[common], help='ticket verified, then ci log')
@@ -33,7 +41,7 @@ def register(commands, common):
     verify.add_argument('--repo', help=gitrepo.REPO_HELP)
     verify.set_defaults(handler=run_build_verify)
     close = build_actions.add_parser('close', parents=[common],
-                                     help='ticket result, the model_pick tally (only with its counts), worklog add')
+                                     help='ticket result, the model_pick tally (only with both counts), worklog add')
     close.add_argument('ticket', help='path of the ticket file')
     close.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     close.add_argument('--session', required=True, help='the session id (one word)')
@@ -43,8 +51,12 @@ def register(commands, common):
     close.add_argument('--ac', action='append', help='as `ticket result` (repeatable)')
     for flag, _ in RESULT_OPTIONS[3:]:
         close.add_argument(flag, help='as `ticket result`')
-    close.add_argument('--model-pick-accepted', help='the model_pick tally: accepted (runs with --model-pick-rejected)')
-    close.add_argument('--model-pick-rejected', help='the model_pick tally: rejected (runs with --model-pick-accepted)')
+    close.add_argument('--model-pick-accepted', type=records.count_option,
+                       help='the model_pick tally: accepted (given with --model-pick-rejected, or not at all)')
+    close.add_argument('--model-pick-rejected', type=records.count_option,
+                       help='the model_pick tally: rejected (given with --model-pick-accepted, or not at all)')
+    close.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
+    close.add_argument('--docs', help='a folder, as --docs of `worklog add`')
     close.add_argument('--repo', help=gitrepo.REPO_HELP)
     close.set_defaults(handler=run_build_close)
 
@@ -54,6 +66,7 @@ def register(commands, common):
                                       help='worklog start, risk (only with --range), ports')
     begin.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     begin.add_argument('--range', help='A..B or A...B, as `risk`; without it `risk` does not run')
+    begin.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
     begin.add_argument('--repo', help=gitrepo.REPO_HELP)
     begin.set_defaults(handler=run_review_start)
     end = review_actions.add_parser('close', parents=[common],
@@ -63,37 +76,35 @@ def register(commands, common):
     end.add_argument('--session', required=True, help='the session id (one word)')
     end.add_argument('--mode', help='the review mode, as `worklog add`')
     end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
-    end.add_argument('--item', action='append', metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
+    end.add_argument('--item', action='append', type=item_text,
+                     metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, as `lens tally add --item` (repeatable)')
+    end.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
     end.add_argument('--repo', help=gitrepo.REPO_HELP)
     end.set_defaults(handler=run_review_close)
 
 
-def common_options(args):
-    argv = []
-    for flag, value in (('--home', args.home), ('--data', args.data)):
-        if value is not None:
-            argv += [flag, value]
-    return argv
-
-
 def passed(args, pairs):
-    """`--flag value` for each (flag, attribute) pair whose attribute is set."""
-    argv = []
-    for flag, name in pairs:
-        value = getattr(args, name)
-        if value is not None:
-            argv += [flag, value]
-    return argv
+    """`--flag=value` for each (flag, attribute) pair whose attribute is set."""
+    return [f'{flag}={getattr(args, name)}' for flag, name in pairs if getattr(args, name) is not None]
+
+
+def step(args, name, words, options=(), positionals=()):
+    """(name, argv) of one step: its command words, its options, the bundle's --home and --data, then its
+    positional values after `--`."""
+    argv = [*words, *options, *passed(args, [('--home', 'home'), ('--data', 'data')])]
+    if positionals:
+        argv += ['--', *positionals]
+    return name, argv
 
 
 def run_step(args, environ, step_argv):
     """One step: the exit code of its handler, or 2 for an error cli.main handles."""
     try:
-        step = cli.build_parser(step_argv).parse_args(step_argv)
-        step.now, step.today, step.home_notice = args.now, args.today, args.home_notice
-        return step.handler(step, environ)
-    except STEP_ERRORS as error:
+        parsed = cli.build_parser(step_argv).parse_args(step_argv)
+        parsed.now, parsed.today, parsed.home_notice = args.now, args.today, args.home_notice
+        return parsed.handler(parsed, environ)
+    except cli.HANDLED_ERRORS as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2
 
@@ -101,7 +112,7 @@ def run_step(args, environ, step_argv):
 def run_steps(args, environ, name, steps):
     """Run (step name, argv) pairs in order; stop at the first nonzero exit and return it."""
     for step_name, step_argv in steps:
-        code = run_step(args, environ, [*step_argv, *common_options(args)])
+        code = run_step(args, environ, step_argv)
         if code != 0:
             print(f'anomaly: {name} stopped at {step_name} (exit {code})', file=sys.stderr)
             return code
@@ -109,41 +120,47 @@ def run_steps(args, environ, name, steps):
 
 
 def run_build_start(args, environ):
+    ticket = passed(args, [('--ticket', 'ticket_number')])
     return run_steps(args, environ, 'build start', [
-        ('worklog start', ['worklog', 'start', args.feature, 'build']),
-        ('ports', ['ports', *passed(args, [('--repo', 'repo')])]),
-        ('ticket show', ['ticket', 'show', args.ticket]),
-        ('ticket gate', ['ticket', 'gate', args.ticket]),
+        step(args, 'worklog start', ['worklog', 'start'], ticket, [args.feature, 'build']),
+        step(args, 'ports', ['ports'], passed(args, [('--repo', 'repo')])),
+        step(args, 'ticket show', ['ticket', 'show'], (), [args.ticket]),
+        step(args, 'ticket gate', ['ticket', 'gate'], (), [args.ticket]),
     ])
 
 
 def run_build_verify(args, environ):
     repo = passed(args, [('--repo', 'repo')])
     return run_steps(args, environ, 'build verify', [
-        ('ticket verified', ['ticket', 'verified', args.ticket, args.sha, *repo]),
-        ('ci log', ['ci', 'log', args.integration, *repo]),
+        step(args, 'ticket verified', ['ticket', 'verified'], repo, [args.ticket, args.sha]),
+        step(args, 'ci log', ['ci', 'log'], repo, [args.integration]),
     ])
 
 
 def run_build_close(args, environ):
-    steps = [('ticket result', ['ticket', 'result', args.ticket, *passed(args, RESULT_OPTIONS),
-                                *[item for ac in args.ac or () for item in ('--ac', ac)],
-                                *passed(args, [('--repo', 'repo')])])]
-    if args.model_pick_accepted is not None or args.model_pick_rejected is not None:
-        steps.append(('lens tally add', ['lens', 'tally', 'add', '--session', args.session, '--lens', 'model_pick',
-                                         *passed(args, [('--accepted', 'model_pick_accepted'),
-                                                        ('--rejected', 'model_pick_rejected')])]))
-    steps.append(('worklog add', ['worklog', 'add', '--feature', args.feature, '--stage', 'build',
-                                  '--session', args.session]))
+    if (args.model_pick_accepted is None) != (args.model_pick_rejected is None):
+        raise cli.UsageError('build close: give --model-pick-accepted and --model-pick-rejected together, or neither')
+    result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
+              *passed(args, [('--repo', 'repo')])]
+    steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]
+    if args.model_pick_accepted is not None:
+        steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
+                          [f'--session={args.session}', '--lens=model_pick',
+                           *passed(args, [('--accepted', 'model_pick_accepted'),
+                                          ('--rejected', 'model_pick_rejected')])]))
+    steps.append(step(args, 'worklog add', ['worklog', 'add'],
+                      [f'--feature={args.feature}', '--stage=build', f'--session={args.session}',
+                       *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs')])]))
     return run_steps(args, environ, 'build close', steps)
 
 
 def run_review_start(args, environ):
     repo = passed(args, [('--repo', 'repo')])
-    steps = [('worklog start', ['worklog', 'start', args.feature, 'review'])]
+    steps = [step(args, 'worklog start', ['worklog', 'start'], passed(args, [('--ticket', 'ticket_number')]),
+                  [args.feature, 'review'])]
     if args.range is not None:
-        steps.append(('risk', ['risk', args.range, *repo]))
-    steps.append(('ports', ['ports', *repo]))
+        steps.append(step(args, 'risk', ['risk'], repo, [args.range]))
+    steps.append(step(args, 'ports', ['ports'], repo))
     return run_steps(args, environ, 'review start', steps)
 
 
@@ -151,10 +168,12 @@ def run_review_close(args, environ):
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed
-        steps.append(('ticket reviewed', ['ticket', 'reviewed', ticket, head, *passed(args, [('--repo', 'repo')])]))
-    steps.append(('worklog add', ['worklog', 'add', '--feature', args.feature, '--stage', 'review',
-                                  '--session', args.session, *passed(args, [('--mode', 'mode')])]))
+        steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], passed(args, [('--repo', 'repo')]),
+                          [ticket, head]))
+    steps.append(step(args, 'worklog add', ['worklog', 'add'],
+                      [f'--feature={args.feature}', '--stage=review', f'--session={args.session}',
+                       *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')])]))
     if args.item:
-        steps.append(('lens tally add', ['lens', 'tally', 'add', '--session', args.session,
-                                         *[part for item in args.item for part in ('--item', item)]]))
+        steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
+                          [f'--session={args.session}', *[f'--item={item}' for item in args.item]]))
     return run_steps(args, environ, 'review close', steps)

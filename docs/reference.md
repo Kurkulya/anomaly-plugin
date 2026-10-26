@@ -2859,11 +2859,11 @@ in `log.md`; the command does not check this.
 ## Bundle commands
 
 ```
-python plugins/anomaly/scripts/anomaly.py build  start <ticket> --feature <key> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
 python plugins/anomaly/scripts/anomaly.py build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py review start --feature <key> [--range <A..B>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py review close --feature <key> --session <id> [--mode <mode>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
 ```
 
 `build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
@@ -2875,15 +2875,17 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | --- | --- |
 | `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
-| `build close` | `ticket result`, `lens tally add --lens model_pick` only when `--model-pick-accepted` or `--model-pick-rejected` is given, `worklog add --stage build` |
+| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
 | `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone.
-`ticket result`'s options reach it as given. `worklog start` and `worklog add` take only the key,
-stage, session and, in `review close`, the mode.
+`ticket result`'s options reach it as given. All four bundles take an optional `--ticket <NN>` and
+`build close` an optional `--docs <folder>`; they go to `worklog start` and `worklog add`, which check
+them, and without `--ticket` those calls run without it. `build close` refuses one model_pick count given
+alone, and `review close` refuses a malformed `--item`, before any step runs.
 
 ## Command line
 

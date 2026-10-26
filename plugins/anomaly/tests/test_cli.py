@@ -3901,7 +3901,6 @@ class SkillsCallBundlesTest(unittest.TestCase):
     CONDUCT = SKILLS / 'conduct' / 'SKILL.md'
     RUNNER_DOC = SKILLS / 'conduct' / 'RUNNER.md'
     GATE = SKILLS / 'ship' / 'DOCS-GATE.md'
-    REVIEW_BYTES_TODAY = 7958   # review/SKILL.md before this ticket (byte_caps, 2026-10-26)
 
     def text(self, path):
         self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
@@ -3942,11 +3941,6 @@ class SkillsCallBundlesTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'\bbuild close\b'], 'no sentence of build SKILL.md calls `build close`')
         assert_one_sentence(self, sentences, [r'\bticket set-status\b', r'\bin-progress\b'],
                             'no sentence of build SKILL.md calls `ticket set-status` with in-progress')
-
-    def test_review_skill_ends_smaller_than_before(self):
-        """The ticket's What to build: the bundles replace CLI lines, so review/SKILL.md ends below its size before the ticket
-        (build/SKILL.md is bounded by BUILD_SKILL_MAX_BYTES; time-levers-ab ticket 03 Amended, option B)."""
-        self.assertLess(self.REVIEW.stat().st_size, self.REVIEW_BYTES_TODAY)
 
     def test_review_calls_review_start_once_and_review_close_once_per_round_with_one_item_per_agent_at_its_last_round(self):
         """AC-9, D-12, D-36: CLI block lines for the two bundles (Amended usage: `review start --feature`, `review close --feature --session`

@@ -84,4 +84,4 @@
 | **light mode** | A `decide` run with 1 research agent and 1 stress lens (ADR-0041). | quick mode, lite |
 | **full mode** | A `decide` run with one research agent per topic and all 3 stress lenses (ADR-0041). | deep mode, complete mode |
 | **plain change** | A speed change that keeps every agent's inputs and steps the same; it is proven by a direct timing or behaviour test and merges with no A/B replay (ADR-0043). | non-lever, mechanical change |
-| **measured lever** | A lever judged by a direct measure and a calendar guard, both declared before it merges, instead of an A/B replay (ADR-0047); the bundles are one, the fresh fixer in U3 is not. | small lever, plain lever |
+| **measured lever** | A lever judged by a direct measure declared before it merges and a calendar guard declared at calibrate after it, instead of an A/B replay (ADR-0047); the bundles are one, the fresh fixer in U3 is not. | small lever, plain lever |

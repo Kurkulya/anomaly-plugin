@@ -4039,6 +4039,14 @@ class BundleStoppedAfterAWriteTest(unittest.TestCase):
                                                           r'(?i)\bnever (?:re-?run|run again)\b'],
                             'no Close sentence of build SKILL.md stops and asks, never running again a bundle stopped after a step that writes')
 
+    def test_review_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
+        text = (PLUGIN / 'skills' / 'review' / 'SKILL.md').read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n## Steps', text, 'review SKILL.md has no Steps section')
+        steps = text.split('\n## Steps', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(steps), [r'(?i)\bbundle\b', r'(?i)\bstopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
+                                                          r'(?i)\bnever (?:re-?run|run again)\b'],
+                            'no Steps sentence of review SKILL.md stops and asks, never running again a bundle stopped after a step that writes')
+
 
 if __name__ == '__main__':
     unittest.main()

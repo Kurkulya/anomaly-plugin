@@ -73,14 +73,14 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 4. `Tests:` says UI: the `ui_check` port, `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]
 
-No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's implementer fixes it, a delta round, verify again. Then `build verify`.
+No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's first implementer fixes it, a delta round, verify again. Then `build verify`.
 
 **CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so; 2 or 4: stop, report, never green.
 
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.
 2. `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. Conflict: `git merge --abort`; the ticket's implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `build verify` on the new tip; back to 1.
+3. Conflict: `git merge --abort`; the ticket's first implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `ticket verified` on the new tip; back to 1.
 4. Lockfile changed: name each new dependency to the user, then `command install`. Codegen inputs changed: `command codegen` (pending verdict, I38).
 5. `git branch -d <ticket branch>`. Never push.
 

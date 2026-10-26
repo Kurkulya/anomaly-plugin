@@ -2918,6 +2918,8 @@ class BuildRunnerTest(unittest.TestCase):
             sentences = rule_sentences(reference.read_text(encoding='utf-8').replace('`', ''))
             assert_one_sentence(self, sentences, [r'(?i)\bfull verify\b', r'run_in_background', r'(?i)\bnotice\b'],
                                 'reference.md: no one sentence says the full verify starts with run_in_background and waits for its notice')
+            assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
+                                'reference.md: no one sentence restates that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
             self.assertFalse(any(re.search(r'(?i)\bfull verify runs in the foreground\b', sentence) for sentence in sentences),
                              'reference.md: a line still says the full verify runs in the foreground')
             assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify')],
@@ -3485,6 +3487,9 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='verify-in-background AC-2: a started full verify is handed back as waiting: <command id> verify and ends the run'):
             assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bend(?:s)? (?:your|its) run\b'],
                                 'runner.md: no one sentence hands back `waiting: <command id> verify` right after the start and ends the run')
+        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and hands back waiting only if the verify has not exited'):
+            assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
+                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
         with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
                                 'runner.md: the foreground rule does not name build\'s full verify as its one exception')

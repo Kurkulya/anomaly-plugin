@@ -132,6 +132,12 @@ class BuildCloseTest(BundleCase):
         self.assertIn('--docs is not a folder', err)
         self.assertEqual(self.read_ticket(), STARTED_TEXT)
 
+    def test_a_malformed_ticket_number_is_refused_before_any_step_runs(self):
+        """`--ticket` would fail inside `worklog add`, after `ticket result` had written `Status: done`."""
+        code, out, err = self.close('--ticket', '2')
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+
 
 class BundleStopTest(BundleCase):
     def test_a_step_that_exits_1_is_named_with_its_code_and_is_the_bundle_exit_code(self):

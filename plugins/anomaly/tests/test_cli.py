@@ -39,7 +39,7 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1496   # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise)
+    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1589  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise)
     CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1734  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
@@ -2849,7 +2849,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024 + 89 + 160   # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise)
+    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64 + 16# conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise); +16: the command-id line says it is no news (verify-in-background review, 2026-10-26; the user approved the raise)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
@@ -2888,6 +2888,10 @@ class BuildRunnerTest(unittest.TestCase):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'stop:', 'ask the user', 'answer', 'agent ID', span=300), 'no `stop:` hand-back is answered by agent ID')
         with self.subTest(rule='waiting is no news'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC), 'waiting:', 'no news', span=300), '`waiting:` is not taken as no news')
+        with self.subTest(rule='verify-in-background AC-3: a command id in waiting: has no hand-back to relay and is no news'):
+            assert_one_sentence(self, rule_sentences(self.RUNNER_DOC.read_text(encoding='utf-8').replace('`', '')),
+                                [r'waiting:', r'(?i)\bcommand id\b', r'(?i)\bno hand-back\b', r'(?i)\bno news\b', r'(?i)\bclose summary\b', r'stop:'],
+                                'RUNNER.md: no one sentence says a command id in `waiting:` has no hand-back to relay, is no news, and conduct waits for the close summary or `stop:`')
         with self.subTest(rule='a hand-back from an agent a waiting: line names goes to that runner'):
             self.assertTrue(self.near(self.folded(self.RUNNER_DOC).lower(), 'waiting:', 'verbatim', 'agent id', 'sendmessage', 'to that runner', 'no copy'),
                             'a hand-back from an agent ID a `waiting:` line names is not sent to that runner by agent ID with SendMessage, verbatim, with no copy kept')
@@ -2910,11 +2914,46 @@ class BuildRunnerTest(unittest.TestCase):
             run = fold(reference).split('one build runner per ticket', 1)[-1][:2500]
             self.assertTrue(self.near(run, 'waiting:', 'relays it to that runner', 'verbatim'),
                             'reference.md: the Run paragraph does not say conduct relays a hand-back a `waiting:` line names to that runner, verbatim')
+        with self.subTest(rule='verify-in-background AC-4: reference.md restates the background verify, the command-id hand-back and the foreground exception'):
+            sentences = rule_sentences(reference.read_text(encoding='utf-8').replace('`', ''))
+            assert_one_sentence(self, sentences, [r'(?i)\bfull verify\b', r'run_in_background', r'(?i)\bnotice\b'],
+                                'reference.md: no one sentence says the full verify starts with run_in_background and waits for its notice')
+            assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
+                                'reference.md: no one sentence restates that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
+            self.assertFalse(any(re.search(r'(?i)\bfull verify runs in the foreground\b', sentence) for sentence in sentences),
+                             'reference.md: a line still says the full verify runs in the foreground')
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify')],
+                                'reference.md: no sentence restates the `waiting: <command id> verify` hand-back')
+            assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
+                                'reference.md: the runner foreground rule does not name build\'s full verify as its one exception')
         with self.subTest(rule='ADR-0034: conduct no longer ignores waiting:'):
             self.assertNotIn('conduct ignores waiting:', fold(adr))
         with self.subTest(rule='ADR-0034: conduct sends it to that runner'):
             self.assertTrue(self.near(fold(adr), 'waiting:', 'sent to that runner', 'verbatim'),
                             'ADR-0034: the Decision does not say a reply a `waiting:` line names is sent to that runner, verbatim')
+
+    def test_adr_0044_records_the_background_verify_with_its_sections_its_option_b_its_risk_and_why_it_is_not_a_lever(self):
+        """verify-in-background AC-5: the new ADR has the house sections and a Decision that says why ADR-0040's lever rule does not apply."""
+        root = PLUGIN.parent.parent
+        if not (root / 'docs' / 'reference.md').is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        path = root / 'docs' / 'adr' / '0044-build-verify-runs-in-the-background.md'
+        self.assertTrue(path.is_file(), 'docs/adr/0044-build-verify-runs-in-the-background.md is missing')
+        text = path.read_text(encoding='utf-8')
+        for heading in ('Context', 'Decision', 'Why', 'Alternatives rejected', 'Accepted risks', 'Revisit', 'Sources'):
+            with self.subTest(heading=heading):
+                self.assertRegex(text, rf'(?m)^## {heading}\s*$', f'ADR-0044 has no "## {heading}" section')
+        section = lambda name: text.split(f'\n## {name}', 1)[1].split('\n## ', 1)[0]
+        with self.subTest(rule='Alternatives rejected names option B'):
+            assert_one_sentence(self, rule_sentences(section('Alternatives rejected')), [r'(?i)\boption B\b', r'(?i)\bforeground first\b', r'600'],
+                                'ADR-0044: Alternatives rejected does not name option B, foreground first, background only past the 600 s limit')
+        with self.subTest(rule='Accepted risks: an open item with owner VK and a revisit date'):
+            self.assertRegex(section('Accepted risks'), r'(?m)^- \[ \] .*\bOwner: VK\b.*\brevisit \d{4}-\d{2}-\d{2}\b', 'ADR-0044: no `- [ ]` risk with Owner: VK and a revisit date')
+            assert_one_sentence(self, rule_sentences(section('Accepted risks')), [r'(?i)\bwake-up\b', r'(?i)\b2 runs\b', r'(?i)\bone app version\b'],
+                                'ADR-0044: the risk does not say the runner wake-up rests on 2 runs in one app version')
+        with self.subTest(rule='Decision: not a lever under ADR-0040'):
+            assert_one_sentence(self, rule_sentences(section('Decision')), [r'(?i)\bnot a lever\b', r'ADR-0040', r'(?i)\bnot lost\b', r'(?i)\bnot a faster or cheaper build\b|\bfaster\b[^.;]*\bcheaper\b'],
+                                'ADR-0044: the Decision does not say the change is not a lever under ADR-0040 because its goal is a verify whose output is not lost, not a faster or cheaper build')
 
     def test_the_conduct_runner_doc_fits_in_1_KB(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
@@ -3398,6 +3437,13 @@ class BuildStopsTest(unittest.TestCase):
         self.assertRegex(verify, r'ticket verified.{0,100}\bboth\b|\bboth\b.{0,100}ticket verified',
                          'Verify does not write `ticket verified` only when both pass')
         self.assertRegex(verify, r'\blook\b.{0,80}\bwave\b|\bwave\b.{0,80}\blook\b', 'Verify does not say `look` ACs keep the wave check')
+        sentences = rule_sentences(self.BUILD.read_text(encoding='utf-8').split('**Verify**', 1)[1].split('**CI check**', 1)[0].replace('`', ''))
+        with self.subTest(rule='verify-in-background AC-1: the full verify starts with run_in_background and waits for its notice before ticket verified'):
+            assert_one_sentence(self, sentences, [r'command verify', r'run_in_background', r'(?i)\bwaits?\b[^.;]*\bnotice\b', r'before ticket verified'],
+                                'Verify: no one sentence starts `command verify` with `run_in_background` and waits for its notice before `ticket verified`')
+        with self.subTest(rule='verify-in-background AC-1: the ticket tip does not move while the verify runs'):
+            assert_one_sentence(self, sentences, [r'(?i)\btip\b', r'(?i)\b(?:does not|never|not) move\b|\bunchanged\b', r'(?i)\bwhile\b'],
+                                'Verify: no one sentence says the ticket tip does not move while the verify runs')
 
     def test_close_step_six_answers_last_ticket_of_the_session_from_frontier_when_last_ticket_is_auto_and_writes_the_auto_line(self):
         """Ticket 08's Tests line (Close step 6), D-66, D-6: yes when `frontier` lists no startable ticket after this close,
@@ -3437,6 +3483,16 @@ class BuildStopsTest(unittest.TestCase):
             self.assertRegex(text, r'waiting:.{0,200}\bwake with follow-ups still out\b', 'runner.md: waiting: does not cover waking with follow-ups still out')
         with self.subTest(rule='the reply may reach the runner relayed by its caller'):
             self.assertRegex(text, r'waiting:.{0,400}\brelay', 'runner.md: waiting: does not say the reply may come relayed by the caller')
+        sentences = rule_sentences(runner.read_text(encoding='utf-8').replace('`', ''))
+        with self.subTest(rule='verify-in-background AC-2: a started full verify is handed back as waiting: <command id> verify and ends the run'):
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bend(?:s)? (?:your|its) run\b'],
+                                'runner.md: no one sentence hands back `waiting: <command id> verify` right after the start and ends the run')
+        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and hands back waiting only if the verify has not exited'):
+            assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
+                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
+        with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
+            assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
+                                'runner.md: the foreground rule does not name build\'s full verify as its one exception')
 
 
 class AutoObserveTest(unittest.TestCase):

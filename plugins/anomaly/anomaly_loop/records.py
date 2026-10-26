@@ -557,6 +557,12 @@ def check_ticket_number(label, value):
         raise RecordError(f'{label} is {TICKET_NUMBER_DIGITS} ASCII digits (NN), got: {value!r}')
 
 
+def check_review_mode(mode):
+    """Refuse a work-unit mode that is not one of REVIEW_MODES."""
+    if mode not in REVIEW_MODES:
+        raise RecordError(f'a work-unit mode is one of {", ".join(REVIEW_MODES)}, got: {mode!r}')
+
+
 def is_ticket_time(value):
     """True for a time in the form a Metrics: line uses (TICKET_TIME_FORMAT)."""
     try:
@@ -587,8 +593,7 @@ def work_unit_record(feature, stage, session, day, *, started=None, ended=None, 
         check_ticket_number('a work-unit ticket', ticket)
         record['ticket'] = ticket
     if mode is not None:
-        if mode not in REVIEW_MODES:
-            raise RecordError(f'a work-unit mode is one of {", ".join(REVIEW_MODES)}, got: {mode!r}')
+        check_review_mode(mode)
         record['mode'] = mode
     return record
 

@@ -7,4 +7,4 @@ Read at SKILL.md step 9, before a wave's first `anomaly:runner` dispatch. CLI ca
 3. Any other `stop:`: ask the user, then send the answer to that runner by agent ID (SendMessage). A stop the answer does not clear stops the wave.
 4. `waiting:` names agent IDs or a command id. A hand-back from one of the agent IDs that reaches conduct: SendMessage it verbatim to that runner by agent ID, keep no copy. A command id has no hand-back to relay, so that line, like any other `waiting:`, is no news: wait for that runner's close summary or `stop:`.
 5. A run that ends with no close summary, `stop:`, `waiting:` line or stop before Merge tip stops the wave, naming the ticket; a new runner resumes that ticket from its ticket lines.
-6. A close summary or Branch tip: `log add` each observe candidate as `candidate: <line>`.
+6. A close summary or Branch tip: one `log add` with one text per observe candidate, `candidate: <line>`.

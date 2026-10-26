@@ -39,8 +39,8 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 9 * 1024 + 1589  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1734  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25)
+    BUILD_SKILL_MAX_BYTES = 11037  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise); +445: the small-diff combined review (+12, ticket 04) and the rest as headroom, of which the finish fixes take +100 (10801 → 11170) (time-levers-ab ticket 03, 2026-10-26; the user approved the raise 10805 → 11250); -213: the fresh fixer removed, the cap at the file's size plus 100 (10937 + 100 = 11037) (time-levers-ab ticket 06, D-46, 2026-10-26)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1834  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25); +100: one `log add` with several texts, the `ci watch` failure lines, `<unit folder>/NN` (time-levers-ab ticket 02, D-43, 2026-10-26)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -324,7 +324,7 @@ class SkillFileTest(unittest.TestCase):
     def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
         """Dogfood AC-11: `worklog add` consumes the start, so a later round's add had none to read."""
         section = self.delta_text()
-        self.assertIn('worklog start', section)
+        self.assertIn('review start', section)   # time-levers-ab ticket 02: `review start` runs `worklog start`
         self.assertIn('docs-only included', section)   # calibrate-fixes-1 ticket 05: every fix round gets a delta round
 
     def test_the_delta_row_gives_every_agent_whose_finding_was_fixed_a_delta_round_after_any_fix_round(self):
@@ -357,8 +357,8 @@ class SkillFileTest(unittest.TestCase):
     def test_the_lens_tally_call_passes_the_serious_count_and_step_9_defines_it(self):
         """Autopilot-loop ticket 01, AC-37 (D-31): the call line carries `--serious <n>`, the accepted Blocker and High findings."""
         text = self.REVIEW_SKILL.read_text(encoding='utf-8')
-        call = next(line for line in text.splitlines() if 'lens tally add' in line)
-        self.assertIn('--serious <n>', call)
+        call = next(line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} review close '))
+        self.assertIn(':<serious>', call)   # time-levers-ab ticket 02: the tally is the `--item` of `review close`
         step9 = ' '.join(next(line for line in text.splitlines() if line.startswith('9. ')).split())
         self.assertRegex(step9, r'(?i)\bserious\b[^.;]*\bBlocker\b[^.;]*\bHigh\b')
 
@@ -555,6 +555,27 @@ class SkillFileTest(unittest.TestCase):
         self.assertRegex(block, r'(?is)ticket mode[^.]*any other ticket|any other ticket[^.]*ticket mode')
         self.assertNotRegex(block, rf'(?is)(?:with|has|needs|having) an? `?{behaviour}`? AC[^.]{{0,40}}ticket mode|ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC')
         self.assertRegex(block, r'(?is)\b(?:risk|security)\b[^.]*\b(?:both|either)\b|\b(?:both|either)\b[^.]*\b(?:risk|security)\b')
+
+    def test_review_picks_combined_mode_for_a_small_behaviour_diff_and_ticket_mode_for_a_larger_diff_that_is_not_docs_only(self):
+        """Time-levers ticket 04, AC-16 and AC-17 (D-14, D-41; Amended 2026-10-26: skill text only, review/SKILL.md combined-mode
+        rule): 40 lines or fewer in 2 or fewer files, counting only source, config and script files, is combined; over either
+        limit, a diff that is not docs-only is ticket mode. AC-18's rest (risk adds security, docs-only and all-look-or-docs
+        stay combined) is held by the test above."""
+        sentences = rule_sentences(self.review_text())
+        assert_one_sentence(self, sentences, [r'(?i)\bcombined\b', r'\b40\b', r'\b2\b', r'(?i)\bsource\b', r'(?i)\bdocs\b', r'(?i)\btests?\b'],
+                            'no review sentence gives a diff of 40 lines or fewer in 2 or fewer files, counting only source, config and script files, combined mode')
+        assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)\b(?:over|more than|above|exceed\w*)\b', r'\b40\b', r'(?i)docs-only'],
+                            'no review sentence gives a diff over either limit that is not docs-only ticket mode')
+
+    def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
+        """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md:67 Review names the small-diff case where it
+        picks the mode; agents/code.md's combined line (:45) names the small diff."""
+        build = rule_sentences(self.build_text())
+        assert_one_sentence(self, build, [r'(?i)\bcombined\b', r'(?i)\bsmall[- ]diff\b'], 'no build sentence names the small diff beside combined mode')
+        lines = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8').splitlines()
+        combined = [line for line in lines if line.startswith('- combined')]
+        self.assertEqual(len(combined), 1, 'agents/code.md has no single combined line')
+        self.assertRegex(combined[0], r'(?i)\bsmall[- ]diff\b')
 
     def routes_sentences(self):
         """The build skill's SKILL.md and ROUTES.md as sentences, whitespace folded (a sentence ends at `. ` or `; `)."""
@@ -2137,7 +2158,7 @@ class ShipSkillTest(unittest.TestCase):
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
     SKILL_MAX_BYTES = 5 * 1024 + 730   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23); +25: no /clear line either then, conduct offers it after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +4: the light-path wording of step 8 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +545: the `mr cleanup` CLI line, the worktree removal and the "merged" sentence (time-levers ticket 06, D-32, 2026-10-25)
-    GATE_MAX_BYTES = 2 * 1024
+    GATE_MAX_BYTES = 2 * 1024 + 72   # +72: step 7 reads the `ci watch` failure lines and calls no `ci log` after exit 1 (time-levers-ab ticket 02, D-43, 2026-10-26)
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
     REAL_NAME = re.compile(r'(?i)\b(?:anomaly|claude|anthropic|jira|gitlab|github|glab)\b')   # a real product, company or project name
@@ -2390,7 +2411,7 @@ class ModelPickSkillTest(unittest.TestCase):
         """AC-17, AC-18: the calls sit in the CLI block, where the exact-form checks of test_pipeline_files read them."""
         text = self.build_text()
         cli_command = re.escape(constants.CLI_COMMAND)
-        for call in (r'lens tally add\b[^\n]*--lens model_pick\b', r'lens tally sum\b', r'observe apply\b'):
+        for call in (r'build close\b[^\n]*--model-pick-accepted\b', r'lens tally sum\b', r'observe apply\b'):   # time-levers-ab ticket 02: the tally is in `build close`
             with self.subTest(call=call):
                 self.assertRegex(text, rf'(?m)^{cli_command} {call}')
 
@@ -2849,7 +2870,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64 + 16# conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise); +16: the command-id line says it is no news (verify-in-background review, 2026-10-26; the user approved the raise)
+    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64 + 16 + 47# conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise); +16: the command-id line says it is no news (verify-in-background review, 2026-10-26; the user approved the raise); +47: the candidate lines in one `log add` (time-levers-ab ticket 02, D-43, 2026-10-26)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
@@ -3868,6 +3889,147 @@ class DecideSkillTest(unittest.TestCase):
     def test_skill_agents_maps_decide_to_survey_and_stress(self):
         """AC-14 (this ticket's part), D-7: the addenda test names each agent in the skill's files once both exist."""
         self.assertEqual(constants.SKILL_AGENTS.get('decide'), ('survey', 'stress'))
+
+
+class SkillsCallBundlesTest(unittest.TestCase):
+    """Time-levers-ab ticket 02 (AC-8 to AC-12, D-12, D-24, D-36, D-40, D-43 and their Amended lines): the build, review, conduct, RUNNER.md
+    and ship DOCS-GATE.md text that calls the bundle commands and the MR 1 command forms. The class sits at the end of the file, so no line above
+    it moves (docs cite test_cli.py by line). Key words in one rule sentence each, through `rule_sentences`; CLI-block lines are read as lines."""
+    SKILLS = PLUGIN / 'skills'
+    BUILD = SKILLS / 'build' / 'SKILL.md'
+    REVIEW = SKILLS / 'review' / 'SKILL.md'
+    CONDUCT = SKILLS / 'conduct' / 'SKILL.md'
+    RUNNER_DOC = SKILLS / 'conduct' / 'RUNNER.md'
+    GATE = SKILLS / 'ship' / 'DOCS-GATE.md'
+
+    def text(self, path):
+        self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
+        return path.read_text(encoding='utf-8')
+
+    def prose(self, path):
+        """The rule sentences of a doc outside its fenced blocks, backticks folded away."""
+        return rule_sentences(re.sub(r'(?ms)^```.*?^```', '', self.text(path)).replace('`', ''))
+
+    def cli_lines(self, path, command):
+        """The CLI-block lines of a doc that run `command` (the words after the CLI prefix)."""
+        prefix = f'{constants.CLI_COMMAND} {command} '
+        return [line for line in self.text(path).splitlines() if line.startswith(prefix)]
+
+    def assert_lines(self, path, command, tokens):
+        lines = self.cli_lines(path, command)
+        self.assertTrue(lines, f'{path.parent.name} has no `{command}` CLI line')
+        for token in tokens:
+            self.assertTrue(any(token in line for line in lines), f'no `{command}` CLI line of {path.parent.name} shows {token}')
+
+    def test_build_calls_build_start_verify_and_close_and_keeps_the_five_single_calls(self):
+        """AC-8, D-12, D-40: the CLI block shows the three bundle forms (Amended 2026-10-26 usage) and no line of the calls they bundle;
+        `ticket set-status`, `seams prune`, `seams add`, `ticket red` and `check pre-merge` stay as lines of their own."""
+        self.assert_lines(self.BUILD, 'build start', ['--feature'])
+        self.assert_lines(self.BUILD, 'build verify', ['--integration'])
+        self.assert_lines(self.BUILD, 'build close', ['--feature', '--session', '--branch'])
+        for command in ('ticket set-status', 'seams prune', 'seams add', 'ticket red', 'check pre-merge'):
+            self.assertTrue(self.cli_lines(self.BUILD, command), f'build lost its `{command}` CLI line')
+        for command in ('worklog start', 'ticket gate', 'ticket verified', 'ticket result', 'lens tally add', 'worklog add'):
+            self.assertEqual(self.cli_lines(self.BUILD, command), [], f'build still has a `{command}` CLI line the bundles replace')
+
+    def test_the_build_steps_name_each_bundle_and_the_single_call_that_follows_build_start(self):
+        """AC-8, D-40, by key tokens in one sentence each: Start calls `build start`, Verify `build verify`, Close `build close`; a
+        sentence keeps `ticket set-status` with `in-progress` as its own call (it also ends Start, so not inside `build start`)."""
+        sentences = self.prose(self.BUILD)
+        assert_one_sentence(self, sentences, [r'\bbuild start\b'], 'no sentence of build SKILL.md calls `build start`')
+        assert_one_sentence(self, sentences, [r'\bbuild verify\b'], 'no sentence of build SKILL.md calls `build verify`')
+        assert_one_sentence(self, sentences, [r'\bbuild close\b'], 'no sentence of build SKILL.md calls `build close`')
+        assert_one_sentence(self, sentences, [r'\bticket set-status\b', r'\bin-progress\b'],
+                            'no sentence of build SKILL.md calls `ticket set-status` with in-progress')
+
+    def test_review_calls_review_start_once_and_review_close_once_per_round_with_one_item_per_agent_at_its_last_round(self):
+        """AC-9, D-12, D-36: CLI block lines for the two bundles (Amended usage: `review start --feature`, `review close --feature --session`
+        with `--item`), none for the calls they bundle; one sentence each for the once-per-round close and the per-agent `--item`."""
+        self.assert_lines(self.REVIEW, 'review start', ['--feature'])
+        self.assert_lines(self.REVIEW, 'review close', ['--feature', '--session', '--item'])
+        for command in ('worklog start', 'ports', 'risk', 'ticket reviewed', 'lens tally add', 'worklog add'):
+            self.assertEqual(self.cli_lines(self.REVIEW, command), [], f'review still has a `{command}` CLI line the bundles replace')
+        sentences = self.prose(self.REVIEW)
+        assert_one_sentence(self, sentences, [r'\breview start\b'], 'no sentence of review SKILL.md calls `review start`')
+        assert_one_sentence(self, sentences, [r'\breview close\b', r'(?i)\bonce per round\b|\bonce a round\b|\beach round\b|\bevery round\b'],
+                            'no sentence of review SKILL.md calls `review close` once per round')
+        assert_one_sentence(self, sentences, [r'--item', r'(?i)\b(?:each|every|per|one)\b[^.;]{0,30}\bagent\b', r'(?i)\blast\b[^.;]*\bround\b'],
+                            'no sentence of review SKILL.md gives one `--item` per agent at that agent’s last round')
+
+    def test_conduct_writes_log_lines_that_follow_each_other_in_one_log_add_with_several_texts(self):
+        """AC-10, D-24: a `log add` CLI line with two or more quoted texts, and the Report step's sentence for `merge <NN-slug>` and
+        `stop <why>` says they go in one `log add`."""
+        lines = self.cli_lines(self.CONDUCT, 'log add')
+        self.assertTrue(any(len(re.findall(r"'[^']*'", line)) >= 2 for line in lines), 'no conduct `log add` CLI line shows several texts')
+        assert_one_sentence(self, self.prose(self.CONDUCT), [r'\blog add\b', r'merge <NN-slug>', r'stop <why>',
+                                                              r'(?i)\bone log add\b|\bone call\b|\bseveral texts\b|\btexts\b'],
+                            'no sentence of conduct SKILL.md writes `merge <NN-slug>` and `stop <why>` in one `log add` with several texts')
+
+    def test_the_runner_doc_writes_the_candidate_lines_in_one_log_add(self):
+        """AC-10, D-24, RUNNER.md half: the sentence of step 6 for the observe candidates puts them in one `log add`."""
+        assert_one_sentence(self, self.prose(self.RUNNER_DOC), [r'\blog add\b', r'\bcandidate: <line>', r'(?i)\bone log add\b|\bone call\b|\bseveral texts\b|\btexts\b'],
+                            'no sentence of RUNNER.md writes the `candidate: <line>` lines in one `log add` with several texts')
+
+    def test_ship_and_conduct_read_the_ci_watch_failure_lines_on_exit_1_and_call_no_ci_log_after_it(self):
+        """AC-11, D-24, by key tokens in one sentence each: the exit 1 sentence names the failure lines; another says no `ci log` call
+        follows. Ship's `ci watch` step is DOCS-GATE.md step 7 (Amended 2026-10-26)."""
+        for path in (self.CONDUCT, self.GATE):
+            with self.subTest(file=path.name):
+                sentences = self.prose(path)
+                assert_one_sentence(self, sentences, [r'\bfailure lines\b', r'\b1\b'],
+                                    f'no sentence of {path.name} reads the failure lines of exit 1')
+                assert_one_sentence(self, sentences, [r'(?i)\b(?:no|not|never|without)\b[^.;]{0,30}\bci log\b'],
+                                    f'no sentence of {path.name} says no `ci log` call follows')
+
+    def test_build_and_conduct_pass_a_ticket_as_unit_folder_slash_nn(self):
+        """AC-12, D-5, D-24 Amended: build names the `<unit folder>/NN` form in a sentence and shows it on the CLI lines that take a ticket;
+        conduct shows it (as `<unit folder>/NN` or `<unit>/NN`, its name for the folder) on its `ticket` lines."""
+        assert_one_sentence(self, self.prose(self.BUILD), [re.escape('<unit folder>/NN')],
+                            'no sentence of build SKILL.md names the `<unit folder>/NN` ticket form')
+        for command in ('build start', 'build verify', 'build close', 'ticket set-status', 'ticket red', 'check pre-merge'):
+            self.assert_lines(self.BUILD, command, ['<unit folder>/NN'])
+        for command in ('ticket show', 'ticket gate', 'ticket amend', 'ticket open'):
+            lines = self.cli_lines(self.CONDUCT, command)
+            self.assertTrue(lines, f'conduct has no `{command}` CLI line')
+            self.assertTrue(all(re.search(r'<unit(?: folder)?>/NN\b', line) for line in lines if '--after' not in line),
+                            f'a conduct `{command}` CLI line does not pass the ticket as `<unit folder>/NN`')
+
+
+class WarmImplementerFixRoundTest(unittest.TestCase):
+    """Time-levers-ab ticket 06 (AC-22, D-46, D-56): build's Review step sends every fix round to the same warm implementer.
+    Key words in one rule sentence, through `rule_sentences`."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def test_every_fix_round_goes_to_the_same_warm_implementer(self):
+        """AC-22: one Review sentence names every fix round, the same warm implementer."""
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n**Review**', text, 'build SKILL.md has no Review step')
+        review = text.split('\n**Review**', 1)[1].split('\n**', 1)[0]
+        assert_one_sentence(self, rule_sentences(review),
+                            [r'(?i)\b(?:every|each|any)\b[^.;]{0,20}\bfix rounds?\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
+                            'no Review sentence of build SKILL.md sends every fix round to the same warm implementer')
+
+
+class BundleStoppedAfterAWriteTest(unittest.TestCase):
+    """Time-levers-ab D-36 Amended 2026-10-26 (cumulative review): a `build close` or `review close` that stopped after a step
+    that writes is not run again; the skill stops and asks. Key words in one rule sentence, through `rule_sentences`."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def test_build_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n**Close**', text, 'build SKILL.md has no Close step')
+        close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(close), [r'\bbuild close that stopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
+                                                          r'(?i)\bnever (?:re-?run|run again)\b'],
+                            'no Close sentence of build SKILL.md stops and asks, never running again a build close stopped after a step that writes')
+
+    def test_review_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
+        text = (PLUGIN / 'skills' / 'review' / 'SKILL.md').read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n## Steps', text, 'review SKILL.md has no Steps section')
+        steps = text.split('\n## Steps', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(steps), [r'\breview close that stopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
+                                                          r'(?i)\bnever (?:re-?run|run again)\b'],
+                            'no Steps sentence of review SKILL.md stops and asks, never running again a review close stopped after a step that writes')
 
 
 if __name__ == '__main__':

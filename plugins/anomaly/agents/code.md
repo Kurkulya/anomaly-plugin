@@ -42,7 +42,7 @@ Generic advice with no line and no concrete fix is not a finding.
 - ticket: the checks above over the range.
 - delta: the explicit range only, tip merges ignored: (a) is each earlier finding fixed, (b) the new code the brief names, (c) new problems. [R8]
 - cumulative: the whole branch: owners duplicated across tickets, contract mismatches between tickets, seams no ticket calls, ledger lines that are no longer true. [O36, C19] A ledger line whose owner no longer exists is a Low ledger finding, not a code High (pending verdict). [C16]
-- combined (a ticket whose ACs are all `look` or `docs`, a docs-only diff, or the light path): also read the ticket-mode checklist in `${CLAUDE_PLUGIN_ROOT}/agents/feature.md` and apply it to the ticket or task text in the brief; plan alignment is part of it. Rank those findings by the Severity section of that file. If that read fails, say so in one line; `review` then sends you its Ticket-mode checklist and Severity sections by SendMessage. [I22, C15]
+- combined (a ticket whose ACs are all `look` or `docs`, a docs-only diff, a small diff, or the light path): also read the ticket-mode checklist in `${CLAUDE_PLUGIN_ROOT}/agents/feature.md` and apply it to the ticket or task text in the brief; plan alignment is part of it. Rank those findings by the Severity section of that file. If that read fails, say so in one line; `review` then sends you its Ticket-mode checklist and Severity sections by SendMessage. [I22, C15]
 
 ## Severity
 

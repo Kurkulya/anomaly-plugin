@@ -4026,5 +4026,19 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
 
+class BundleStoppedAfterAWriteTest(unittest.TestCase):
+    """Time-levers-ab D-36 Amended 2026-10-26 (cumulative review): a bundle that stopped after a step that writes is not run
+    again; the skill stops and asks. Key words in one rule sentence, through `rule_sentences`."""
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def test_build_close_step_stops_and_asks_and_never_runs_a_stopped_bundle_again(self):
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        self.assertIn('\n**Close**', text, 'build SKILL.md has no Close step')
+        close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(close), [r'(?i)\bbundle\b', r'(?i)\bstopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
+                                                          r'(?i)\bnever (?:re-?run|run again)\b'],
+                            'no Close sentence of build SKILL.md stops and asks, never running again a bundle stopped after a step that writes')
+
+
 if __name__ == '__main__':
     unittest.main()

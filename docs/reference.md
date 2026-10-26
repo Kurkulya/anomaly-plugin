@@ -2856,6 +2856,35 @@ text that is empty or has a line break, and a `log.md` that is a symlink stop th
 (from 1); a single refused text keeps the message `the text`. Put `--` before a text that starts with `-`. Cost numbers do not belong
 in `log.md`; the command does not check this.
 
+## Bundle commands
+
+```
+python plugins/anomaly/scripts/anomaly.py build  start <ticket> --feature <key> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py review start --feature <key> [--range <A..B>] [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py review close --feature <key> --session <id> [--mode <mode>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
+```
+
+`build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
+for a group of steps that need no judgment between them. Each bundle takes `--home` and `--data`
+and passes them to every step. The steps are the commands themselves, which stay and run alone with
+their own output and exit codes; a bundle copies none of their logic. All output is the steps' output.
+
+| Bundle | Steps, in order |
+| --- | --- |
+| `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
+| `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
+| `build close` | `ticket result`, `lens tally add --lens model_pick` only when `--model-pick-accepted` or `--model-pick-rejected` is given, `worklog add --stage build` |
+| `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
+| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, only when `--item` is given |
+
+A bundle stops at the first step that exits nonzero, runs no later step, prints
+`anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
+raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone.
+`ticket result`'s options reach it as given. `worklog start` and `worklog add` take only the key,
+stage, session and, in `review close`, the mode.
+
 ## Command line
 
 The skills run these; they are also usable by hand. Every command takes `--home <dir>`, and
@@ -2896,6 +2925,8 @@ python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>...
 python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
 python plugins/anomaly/scripts/anomaly.py upstream  defect|tuning <signature> --home <dir> [--comment <number> | --create] [--user-config <dir>] [--plugin-root <dir>]
 python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py build     start|verify|close ...
+python plugins/anomaly/scripts/anomaly.py review    start|close ...
 ```
 
 - `measure` scans transcripts into `metrics.jsonl` (see measure).
@@ -2917,6 +2948,7 @@ python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--re
 - `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
   subagent Bash check).
 - `ticket` takes an action; its options are in Tickets.
+- `build` and `review` are bundles of the commands above; see Bundle commands.
 - `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
   stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
   on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set

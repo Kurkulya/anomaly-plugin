@@ -53,6 +53,8 @@ COMMAND_MODULES = {
     'pkg-facts': 'pkg_facts',
     'terms-grep': 'terms_grep',
     'upstream': 'upstream',
+    'build': 'bundle',
+    'review': 'bundle',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

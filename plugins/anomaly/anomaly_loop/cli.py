@@ -7,7 +7,7 @@ in COMMAND_MODULES beside each top-level name it registers (COMMANDS derives fro
 0 for success, or 1 for a negative result that is not an error (`ticket gate` with an open or unreadable
 blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read, `upstream defect|tuning` with a plugin checkout or no target repository); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
 it prints one `anomaly:` line itself) and 5 (no pipeline yet: a plain message, not an error),
-documented in its help. 2 is only the error below, with one `anomaly:` line;
+documented in its help. A bundle (`build`, `review`) exits with the code of the step it stopped at. 2 is only the error below, with one `anomaly:` line;
 errors raise paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError or OSError and are printed as
 `anomaly: <message>` with exit 2; `progress` turns its read and git errors into JSON warnings with exit 0
 (ADR-0025), except that a `work-units.jsonl` or `metrics.jsonl` that cannot be opened reads as missing, with no

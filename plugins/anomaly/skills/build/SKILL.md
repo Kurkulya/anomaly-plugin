@@ -73,14 +73,14 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 4. `Tests:` says UI: the `ui_check` port, `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]
 
-No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's implementer fixes it, a delta round, verify again. Then `build verify`.
+No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's first implementer fixes it, a delta round, verify again. Then `build verify`.
 
 **CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so; 2 or 4: stop, report, never green.
 
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.
 2. `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. Conflict: `git merge --abort`; the ticket's implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `build verify` on the new tip; back to 1.
+3. Conflict: `git merge --abort`; the ticket's first implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `ticket verified` on the new tip; back to 1.
 4. Lockfile changed: name each new dependency to the user, then `command install`. Codegen inputs changed: `command codegen` (pending verdict, I38).
 5. `git branch -d <ticket branch>`. Never push.
 
@@ -89,7 +89,7 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 2. `seams add` per new single-owner seam, after a grep for a second owner; owner as `` `<path>` (`name`, …) ``.
 3. `ticket result`: `--branch` and every count, 0 included (resuming: only the counts you know); `--open` lists flakes and kept findings, if any.
 4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--model-pick-rejected 1`, else `--model-pick-accepted 1`, the other 0. Resuming (count unknown): add no line.
-5. `build close` runs steps 3, 4 (no line: no `--model-pick-*`), then `worklog add`.
+5. `build close` runs steps 3, 4 (no line: no `--model-pick-*`), then `worklog add`. A bundle that stopped after a step that writes is never run again: stop and ask.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`last_ticket` `auto`: yes if `frontier` lists no startable ticket, exit 1 too; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`, and, only if the user called you directly (not `conduct`), `anomaly:observe` auto mode.
 
 Only these ticket lines and `seams.md` change. [O47]

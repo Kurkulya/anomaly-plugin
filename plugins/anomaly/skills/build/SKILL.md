@@ -71,7 +71,7 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 
 **Verify**, after the last review fix (pending verdict, I15). Each step that applies:
 1. The agent's touched tests.
-2. One full verify: `command verify`, no changed-only selection, in the foreground, even after agent green; behaviour ticket with UI ACs: in the background while step 4's `ui_check` runs, `ticket verified` after both pass; `look` ACs: ROUTES.md (wave check only in a wave). [I16, I18]
+2. One full verify: `command verify` with `run_in_background`, no changed-only selection, even after agent green, and wait for its notice before `ticket verified`; the ticket tip does not move while it runs; behaviour ticket with UI ACs: step 4's `ui_check` runs at the same time, `ticket verified` after both pass; `look` ACs: ROUTES.md (wave check only in a wave). [I16, I18]
 3. `Tests:` says e2e: `command e2e` on the area specs plus `--only-changed`; full e2e only in CI. [I17]
 4. `Tests:` says UI: the `ui_check` port, `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]

@@ -16,7 +16,7 @@ In one unit the full suite took 290 s and 836 s. The 836 s run passed the 600 s 
 - A runner that starts the full verify hands back `waiting: <command id> verify` right after the start and ends its run. The runner's rule that starts every other agent or command in the foreground, several in one message, stays, with build's full verify as its one exception.
 - Conduct's `RUNNER.md` step 4: a command id in `waiting:` has no hand-back to relay; the line is no news, and conduct waits for that runner's close summary or `stop:`.
 - This is not a lever under ADR-0040 (and ADR-0043): its goal is a verify whose output is not lost, not a faster or cheaper build (user, 2026-10-26). It merges on its skill-text checks with no A/B replay.
-- Out of scope: the implementer brief's foreground gates (`plugins/anomaly/skills/build/BRIEFS.md`) and conduct's finish verify (`plugins/anomaly/skills/conduct/SKILL.md`); a later choice.
+- Out of scope: the implementer brief's foreground gates (`plugins/anomaly/skills/build/BRIEFS.md`) and conduct's finish verify (`plugins/anomaly/skills/conduct/SKILL.md`); a later choice (owner VK, revisit 2027-01-24).
 
 ## Why
 

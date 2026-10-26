@@ -3229,7 +3229,8 @@ only at the Run step, and the docs-pass brief
   needs in the foreground, several in one message, with one exception, build's full verify, and
   never ends a turn with only text while work runs. It hands back
   `waiting: <command id> verify` right after it starts the full verify with `run_in_background`
-  and ends its run; a command id has no hand-back to relay, so `conduct` reads that line as no
+  and ends its run (with `ui_check`, it starts both in one message and hands the line back after
+  `ui_check` ends, only if the verify has not exited); a command id has no hand-back to relay, so `conduct` reads that line as no
   news. A run that ends with none of these stops the wave, naming the ticket, and a new runner
   resumes the ticket from its ticket lines. Every brief a runner sends says that each answer, also
   after a resume, goes through SubagentHandback, and names agents by agent ID. `conduct` builds

@@ -2849,7 +2849,7 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64  # conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise)
+    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64 + 16# conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise); +16: the command-id line says it is no news (verify-in-background review, 2026-10-26; the user approved the raise)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 

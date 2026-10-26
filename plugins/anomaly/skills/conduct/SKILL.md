@@ -18,12 +18,12 @@ One plain command each, exactly this form: no chains, inline code, heredoc or re
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> conduct --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <main>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <unit>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <ticket> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <ticket> '<claim and what is true now>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <unit>/NN --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <unit>/NN
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <unit>/NN '<claim and what is true now>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <file> --after <AC-n/D-n> '<text>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket open <ticket> '<still open, or none>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit> --stage conduct '<event>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket open <unit>/NN '<still open, or none>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit> --stage conduct '<event>' '<next event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <tip> --max-min 30 --home '${user_config.home}' --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage conduct --session ${CLAUDE_SESSION_ID} --docs <unit> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --quiet --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
@@ -53,11 +53,11 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup --repo <main> --hom
 
 9. One chapter per wave (`mark_chapter`, if the tool exists). [O18] `log add` `wave <n>: <tickets>`, n = the `wave` lines of `log.md` plus 1. [O16] `anomaly:runner` per ticket in frontier order (`orchestrate` role, effort): the ticket's absolute path, `<wt>` as the checkout, "last review: no" (a one-ticket unit: "yes"). Its hand-backs and the inline fallback: RUNNER.md. A stop of build stops the wave. A parallel wave with `look` tickets: WAVES.md. [AC-21, C1, Amended 2026-10-09]
 10. With a remote, after each merge: a plain `git -C <wt> push -u origin <branch>`, never the base or the default branch, never forced; a refused push is printed, not retried. Then `log add` `push <sha>`. `check pre-push` is skipped: step 19 writes the gate lines. [O19, AC-23, Amended 2026-10-09] With no `push` line before this one in `log.md`: `anomaly:ship` for the draft MR, with `<wt>` as the checkout and the integration branch checked out. [O22, AC-25]
-11. `ci` port off its core default: after each push, `ci watch <tip> --max-min 30` in the background. Never hold the report for it; its result is a later event. Exit 3: run it again; 5: once more, still 5: say so, go on; 1, 2 or 4: a red tip. [O20, O28, AC-23]
+11. `ci` port off its core default: after each push, `ci watch <tip> --max-min 30` in the background. Never hold the report for it; its result is a later event. Exit 3: run it again; 5: once more, still 5: say so, go on; 1, 2 or 4: a red tip; on 1 read the failure lines it prints, no `ci log` after it. [O20, O28, AC-23]
 
 ## Report
 
-12. `log add`: `merge <NN-slug>` and `stop <why>`, one line each; no cost numbers. [AC-28]
+12. One `log add` with several texts: `merge <NN-slug>` and `stop <why>`, one text each; no cost numbers. [AC-28]
 13. `measure --quiet`, once; print nothing about it; a nonzero exit neither stops the run nor prints a line. Then `conduct status`; on its exit 2 "no lines for work unit" only: `worklog add`, then it again. [N6, AC-32] Print its five lines. With an MR, one more line: `MR size: <n> changed lines`, plus `, over budget` when n passes the `budget mr_lines` line of `ports`, n = insertions + deletions of `git -C <wt> diff --shortstat <base>...HEAD`, never a question; without one, nothing about size. [N2, N3, AC-29, AC-49]
 
 ## Go on or stop

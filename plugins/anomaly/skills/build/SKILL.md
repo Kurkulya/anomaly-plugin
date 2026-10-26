@@ -80,7 +80,7 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.
 2. `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. Conflict: `git merge --abort`; the ticket's first implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `ticket verified` on the new tip; back to 1.
+3. Conflict: `git merge --abort`; the ticket's first implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `build verify` on the new tip; back to 1.
 4. Lockfile changed: name each new dependency to the user, then `command install`. Codegen inputs changed: `command codegen` (pending verdict, I38).
 5. `git branch -d <ticket branch>`. Never push.
 

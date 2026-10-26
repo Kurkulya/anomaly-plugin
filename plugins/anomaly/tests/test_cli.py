@@ -4025,6 +4025,12 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
+    def test_the_implementer_brief_gives_a_fix_round_its_findings_and_the_ticket_range(self):
+        """AC-13, brief half: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
+        text = (PLUGIN / 'skills' / 'build' / 'BRIEFS.md').read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bfix round\b', r'(?i)\bfindings\b', re.escape('<integration>...<ticket tip>')],
+                            'no BRIEFS.md sentence gives a fix round its findings and the <integration>...<ticket tip> diff')
+
 
 class BundleStoppedAfterAWriteTest(unittest.TestCase):
     """Time-levers-ab D-36 Amended 2026-10-26 (cumulative review): a bundle that stopped after a step that writes is not run

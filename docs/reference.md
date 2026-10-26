@@ -2882,7 +2882,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
 raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone.
-`ticket result`'s options reach it as given. All four bundles take an optional `--ticket <NN>` and
+`ticket result`'s options reach it as given. `build start`, `build close`, `review start` and `review close` take an optional `--ticket <NN>`, and
 `build close` an optional `--docs <folder>`; they go to `worklog start` and `worklog add`, which check
 them, and without `--ticket` those calls run without it. `build close` refuses one model_pick count given
 alone, and `review close` refuses a malformed `--item`, before any step runs.

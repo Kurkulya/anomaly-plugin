@@ -103,12 +103,20 @@ class BuildCloseTest(BundleCase):
         tallied, logged = self.positions(out, 'tally: model_pick', 'work unit: unit build')
         self.assertLess(tallied, logged)
 
-    def test_with_ticket_the_build_worklog_line_carries_it(self):
-        """The worklog step gets --ticket from the bundle."""
-        code, out, err = self.close('--ticket', '02')
+    def test_with_ticket_the_start_and_the_worklog_line_share_it_and_docs_and_open_reach_their_steps(self):
+        """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and
+        `worklog add`, so the line carries `ticket` and the start it consumed; `--docs` adds `doc_bytes`; an
+        `--open` value that starts with `-` reaches `ticket result`."""
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', '--ticket', '02', *self.options())
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual([(row['stage'], row['ticket']) for row in self.jsonl(self.home, 'work-units.jsonl')],
-                         [('build', '02')])
+        write_text(self.root / 'docs' / 'a.md', 'text\n')
+        code, out, err = self.close('--ticket', '02', '--docs', str(self.root / 'docs'), '--open=-x')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('Open: -x', self.read_ticket())
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], row['ticket'], 'started' in row, row.get('doc_bytes')) for row in rows],
+                         [('build', '02', True, 5)])
 
     def test_one_model_pick_count_alone_is_refused_before_any_step_runs(self):
         """A lone count would fail inside `lens tally add`, after `ticket result` had written."""
@@ -173,6 +181,16 @@ class ReviewCloseTest(BundleCase):
         logged, tallied = self.positions(out, 'work unit: unit review', 'tally: code')
         self.assertLess(logged, tallied)
 
+    def test_with_ticket_after_review_start_with_ticket_the_worklog_line_carries_it_and_the_start(self):
+        """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and
+        `worklog add` of the review bundles."""
+        code, out, err = run_cli('review', 'start', '--feature', 'unit', '--ticket', '02', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        code, out, err = self.close('--ticket', '02')
+        self.assertEqual((code, err), (0, ''), out)
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], row['ticket'], 'started' in row) for row in rows], [('review', '02', True)])
+
     def test_without_reviewed_and_items_runs_worklog_add_alone(self):
         """AC-7, D-36."""
         self.write_ticket()
@@ -184,7 +202,8 @@ class ReviewCloseTest(BundleCase):
         self.assertIsNone(re.search(r'tally:', out))
 
     def test_a_malformed_item_fails_before_ticket_reviewed_and_worklog_add_write(self):
-        """The `--item` text is checked when the bundle's command line is parsed."""
+        """The `--item` text is checked when the bundle's command line is parsed (Amended 2026-10-26: a malformed
+        `--item` is refused before any step runs)."""
         path = self.write_ticket()
         code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:x:1')
         self.assertEqual(code, 2, (out, err))

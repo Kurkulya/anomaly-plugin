@@ -3995,35 +3995,19 @@ class SkillsCallBundlesTest(unittest.TestCase):
                             f'a conduct `{command}` CLI line does not pass the ticket as `<unit folder>/NN`')
 
 
-class FreshFixerRoutingTest(unittest.TestCase):
-    """Time-levers-ab ticket 03 (AC-13, AC-14, D-13): build's Review step routes a fix round by its findings. Key words in one rule
-    sentence each, through `rule_sentences`. AC-15 is an owner step outside the repo: no test."""
+class WarmImplementerFixRoundTest(unittest.TestCase):
+    """Time-levers-ab ticket 06 (AC-22, D-46, D-56): build's Review step sends every fix round to the same warm implementer.
+    Key words in one rule sentence, through `rule_sentences`."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
 
-    def review_sentences(self):
+    def test_every_fix_round_goes_to_the_same_warm_implementer(self):
+        """AC-22: one Review sentence names every fix round, the same warm implementer."""
         text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
         self.assertIn('\n**Review**', text, 'build SKILL.md has no Review step')
-        return rule_sentences(text.split('\n**Review**', 1)[1].split('\n**', 1)[0])
-
-    def test_a_fix_round_of_only_medium_low_or_nit_goes_to_a_fresh_implement_agent_on_the_implement_role(self):
-        """AC-13: one sentence names the Medium, Low and Nit round, a fresh anomaly:implement agent, the implement role, and
-        the findings, the ticket and the diff it is given."""
-        assert_one_sentence(self, self.review_sentences(),
-                            [r'\bMedium\b', r'\bLow\b', r'\bNit\b', r'(?i)\bonly\b', r'(?i)\bfresh\b', r'anomaly:implement',
-                             r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\bfindings\b', r'(?i)\bticket\b', r'(?i)\bdiff\b'],
-                            'no Review sentence sends a Medium, Low or Nit only fix round to a fresh anomaly:implement agent on the implement role')
-
-    def test_a_fix_round_with_a_blocker_or_high_open_stays_with_the_same_warm_implementer(self):
-        """AC-14: one sentence names Blocker and High and keeps the round with the same warm implementer."""
-        assert_one_sentence(self, self.review_sentences(),
-                            [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
-                            'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
-
-    def test_the_implementer_brief_gives_a_fix_round_its_findings_and_the_ticket_range(self):
-        """AC-13, brief half: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
-        text = (PLUGIN / 'skills' / 'build' / 'BRIEFS.md').read_text(encoding='utf-8').replace('`', '')
-        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bfix round\b', r'(?i)\bfindings\b', re.escape('<integration>...<ticket tip>')],
-                            'no BRIEFS.md sentence gives a fix round its findings and the <integration>...<ticket tip> diff')
+        review = text.split('\n**Review**', 1)[1].split('\n**', 1)[0]
+        assert_one_sentence(self, rule_sentences(review),
+                            [r'(?i)\b(?:every|each|any)\b[^.;]{0,20}\bfix rounds?\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
+                            'no Review sentence of build SKILL.md sends every fix round to the same warm implementer')
 
 
 class BundleStoppedAfterAWriteTest(unittest.TestCase):

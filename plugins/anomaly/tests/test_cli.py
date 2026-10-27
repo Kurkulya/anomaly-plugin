@@ -2045,7 +2045,7 @@ class DiagnoseSkillTest(unittest.TestCase):
     """Workflow-plan ticket 13 (AC-27): the diagnose skill's text, by key tokens. The rule trace against the
     brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'diagnose' / 'SKILL.md'
-    SKILL_MAX_BYTES = 5248   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording
+    SKILL_MAX_BYTES = 5280   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording; +32: step 3 names `anomaly:ui-check` (cost-levers ticket 04, 2026-10-27; the user approved the raise)
     ROOT = PLUGIN.parent.parent
 
     def text(self):

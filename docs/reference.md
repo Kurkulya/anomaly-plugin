@@ -2970,7 +2970,7 @@ python plugins/anomaly/scripts/anomaly.py review    start|close ...
   nothing to show is left out, except Experiment results, which always shows. The backlog
   section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
   closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
-  count with a comma for the dot), then the top problems and the top wins by score as two
+  count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
   lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
   `wins` label, so wins do not crowd problems out; a kind with no active entry has no list. The
   others are described under The digest, the last one being `## Addenda to re-check`. After the

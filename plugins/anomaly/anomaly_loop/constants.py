@@ -232,7 +232,7 @@ OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY, USER_STOPS_KEY)   # every p
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),
     ('implement', 'sonnet'),
-    ('implement_wide', 'opus'),
+    ('implement_wide', 'sonnet'),
     ('digest', 'sonnet'),
     ('survey', 'sonnet'),
     ('review', 'opus'),

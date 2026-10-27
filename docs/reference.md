@@ -215,7 +215,7 @@ override file (other commands use the first line). An extend port lists every su
 `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
 one `anomaly:` line naming the role and its file, the profile or the override file. Without the
-key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
+key: `explore` sonnet, `implement` sonnet, `implement_wide` sonnet, `digest` sonnet, `survey`
 sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
 opus, `stress` (the stress agent) opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
@@ -376,7 +376,7 @@ command hook_path = [unresolved]
 command byte_caps = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet [core default]
-model implement_wide = opus [core default]
+model implement_wide = sonnet [core default]
 model digest = sonnet [core default]
 model survey = sonnet [core default]
 model review = opus [core default]

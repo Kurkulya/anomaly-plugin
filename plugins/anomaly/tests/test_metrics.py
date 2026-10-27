@@ -247,6 +247,12 @@ class CostTest(Base):
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) * 2)
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-sonnet'], M + M * 1.25 + M * 5)
 
+    def test_an_agents_by_agent_part_values_sum_exactly_to_its_by_agent_value_when_each_part_is_under_a_microdollar(self):
+        """AC-9: "equals exactly": parts of 4e-7, 3.75e-7 and 4e-7 dollars sum to 1.175e-6, so by_agent is 1e-6."""
+        cost = self.cost([self.call('h1', 'claude-haiku-5-5', 'a-tiny', inp=4, w5m=3, read=40)])
+        self.assertEqual(cost['by_agent']['a-tiny'], 0.000001)
+        self.assertEqual(round(sum(cost['by_agent_part']['a-tiny'].values()), 6), cost['by_agent']['a-tiny'])
+
     def test_the_main_sessions_dollars_are_in_by_agent_under_main_so_by_agent_sums_to_total(self):
         """AC-1 amended: a call with no agent is the main session's; tokens_by_agent keeps no `main` key (D-2)."""
         M = self.M

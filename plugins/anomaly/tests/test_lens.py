@@ -397,6 +397,16 @@ class ObserveHandOffTest(LensCase):
         self.assertIn('lens: code logged (accepted 4, rejected 3)', out.splitlines())
         self.assertEqual(records.load_lenses(self.home)[0]['date'], TODAY)
 
+    def test_the_model_pick_wide_lens_is_accepted_and_apply_logs_it_like_model_pick(self):
+        """Cost-levers ticket 02, AC-6: `build` counts an `implement_wide` ticket's pick under `model_pick_wide`, apart from `model_pick`."""
+        self.add_ok('model_pick_wide', 0, 1)
+        self.add_ok('model_pick', 1, 0)
+        path, _ = self.summed()
+        code, out, err = self.apply(path)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lens_rows(), [(SID, 'model_pick_wide', 0, 1), (SID, 'model_pick', 1, 0)])
+        self.assertIn('lens: model_pick_wide logged (accepted 0, rejected 1)', out.splitlines())
+
     def test_a_revised_count_is_summed_and_reaches_home_beside_the_two_counts(self):
         """AC-97: `--revised` adds `revised` to the tally line, the summed batch line and the home line."""
         self.add_ok('code', 3, 1, revised=1)

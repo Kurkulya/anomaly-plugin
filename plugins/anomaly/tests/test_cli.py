@@ -2439,6 +2439,15 @@ class ModelPickSkillTest(unittest.TestCase):
         self.assertRegex(self.pick_item(), r'(?i)`implement_wide`[^.]{0,60}\b(?:no|not|never|without)\b'
                                            r'|\b(?:no|not|never|skip|without)\b[^.]{0,60}`implement_wide`')
 
+    def test_an_implement_wide_ticket_adds_a_model_pick_wide_line_rejected_at_two_fix_rounds_or_more(self):
+        """Cost-levers ticket 02, AC-8: one sentence of build's Close names `model_pick_wide`, `implement_wide`, the
+        2-or-more rule and the else case."""
+        close = self.build_text().split('**Close**', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(close.replace('`', '')),
+                            [r'\bmodel_pick_wide\b', r'\bimplement_wide\b', r'(?i)(?:2 or more|≥ ?2|>= ?2)',
+                             r'(?i)\brejected\b', r'(?i)\b(?:else|otherwise)\b[^.;]*\baccepted\b'],
+                            'no Close sentence adds a model_pick_wide line for an implement_wide ticket, rejected at 2 or more fix rounds, else accepted')
+
     def test_a_ticket_without_a_model_line_is_implement_and_gets_a_model_pick_line(self):
         """AC-17, Amended 2026-10-10: adhoc and light-path tickets have no `Model:` line."""
         self.assertRegex(self.pick_item(), r'(?i)\b(?:no|without|missing|lacks?)\b[^.]{0,40}`Model:`[^.]{0,80}`implement`(?![\w])'

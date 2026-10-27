@@ -3066,8 +3066,8 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   settings file: the settings reader, anywhere in it, and the pilot skill, which tells you where the
   clear allow rule goes; its exemption is the one literal `.claude/settings.local.json`, so any other
   settings file name in it is still reported ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
-- This reference (`docs/reference.md`) names every command group of `--help` and every `<group> <action>` pair of
-  `<group> --help`.
+- This reference (`docs/reference.md`) holds a `## Command line` section equal to what `tests/reference_commands.py`
+  prints; the drift test in `tests/test_cli.py` checks it.
 - No doc of `build` or `review` other than `SKILL.md`, nor any file under `plugins/anomaly/docs/`, holds a `${…}`
   placeholder: in a skill
   folder Claude Code fills `${CLAUDE_PLUGIN_ROOT}`-style placeholders only in `SKILL.md`

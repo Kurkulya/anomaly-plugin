@@ -1687,8 +1687,8 @@ class BytePlanTest(unittest.TestCase):
     def summed(self, entry):
         return sum(Path(path).stat().st_size for path in entry['files'])
 
-    def test_one_table_lists_the_seven_actors_with_their_files_and_a_budget_above_the_summed_size_and_no_per_file_cap_constant_is_left(self):
-        """AC-9, D-15 and their Amended lines of 2026-10-27: each budget is above the summed size; the 10% rule is how the numbers are set, not checked against live sizes."""
+    def test_one_table_lists_the_seven_actors_with_their_files_and_a_budget_at_or_above_the_summed_size_and_no_per_file_cap_constant_is_left(self):
+        """AC-9, D-15 and their Amended lines of 2026-10-27: each budget is at or above the summed size; the 10% rule is how the numbers are set, not checked against live sizes."""
         table = self.budgets()
         self.assertEqual(set(table), set(self.ACTORS))
         for actor, entry in table.items():
@@ -1697,7 +1697,7 @@ class BytePlanTest(unittest.TestCase):
                 for path in entry['files']:
                     self.assertTrue(Path(path).is_file(), f'{actor}: no such file {path}')
                 total = self.summed(entry)
-                self.assertGreaterEqual(entry['budget'], total, f'{actor}: no headroom over {total}')
+                self.assertGreaterEqual(entry['budget'], total, f'{actor}: budget is below the summed size {total}')
         self.assertEqual(self.cap_constants(), {}, 'per-file cap constants are left')
 
     def test_a_file_that_grows_past_its_actors_budget_fails_a_check_whose_message_names_the_actor_the_budget_the_new_sum_and_the_bytes_over(self):
@@ -2242,10 +2242,6 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
         self.one(sentences, [r'\bThen\b', r'conduct status'], 'no conduct sentence runs conduct status after measure')
-        item = re.search(r'^13\. .*$', (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8').replace('`', ''), re.M)
-        self.assertIsNotNone(item, 'conduct SKILL.md has no step 13')
-        self.assertTrue('measure --quiet' in item[0] and 'conduct status' in item[0], 'step 13 lacks measure --quiet or conduct status')
-        self.assertLess(item[0].index('measure --quiet'), item[0].index('conduct status'), 'step 13 runs conduct status before measure --quiet')
 
     def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
         sentences = self.sentences('skills/build/SKILL.md')

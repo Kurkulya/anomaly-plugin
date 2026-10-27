@@ -358,3 +358,5 @@ RISK_REPO_AREA = 'repo layer'        # the area of the globs `risk_patterns` add
 RISK_GLOB_EXCEPTIONS = {
     '*token*': ('*designtoken*', '*design-token*', '*design_token*', '*tokens.css', '*tokens.scss', '*tokens.less'),
 }
+
+LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache

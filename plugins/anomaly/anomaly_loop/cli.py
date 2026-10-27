@@ -29,7 +29,6 @@ from . import gitrepo, glab, paths, records
 # `--help` and an unknown name import every module. tests/test_cli.py checks it against the modules.
 COMMAND_MODULES = {
     'measure': 'metrics',
-    'index': 'index',
     'observe': 'observe',
     'digest': 'digest',
     'assess': 'assess',

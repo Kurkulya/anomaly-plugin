@@ -33,7 +33,7 @@ class RegistryTest(unittest.TestCase):
     def test_every_command_module_resolves_and_registers_its_subcommand(self):
         self.assertEqual(len(cli.COMMANDS), len(set(cli.COMMANDS)))
         parser = cli.build_parser()
-        for name in ('measure', 'index', 'digest'):
+        for name in ('measure', 'digest'):
             self.assertTrue(callable(parser.parse_args([name]).handler))
 
 
@@ -600,7 +600,7 @@ class ErrorContractTest(unittest.TestCase):
 
     def test_a_usage_error_prints_one_anomaly_line_and_exits_2(self):
         for argv in ([], ['no-such-command'], ['observe', 'apply'], ['calibrate', 'decide', '--signature', 'x',
-                                                                     '--result', 'maybe'], ['index', '--nope']):
+                                                                     '--result', 'maybe'], ['digest', '--nope']):
             with self.subTest(argv=argv):
                 code, out, err = run_cli(*argv)
                 self.assertEqual((code, out), (2, ''))

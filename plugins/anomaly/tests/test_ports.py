@@ -954,8 +954,20 @@ class ResolverTest(PortsCase):
 
 
 class ForStageTest(PortsCase):
-    """Ticket lighter-plugin 06: `ports --for <stage>`. The stage table is assumed to be `ports.STAGE_PORTS`, a dict
-    of stage name -> the port names and model-role names that stage uses (a tuple or set per stage)."""
+    """Ticket lighter-plugin 06: `ports --for <stage>`. The stage table is `ports.STAGE_PORTS`, a dict of stage name
+    -> the port names and model-role names that stage uses (a tuple per stage, empty when it uses none)."""
+
+    NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
+        'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:220)'},
+        'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
+        'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:59)'},
+    }
+    VIA_COMMAND = {   # stage -> {port or role: the CLI command the stage runs that reaches it}
+        'ship': {'mr': '`mr put` (ship/SKILL.md:26) runs the mr tool',
+                 'ci': '`ci watch` (ship/SKILL.md:28) runs the ci tool',
+                 'tracker': 'the tracker re-check (ship/SKILL.md:44) reads the tracker'},
+        'pilot': {'mr': '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool'},
+    }
 
     def stage_table(self):
         return ports.STAGE_PORTS   # read inside the test: a missing table fails this test, not the module
@@ -974,7 +986,6 @@ class ForStageTest(PortsCase):
                 expected = [line for line in full_out.splitlines()
                             if LINE.fullmatch(line) and LINE.fullmatch(line)[1] in ('port', 'model')
                             and LINE.fullmatch(line)[2].split('.')[0] in names]
-                self.assertTrue(expected)
                 self.assertEqual(out.splitlines(), expected)
                 parse(out)
 
@@ -993,17 +1004,23 @@ class ForStageTest(PortsCase):
     def test_each_stage_table_entry_matches_the_ports_and_model_roles_its_skill_names(self):
         """AC-18: a port or role is "named" when the stage's SKILL.md holds it as a backticked token. The known
         names are the port names of constants.PORTS and the roles of constants.MODEL_ROLES; any other backticked
-        token is ignored. A stage with a SKILL.md but no table entry counts as an empty entry."""
+        token is ignored, and so is a NOT_MENTIONS token of that stage. A port a stage reaches only through a CLI
+        command it runs (VIA_COMMAND, with its reason) counts as named. Every skill folder has a table entry, empty
+        when the stage uses no port."""
         known = {name for name, *_ in constants.PORTS} | {role for role, _ in constants.MODEL_ROLES}
         skills = Path(__file__).resolve().parent.parent / 'skills'
         table = self.stage_table()
         stages = {folder.name for folder in skills.iterdir() if (folder / 'SKILL.md').is_file()} | set(table)
         for stage in sorted(stages):
             with self.subTest(stage=stage):
+                self.assertIn(stage, table, f'{stage}: a skill folder with no table entry')
                 path = skills / stage / 'SKILL.md'
                 text = path.read_text(encoding='utf-8') if path.is_file() else ''
-                named = set(re.findall(r'`([a-z_]+)`', text)) & known
-                listed = set(table.get(stage, ()))
+                backticked = set(re.findall(r'`([a-z_]+)`', text)) & known
+                not_mentions = set(self.NOT_MENTIONS.get(stage, {}))
+                self.assertEqual(not_mentions - backticked, set(), f'{stage}: a NOT_MENTIONS token its SKILL.md lacks')
+                named = (backticked - not_mentions) | set(self.VIA_COMMAND.get(stage, {}))
+                listed = set(table[stage])
                 self.assertEqual(listed - named, set(), f'{stage}: in the table, not named by its SKILL.md')
                 self.assertEqual(named - listed, set(), f'{stage}: named by its SKILL.md, missing from the table')
 

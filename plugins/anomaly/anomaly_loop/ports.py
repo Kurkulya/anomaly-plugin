@@ -60,21 +60,24 @@ CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
 MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
-STAGE_PORTS = {   # stage (a skill folder) -> the ports and model roles its SKILL.md names in backticks; `ports --for`
+STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md names in backticks or its CLI calls reach
     'architecture': ('explore',),
     'assess': ('digest',),
     'build': ('commit', 'branch', 'test_writer', 'implement', 'implementer', 'implement_wide', 'ui_check', 'browse'),
-    'calibrate': ('digest', 'commit', 'branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
+    'calibrate': ('commit','branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
     'conduct': ('branch', 'explore', 'deep_analysis', 'orchestrate', 'ci', 'implementer', 'implement_wide', 'ui_check',
                 'browse'),
     'decide': ('survey', 'stress'),
     'diagnose': ('gather', 'explore', 'ui_check', 'browse'),
-    'explore': ('feedback', 'implementer', 'implement', 'explore'),
+    'explore': ('feedback', 'implementer', 'implement'),
     'interview': ('issue_source', 'gather', 'explore'),
-    'observe': ('digest', 'review'),
+    'measure': (),
+    'observe': ('digest',),
+    'pilot': ('mr',),
     'research': ('survey',),
     'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
                'review', 'ui_check', 'browse'),
+    'ship': ('mr', 'ci', 'tracker'),
     'slice': ('gather', 'key_line', 'implement_wide', 'implement'),
     'specify': ('gather', 'adr_folder'),
     'tests': ('survey',),

@@ -223,7 +223,7 @@ class ModelRolesTest(PortsCase):
         self.assertEqual({role: found[role] for role in MODEL_ROLES if role not in (*REVIEW_LENSES, COMBINED)}, {
             'explore': ('sonnet', 'core default'),
             'implement': ('sonnet', 'core default'),
-            'implement_wide': ('opus', 'core default'),
+            'implement_wide': ('sonnet', 'core default'),   # cost-levers ticket 07, AC-24
             'digest': ('sonnet', 'core default'),
             'survey': ('sonnet', 'core default'),
             'review': ('opus', 'core default'),

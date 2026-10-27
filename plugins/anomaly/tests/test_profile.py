@@ -178,11 +178,10 @@ class TicketKeyTest(unittest.TestCase):
         pattern = self.pattern('---\nticket_key: "PRJ\\d+"\n---\n')
         self.assertEqual(pattern.findall('feat/PRJ42/x'), ['PRJ42'])
 
-    def test_placeholder_value_falls_back_to_default(self):
-        self.assertEqual(self.pattern('---\nticket_key: <regex>\n---\n').pattern, constants.DEFAULT_TICKET_KEY)
-
-    def test_blank_value_falls_back_to_default(self):
-        self.assertEqual(self.pattern('---\nticket_key:\n---\n').pattern, constants.DEFAULT_TICKET_KEY)
+    def test_placeholder_or_blank_value_falls_back_to_default(self):
+        for case, text in (('placeholder', '---\nticket_key: <regex>\n---\n'), ('blank', '---\nticket_key:\n---\n')):
+            with self.subTest(case=case):
+                self.assertEqual(self.pattern(text).pattern, constants.DEFAULT_TICKET_KEY)
 
     def test_invalid_pattern_falls_back_to_default_and_is_reported(self):
         loaded = profile.Profile(values=profile.parse_profile('---\nticket_key: [oops\n---\n'), exists=True)

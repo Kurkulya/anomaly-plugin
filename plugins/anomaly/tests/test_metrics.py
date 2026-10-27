@@ -822,10 +822,14 @@ class PromptTest(Base):
 
 
 class RedactTest(unittest.TestCase):
-    def test_long_token_runs_removed(self):
-        text = metrics.redact('key abcDEF0123456789abcdef0123456789 end')
-        self.assertNotIn('0123456789abcdef', text)
-        self.assertIn('end', text)
+    def test_long_token_runs_and_emails_removed_and_the_text_around_them_kept(self):
+        for case, source, removed, kept in (
+                ('long_token_run', 'key abcDEF0123456789abcdef0123456789 end', '0123456789abcdef', 'end'),
+                ('email', 'mail someone.name@example.org please', '@', 'please')):
+            with self.subTest(case=case):
+                text = metrics.redact(source)
+                self.assertNotIn(removed, text)
+                self.assertIn(kept, text)
 
     def test_hex_and_base64_runs(self):
         for secret in ('deadbeef' * 5, 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=', 'a1B2c3D4e5F6g7H8i9J0k1'):
@@ -834,11 +838,6 @@ class RedactTest(unittest.TestCase):
     def test_short_words_and_plain_paths_kept(self):
         self.assertEqual(metrics.redact('fix the login bug in src/app'), 'fix the login bug in src/app')
         self.assertIn('shared-team-policy-repo/plugins', metrics.redact('see shared-team-policy-repo/plugins now'))
-
-    def test_emails_removed(self):
-        text = metrics.redact('mail someone.name@example.org please')
-        self.assertNotIn('@', text)
-        self.assertIn('please', text)
 
     def test_url_query_removed_but_path_kept(self):
         text = metrics.redact('open https://example.com/a/b?code=abc&state=xyz now')

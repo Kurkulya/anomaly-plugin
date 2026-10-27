@@ -57,28 +57,21 @@ class AddTest(LogCase):
         self.assertEqual(self.listing(), sorted([*before, str(Path('.anomaly/unit/log.md'))]))
         self.assertEqual(self.listing(self.folder), ['log.md'])
 
-    def test_an_existing_file_keeps_its_line_ending_and_earlier_bytes(self):
-        self.log.write_bytes(b'2026-10-03 09:00 build: old\r\n')
-        self.add_ok('new')
-        self.assertEqual(self.log.read_bytes(),
-                         b'2026-10-03 09:00 build: old\r\n' + f'{STAMP} build: new\r\n'.encode())
-
-    def test_a_line_feed_file_stays_line_feed(self):
-        self.log.write_bytes(b'2026-10-03 09:00 build: old\n')
-        self.add_ok('new')
-        self.assertEqual(self.log.read_bytes(),
-                         b'2026-10-03 09:00 build: old\n' + f'{STAMP} build: new\n'.encode())
+    def test_an_existing_file_keeps_its_line_ending_and_earlier_bytes_and_gets_a_final_newline_when_it_has_none(self):
+        for case, before, ending in (('crlf_keeps_its_ending', b'2026-10-03 09:00 build: old\r\n', b'\r\n'),
+                                     ('line_feed_stays_line_feed', b'2026-10-03 09:00 build: old\n', b'\n'),
+                                     ('no_final_newline_gets_one', b'2026-10-03 09:00 build: old', b'\n')):
+            with self.subTest(case=case):
+                self.log.write_bytes(before)
+                self.add_ok('new')
+                after = before if before.endswith(b'\n') else before + b'\n'
+                self.assertEqual(self.log.read_bytes(), after + f'{STAMP} build: new'.encode() + ending)
 
     def test_a_folder_outside_anomaly_is_still_allowed(self):
         other = self.root / 'old-layout' / 'docs'
         other.mkdir(parents=True)
         self.add_ok('ok', 'build', folder=other)
         self.assertEqual((other / 'log.md').read_bytes(), f'{STAMP} build: ok\n'.encode())
-
-    def test_a_file_without_a_final_newline_gets_one_before_the_new_line(self):
-        self.log.write_bytes(b'2026-10-03 09:00 build: old')
-        self.add_ok('new')
-        self.assertEqual(self.log.read_bytes(), b'2026-10-03 09:00 build: old\n' + f'{STAMP} build: new\n'.encode())
 
     def test_a_crlf_or_bom_file_without_a_final_newline_keeps_its_ending_and_bom(self):
         for name, before, ending in (('crlf', b'a\r\nb', b'\r\n'), ('bom', b'\xef\xbb\xbfold', b'\n')):

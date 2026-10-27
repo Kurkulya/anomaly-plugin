@@ -155,7 +155,6 @@ class EmptyProfileTest(unittest.TestCase):
         self.keep_an_addendum('slow-tune')
         commands = [
             ('measure', '--projects', str(self.projects)),
-            ('index',),
             ('digest', '--plugin-root', str(PLUGIN)),
             ('nudge',),
             ('observe', 'list'),

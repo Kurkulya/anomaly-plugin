@@ -124,8 +124,8 @@ profile and the repo override files.
 
 ## Documentation
 
-- [docs/reference.md](docs/reference.md): the full reference, with every skill, command, file
-  format and rule.
+- [docs/reference.md](docs/reference.md): the full reference of commands, file
+  formats and rules; it summarises each skill and links its SKILL.md.
 - [CONTEXT.md](CONTEXT.md): the glossary.
 - [docs/adr/](docs/adr/): why each decision was made.
 - [plugins/anomaly/docs/formats.md](plugins/anomaly/docs/formats.md): the shapes of stories,

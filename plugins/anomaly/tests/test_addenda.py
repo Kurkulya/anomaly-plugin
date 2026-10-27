@@ -201,17 +201,15 @@ class PrintTest(AddendaCase):
         self.assertIn(self.HAND_OVER.format(agent='implement'), out)
         self.assertIn('Run the red test first.', out)
 
-    def test_build_prints_no_implement_addendum_when_the_implementer_port_is_replaced(self):
-        """D-44 Amended 2026-10-24: a profile adapter replaces the port, so its agent is not `anomaly:implement`."""
+    def test_build_prints_no_implement_addendum_when_the_implementer_port_or_one_stack_line_of_it_is_replaced(self):
+        """D-44 Amended 2026-10-24: a profile adapter replaces the port, so its agent is not `anomaly:implement`. A
+        stack the profile names runs its own agent, so `anomaly:implement` may not be the implementer either."""
         self.add('implement', 'Run the red test first.', agent=True)
-        write_text(self.home / constants.PROFILE_FILE, '---\nimplementers: some-agent\n---\n')
-        self.assertEqual(self.printed('build'), '')
-
-    def test_build_prints_no_implement_addendum_when_one_stack_line_of_the_implementer_port_is_replaced(self):
-        """A stack the profile names runs its own agent, so `anomaly:implement` may not be the implementer."""
-        self.add('implement', 'Run the red test first.', agent=True)
-        write_text(self.home / constants.PROFILE_FILE, '---\nimplementers:\n  stack-a: some-agent\n---\n')
-        self.assertEqual(self.printed('build'), '')
+        for case, profile in (('port_replaced', '---\nimplementers: some-agent\n---\n'),
+                              ('one_stack_line_replaced', '---\nimplementers:\n  stack-a: some-agent\n---\n')):
+            with self.subTest(case=case):
+                write_text(self.home / constants.PROFILE_FILE, profile)
+                self.assertEqual(self.printed('build'), '')
 
     def test_ports_that_cannot_be_read_are_one_warning_line_and_not_a_stop(self):
         """An override file that is not UTF-8: build's port agents are skipped with one warning naming both ports."""

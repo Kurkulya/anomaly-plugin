@@ -348,18 +348,14 @@ class FailureTests(CommandTestCase):
         self.assertRegex(out, r"FETCH FAILED.*npm:zod|npm:zod.*FETCH FAILED")
         self.assertEqual(table_rows(out), [["npm:zod"] + ALL_UNKNOWN, ["pub:riverpod"] + RIVERPOD_VALUES])
 
-    def test_malformed_response_is_treated_as_a_failed_fetch(self):
-        code, out, _ = self.run_main(["pub:brokenpkg", "npm:zod"])
-        self.assertEqual(code, 1)
-        self.assertRegex(out, r"FETCH FAILED.*pub:brokenpkg|pub:brokenpkg.*FETCH FAILED")
-        self.assertEqual(table_rows(out), [["pub:brokenpkg"] + ALL_UNKNOWN, ["npm:zod"] + ZOD_VALUES])
-
-    def test_pub_discontinued_flag_of_the_wrong_type_is_a_failed_fetch(self):
-        # isDiscontinued is the string "false", not a bool: a wrong type is a FETCH FAILED, not "yes"
-        code, out, _ = self.run_main(["pub:badflag", "npm:zod"])
-        self.assertEqual(code, 1)
-        self.assertRegex(out, r"FETCH FAILED.*pub:badflag|pub:badflag.*FETCH FAILED")
-        self.assertEqual(table_rows(out), [["pub:badflag"] + ALL_UNKNOWN, ["npm:zod"] + ZOD_VALUES])
+    def test_malformed_response_or_a_wrong_typed_flag_is_treated_as_a_failed_fetch(self):
+        # badflag: isDiscontinued is the string "false", not a bool: a wrong type is a FETCH FAILED, not "yes"
+        for case, spec in (('malformed_response', "pub:brokenpkg"), ('discontinued_flag_of_the_wrong_type', "pub:badflag")):
+            with self.subTest(case=case):
+                code, out, _ = self.run_main([spec, "npm:zod"])
+                self.assertEqual(code, 1)
+                self.assertRegex(out, rf"FETCH FAILED.*{spec}|{spec}.*FETCH FAILED")
+                self.assertEqual(table_rows(out), [[spec] + ALL_UNKNOWN, ["npm:zod"] + ZOD_VALUES])
 
     def test_response_at_the_five_megabyte_cap_is_a_failed_fetch(self):
         # The cap sits inside the real `fetch`, below the seam the other tests replace, so this test

@@ -23,12 +23,16 @@ class HomeTest(PathsBase):
         env = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-env')}
         self.assertEqual(paths.resolve_home(str(self.root / 'from-option'), env), self.root / 'from-option')
 
-    def test_env_wins_over_default(self):
+    def test_env_wins_over_default_also_when_the_option_is_an_unfilled_placeholder(self):
         env = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_home(None, env), self.root / 'from-env')
+        for case, option in (('no_option', None), ('unfilled_placeholder', '${user_config.home}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_home(option, env), self.root / 'from-env')
 
-    def test_default_is_claude_anomaly_under_the_user_folder(self):
-        self.assertEqual(paths.resolve_home(None, {}), self.root / '.claude' / 'anomaly')
+    def test_default_is_claude_anomaly_under_the_user_folder_also_when_the_option_is_an_unfilled_placeholder(self):
+        for case, option in (('no_option', None), ('unfilled_placeholder', '${user_config.home}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_home(option, {}), self.root / '.claude' / 'anomaly')
 
     def test_tilde_is_expanded_in_option_env_and_default(self):
         expected = self.root / '.claude' / 'anomaly'
@@ -39,14 +43,6 @@ class HomeTest(PathsBase):
     def test_blank_values_count_as_unset(self):
         env = {'CLAUDE_PLUGIN_OPTION_HOME': '  '}
         self.assertEqual(paths.resolve_home('', env), self.root / '.claude' / 'anomaly')
-
-
-    def test_unfilled_placeholder_counts_as_unset_and_falls_through_to_default(self):
-        self.assertEqual(paths.resolve_home('${user_config.home}', {}), self.root / '.claude' / 'anomaly')
-
-    def test_unfilled_placeholder_falls_through_to_env(self):
-        env = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_home('${user_config.home}', env), self.root / 'from-env')
 
     def test_placeholder_only_counts_when_it_is_the_whole_value(self):
         self.assertEqual(paths.resolve_home('${user_config.home}/x', {}), Path('${user_config.home}/x'))

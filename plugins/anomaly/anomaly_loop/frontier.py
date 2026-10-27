@@ -133,6 +133,27 @@ def read(folder):
     return tickets, entries
 
 
+def read_tolerant(folder):
+    """(tickets, entries, warnings): each numbered ticket file loaded with ticket.load and classified alone with
+    classify; a ticket that fails either is left out and named in a warning. A unit with no tickets folder (before
+    slice) has none. The error-tolerant counterpart of `read`."""
+    tickets_dir = folder / check.TICKETS_DIR
+    tickets, entries, warnings = [], [], []
+    for path in ticket_paths(tickets_dir):
+        try:
+            parsed = ticket.load(path)[1]
+            found, errors = classify(tickets_dir, [(path, parsed)])
+        except (RecordError, OSError) as error:
+            warnings.append(f'{path.name}: {error}')
+            continue
+        if errors:
+            warnings.extend(errors)
+            continue
+        tickets.append((path, parsed))
+        entries.extend(found)
+    return tickets, entries, warnings
+
+
 def look(folder):
     """(lines, exit code) for a work-unit folder; an error raises RecordError."""
     folder = Path(folder)

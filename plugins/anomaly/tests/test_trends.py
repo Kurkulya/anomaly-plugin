@@ -27,14 +27,13 @@ class SessionKindTest(TrendsCase):
     def kind(self, row, **overrides):
         return trends.context_session_kind(self.ctx(**overrides), row)
 
-    def test_a_build_skill_marks_a_build_session(self):
-        self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', skills=['implement'])), 'build')
+    def test_a_build_skill_marks_a_build_session_also_when_plugin_qualified(self):
+        for case, skill in (('bare', 'implement'), ('plugin_qualified', 'pack:implement')):
+            with self.subTest(case=case):
+                self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', skills=[skill])), 'build')
 
     def test_a_build_skill_used_only_as_a_slash_command_counts(self):
         self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', slash=['run-tickets'])), 'build')
-
-    def test_a_plugin_qualified_skill_matches_the_bare_build_skill(self):
-        self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', skills=['pack:implement'])), 'build')
 
     def test_the_profile_list_replaces_the_default_list(self):
         write_text(self.home / 'profile.md', '---\nbuild_skills: ship\n---\n')
@@ -167,12 +166,20 @@ class TrendsSectionTest(TrendsCase):
         self.assertIn('- weighted tokens 150 (n=4) vs 100 (n=5)', self.section())
 
     def test_a_clear_answer_with_enough_sessions_ends_with_real_change(self):
-        recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', active_min=value)
-                  for n, value in enumerate((19, 20, 20, 20, 21, 22))]
-        before = [metrics_row(f'o{n}', f'2026-09-1{n}', active_min=value)
-                  for n, value in enumerate((8, 9, 10, 11, 12))]
-        write_metrics_rows(self.home, recent + before)
-        self.assertIn('- active minutes 20 (n=6) vs 10 (n=5) (+100%) → real change', self.section())
+        for case, recent_values, before_values, expected in (
+                ('a_clear_rise', (19, 20, 20, 20, 21, 22), (8, 9, 10, 11, 12),
+                 '- active minutes 20 (n=6) vs 10 (n=5) (+100%) → real change'),
+                ('a_clear_fall', (8, 9, 10, 10, 11, 12), (19, 20, 20, 21, 22),
+                 '- active minutes 10 (n=6) vs 20 (n=5) (-50%) → real change'),
+                ('the_floor_is_taken_from_the_earlier_window', (11.4, 11.5, 11.6, 11.6, 11.7, 11.8),
+                 (9.8, 9.9, 10, 10.1, 10.2), '- active minutes 11.6 (n=6) vs 10 (n=5) (+16%) → real change')):
+            with self.subTest(case=case):
+                recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', active_min=value)
+                          for n, value in enumerate(recent_values)]
+                before = [metrics_row(f'o{n}', f'2026-09-1{n}', active_min=value)
+                          for n, value in enumerate(before_values)]
+                write_metrics_rows(self.home, recent + before)
+                self.assertIn(expected, self.section())
 
     def test_the_same_values_spread_across_both_windows_end_with_within_noise(self):
         recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', active_min=10 + 10 * (n % 2)) for n in range(6)]
@@ -180,33 +187,15 @@ class TrendsSectionTest(TrendsCase):
         write_metrics_rows(self.home, recent + before)
         self.assertIn('- active minutes 15 (n=6) vs 10 (n=5) (+50%) → within noise', self.section())
 
-    def test_a_clear_fall_ends_with_real_change(self):
-        recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', active_min=value)
-                  for n, value in enumerate((8, 9, 10, 10, 11, 12))]
-        before = [metrics_row(f'o{n}', f'2026-09-1{n}', active_min=value)
-                  for n, value in enumerate((19, 20, 20, 21, 22))]
-        write_metrics_rows(self.home, recent + before)
-        self.assertIn('- active minutes 10 (n=6) vs 20 (n=5) (-50%) → real change', self.section())
-
-    def test_the_floor_is_taken_from_the_earlier_window(self):
-        recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', active_min=value)
-                  for n, value in enumerate((11.4, 11.5, 11.6, 11.6, 11.7, 11.8))]
-        before = [metrics_row(f'o{n}', f'2026-09-1{n}', active_min=value)
-                  for n, value in enumerate((9.8, 9.9, 10, 10.1, 10.2))]
-        write_metrics_rows(self.home, recent + before)
-        self.assertIn('- active minutes 11.6 (n=6) vs 10 (n=5) (+16%) → real change', self.section())
-
-    def test_a_rise_from_zero_with_enough_sessions_gets_the_word_after_from_0(self):
-        recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', interrupts=3) for n in range(6)]
-        before = [metrics_row(f'o{n}', f'2026-09-1{n}', interrupts=0) for n in range(5)]
-        write_metrics_rows(self.home, recent + before)
-        self.assertIn('- interrupts 3 (n=6) vs 0 (n=5) (from 0) → real change', self.section())
-
-    def test_a_zero_to_zero_line_with_enough_sessions_has_no_change_part(self):
-        recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', interrupts=0) for n in range(6)]
-        before = [metrics_row(f'o{n}', f'2026-09-1{n}', interrupts=0) for n in range(5)]
-        write_metrics_rows(self.home, recent + before)
-        self.assertIn('- interrupts 0 (n=6) vs 0 (n=5) → within noise', self.section())
+    def test_a_rise_from_zero_gets_the_word_after_from_0_and_a_zero_to_zero_line_has_no_change_part(self):
+        for case, recent_value, expected in (
+                ('a_rise_from_zero', 3, '- interrupts 3 (n=6) vs 0 (n=5) (from 0) → real change'),
+                ('zero_to_zero', 0, '- interrupts 0 (n=6) vs 0 (n=5) → within noise')):
+            with self.subTest(case=case):
+                recent = [metrics_row(f'n{n}', f'2026-09-2{n + 1}', interrupts=recent_value) for n in range(6)]
+                before = [metrics_row(f'o{n}', f'2026-09-1{n}', interrupts=0) for n in range(5)]
+                write_metrics_rows(self.home, recent + before)
+                self.assertIn(expected, self.section())
 
     def test_window_edges_include_both_ends_and_leave_out_older_and_future_sessions(self):
         write_metrics_rows(self.home, [

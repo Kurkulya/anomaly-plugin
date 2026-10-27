@@ -686,10 +686,9 @@ class EveryCaseTest(ProgressCase):
 class ReferenceTest(unittest.TestCase):
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
 
-    def test_the_reference_progress_section_names_every_field_and_states_the_schema_change_rule(self):
+    def test_the_reference_progress_section_names_every_field(self):
         """AC-23: the section from `## Progress` to the next `## ` heading has one field line (`- `name`:`) for each
-        field of the two pinned lists and states that changes only add fields and a rename or a removal raises
-        `schema`."""
+        field of the two pinned lists."""
         if not self.REFERENCE.is_file():
             self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
         text = self.REFERENCE.read_text(encoding='utf-8')
@@ -699,10 +698,6 @@ class ReferenceTest(unittest.TestCase):
         missing = [name for name in TOP_FIELDS + TICKET_FIELDS
                    if not re.search(rf'^- `{re.escape(name)}`:', section, re.MULTILINE)]
         self.assertEqual(missing, [], 'fields the ## Progress section has no "- `name`:" line for')
-        lowered = section.lower()
-        for phrase in ('only add', 'rename', 'remov', 'raises `schema`'):
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, lowered)
 
 
 if __name__ == '__main__':

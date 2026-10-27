@@ -38,28 +38,39 @@ class RegistryTest(unittest.TestCase):
 
 
 class SkillFileTest(unittest.TestCase):
-    SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 11600  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise); +445: the small-diff combined review (+12, ticket 04) and the rest as headroom, of which the finish fixes take +100 (10801 → 11170) (time-levers-ab ticket 03, 2026-10-26; the user approved the raise 10805 → 11250); -213: the fresh fixer removed, the cap at the file's size plus 100 (10937 + 100 = 11037) (time-levers-ab ticket 06, D-46, 2026-10-26); +563: D-29's raise for cost-levers tickets 02, 04 and 05, of which ticket 02's model_pick_wide line, the CLI pair and the no-model_pick wording take +197 (11002 → 11199) (cost-levers, D-29, 2026-10-27; the user approved the raise 11037 → 11600), and ticket 04's `anomaly:ui-check` in Verify step 4 +26 (11199 → 11225), and ticket 05's `anomaly:fix` routing and the first-implementer owner +251 (11225 → 11476)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1884  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25); +100: one `log add` with several texts, the `ci watch` failure lines, `<unit folder>/NN` (time-levers-ab ticket 02, D-43, 2026-10-26); +50: D-29's raise, of which ticket 04's `anomaly:ui-check` in step 19 takes +20 (11048 → 11068) (cost-levers ticket 04, D-29, 2026-10-27; the user approved the raise)
-    AGENT_MAX_BYTES = 6 * 1024
-    RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
-    REVIEW_BRIEF_MAX_BYTES = 3 * 1024 - 91   # the review skill's reviewer brief doc, loaded at dispatch; its last section is for the main window (AC-53); +147: the SubagentHandback and agent-ID line (autopilot-runner ticket 04, 2026-10-23); +252: `fact` lines written under `amend_facts`, `decision` lines handed back under conduct (autopilot-runner ticket 07, 2026-10-23); -490: those Amended-line rules moved to AMENDED.md, a pointer stays (autopilot-runner ticket 07 review, 2026-10-23)
     DOCS_AGENT = PLUGIN / 'agents' / 'docs.md'
     REVIEW_SKILL = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     REVIEW_BRIEF = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     BUILD_SKILL = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     BUILD_UI_DOC = BUILD_SKILL.parent / 'UI-CHECK.md'
-    BUILD_DOCS = {   # the build skill's extra docs, each loaded only when used (AC-42), and their budgets
-        'BRIEFS.md': 3 * 1024 + 512,  # the implementer brief, loaded at dispatch (raised by autopilot-followups D-18)
-        'TEST-WRITER.md': 2 * 1024 + 512,  # the test-writer brief, loaded at dispatch (raised by autopilot-followups D-18)
-        'WORKTREE.md': 2 * 1024,      # the commit recipe, loaded only inside a worktree
-        BUILD_UI_DOC.name: 3 * 1024,  # the UI walkthrough, loaded only when Verify step 4 runs
-        'ROUTES.md': 3 * 1024,        # the route rules, loaded only for a ticket with a non-behaviour AC (workflow-routes ticket 03)
+    BUILD_DOC_NAMES = ('BRIEFS.md', 'TEST-WRITER.md', 'WORKTREE.md', BUILD_UI_DOC.name, 'ROUTES.md')   # the build skill's extra docs, each loaded only when used (AC-42)
+    # ADR-0050: one byte budget per actor, the summed size of the files it loads plus 10% headroom; a file loaded by two actors counts in both.
+    # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
+    ACTOR_BUDGETS = {
+        'main': {'budget': 164452, 'files': [PLUGIN / name for name in (
+            'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
+            'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/KICKOFF.md',
+            'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
+            'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
+            'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
+            'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
+            'skills/specify/SKILL.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
+        'runner': {'budget': 45518, 'files': [PLUGIN / name for name in (
+            'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
+            'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
+            'skills/review/delta-rounds.md')]},
+        'reviewer': {'budget': 47943, 'files': [PLUGIN / name for name in (
+            'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
+            'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
+        'implementer': {'budget': 11708, 'files': [PLUGIN / name for name in (
+            'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
+            'skills/conduct/DOCS-PASS.md')]},
+        'fix': {'budget': 6087, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
+        'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
+        'helpers': {'budget': 8386, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md')]},
     }
-    REVIEW_SKILL_MAX_BYTES = 8 * 1024 + 328   # review only: the D-11 delta rule, a round for every fixed finding (calibrate-fixes-1 ticket 05); +89: one more round for a Medium the fix round wrote (calibrate 2026-10-18); +72: the home fallback line (calibrate 2026-10-21); +127: combined mode for an all-look-or-docs ticket (workflow-routes ticket 03, 2026-10-22); +16: conduct also dispatches the UI walkthrough (workflow-routes cumulative review, 2026-10-23)
-    SPECIFY_SKILL_MAX_BYTES = 8 * 1024 + 19   # specify only: the explore.md read and the tagged example ACs (workflow-routes ticket 04, 2026-10-23)
-    SKILL_CAPS = {'build': BUILD_SKILL_MAX_BYTES, 'conduct': CONDUCT_SKILL_MAX_BYTES, 'review': REVIEW_SKILL_MAX_BYTES, 'specify': SPECIFY_SKILL_MAX_BYTES}   # skill folder -> its own cap; the others take SKILL_MAX_BYTES
+
     def skills(self):
         return sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
 
@@ -77,18 +88,22 @@ class SkillFileTest(unittest.TestCase):
                 self.assertTrue(description)
                 self.assertLessEqual(len(description), 250)
 
-    def test_every_pipeline_skill_fits_in_8_KB_and_every_agent_in_6_KB(self):
-        for path in self.skills():
-            if path.parent.name not in constants.LOOP_SKILLS:
-                with self.subTest(skill=path.parent.name):
-                    cap = self.SKILL_CAPS.get(path.parent.name, self.SKILL_MAX_BYTES)
-                    self.assertLessEqual(path.stat().st_size, cap)
-        for path in self.agents():
-            with self.subTest(agent=path.stem):
-                self.assertLessEqual(path.stat().st_size, self.AGENT_MAX_BYTES)
+    def test_every_actor_stays_within_its_budget(self):
+        """ADR-0050, AC-10: the files an actor loads, summed, fit its budget; the message names the actor, the budget, the new sum and the bytes over."""
+        for actor, entry in self.ACTOR_BUDGETS.items():
+            total = sum(path.stat().st_size for path in entry['files'])
+            with self.subTest(actor=actor):
+                self.assertLessEqual(total, entry['budget'], f'{actor}: its files sum to {total} B, over its budget of {entry["budget"]} B by {total - entry["budget"]} B')
+
+    def test_every_agent_and_every_pipeline_skill_is_in_some_actors_files(self):
+        """ADR-0050, AC-9 Amended: the files the old size check covered (every agent, every non-loop SKILL.md) each have a budget; the message names the unlisted file."""
+        listed = {path.resolve() for entry in self.ACTOR_BUDGETS.values() for path in entry['files']}
+        every = [path for path in self.skills() if path.parent.name not in constants.LOOP_SKILLS] + self.agents()
+        unlisted = [path.relative_to(PLUGIN).as_posix() for path in every if path.resolve() not in listed]
+        self.assertEqual(unlisted, [], f'in no actor budget, add each to SkillFileTest.ACTOR_BUDGETS: {unlisted}')
 
     def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_ui_check_and_fix_each_with_its_own_tools_and_no_pinned_model(self):
-        """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
+        """AC-52: the docs agent is the fifth file; the description and tools checks run over every agent,
         so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line; AC-15, D-25 (cost-levers ticket 05): fix the fourteenth, the implementer's tools;
         the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
@@ -278,8 +293,7 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(agent=name):
                 self.assertIn(shape, (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').splitlines())
 
-    def test_the_rules_mode_doc_fits_in_2_KB_and_only_the_feature_agent_loads_it(self):
-        self.assertLessEqual(self.RULES_DOC.stat().st_size, self.RULES_DOC_MAX_BYTES)
+    def test_only_the_feature_agent_loads_the_rules_mode_doc(self):
         loaders = [path.stem for path in self.agents() if 'skills/review/rules-mode.md' in path.read_text(encoding='utf-8')]
         self.assertEqual(loaders, ['feature'])
 
@@ -295,11 +309,9 @@ class SkillFileTest(unittest.TestCase):
         fields = frontmatter.split(self.REVIEW_SKILL.read_text(encoding='utf-8'))[0]
         self.assertNotIn('disable-model-invocation', fields)
 
-    def test_the_review_brief_doc_fits_in_3_KB_and_the_skill_links_it(self):
-        """AC-53: the brief doc is loaded at dispatch, so SKILL.md names it (the 8 KB SKILL.md limit is the
-        all-skills check above)."""
+    def test_the_review_skill_links_the_review_brief_doc(self):
+        """AC-53: the brief doc is loaded at dispatch, so SKILL.md names it (its size is in the actor budgets)."""
         self.review_text()
-        self.assertLessEqual(self.REVIEW_BRIEF.stat().st_size, self.REVIEW_BRIEF_MAX_BYTES)
         self.assertIn(self.REVIEW_BRIEF.name, self.REVIEW_SKILL.read_text(encoding='utf-8'))
 
     def test_the_review_skill_has_a_dispatch_row_or_heading_for_each_of_the_seven_modes(self):
@@ -333,15 +345,13 @@ class SkillFileTest(unittest.TestCase):
         fields = frontmatter.split(self.build_text())[0]
         self.assertNotIn('disable-model-invocation', fields)
 
-    def test_the_build_skill_links_each_doc_within_its_budget(self):
-        """AC-42: each doc is loaded only when used, so SKILL.md names it (the 8 KB SKILL.md limit is the
-        all-skills check above)."""
+    def test_the_build_skill_links_each_doc(self):
+        """AC-42: each doc is loaded only when used, so SKILL.md names it (sizes are in the actor budgets)."""
         text = self.build_text()
-        for name, max_bytes in self.BUILD_DOCS.items():
+        for name in self.BUILD_DOC_NAMES:
             with self.subTest(doc=name):
                 path = self.BUILD_SKILL.parent / name
                 self.assertTrue(path.is_file(), f'skills/build/{name} is missing')
-                self.assertLessEqual(path.stat().st_size, max_bytes)
                 self.assertIn(name, text)
 
     def test_both_build_briefs_never_cut_rule_text_to_fit_a_cap_and_have_the_main_window_ask_how_to_make_room(self):
@@ -875,7 +885,7 @@ class PlanningDocsTest(unittest.TestCase):
     DOCS_DIR = PLUGIN / 'docs'
     FORMATS = DOCS_DIR / 'formats.md'
     BOUNDARIES = DOCS_DIR / 'boundaries.md'
-    DOC_BUDGETS = {FORMATS.name: 8 * 1024, BOUNDARIES.name: 2 * 1024}   # shared shapes; where each planning stage ends
+    DOC_NAMES = (FORMATS.name, BOUNDARIES.name)   # shared shapes; where each planning stage ends
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
     CONTEXT = PLUGIN.parent.parent / 'CONTEXT.md'
 
@@ -883,12 +893,10 @@ class PlanningDocsTest(unittest.TestCase):
         self.assertTrue(path.is_file(), f'docs/{path.name} is missing')
         return path.read_text(encoding='utf-8')
 
-    def test_each_planning_doc_exists_within_its_budget(self):
-        for name, max_bytes in self.DOC_BUDGETS.items():
+    def test_each_planning_doc_exists(self):
+        for name in self.DOC_NAMES:
             with self.subTest(doc=name):
-                path = self.DOCS_DIR / name
-                self.assertTrue(path.is_file(), f'docs/{name} is missing')
-                self.assertLessEqual(path.stat().st_size, max_bytes)
+                self.assertTrue((self.DOCS_DIR / name).is_file(), f'docs/{name} is missing')
 
     def test_the_formats_doc_holds_the_finish_file_labels_of_the_code(self):
         """AC-18: the finish.md section names each label of `mr.FINISH_LABELS` and `mr finish`."""
@@ -907,7 +915,7 @@ class PlanningDocsTest(unittest.TestCase):
         parts = self.REFERENCE.read_text(encoding='utf-8').split('## Planning formats', 1)
         self.assertEqual(len(parts), 2, 'docs/reference.md has no "## Planning formats" section')
         section = parts[1].split('\n## ', 1)[0]
-        for name in self.DOC_BUDGETS:
+        for name in self.DOC_NAMES:
             with self.subTest(doc=name):
                 self.assertIn(f'docs/{name}', section)
 
@@ -915,7 +923,6 @@ class PlanningDocsTest(unittest.TestCase):
 class PlanReviewerTest(unittest.TestCase):
     """Ticket 06 (AC-12, AC-13): the read-only plan reviewer agent and its two mode docs."""
     AGENT = PLUGIN / 'agents' / 'plan.md'
-    MODE_DOC_MAX_BYTES = 3 * 1024   # each mode doc, loaded only in its mode
     SPEC = PLUGIN / 'skills' / 'review' / 'plan-spec.md'
     TICKETS = PLUGIN / 'skills' / 'review' / 'plan-tickets.md'
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
@@ -936,11 +943,10 @@ class PlanReviewerTest(unittest.TestCase):
         for doc in ('skills/review/plan-spec.md', 'skills/review/plan-tickets.md'):
             self.assertIn(doc, text)
 
-    def test_each_plan_mode_doc_fits_in_3_KB(self):
+    def test_each_plan_mode_doc_exists(self):
         for path in (self.SPEC, self.TICKETS):
             with self.subTest(doc=path.name):
                 self.text(path)
-                self.assertLessEqual(path.stat().st_size, self.MODE_DOC_MAX_BYTES)
 
     def test_spec_mode_checks_claims_testable_acs_owned_out_of_scope_lines_and_open_questions(self):
         """AC-12."""
@@ -1017,9 +1023,8 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertTrue(self.SKILL.is_file(), 'skills/interview/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
 
-    def test_the_interview_skill_fits_in_8_KB_and_its_tools_are_the_cli_only(self):
+    def test_the_interview_skill_tools_are_the_cli_only(self):
         self.text()
-        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
         fields = frontmatter.split(self.text())[0]
         self.assertEqual(fields.get('name'), 'interview')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
@@ -1059,7 +1064,6 @@ class ExploreSkillTest(unittest.TestCase):
         self.assertEqual(fields.get('disable-model-invocation'), 'true')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
-        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SKILL_MAX_BYTES)
 
     def test_it_works_on_a_branch_explore_slash_work_unit_made_from_the_repo_base(self):
         """AC-3."""
@@ -1084,7 +1088,7 @@ class ExploreSkillTest(unittest.TestCase):
 
 class SpecifySkillTest(unittest.TestCase):
     """Workflow-plan ticket 09 (AC-19 to AC-21): the specify skill's text, by key tokens. The rule trace against
-    the brief is run by review, not here. The all-skills checks (250-character description, 8 KB, folder set)
+    the brief is run by review, not here. The all-skills checks (250-character description, folder set)
     cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'specify' / 'SKILL.md'
     ROOT = PLUGIN.parent.parent
@@ -1100,7 +1104,6 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertEqual(fields.get('disable-model-invocation'), 'true')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
-        self.assertLessEqual(self.SKILL.stat().st_size, SkillFileTest.SPECIFY_SKILL_MAX_BYTES)
 
     def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
         """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
@@ -1133,7 +1136,6 @@ class SliceSkillTest(unittest.TestCase):
     """Workflow-plan ticket 10 (AC-22 to AC-24): the slice skill's text, by key tokens. The rule trace against
     the brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
-    SKILL_MAX_BYTES = 6 * 1024 + 560   # +77: the risk --paths call, the explore.md read and the KINDS.md load line (workflow-routes ticket 04, 2026-10-23); +253: the byte-plan step and the D-n of its approved raises (autopilot-runner ticket 09, 2026-10-23); +80: the byte-cap D-n in the decision shape (autopilot-runner finish open item, 2026-10-24; the user approved the raise); +150: the changed-lines estimate and the split proposal past mr_lines (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -1141,13 +1143,12 @@ class SliceSkillTest(unittest.TestCase):
         return self.SKILL.read_text(encoding='utf-8')
 
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
-        """AC-22. The size limit is 6 KB (the ticket), tighter than the 8 KB of the all-skills check."""
+        """AC-22."""
         fields = frontmatter.split(self.text())[0]
         self.assertEqual(fields.get('name'), 'slice')
         self.assertEqual(fields.get('disable-model-invocation'), 'true')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
-        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()
@@ -1158,17 +1159,15 @@ class SliceSkillTest(unittest.TestCase):
         self.assertFalse((self.SKILL.parent / 'docs').exists())
 
     KINDS = SKILL.parent / 'KINDS.md'
-    KINDS_MAX_BYTES = 2 * 1024   # the route grouping, risk and explore rules, loaded only when stories.md has a tag or explore.md exists
 
     def kinds_text(self):
         """The slice skill's SKILL.md and KINDS.md as one text, since a kinds rule may live in either; fails while KINDS.md is missing."""
         self.assertTrue(self.KINDS.is_file(), 'skills/slice/KINDS.md is missing')
         return '\n'.join(path.read_text(encoding='utf-8') for path in (self.SKILL, self.KINDS))
 
-    def test_the_slice_skill_names_kinds_md_with_its_load_condition_and_kinds_md_fits_in_2_KB(self):
+    def test_the_slice_skill_names_kinds_md_with_its_load_condition(self):
         """Workflow-routes ticket 04, AC-13 and AC-14 Amended lines (2026-10-23): SKILL.md is near its cap, so the rules sit in KINDS.md."""
         self.kinds_text()
-        self.assertLessEqual(self.KINDS.stat().st_size, self.KINDS_MAX_BYTES)
         lines = [' '.join(line.split()) for line in self.text().splitlines() if self.KINDS.name in line]
         self.assertTrue(lines, 'SKILL.md does not name KINDS.md')
         self.assertTrue(any(re.search(r'(?i)\btag', line) and 'explore.md' in line for line in lines),
@@ -1194,9 +1193,8 @@ class SliceSkillTest(unittest.TestCase):
 
 class DiagnoseSkillTest(unittest.TestCase):
     """Workflow-plan ticket 13 (AC-27): the diagnose skill's text, by key tokens. The rule trace against the
-    brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB) cover the new folder through ALLOWED_TOOLS_SKILLS."""
+    brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'diagnose' / 'SKILL.md'
-    SKILL_MAX_BYTES = 5280   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording; +32: step 3 names `anomaly:ui-check` (cost-levers ticket 04, 2026-10-27; the user approved the raise)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -1204,14 +1202,12 @@ class DiagnoseSkillTest(unittest.TestCase):
         return self.SKILL.read_text(encoding='utf-8')
 
     def test_the_diagnose_skill_is_model_invocable_and_limited_to_the_cli(self):
-        """AC-27. The size limit is 5248 bytes (the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort
-        wording), tighter than the 8 KB of the all-skills check."""
+        """AC-27."""
         fields = frontmatter.split(self.text())[0]
         self.assertEqual(fields.get('name'), 'diagnose')
         self.assertNotEqual(fields.get('disable-model-invocation'), 'true')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
-        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
 
     def test_the_redact_rule_covers_the_draft_and_the_ticket_not_only_shown_output(self):
         """Adhoc 2026-10-08-review-security-lows, AC-1: A09, secrets stay out of the files too."""
@@ -1251,8 +1247,6 @@ class ShipSkillTest(unittest.TestCase):
     identifiers, so the example test below holds only the shapes it does not look for."""
     SKILL = PLUGIN / 'skills' / 'ship' / 'SKILL.md'
     GATE = SKILL.parent / 'DOCS-GATE.md'
-    SKILL_MAX_BYTES = 5 * 1024 + 730   # tighter than the 8 KB of the all-skills check; +71: the home fallback line (calibrate 2026-10-21); +25: How to review lists the merge subjects (mr-body-finish-results ticket 05, 2026-10-21); +35: step 9 offers observe only at `observe_offer` `ask` (autopilot-runner ticket 10, 2026-10-23); +25: no offer only when `conduct` called ship at `auto` (autopilot-runner ticket 10 review, 2026-10-23); +25: no /clear line either then, conduct offers it after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +4: the light-path wording of step 8 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +545: the `mr cleanup` CLI line, the worktree removal and the "merged" sentence (time-levers ticket 06, D-32, 2026-10-25)
-    GATE_MAX_BYTES = 2 * 1024 + 72   # +72: step 7 reads the `ci watch` failure lines and calls no `ci log` after exit 1 (time-levers-ab ticket 02, D-43, 2026-10-26)
     DOMAIN_WORDS = re.compile(r'(?i)\b(?:recipes?|bakery|library|garden|plants?|shop|carts?|orders?|invoices?|books?|'
                               r'loans?|playlists?|tea|coffee|pets?|trips?|bookings?|menu|quiz|calendar|weather)\b')   # loose: a made-up everyday domain
     REAL_NAME = re.compile(r'(?i)\b(?:anomaly|claude|anthropic|jira|gitlab|github|glab)\b')   # a real product, company or project name
@@ -1269,12 +1263,10 @@ class ShipSkillTest(unittest.TestCase):
         self.assertEqual(fields.get('name'), 'ship')
         self.assertNotEqual(fields.get('disable-model-invocation'), 'true')
 
-    def test_the_ship_skill_fits_in_5_KB_and_its_docs_gate_doc_in_2_KB(self):
+    def test_the_ship_skill_and_its_docs_gate_doc_exist(self):
         """AC-59, ship half."""
         self.text()
         self.assertTrue(self.GATE.is_file(), 'skills/ship/DOCS-GATE.md is missing')
-        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
-        self.assertLessEqual(self.GATE.stat().st_size, self.GATE_MAX_BYTES)
 
     def test_the_docs_gate_doc_is_named_once_and_only_in_the_ready_gate_step(self):
         """AC-60, DOCS-GATE half: one line of SKILL.md names it, outside the frontmatter, and that line or
@@ -1336,9 +1328,6 @@ class ConductSkillTest(unittest.TestCase):
     SKILL = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     KICKOFF = SKILL.parent / 'KICKOFF.md'
     PARALLEL = SKILL.parent / 'PARALLEL.md'
-    SKILL_MAX_BYTES = SkillFileTest.CONDUCT_SKILL_MAX_BYTES
-    KICKOFF_MAX_BYTES = 1024
-    PARALLEL_MAX_BYTES = 3200 + 91   # +91: the runners' tip hand-back, the inline fallbacks and the merge's counts (autopilot-runner ticket 06, 2026-10-23)
 
     def text(self):
         self.assertTrue(self.SKILL.is_file(), 'skills/conduct/SKILL.md is missing')
@@ -1350,14 +1339,11 @@ class ConductSkillTest(unittest.TestCase):
         self.assertEqual(fields.get('name'), 'conduct')
         self.assertNotIn('disable-model-invocation', fields)
 
-    def test_the_conduct_skill_fits_in_9_KB_its_kickoff_doc_in_1_KB_and_its_parallel_doc_in_3200_bytes(self):
-        """AC-59, conduct half (the ship caps live in ShipSkillTest)."""
+    def test_the_conduct_skill_its_kickoff_doc_and_its_parallel_doc_exist(self):
+        """AC-59, conduct half."""
         self.text()
         self.assertTrue(self.KICKOFF.is_file(), 'skills/conduct/KICKOFF.md is missing')
         self.assertTrue(self.PARALLEL.is_file(), 'skills/conduct/PARALLEL.md is missing')
-        self.assertLessEqual(self.SKILL.stat().st_size, self.SKILL_MAX_BYTES)
-        self.assertLessEqual(self.KICKOFF.stat().st_size, self.KICKOFF_MAX_BYTES)
-        self.assertLessEqual(self.PARALLEL.stat().st_size, self.PARALLEL_MAX_BYTES)
 
     def test_the_kickoff_doc_is_named_once_and_only_in_the_chip_mode_step(self):
         """AC-60, KICKOFF half: one line of SKILL.md names it, outside the frontmatter, and that line or the
@@ -1411,7 +1397,7 @@ class PilotSkillTest(unittest.TestCase):
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`
     tally at each `implement` ticket's close and moves the session sum behind the session's last close. By key
-    tokens, so the wording stays free. The build SKILL.md byte cap is the all-skills size test, not checked here."""
+    tokens, so the wording stays free. The build SKILL.md size is in the main window's and the runner's actor budget, not checked here."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     REVIEW = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     OBSERVE = PLUGIN / 'skills' / 'observe' / 'SKILL.md'
@@ -1444,15 +1430,13 @@ class DocsAtFinishTest(unittest.TestCase):
     wording stays free; conduct's SKILL.md is at its byte cap, so the brief sits in DOCS-PASS.md."""
     CONDUCT = ConductSkillTest.SKILL
     DOCS_PASS = CONDUCT.parent / 'DOCS-PASS.md'
-    DOCS_PASS_MAX_BYTES = 2 * 1024   # the docs-pass brief, loaded only at the finish
 
-    def test_the_finish_names_the_docs_pass_brief_once_and_the_brief_fits_its_cap(self):
-        """AC-26 and its Amended line (2026-10-23): SKILL.md names DOCS-PASS.md on one line, in the Finish; the file fits its cap."""
+    def test_the_finish_names_the_docs_pass_brief_once(self):
+        """AC-26 and its Amended line (2026-10-23): SKILL.md names DOCS-PASS.md on one line, in the Finish."""
         self.assertTrue(self.DOCS_PASS.is_file(), 'skills/conduct/DOCS-PASS.md is missing')
         about = named_once_about(self, self.CONDUCT.read_text(encoding='utf-8'), self.DOCS_PASS)
         self.assertRegex(about, r'(?i)docs pass')
         self.assertIn('Finish', about)
-        self.assertLessEqual(self.DOCS_PASS.stat().st_size, self.DOCS_PASS_MAX_BYTES)
 
 
 def rule_sentences(text):
@@ -1493,7 +1477,6 @@ class LookWavesTest(unittest.TestCase):
     CONDUCT = ConductSkillTest.SKILL
     PARALLEL = ConductSkillTest.PARALLEL
     WAVES = CONDUCT.parent / 'WAVES.md'
-    WAVES_MAX_BYTES = 3 * 1024 + 78   # the wave ui_check, the deferred proof and the final screenshot set, loaded only for a wave or unit with look ACs; +78: D-29's raise, of which ticket 04's `anomaly:ui-check` in the wave check takes +22 (3064 → 3086) (cost-levers ticket 04, D-29, 2026-10-27; the user approved the raise)
 
     def conduct_text(self):
         """Every doc of the conduct folder as one text: where a wave rule sits is free."""
@@ -1503,11 +1486,10 @@ class LookWavesTest(unittest.TestCase):
         """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
         assert_one_sentence(self, rule_sentences(self.conduct_text()), patterns, message)
 
-    def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish_and_the_doc_fits_its_cap(self):
+    def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish(self):
         """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
-        for `look` tickets or ACs; the doc fits its cap."""
+        for `look` tickets or ACs."""
         self.assertTrue(self.WAVES.is_file(), 'skills/conduct/WAVES.md is missing')
-        self.assertLessEqual(self.WAVES.stat().st_size, self.WAVES_MAX_BYTES)
         fields, body = frontmatter.split(self.CONDUCT.read_text(encoding='utf-8'))
         self.assertNotIn(self.WAVES.name, ' '.join(str(value) for value in fields.values()))
         self.assertEqual(body.count(self.WAVES.name), 2, 'SKILL.md does not name WAVES.md on exactly two lines')
@@ -1608,13 +1590,11 @@ class BuildRunnerTest(unittest.TestCase):
     RUNNER = PLUGIN / 'agents' / 'runner.md'
     CONDUCT = PLUGIN / 'skills' / 'conduct' / 'SKILL.md'
     RUNNER_DOC = PLUGIN / 'skills' / 'conduct' / 'RUNNER.md'
-    RUNNER_MAX_BYTES = 1024 + 89 + 160 + 64 + 16 + 47# conduct's runner hand-backs and inline fallback, loaded only at the Run step's dispatch (review fix, 2026-10-23); +89: log each runner observe candidate as candidate: (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +160 for conduct's relay of a runner's late child hand-back (fix A, 2026-10-24; the user approved the raise); +64: a command id in waiting: has no hand-back to relay (verify-in-background, 2026-10-26; the user approved the raise); +16: the command-id line says it is no news (verify-in-background review, 2026-10-26; the user approved the raise); +47: the candidate lines in one `log add` (time-levers-ab ticket 02, D-43, 2026-10-26)
     BRIEFS = {'build/BRIEFS.md': PLUGIN / 'skills' / 'build' / 'BRIEFS.md', 'build/TEST-WRITER.md': PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md',
               'build/UI-CHECK.md': PLUGIN / 'skills' / 'build' / 'UI-CHECK.md', 'review/BRIEFS.md': PLUGIN / 'skills' / 'review' / 'BRIEFS.md'}
 
-    def test_the_conduct_runner_doc_fits_in_1_KB(self):
+    def test_the_conduct_runner_doc_exists(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
-        self.assertLessEqual(self.RUNNER_DOC.stat().st_size, self.RUNNER_MAX_BYTES)
 
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
@@ -1629,14 +1609,14 @@ class BuildRunnerTest(unittest.TestCase):
 class BytePlanTest(unittest.TestCase):
     """Autopilot-runner ticket 09 (AC-29, AC-30, AC-55, D-18, D-46, D-65 and their Amended lines): the caps script that
     `command byte_caps` runs, slice's byte plan and the implementer brief's byte-cap stop. The `command byte_caps` port is in
-    test_ports.py. The class sits at the end of the file and imports locally, so no line above it moves (docs cite test_cli.py by line).
+    test_ports.py. The class sits at the end of the file and imports locally.
     Short phrases only, with backticks and line breaks folded away, so the wording around them stays free."""
     ROOT = PLUGIN.parent.parent
     SCRIPT = PLUGIN / 'tests' / 'byte_caps.py'
     SOURCE = Path(__file__).resolve()
     BRIEFS = PLUGIN / 'skills' / 'build' / 'BRIEFS.md'
     SLICE = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
-    CAP_DICTS = ('BUILD_DOCS', 'DOC_BUDGETS')   # the cap constants that are not named *_MAX_BYTES; their values are the caps
+    CAP_DICTS = ('BUILD_DOCS', 'DOC_BUDGETS', 'SKILL_CAPS')   # the removed per-file cap constants that were not named *_MAX_BYTES; none may come back
 
     def script_rows(self):
         """[(path, cap, size)] of the caps script run as `python <script>` from the repository root, the way the repo layer runs it."""
@@ -1675,7 +1655,7 @@ class BytePlanTest(unittest.TestCase):
         return found
 
     def test_the_caps_script_prints_one_path_cap_size_line_per_capped_file_with_the_size_the_file_has_on_disk(self):
-        """AC-55, D-65: integers for the cap and the size; the size is the file's bytes; a cap is the constant the tests use."""
+        """AC-55, D-65: integers for the cap and the size; the size is the file's bytes; a cap is derived from the actor budgets (ADR-0050)."""
         rows = self.script_rows()
         for path, cap, size in rows:
             with self.subTest(path=path):
@@ -1683,61 +1663,23 @@ class BytePlanTest(unittest.TestCase):
                 self.assertGreater(cap, 0)
         by_path = {self.on_disk(path).resolve(): cap for path, cap, _ in rows}
         self.assertEqual(len(by_path), len(rows), 'a file has more than one line')
-        with self.subTest(file='build BRIEFS.md'):
-            self.assertEqual(by_path.get(self.BRIEFS.resolve()), SkillFileTest.BUILD_DOCS['BRIEFS.md'])
-        with self.subTest(file='conduct RUNNER.md'):
-            self.assertEqual(by_path.get(BuildRunnerTest.RUNNER_DOC.resolve()), BuildRunnerTest.RUNNER_MAX_BYTES)
+        for label, path in (('build BRIEFS.md', self.BRIEFS), ('conduct RUNNER.md', BuildRunnerTest.RUNNER_DOC)):
+            with self.subTest(file=label):
+                rooms = [entry['budget'] - sum(file.stat().st_size for file in entry['files'])
+                         for entry in SkillFileTest.ACTOR_BUDGETS.values() if path in entry['files']]
+                self.assertTrue(rooms, f'no actor loads {label}')
+                self.assertEqual(by_path.get(path.resolve()), path.stat().st_size + min(rooms))
 
-    def test_every_cap_constant_of_this_file_has_a_line_in_the_caps_script_output(self):
-        """AC-55, D-65, and the Amended line of 2026-10-23: a cap constant added to any test class without a script line fails
-        here. Each constant (a dict's values one by one) needs a line of its own cap, so a value several constants share needs
-        that many lines; the script reads the constants, it keeps no copy."""
-        caps = [cap for values in self.cap_constants().values() for cap in values]
-        self.assertGreaterEqual(len(caps), 20, 'the cap constants of this file were not found')
-        have = {}
-        for _, cap, _ in self.script_rows():
-            have[cap] = have.get(cap, 0) + 1
-        for cap in sorted(set(caps)):
-            with self.subTest(cap=cap):
-                self.assertGreaterEqual(have.get(cap, 0), caps.count(cap), f'{caps.count(cap)} constant(s) of {cap} bytes, {have.get(cap, 0)} script line(s)')
-
-    def test_the_caps_script_names_exactly_the_files_the_size_checks_of_this_file_read(self):
-        """AC-55: the check above matches by cap value, so a dropped file whose cap another file shares would pass it; this one
-        compares paths. The loop checks read the non-loop skills, the agents, BUILD_DOCS, DOC_BUDGETS and the plan mode docs;
-        every other size check reads `self.<NAME>.stat().st_size`, found in the source and resolved on its own class."""
+    def test_no_size_check_of_this_file_caps_a_single_file(self):
+        """AC-9, and AC-55's inline-cap rule (the Amended line of 2026-10-23) in its new form: a per-file cap, named or inline, is a cap the actor
+        budgets do not hold, so no `assertLessEqual(<path>.stat().st_size, <cap>)` is left; the size check is the actor budget test of SkillFileTest."""
         import ast
-
-        def self_attribute(size):
-            """NAME of a `self.<NAME>.stat().st_size` node, else None."""
-            stat = size.value if isinstance(size, ast.Attribute) and size.attr == 'st_size' else None
-            owner = stat.func.value if isinstance(stat, ast.Call) and isinstance(stat.func, ast.Attribute) and stat.func.attr == 'stat' else None
-            return owner.attr if isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name) and owner.value.id == 'self' else None
-
-        files = SkillFileTest()
-        want = {path for path in files.skills() if path.parent.name not in constants.LOOP_SKILLS} | set(files.agents())
-        want |= {files.BUILD_SKILL.parent / name for name in files.BUILD_DOCS}
-        want |= {PlanningDocsTest.DOCS_DIR / name for name in PlanningDocsTest.DOC_BUDGETS}
-        want |= {PlanReviewerTest.SPEC, PlanReviewerTest.TICKETS}
-        for cls in (node for node in ast.parse(self.SOURCE.read_text(encoding='utf-8')).body if isinstance(node, ast.ClassDef)):
-            for node in ast.walk(cls):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'assertLessEqual' and node.args:
-                    name = self_attribute(node.args[0])
-                    if name:
-                        want.add(getattr(globals()[cls.name], name))
-        have = {(self.ROOT / path).resolve() for path, _, _ in self.script_rows()}
-        self.assertEqual(sorted(map(str, have)), sorted(str(path.resolve()) for path in want))
-
-    def test_no_size_check_of_this_file_keeps_its_cap_as_an_inline_number(self):
-        """AC-55 (the Amended line of 2026-10-23 lists the inline caps `6 * 1024 + 77` and `5248`): a cap the script cannot read from a
-        constant is a cap it would miss, so each `assertLessEqual(<path>.stat().st_size, <cap>)` takes a named constant."""
-        import ast
-        inline = []
+        per_file = []
         for node in ast.walk(ast.parse(self.SOURCE.read_text(encoding='utf-8'))):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'assertLessEqual' and len(node.args) >= 2
-                    and any(isinstance(part, ast.Attribute) and part.attr == 'st_size' for part in ast.walk(node.args[0]))
-                    and not isinstance(node.args[1], (ast.Name, ast.Attribute, ast.Subscript))):
-                inline.append(node.lineno)
-        self.assertEqual(inline, [], f'size checks with an inline cap, hoist each into a named constant: lines {inline}')
+                    and any(isinstance(part, ast.Attribute) and part.attr == 'st_size' for part in ast.walk(node.args[0]))):
+                per_file.append(node.lineno)
+        self.assertEqual(per_file, [], f'per-file size checks, move each budget into SkillFileTest.ACTOR_BUDGETS: lines {per_file}')
 
     def test_the_implementer_brief_keeps_its_byte_cap_stop_for_a_file_whose_raise_approved_at_slice_is_not_enough(self):
         """AC-30, D-18: the never-cut line itself is pinned in SkillFileTest; one sentence of BRIEFS.md also says the stop stays
@@ -1745,11 +1687,69 @@ class BytePlanTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.BRIEFS.read_text(encoding='utf-8').replace('`', '')), [r'slice', r'raise', r'not enough', r'D-n'],
                             'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough', re.IGNORECASE)
 
+    ACTORS = ('main', 'runner', 'reviewer', 'implementer', 'fix', 'ui-check', 'helpers')
+
+    def budgets(self):
+        """SkillFileTest.ACTOR_BUDGETS: {actor: {'files': [Path, ...], 'budget': int}}, the one table of the actor budgets (ADR-0050, D-15)."""
+        table = getattr(SkillFileTest, 'ACTOR_BUDGETS', None)
+        self.assertIsNotNone(table, 'SkillFileTest has no ACTOR_BUDGETS table')
+        return table
+
+    def summed(self, entry):
+        return sum(Path(path).stat().st_size for path in entry['files'])
+
+    def test_one_table_lists_the_seven_actors_with_their_files_and_a_budget_above_the_summed_size_and_no_per_file_cap_constant_is_left(self):
+        """AC-9, D-15 and their Amended lines of 2026-10-27: each budget is above the summed size; the 10% rule is how the numbers are set, not checked against live sizes."""
+        table = self.budgets()
+        self.assertEqual(set(table), set(self.ACTORS))
+        for actor, entry in table.items():
+            with self.subTest(actor=actor):
+                self.assertTrue(entry['files'], f'{actor} loads no file')
+                for path in entry['files']:
+                    self.assertTrue(Path(path).is_file(), f'{actor}: no such file {path}')
+                total = self.summed(entry)
+                self.assertGreater(entry['budget'], total, f'{actor}: no headroom over {total}')
+        self.assertEqual(self.cap_constants(), {}, 'per-file cap constants are left')
+
+    def test_a_file_that_grows_past_its_actors_budget_fails_a_check_whose_message_names_the_actor_the_budget_the_new_sum_and_the_bytes_over(self):
+        """AC-10: the budget of `main` is set 7 bytes under today's sum, as if a file had grown by that much."""
+        table = self.budgets()
+        check = 'test_every_actor_stays_within_its_budget'
+        ok = unittest.TestResult()
+        SkillFileTest(check).run(ok)
+        self.assertTrue(ok.wasSuccessful(), f'the check fails on the files as they are: {ok.failures + ok.errors}')
+        total, over = self.summed(table['main']), 7
+        tight = {**table, 'main': {**table['main'], 'budget': total - over}}
+        with mock.patch.object(SkillFileTest, 'ACTOR_BUDGETS', tight):
+            result = unittest.TestResult()
+            SkillFileTest(check).run(result)
+        self.assertEqual(result.errors, [])
+        text = '\n'.join(message for _, message in result.failures)
+        for token in (r'\bmain\b', rf'\b{total - over}\b', rf'\b{total}\b', rf'\b{over}\b'):
+            with self.subTest(token=token):
+                self.assertRegex(text, token)
+
+    def test_the_caps_script_cap_of_a_budgeted_file_is_its_size_plus_the_smallest_headroom_of_the_actors_that_load_it(self):
+        """AC-11, D-23: one entry per budgeted file and no other; the headroom of an actor is its budget minus its summed size."""
+        table = self.budgets()
+        want = {}
+        for entry in table.values():
+            room = entry['budget'] - self.summed(entry)
+            for path in entry['files']:
+                path = Path(path).resolve()
+                want[path] = min(room, want.get(path, room))
+        from tests import byte_caps
+        have = byte_caps.caps()
+        self.assertEqual(sorted(map(str, have)), sorted(map(str, want)))
+        for path, room in want.items():
+            with self.subTest(path=path.name):
+                self.assertEqual(have[path], path.stat().st_size + room)
+
 
 class ParallelRunnersTest(unittest.TestCase):
     """Autopilot-runner ticket 06 (AC-12, AC-13, D-3, D-40, D-48, D-49 and their Amended lines): the parallel wave's runners in
     PARALLEL.md, build's `stop before Merge` entry, the fourth runner hand-back in agents/runner.md and RUNNER.md item 5. The
-    class sits at the end of the file so no line above it moves (docs cite test_cli.py by line). Short phrases, matched in
+    class sits at the end of the file. Short phrases, matched in
     lower case with backticks and line breaks folded away, so the wording around them stays free."""
     PARALLEL = ConductSkillTest.PARALLEL
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
@@ -1809,12 +1809,11 @@ class AmendedFactLinesTest(unittest.TestCase):
     """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
     proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
     is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
-    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file so no line
-    above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
+    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file.
+    Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
     BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     CONDUCT = ConductSkillTest.SKILL
     AMENDED = PLUGIN / 'skills' / 'review' / 'AMENDED.md'
-    AMENDED_MAX_BYTES = 1536   # review's Amended-line rules, read by the main window only at the review's end (ticket 07 review, 2026-10-23)
 
     def main_window_text(self):
         """The text from the first `## ` heading that names the main window to the end of BRIEFS.md, whitespace folded."""
@@ -1828,18 +1827,17 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertTrue(AmendedFactLinesTest.AMENDED.is_file(), 'skills/review/AMENDED.md is missing')
         return ' '.join(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').split())
 
-    def test_amended_md_fits_its_cap_and_the_main_window_section_of_briefs_md_points_to_it(self):
+    def test_the_main_window_section_of_briefs_md_points_to_amended_md(self):
         """Ticket 07's review (2026-10-23): BRIEFS.md keeps a pointer; the rules load only at the review's end."""
         self.amended_text()
-        self.assertLessEqual(self.AMENDED.stat().st_size, self.AMENDED_MAX_BYTES)
         self.assertIn('AMENDED.md', self.main_window_text())
 
 
 class BuildStopsTest(unittest.TestCase):
     """Autopilot-runner ticket 08 (AC-27, AC-28, D-11, D-12, D-47, D-66 and their Amended lines): build's own stops in SKILL.md,
     the `high_cap` stop in Review, the background `command verify` beside the `ui_check` port in Verify, and the `last_ticket`
-    answer from `frontier` in Close step 6. The class sits at the end of the file so no line above it moves (docs cite
-    test_cli.py by line). Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
+    answer from `frontier` in Close step 6. The class sits at the end of the file.
+    Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
 
     def test_verify_starts_command_verify_in_the_background_and_waits_for_its_notice_with_the_tip_still(self):
@@ -1870,7 +1868,7 @@ class BuildStopsTest(unittest.TestCase):
 
 class FinishFixesTest(unittest.TestCase):
     """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
-    asked for. The class sits at the end of the file so no cited line above it moves. Key words, matched in lower case with
+    asked for. The class sits at the end of the file. Key words, matched in lower case with
     backticks and line breaks folded away, so the wording stays free."""
 
     def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
@@ -1883,7 +1881,7 @@ class FinishFixesTest(unittest.TestCase):
 class ApprovedRulesInBriefsTest(unittest.TestCase):
     """Autopilot-followups ticket 02 (AC-1 to AC-4, D-3, D-4): the two build briefs and the runner's `waiting:` hand-back. Each
     rule is checked by key words inside one sentence of `rule_sentences`, backticks removed, so the wording stays free. The
-    class sits at the end of the file so no cited line above it moves."""
+    class sits at the end of the file."""
     BRIEFS = {'BRIEFS.md': BuildRunnerTest.BRIEFS['build/BRIEFS.md'], 'TEST-WRITER.md': BuildRunnerTest.BRIEFS['build/TEST-WRITER.md']}
 
     def sentences(self, path):
@@ -1945,7 +1943,7 @@ class CalibrateUsageSkillTest(unittest.TestCase):
 class DecideSkillTest(unittest.TestCase):
     """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per
     step rule, backticks removed, key words only. The all-skills checks (folder set, CLI-call parse, 250-character
-    description, 8 KB) cover the folder through ALLOWED_TOOLS_SKILLS; the file-missing message below is the one a missing
+    description) cover the folder through ALLOWED_TOOLS_SKILLS; the file-missing message below is the one a missing
     SKILL.md fails with here."""
     SKILL = PLUGIN / 'skills' / 'decide' / 'SKILL.md'
     RESEARCH = PLUGIN / 'skills' / 'research' / 'SKILL.md'
@@ -1958,7 +1956,7 @@ class DecideSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(frontmatter.split(self.text())[1].replace('`', '')), patterns, message, re.IGNORECASE)
 
     def test_the_skill_is_limited_to_the_cli_and_runs_worklog_start_and_add_with_stage_decide(self):
-        """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills 8 KB check run over the folder once it exists)."""
+        """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills checks run over the folder once it exists)."""
         text = self.text()
         fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'decide')
@@ -2334,7 +2332,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'No commit', r'delete the docs branch', r'docs pass none'], 'DOCS-PASS.md: no sentence logs docs pass none for a pass with no commit')
 
     def test_slice_asks_one_approval_for_the_byte_cap_raises_and_skips_the_list_when_the_command_is_not_set(self):
-        self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md'],
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md', r'\bactor\b', r'new budget'],
                  'no slice sentence asks one approval for the byte cap raises')
         self.one(self.sentences('skills/slice/SKILL.md'), [r'\bunset\b', r'\bskip\b', r'\blist\b'], 'no slice sentence skips the list when byte_caps is unset')
 

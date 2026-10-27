@@ -554,6 +554,7 @@ class CheckStoriesTest(unittest.TestCase):
                 self.assert_error(15, 'owner:', 'D-', file_name='stories.md')
 
     def test_a_decision_that_leaves_an_item_out_of_scope_with_a_d_n_as_owner_is_an_error(self):
+        """Adhoc 2026-10-08-fix-the-10-findings-of-the-eval-fixes-cu, AC-1 (the `owner_before_why_and_source` row)."""
         for case, line in (
                 ('owner_last', '- D-3: leave xlsx out. Why: later. Source: user, 2026-10-08 — owner: D-3\n'),
                 ('owner_before_why_and_source', '- D-4: leave xlsx out — owner: D-3. Why: x. Source: user\n')):

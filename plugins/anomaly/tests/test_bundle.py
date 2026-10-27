@@ -101,6 +101,7 @@ class BuildCloseTest(BundleCase):
                  'model_pick_wide', 0, 1)):
             with self.subTest(case=case):
                 (self.data / 'lens-tally.jsonl').unlink(missing_ok=True)
+                (self.home / 'work-units.jsonl').unlink(missing_ok=True)
                 code, out, err = self.close(*flags)
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertIn('Status: done', self.read_ticket())

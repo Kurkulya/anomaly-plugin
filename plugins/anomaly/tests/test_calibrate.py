@@ -1275,28 +1275,31 @@ class BatchTest(CalibrateCase):
         write_text(self.plugin / 'anomaly_loop' / 'calibrate.py', '# code\n')
         self.assertEqual(self.plan_offers(), [])
 
-    def test_a_kept_line_of_a_reopened_anomaly_gets_no_offer(self):
-        """Ticket 06 Amended (review): the fix did not hold, so upstream tuning refuses it."""
+    def test_a_kept_line_that_upstream_tuning_would_refuse_gets_no_offer(self):
+        """An offer appears only when upstream tuning would take the report. Reopened (ticket 06 Amended, review): the
+        fix did not hold. Profile marker: its outside-text check is included (`run-tickets` is a build skill of the
+        profile). No fix date (AC-10, D-7) and a metric `resolve_metric` refuses (D-7): the send refuses it before its
+        readings, so the offer does too."""
         self.lay_out_plugin()
         self.kept_addendum('kept-one')
-        addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'Rule of reopened-one.', 'reopened-one',
-                            addenda.stamp(self.plugin / 'skills' / 'observe'))
-        write_experiment_anomaly(self.home, 'reopened-one', target='anomaly:observe', metric='active minutes',
-                                 guard='rework sightings', fixed_by='2026-09-20 · addenda/observe.md',
-                                 check_by='2026-10-25', result='keep', status='reopened')
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-
-    def test_a_kept_rule_that_names_a_profile_marker_gets_no_offer(self):
-        """An offer appears only when upstream tuning would take the report, its outside-text check included
-        (`run-tickets` is a build skill of the profile)."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        addenda.append_line(addenda.addendum_path(self.home, 'research'), 'Run run-tickets first.', 'marked-one',
-                            addenda.stamp(self.plugin / 'skills' / 'research'))
-        write_experiment_anomaly(self.home, 'marked-one', target='anomaly:research', metric='active minutes',
-                                 guard='rework sightings', fixed_by='2026-09-20 · addenda/research.md',
-                                 check_by='2026-10-25', result='keep', status='fixed')
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
+        for case, name, rule, signature, metric, fixed_by, status in (
+                ('reopened', 'observe', 'Rule of reopened-one.', 'reopened-one', 'active minutes',
+                 '2026-09-20 · addenda/observe.md', 'reopened'),
+                ('profile_marker', 'research', 'Run run-tickets first.', 'marked-one', 'active minutes',
+                 '2026-09-20 · addenda/research.md', 'fixed'),
+                ('no_fix_date', 'research', 'Rule of undated-one.', 'undated-one', 'active minutes',
+                 'later · addenda/research.md', 'fixed'),
+                ('unresolved_metric', 'research', 'Rule of unknown-one.', 'unknown-one', 'speed',
+                 '2026-09-20 · addenda/research.md', 'fixed')):
+            with self.subTest(case=case):
+                addenda.append_line(addenda.addendum_path(self.home, name), rule, signature,
+                                    addenda.stamp(self.plugin / 'skills' / name))
+                write_experiment_anomaly(self.home, signature, target=f'anomaly:{name}', metric=metric,
+                                         guard='rework sightings', fixed_by=fixed_by,
+                                         check_by='2026-10-25', result='keep', status=status)
+                self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
+                addenda.remove_line(addenda.addendum_path(self.home, name), signature)
+                records.anomaly_path(self.home, signature).unlink()
 
     def test_a_kept_line_whose_reason_or_per_dispatch_agent_name_the_check_refuses_gets_no_offer(self):
         """AC-9 (D-6): the reason and the agent name of a per-dispatch metric are text the check reads; `run-tickets`
@@ -1313,28 +1316,6 @@ class BatchTest(CalibrateCase):
         reasoned = self.anomaly('reason-one')
         reasoned.experiment.reason = 'Run run-tickets first.'
         records.write_anomaly(self.home, reasoned)
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-
-    def test_a_kept_line_whose_fixed_by_has_no_fix_date_gets_no_offer(self):
-        """AC-10 (D-7): the send refuses it before its readings, so the offer does too."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        addenda.append_line(addenda.addendum_path(self.home, 'research'), 'Rule of undated-one.', 'undated-one',
-                            addenda.stamp(self.plugin / 'skills' / 'research'))
-        write_experiment_anomaly(self.home, 'undated-one', target='anomaly:research', metric='active minutes',
-                                 guard='rework sightings', fixed_by='later · addenda/research.md',
-                                 check_by='2026-10-25', result='keep', status='fixed')
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-
-    def test_a_kept_line_whose_metric_resolve_metric_refuses_gets_no_offer(self):
-        """D-7: the send refuses it before its readings, so the offer does too."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        addenda.append_line(addenda.addendum_path(self.home, 'research'), 'Rule of unknown-one.', 'unknown-one',
-                            addenda.stamp(self.plugin / 'skills' / 'research'))
-        write_experiment_anomaly(self.home, 'unknown-one', target='anomaly:research', metric='speed',
-                                 guard='rework sightings', fixed_by='2026-09-20 · addenda/research.md',
-                                 check_by='2026-10-25', result='keep', status='fixed')
         self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
 
     def test_an_addenda_file_that_cannot_be_read_prints_a_warning_and_no_offer(self):

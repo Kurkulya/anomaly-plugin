@@ -121,11 +121,11 @@ class SightingRateTest(CalibrateCase):
         self.assertEqual(self.rate(['2026-09-04 · demo · u1 · other kind']), (0, (0, 0), 0))
         self.assertEqual(self.rate(['2026-09-04 · demo · u1 · other kind'], kind=''), (0.5, (0, 0), 1))
 
-    def test_a_sighting_from_a_session_that_was_not_measured_counts(self):
-        self.assertEqual(self.rate(['2026-09-05 · demo · never-measured · seen']), (0.5, (0, 0), 1))
-
-    def test_a_sighting_from_a_measured_session_of_the_kind_outside_the_window_counts_as_left_out(self):
-        self.assertEqual(self.rate(['2026-09-05 · demo · o1 · seen']), (0.5, (0, 0), 1))
+    def test_a_sighting_from_a_session_that_was_not_measured_or_is_outside_the_window_counts_as_left_out(self):
+        for case, line in (('not_measured', '2026-09-05 · demo · never-measured · seen'),
+                           ('measured_of_the_kind_outside_the_window', '2026-09-05 · demo · o1 · seen')):
+            with self.subTest(case=case):
+                self.assertEqual(self.rate([line]), (0.5, (0, 0), 1))
 
     def test_an_identical_line_counts_once(self):
         line = '2026-09-02 · demo · b1 · seen'

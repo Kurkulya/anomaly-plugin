@@ -537,10 +537,8 @@ class ChangedFilesTest(RepoCase):
         self.repo.git('commit', '-q', '-m', 'names', when=date(2026, 10, 2))
         self.assertEqual([c.path for c in gitrepo.changed_files(self.repo.root, f'{self.base}..HEAD')], ['é ü/ß.md'])
 
-    def test_a_range_that_does_not_resolve_is_a_git_error(self):
-        with self.assertRaises(gitrepo.GitError):
-            gitrepo.changed_files(self.repo.root, 'no-such-branch..HEAD')
-
-    def test_a_range_that_looks_like_an_option_is_a_git_error(self):
-        with self.assertRaises(gitrepo.GitError):
-            gitrepo.changed_files(self.repo.root, '--stat')
+    def test_a_range_that_does_not_resolve_or_looks_like_an_option_is_a_git_error(self):
+        for case, rng in (('unresolved', 'no-such-branch..HEAD'), ('option_like', '--stat')):
+            with self.subTest(case=case):
+                with self.assertRaises(gitrepo.GitError):
+                    gitrepo.changed_files(self.repo.root, rng)

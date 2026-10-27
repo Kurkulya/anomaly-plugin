@@ -95,17 +95,18 @@ class CoreAreaTest(RiskCase):
                                         'auth: src/auth/config.py', 'secrets or config: src/auth/config.py'])
 
 
-    def test_a_diff_that_matches_none_says_so(self):
-        self.change('docs/notes.md', 'src/render/chart.py', 'src/ui/button.tsx')
-        self.assertEqual(self.lines(), [NO_MATCH])
+    def test_a_diff_that_matches_none_says_so_also_for_design_token_files(self):
+        for case, names in (('no_file_matches', ('docs/notes.md', 'src/render/chart.py', 'src/ui/button.tsx')),
+                            ('design_token_files_are_not_auth', ('src/constants/designTokens.ts',
+                                                                 'src/styles/tokens.css',
+                                                                 'src/theme/design-tokens.scss'))):
+            with self.subTest(case=case):
+                self.change(*names)
+                self.assertEqual(self.lines(), [NO_MATCH])
 
     def test_only_matching_files_are_named(self):
         self.change('src/auth/login.py', 'docs/notes.md')
         self.assertEqual(self.lines(), ['risk areas: auth', 'auth: src/auth/login.py'])
-
-    def test_design_token_files_are_not_auth(self):
-        self.change('src/constants/designTokens.ts', 'src/styles/tokens.css', 'src/theme/design-tokens.scss')
-        self.assertEqual(self.lines(), [NO_MATCH])
 
     def test_a_token_file_that_is_not_a_design_token_or_lives_under_auth_is_still_auth(self):
         self.change('src/api/tokenStore.ts', 'src/auth/designTokens.ts')

@@ -365,18 +365,17 @@ class RefusalTest(UpstreamCase):
         self.assertEqual(self.tree(), before)
         self.assertEqual(self.gh.records, [])
 
-    def test_a_tracker_value_set_only_in_an_override_file_does_not_refuse_the_text(self):
-        """AC-21 (D-5): `tracker` in `<home>/repos/<name>.md` is not a marker key, so its value refuses nothing."""
-        write_text(self.home / 'repos' / 'acme-shop.md', '---\ntracker: acme-tracker\n---\n')
-        self.write_anomaly(summary='the check fails for acme-tracker twice')
-        self.report(self.run_ok(), title_of('observe'))
-
-    def test_an_upstream_repo_value_set_only_in_an_override_file_does_not_refuse_the_text(self):
-        """D-5 Amended: `upstream_repo` gives markers in profile.md, but an override file cannot set it, so its
-        value there refuses nothing."""
-        write_text(self.home / 'repos' / 'acme-shop.md', '---\nupstream_repo: acme-org/acme-x\n---\n')
-        self.write_anomaly(summary='the check fails for acme-org/acme-x twice')
-        self.report(self.run_ok(), title_of('observe'))
+    def test_a_tracker_or_upstream_repo_value_set_only_in_an_override_file_does_not_refuse_the_text(self):
+        """AC-21 (D-5): `tracker` in `<home>/repos/<name>.md` is not a marker key, so its value refuses nothing.
+        D-5 Amended: `upstream_repo` gives markers in profile.md, but an override file cannot set it, so its value
+        there refuses nothing."""
+        for case, line, summary in (
+                ('tracker', 'tracker: acme-tracker', 'the check fails for acme-tracker twice'),
+                ('upstream_repo', 'upstream_repo: acme-org/acme-x', 'the check fails for acme-org/acme-x twice')):
+            with self.subTest(case=case):
+                write_text(self.home / 'repos' / 'acme-shop.md', f'---\n{line}\n---\n')
+                self.write_anomaly(summary=summary)
+                self.report(self.run_ok(), title_of('observe'))
 
     def test_an_override_file_that_is_not_utf8_stops_the_report_and_writes_nothing(self):
         """User decision (cumulative review): the marker check fails closed on a file it cannot read."""

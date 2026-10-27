@@ -308,27 +308,38 @@ class PathLivenessTest(unittest.TestCase):
         tracked = gitrepo.tracked_files(self.repo.root)
         return [finding.detail for finding in docscan.dead_path_findings(self.repo.root, path, list(lines), tracked)]
 
-    def test_a_tracked_file_or_folder_that_is_the_claim_or_ends_with_it_makes_it_live(self):
-        self.assertEqual(self.dead(
-            'CLAUDE.md', 'Use `scripts/tool.py`, read `GUIDE.md`, see `vendor/` and `lib/vendor`.'), [])
+    def test_a_claim_that_matches_a_tracked_path_sits_beside_the_claude_file_or_is_no_path_is_live(self):
+        for case, path, line in (
+                ('tracked_file_or_folder_ends_with_the_claim', 'CLAUDE.md',
+                 'Use `scripts/tool.py`, read `GUIDE.md`, see `vendor/` and `lib/vendor`.'),
+                ('beside_the_claude_file_or_at_the_root', 'sub/CLAUDE.md', 'Uses `helper.py` and `top.py`.'),
+                ('at_sign_is_a_package_name', 'CLAUDE.md',
+                 'Maps via `@vis.gl/react-google-maps`, `@hookform/resolvers` and `@/`.'),
+                ('no_dot_and_first_part_found_nowhere_is_a_rule_name', 'CLAUDE.md',
+                 'Rules `acme/no-raw-fetch`, `react/incompatible-library` and `react-hooks-js/`.')):
+            with self.subTest(case=case):
+                self.assertEqual(self.dead(path, line), [])
 
     def test_a_claim_no_tracked_path_matches_by_whole_parts_is_dead(self):
         self.assertEqual(self.dead('CLAUDE.md', 'Is `gone/missing.py`, `NOPE.md`, `cripts/tool.py`, `ool.py`.'),
                          ['gone/missing.py does not exist', 'NOPE.md does not exist', 'cripts/tool.py does not exist',
                           'ool.py does not exist'])
 
-    def test_a_claim_beside_the_claude_file_or_at_the_root_is_live(self):
-        self.assertEqual(self.dead('sub/CLAUDE.md', 'Uses `helper.py` and `top.py`.'), [])
-
     def test_a_claim_inside_a_fenced_block_is_not_read(self):
         self.assertEqual(self.dead('CLAUDE.md', '```', 'See `gone/missing.py`.', '```', 'After `NOPE.md`.'),
                          ['NOPE.md does not exist'])
 
-    def test_a_path_under_a_unit_home_folder_is_live_when_it_is_neither_on_disk_nor_ignored(self):
+    def test_a_path_under_a_unit_home_folder_is_live_but_one_under_a_tracked_folder_with_no_such_file_is_dead(self):
         """`.anomaly/` holds local work units: a clone has none, and does not ignore it. The dropped `.scratch/`
-        is no unit home any more."""
-        self.assertEqual(self.dead('CLAUDE.md', 'Units: `.anomaly/`, `.scratch/x.md`, `.anomaly/u/tickets/`, `.other/`.'),
-                         ['.scratch/x.md does not exist', '.other/ does not exist'])
+        is no unit home any more. A claim under a tracked folder that has no such file is dead with or without a
+        dot."""
+        for case, line, expected in (
+                ('unit_home_folder', 'Units: `.anomaly/`, `.scratch/x.md`, `.anomaly/u/tickets/`, `.other/`.',
+                 ['.scratch/x.md does not exist', '.other/ does not exist']),
+                ('tracked_folder_without_the_file', 'Is `src/gone/file` and `src/gone.py`.',
+                 ['src/gone/file does not exist', 'src/gone.py does not exist'])):
+            with self.subTest(case=case):
+                self.assertEqual(self.dead('CLAUDE.md', line), expected)
 
     def test_a_claim_outside_the_repository_is_not_checked(self):
         """A path that climbs out of the repo cannot be checked against it, so it is no finding; a dead claim in
@@ -336,23 +347,11 @@ class PathLivenessTest(unittest.TestCase):
         self.assertEqual(self.dead('CLAUDE.md', 'See `../../outside.md`, [up](../up.md) and `gone/missing.py`.'),
                          ['gone/missing.py does not exist'])
 
-    def test_a_claim_that_starts_with_an_at_sign_is_a_package_name_not_a_path(self):
-        self.assertEqual(self.dead('CLAUDE.md', 'Maps via `@vis.gl/react-google-maps`, `@hookform/resolvers` and `@/`.'),
-                         [])
-
-    def test_a_claim_with_no_dot_whose_first_part_is_found_nowhere_is_a_rule_name_not_a_path(self):
-        self.assertEqual(self.dead('CLAUDE.md',
-                                   'Rules `acme/no-raw-fetch`, `react/incompatible-library` and `react-hooks-js/`.'), [])
-
     def test_a_module_name_without_an_extension_is_live_when_a_tracked_file_has_it_with_an_extension_or_as_index(self):
         for path, claim in (('src/root/CLAUDE.md', './bootstrap'), ('CLAUDE.md', './bootstrap'),
                             ('CLAUDE.md', 'src/lib')):
             with self.subTest(path=path, claim=claim):
                 self.assertEqual(self.dead(path, f'Starts in `{claim}`.'), [])
-
-    def test_a_claim_under_a_tracked_folder_that_has_no_such_file_is_still_dead_with_or_without_a_dot(self):
-        self.assertEqual(self.dead('CLAUDE.md', 'Is `src/gone/file` and `src/gone.py`.'),
-                         ['src/gone/file does not exist', 'src/gone.py does not exist'])
 
     def test_a_path_that_git_ignores_is_live_whether_or_not_it_is_on_disk(self):
         """An ignored folder that is not a unit home is in one checkout only: a clone must not report it. Without the

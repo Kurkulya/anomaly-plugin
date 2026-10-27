@@ -2881,7 +2881,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | --- | --- |
 | `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
-| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `worklog add --stage build` |
+| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
 | `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, only when `--item` is given |
 
@@ -2891,7 +2891,7 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
-run without it. `build close` refuses one model_pick count given alone, and `review close` refuses
+run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, before any step runs; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
 
 ## Command line

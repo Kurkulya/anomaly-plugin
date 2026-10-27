@@ -2332,7 +2332,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'No commit', r'delete the docs branch', r'docs pass none'], 'DOCS-PASS.md: no sentence logs docs pass none for a pass with no commit')
 
     def test_slice_asks_one_approval_for_the_byte_cap_raises_and_skips_the_list_when_the_command_is_not_set(self):
-        self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md'],
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md', r'\bactor\b', r'new budget'],
                  'no slice sentence asks one approval for the byte cap raises')
         self.one(self.sentences('skills/slice/SKILL.md'), [r'\bunset\b', r'\bskip\b', r'\blist\b'], 'no slice sentence skips the list when byte_caps is unset')
 

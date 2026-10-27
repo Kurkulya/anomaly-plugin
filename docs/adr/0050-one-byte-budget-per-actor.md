@@ -12,7 +12,7 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 
 ## Decision
 
-- Seven actor budgets in one table, `SkillFileTest.ACTOR_BUDGETS` in `plugins/anomaly/tests/test_cli.py`, each with the list of files its actor loads; a file loaded by two actors counts in both. An actor's list holds every file any dispatch of that actor can load: the main window lists the pipeline skills and their docs, the reviewer the reviewer agents and their docs, and `helpers` the facts, digest, survey and stress agents. A coverage test fails when a file under `agents/` or a non-loop skill file is in no actor's list, and names the file.
+- Seven actor budgets in one table, `SkillFileTest.ACTOR_BUDGETS` in `plugins/anomaly/tests/test_cli.py`, each with the list of files its actor loads; a file loaded by two actors counts in both. An actor's list holds every file any dispatch of that actor can load: the main window lists the pipeline skills and their docs, the reviewer the reviewer agents and their docs, and `helpers` the facts, digest, survey and stress agents. A coverage test fails when a file under `agents/` or a non-loop skill's SKILL.md is in no actor's list, and names the file.
 - Each budget is the summed size plus 10% (about 26 KB of headroom in total); growth past it is a user-approved raise, as a cap raise is today. One test, `test_every_actor_stays_within_its_budget`, fails with the actor, the budget, the new sum and the bytes over.
 - The 250-character description check stays, as it is not a size budget.
 - `byte_caps` prints the same line shape; slice, `build/BRIEFS.md`, `build/TEST-WRITER.md` and `conduct/DOCS-PASS.md` keep their text, because a per-file cap still exists as a derived number; slice's one phrase for a raise, `(path, actor, new budget)`, is the only skill text that changes.
@@ -22,7 +22,7 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 - Tokens per dispatch depend on what an actor loads in one run, so the budget is set where the cost is.
 - Seven numbers are easier to keep than 47, and 10% headroom (against a third today) asks the user much sooner.
 - No equal-cut rule: at zero headroom no file could grow, and the build brief forbids cutting rule text to fit.
-- Keeping the `byte_caps` line shape leaves every skill text unchanged, so this stays a plain change (ADR-0043).
+- Keeping the `byte_caps` line shape leaves every skill text unchanged except one phrase in slice (`(path, actor, new budget)`). ADR-0043 calls a change a lever when it changes "what a skill tells the model to do" (ADR-0043:5), so that phrase may make this a lever, not a plain change; the user decided the phrase and the sort is left open.
 
 ## Alternatives rejected
 

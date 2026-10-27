@@ -2385,7 +2385,8 @@ draft recommendation under one stress lens and replies with its findings, and th
 writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It pins
 no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check` port's
 walkthrough: it sets no tools line, so it inherits the host's browser tools, and denies Edit and
-NotebookEdit; it writes only its report files (thirteen agents in all). It pins no model and keeps the same limits.
+NotebookEdit; it writes only its report files (thirteen agents in all). It pins no model and
+keeps the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|

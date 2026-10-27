@@ -212,7 +212,7 @@ class SkillFileTest(unittest.TestCase):
         `anomaly:digest`, `anomaly:docs` or `anomaly:survey`, the phrase "model role(s)" or a backticked lens role (the review
         skill's model line) must also hold the word `effort`."""
         dispatches = [self.role_mention(role) for role in self.DISPATCH_ROLES]
-        dispatches.append(re.compile(r'^(?=.*\bmodel\b).*\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
+        dispatches.append(re.compile(r'^(?=.*\b(?:model|dispatch\w*|agent on|brief)\b).*\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
         for path in self.dispatch_files():
             for number, text in self.paragraphs(path):
                 for sentence in rule_sentences(text):
@@ -224,8 +224,6 @@ class SkillFileTest(unittest.TestCase):
         """AC-16: the implementer paragraph reads the ticket's `Model:` line and names `implement_wide`; the
         test-writer paragraph never does (build names `implement` for it). Located by the dispatch phrases both
         files hold today, so a missing paragraph fails loudly. The effort rule is the test above."""
-        parallel = PLUGIN / 'skills' / 'conduct' / 'PARALLEL.md'
-        self.assertNotRegex(parallel.read_text(encoding='utf-8'), r'one `implementer` agent per|one `test_writer` dispatch per')   # each runner's build dispatches them now (autopilot-runner ticket 06, AC-12)
         sentences = rule_sentences(self.build_text())
         with self.subTest(dispatch='implementer'):
             assert_one_sentence(self, sentences, [r'Dispatch the `implementer` port', re.escape('`Model:`'), self.role_mention('implement_wide').pattern],
@@ -418,16 +416,19 @@ class SkillFileTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'(?i)\bno `Red:` line\b'], 'no sentence says a ticket with no behaviour AC writes no `Red:` line')
 
     def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_for_any_other_ticket_and_risk_adds_security_in_both(self):
-        """Workflow-routes ticket 03, AC-19 (D-8) and its 2026-10-23 Amended line: one block of the review text holds the
-        rule; ticket mode is for any other ticket (all-measure and look plus measure too), not only one with a `behaviour` AC."""
+        """Workflow-routes ticket 03, AC-19 (D-8) and its 2026-10-23 Amended line: by key tokens inside one sentence each; ticket
+        mode is for any other ticket (all-measure and look plus measure too), not only one with a `behaviour` AC."""
         _, look, _, docs = constants.PROOF_KINDS
         sentences = rule_sentences(self.review_text())
         assert_one_sentence(self, sentences, [r'(?i)\ball\b|\bevery\b|\bonly\b', rf'\b{look}\b', rf'\b{docs}\b', r'(?i)\bcombined\b'],
                             'no review sentence gives an all-look-or-docs ticket combined mode')
         assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)any other ticket'],
                             'no review sentence gives any other ticket ticket mode')
-        assert_one_sentence(self, sentences, [r'(?i)\b(?:risk|security)\b', r'(?i)\b(?:both|either)\b'],
-                            'no review sentence adds security in both modes when risk says so')
+        assert_one_sentence(self, sentences, [r'`risk` adds security in both'],
+                            'no review sentence says risk adds security in both modes')
+        behaviour = constants.PROOF_KINDS[0]
+        self.assertFalse([s for s in sentences if re.search(rf'(?i)ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC', s)],
+                         'a review sentence gives ticket mode only to a ticket with a behaviour AC')
 
     def test_review_picks_combined_mode_for_a_small_behaviour_diff_and_ticket_mode_for_a_larger_diff_that_is_not_docs_only(self):
         """Time-levers ticket 04, AC-16 and AC-17 (D-14, D-41; Amended 2026-10-26: skill text only, review/SKILL.md combined-mode
@@ -1048,9 +1049,9 @@ class ExploreSkillTest(unittest.TestCase):
         self.assertTrue(self.SKILL.is_file(), 'skills/explore/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
 
-    def has_line(self, *patterns):
-        """True when one rule sentence of the skill matches every pattern (case-insensitive)."""
-        return any(all(re.search(pattern, sentence, re.I) for pattern in patterns) for sentence in rule_sentences(self.text()))
+    def assert_sentence(self, message, *patterns):
+        """Fails with `message` unless one rule sentence of the skill matches every pattern (case-insensitive)."""
+        assert_one_sentence(self, rule_sentences(self.text()), patterns, message, re.IGNORECASE)
 
     def test_the_explore_skill_is_slash_only_and_limited_to_the_cli(self):
         fields = frontmatter.split(self.text())[0]
@@ -1064,23 +1065,21 @@ class ExploreSkillTest(unittest.TestCase):
         """AC-3."""
         text = self.text()
         self.assertIn('explore/<work unit>', text)
-        self.assertTrue(self.has_line(r'explore/<work unit>', r'\bbase\b'), 'no line ties the branch to the repo base')
+        self.assert_sentence('no sentence ties the branch to the repo base', r'explore/<work unit>', r'\bbase\b')
 
     def test_it_never_dispatches_the_test_writer_or_a_reviewer_and_never_edits_a_doc(self):
         """AC-3."""
         with self.subTest('no test writer'):
-            self.assertTrue(self.has_line(self.NEGATION, r'test[- ]writer'))
+            self.assert_sentence('no sentence says no test writer', self.NEGATION, r'test[- ]writer')
         with self.subTest('no reviewer'):
-            self.assertTrue(self.has_line(self.NEGATION, r'\breview(?:er|ers)?\b'))
+            self.assert_sentence('no sentence says no reviewer', self.NEGATION, r'\breview(?:er|ers)?\b')
         with self.subTest('no doc edit'):
-            self.assertTrue(self.has_line(self.NEGATION, r'\bedit', r'\bdocs?\b'))
+            self.assert_sentence('no sentence says no doc edit', self.NEGATION, r'\bedit', r'\bdocs?\b')
 
     def test_without_settled_it_writes_no_explore_md_and_specify_runs_as_today(self):
         """AC-8."""
-        self.assertTrue(self.has_line(self.NEGATION, r'explore\.md', r'settled'),
-                        'no line says that without "settled" no explore.md is written')
-        self.assertTrue(self.has_line(r'specify', r'as today|as before|unchanged|as usual|still runs|runs as'),
-                        'no line says specify runs as it does today')
+        self.assert_sentence('no sentence says that without "settled" no explore.md is written', self.NEGATION, r'explore\.md', r'settled')
+        self.assert_sentence('no sentence says specify runs as it does today', r'specify', r'as today|as before|unchanged|as usual|still runs|runs as')
 
 
 class SpecifySkillTest(unittest.TestCase):
@@ -1183,9 +1182,9 @@ class SliceSkillTest(unittest.TestCase):
                         'no fenced CLI call of slice runs `risk --paths`')
 
     def test_it_writes_the_model_line_by_the_restates_and_seam_rule(self):
-        """AC-13, D-14 (Amended 2026-10-10): one line of the skill holds the whole rule: `implement_wide` when the
-        ticket has `Restates:` or its `Touches:` names a seam owned by another ticket in `seams.md` or in the
-        seam row -> ticket table of step 3, else `implement`."""
+        """AC-13, D-14 (Amended 2026-10-10): one sentence holds the trigger: `implement_wide` when the ticket has `Restates:`
+        or its `Touches:` names a seam owned by another ticket in `seams.md` or in the seam row -> ticket table of step 3;
+        the sentence after the `;` gives `implement` otherwise."""
         sentences = rule_sentences(self.text())
         assert_one_sentence(self, sentences, [re.escape('`Model:`'), re.escape('`implement_wide`'), re.escape('`Restates:`'), re.escape('`Touches:`'),
                                               re.escape('`seams.md`'), r'(?i)seam row|row\W+(?:→|->)\W*ticket table'],
@@ -1216,13 +1215,10 @@ class DiagnoseSkillTest(unittest.TestCase):
 
     def test_the_redact_rule_covers_the_draft_and_the_ticket_not_only_shown_output(self):
         """Adhoc 2026-10-08-review-security-lows, AC-1: A09, secrets stay out of the files too."""
-        match = re.search(r'Redact secrets[^.]*\.', self.text())
-        self.assertIsNotNone(match, 'the skill has no "Redact secrets" sentence')
-        sentence = match.group(0).lower()
-        self.assertIn('draft', sentence)
-        self.assertIn('ticket', sentence)
-        self.assertIn('script', sentence)
-        self.assertRegex(sentence, r'env(ironment)? var')
+        assert_one_sentence(self, rule_sentences(self.text()), [r'Redact secrets', r'draft', r'ticket', r'script'],
+                            'no diagnose sentence redacts secrets in the draft, the ticket and the script', re.IGNORECASE)
+        assert_one_sentence(self, rule_sentences(self.text()), [r'env(?:ironment)? vars', r'never in the script'],
+                            'no diagnose sentence reads credentials from env vars, never in the script', re.IGNORECASE)
 
     def test_it_links_the_formats_doc_one_level_deep_and_does_not_restate_the_ticket_template(self):
         """The Amended line of the ticket."""
@@ -1442,21 +1438,6 @@ class ModelPickSkillTest(unittest.TestCase):
                             'no Close sentence adds a model_pick_wide line for an implement_wide ticket, rejected at 2 or more fix rounds, else accepted')
 
 
-class AmendedLinesDocsTest(unittest.TestCase):
-    """Calibrate-fixes-1 ticket 03 (AC-9 .. AC-12, D-15): the feature reviewer names the file and the AC-n or D-n of
-    each proposed Amended line; review's main window asks one yes at the end and writes them with `ticket amend`.
-    Short phrases only: the review BRIEFS.md has a byte cap."""
-    FEATURE = PLUGIN / 'agents' / 'feature.md'
-    BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
-
-    def main_window_text(self):
-        """The text from the first `## ` heading that names the main window to the end of BRIEFS.md, whitespace folded."""
-        lines = self.BRIEFS.read_text(encoding='utf-8').splitlines()
-        start = next((i for i, line in enumerate(lines) if line.startswith('## ') and 'main window' in line.lower()), None)
-        self.assertIsNotNone(start, 'review BRIEFS.md has no main-window section')
-        return ' '.join(' '.join(lines[start:]).split())
-
-
 class DocsAtFinishTest(unittest.TestCase):
     """Workflow-routes ticket 05 (AC-26 .. AC-28, D-6, D-7, D-13): one docs pass at conduct's finish before the cumulative
     review, and the feature reviewer's docs drift in cumulative mode only, with the copy check. Key words only, so the
@@ -1464,8 +1445,6 @@ class DocsAtFinishTest(unittest.TestCase):
     CONDUCT = ConductSkillTest.SKILL
     DOCS_PASS = CONDUCT.parent / 'DOCS-PASS.md'
     DOCS_PASS_MAX_BYTES = 2 * 1024   # the docs-pass brief, loaded only at the finish
-    FEATURE = AmendedLinesDocsTest.FEATURE
-    BRIEFS = AmendedLinesDocsTest.BRIEFS
 
     def test_the_finish_names_the_docs_pass_brief_once_and_the_brief_fits_its_cap(self):
         """AC-26 and its Amended line (2026-10-23): SKILL.md names DOCS-PASS.md on one line, in the Finish; the file fits its cap."""
@@ -1555,7 +1534,6 @@ class LookWavesTest(unittest.TestCase):
     def test_the_parallel_doc_lets_several_look_tickets_be_par_and_drops_the_one_ui_check_ticket_limit(self):
         """AC-25, D-22: the checklist rule `at most one par ticket needs the ui_check port` is replaced; a sentence says two
         or more `look` tickets can be `par`."""
-        self.assertNotRegex(' '.join(self.PARALLEL.read_text(encoding='utf-8').split()), r'(?i)at most one[^.;]*`?ui_check`?')
         self.any_sentence((r'\blook\b', r'\bpar\b', r'(?i)\b(?:two or more|several|more than one|any number|each|all)\b'),
                           'no rule says several look tickets can be par')
 
@@ -1785,29 +1763,26 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
         return rule_sentences(path.read_text(encoding='utf-8').replace('`', '').lower())
 
-    def item_with(self, items, *patterns):
-        """The first sentence that matches every pattern, else None."""
-        return next((item for item in items if all(re.search(pattern, item) for pattern in patterns)), None)
+    def assert_item(self, items, message, *patterns):
+        """Fails with `message` unless one rule sentence of `items` matches every pattern."""
+        assert_one_sentence(self, items, patterns, message)
 
     def test_the_parallel_doc_gives_each_par_ticket_one_runner_in_its_own_worktree_told_stop_before_merge(self):
         """AC-12, D-3, D-40: one step names the `anomaly:runner`, `par`, one per ticket, the worktree and "stop before Merge"."""
-        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'anomaly:runner', r'\bpar\b', r'\bone\b', r'worktree|<wt>', self.STOP),
-                             'no step gives each par ticket one anomaly:runner in its worktree, told "stop before Merge"')
+        self.assert_item(self.items(self.PARALLEL), 'no sentence gives each par ticket one anomaly:runner in its worktree, told "stop before Merge"',
+                         r'anomaly:runner', r'\bpar\b', r'\bone\b', r'worktree|<wt>', self.STOP)
 
     def test_conduct_merges_the_waiting_branches_one_at_a_time_in_frontier_order_each_after_check_pre_merge_through_builds_merge_step(self):
         """AC-13, D-3, D-49: one step holds the order, the one-at-a-time rule, `check pre-merge` and build's Merge step; the old
         "enter at Shared close" call is gone, since each runner already ran review and verify."""
         items = self.items(self.PARALLEL)
-        self.assertIsNotNone(self.item_with(items, r'frontier order', r'one (?:branch )?at a time'),
-                             'no sentence merges the waiting branches one at a time in frontier order')
-        self.assertIsNotNone(self.item_with(items, r'anomaly:build', r'enter at merge', r'check pre-merge'),
-                             'no sentence runs check pre-merge through build\'s Merge step')
-        self.assertNotIn('enter at shared close', ' '.join(items))
+        self.assert_item(items, 'no sentence merges the waiting branches one at a time in frontier order', r'frontier order', r'one (?:branch )?at a time')
+        self.assert_item(items, 'no sentence runs check pre-merge through build\'s Merge step', r'anomaly:build', r'enter at merge', r'check pre-merge')
 
     def test_a_merge_conflict_goes_back_to_that_tickets_runner_by_agent_id(self):
         """AC-13, D-3, D-40: a step says a conflict is sent to the ticket's runner by SendMessage to its agent ID."""
-        self.assertIsNotNone(self.item_with(self.items(self.PARALLEL), r'conflict', r'sendmessage', r'agent id', r'runner'),
-                             'no step sends a merge conflict back to the ticket runner by agent ID')
+        self.assert_item(self.items(self.PARALLEL), 'no sentence sends a merge conflict back to the ticket runner by agent ID',
+                         r'conflict', r'sendmessage', r'agent id', r'runner')
 
     def test_build_has_a_stop_before_merge_entry_that_runs_start_to_verify_and_the_ci_check_then_hands_back_the_branch_tip_without_merging(self):
         """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
@@ -1836,14 +1811,20 @@ class AmendedFactLinesTest(unittest.TestCase):
     is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
     `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file so no line
     above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
-    FEATURE = AmendedLinesDocsTest.FEATURE
-    BRIEFS = AmendedLinesDocsTest.BRIEFS
+    BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     CONDUCT = ConductSkillTest.SKILL
-    AMENDED = PLUGIN / 'skills' / 'review' / 'AMENDED.md'
+    AMENDED =PLUGIN / 'skills' / 'review' / 'AMENDED.md'
     AMENDED_MAX_BYTES = 1536   # review's Amended-line rules, read by the main window only at the review's end (ticket 07 review, 2026-10-23)
 
+    def main_window_text(self):
+        """The text from the first `## ` heading that names the main window to the end of BRIEFS.md, whitespace folded."""
+        lines = self.BRIEFS.read_text(encoding='utf-8').splitlines()
+        start = next((i for i, line in enumerate(lines) if line.startswith('## ') and 'main window' in line.lower()), None)
+        self.assertIsNotNone(start, 'review BRIEFS.md has no main-window section')
+        return ' '.join(' '.join(lines[start:]).split())
+
     def amended_text(self):
-        """Review's AMENDED.md, whitespace folded, backticks kept; fails while it is missing. AmendedLinesDocsTest calls it too."""
+        """Review's AMENDED.md, whitespace folded, backticks kept; fails while it is missing."""
         self.assertTrue(AmendedFactLinesTest.AMENDED.is_file(), 'skills/review/AMENDED.md is missing')
         return ' '.join(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').split())
 
@@ -1851,7 +1832,7 @@ class AmendedFactLinesTest(unittest.TestCase):
         """Ticket 07's review (2026-10-23): BRIEFS.md keeps a pointer; the rules load only at the review's end."""
         self.amended_text()
         self.assertLessEqual(self.AMENDED.stat().st_size, self.AMENDED_MAX_BYTES)
-        self.assertIn('AMENDED.md', AmendedLinesDocsTest.main_window_text(self))
+        self.assertIn('AMENDED.md', self.main_window_text())
 
 
 class BuildStopsTest(unittest.TestCase):
@@ -1891,10 +1872,6 @@ class FinishFixesTest(unittest.TestCase):
     """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
     asked for. The class sits at the end of the file so no cited line above it moves. Key words, matched in lower case with
     backticks and line breaks folded away, so the wording stays free."""
-
-    def fold(self, path):
-        self.assertTrue(path.is_file(), path.relative_to(PLUGIN).as_posix())
-        return ' '.join(path.read_text(encoding='utf-8').replace('`', '').split()).lower()
 
     def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
         """Ticket 09's Restates line, docs pass: TEST-WRITER.md says what BRIEFS.md says (BytePlanTest pins BRIEFS.md)."""
@@ -2052,9 +2029,6 @@ class DecideSkillTest(unittest.TestCase):
         """AC-8, D-14; the seam ledger: the lens text is owned by agents/stress.md, never restated in the dispatching skill."""
         self.one_sentence((r'\bmain session\b', r'\bwrites?\b', r'\breply\b|\breplies\b', r'decide/NN-stress-<lens>\.md'),
                           'no sentence of decide SKILL.md has the main session write each stress reply to decide/NN-stress-<lens>.md')
-        for token in (r'\battacks\b', r'\bsix months\b', r'\bdoes not discuss\b'):
-            with self.subTest(token=token):
-                self.assertNotRegex(self.text().replace('`', ''), token)
 
     def test_the_main_session_rereads_each_deciding_claim_and_records_quote_source_and_proven_or_a_correction(self):
         """AC-10, D-3."""
@@ -2239,6 +2213,127 @@ class BundleStoppedAfterAWriteTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(steps), [r'\breview close that stopped\b', r'(?i)\bwrites?\b', r'(?i)\bstop and ask\b',
                                                           r'(?i)\bnever (?:re-?run|run again)\b'],
                             'no Steps sentence of review SKILL.md stops and asks, never running again a review close stopped after a step that writes')
+
+
+class RuleSentencePinsTest(unittest.TestCase):
+    """ADR-0049, ticket 02 fix round 1: the rules a CLI reader, a runner, an agent or a stop depends on, each by key tokens
+    inside one rule sentence (backticks removed, case folded). A pin that guards phrasing only is not here."""
+
+    def sentences(self, *parts):
+        text = '\n\n'.join((PLUGIN / part).read_text(encoding='utf-8') for part in parts)
+        return rule_sentences(text.replace('`', ''))
+
+    def one(self, sentences, patterns, message):
+        assert_one_sentence(self, sentences, patterns, message, re.IGNORECASE)
+
+    def cli_lines(self, part, command):
+        prefix = f'{constants.CLI_COMMAND} {command}'
+        return [line for line in (PLUGIN / part).read_text(encoding='utf-8').splitlines() if line.startswith(prefix)]
+
+    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_card(self):
+        """`conduct next` reads the `fresh session` line (conduct.FRESH_TEXT)."""
+        self.one(self.sentences('skills/conduct/SKILL.md'), [r'log add', r'fresh session', r'\byes\b', r"step 16"],
+                 'no conduct sentence writes the fresh session log line after the yes and before step 16')
+
+    def test_the_pilot_runs_conduct_next_with_json_and_never_passes_context_and_never_reads_mr_md(self):
+        """The pilot's `conduct next` call has no `--context` (conduct next would ignore the fresh session line); D-56: `conduct next` is the one reader of `Ready:`."""
+        calls = self.cli_lines('skills/pilot/SKILL.md', 'conduct next')
+        self.assertTrue(calls and all('--json' in line and '--context' not in line for line in calls), calls)
+        sentences = self.sentences('skills/pilot/SKILL.md')
+        self.one(sentences, [r'never pass --context'], 'no pilot sentence says never to pass --context')
+        self.one(sentences, [r'conduct next', r'act on its action'], 'no pilot sentence acts on the action of conduct next')
+        self.assertFalse([s for s in sentences if 'mr.md' in s.lower()], 'a pilot sentence names mr.md')
+
+    def test_conduct_runs_measure_quiet_once_before_conduct_status_and_a_nonzero_exit_stops_nothing(self):
+        lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data "${CLAUDE_PLUGIN_DATA}"' in lines[0], lines)
+        sentences = self.sentences('skills/conduct/SKILL.md')
+        self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
+        self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
+        self.one(sentences, [r'Then conduct status'], 'no conduct sentence runs conduct status after measure')
+
+    def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
+        sentences = self.sentences('skills/build/SKILL.md')
+        self.one(sentences, [r'Blocker or High open after 2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
+                 'no build sentence stops at high_cap after 2 fix rounds with one more round or a simpler design')
+        self.one(sentences, [r'\bauto\b', r'once per ticket', r'log add', r'auto: high_cap'], 'no build sentence logs auto: high_cap once per ticket')
+        self.one(sentences, [r'high_cap', r'last_ticket', r'\bask\b'], 'no build sentence makes high_cap and last_ticket ask on the light path')
+
+    def test_build_close_answers_last_ticket_from_frontier_and_sums_only_for_the_last_review(self):
+        sentences = self.sentences('skills/build/SKILL.md')
+        self.one(sentences, [r'last ticket of the session', r'last_ticket', r'frontier', r'startable', r'exit 1'],
+                 'no build sentence answers last_ticket from the startable tickets of frontier')
+        self.one(sentences, [r'log add', r'auto: last_ticket'], 'no build sentence logs auto: last_ticket')
+        self.one(sentences, [r'lens tally sum', r'observe apply'], 'no build sentence sums and applies after the close')
+        self.one(sentences, [r'only if the user called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
+
+    def test_every_brief_a_runner_sends_routes_each_answer_through_subagent_handback_and_names_agents_by_agent_id(self):
+        for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
+            sentences = self.sentences(part)
+            with self.subTest(brief=part):
+                self.one(sentences, [r'also after a resume', r'goes through SubagentHandback'], f'no sentence of {part} routes each answer through SubagentHandback')
+                self.one(sentences, [r'follow-ups reach you', r'by agent ID'], f'no sentence of {part} names agents by agent ID')
+
+    def test_a_review_blocker_of_spec_or_tickets_stops_the_calling_skill_and_the_rest_goes_in_the_handoff(self):
+        sentences = self.sentences('skills/review/SKILL.md')
+        self.one(sentences, [r'Spec and tickets', r'Blocker stops the calling skill'], 'no review sentence has a spec or tickets Blocker stop the calling skill')
+        self.one(sentences, [r'warnings and nits', r'handoff'], 'no review sentence puts warnings and nits in the handoff')
+
+    def test_specify_and_slice_stop_at_a_blocker_before_their_next_step(self):
+        self.one(self.sentences('skills/specify/SKILL.md'), [r'A Blocker stops the skill before the digest'], 'no specify sentence stops at a Blocker')
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'A Blocker stops the skill before it offers the next build step'], 'no slice sentence stops at a Blocker')
+
+    def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
+        sentences = self.sentences('skills/review/delta-rounds.md')
+        self.one(sentences, [r'Every delta and conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
+        self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
+
+    def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
+        sentences = self.sentences('skills/conduct/SKILL.md')
+        self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')
+        self.one(sentences, [r'mr finish', r'--open', r'--breaking'], 'no conduct sentence runs mr finish with --open and --breaking')
+        self.one(sentences, [r'anomaly:review delta', r'pre-merge tip', r'\bwarm\b', r'last review: yes'], 'no conduct sentence runs a warm delta round on the fix merge')
+        lines = self.cli_lines('skills/conduct/SKILL.md', 'mr finish')
+        self.assertTrue(len(lines) == 1 and '<unit>' in lines[0], lines)
+
+    def test_the_runner_hands_back_stop_waiting_and_the_branch_tip_and_conduct_routes_each_by_agent_id(self):
+        runner = self.sentences('agents/runner.md')
+        self.one(runner, [r'stop: <question>', r'wherever build would ask the user'], 'runner.md: no sentence hands back stop: where build would ask')
+        self.one(runner, [r'waiting: <agent ids>', r'end your run'], 'runner.md: no sentence hands back waiting: and ends the run')
+        self.one(runner, [r'stop: no Agent tool'], 'runner.md: no sentence hands back stop: no Agent tool')
+        self.one(runner, [r'Close summary', r'at most 12 lines'], 'runner.md: no sentence limits the close summary')
+        doc = self.sentences('skills/conduct/RUNNER.md')
+        self.one(doc, [r'Any other stop:', r'ask the user', r'agent ID'], 'RUNNER.md: no sentence answers a stop: by agent ID')
+        self.one(doc, [r'waiting:', r'no news', r'close summary'], 'RUNNER.md: no sentence takes waiting: as no news')
+        self.one(doc, [r'no close summary', r'stops the wave'], 'RUNNER.md: no sentence stops the wave on a run with no summary')
+        self.one(doc, [r'auto: runner → inline', r'reason'], 'RUNNER.md: no sentence logs the inline fallback with its reason')
+
+    def test_the_main_window_writes_amended_fact_lines_unasked_only_after_the_check_and_asks_decision_lines_once(self):
+        sentences = self.sentences('skills/review/AMENDED.md')
+        self.one(sentences, [r'amend_facts', r'\bask\b', r'every line', r'decision line'], 'AMENDED.md: no sentence makes every line a decision line at ask')
+        self.one(sentences, [r'amend_facts', r'\bauto\b', r'check each fact line', r'code it cites'], 'AMENDED.md: no sentence checks each fact line against its code at auto')
+        self.one(sentences, [r'just the moved cite', r'no question', r'auto: amend_facts'], 'AMENDED.md: no sentence writes a checked fact line with no question')
+        self.one(sentences, [r'Under conduct', r'decision lines', r'handed back', r'unasked'], 'AMENDED.md: no sentence hands decision lines back under conduct')
+        self.one(sentences, [r'one yes', r'end of the review'], 'AMENDED.md: no sentence asks one yes at the end of the review')
+        self.one(sentences, [r'no AC-n or D-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
+
+    def test_observe_auto_mode_runs_only_at_observe_offer_auto_logs_its_line_and_decides_with_no_question(self):
+        sentences = self.sentences('skills/observe/SKILL.md')
+        self.one(sentences, [r'observe_offer', r'says auto'], 'observe: no sentence runs auto mode only at observe_offer auto')
+        self.one(sentences, [r'at ask it does nothing'], 'observe: no sentence does nothing at ask')
+        self.one(sentences, [r'log add <unit folder>', r'auto: observe_offer → auto mode'], 'observe: no sentence logs the auto mode line')
+        self.one(sentences, [r'decide each candidate yourself', r'no question'], 'observe: no sentence decides each candidate with no question')
+
+    def test_the_docs_pass_is_skipped_on_a_docs_pass_log_line_and_logs_docs_pass_none_without_a_commit(self):
+        sentences = self.sentences('skills/conduct/DOCS-PASS.md')
+        self.one(sentences, [r'docs pass line', r'skip the pass'], 'DOCS-PASS.md: no sentence skips the pass on a docs pass line')
+        self.one(sentences, [r'No commit', r'delete the docs branch', r'docs pass none'], 'DOCS-PASS.md: no sentence logs docs pass none for a pass with no commit')
+
+    def test_slice_asks_one_approval_for_the_byte_cap_raises_and_skips_the_list_when_the_command_is_not_set(self):
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md'],
+                 'no slice sentence asks one approval for the byte cap raises')
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'unset: skip the list'], 'no slice sentence skips the list when byte_caps is unset')
 
 
 if __name__ == '__main__':

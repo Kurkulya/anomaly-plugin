@@ -162,11 +162,11 @@ def run_build_verify(args, environ):
 
 
 def run_build_close(args, environ):
-    if (args.model_pick_accepted is None) != (args.model_pick_rejected is None):
-        raise cli.UsageError('build close: give --model-pick-accepted and --model-pick-rejected together, or neither')
-    if (args.model_pick_wide_accepted is None) != (args.model_pick_wide_rejected is None):
-        raise cli.UsageError('build close: give --model-pick-wide-accepted and --model-pick-wide-rejected together, '
-                             'or neither')
+    picks = ((lens.MODEL_PICK_LENS, 'model_pick'), (lens.MODEL_PICK_WIDE_LENS, 'model_pick_wide'))
+    for _, dest in picks:
+        if (getattr(args, f'{dest}_accepted') is None) != (getattr(args, f'{dest}_rejected') is None):
+            flag = dest.replace('_', '-')
+            raise cli.UsageError(f'build close: give --{flag}-accepted and --{flag}-rejected together, or neither')
     if args.ticket_number is not None:
         records.check_ticket_number('build close: --ticket', args.ticket_number)
     if args.docs is not None:
@@ -174,16 +174,12 @@ def run_build_close(args, environ):
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
               *passed(args, [('--repo', 'repo')])]
     steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]
-    if args.model_pick_accepted is not None:
-        steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                          [f'--session={args.session}', '--lens=model_pick',
-                           *passed(args, [('--accepted', 'model_pick_accepted'),
-                                          ('--rejected', 'model_pick_rejected')])]))
-    if args.model_pick_wide_accepted is not None:
-        steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                          [f'--session={args.session}', '--lens=model_pick_wide',
-                           *passed(args, [('--accepted', 'model_pick_wide_accepted'),
-                                          ('--rejected', 'model_pick_wide_rejected')])]))
+    for name, dest in picks:
+        if getattr(args, f'{dest}_accepted') is not None:
+            steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
+                              [f'--session={args.session}', f'--lens={name}',
+                               *passed(args, [('--accepted', f'{dest}_accepted'),
+                                              ('--rejected', f'{dest}_rejected')])]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=build', f'--session={args.session}',
                        *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs')])]))

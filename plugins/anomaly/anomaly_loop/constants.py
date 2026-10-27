@@ -231,7 +231,7 @@ USER_STOPS_KEY = 'user_stops'        # profile and repo override key: one `name:
 OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY, USER_STOPS_KEY)   # every profile key the override file may set (ADR-0027)
 MODEL_ROLES = (                      # (role, core default), in the order `ports` prints them
     ('explore', 'sonnet'),
-    ('implement', 'sonnet'),
+    ('implement', 'sonnet medium'),
     ('implement_wide', 'sonnet'),
     ('digest', 'sonnet'),
     ('survey', 'sonnet'),

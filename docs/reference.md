@@ -153,7 +153,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -383,6 +383,7 @@ model review = opus [core default]
 model review_code = opus [core default]
 model review_feature = opus [core default]
 model review_security = opus [core default]
+model review_combined = opus [core default]
 model deep_analysis = opus [core default]
 model browse = sonnet [core default]
 model orchestrate = opus [core default]

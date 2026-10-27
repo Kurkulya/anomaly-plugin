@@ -296,7 +296,9 @@ def resolve_models(values, origins=None):
             own[role] = Setting(roles[role], OVERRIDE if origin else PROFILE)
         elif role not in MODEL_FALLBACKS:
             own[role] = Setting(default, OVERRIDE if origin else CORE)
-    models = {role: own[role] if role in own else own[MODEL_FALLBACKS[role]] for role, _ in MODEL_ROLES}
+    models = {}
+    for role, _ in MODEL_ROLES:   # a fallback role comes earlier in MODEL_ROLES, so it is already resolved
+        models[role] = own[role] if role in own else models[MODEL_FALLBACKS[role]]
     return models, tuple(problems)
 
 

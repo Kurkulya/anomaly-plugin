@@ -68,7 +68,7 @@ upstream_tool: <gh>
 # record names no GitHub source.
 # upstream_repo: <owner/name>
 # The model per dispatch role. One role per indented line; a value is `<model>` or `<model> <effort>`
-# (effort: low, medium, high, xhigh or max). A review_* role you leave out takes the value of review.
+# (effort: low, medium, high, xhigh or max). A review_* role you leave out takes the value of review (review_combined: of review_code).
 models:
   explore: <model>
   implement: <model>
@@ -79,6 +79,7 @@ models:
   review_code: <model>
   review_feature: <model>
   review_security: <model>
+  review_combined: <model>
   deep_analysis: <model>
   browse: <model>
   orchestrate: <model>

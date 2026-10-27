@@ -562,6 +562,15 @@ class SubagentTest(Base):
         self.assertNotIn('a-seen', subagents.get('unknown_spawns_by_agent', {}))
         self.assertEqual(subagents.get('late_resumes_by_agent', {}).get('a-blind', 0), 0)
 
+    def test_a_meta_user_entry_after_a_long_gap_is_not_a_late_resume(self):
+        self.session([assistant(ts(0), 'm1')])
+        self.subagent('agent-a1', [{**e, 'attributionAgent': 'a-meta'} for e in
+                                   (user(ts(1), 'task'), assistant(ts(1, 10), 's1'),
+                                    {**user(ts(10, 0), 'meta note'), 'isMeta': True})],
+                      {'agentType': 'a-meta', 'model': 'sonnet'})
+        row, _ = self.summarize()
+        self.assertEqual(row['subagents'].get('late_resumes_by_agent', {}).get('a-meta', 0), 0)
+
     def test_subagent_tool_use_counts_but_not_human_prompts(self):
         self.session([user(ts(0), 'hello'), assistant(ts(0, 5), 'm1', tools=[('t1', 'Read', {})])])
         self.subagent('agent-a1', [user(ts(1), 'task prompt'),

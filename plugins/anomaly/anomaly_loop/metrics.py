@@ -425,6 +425,7 @@ def scan_file(acc, path, is_main, session_id, prompts):
                 if epoch is not None:
                     timed = True
                     if (previous is not None and entry.get('type') == 'user' and epoch - previous > LATE_RESUME_SECONDS
+                            and not (entry.get('isMeta') or entry.get('isCompactSummary'))
                             and not any(b.get('type') == 'tool_result'
                                         for b in content_blocks(entry.get('message')))):
                         late += 1

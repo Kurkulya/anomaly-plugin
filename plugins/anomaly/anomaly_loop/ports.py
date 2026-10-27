@@ -39,6 +39,7 @@ Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
 unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`,
 `user_stop`, `budget`.
+`--for <stage>` prints only the `port` and `model` lines of STAGE_PORTS[stage]; an unknown stage is a usage error.
 """
 import re
 import sys
@@ -59,6 +60,28 @@ CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
 MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
+STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md names in backticks or its CLI calls reach
+    'architecture': ('explore',),
+    'assess': ('digest',),
+    'build': ('commit', 'branch', 'test_writer', 'implement', 'implementer', 'implement_wide', 'ui_check', 'browse'),
+    'calibrate': ('commit', 'branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
+    'conduct': ('branch', 'explore', 'deep_analysis', 'orchestrate', 'ci', 'implementer', 'implement_wide', 'ui_check',
+                'browse'),
+    'decide': ('survey', 'stress'),
+    'diagnose': ('gather', 'explore', 'ui_check', 'browse'),
+    'explore': ('feedback', 'implementer', 'implement'),
+    'interview': ('issue_source', 'gather', 'explore'),
+    'measure': (),
+    'observe': ('digest',),
+    'pilot': ('mr',),
+    'research': ('survey',),
+    'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
+               'review', 'ui_check', 'browse'),
+    'ship': ('mr', 'ci', 'tracker'),
+    'slice': ('gather', 'key_line', 'implement_wide', 'implement'),
+    'specify': ('gather', 'adr_folder'),
+    'tests': ('survey',),
+}
 
 
 @dataclass(frozen=True)
@@ -365,11 +388,30 @@ def entry(section, name, value, source):
     return f'{section} {name} = {value} [{source}]' if value else f'{section} {name} = [{source}]'
 
 
+def render_for(resolution, stage):
+    """The `port` and `model` lines of `render` that `stage` uses (STAGE_PORTS); a per-stack line follows its port."""
+    if stage not in STAGE_PORTS:
+        raise RecordError(f'unknown stage {stage!r} (known: {", ".join(STAGE_PORTS)})')
+    names = STAGE_PORTS[stage]
+    return port_lines(resolution, names) + model_lines(resolution, names)
+
+
+def port_lines(resolution, names=None):
+    """The `port` lines of `render`, only the ports in `names` when given; a per-stack line follows its port."""
+    return [entry('port', f'{line.name}.{line.stack}' if line.stack else line.name, line.value, line.source)
+            for line in resolution.ports if names is None or line.name in names]
+
+
+def model_lines(resolution, names=None):
+    """The `model` lines of `render`, only the roles in `names` when given."""
+    return [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()
+            if names is None or role in names]
+
+
 def render(resolution):
     """The `ports` output lines."""
     layer = resolution.layer
-    lines = [entry('port', f'{line.name}.{line.stack}' if line.stack else line.name, line.value, line.source)
-             for line in resolution.ports]
+    lines = port_lines(resolution)
     lines.append(entry('repo', 'name', layer.name, layer.name_source))
     lines.append(entry('repo', 'override', str(layer.override_path), 'found' if layer.override_found else 'absent'))
     lines.append(entry('repo', 'base', layer.base.value, layer.base.source))
@@ -377,7 +419,7 @@ def render(resolution):
     lines += [entry('command', name, setting.value, setting.source) for name, setting in layer.commands.items()]
     lines += [entry('app', name, setting.value, setting.source) for name, setting in layer.app.items()]
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
-    lines += [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()]
+    lines += model_lines(resolution)
     lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
     lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
     return lines
@@ -390,12 +432,14 @@ def register(commands, common):
                                   help='print the adapter of every port, the repo-layer commands, the model roles, '
                                        'the user stops and the MR size budget')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
+    command.add_argument('--for', dest='stage', help='print only the port and model lines this stage uses')
     command.set_defaults(handler=run_ports)
 
 
 def run_ports(args, environ):
     home = paths.resolve_home(args.home, environ)
     resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True)))
+    shown = render(resolution) if args.stage is None else render_for(resolution, args.stage)
     for name, consequence in OVERRIDING_ENV:
         if environ.get(name):
             print(f'warning: {name} is set; {consequence}', file=sys.stderr)
@@ -403,7 +447,7 @@ def run_ports(args, environ):
     if depth is not None and depth < MIN_SPAWN_DEPTH:
         print(f'warning: {SPAWN_DEPTH_ENV} is {depth}, below {MIN_SPAWN_DEPTH}; it turns off the build runner, '
               'so conduct builds each ticket inline', file=sys.stderr)
-    for line in render(resolution):
+    for line in shown:
         print(line)
     return 0
 

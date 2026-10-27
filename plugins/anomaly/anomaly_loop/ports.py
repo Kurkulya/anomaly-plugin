@@ -26,8 +26,8 @@ profile does not name. A replace port takes one such line: with more, resolve() 
 and records a problem naming the key and its file, and `ports` refuses to print (one `anomaly:` line). The
 `models` key (profile, then override per role) holds one `role: model` line per role; a role may be
 written with spaces or hyphens (`deep analysis` is `deep_analysis`). A role value is `<model>` or
-`<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the
-value and source of `review`. The `user_stops` key (profile, then override per name) holds one
+`<model> <effort>`; any other shape is a problem too. A `review_*` role left out, or set to `none`, takes the value
+and source of its MODEL_FALLBACKS role (`review`, or `review_code` for `review_combined`). The `user_stops` key (profile, then override per name) holds one
 `name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem.
 The `mr_lines` key (profile only: not an override key, so the override file lists it as unknown) holds the MR size
 budget in changed lines (constants.MR_LINES_DEFAULT when not set); a value that is not a positive whole number is a

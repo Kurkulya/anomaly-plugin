@@ -260,9 +260,11 @@ class ModelRolesTest(PortsCase):
     def test_the_combined_review_role_falls_back_to_review_code_and_that_to_review(self):
         """Cost-levers ticket 01, AC-1: the chain is `review_combined`, `review_code`, `review`."""
         self.write_profile('models:', '  review: model-y')
-        self.assertEqual(self.section(self.ports(), 'model')[COMBINED][0], 'model-y')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-y', found['review_code'][1]))
         self.write_profile('models:', '  review: model-y', '  review_code: model-w')
-        self.assertEqual(self.section(self.ports(), 'model')[COMBINED][0], 'model-w')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-w', found['review_code'][1]))
 
     def test_a_combined_review_value_in_the_profile_or_the_override_leaves_review_code_unchanged(self):
         """Cost-levers ticket 01, AC-2."""

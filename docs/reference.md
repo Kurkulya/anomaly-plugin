@@ -2353,7 +2353,7 @@ The modes, in one line each (the full dispatch table is in
 The plugin ships five read-only reviewer agents in `plugins/anomaly/agents/`: the three code-review
 ones, `anomaly:plan`, the planning gate's, and `anomaly:docs`, the docs check (below the table). Only
 the `review` skill dispatches the first four, and it passes the model and effort of its lens model
-role: `review_code` for `anomaly:code`, `review_feature` for `anomaly:feature`, `review_security`
+role: `review_code` for `anomaly:code` in ticket, delta and cumulative mode, `review_combined` in combined mode, `review_feature` for `anomaly:feature`, `review_security`
 for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. No agent file pins one. Each
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
 fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:

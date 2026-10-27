@@ -221,7 +221,9 @@ opus, `stress` (the stress agent) opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
-the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
+the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`,
+the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code`
+instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
 lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
 [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
@@ -317,7 +319,7 @@ keep the profile's, a blank entry (`go:`) is not set, and lines without a stack 
 profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
 own and uses the line without a stack; a model role or user stop prints its core default with the
 source `override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
-`review`. A line `none` without a stack drops the profile's lines without a stack and the other
+`review` (`review_combined`: of `review_code`). A line `none` without a stack drops the profile's lines without a stack and the other
 lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
 line): the port's line without a stack prints its core default with the source `override`, and
 the named stacks still merge. The key itself set to `none` drops the whole map: every stack,
@@ -2227,7 +2229,7 @@ never the spec or stories file.
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
   commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
   An untagged docs-only ticket still records `ticket red --changed` instead of a red step.
-- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent
+- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent (`anomaly:ui-check`)
   writes its report to `.anomaly/<unit>/proof/<NN>-look.md` and copies its screenshots beside it,
   the one `.anomaly` write that is no CLI call; only a report with every `look` AC met becomes
   `ticket proof`, and a `measure` value only when it meets the AC. A `look` ticket of a parallel
@@ -3661,7 +3663,12 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
 [0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands,
 [0041](adr/0041-decide-is-a-skill-beside-research.md) decide is a skill beside research,
-[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent.
+[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent,
+[0043](adr/0043-a-plain-change-merges-without-an-ab-replay.md) a plain change merges without an A/B replay,
+[0044](adr/0044-build-verify-runs-in-the-background.md) build's full verify runs in the background,
+[0046](adr/0046-a-small-behaviour-diff-gets-a-combined-review.md) a small behaviour diff gets a combined review,
+[0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md) a lever under the A/B floor merges on a direct measure and a calendar guard,
+[0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B.
 
 ## The decide skill
 

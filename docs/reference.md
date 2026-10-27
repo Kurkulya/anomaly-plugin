@@ -2204,8 +2204,8 @@ implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at disp
 commit recipe `WORKTREE.md` inside a worktree, and the UI
 walkthrough `UI-CHECK.md` only when the UI step of the verify runs (`Tests:`
 says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` only for a ticket
-with a `look`, `measure` or `docs` AC. The byte cap of each file is in
-`plugins/anomaly/tests/test_cli.py` (`BUILD_SKILL_MAX_BYTES`, `BUILD_DOCS`). `build` starts the dev server before the UI
+with a `look`, `measure` or `docs` AC. The byte limit of these files is the actor budgets in
+`plugins/anomaly/tests/test_cli.py` (`ACTOR_BUDGETS`, [ADR-0050](adr/0050-one-byte-budget-per-actor.md)). `build` starts the dev server before the UI
 walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
 never the spec or stories file.
 
@@ -2296,8 +2296,8 @@ map is step 5 of the skill). The `build` and `conduct` skills call it, and you m
 text is `plugins/anomaly/skills/review/SKILL.md`; the per-agent brief it fills,
 `BRIEFS.md`, is loaded at dispatch; its last section is for the main window. The rules of a delta
 or conflict-merge round are in `delta-rounds.md` beside it, which the main window reads only for
-such a round. The byte caps of SKILL.md and BRIEFS.md are
-`REVIEW_SKILL_MAX_BYTES` and `REVIEW_BRIEF_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`.
+such a round. The byte limit of SKILL.md and BRIEFS.md is the actor budgets
+(`ACTOR_BUDGETS`) in `plugins/anomaly/tests/test_cli.py`.
 Its only pre-approved tool is the CLI.
 
 The modes, in one line each (the full dispatch table is in
@@ -2351,8 +2351,8 @@ The modes, in one line each (the full dispatch table is in
   `ticket amend` after a yes, and writes none after a no. In a review or a build you started,
   the lines not yet written get one list and one yes at the end of the review. The main window
   reads these rules from `AMENDED.md` beside the review skill, only at the review's end;
-  `BRIEFS.md` points to it, and its byte cap is `AMENDED_MAX_BYTES` in
-  `plugins/anomaly/tests/test_cli.py`.
+  `BRIEFS.md` points to it, and its byte limit is the actor budgets
+  (`ACTOR_BUDGETS`) in `plugins/anomaly/tests/test_cli.py`.
 - Each round opens with `review start` (`--range` in ticket, combined and cumulative modes) and
   closes with `review close` (see Bundle commands). Only when no Blocker or High is open does
   `review close` get `--reviewed`, so `ticket reviewed` writes `Reviewed: <head sha>`. Each
@@ -2399,9 +2399,9 @@ in all). It pins no model and keeps the same limits.
 | Agent | Checks | Modes |
 |---|---|---|
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
-| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, capped by `RULES_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only) |
+| `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, in the actor budgets of `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each capped by `MODE_DOC_MAX_BYTES` in `tests/test_cli.py`, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -3220,7 +3220,7 @@ finds the root cause and changes no source.
 `anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
 It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
 `plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
-Their byte caps are `ShipSkillTest.SKILL_MAX_BYTES` and `ShipSkillTest.GATE_MAX_BYTES` in
+Their byte limit is the actor budgets (`ACTOR_BUDGETS`) in
 `plugins/anomaly/tests/test_cli.py`. Ship's only pre-approved tool is the CLI.
 
 - **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
@@ -3256,8 +3256,8 @@ kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
 `PARALLEL.md` only for a `parallel` wave from `conduct next`, the look-wave text `WAVES.md` only for a parallel
 wave with `look` tickets and at the finish of a unit with `look` ACs, the runner text `RUNNER.md`
 only at the Run step, and the docs-pass brief
-`DOCS-PASS.md` only at the finish. Their byte caps are `CONDUCT_SKILL_MAX_BYTES`, `KICKOFF_MAX_BYTES`,
-`PARALLEL_MAX_BYTES`, `WAVES_MAX_BYTES`, `RUNNER_MAX_BYTES` and `DOCS_PASS_MAX_BYTES` in
+`DOCS-PASS.md` only at the finish. Their byte limit is the main window's actor budget
+(`ACTOR_BUDGETS`) in
 `plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
 
 - **Start.** `worklog start`, `ports`, `mr cleanup` with no target (see MR), then `frontier` (its warnings are shown; blockers stop the
@@ -3470,7 +3470,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
 `anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app
 ([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It is model-invocable but acts only
 on an explicit request from you. Its text is `plugins/anomaly/skills/pilot/SKILL.md`, under the
-pipeline skill cap `SKILL_MAX_BYTES` in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
+main window's actor budget in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
 tool is the CLI.
 
 - **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
@@ -3617,12 +3617,10 @@ check is skipped.
 pipeline (every skill except the four loop skills, its extra docs, the agent files and the files
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
-- A skill's description and an agent's description are 250 characters or fewer; a pipeline skill's
-  `SKILL.md` is within `SKILL_MAX_BYTES` (build, conduct, diagnose, review, ship, slice and specify have
-  their own caps: `BUILD_SKILL_MAX_BYTES`, `CONDUCT_SKILL_MAX_BYTES`, the size check of
-  `DiagnoseSkillTest`, `REVIEW_SKILL_MAX_BYTES`, `ShipSkillTest.SKILL_MAX_BYTES`, the size check of
-  `SliceSkillTest` and `SPECIFY_SKILL_MAX_BYTES`, all in `tests/test_cli.py`) and an agent file is within
-  `AGENT_MAX_BYTES` in `tests/test_cli.py`.
+- A skill's description and an agent's description are 250 characters or fewer; the files each of
+  the six actors loads (main window, runner, reviewer, implementer, fix, ui-check) are together within
+  that actor's budget in `SkillFileTest.ACTOR_BUDGETS` in `tests/test_cli.py`, which names the actor,
+  the budget, the new sum and the bytes over when one fails.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
   `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that
   exact command and is never chained.
@@ -3676,7 +3674,7 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 options (architecture, process, library, plugin), and it starts only after your yes
 ([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). It ends in a recommendation that the
 stress lenses argued against and the main session checked. Its text is
-`plugins/anomaly/skills/decide/SKILL.md`, within the pipeline skill cap `SKILL_MAX_BYTES` in
+`plugins/anomaly/skills/decide/SKILL.md`, within the main window's actor budget in
 `plugins/anomaly/tests/test_cli.py`; the lens rules are in the
 `anomaly:stress` agent ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). Its only
 pre-approved tool is the CLI. Every file goes in `.anomaly/<unit>/decide/`, git-excluded, and the

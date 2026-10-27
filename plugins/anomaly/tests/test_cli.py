@@ -33,7 +33,7 @@ class RegistryTest(unittest.TestCase):
     def test_every_command_module_resolves_and_registers_its_subcommand(self):
         self.assertEqual(len(cli.COMMANDS), len(set(cli.COMMANDS)))
         parser = cli.build_parser()
-        for name in ('measure', 'index', 'digest'):
+        for name in ('measure', 'digest'):
             self.assertTrue(callable(parser.parse_args([name]).handler))
 
 

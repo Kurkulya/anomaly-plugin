@@ -1297,9 +1297,11 @@ class BatchTest(CalibrateCase):
                 write_experiment_anomaly(self.home, signature, target=f'anomaly:{name}', metric=metric,
                                          guard='rework sightings', fixed_by=fixed_by,
                                          check_by='2026-10-25', result='keep', status=status)
-                self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-                addenda.remove_line(addenda.addendum_path(self.home, name), signature)
-                records.anomaly_path(self.home, signature).unlink()
+                try:
+                    self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
+                finally:
+                    addenda.remove_line(addenda.addendum_path(self.home, name), signature)
+                    records.anomaly_path(self.home, signature).unlink()
 
     def test_a_kept_line_whose_reason_or_per_dispatch_agent_name_the_check_refuses_gets_no_offer(self):
         """AC-9 (D-6): the reason and the agent name of a per-dispatch metric are text the check reads; `run-tickets`

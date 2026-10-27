@@ -89,12 +89,12 @@ class SkillFileTest(unittest.TestCase):
 
     def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_and_ui_check_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
-        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line;
-        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement and test-writer also edit and write files, runner also takes Agent, Skill and SendMessage."""
+        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line; AC-15, D-25 (cost-levers ticket 05): fix the fourteenth, the implementer's tools;
+        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
-        build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports
+        build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports; AC-15: fix, the implementer's tools
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
-                 **dict.fromkeys(['implement', 'test-writer'], build_tools),
+                 **dict.fromkeys(['implement', 'test-writer', 'fix'], build_tools),
                  'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
                  'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
                  'ui-check': None}   # AC-13, D-22: no tools line, so it inherits the host's browser tools; the denials are in the test below
@@ -4034,19 +4034,35 @@ class SkillsCallBundlesTest(unittest.TestCase):
                             f'a conduct `{command}` CLI line does not pass the ticket as `<unit folder>/NN`')
 
 
-class WarmImplementerFixRoundTest(unittest.TestCase):
-    """Time-levers-ab ticket 06 (AC-22, D-46, D-56): build's Review step sends every fix round to the same warm implementer.
-    Key words in one rule sentence, through `rule_sentences`."""
+class FreshFixerRoutingTest(unittest.TestCase):
+    """Cost-levers ticket 05 (AC-16, AC-17, D-25): build's Review step routes a fix round by its findings. Key words in one rule
+    sentence each, through `rule_sentences`. AC-15 (the agent file) is in the agents test; AC-18 is docs: no test."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
 
-    def test_every_fix_round_goes_to_the_same_warm_implementer(self):
-        """AC-22: one Review sentence names every fix round, the same warm implementer."""
+    def review_sentences(self):
         text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
         self.assertIn('\n**Review**', text, 'build SKILL.md has no Review step')
-        review = text.split('\n**Review**', 1)[1].split('\n**', 1)[0]
-        assert_one_sentence(self, rule_sentences(review),
-                            [r'(?i)\b(?:every|each|any)\b[^.;]{0,20}\bfix rounds?\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
-                            'no Review sentence of build SKILL.md sends every fix round to the same warm implementer')
+        return rule_sentences(text.split('\n**Review**', 1)[1].split('\n**', 1)[0])
+
+    def test_a_fix_round_of_only_medium_low_or_nit_goes_to_a_fresh_fix_agent_on_the_implement_role_and_effort(self):
+        """AC-16: one sentence names the Medium, Low and Nit round, a fresh anomaly:fix agent, the implement role and effort,
+        and BRIEFS.md's fix-round line."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'\bMedium\b', r'\bLow\b', r'\bNit\b', r'(?i)\bonly\b', r'(?i)\bfresh\b', r'anomaly:fix',
+                             r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\beffort\b', r'BRIEFS\.md', r'(?i)\bfix-round line\b'],
+                            'no Review sentence sends a Medium, Low or Nit only fix round to a fresh anomaly:fix on the implement role and effort with BRIEFS.md\'s fix-round line')
+
+    def test_a_fix_round_with_a_blocker_or_high_open_stays_with_the_same_warm_implementer(self):
+        """AC-16: one sentence names Blocker and High and keeps the round with the same warm implementer."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
+                            'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
+
+    def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
+        """AC-17: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
+        text = (PLUGIN / 'skills' / 'build' / 'BRIEFS.md').read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bfix round\b', r'(?i)\bfindings\b', re.escape('<integration>...<ticket tip>')],
+                            'no BRIEFS.md sentence gives a fix round its findings and the <integration>...<ticket tip> diff')
 
 
 class BundleStoppedAfterAWriteTest(unittest.TestCase):

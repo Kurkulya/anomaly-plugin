@@ -28,8 +28,8 @@ Session and lens names are single tokens (privacy.check_identifier, ADR-0003). T
 the batch file, so it holds no ":" either (privacy.check_file_token), in `add` as in `sum`. A lens is
 one of the known lenses (allowed_names): each core reviewer under its short name (`anomaly:code` is
 `code`) and each environment reviewer under its adapter name, read from the `reviewers` port (ports.resolve),
-`plan`, the plan-gate reviewer, `interview`, the interview's own recommendations, and `model_pick`,
-build's verdict on a ticket's model pick.
+`plan`, the plan-gate reviewer, `interview`, the interview's own recommendations, and `model_pick` and
+`model_pick_wide`, build's verdict on an `implement` and an `implement_wide` ticket's model pick.
 """
 import argparse
 
@@ -42,6 +42,7 @@ REVIEWERS_PORT = 'reviewers'
 PLAN_LENS = 'plan'   # the plan-gate reviewer (`anomaly:plan`) is no port reviewer, so its lens is always allowed
 INTERVIEW_LENS = 'interview'   # the interview's recommendations (accepted, rejected, revised) are no port reviewer's, so this lens is always allowed too
 MODEL_PICK_LENS = 'model_pick'   # build's verdict on an `implement` ticket's model pick (accepted, rejected) is no port reviewer's either
+MODEL_PICK_WIDE_LENS = 'model_pick_wide'   # the same verdict on an `implement_wide` ticket, kept apart from `model_pick`
 OPTIONAL_COUNTS = tuple(records.PART_OF_ACCEPTED)   # revised and serious, each a subset of accepted, stored only when passed
 
 
@@ -83,10 +84,10 @@ def core_lenses():
 
 def allowed_names(home):
     """The lens names the `reviewers` port gives from `home` (the override file of the current folder's repository
-    over the profile), plus `plan`, `interview` and `model_pick`."""
+    over the profile), plus `plan`, `interview`, `model_pick` and `model_pick_wide`."""
     reviewers = ports.port(ports.resolve(home), REVIEWERS_PORT).values
     return tuple(dict.fromkeys((*(lens_name(reviewer) for reviewer in reviewers), PLAN_LENS, INTERVIEW_LENS,
-                                MODEL_PICK_LENS)))
+                                MODEL_PICK_LENS, MODEL_PICK_WIDE_LENS)))
 
 
 def check_names(session, lens=None):
@@ -151,7 +152,7 @@ def register(commands, common):
                            help="store each lens's accepted and rejected counts over its rounds")
     add.add_argument('--session', required=True, help='the session id (one word)')
     add.add_argument('--lens',
-                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS} or an environment reviewer's adapter name (required without --item)")
+                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS} or an environment reviewer's adapter name (required without --item)")
     add.add_argument('--accepted', type=records.count_option,
                      help='findings accepted (fixed or kept as open) (required without --item)')
     add.add_argument('--rejected', type=records.count_option,

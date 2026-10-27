@@ -180,7 +180,7 @@ absent, blank or still a `<placeholder>` leaves the port on the next of these, a
 never guesses one.
 
 ```
-python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
+python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>] [--for <stage>]
 ```
 
 | Port | Mode | Profile key | Core default |
@@ -398,6 +398,10 @@ user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
 budget mr_lines = 1500 [core default]
 ```
+
+`ports --for <stage>` prints only the `port` and `model` lines the stage uses, in the same shape, from
+`STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports.py`](../plugins/anomaly/anomaly_loop/ports.py). An
+unknown stage exits 2 with one `anomaly:` line that names the known stages.
 
 ## User stops
 
@@ -2284,10 +2288,9 @@ count that is null adds none to B's sum.
 
 ## The build skill
 
-`anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a
-`ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a
-reviewed, verified commit merged `--no-ff` into the integration branch. It acts only on an explicit
-request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md).
+`anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
+[ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
+It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md).
 
 ## The review skill
 
@@ -2971,7 +2974,8 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 `/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
-([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
+([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
+[SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
 
 ## The slice skill
 
@@ -3089,7 +3093,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0044](adr/0044-build-verify-runs-in-the-background.md) build's full verify runs in the background,
 [0046](adr/0046-a-small-behaviour-diff-gets-a-combined-review.md) a small behaviour diff gets a combined review,
 [0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md) a lever under the A/B floor merges on a direct measure and a calendar guard,
-[0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B.
+[0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B,
+[0049](adr/0049-a-doc-test-checks-a-real-break-not-wording.md) a doc test checks a real break, not wording,
+[0050](adr/0050-one-byte-budget-per-actor.md) one byte budget per actor.
 
 ## The decide skill
 

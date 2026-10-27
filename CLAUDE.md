@@ -1,7 +1,7 @@
 # anomaly
 
 A Claude Code plugin marketplace with one plugin, `plugins/anomaly/`: skills, agents, hooks and a
-Python CLI (`scripts/anomaly.py` → `anomaly_loop/`). `docs/reference.md` is the full reference;
+Python CLI (`scripts/anomaly.py` → `anomaly_loop/`). `docs/reference.md` is the reference for commands, file formats and rules; it summarises each skill and links its SKILL.md;
 the README is the short landing page.
 
 ## Commands

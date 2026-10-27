@@ -628,7 +628,7 @@ stays in the span keys only. Rows scanned before these fields existed lack them;
 fills them, but only for transcripts still on disk.
 
 `late_resumes_by_agent` counts, per agent (the `attributionAgent` of the spawn's entries), the
-late resumes: an incoming message (a `user` entry that is not a tool result) that arrives more than
+late resumes: an incoming message (a `user` entry that is not a tool result, meta or compact-summary entry) that arrives more than
 300 seconds (`LATE_RESUME_SECONDS`) after the spawn's previous entry, when a 5-minute prompt cache
 has expired. A spawn's first entry, the task prompt, has no previous entry and never counts. A spawn
 file with no parseable timestamp adds no late resume and is counted in `unknown_spawns_by_agent`.

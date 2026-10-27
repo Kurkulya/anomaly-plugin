@@ -70,27 +70,6 @@ def register(commands, common):
     command.set_defaults(handler=run_progress, home_notice_in_report=True)   # cli.main does not print the notice
 
 
-def classified(folder):
-    """(tickets, entries, warnings): each numbered ticket file loaded with ticket.load and classified alone with
-    frontier.classify; a ticket that fails either is left out and named in a warning. A unit with no tickets
-    folder (before slice) has none."""
-    tickets_dir = folder / check.TICKETS_DIR
-    tickets, entries, warnings = [], [], []
-    for path in frontier.ticket_paths(tickets_dir):
-        try:
-            parsed = ticket.load(path)[1]
-            found, errors = frontier.classify(tickets_dir, [(path, parsed)])
-        except READ_ERRORS as error:
-            warnings.append(f'{path.name}: {error}')
-            continue
-        if errors:
-            warnings.extend(errors)
-            continue
-        tickets.append((path, parsed))
-        entries.extend(found)
-    return tickets, entries, warnings
-
-
 def ticket_minutes(report, number):
     """The minutes of the ticket's timed `build` lines, or None when none is timed (or there is no report)."""
     if report is None:
@@ -169,7 +148,7 @@ def mr_gate(folder, warnings):
 def build(folder, home, picked_by):
     """The schema-1 object of the unit folder, picked in the way `picked_by` names."""
     unit = folder.name
-    tickets, entries, warnings = classified(folder)
+    tickets, entries, warnings = frontier.read_tolerant(folder)
     counts = conduct.wave_counts(tickets, entries)
     report = unit_report(home, unit, warnings)
     by_path = {entry.path: entry for entry in entries}
@@ -247,7 +226,7 @@ def is_unfinished(folder):
     """True when the unit has no ticket, or a ticket not done, or one that cannot be loaded or classified."""
     if not frontier.ticket_paths(folder / check.TICKETS_DIR):
         return True
-    _, entries, warnings = classified(folder)
+    _, entries, warnings = frontier.read_tolerant(folder)
     return bool(entries or warnings)
 
 

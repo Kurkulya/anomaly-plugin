@@ -6,7 +6,7 @@ ones. An invalid record stops the index.
 """
 from pathlib import Path
 
-from . import paths, records
+from . import records
 from .constants import ANOMALIES_DIR, DIGEST_TOP, INDEX_FILE, KINDS
 from .files import write_lines
 
@@ -71,20 +71,3 @@ def digest_section(context):
         if top:
             lines += [f'**{kind}s**'] + [f'- {a.score}  {a.signature}' for a in top]
     return lines
-
-
-# ---------- the index subcommand ----------
-
-def register(commands, common):
-    command = commands.add_parser('index', parents=[common],
-                                  help=f'regenerate {INDEX_FILE} in home from {ANOMALIES_DIR}/')
-    command.set_defaults(handler=run_index)
-
-
-def run_index(args, environ):
-    home = paths.resolve_home(args.home, environ)
-    anomalies = records.load_anomalies(home, strict=True)
-    write_index(home, args.today, anomalies)
-    print(backlog_line(anomalies))
-    print(f'file: {home / INDEX_FILE}')
-    return 0

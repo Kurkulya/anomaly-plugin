@@ -28,7 +28,7 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 
 - Actor budgets on top of the per-file caps: keeps all 47 constants.
 - Keep the caps: the headroom stays and the raise notes keep growing.
-- Print actor lines from `byte_caps`: slice's byte-plan text would change, a skill-text lever.
+- Print actor lines from `byte_caps`: slice, `build/BRIEFS.md`, `build/TEST-WRITER.md` and `conduct/DOCS-PASS.md` read the `<path> <cap> <size>` line, so a new line shape would change all four skill texts, each a lever.
 
 ## Accepted risks
 

@@ -39,8 +39,8 @@ class RegistryTest(unittest.TestCase):
 
 class SkillFileTest(unittest.TestCase):
     SKILL_MAX_BYTES = 8 * 1024    # a pipeline skill's SKILL.md; the four loop skills are out of this check
-    BUILD_SKILL_MAX_BYTES = 11600  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise); +445: the small-diff combined review (+12, ticket 04) and the rest as headroom, of which the finish fixes take +100 (10801 → 11170) (time-levers-ab ticket 03, 2026-10-26; the user approved the raise 10805 → 11250); -213: the fresh fixer removed, the cap at the file's size plus 100 (10937 + 100 = 11037) (time-levers-ab ticket 06, D-46, 2026-10-26); +563: D-29's raise for cost-levers tickets 02, 04 and 05, of which ticket 02's model_pick_wide line, the CLI pair and the no-model_pick wording take +197 (11002 → 11199) (cost-levers, D-29, 2026-10-27; the user approved the raise 11037 → 11600)
-    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1834  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25); +100: one `log add` with several texts, the `ci watch` failure lines, `<unit folder>/NN` (time-levers-ab ticket 02, D-43, 2026-10-26)
+    BUILD_SKILL_MAX_BYTES = 11600  # build only: the model_pick tally, the sum and the apply calls (model-roles ticket 07, 2026-10-10); +13: a delta round after any fix round (calibrate-fixes-1 ticket 05); +40: the port's no-ticket fallback (2026-10-12); +69: the home fallback line (calibrate 2026-10-21); +153: the proof-kind routes, ROUTES.md load line and green-step commits (workflow-routes ticket 03, 2026-10-22); +350: the stop before Merge entry and conduct's entry at Merge (autopilot-runner ticket 06, 2026-10-23); +581: the high_cap stop, the background verify beside ui_check, last_ticket from frontier and the frontier and log add CLI lines, 331 past D-63 with the user's approval (autopilot-runner ticket 08, 2026-10-23); +203: review fixes: the light path asks, the ports line, once per ticket, the look route, exit 1 (autopilot-runner ticket 08 review, 2026-10-23; the user approved the raise); +73: observe's auto mode after a direct last-ticket close, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +14: the skill named, the direct-call case joined to the last-ticket condition (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +93: the full verify starts with run_in_background, waits for its notice and keeps the tip still (verify-in-background, 2026-10-26; the user approved the raise); +445: the small-diff combined review (+12, ticket 04) and the rest as headroom, of which the finish fixes take +100 (10801 → 11170) (time-levers-ab ticket 03, 2026-10-26; the user approved the raise 10805 → 11250); -213: the fresh fixer removed, the cap at the file's size plus 100 (10937 + 100 = 11037) (time-levers-ab ticket 06, D-46, 2026-10-26); +563: D-29's raise for cost-levers tickets 02, 04 and 05, of which ticket 02's model_pick_wide line, the CLI pair and the no-model_pick wording take +197 (11002 → 11199) (cost-levers, D-29, 2026-10-27; the user approved the raise 11037 → 11600), and ticket 04's `anomaly:ui-check` in Verify step 4 +26 (11199 → 11225)
+    CONDUCT_SKILL_MAX_BYTES = 9 * 1024 + 1884  # conduct only: the fix-branch and research dispatches name roles and effort (model-roles cumulative review, 2026-10-10); +162: the fix merge subject and the `mr finish` call (mr-body-finish-results ticket 04, 2026-10-21); +137: the delta round's open findings and the no-call case (same ticket, review fix, 2026-10-21); +128: the two pointer lines to WAVES.md, in Run and in Finish (workflow-routes ticket 06, 2026-10-23); +57: the runner dispatch and its pointer to RUNNER.md (autopilot-runner ticket 04, 2026-10-23); +371: the `conduct next` call, the steps that act on its action and the auto: lines, 128 past D-63's +300 with the user's approval (autopilot-runner ticket 05, 2026-10-23); +151: held `decision` Amended lines asked at the next real stop and before the fresh-session card (autopilot-runner ticket 07, 2026-10-23; the user approved going past D-63); +129: `ticket amend` after the yes, a no writes none, the inline source and the next-wave stop (autopilot-runner ticket 07 review, 2026-10-23; the user approved the raise); +27: observe's auto mode after ship replaces ship's offer, past D-63 with the user's approval (autopilot-runner ticket 10, 2026-10-23); +8: the skill named (autopilot-runner ticket 10 review, 2026-10-23; the user approved the raise); +89: step 14 routes fresh_session and finish, the next real stop named, the D-n form and /clear after observe (autopilot-runner finish fixes, 2026-10-23; the user approved the raise); +74: the over budget mark on the MR size line (autopilot-pilot ticket 01, 2026-10-24; the user approved the raise); +52: `done` in step 8's actions and the `fresh session` log line in step 15 (autopilot-pilot ticket 02, 2026-10-24; the user approved the raise); +48: the `pilot` argument prints the kickoff text as plain text, no chip, in step 16 (autopilot-pilot ticket 03, 2026-10-24; the user approved the raise); +7: the AC-49 trace on step 13 (autopilot-pilot finish, 2026-10-24; the user approved the raise); +294: the `mr cleanup` CLI line and the start-step sentence (time-levers ticket 06, D-32, 2026-10-25); +100: one `log add` with several texts, the `ci watch` failure lines, `<unit folder>/NN` (time-levers-ab ticket 02, D-43, 2026-10-26); +50: D-29's raise, of which ticket 04's `anomaly:ui-check` in step 19 takes +20 (11048 → 11068) (cost-levers ticket 04, D-29, 2026-10-27; the user approved the raise)
     AGENT_MAX_BYTES = 6 * 1024
     RULES_DOC_MAX_BYTES = 2 * 1024   # the rules-mode doc of the feature agent, loaded only in that mode
     RULES_DOC = PLUGIN / 'skills' / 'review' / 'rules-mode.md'
@@ -87,23 +87,37 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(agent=path.stem):
                 self.assertLessEqual(path.stat().st_size, self.AGENT_MAX_BYTES)
 
-    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_and_stress_each_with_its_own_tools_and_no_pinned_model(self):
+    def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_and_ui_check_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
-        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only;
+        so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line;
         the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement and test-writer also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer'], build_tools),
                  'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
-                 'stress': ['Read', 'Grep', 'Glob']}   # AC-9, D-14: read-only, replies with its findings
+                 'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
+                 'ui-check': None}   # AC-13, D-22: no tools line, so it inherits the host's browser tools; the denials are in the test below
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
             with self.subTest(agent=path.stem):
                 self.assertEqual(fields.get('name'), path.stem)
-                self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
+                if tools[path.stem] is None:
+                    self.assertNotIn('tools', fields)
+                else:
+                    self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
+
+    def test_the_ui_check_agent_denies_edit_and_notebook_edit_and_reports_one_line_per_ui_ac(self):
+        """AC-13, D-22, Amended 2026-10-27: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
+        denies Edit and NotebookEdit through `disallowedTools`, Write stays allowed (the walkthrough writes its report);
+        its description says it reports one line per UI AC."""
+        path = PLUGIN / 'agents' / 'ui-check.md'
+        self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
+        fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
+        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit'})
+        self.assertRegex(fields.get('description', ''), r'(?i)\bone line\b[^.;]*\bUI AC\b')
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
         """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""
@@ -252,6 +266,15 @@ class SkillFileTest(unittest.TestCase):
                 self.assertEqual(len(texts), 1, texts)
                 self.assertRegex(texts[0], self.role_mention(role))
                 self.assertRegex(texts[0], r'(?i)\beffort\b')
+
+    def test_build_conduct_and_waves_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
+        """AC-14, D-10: one rule sentence of each file names `anomaly:ui-check` and the `browse` role."""
+        for path in (PLUGIN / 'skills' / 'build' / 'SKILL.md', PLUGIN / 'skills' / 'conduct' / 'SKILL.md',
+                     PLUGIN / 'skills' / 'conduct' / 'WAVES.md'):
+            with self.subTest(file=path.relative_to(PLUGIN).as_posix()):
+                assert_one_sentence(self, rule_sentences(path.read_text(encoding='utf-8')),
+                                    [re.escape('`anomaly:ui-check`'), re.escape('`browse`'), r'(?i)\beffort\b'],
+                                    'no sentence names `anomaly:ui-check`, the `browse` role and the effort')
 
     def docs_agent_lines(self):
         """The docs agent's text as lines; fails while the file is missing."""
@@ -2022,7 +2045,7 @@ class DiagnoseSkillTest(unittest.TestCase):
     """Workflow-plan ticket 13 (AC-27): the diagnose skill's text, by key tokens. The rule trace against the
     brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'diagnose' / 'SKILL.md'
-    SKILL_MAX_BYTES = 5248   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording
+    SKILL_MAX_BYTES = 5280   # the ticket's 5 KB, raised 2026-10-10 for the facts agent and effort wording; +32: step 3 names `anomaly:ui-check` (cost-levers ticket 04, 2026-10-27; the user approved the raise)
     ROOT = PLUGIN.parent.parent
 
     def text(self):
@@ -2739,7 +2762,7 @@ class LookWavesTest(unittest.TestCase):
     CONDUCT = ConductSkillTest.SKILL
     PARALLEL = ConductSkillTest.PARALLEL
     WAVES = CONDUCT.parent / 'WAVES.md'
-    WAVES_MAX_BYTES = 3 * 1024   # the wave ui_check, the deferred proof and the final screenshot set, loaded only for a wave or unit with look ACs
+    WAVES_MAX_BYTES = 3 * 1024 + 78   # the wave ui_check, the deferred proof and the final screenshot set, loaded only for a wave or unit with look ACs; +78: D-29's raise, of which ticket 04's `anomaly:ui-check` in the wave check takes +22 (3064 → 3086) (cost-levers ticket 04, D-29, 2026-10-27; the user approved the raise)
 
     def conduct_text(self):
         """Every doc of the conduct folder as one text: where a wave rule sits is free."""

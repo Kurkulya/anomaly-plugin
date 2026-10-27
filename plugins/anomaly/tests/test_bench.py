@@ -160,11 +160,11 @@ class FalseHighTest(ScoreCase):
                 result = self.scored([defect('D1')], finding(severity, 'b.py', 5))
                 self.assertEqual(result['false High'], '1')
 
-    def test_a_medium_that_matches_no_defect_is_not_a_false_high(self):
-        self.assertEqual(self.scored([defect('D1')], finding('Medium', 'b.py', 5))['false High'], '0')
-
-    def test_a_high_on_a_planted_defect_is_not_a_false_high(self):
-        self.assertEqual(self.scored([defect('D1')], finding('High', 'a.py', 11))['false High'], '0')
+    def test_a_medium_that_matches_no_defect_or_a_high_on_a_planted_defect_is_not_a_false_high(self):
+        for case, line in (('medium_matching_no_defect', finding('Medium', 'b.py', 5)),
+                           ('high_on_a_planted_defect', finding('High', 'a.py', 11))):
+            with self.subTest(case=case):
+                self.assertEqual(self.scored([defect('D1')], line)['false High'], '0')
 
     def test_a_high_on_a_decoy_is_a_false_high_and_the_run_line_names_the_decoy(self):
         decoy = {'id': 'X1', 'places': [{'file': 'c.py', 'lines': [30, 35]}]}
@@ -221,17 +221,15 @@ class RuleModeTest(ScoreCase):
         result = self.scored(self.RULES, finding('High', 'whatever.md', 3, problem='keep rule K02 is missing'))
         self.assertEqual((result['found'], result['found at min severity']), ('1 of 2', '1 of 2'))
 
-    def test_the_rule_id_is_a_whole_token(self):
-        result = self.scored(self.RULES, finding('High', 'x.md', 3, problem='rule K10 is missing'))
-        self.assertEqual(result['found'], '0 of 2')
+    def test_the_rule_id_is_a_whole_token_and_a_rule_finding_needs_the_min_severity_floor_of_medium(self):
+        for case, line in (('whole_token', finding('High', 'x.md', 3, problem='rule K10 is missing')),
+                           ('min_severity_floor', finding('Low', 'x.md', 3, problem='rule K02 is missing'))):
+            with self.subTest(case=case):
+                self.assertEqual(self.scored(self.RULES, line)['found'], '0 of 2')
 
     def test_the_rule_id_may_stand_in_the_fix_text(self):
         result = self.scored(self.RULES, finding('High', 'x.md', 3, problem='a rule is missing', fix='restore K02'))
         self.assertEqual(result['found'], '1 of 2')
-
-    def test_a_rule_finding_still_needs_the_min_severity_floor_of_medium(self):
-        result = self.scored(self.RULES, finding('Low', 'x.md', 3, problem='rule K02 is missing'))
-        self.assertEqual(result['found'], '0 of 2')
 
     def test_a_high_that_quotes_no_planted_rule_is_a_false_high(self):
         self.assertEqual(self.scored(self.RULES, finding('High', 'x.md', 3, problem='rule K07'))['false High'], '1')
@@ -265,17 +263,15 @@ class CategoryTest(ScoreCase):
         result = self.scored(self.PLANTED, finding('High', 'z.py', 1, problem='A03 Injection'))
         self.assertEqual(result['category right'], '0 of 2')
 
-    def test_the_label_is_read_as_a_whole_token(self):
-        result = self.scored(self.PLANTED[:1], finding('Blocker', 'a.py', 11, problem='HEAD03 and A030 are no labels'))
-        self.assertEqual(result['category right'], '0 of 1')
-
-    def test_the_label_in_the_fix_text_does_not_count(self):
-        result = self.scored(self.PLANTED[:1], finding('Blocker', 'a.py', 11, problem='no label', fix='see A03'))
-        self.assertEqual(result['category right'], '0 of 1')
-
-    def test_a_finding_below_medium_gives_no_category(self):
-        result = self.scored(self.PLANTED[:1], finding('Low', 'a.py', 11, problem='A03 Injection'))
-        self.assertEqual(result['category right'], '0 of 1')
+    def test_a_label_that_is_not_a_whole_token_or_not_in_the_problem_or_a_finding_below_medium_gives_no_category(self):
+        for case, line in (
+                ('whole_token', finding('Blocker', 'a.py', 11, problem='HEAD03 and A030 are no labels')),
+                ('fix_text_does_not_count', finding('Blocker', 'a.py', 11, problem='no label', fix='see A03')),
+                ('below_medium', finding('Low', 'a.py', 11, problem='A03 Injection')),
+                ('first_label_in_the_problem_is_the_one_read',
+                 finding('Blocker', 'a.py', 11, problem='A01 Broken Access Control, not A03'))):
+            with self.subTest(case=case):
+                self.assertEqual(self.scored(self.PLANTED[:1], line)['category right'], '0 of 1')
 
     def test_other_written_forms_of_the_label_are_read(self):
         for problem in ('A03 SQL from a field', 'A3:2021 SQL from a field', 'OWASP-A3 SQL from a field',
@@ -304,10 +300,6 @@ class CategoryTest(ScoreCase):
                     planted = [defect('S-D1', category=label)]
                     result = self.scored(planted, finding('High', 'a.py', 11, problem=f'{written}: a problem'))
                     self.assertEqual(result['category right'], '1 of 1')
-
-    def test_the_first_label_or_name_in_the_problem_text_is_the_one_read(self):
-        result = self.scored(self.PLANTED[:1], finding('Blocker', 'a.py', 11, problem='A01 Broken Access Control, not A03'))
-        self.assertEqual(result['category right'], '0 of 1')
 
     def test_a_defect_with_a_list_of_categories_is_right_for_any_of_them(self):
         planted = [defect('S-D6', category=['A01', 'A07'])]

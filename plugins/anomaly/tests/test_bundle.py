@@ -93,15 +93,21 @@ class BuildCloseTest(BundleCase):
         self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['build'])
         self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
 
-    def test_with_its_counts_adds_the_model_pick_tally_between_ticket_result_and_worklog_add(self):
-        """AC-3, D-36."""
-        code, out, err = self.close('--model-pick-accepted', '1', '--model-pick-rejected', '0')
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertIn('Status: done', self.read_ticket())
-        self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
-                          for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('model_pick', 1, 0)])
-        tallied, logged = self.positions(out, 'tally: model_pick', 'work unit: unit build')
-        self.assertLess(tallied, logged)
+    def test_with_its_counts_adds_the_model_pick_or_model_pick_wide_tally_between_ticket_result_and_worklog_add(self):
+        """AC-3, D-36; cost-levers ticket 02, AC-7 (the wide counts)."""
+        for case, flags, lens, accepted, rejected in (
+                ('model_pick', ('--model-pick-accepted', '1', '--model-pick-rejected', '0'), 'model_pick', 1, 0),
+                ('model_pick_wide', ('--model-pick-wide-accepted', '0', '--model-pick-wide-rejected', '1'),
+                 'model_pick_wide', 0, 1)):
+            with self.subTest(case=case):
+                (self.data / 'lens-tally.jsonl').unlink(missing_ok=True)
+                code, out, err = self.close(*flags)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertIn('Status: done', self.read_ticket())
+                self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
+                                  for row in self.jsonl(self.data, 'lens-tally.jsonl')], [(lens, accepted, rejected)])
+                tallied, logged = self.positions(out, f'tally: {lens}', 'work unit: unit build')
+                self.assertLess(tallied, logged)
 
     def test_with_ticket_the_start_and_the_worklog_line_share_it_and_docs_and_open_reach_their_steps(self):
         """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and
@@ -124,16 +130,6 @@ class BuildCloseTest(BundleCase):
         self.assertEqual(code, 2, (out, err))
         self.assertEqual(self.read_ticket(), STARTED_TEXT)
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
-
-    def test_with_its_wide_counts_adds_the_model_pick_wide_tally_between_ticket_result_and_worklog_add(self):
-        """Cost-levers ticket 02, AC-7."""
-        code, out, err = self.close('--model-pick-wide-accepted', '0', '--model-pick-wide-rejected', '1')
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertIn('Status: done', self.read_ticket())
-        self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
-                          for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('model_pick_wide', 0, 1)])
-        tallied, logged = self.positions(out, 'tally: model_pick_wide', 'work unit: unit build')
-        self.assertLess(tallied, logged)
 
     def test_one_model_pick_wide_count_alone_is_refused_before_any_step_runs(self):
         """Cost-levers ticket 02, AC-7: the pair is checked before `ticket result` writes."""

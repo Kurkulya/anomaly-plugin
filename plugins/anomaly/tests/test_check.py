@@ -561,10 +561,15 @@ class CheckStoriesTest(unittest.TestCase):
                 self.put(decisions=GOOD_DECISIONS + line)
                 self.assert_error(5, 'D-', file_name='decisions.md')
 
-    def test_a_d_n_outside_the_owner_value_of_a_decision_is_not_an_error(self):
-        self.put(decisions=GOOD_DECISIONS + '- D-3: the owner: field is required, see D-2. Why: x. '
-                 'Source: user, 2026-10-08 — owner: ticket 05\n')
-        self.assertEqual(self.stories(), ([], []))
+    def test_a_d_n_outside_the_owner_value_of_a_decision_or_in_brackets_after_it_is_not_an_error(self):
+        for case, line in (
+                ('d_n_outside_the_owner_value', '- D-3: the owner: field is required, see D-2. Why: x. '
+                                                'Source: user, 2026-10-08 — owner: ticket 05\n'),
+                ('bracketed_d_n_after_the_owner', '- D-3: leave xlsx out. Why: later. '
+                                                  'Source: user, 2026-10-08 — owner: ticket 05 (D-2)\n')):
+            with self.subTest(case=case):
+                self.put(decisions=GOOD_DECISIONS + line)
+                self.assertEqual(self.stories(), ([], []))
 
     def test_a_bracketed_d_n_after_an_out_of_scope_owner_is_a_citation_not_an_error(self):
         """Adhoc 2026-10-08-check-stories-owner-must-exist, AC-1: the owners resolve, so only the bracket is tested."""
@@ -578,11 +583,6 @@ class CheckStoriesTest(unittest.TestCase):
             with self.subTest(owner=owner):
                 self.put(stories=GOOD_STORIES.replace('owner: ticket 05', owner))
                 self.assertEqual(self.stories(), ([], []))
-
-    def test_a_bracketed_d_n_after_a_decision_owner_is_a_citation_not_an_error(self):
-        self.put(decisions=GOOD_DECISIONS + '- D-3: leave xlsx out. Why: later. '
-                 'Source: user, 2026-10-08 — owner: ticket 05 (D-2)\n')
-        self.assertEqual(self.stories(), ([], []))
 
     DECISION_WITH_OWNER = '- D-3: leave xlsx out. Why: later. Source: user, 2026-10-08 — owner: {}\n'
 

@@ -2377,7 +2377,7 @@ the `review` skill dispatches the first four, and it passes the model and effort
 role: `review_code` for `anomaly:code` in ticket, delta and cumulative mode, `review_combined` in combined mode, `review_feature` for `anomaly:feature`, `review_security`
 for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. No agent file pins one. Each
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
-fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:
+fewer and a file within its actor's budget (`ACTOR_BUDGETS`). Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
 keep the same size and description limits. The eighth, `anomaly:survey`, is not read-only: it
 runs Bash and writes files, for the research, tests and decide
@@ -3184,8 +3184,8 @@ and `decisions.md` into the self-contained tickets `anomaly:build` runs.
 - The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
   numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
   raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
-  as one `D-n` in the formats doc's decision shape, which each ticket copies: the raises (path, cap
-  constant, new cap), `Why:` the expected bytes, `Source: user, <date>`. Without the command
+  as one `D-n` in the formats doc's decision shape, which each ticket copies: the raises (path, actor,
+  new budget), `Why:` the expected bytes, `Source: user, <date>`. Without the command
   it skips the list. Build's byte-cap stop stays for a file whose raise in that `D-n` is not enough.
 - It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
   `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR
@@ -3517,7 +3517,7 @@ tool is the CLI.
 
 `anomaly:architecture` is model-invocable: it starts on "audit the architecture" or "what is good and
 bad here". It audits the repo in 7 areas against six principles and changes no source. Its text is
-`plugins/anomaly/skills/architecture/SKILL.md` (8 KB or less) with `reference/` beside it: the
+`plugins/anomaly/skills/architecture/SKILL.md` (within the main window's actor budget) with `reference/` beside it: the
 principles, the area outline, the pitfalls and one **stack profile** per stack (`react-ts`,
 `flutter`, `go`, `python`). Its only pre-approved tool is the CLI.
 
@@ -3545,7 +3545,7 @@ principles, the area outline, the pitfalls and one **stack profile** per stack (
 `anomaly:research` is model-invocable: it starts on "research with proofs", and the model suggests
 it in one line when a library, service or vendor choice rests on unverified facts; it starts only
 after your yes. It ends in a decision matrix whose every claim carries a source and one label. Its
-text is `plugins/anomaly/skills/research/SKILL.md` (8 KB or less) with `BRIEF-TEMPLATE.md` beside
+text is `plugins/anomaly/skills/research/SKILL.md` (within the main window's actor budget) with `BRIEF-TEMPLATE.md` beside
 it: the brief, the evidence protocol, the labels, the search budget and the topic file shape. Its
 only pre-approved tool is the CLI. A draft to stress-test goes to `anomaly:decide` (see The decide skill).
 
@@ -3571,7 +3571,7 @@ only pre-approved tool is the CLI. A draft to stress-test goes to `anomaly:decid
 
 `anomaly:tests` is model-invocable: it starts on "test audit", "audit the tests" or "which tests can
 we cut". It audits one repo's tests and changes no source. Its text is
-`plugins/anomaly/skills/tests/SKILL.md` (8 KB or less) with `reference/` beside it: the topic map,
+`plugins/anomaly/skills/tests/SKILL.md` (within the main window's actor budget) with `reference/` beside it: the topic map,
 classes, verdicts and cover rule, the shared grep recipes, the timing rules, the agent briefs, the
 output shapes, the pitfalls and one **stack profile** per stack (`fe`, `flutter`, `go`, `python`).
 Its only pre-approved tool is the CLI.
@@ -3618,7 +3618,7 @@ pipeline (every skill except the four loop skills, its extra docs, the agent fil
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; the files each of
-  the six actors loads (main window, runner, reviewer, implementer, fix, ui-check) are together within
+  the seven actors loads (main window, runner, reviewer, implementer, fix, ui-check, helpers) are together within
   that actor's budget in `SkillFileTest.ACTOR_BUDGETS` in `tests/test_cli.py`, which names the actor,
   the budget, the new sum and the bytes over when one fails.
 - The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as

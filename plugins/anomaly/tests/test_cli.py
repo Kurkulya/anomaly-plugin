@@ -48,7 +48,7 @@ class SkillFileTest(unittest.TestCase):
     # ADR-0050: one byte budget per actor, the summed size of the files it loads plus 10% headroom; a file loaded by two actors counts in both.
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     ACTOR_BUDGETS = {
-        'main': {'budget': 164456, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 164452, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -68,6 +68,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/conduct/DOCS-PASS.md')]},
         'fix': {'budget': 6087, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
         'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
+        'helpers': {'budget': 8386, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md')]},
     }
 
     def skills(self):
@@ -94,8 +95,15 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(actor=actor):
                 self.assertLessEqual(total, entry['budget'], f'{actor}: its files sum to {total} B, over its budget of {entry["budget"]} B by {total - entry["budget"]} B')
 
+    def test_every_agent_and_every_pipeline_skill_is_in_some_actors_files(self):
+        """ADR-0050, AC-9 Amended: the files the old size check covered (every agent, every non-loop SKILL.md) each have a budget; the message names the unlisted file."""
+        listed = {path.resolve() for entry in self.ACTOR_BUDGETS.values() for path in entry['files']}
+        every = [path for path in self.skills() if path.parent.name not in constants.LOOP_SKILLS] + self.agents()
+        unlisted = [path.relative_to(PLUGIN).as_posix() for path in every if path.resolve() not in listed]
+        self.assertEqual(unlisted, [], f'in no actor budget, add each to SkillFileTest.ACTOR_BUDGETS: {unlisted}')
+
     def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_ui_check_and_fix_each_with_its_own_tools_and_no_pinned_model(self):
-        """AC-52: the docs agent is the fifth file; the size, description and tools checks run over every agent,
+        """AC-52: the docs agent is the fifth file; the description and tools checks run over every agent,
         so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line; AC-15, D-25 (cost-levers ticket 05): fix the fourteenth, the implementer's tools;
         the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
@@ -1080,7 +1088,7 @@ class ExploreSkillTest(unittest.TestCase):
 
 class SpecifySkillTest(unittest.TestCase):
     """Workflow-plan ticket 09 (AC-19 to AC-21): the specify skill's text, by key tokens. The rule trace against
-    the brief is run by review, not here. The all-skills checks (250-character description, 8 KB, folder set)
+    the brief is run by review, not here. The all-skills checks (250-character description, folder set)
     cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'specify' / 'SKILL.md'
     ROOT = PLUGIN.parent.parent
@@ -1185,7 +1193,7 @@ class SliceSkillTest(unittest.TestCase):
 
 class DiagnoseSkillTest(unittest.TestCase):
     """Workflow-plan ticket 13 (AC-27): the diagnose skill's text, by key tokens. The rule trace against the
-    brief is run by review, not here. The all-skills checks (250-character description, folder set, 8 KB) cover the new folder through ALLOWED_TOOLS_SKILLS."""
+    brief is run by review, not here. The all-skills checks (250-character description, folder set) cover the new folder through ALLOWED_TOOLS_SKILLS."""
     SKILL = PLUGIN / 'skills' / 'diagnose' / 'SKILL.md'
     ROOT = PLUGIN.parent.parent
 
@@ -1389,7 +1397,7 @@ class PilotSkillTest(unittest.TestCase):
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`
     tally at each `implement` ticket's close and moves the session sum behind the session's last close. By key
-    tokens, so the wording stays free. The build SKILL.md byte cap is the all-skills size test, not checked here."""
+    tokens, so the wording stays free. The build SKILL.md size is in the main window's and the runner's actor budget, not checked here."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     REVIEW = PLUGIN / 'skills' / 'review' / 'SKILL.md'
     OBSERVE = PLUGIN / 'skills' / 'observe' / 'SKILL.md'
@@ -1601,7 +1609,7 @@ class BuildRunnerTest(unittest.TestCase):
 class BytePlanTest(unittest.TestCase):
     """Autopilot-runner ticket 09 (AC-29, AC-30, AC-55, D-18, D-46, D-65 and their Amended lines): the caps script that
     `command byte_caps` runs, slice's byte plan and the implementer brief's byte-cap stop. The `command byte_caps` port is in
-    test_ports.py. The class sits at the end of the file and imports locally, so no line above it moves (docs cite test_cli.py by line).
+    test_ports.py. The class sits at the end of the file and imports locally.
     Short phrases only, with backticks and line breaks folded away, so the wording around them stays free."""
     ROOT = PLUGIN.parent.parent
     SCRIPT = PLUGIN / 'tests' / 'byte_caps.py'
@@ -1679,7 +1687,7 @@ class BytePlanTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.BRIEFS.read_text(encoding='utf-8').replace('`', '')), [r'slice', r'raise', r'not enough', r'D-n'],
                             'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough', re.IGNORECASE)
 
-    ACTORS = ('main', 'runner', 'reviewer', 'implementer', 'fix', 'ui-check')
+    ACTORS = ('main', 'runner', 'reviewer', 'implementer', 'fix', 'ui-check', 'helpers')
 
     def budgets(self):
         """SkillFileTest.ACTOR_BUDGETS: {actor: {'files': [Path, ...], 'budget': int}}, the one table of the actor budgets (ADR-0050, D-15)."""
@@ -1690,8 +1698,8 @@ class BytePlanTest(unittest.TestCase):
     def summed(self, entry):
         return sum(Path(path).stat().st_size for path in entry['files'])
 
-    def test_one_table_lists_the_six_actors_with_their_files_and_a_budget_of_the_summed_size_plus_10_percent_and_no_per_file_cap_constant_is_left(self):
-        """AC-9, D-15 and its Amended line of 2026-10-27: each budget is above the summed size and at most 10% above it."""
+    def test_one_table_lists_the_seven_actors_with_their_files_and_a_budget_above_the_summed_size_and_no_per_file_cap_constant_is_left(self):
+        """AC-9, D-15 and their Amended lines of 2026-10-27: each budget is above the summed size; the 10% rule is how the numbers are set, not checked against live sizes."""
         table = self.budgets()
         self.assertEqual(set(table), set(self.ACTORS))
         for actor, entry in table.items():
@@ -1701,7 +1709,6 @@ class BytePlanTest(unittest.TestCase):
                     self.assertTrue(Path(path).is_file(), f'{actor}: no such file {path}')
                 total = self.summed(entry)
                 self.assertGreater(entry['budget'], total, f'{actor}: no headroom over {total}')
-                self.assertLessEqual(entry['budget'], -(-total * 110 // 100), f'{actor}: more than 10% over {total}')
         self.assertEqual(self.cap_constants(), {}, 'per-file cap constants are left')
 
     def test_a_file_that_grows_past_its_actors_budget_fails_a_check_whose_message_names_the_actor_the_budget_the_new_sum_and_the_bytes_over(self):
@@ -1742,7 +1749,7 @@ class BytePlanTest(unittest.TestCase):
 class ParallelRunnersTest(unittest.TestCase):
     """Autopilot-runner ticket 06 (AC-12, AC-13, D-3, D-40, D-48, D-49 and their Amended lines): the parallel wave's runners in
     PARALLEL.md, build's `stop before Merge` entry, the fourth runner hand-back in agents/runner.md and RUNNER.md item 5. The
-    class sits at the end of the file so no line above it moves (docs cite test_cli.py by line). Short phrases, matched in
+    class sits at the end of the file. Short phrases, matched in
     lower case with backticks and line breaks folded away, so the wording around them stays free."""
     PARALLEL = ConductSkillTest.PARALLEL
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
@@ -1802,8 +1809,8 @@ class AmendedFactLinesTest(unittest.TestCase):
     """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
     proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
     is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
-    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file so no line
-    above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
+    `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file.
+    Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
     BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     CONDUCT = ConductSkillTest.SKILL
     AMENDED = PLUGIN / 'skills' / 'review' / 'AMENDED.md'
@@ -1829,8 +1836,8 @@ class AmendedFactLinesTest(unittest.TestCase):
 class BuildStopsTest(unittest.TestCase):
     """Autopilot-runner ticket 08 (AC-27, AC-28, D-11, D-12, D-47, D-66 and their Amended lines): build's own stops in SKILL.md,
     the `high_cap` stop in Review, the background `command verify` beside the `ui_check` port in Verify, and the `last_ticket`
-    answer from `frontier` in Close step 6. The class sits at the end of the file so no line above it moves (docs cite
-    test_cli.py by line). Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
+    answer from `frontier` in Close step 6. The class sits at the end of the file.
+    Key words, matched in lower case with backticks and line breaks folded away, so the wording stays free."""
     BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
 
     def test_verify_starts_command_verify_in_the_background_and_waits_for_its_notice_with_the_tip_still(self):
@@ -1861,7 +1868,7 @@ class BuildStopsTest(unittest.TestCase):
 
 class FinishFixesTest(unittest.TestCase):
     """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
-    asked for. The class sits at the end of the file so no cited line above it moves. Key words, matched in lower case with
+    asked for. The class sits at the end of the file. Key words, matched in lower case with
     backticks and line breaks folded away, so the wording stays free."""
 
     def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
@@ -1874,7 +1881,7 @@ class FinishFixesTest(unittest.TestCase):
 class ApprovedRulesInBriefsTest(unittest.TestCase):
     """Autopilot-followups ticket 02 (AC-1 to AC-4, D-3, D-4): the two build briefs and the runner's `waiting:` hand-back. Each
     rule is checked by key words inside one sentence of `rule_sentences`, backticks removed, so the wording stays free. The
-    class sits at the end of the file so no cited line above it moves."""
+    class sits at the end of the file."""
     BRIEFS = {'BRIEFS.md': BuildRunnerTest.BRIEFS['build/BRIEFS.md'], 'TEST-WRITER.md': BuildRunnerTest.BRIEFS['build/TEST-WRITER.md']}
 
     def sentences(self, path):
@@ -1936,7 +1943,7 @@ class CalibrateUsageSkillTest(unittest.TestCase):
 class DecideSkillTest(unittest.TestCase):
     """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per
     step rule, backticks removed, key words only. The all-skills checks (folder set, CLI-call parse, 250-character
-    description, 8 KB) cover the folder through ALLOWED_TOOLS_SKILLS; the file-missing message below is the one a missing
+    description) cover the folder through ALLOWED_TOOLS_SKILLS; the file-missing message below is the one a missing
     SKILL.md fails with here."""
     SKILL = PLUGIN / 'skills' / 'decide' / 'SKILL.md'
     RESEARCH = PLUGIN / 'skills' / 'research' / 'SKILL.md'
@@ -1949,7 +1956,7 @@ class DecideSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(frontmatter.split(self.text())[1].replace('`', '')), patterns, message, re.IGNORECASE)
 
     def test_the_skill_is_limited_to_the_cli_and_runs_worklog_start_and_add_with_stage_decide(self):
-        """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills 8 KB check run over the folder once it exists)."""
+        """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills checks run over the folder once it exists)."""
         text = self.text()
         fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'decide')

@@ -40,7 +40,7 @@ A dollars-only lever that cannot pass the A/B would never land, or would land wi
 - [ ] The 1-hour break-even counts one context write per late resume and ignores the new tokens of each turn; a mean over all dispatches can hide a few long resume chains. Owner: VK · revisit 2027-01-26.
 - [ ] Calendar experiments rarely reach `keep` (ADR-0040 Why: 0 of 43 records); a per-dispatch metric ends `keep`, `revert` or `inconclusive`, so most cost levers will reach the user's `calibrate decide` after two inconclusive checks. Owner: VK · revisit 2027-01-26.
 - [ ] The `implement_wide` metric is mixed: one agent serves both implementer roles, so `model-weighted tokens per dispatch anomaly:implement` counts `implement` tickets too. Owner: VK · revisit 2027-01-26.
-- [ ] From ticket 05's merge (787cbd9), Medium, Low and Nit fix rounds go to `anomaly:fix`, so `model-weighted tokens per dispatch anomaly:implement` drops with no model change; the `implement_wide` baseline counts only dispatches after ticket 05's merge. Owner: VK · revisit 2027-01-26.
+- [ ] From ticket 05's merge (787cbd9), Medium, Low and Nit fix rounds go to `anomaly:fix`, so `model-weighted tokens per dispatch anomaly:implement` drops with no model change; the `anomaly:implement` per-dispatch check reads only dispatches after ticket 05's merge; `verify`'s before-window does not apply this cut, so the person who runs calibrate reads it by hand. Owner: VK · revisit 2027-01-26.
 
 ## Revisit
 

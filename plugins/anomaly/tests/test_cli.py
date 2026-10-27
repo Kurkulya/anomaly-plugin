@@ -572,6 +572,28 @@ class ReferenceTest(unittest.TestCase):
             self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
         self.assertEqual(self.gaps(self.REFERENCE.read_text(encoding='utf-8')), [])
 
+    def test_the_reference_command_section_equals_the_one_tests_reference_commands_prints(self):
+        """AC-19, D-24, D-28: reference_commands.section() returns the whole "## Command line" section (its heading line up to,
+        not including, the next "## " heading); the reference holds that same text, trailing whitespace aside."""
+        if not self.REFERENCE.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        try:
+            from tests import reference_commands
+        except ImportError as error:
+            self.fail(f'tests/reference_commands.py is missing: {error}')
+        text = self.REFERENCE.read_text(encoding='utf-8')
+        found = re.search(r'^## Command line\n.*?(?=^## |\Z)', text, re.M | re.S)
+        self.assertIsNotNone(found, 'docs/reference.md has no "## Command line" section')
+        self.assertEqual(found[0].rstrip(), reference_commands.section().rstrip(),
+                         'docs/reference.md "## Command line" differs from tests/reference_commands.py section()')
+
+    def test_no_skill_or_agent_file_cites_the_reference(self):
+        """AC-21, D-9: an installed copy has no docs/reference.md. A whole-file absence check, so a plain substring scan."""
+        files = [*(PLUGIN / 'skills').rglob('*.md'), *(PLUGIN / 'agents').rglob('*.md')]
+        self.assertTrue(files, 'no skill or agent file found')
+        citing = sorted(p.relative_to(PLUGIN).as_posix() for p in files if 'docs/reference.md' in p.read_text(encoding='utf-8'))
+        self.assertEqual(citing, [], 'these files cite docs/reference.md')
+
     def test_a_reference_that_misses_a_group_or_an_action_is_reported(self):
         text = ('anomaly.py measure\nanomaly.py index\nanomaly.py digest\nanomaly.py observe list\n'
                 'anomaly.py assess check|record\nanomaly.py nudge\n')

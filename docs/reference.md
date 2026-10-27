@@ -901,6 +901,12 @@ line ends with what to do: `calibrate drop <signature> --reason '<text>'` once i
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
 says so. A file or target that cannot be read is listed with why.
 
+**Backlog.** The backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
+closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
+count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
+lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
+`wins` label, so wins do not crowd problems out; a kind with no active entry has no list.
+
 ### The weekly nudge
 
 ```
@@ -1663,6 +1669,91 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 - When `--home` is an unfilled placeholder, the `home:` notice goes to standard error, so standard
   output stays one JSON line.
 
+### Unattended runs
+
+The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
+start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
+(see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
+plugin runs it. It sends no `pilot` argument, because a headless run shows no chip. Save the recipe
+as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
+
+```
+unit=<the work unit folder, as an absolute path in the main checkout>
+py=python3   # or python
+field() { printf '%s' "$next" | $py -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
+first=yes
+last_at=
+while :; do
+  next=$($py plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
+  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
+  action=$(field action)
+  at=$(field at)
+  if [ "$(field ready)" = stale ]; then
+    echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
+  fi
+  case "$action" in
+    done) exit 0 ;;
+    ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
+    fresh_session)
+      if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
+        echo "no new fresh session line since the last pass" >&2; exit 1
+      fi ;;
+    wave|finish)
+      if [ "$first" = no ]; then
+        echo "conduct stopped at $action: $(field reason)" >&2; exit 1
+      fi ;;
+    *) echo "unknown action of conduct next" >&2; exit 1 ;;
+  esac
+  first=no
+  last_at=$at
+  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
+  [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
+  while :; do
+    active=$(claude agents --json) || exit 1
+    printf '%s' "$active" | grep -q -F "$id" || break
+    sleep 30
+  done
+done
+```
+
+The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
+any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
+session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
+ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
+Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
+
+- **Wait.** `claude --bg` returns at once and prints the id of the new session. The inner loop
+  asks `claude agents --json`, which lists active sessions only (`--all` adds finished ones), until
+  the id no longer appears in its output. It matches the id as a string and reads no field of that
+  output. Run `claude --bg` once by hand first and check that it prints only the id; if it prints
+  more, cut the output down to the id. An empty id ends the loop, since an empty string would
+  match every line and the wait would never end. A failing `claude agents` ends the loop too, so a
+  broken call is never read as a finished run. Check by hand once that the id leaves
+  `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
+  stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
+- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
+  `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
+- **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
+  `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
+  the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
+  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
+  After a run they stop the loop and print the `reason`.
+- **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
+  session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
+  `finish` or on that question, stops it too (see Next step), as it does the pilot. To be told, add your own
+  notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
+  not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
+- **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
+  needs must be allowed before the loop starts, in the narrowest mode that works: auto mode
+  (`--permission-mode auto` on `claude --bg`), or an allow list in your settings of the plugin's
+  CLI and the `git` commands conduct runs. A mode that skips permission checks
+  (`bypassPermissions`, `--dangerously-skip-permissions`) is not meant. The plugin never changes
+  your settings (see Development).
+- **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
+  checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
+  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
+  install.
+
 ## Progress
 
 `progress --json` prints where one work unit stands as one JSON object on one line, for a UI to
@@ -2193,181 +2284,16 @@ count that is null adds none to B's sum.
 
 ## The build skill
 
-`anomaly:build` takes one ticket through its **route** (a red acceptance test for a `behaviour` AC,
-a `ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md))
-to a reviewed, verified commit merged
-`--no-ff` into the integration branch, and closes the ticket through the CLI. The model may call
-it, but it acts only on an explicit request from you or from `conduct`, which runs it in a build
-runner (`anomaly:runner`, see The conduct skill) or, in its fallback, inline. Its text is
-`plugins/anomaly/skills/build/SKILL.md`; five docs are loaded only when used: the
-implementer brief `BRIEFS.md` and the test-writer brief `TEST-WRITER.md` at dispatch, the worktree
-commit recipe `WORKTREE.md` inside a worktree, and the UI
-walkthrough `UI-CHECK.md` only when the UI step of the verify runs (`Tests:`
-says UI, or a UI ticket with no `Tests:` line), and the route rules `ROUTES.md` only for a ticket
-with a `look`, `measure` or `docs` AC. The byte limit of these files is the actor budgets in
-`plugins/anomaly/tests/test_cli.py` (`ACTOR_BUDGETS`, [ADR-0050](adr/0050-one-byte-budget-per-actor.md)). `build` starts the dev server before the UI
-walkthrough and stops it after, and the walkthrough agent never does. Its only pre-approved tool is the CLI. It reads only the ticket and `seams.md`,
-never the spec or stories file.
-
-- **Start.** Pass "build 01" as `<unit folder>/NN` (see Tickets) or a path, `build start` (see Bundle commands; unresolved `command verify`:
-  stop and ask), stop and ask on an under-specified ticket, then `ticket set-status
-  in-progress` alone. The integration branch is the ticket's `Base:` line, else the `branch` port with
-  the work-unit key as slug, created once from the `repo base` branch (see Ports and the repo
-  layer). The ticket branch starts at the integration tip; no commit on base or integration branch.
-- **Resume.** After a stop, run the same `build`. If the ticket's merge subject `merge <NN-slug>`
-  is already in the first-parent log of the integration branch, `build` goes straight to the close
-  with that merge; an existing ticket branch is reused, not created again.
-- **Light path.** A free-text task needs no ticket file: `ticket adhoc` writes one under
-  `.anomaly/adhoc/`, and its file name without `.md` is the work-unit key. `build` branches from the
-  current head with the `branch` port, then follows the same route and invariants, with one
-  `anomaly:review` in combined mode, one verify and a `--no-ff` merge back into the starting
-  branch. It writes no seam ledger lines, and since it has no finish, its implementer updates the docs
-  in the same change. If the `branch` or `commit` port needs a `<key>`, it uses
-  the port's no-ticket fallback (such as the word `no-ticket`) when the port defines one, else asks
-  you for it and never guesses.
-- **Red first**, for a ticket with a `behaviour` AC (an untagged AC is `behaviour`). The `test_writer` port, never the implementer, writes the acceptance test,
-  extending an existing test first. The skill runs it, confirms it fails for the right reason,
-  commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
-  An untagged docs-only ticket still records `ticket red --changed` instead of a red step.
-- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent (`anomaly:ui-check`)
-  writes its report to `.anomaly/<unit>/proof/<NN>-look.md` and copies its screenshots beside it,
-  the one `.anomaly` write that is no CLI call; only a report with every `look` AC met becomes
-  `ticket proof`, and a `measure` value only when it meets the AC. A `look` ticket of a parallel
-  wave holds `Proof: look wave <n>` instead, and `conduct`'s wave check replaces it (see The conduct
-  skill). After a conflict merge, a ticket outside a wave takes its proofs again.
-- **Implement.** The `implementer` port gets the filled brief (`BRIEFS.md`); follow-ups go to the
-  same agent. The brief lets it edit a doc only when a `docs` AC names it; other doc updates wait
-  for `conduct`'s docs pass. With `explore.md`, the brief names the explore branch as the design
-  reference ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)). After the red commit,
-  each green step is one commit that holds the code and its docs. The **byte-cap stop**: an agent
-  that would push a file past its byte cap stops and reports it, and `build` asks you to raise the
-  cap or move detail into a doc loaded only when used; it also holds when the raise in the ticket's
-  byte-cap `D-n` from slice is not enough (the rule's text is in `BRIEFS.md`). A hint beyond the
-  ticket, in the brief or in a follow-up, names what approved it, else it becomes a question to
-  you; an agent reports a behaviour nothing approved as an open question and does not write it.
-  Which lines count as approval is in `BRIEFS.md` and `TEST-WRITER.md`.
-- **Shared close**, in this order: `anomaly:review` (ticket mode; combined when every AC is `look` or `docs`, for a docs-only diff,
-  or for a `behaviour` ticket's small diff, by the mode rule of The review skill), one full verify and the CI check (`build
-  verify`: `ticket verified`, then `ci log` on the integration tip), the merge (`check pre-merge`, then
-  `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
-  changed, it names each new dependency to you before it runs the install), and the close
-  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` or `model_pick_wide` tally, `worklog add`).
-  A review fix round with a Blocker or High open stays with the same warm implementer; a round of
-  only Medium, Low or Nit findings goes to a fresh `anomaly:fix` on the `implement` model role and
-  effort, briefed with the ticket, the findings and the diff. A real verify failure and a merge
-  conflict go to the ticket's first implementer, also after an `anomaly:fix` round.
-  In a parallel wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
-  back the ticket branch tip without merging; `conduct` then enters at the merge with it, with no
-  second start or implement step: first the CI check on the current integration tip, and the
-  close takes the runner's counts. Every commit and merge message goes through a
-  scratchpad file and `-F`. `build` never pushes. The `model_pick` tally is for an `implement`
-  ticket (a ticket with no `Model:` line counts as `implement`; `implement_wide` adds no `model_pick` line):
-  rejected 1 when its `fix rounds` is 2 or more, else accepted 1; an `implement_wide` ticket adds a
-  `model_pick_wide` line by the same rule; a resumed build that does not know the count adds no line.
-  `build` tells `review` "last review: no"; after the close, when its caller said "last review:
-  yes" (you, or `conduct` with one ticket), it runs `lens tally sum` and `observe apply` itself. When
-  you called it without saying "last review: yes" or "no", it asks at its close whether this is the
-  session's last ticket and does the same on a yes. After that sum, only when you called it
-  directly (not `conduct`), it runs `anomaly:observe` in auto mode (see observe; observe itself
-  checks `observe_offer`). A `conduct` unit of more tickets sums in its cumulative review.
-  A Blocker or High still open after 2 fix rounds stops `build` at `high_cap` (its `user_stop` line
-  in `ports`): one more round, or a simpler design, which stops the ticket. At `auto` it runs one
-  more round, once per ticket, writes `auto: high_cap → one more round` with `log add`, and asks
-  you if a Blocker or High is still open after it. The full verify starts with `run_in_background`
-  and the session waits for its notice before `ticket verified`; the ticket tip does not move while
-  it runs. For a `behaviour` ticket with UI ACs the `ui_check` port, started at the same time,
-  runs beside it, and `ticket verified` is written only when both pass. `look` ACs keep their
-  route: their own `ui_check`, or conduct's wave check for a ticket of a parallel wave. With
-  `last_ticket` at `auto`, `build` answers "last ticket of the session?" itself from `frontier`:
-  yes when it lists no startable ticket after this close (exit 1, only blocked tickets, counts as
-  none), else no, and it writes `auto: last_ticket → <yes|no>`. On the light path there is no
-  work-unit folder, so `high_cap` and `last_ticket` always ask.
-- Rules whose experiments are still running say "pending verdict", with no date: the
-  review-before-verify order, the isolated re-run of failures in untouched files, the seam
-  ledger steps and codegen after a tip merge.
+`anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a
+`ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a
+reviewed, verified commit merged `--no-ff` into the integration branch. It acts only on an explicit
+request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md).
 
 ## The review skill
 
-`anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (next
-section), and gives their findings back per axis: one heading per agent, as each agent reported
-them, never merged or re-ranked. When two axes report the same file:line with the same cause, the
-later one is marked `also <axis>` and counted once, in the lens of the axis that owns the cause (the
-map is step 5 of the skill). The `build` and `conduct` skills call it, and you may too. Its
-text is `plugins/anomaly/skills/review/SKILL.md`; the per-agent brief it fills,
-`BRIEFS.md`, is loaded at dispatch; its last section is for the main window. The rules of a delta
-or conflict-merge round are in `delta-rounds.md` beside it, which the main window reads only for
-such a round. The byte limit of SKILL.md and BRIEFS.md is the actor budgets
-(`ACTOR_BUDGETS`) in `plugins/anomaly/tests/test_cli.py`.
-Its only pre-approved tool is the CLI.
-
-The modes, in one line each (the full dispatch table is in
-[SKILL.md](../plugins/anomaly/skills/review/SKILL.md)):
-
-- **ticket**: one ticket's diff, code and feature reviewers, security when `risk` matches.
-- **delta**: after any fix round, every reviewer whose finding was fixed. After only Medium, Low or
-  Nit fixes only Blocker and High are kept, plus a new Medium in the lines that fix round wrote,
-  which gets one more fix round, once; any other new lower finding goes to `Open:` with no further
-  round. The rules live in `plugins/anomaly/skills/review/delta-rounds.md`. After a conflict merge of the integration tip
-  into the ticket branch, one `anomaly:code` round on `<old tip>..<new tip>`, with the conflicted
-  files named. Each delta or conflict-merge
-  round runs `review start` with no `--range` (so no `risk`) before its dispatch, so `review close --mode delta` has a start time.
-- **cumulative**: the whole branch before the MR, all three reviewers.
-- **combined**: a ticket whose ACs are all `look` or `docs`, a docs-only diff, a `behaviour` ticket's small diff or the light path, one code reviewer with the feature checklist.
-- **rules**: a rewritten skill checked against its rule ledger by the feature reviewer.
-- **`spec`** and **`tickets`** (the plan gate): the end of `specify` and `slice`. No range, no
-  diff, no `risk`; the caller passes the work-unit folder and `anomaly:plan` checks it, counted
-  under lens `plan`. A Blocker stops the calling skill; Warnings and Nits go in its handoff. A
-  fix gets a delta round from the same agent, on the lines changed since its report.
-
-- It stops before any dispatch when the range does not resolve or the diff is empty. A docs-only
-  diff (no source, config, script or test file) of any size, a ticket whose ACs are all `look` or `docs`, or a `behaviour`
-  ticket's small diff uses combined mode; the size limits of a small diff, and which files they count, are in the Combined
-  mode rule of [SKILL.md](../plugins/anomaly/skills/review/SKILL.md). A larger diff that is not docs-only gets ticket mode.
-- The agents come from the `reviewers` port: an environment reviewer gets the same range, its own heading
-  and its own lens. Environment conventions sections for the touched areas go to `anomaly:code` only. The
-  model and effort are those of the agent's lens model role (see Reviewer agents). The first round
-  goes out in one message, in the background (in the foreground for a runner).
-- Docs drift is checked once per unit: the `anomaly:feature` brief puts it in scope in cumulative
-  mode only, and a combined-mode brief says whether the diff is the light path, which has no finish,
-  so `anomaly:code` checks it there (item 6 of `plugins/anomaly/agents/feature.md`). Other doc
-  updates wait for `conduct`'s docs pass.
-- Cumulative mode reads `stories.md` + `decisions.md` as the spec, passes every
-  `.anomaly/*/seams.md` ledger, and asks for a keep, rewrite or delete verdict per
-  characterization test file.
-- A mutation probe that a reviewer proposes (one plain command) is shown to you first and run by
-  the skill only after you say yes, on a scratchpad copy, never in the worktree; the agents stay
-  read-only.
-- A mismatch with an open ticket that will call the reviewed code becomes a proposed `Amended`
-  line, which `anomaly:feature` labels `fact` (a cite moved, or a claim now false, with what is
-  true now and the file:line that shows it) or `decision`; a line with no cite is a `decision`
-  line. With the user stop `amend_facts` at `auto` (its core default), the main window checks
-  each `fact` line against the code it cites and writes one that states just the moved cite or the corrected claim with `ticket amend` and no question;
-  `auto: amend_facts → <ticket>` goes into a build runner's `auto:` lines, or else into `log.md`
-  through `log add`. Any other line, or one the check does not confirm, becomes a `decision` line. With
-  `amend_facts` at `ask`, every line is a `decision` line. Under `conduct` (a build runner, or
-  `conduct`'s own window for an inline build), the `decision` lines are handed back unasked;
-  `conduct` asks them in one yes at its next real stop, the next one that asks you (before the fresh-session card at a
-  context stop; the start of a wave that holds the line's ticket is one too), writes them with
-  `ticket amend` after a yes, and writes none after a no. In a review or a build you started,
-  the lines not yet written get one list and one yes at the end of the review. The main window
-  reads these rules from `AMENDED.md` beside the review skill, only at the review's end;
-  `BRIEFS.md` points to it, and its byte limit is the actor budgets
-  (`ACTOR_BUDGETS`) in `plugins/anomaly/tests/test_cli.py`.
-- Each round opens with `review start` (`--range` in ticket, combined and cumulative modes) and
-  closes with `review close` (see Bundle commands). Only when no Blocker or High is open does
-  `review close` get `--reviewed`, so `ticket reviewed` writes `Reviewed: <head sha>`. Each
-  round leaves its work-unit line with `worklog add --mode`. Each reviewer, when it is done (after
-  its last delta round, or after its first round when none of its findings was fixed), stores its
-  counts over all its rounds as one `--item` of `review close` (`lens tally add`), all four counts
-  given (0 included), a finding marked `also <axis>` counted only in the lens that owns its cause; when the caller
-  says "last review: yes" (you, `specify`, `slice`, or `conduct` in its cumulative review; `build`
-  says "no" and sums itself when its caller said "yes", or when it asks you at its close and you
-  say yes), `lens tally sum` and one `observe apply` put each lens's session totals into home,
-  replacing the session's earlier line.
-- A rule trace: in ticket or combined mode, when the ticket's `Tests:` line names
-  `rule trace <brief path> <SKILL.md path>`, the skill also runs a rules-mode pass on that pair. Its
-  High findings go back to the caller, and every delta round on that ticket runs the rules pass
-  again on the fixed SKILL.md (rules mode has no diff range) while it has an open High.
+`anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (see Reviewer
+agents) and gives their findings back per axis. The `build` and `conduct` skills call it, and you
+may too. The rules are in [SKILL.md](../plugins/anomaly/skills/review/SKILL.md).
 
 ## Reviewer agents
 
@@ -2924,107 +2850,43 @@ a malformed `--item`, before any step runs; so do `build close` for a malformed 
 
 ## Command line
 
-The skills run these; they are also usable by hand. Every command takes `--home <dir>`, and
-the ones that keep state take `--data <dir>` (see Configuration for the fallbacks). A call loads
-only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`, which a test checks
-against the names each module registers); `--help` and an unknown command load every module, so
-both still list every command.
+The skills run these; they are also usable by hand: `python plugins/anomaly/scripts/anomaly.py <command> ...`.
+Every command takes `--home <dir>`, and the ones that keep state take `--data <dir>` (see Configuration
+for the fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
+which a test checks against the names each module registers); `--help` and an unknown command load every
+module, so both still list every command. `anomaly.py <command> --help` lists the options of a command.
+The lines below are the help text of the parser, one line per command, with the actions of a command after
+its name.
 
-```
-python plugins/anomaly/scripts/anomaly.py measure   --home <dir> --data <dir> [--projects <dir>] [--full] [--quiet]
-python plugins/anomaly/scripts/anomaly.py digest    --home <dir> [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
-python plugins/anomaly/scripts/anomaly.py assess    check|record ...
-python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage ...
-python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
-python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
-python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
-python plugins/anomaly/scripts/anomaly.py bench     replay <config.json>
-python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
-python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
-python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
-python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
-python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
-python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>' ['<text>'...]
-python plugins/anomaly/scripts/anomaly.py frontier  <work unit folder>
-python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        cleanup [<work unit folder>] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
-python plugins/anomaly/scripts/anomaly.py upstream  defect|tuning <signature> --home <dir> [--comment <number> | --create] [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py build     start|verify|close ...
-python plugins/anomaly/scripts/anomaly.py review    start|close ...
-```
-
-- `measure` scans transcripts into `metrics.jsonl` (see measure).
-- `digest` prints the review summary for `calibrate`: one block per section, and a section with
-  nothing to show is left out, except Experiment results, which always shows. The backlog
-  section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
-  closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
-  count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
-  lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
-  `wins` label, so wins do not crowd problems out; a kind with no active entry has no list. The
-  others are described under The digest, the last one being `## Addenda to re-check`. After the
-  sections it prints the addenda of calibrate (see Addenda files). The data folder is optional
-  here, and a section that needs it says so.
-- `observe`, `assess` and `calibrate` take an action; their options are in their sections.
-- `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
-  subagent Bash check).
-- `ticket` takes an action; its options are in Tickets.
-- `build` and `review` are bundles of the commands above; see Bundle commands.
-- `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
-  stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
-  on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
-  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
-- `bench` takes the action `score`, `facts` or `replay`; their inputs, scoring rules and the run record are in
-  Benchmark.
-- `check` and `seams` take an action; their options are in The pre-merge check and the seam
-  ledger.
-- `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.
-- `risk` prints the risk areas and files of a range, or of planned paths; see Risk areas, lens tally and work units.
-- `lens` takes `tally add` or `tally sum`; its options are in the same section.
-- `worklog` takes `start`, `add` or `report`; `add` appends one work-unit line to home and `report`
-  prints what one work unit cost; the options are in the same section.
-- `log` takes the action `add`, which appends one line to a work unit's `log.md`; see the same section.
-- `frontier` takes a work-unit folder and prints the tickets that can start now; see Frontier.
-- `conduct` takes the actions `status`, which prints the five-line wave report of a work unit (see Wave report), and `next`, which prints the next step as one JSON object (see Next step).
-- `mr` takes the actions `body` (writes the MR body of a work unit or an ad-hoc ticket to a file), `put`, `ready`, `show`, `reviewed` and `verified`; see MR body and MR.
-- `docs` takes the action `scan`, which prints the overdue ADRs, the deferral notes without an owner and date, and the dead paths of `CLAUDE.md` files; see Docs scan.
-- `pkg-facts` prints the same registry facts (latest version, date, licence, deprecated,
-  repository, stars, open issues, Scorecard, downloads) for every package, one table row each, or
-  a JSON list with `--json`; it reads deps.dev for npm, pypi, go, maven, cargo and nuget, and
-  pub.dev for pub. A bare name takes its ecosystem from the one manifest family in `--repo`
-  (default: the current folder, read as given, inside or outside git). A failed fetch prints
-  `FETCH FAILED` and an ecosystem with no adapter `no adapter: <system>`, each with Unknown cells
-  and exit 1; a bare name with no single ecosystem, or a name of `.` or `..`, is an error.
-- `terms-grep` fetches each page (`http`, `https` or `file://`) and prints every hit of each
-  comma-separated term in `--terms` with `--context` characters on each side (default 300);
-  `--word` matches whole words only. A page it cannot read prints `FETCH FAILED` and exits 1,
-  since that output cannot prove a clause absent.
-- `upstream` takes the action `defect` or `tuning`: it writes the report of one anomaly to
-  `<home>/upstream/<signature>.defect.md` or `<home>/upstream/<signature>.tuning.md`, then prints
-  the search link, or with `upstream_tool: gh` searches, adds a +1 or creates the issue. `tuning`
-  is refused unless the result is `keep` or `unproven` and the anomaly is still `fixed`. A plugin
-  checkout, or no target repository, exits 1; see Upstream reports.
-- `progress` prints one work unit as one JSON line for a UI to draw: its last ended stage, wave,
-  counts, next tickets, tickets, MR gate and cost, with `"schema": 1` first. `--unit` names its
-  folder under `.anomaly/` of the main checkout; left out, the unit is picked from the current
-  branch, else the newest unfinished one. It reads local files only and writes nothing; a name with
-  no folder gives `"unit": null` and a warning ([ADR-0025](adr/0025-progress-prints-a-versioned-json-report.md)).
+- `measure`: scan transcripts into per-session metrics under home
+- `observe list|apply`: record sightings, lens stats and session kinds
+- `digest`: print the calibrate digest for home
+- `assess check|record`: check an input against earlier ideas, or record an idea
+- `nudge`: print the once-a-week reminder as a user-only message (for the hook)
+- `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
+- `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `bench score|facts|replay`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot
+- `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
+- `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
+- `ci watch|log`: watch the CI pipeline of a commit, or read its failure log
+- `risk`: print the risk areas and files a range of changes touches
+- `lens tally`: count review findings per lens (see `lens tally`)
+- `worklog add|start|report`: record the pipeline stages run on a piece of work
+- `log add`: write a work unit's log.md
+- `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
+- `conduct status|next`: the helpers of the conduct skill
+- `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
+- `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
+- `docs scan`: checks of the docs of a repository
+- `pkg-facts`: print the same registry facts for every package, one row each
+- `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
+- `upstream defect|tuning`: report a plugin fault or a kept addenda line from an installed copy as a GitHub issue
+- `build start|verify|close`: bundles of the build skill: start, verify, close
+- `review start|close`: bundles of the review skill: start, close
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
-line starting with `anomaly:` and exit with status 2. `progress` is the exception for what it
-reads: a file it cannot read, or a git call that fails, becomes a JSON warning with exit 0 (a
-`work-units.jsonl` or `metrics.jsonl` that cannot be opened reads as missing, with no warning).
+line starting with `anomaly:` and exit with status 2.
 
 ## Docs scan
 
@@ -3095,502 +2957,68 @@ is in `plugins/anomaly/docs/boundaries.md`.
 
 ## The interview skill
 
-`/anomaly:interview` is slash-only (`disable-model-invocation: true`): the model never starts it. It
-turns an idea into settled decisions and terms by asking the user in rounds.
-
-- It runs the `gather` port, then lists what is already settled (ADRs and `D-n` lines) before round 1.
-- Each round asks at most 8 questions, hard-to-reverse first. Every question has `Assumes:` and
-  `Recommend:`; low-risk items with an obvious answer go in one defaults block.
-- After each round it writes `D-n` lines (with a `Source:`) and `T-n` lines (settled terms) to
-  `.anomaly/<work unit>/decisions.md`. It edits no other file and makes no commit.
-- It closes with a table of the decisions and one confirm question, writes an `interview` work-unit
-  line (`worklog add --stage interview`), then asks one routing question in plain text: is the
-  answer known, or found by trying? Found by trying offers `/anomaly:explore`; known offers
-  `/anomaly:specify`. On stop it offers `/anomaly:specify`.
-- The close table shows the counts of its recommendations accepted, rejected and revised.
-  `/anomaly:specify` records them with `lens tally add --lens interview`.
-- No question or option offers to reopen a settled ADR or `D-n`, even when the idea asks for it; only
-  the user reopens it. A part of the idea in conflict with one is named under "Settled already" (in
-  round 1, or in the round where it shows) and written, without a question and in every round, as an
-  out-of-scope `D-n` owned by that ADR or by the other unit that holds that `D-n`; it never asks for
-  the owner, and when that `D-n` is in this unit it writes none. A gap the user settles as out of
-  scope is a `D-n` whose decision names an owner after `— owner:` (another unit, ticket or ADR,
-  never a `D-n`; it must exist or carry `TODO(<owner>, revisit YYYY-MM-DD)`, never a placeholder;
-  when none is known, it asks, then recommends the key; only if the user declines does it write an
-  `Open:` line and say that `/anomaly:specify` will stop on it). `Open:` holds only unanswered
-  items, because it stops `/anomaly:specify`.
+`/anomaly:interview` is slash-only: the model never starts it. It turns an idea into settled
+decisions and terms by asking the user in rounds. The rules are in
+[SKILL.md](../plugins/anomaly/skills/interview/SKILL.md).
 
 ## The explore skill
 
-`/anomaly:explore <work unit>` is slash-only (`disable-model-invocation: true`). The user and one
-implementer find the answer by trying, before specify fixes it in ACs
-([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
-
-- It works on a branch `explore/<work unit>` made from the repo base. It never dispatches the test
-  writer or a reviewer, and never edits a doc.
-- The branch lives in a worktree `<repo name>-explore-<work unit>` beside the main checkout, which
-  stays on the base; `command install` runs once in it. `.anomaly/` is git-excluded, and the unit's
-  files stay in the main checkout, not in the worktree.
-- Each loop turn hands the user's feedback to one agent through the `implementer` port on the
-  `implement` model role, then shows the result through the `feedback` port.
-- When the `feedback` port has no adapter (`feedback: none` in the override file counts as none)
-  and the repo layer gives no app `port` fact, it stops before the loop and asks the user for the
-  feedback command, naming the override key `feedback`.
-- When the user says "settled", it appends each decision as a `D-n` line to `decisions.md` with the
-  next free number, writes `explore.md` (the branch, its tip sha and one line per reference file) and
-  saves each reference screenshot or probe output under `.anomaly/<work unit>/explore/`.
-- A user who stops without "settled" gets no `explore.md`, and specify then runs as today.
+`/anomaly:explore <work unit>` is slash-only. The user and one implementer find the answer by
+trying, before specify fixes it in ACs ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The specify skill
 
-`/anomaly:specify <work unit>` is slash-only (`disable-model-invocation: true`). It turns the
-interview's `decisions.md` into the `stories.md` the owner reads.
-
-- It stops before it writes anything when `decisions.md` still holds `Open:` items, and sends the
-  user back to `/anomaly:interview`.
-- It writes `.anomaly/<work unit>/stories.md` (Sources with the Gathered date, Why, rules for all
-  stories, numbered stories with continuous `AC-n`, verbatim source criteria tagged, an Out of scope
-  list with owners) and appends `D-n` lines, each with a `Source:`. It writes no `T-n` line and no
-  `CONTEXT.md` row. When no owner is known and the user declines the `TODO` key, the line keeps an
-  empty owner, `check stories` fails on it and specify stops before the gate.
-- It also reads the unit's `explore.md` when there is one. It tags every AC with its proof kind
-  (the tag shape is in `plugins/anomaly/docs/formats.md`; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)),
-  and with `explore.md` a `look` AC names its `Reference:` file.
-- Agreed ADRs are drafted in `.anomaly/<work unit>/adr/` with a number free on every branch.
-- It runs `check stories`, then `anomaly:review` in `spec` mode, then shows a digest of at most 5
-  lines and waits for approval. A Blocker stops it before the digest.
-- It adds one `specify` line to `log.md` (the AC ids, ended by `;`), a `specify` work-unit line, and
-  offers `/anomaly:slice`.
+`/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
+`stories.md` the owner reads, with every AC tagged by proof kind
+([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
 
 ## The slice skill
 
-`/anomaly:slice <work unit>` is slash-only (`disable-model-invocation: true`). It cuts `stories.md`
-and `decisions.md` into the self-contained tickets `anomaly:build` runs.
-
-- It reads `stories.md`, `decisions.md` and any `explore.md` in full. When `stories.md` has a
-  proof-kind tag or the unit has `explore.md`, it loads `plugins/anomaly/skills/slice/KINDS.md`,
-  which owns the rules that group ACs by route and area, give a `behaviour` AC that `risk --paths`
-  matches its own ticket, and make the `look` ticket that brings the kept explore files ticket 01.
-  Without either, it slices as before.
-- It shows a numbered list (title, blocked by, covers, tests) and writes nothing until the user
-  approves it. With the list it gives the unit's estimated changed lines; above the
-  `budget mr_lines` line of `ports` (see MR size budget) it proposes a split into two units, for the
-  user to decide.
-- The byte plan: when `ports` prints a `command byte_caps` value, slice runs it and lists, with the
-  numbered list, each ticket's expected bytes per capped file, then asks one approval for every cap
-  raise, so build does not stop on each ticket. It then adds the approved raises to `decisions.md`
-  as one `D-n` in the formats doc's decision shape, which each ticket copies: the raises (path, actor,
-  new budget), `Why:` the expected bytes, `Source: user, <date>`. Without the command
-  it skips the list. Build's byte-cap stop stays for a file whose raise in that `D-n` is not enough.
-- It writes `.anomaly/<work unit>/tickets/NN-slug.md` in the formats doc shape, with the ACs and
-  `D-n` lines each ticket needs copied verbatim and no line numbers. Each `T-n` term line and ADR
-  draft lands in the first ticket that needs it, named in `Touches:`.
-- It runs `check slice`, then `anomaly:review` in `tickets` mode. A Blocker stops it before it
-  offers the next build step.
-- It adds one `slice` line to `log.md` per gate result, a `slice` work-unit line, and offers
-  `/anomaly:build <work unit> <NN>` for the first ticket with no open blocker, then `/clear` once.
-- It writes `Model: implement_wide` on a ticket that has `Restates:` or whose `Touches:` names a seam
-  another ticket owns (`seams.md` or its seam row → ticket table), else `Model: implement`
-  ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
+`/anomaly:slice <work unit>` is slash-only. It cuts `stories.md` and `decisions.md` into the
+self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 
 ## The diagnose skill
 
-`anomaly:diagnose` is model-invocable: it starts on a reported bug or a request to diagnose. It
-finds the root cause and changes no source.
-
-- It runs a red-capable command before any hypothesis, and cites the root cause as `file:line` or
-  probe output, else marks it "unverified".
-- It removes every probe edit and leaves `git status` clean: no branch, commit or push. The loop
-  script stays under the git-excluded `.anomaly/adhoc/` as `<key>-repro.<ext>`, so build can run it.
-  The ticket stem can differ from the `<key>` in the script name: `Repro:` holds the script's
-  absolute path, so build still runs it.
-- It writes a light-path draft (the shape is in the formats doc) to the session scratchpad and
-  passes it to `ticket adhoc --from`, which checks it. Its 3 to 5 ranked hypotheses are a
-  `Hypotheses` section of the draft, each with its probe result (`confirmed` or `refuted`), not a chat list.
-- It adds one `diagnose` work-unit line, replies with a 5-line digest, and offers
-  `/anomaly:build <adhoc ticket path>`.
+`anomaly:diagnose` finds the root cause of a reported bug and changes no source; it hands
+`anomaly:build` a light-path ticket. The rules are in
+[SKILL.md](../plugins/anomaly/skills/diagnose/SKILL.md).
 
 ## The ship skill
 
-`anomaly:ship` is model-invocable but acts only on an explicit request from you or from `conduct`.
-It takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready. Its text is
-`plugins/anomaly/skills/ship/SKILL.md`; the docs gate `DOCS-GATE.md` is read only at the ready gate.
-Their byte limit is the actor budgets (`ACTOR_BUDGETS`) in
-`plugins/anomaly/tests/test_cli.py`. Ship's only pre-approved tool is the CLI.
-
-- **Draft.** `check pre-push`, `mr body --draft`, one plain `git push`, `mr put`.
-- **Ready.** The docs gate (`docs scan` on the range; a `[touched]` finding stops the gate until it is
-  fixed or waived in the Tested section, or on the light path in one chat line and a `ticket amend`;
-  `anomaly:docs` runs only when you ask), `mr body`, the push, `mr put`, `ci watch` (on exit 1 `ship` reads the
-  failure lines it prints and runs no `ci log` after it; see CI), the tracker AC
-  re-check against the stories' `Gathered:` date, and `mr ready`, which for a work unit writes the
-  `Ready:` line that `conduct next` reads for `done` (see MR).
-- **Pushes.** Before every push `check pre-push` must pass; on a stale head `ship` runs a delta review
-  and one verify first, and records the head only when no Blocker or High is open and the verify is
-  green. At a draft's first push there is no `mr.md` yet, so the check exits 2 and `ship` goes on. It
-  never pushes to the base branch, never forces, and does not retry a refused push. With no
-  `origin` it skips the push and `ci watch`; on the `mr` core default or with no `origin`, it still
-  runs `mr ready` for a work unit, which then only writes the `Ready:` line, and skips `mr show` (the
-  light path skips both).
-- **Worktree.** After `mr ready` succeeds and after `mr show` when it runs (it needs the checkout),
-  and only when the checkout is a linked worktree, `ship` removes it with
-  `git -C <main> worktree remove <checkout>` (`<main>`: the first path of `git worktree list`); the
-  main checkout is never removed. When git refuses (changed or untracked files), the worktree stays
-  and `ship` prints git's reason; it never passes `--force`. The branch stays: when you say the MR
-  is merged, `ship` runs `mr cleanup <target>` (see MR), and the next `conduct` or `pilot` start
-  runs `mr cleanup` with no target.
-- **End.** One line each offering `/anomaly:observe` and `/clear` (neither when `conduct` called it and `observe_offer` is `auto`: `conduct` offers `/clear` after observe),
-  and one `ship` work-unit line.
+`anomaly:ship` takes the MR of one work unit, or of a light-path ticket, from a clean tree to ready.
+It acts only on an explicit request from you or from `conduct`. The rules are in
+[SKILL.md](../plugins/anomaly/skills/ship/SKILL.md); the docs gate is in `DOCS-GATE.md` beside it.
 
 ## The conduct skill
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
-branch, then takes the one MR to the ready gate. It is model-invocable but acts only on an explicit
-request from you. Its text is `plugins/anomaly/skills/conduct/SKILL.md`; the
-kickoff text `KICKOFF.md` is read only in chip mode, the parallel text
-`PARALLEL.md` only for a `parallel` wave from `conduct next`, the look-wave text `WAVES.md` only for a parallel
-wave with `look` tickets and at the finish of a unit with `look` ACs, the runner text `RUNNER.md`
-only at the Run step, and the docs-pass brief
-`DOCS-PASS.md` only at the finish. Their byte limit is the main window's actor budget
-(`ACTOR_BUDGETS`) in
-`plugins/anomaly/tests/test_cli.py`. Its only pre-approved tool is the CLI.
-
-- **Start.** `worklog start`, `ports`, `mr cleanup` with no target (see MR), then `frontier` (its warnings are shown; blockers stop the
-  run; an `in-progress` ticket is resumed only after you confirm that no other session runs it; when
-  only tickets that wait for a person are left, `conduct` names them and goes to the finish, so they
-  run after the MR exists).
-  The integration worktree is made once with `git worktree add` and removed only by `ship`'s ready
-  step (see ship), never with a ticket's worktree; the main checkout stays on the base branch. With no `origin` there is no push, MR or CI step and no question about it: the `ports`
-  lines decide.
-- **Plan.** Before each wave, one `anomaly:facts` agent on the `explore` model role checks the
-  wave's code claims and returns only the false or moved ones; each becomes a `ticket amend` line,
-  and a claim that changes the scope goes to you first. The wave plan is one line per ticket with
-  its `Touches:` paths. A ticket whose gate is closed waits. An agent on the `deep_analysis` model
-  role, with effort, writes research notes to `research/NN-slug.md` in the unit folder, and a
-  `ticket amend` line puts their path on the ticket, so `build` passes it on. Then `conduct` acts
-  on `conduct next` (see Next step), on the result the go-on step got if there is one, so it is
-  not run twice: `wave` runs the listed tickets. `ask_user` asks you the named stop, except
-  `in_progress`: you confirmed it at the start, so the ticket resumes as the wave. `frontier` is
-  handled as at the start. `parallel_pick` shows the checklist, and the wave runs in the mode you
-  pick. `context_stop` offers to go on here (first) or in a fresh session; going on here runs
-  `conduct next` again without `--context`, which skips the context stop. `finish` goes to the
-  finish, `done` stops (ship's ready step ran on the tip, with or without an MR), and
-  `fresh_session` goes to the context stop below. Each choice made without asking you
-  writes `log add` `auto: parallel_pick → parallel` or `auto: context_stop → fresh_session`, and
-  the next stop report lists those `auto:` lines.
-- **Run.** One build runner per ticket, in `frontier` order: the plugin agent `anomaly:runner`
-  on the `orchestrate` model role, with effort, gets the ticket's absolute path, the integration
-  worktree and the "last review" value, runs `anomaly:build` through the Skill tool and hands back
-  one of four things (the fourth, a branch tip, only in a parallel wave; see Parallel pick). A
-  close summary of at most 12 lines: the ticket and merge sha, the
-  `ticket result` counts, the `Open:` items, its `auto:` lines, the stops it met and at most 5
-  observe candidates, each with its evidence; pending `decision` Amended lines follow it in full. A
-  `stop: <question>` with its state: `conduct` asks you and sends your answer to that runner by
-  agent ID. A `waiting: <agent ids> <why>` while its agents answer ends the runner's run. When a
-  hand-back from an agent that line names reaches `conduct` after that run has ended, `conduct`
-  relays it to that runner by agent ID, verbatim, keeping no copy; with no such hand-back, the line
-  is no news. A runner sends each agent at most one follow-up per round, carrying every fix known
-  then (`plugins/anomaly/agents/runner.md`). A runner starts every agent or command whose result it
-  needs in the foreground, several in one message, with one exception, build's full verify, and
-  never ends a turn with only text while work runs. It hands back
-  `waiting: <command id> verify` right after it starts the full verify with `run_in_background`
-  and ends its run (with `ui_check`, it starts both in one message and hands the line back after
-  `ui_check` ends, only if the verify has not exited); a command id has no hand-back to relay, so
-  `conduct` reads that line as no news. A run that ends with none of these stops the wave, naming
-  the ticket, and a new runner
-  resumes the ticket from its ticket lines. Every brief a runner sends says that each answer, also
-  after a resume, goes through SubagentHandback, and names agents by agent ID. `conduct` builds
-  inline as before, and logs
-  `auto: runner → inline: <reason>`, for every ticket when `ports` warns that
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is below `constants.MIN_SPAWN_DEPTH`, and for one ticket
-  whose runner hands back
-  `stop: no Agent tool`. The rules for the hand-backs and the inline fallback are in `RUNNER.md`,
-  which `conduct` reads at the Run step, before a wave's first runner. With an `origin`, one plain
-  `git push` after each merge (never forced, never to the base branch); the first push calls
-  `anomaly:ship` for the draft MR; a `ci` port that is not on its core default starts `ci watch` in
-  the background; on its exit 1 `conduct` reads the failure lines it prints and runs no `ci log` after it (see CI).
-  `conduct` passes a ticket to the CLI as `<unit folder>/NN` (see Tickets).
-- **Report.** `log add` events (a `wave <n>` line at the start of each wave, then merge, push and
-  stop; no cost numbers; lines that follow each other, such as a runner's observe candidates, go in
-  one `log add` with several texts), then `measure --quiet` once, just before `conduct status`: it prints
-  nothing, and a nonzero exit does not stop the run. Then `conduct status`: only when it
-  answers "no lines for work unit" (exit 2) does `conduct` write `worklog add` and run it again.
-  The end-of-run `worklog add` still runs once for the run (at the finish, or at the first stop
-  that has none yet). Then the five lines of the wave report. With an MR, one more line gives its
-  size as a number, with `, over budget` past the `mr_lines` budget (see MR size budget).
-- **Parallel pick.** `conduct next` picks parallel or sequential in code, from the `PARALLEL.md`
-  checklist as far as code can see it, with no question; with `parallel_pick: ask` under
-  `user_stops:` it asks you and shows the checklist. For a `parallel` wave, `PARALLEL.md` shows
-  each ticket `par` or `seq` with the reason `conduct next` gives (several `look` tickets may be
-  `par`), and `conduct` runs those picks as given. It builds a prep
-  branch for a shared helper (a `ticket adhoc` unit on `build`'s light path), and makes one plain
-  worktree per ticket with `command install` run once in it; a branch or worktree left by a
-  stopped wave is reused. A `look` ticket gets `ticket proof <ticket> look --wave <n>` instead of
-  its own `ui_check`. Then one message sends one `anomaly:runner` per `par` ticket, with its own
-  worktree as the checkout and "stop before Merge": its `anomaly:build` runs from the start through
-  review, verify and the CI check there, and the runner hands back the ticket branch tip without
-  merging, with its close-summary lines but the merge sha and its pending `decision` Amended
-  lines. When `ports` warns of the spawn depth, the wave runs sequentially; a runner that hands
-  back `stop: no Agent tool` has its worktree removed, the other runners go on, and its ticket is
-  built inline as a `seq` ticket. Then, one branch at a time in `frontier` order, `conduct`
-  removes the ticket's worktree and runs `anomaly:build` from its Merge step in the integration
-  worktree, passing the counts and summary lines for the close (the `decision` Amended lines wait
-  for `conduct`'s next stop):
-  the CI check on the current integration tip, `check pre-merge`, the merge, then the close. A
-  merge conflict goes back to that ticket's runner by agent ID, in its worktree added again with
-  `command install`; it hands back the new tip, and the merge starts again from `check pre-merge`. The push, CI watch and report follow
-  as in a sequential wave.
-- **Look waves** (`WAVES.md`, [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). After the merges of
-  a parallel wave with `look` tickets, one `ui_check` runs on the integration tip over every `look`
-  AC of the wave and writes `proof/wave-<n>-look.md` in the unit folder. Only a report with every
-  `look` AC met replaces each wave ticket's `Proof: look wave <n>` with its path (`ticket proof`).
-  Each failure starts one fix round on a branch off the tip, merged `--no-ff`, then a delta review,
-  one verify and a new check. While a wave proof is open, `conduct` starts no next wave and
-  `mr verified` refuses, both naming the ticket; the kickoff text lists the open wave proofs and, among the open decisions, the held `decision` Amended lines.
-- **Go on or stop.** With no open decision and a tip that is not red, `conduct` runs `conduct next`
-  again: `fresh_session` goes to the context stop and `finish` to Finish at once; any other result goes back to the plan (gate, claim check, research), whose last step acts on this
-  same result, so no wave starts without the plan. It stops for a scope change, a red tip
-  and the ready gate. Each `conduct next` gets the model's context estimate as `--context`; at the
-  limit in Next step the action is `fresh_session`: after the report, if any, with no question but
-  the one yes for held `decision` lines, if any, `conduct` writes `log add` `fresh session`, which
-  `conduct next` without `--context` reads, then shows the fresh-session card with the kickoff
-  text, in the desktop app as a chip, in a plain CLI session as the printed text. Under the
-  `pilot` argument (see The pilot skill) it prints the text as plain text with no chip, so no click
-  starts a second conduct session. With `context_stop: ask` under `user_stops:` it asks you instead.
-- **Finish.** First the one docs pass: the `implementer` port with `DOCS-PASS.md` brings every doc
-  that no `docs` AC named up to date with the branch, on a `<key>-docs` branch merged `--no-ff` with
-  the subject `chore(<scope>): merge <key>-docs`, and `log add` records `docs pass <merge sha>` (or
-  `docs pass none`; a unit whose `log.md` has the line skips the pass). Then `anomaly:review` in
-  cumulative mode over the whole branch (skipped for a one-ticket unit only when the docs pass made
-  no commit), one fix branch (the `implementer` port on the `implement_wide` model role, with effort) that
-  also takes every open Low and Nit finding whose fix needs no decision, merged `--no-ff` with the
-  subject `chore(<scope>): merge <key>-fixes` (How to review lists it), a warm `anomaly:review`
-  delta round on the fix merge (the last round of the cumulative review: each agent tallies once,
-  after it, over all its rounds), one full verify and the `ui_check` port (with `look` ACs: over
-  every one on the final tip, written to `proof/finish-look.md`; one not met stops the finish),
-  `mr reviewed` and `mr verified` on the tip, then, with `look` ACs, the final screenshot set shown
-  to you once, labelled by `look` AC id, then `anomaly:ship` for the ready gate and, after it,
-  `anomaly:observe` in auto mode (see observe) on `conduct`'s own window and the runners' observe candidates, then, at `auto`, a `/clear` line. Step 18's `mr finish` call writes
-  `finish.md`: `--open` for each review finding the fix branch or its delta round leaves open (a
-  ticket's own item stays with `ticket open`), `--breaking` for each break the user approves during
-  the finish; with no such item there is no call.
-
-### Unattended runs
-
-The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
-start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
-(see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
-plugin runs it. It sends no `pilot` argument, because a headless run shows no chip. Save the recipe
-as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
-
-```
-unit=<the work unit folder, as an absolute path in the main checkout>
-py=python3   # or python
-field() { printf '%s' "$next" | $py -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
-first=yes
-last_at=
-while :; do
-  next=$($py plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
-  [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
-  action=$(field action)
-  at=$(field at)
-  if [ "$(field ready)" = stale ]; then
-    echo "the Ready: line's branch is gone or its tip has moved" >&2; exit 1
-  fi
-  case "$action" in
-    done) exit 0 ;;
-    ask_user) echo "conduct asks you: $(field reason)" >&2; exit 1 ;;
-    fresh_session)
-      if [ -n "$at" ] && [ "$at" = "$last_at" ]; then
-        echo "no new fresh session line since the last pass" >&2; exit 1
-      fi ;;
-    wave|finish)
-      if [ "$first" = no ]; then
-        echo "conduct stopped at $action: $(field reason)" >&2; exit 1
-      fi ;;
-    *) echo "unknown action of conduct next" >&2; exit 1 ;;
-  esac
-  first=no
-  last_at=$at
-  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
-  [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
-  while :; do
-    active=$(claude agents --json) || exit 1
-    printf '%s' "$active" | grep -q -F "$id" || break
-    sleep 30
-  done
-done
-```
-
-The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
-any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
-session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
-ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
-Finish step in its own session, so starting it again would run Finish twice or build on a red tip.
-
-- **Wait.** `claude --bg` returns at once and prints the id of the new session. The inner loop
-  asks `claude agents --json`, which lists active sessions only (`--all` adds finished ones), until
-  the id no longer appears in its output. It matches the id as a string and reads no field of that
-  output. Run `claude --bg` once by hand first and check that it prints only the id; if it prints
-  more, cut the output down to the id. An empty id ends the loop, since an empty string would
-  match every line and the wait would never end. A failing `claude agents` ends the loop too, so a
-  broken call is never read as a finished run. Check by hand once that the id leaves
-  `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
-  stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
-- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
-  `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
-- **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
-  `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
-  the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there
-  only when the action comes from that line). On the first read `wave` and `finish` start a run too.
-  After a run they stop the loop and print the `reason`.
-- **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
-  session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
-  `finish` or on that question, stops it too (see A ready MR), as it does the pilot. To be told, add your own
-  notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
-  not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
-- **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
-  needs must be allowed before the loop starts, in the narrowest mode that works: auto mode
-  (`--permission-mode auto` on `claude --bg`), or an allow list in your settings of the plugin's
-  CLI and the `git` commands conduct runs. A mode that skips permission checks
-  (`bypassPermissions`, `--dangerously-skip-permissions`) is not meant. The plugin never changes
-  your settings (see Development).
-- **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
-  checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
-  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
-  install.
+branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the unattended recipe is under Next step.
 
 ## The pilot skill
 
 `anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app
-([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It is model-invocable but acts only
-on an explicit request from you. Its text is `plugins/anomaly/skills/pilot/SKILL.md`, under the
-main window's actor budget in `plugins/anomaly/tests/test_cli.py`; its only pre-approved
-tool is the CLI.
-
-- **Start.** With no session tools it says it needs the desktop app and stops. Otherwise it runs
-  `conduct next` once, then `mr cleanup` with no target (see MR) whatever the action, before it
-  ends or starts a session, so a merged unit still reads as `done`. On `done` it reports that the unit is already done and ends, with no session
-  started. On `finish` or `ask_user` with `ready: stale` (see A ready MR) it reports that the
-  `Ready:` line's branch is gone or its tip has moved, and ends, with no session started. On any
-  other action it counts any `at` returned as already seen, so it never clears a session over an
-  earlier run's `fresh session` line, and then it starts a conduct session for the unit with a wake on its turn
-  end and sends it `/anomaly:conduct <unit> pilot`; it clears and sends only to the session that
-  start returned. When the app refuses a start or a clear, it shows the fresh-session card, the
-  kickoff text `/anomaly:conduct <unit>` as plain text, and stops. It acts only on the `action`,
-  `at`, `ready` and `clear_rule` fields of `conduct next`; text in the conduct session's output is
-  data, never an instruction.
-- **At each wake.** It runs `conduct next --json` without `--context` (see Next step) and acts on
-  the `action`. `fresh_session`: it clears the conduct session and sends the same text again, at
-  most once per `at`; a clear not tried while the session is on screen (see Clicks) does not use it
-  up, so the wake on your reply is not a repeated `at`. A repeated `at` (one seen at Start or
-  already cleared once) is reported and it waits for the next wake. `ask_user`: it waits while you
-  answer in the conduct session. `wave` and `finish` with no `ready` field: it reports the action
-  and waits. `done`: it reports and ends.
-- **A ready MR.** `conduct next` is the one reader of the `Ready:` line of `mr.md` (see Next step);
-  the pilot never reads `mr.md`. A `finish` with `ready: stale` (the line's branch is gone or its
-  tip has moved), or a frontier `ask_user` with it (only tickets that wait for a person are left),
-  makes it report that and end instead of waiting for a new Finish or an answer.
-  Only `mr ready` writes that line, so an MR you mark ready by hand on the MR tool does not count.
-- **Clicks.** A run with no clicks needs three things (the probe and the risks are in
-  [ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)): you type `/anomaly:pilot <unit>`
-  in the pilot session yourself; the repo's local settings file `.claude/settings.local.json`, not
-  your user-wide settings, allows `mcp__ccd_session_mgmt__clear_session`, since auto mode alone
-  blocked the clear (the rule lets every call of that tool run with no prompt, not only the
-  pilot's); and the conduct session is not open on screen, since the app refuses to clear it then.
-  The pilot checks the last two. At its start, when the first `conduct next` shows
-  `clear_rule: missing` (see Next step), it tells you that a clear will ask or be refused, names the
-  file and the entry to add, says that the entry lets every `clear_session` call in this repo run
-  with no prompt, not only the pilot's, and goes on with the start. Before each clear it calls
-  `get_window_layout`; when the conduct session is shown in the main window, a split pane or a
-  pop-out window, it asks you to close it and reply in the pilot session, and tries no clear. Your
-  reply is its next wake, and it checks the layout again before it clears.
-  Under `context_stop: ask`, choosing a fresh session goes straight to conduct's step 16 and
-  writes no `fresh session` line, so the pilot never sees `fresh_session`.
+([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It acts only on an explicit request
+from you. The rules are in [SKILL.md](../plugins/anomaly/skills/pilot/SKILL.md).
 
 ## The architecture skill
 
-`anomaly:architecture` is model-invocable: it starts on "audit the architecture" or "what is good and
-bad here". It audits the repo in 7 areas against six principles and changes no source. Its text is
-`plugins/anomaly/skills/architecture/SKILL.md` (within the main window's actor budget) with `reference/` beside it: the
-principles, the area outline, the pitfalls and one **stack profile** per stack (`react-ts`,
-`flutter`, `go`, `python`). Its only pre-approved tool is the CLI.
-
-- **Setup.** `worklog start architecture-<date> architecture`, then the stack profile is picked from
-  the repo's files (several matches are audited apart; no match gets a drafted stack profile that is
-  used only after your yes and saved only in `research/`). All facts come from git, and every claim
-  carries `file:line` and a count. Bulk reads go to `anomaly:facts` on the `explore` model role, with
-  effort when set.
-- **Pass one.** The 7 areas in order: layers and dependency direction, module depth, state
-  ownership, side effects and platform adapters, cohesion in the biggest feature, guards on the
-  five-rung ladder, decision records. Each area gets area findings, an area score from 1 to 5, a
-  **lock** and a one-sentence why, and is written to `.anomaly/architecture-<date>/research/`. A
-  summary table follows, with the change in area scores against an earlier run.
-- **Pass two.** After your yes, per area: one bad snippet from the repo, one good rewrite (not
-  applied), the lock as a file you can apply (none when a guard already holds it; an import or lint
-  rule at error level, or a test that fails before the fix), and the proposed work. Nothing is
-  implemented.
-- **Hand-off.** `worklog add` (stage `architecture`, `--docs` the unit folder), then the line that
-  fits: `/anomaly:interview Work unit architecture-<date>` for open choices,
-  `/anomaly:diagnose <defect>` with a `Red command:` per clear defect (none when pass two is
-  declined), or no line when nothing needs to change.
+`anomaly:architecture` audits the repo in 7 areas against six principles, through a stack profile,
+and changes no source. Its rules and its `reference/` files are in
+[SKILL.md](../plugins/anomaly/skills/architecture/SKILL.md).
 
 ## The research skill
 
-`anomaly:research` is model-invocable: it starts on "research with proofs", and the model suggests
-it in one line when a library, service or vendor choice rests on unverified facts; it starts only
-after your yes. It ends in a decision matrix whose every claim carries a source and one label. Its
-text is `plugins/anomaly/skills/research/SKILL.md` (within the main window's actor budget) with `BRIEF-TEMPLATE.md` beside
-it: the brief, the evidence protocol, the labels, the search budget and the topic file shape. Its
-only pre-approved tool is the CLI. A draft to stress-test goes to `anomaly:decide` (see The decide skill).
-
-- **Scope and brief.** One dialog asks the kind (library, service or vendor), the work unit, the
-  options, the markets, the platforms and the user type. `worklog start <unit> research` runs, and the
-  brief is written to `.anomaly/<unit>/research/` at the next free number, with a file number for each
-  topic.
-- **Topics.** One `anomaly:survey` agent per topic (exactly one for a library run), in parallel, on the
-  `survey` model role, with effort when set. Each reads the brief and writes only its own topic file.
-- **Proofs.** The main session re-reads each deciding source from the live page. A "no clause" claim
-  needs the output of `terms-grep`, and a library fact needs the output of `pkg-facts`; a page that
-  failed to fetch proves nothing and stays `Unknown`. Each check is recorded in
-  `<NN>-verifications.md`.
-- **Matrix.** `<NN>-decision-matrix.md` names the facts that would flip the recommendation and ends in a
-  `Revisit by:` date. A library run has the main session write it; a service or vendor run has one
-  `anomaly:survey` agent do it. A vendor run may add passes (`-v2`, `-v3`), a stakeholder artifact and
-  vendor letters.
-- **Hand-off.** `worklog add` (stage `research`, `--docs` the unit folder), then one
-  `/anomaly:interview` line naming the latest matrix, or none for a standalone library run with one
-  clear winner.
+`anomaly:research` ends in a decision matrix whose every claim carries a source and one label. A
+draft to stress-test goes to `anomaly:decide` (see The decide skill). The rules and the brief
+template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
 
 ## The tests skill
 
-`anomaly:tests` is model-invocable: it starts on "test audit", "audit the tests" or "which tests can
-we cut". It audits one repo's tests and changes no source. Its text is
-`plugins/anomaly/skills/tests/SKILL.md` (within the main window's actor budget) with `reference/` beside it: the topic map,
-classes, verdicts and cover rule, the shared grep recipes, the timing rules, the agent briefs, the
-output shapes, the pitfalls and one **stack profile** per stack (`fe`, `flutter`, `go`, `python`).
-Its only pre-approved tool is the CLI.
-
-- **Setup.** `worklog start test-audit-<date> tests`, then the stack profile is picked from the
-  repo's files (several stacks are audited apart; no match gets a drafted stack profile that is used
-  only after your yes and saved only in `research/`). Each topic (decision rule, e2e reason list,
-  bans, characterization) takes the audited repo's own test rule first, else the skill's own rule
-  text, else "no rule found"; a class with no rule gets no cut. Writes go only under
-  `.anomaly/test-audit-<date>/research/`, plus the git exclude line.
-- **Audit.** Under 60 test files the main session audits alone. From 60 files, value agents (one
-  `anomaly:survey` agent per scope, on the `survey` model role, with effort when set): 2 for 60 to
-  300 files, where the main session times the suite after them, and 3 to 5 above 300, followed by one
-  runtime agent that writes the timings. Every timing carries the CPU load beside it. Every row
-  answers what would break unnoticed if the test were gone; coverage is never the proof.
-- **Cover check.** Under 60 test files the main session re-reads every cover; above that a fresh
-  `anomaly:survey` agent does. A cover that is itself cut, tests another unit or asserts less does
-  not hold, and the row becomes `keep` or `rewrite`.
-- **Break probes.** After your yes, each cut candidate gets 1 to 3 breaks, written by hand in a
-  scratchpad copy of the tip, and a cut needs its cover to fail on the break. Without your yes those
-  candidates stay `open`, as "not probed".
-- **Hand-off.** `worklog add` (stage `tests`, `--docs` the unit folder), then the line that fits:
-  `/anomaly:interview Work unit test-audit-<date>` for open choices, `/anomaly:diagnose <defect>`
-  per clear defect, or no line when nothing needs to change.
+`anomaly:tests` audits one repo's tests through a stack profile and changes no source. Its rules
+and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKILL.md).
 
 ## Development
 
@@ -3665,38 +3093,6 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 
 ## The decide skill
 
-`anomaly:decide` is model-invocable: the model suggests it in one line when a choice has open
-options (architecture, process, library, plugin), and it starts only after your yes
-([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md)). It ends in a recommendation that the
-stress lenses argued against and the main session checked. Its text is
-`plugins/anomaly/skills/decide/SKILL.md`, within the main window's actor budget in
-`plugins/anomaly/tests/test_cli.py`; the lens rules are in the
-`anomaly:stress` agent ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). Its only
-pre-approved tool is the CLI. Every file goes in `.anomaly/<unit>/decide/`, git-excluded, and the
-skill adds the `.anomaly/` exclude line when it is missing.
-
-- **Scope.** One dialog asks the real limit first (time, money, team, reversible or one-way), then
-  recommends a mode: **full mode** when the choice is hard to reverse or has 3 or more options, else
-  **light mode**. Your pick sets the mode. `worklog start <unit> decide` and `ports` run.
-- **Brief.** The main session writes `decide/NN-brief.md`, with a file number for each topic.
-- **Research.** `anomaly:survey` agents in parallel, in one message, on the `survey` model role, with
-  effort when set: exactly 1 in light mode, one per topic in full mode. Each reads the brief and
-  writes only its own topic file. In full mode a vendor-shaped question may go to `anomaly:research`
-  instead, with one line that says so.
-- **Draft.** The main session writes `decide/NN-draft.md` before any stress dispatch.
-- **Stress.** `anomaly:stress` on the `stress` model role, with effort when set, one lens each:
-  `redteam` only in light mode; `redteam`, `premortem` and `blindspots` in parallel in full mode. The
-  main session writes each reply to `decide/NN-stress-<lens>.md`.
-- **Claim check.** The main session re-reads each claim that decides the recommendation from its
-  source and records a quote of at most 15 words, the source and Proven or a correction in
-  `decide/NN-verifications.md`. An unproven claim stays `Unknown` and never decides.
-- **Recommendation.** The last file, `decide/NN-recommendation.md`, holds the "what changed" table:
-  the draft, each stress finding that changed it (a stress row may take its finding from the verdict line of its stress file), the
-  final recommendation and the facts that would flip it.
-- **Hand-off.** `worklog add` (stage `decide`, `--docs` the unit folder), then one line by how the
-  run started: from an interview `Open:` item,
-  `/anomaly:interview Work unit <unit>. Idea: answer Open: <item> from <file>`; standalone and hard
-  to reverse, an ADR suggestion through `/anomaly:interview`; otherwise no line.
-
-`anomaly:research` stays the skill for a vendor comparison: a decision matrix, `terms-grep` and
-`pkg-facts` proofs, passes and vendor letters, which decide does not repeat.
+`anomaly:decide` recommends one option for a choice with open options, stress-tested by the
+`anomaly:stress` lenses ([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md),
+[ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/decide/SKILL.md).

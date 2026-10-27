@@ -185,6 +185,13 @@ class SkillFileTest(unittest.TestCase):
                 self.assertIn(f'`{role}` for `anomaly:{agent}`', paragraph)
         with self.subTest(rule='effort'):
             self.assertRegex(paragraph, r'(?i)\beffort\b')
+        sentences = rule_sentences(paragraph.replace('`', ''))
+        with self.subTest(rule='combined mode'):   # cost-levers ticket 01, AC-4
+            assert_one_sentence(self, sentences, (r'\breview_combined\b[^.;]*\banomaly:code\b[^.;]*\bcombined\b',),
+                                'no sentence puts anomaly:code in combined mode on review_combined')
+        with self.subTest(rule='ticket, delta and cumulative mode'):
+            assert_one_sentence(self, sentences, (r'\breview_code\b[^.;]*\banomaly:code\b[^.;]*\bticket\b[^.;]*\bdelta\b[^.;]*\bcumulative\b',),
+                                'no sentence puts anomaly:code in ticket, delta and cumulative mode on review_code')
 
     def test_every_dispatch_that_names_a_model_role_or_a_model_agent_also_says_to_pass_the_effort(self):
         """AC-4, Amended 2026-10-10 (ports value `<model> <effort>`): the rule is per paragraph, where a paragraph is

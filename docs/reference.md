@@ -3661,7 +3661,12 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
 [0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands,
 [0041](adr/0041-decide-is-a-skill-beside-research.md) decide is a skill beside research,
-[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent.
+[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent,
+[0043](adr/0043-a-plain-change-merges-without-an-ab-replay.md) a plain change merges without an A/B replay,
+[0044](adr/0044-build-verify-runs-in-the-background.md) build's full verify runs in the background,
+[0046](adr/0046-a-small-behaviour-diff-gets-a-combined-review.md) a small behaviour diff gets a combined review,
+[0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md) a lever under the A/B floor merges on a direct measure and a calendar guard,
+[0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B.
 
 ## The decide skill
 

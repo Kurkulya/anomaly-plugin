@@ -1,6 +1,6 @@
 # Implementer brief
 
-Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC, `D-n`, `Amended` line or review finding it serves; a hint with none of these is not sent but becomes a question to the user (a `stop:` question in a runner). [D-3]
+Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Review). Fill each `<…>`; leave out a line that does not apply. Pass only the ticket, `seams.md` and, when it exists, the unit's `explore.md`; never the spec or stories file. [AC-86, K2] Each hint you add beyond the ticket, in the brief or in a follow-up to the same agent, quotes the AC, `D-n`, `Amended` line or review finding it serves; a hint with none of these is not sent but becomes a question to the user (a `stop:` question in a runner). [D-3]
 
 - Ticket: <ticket path>. Its dated `Amended` lines are later decisions. Edit a doc only when a `docs` AC names it; other doc updates (design, requirements, an instruction file, also one an `Amended` line contradicts) wait for the finish's docs pass; on the light path (no finish), update them in the same change. Branch: <ticket branch> in <checkout>.
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
@@ -19,3 +19,4 @@ Loaded at dispatch of the `implementer` port. Fill each `<…>`; leave out a lin
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict, I38).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, report the new tip. [P8]
 - Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: at most 200 words (each change with `file:line`, test and gate results, open questions); put anything longer in <scratchpad>/report-<NN>.md and name the file. [I13, D-5, D-40]
+- Fix round: fix these review findings in the diff `<integration>...<ticket tip>`: <findings>. [AC-17]

@@ -424,10 +424,8 @@ class SkillFileTest(unittest.TestCase):
                 for call in forms:
                     self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
         sentences = rule_sentences(text)
-        assert_one_sentence(self, sentences, [r'(?i)test.?writer', r'(?i)\b(?:no|not|never|without|skip\w*)\b'],
-                            'no sentence says a ticket with no behaviour AC dispatches no test writer')
-        assert_one_sentence(self, sentences, [re.escape('`Red:`'), r'(?i)\b(?:no|not|never|without)\b'],
-                            'no sentence says a ticket with no behaviour AC writes no `Red:` line')
+        assert_one_sentence(self, sentences, [r'(?i)\bno test.writer\b'], 'no sentence says a ticket with no behaviour AC dispatches no test writer')
+        assert_one_sentence(self, sentences, [r'(?i)\bno `Red:` line\b'], 'no sentence says a ticket with no behaviour AC writes no `Red:` line')
 
     def test_review_picks_combined_mode_for_an_all_look_or_docs_ticket_and_ticket_mode_for_any_other_ticket_and_risk_adds_security_in_both(self):
         """Workflow-routes ticket 03, AC-19 (D-8) and its 2026-10-23 Amended line: one block of the review text holds the

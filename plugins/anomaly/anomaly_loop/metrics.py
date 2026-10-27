@@ -21,9 +21,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import constants, paths, profile
-from .constants import (ACTIVE_GAP_SECONDS, LONG_PROMPT_FACTORS, LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS,
-                        METRICS_FILE, METRICS_LOCK_FILE, MODEL_FACTORS, PRICE_PARTS, PRICES, PROMPT_CACHE_DAYS,
-                        PROMPT_CACHE_FILE, STATE_FILE)
+from .constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
+                        LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, METRICS_FILE, METRICS_LOCK_FILE, MODEL_FACTORS,
+                        PRICE_PARTS, PRICES, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE)
 from .files import dump, file_lock, load_lines, write_lines
 from .records import number
 
@@ -238,6 +238,8 @@ class Accumulator:
         self.skipped_entries = self.skipped_spawns = 0
         self.dollars_by_agent, self.dollars_by_model = Counter(), Counter()
         self.dollars_by_part = dict.fromkeys(PRICE_PARTS, 0)
+        self.dollars_by_agent_part = {}
+        self.late_resumes, self.unknown_spawns = Counter(), Counter()
         self.unsplit_write_calls, self.unpriced_calls = 0, Counter()
 
     def add_ts(self, value):
@@ -283,7 +285,11 @@ class Accumulator:
                 self.dollars_by_part[part] += value
             self.dollars_by_model[call['model']] += sum(dollars.values())
         # a call with no agent is the main session's, so by_agent sums to the total
-        self.dollars_by_agent[call['agent'] or 'main'] += 0 if dollars is None else sum(dollars.values())
+        agent = call['agent'] or 'main'
+        self.dollars_by_agent[agent] += 0 if dollars is None else sum(dollars.values())
+        parts = self.dollars_by_agent_part.setdefault(agent, dict.fromkeys(PRICE_PARTS, 0))
+        for part, value in (dollars or {}).items():
+            parts[part] += value
 
     def add_trigrams(self, names):
         """Count the runs of three consecutive tool names of one transcript (in first-use order)."""
@@ -407,11 +413,22 @@ def read_user(acc, entry, is_main, tool_names, prompts, session_id):
 
 def scan_file(acc, path, is_main, session_id, prompts):
     calls, tool_names = {}, {}
+    agent, previous, timed, late = None, None, False, 0
     try:
         for entry in iter_entries(path):
             acc.add_ts(entry.get('timestamp'))
             if is_main:
                 acc.add_context(entry)
+            else:
+                agent = agent or entry.get('attributionAgent')
+                epoch = parse_ts(entry.get('timestamp'))
+                if epoch is not None:
+                    timed = True
+                    if (previous is not None and entry.get('type') == 'user' and epoch - previous > LATE_RESUME_SECONDS
+                            and not any(b.get('type') == 'tool_result'
+                                        for b in content_blocks(entry.get('message')))):
+                        late += 1
+                    previous = epoch
             kind = entry.get('type')
             if kind == 'assistant':
                 message = entry.get('message') if isinstance(entry.get('message'), dict) else {}
@@ -423,6 +440,9 @@ def scan_file(acc, path, is_main, session_id, prompts):
                 acc.compactions += 1
     except OSError:
         return
+    if not is_main and agent:
+        acc.late_resumes[agent] += late
+        acc.unknown_spawns[agent] += not timed
     acc.add_trigrams(list(tool_names.values()))
     for call in calls.values():
         acc.add_call(call, 'main' if is_main else 'subagent')
@@ -503,6 +523,8 @@ def build_row(acc, session_id, project_dir, ticket_key):
                      'by_agent': {k: round(v, 6) for k, v in ranked(acc.dollars_by_agent).items()},
                      'by_model': {k: round(v, 6) for k, v in ranked(acc.dollars_by_model).items()},
                      'by_part': by_part,
+                     # not rounded: an agent's parts sum, rounded to 6 decimals, to its by_agent value
+                     'by_agent_part': {k: acc.dollars_by_agent_part[k] for k in ranked(acc.dollars_by_agent)},
                      'unsplit_write_calls': acc.unsplit_write_calls,
                      'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,
@@ -538,6 +560,9 @@ def summarize_session(session_id, project_dir, main, subs, ticket_key):
         spans.append(span_seconds(acc.epochs[start:]))
         actives.append(round(active_seconds(acc.epochs[start:])))
     acc.subagent_meta = subagent_summary(subs, spans, actives)
+    for key, counter in (('late_resumes_by_agent', acc.late_resumes), ('unknown_spawns_by_agent', acc.unknown_spawns)):
+        if +counter:   # a key appears only when an agent has a count
+            acc.subagent_meta[key] = ranked(+counter)
     acc.skipped_spawns = sum(not meta_path(path).exists() for path in subs)
     if acc.first is None:
         return None, prompts

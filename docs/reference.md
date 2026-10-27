@@ -2234,15 +2234,15 @@ never the spec or stories file.
   verify`: `ticket verified`, then `ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
-  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` tally, `worklog add`).
+  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` or `model_pick_wide` tally, `worklog add`).
   In a parallel wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
   back the ticket branch tip without merging; `conduct` then enters at the merge with it, with no
   second start or implement step: first the CI check on the current integration tip, and the
   close takes the runner's counts. Every commit and merge message goes through a
   scratchpad file and `-F`. `build` never pushes. The `model_pick` tally is for an `implement`
-  ticket (a ticket with no `Model:` line counts as `implement`; `implement_wide` adds no line):
-  rejected 1 when its `fix rounds` is 2 or more, else accepted 1; a resumed build that does not know the
-  count adds no line.
+  ticket (a ticket with no `Model:` line counts as `implement`; `implement_wide` adds no `model_pick` line):
+  rejected 1 when its `fix rounds` is 2 or more, else accepted 1; an `implement_wide` ticket adds a
+  `model_pick_wide` line by the same rule; a resumed build that does not know the count adds no line.
   `build` tells `review` "last review: no"; after the close, when its caller said "last review:
   yes" (you, or `conduct` with one ticket), it runs `lens tally sum` and `observe apply` itself. When
   you called it without saying "last review: yes" or "no", it asks at its close whether this is the

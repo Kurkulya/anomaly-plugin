@@ -901,6 +901,12 @@ line ends with what to do: `calibrate drop <signature> --reason '<text>'` once i
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
 says so. A file or target that cannot be read is listed with why.
 
+**Backlog.** The backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
+closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
+count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
+lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
+`wins` label, so wins do not crowd problems out; a kind with no active entry has no list.
+
 ### The weekly nudge
 
 ```
@@ -1734,7 +1740,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
   session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
-  `finish` or on that question, stops it too (see A ready MR), as it does the pilot. To be told, add your own
+  `finish` or on that question, stops it too (see Next step), as it does the pilot. To be told, add your own
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
   not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
@@ -2281,16 +2287,13 @@ count that is null adds none to B's sum.
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a
 `ticket proof` for a `look` or `measure` AC; [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a
 reviewed, verified commit merged `--no-ff` into the integration branch. It acts only on an explicit
-request from you or from `conduct`. The rules are in
-[SKILL.md](../plugins/anomaly/skills/build/SKILL.md), with `BRIEFS.md`, `ROUTES.md` and the other
-files it loads on demand beside it.
+request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md).
 
 ## The review skill
 
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (see Reviewer
 agents) and gives their findings back per axis. The `build` and `conduct` skills call it, and you
-may too. The rules are in [SKILL.md](../plugins/anomaly/skills/review/SKILL.md), with `BRIEFS.md`,
-`delta-rounds.md` and `AMENDED.md` beside it.
+may too. The rules are in [SKILL.md](../plugins/anomaly/skills/review/SKILL.md).
 
 ## Reviewer agents
 
@@ -2961,23 +2964,20 @@ decisions and terms by asking the user in rounds. The rules are in
 ## The explore skill
 
 `/anomaly:explore <work unit>` is slash-only. The user and one implementer find the answer by
-trying, before specify fixes it in ACs
-([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)). The rules are in
-[SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
+trying, before specify fixes it in ACs ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The specify skill
 
 `/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
-([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
-[SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
+([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
 
 ## The slice skill
 
 `/anomaly:slice <work unit>` is slash-only. It cuts `stories.md` and `decisions.md` into the
-self-contained tickets `anomaly:build` runs
-([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)). The rules are in
-[SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
+self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 
 ## The diagnose skill
 
@@ -2995,8 +2995,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md) and the files it loads on
-demand. The recipe for an unattended run is under Next step.
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the unattended recipe is under Next step.
 
 ## The pilot skill
 
@@ -3096,5 +3095,4 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 
 `anomaly:decide` recommends one option for a choice with open options, stress-tested by the
 `anomaly:stress` lenses ([ADR-0041](adr/0041-decide-is-a-skill-beside-research.md),
-[ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). The rules are in
-[SKILL.md](../plugins/anomaly/skills/decide/SKILL.md).
+[ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/decide/SKILL.md).

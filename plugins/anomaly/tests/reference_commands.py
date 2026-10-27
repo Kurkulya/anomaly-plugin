@@ -19,7 +19,8 @@ line starting with `anomaly:` and exit with status 2."""
 
 
 def subcommands(parser):
-    """[(name, help, subparser)] of the commands or actions a parser lists, in the order it lists them."""
+    """[(name, help, subparser)] of the commands or actions a parser lists, in the order it lists them.
+    It reads argparse internals (`_actions`, `_SubParsersAction`, `_choices_actions`): a Python upgrade may need a change here."""
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
             helps = {choice.dest: choice.help for choice in action._choices_actions}

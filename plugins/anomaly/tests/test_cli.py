@@ -109,13 +109,14 @@ class SkillFileTest(unittest.TestCase):
                     self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
 
-    def test_the_ui_check_agent_denies_edit_write_and_notebook_edit_and_reports_one_line_per_ui_ac(self):
-        """AC-13, D-22: agents/ui-check.md sets no `tools` line (checked in the agents test above) and denies the three
-        editing tools through `disallowedTools`; its description says it reports one line per UI AC."""
+    def test_the_ui_check_agent_denies_edit_and_notebook_edit_and_reports_one_line_per_ui_ac(self):
+        """AC-13, D-22, Amended 2026-10-27: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
+        denies Edit and NotebookEdit through `disallowedTools`, Write stays allowed (the walkthrough writes its report);
+        its description says it reports one line per UI AC."""
         path = PLUGIN / 'agents' / 'ui-check.md'
         self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
         fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
-        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'Write', 'NotebookEdit'})
+        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit'})
         self.assertRegex(fields.get('description', ''), r'(?i)\bone line\b[^.;]*\bUI AC\b')
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):

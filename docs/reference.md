@@ -630,7 +630,7 @@ late resumes: an incoming message (a `user` entry that is not a tool result) tha
 300 seconds (`LATE_RESUME_SECONDS`) after the spawn's previous entry, when a 5-minute prompt cache
 has expired. A spawn's first entry, the task prompt, has no previous entry and never counts. A spawn
 file with no parseable timestamp adds no late resume and is counted in `unknown_spawns_by_agent`.
-Each key is left out when no agent has a count. Rows scanned before these keys existed lack them;
+An agent with a count of 0 is left out of its table, and a key is left out when no agent has a count. Rows scanned before these keys existed lack them;
 `measure --full` adds them, but only for transcripts still on disk.
 
 After `weighted tokens:`, the summary prints one `subagent seconds:` line: the `seconds_by_type`
@@ -678,7 +678,8 @@ only for transcripts still on disk.
 
 `cost_usd.by_agent_part` splits the same dollars per agent and price part (`{agent: {input,
 cache_write_5m, cache_write_1h, cache_read, output}}`, the agents of `by_agent`, `main` included).
-Both come from the same per-call dollars, so an agent's parts add up to its `by_agent` value; an
+Both come from the same per-call dollars, so an agent's parts, added up and rounded to 6 decimals,
+equal its `by_agent` value (the parts themselves are not rounded); an
 unpriced call adds 0 to every part. Rows scanned before this field existed lack it; `measure --full`
 fills it, but only for transcripts still on disk.
 

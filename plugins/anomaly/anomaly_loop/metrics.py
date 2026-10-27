@@ -21,9 +21,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import constants, paths, profile
-from .constants import (ACTIVE_GAP_SECONDS, LONG_PROMPT_FACTORS, LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS,
+from .constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS, LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS,
                         METRICS_FILE, METRICS_LOCK_FILE, MODEL_FACTORS, PRICE_PARTS, PRICES, PROMPT_CACHE_DAYS,
-                        PROMPT_CACHE_FILE, STATE_FILE, LATE_RESUME_SECONDS)
+                        PROMPT_CACHE_FILE, STATE_FILE)
 from .files import dump, file_lock, load_lines, write_lines
 from .records import number
 
@@ -523,8 +523,8 @@ def build_row(acc, session_id, project_dir, ticket_key):
                      'by_agent': {k: round(v, 6) for k, v in ranked(acc.dollars_by_agent).items()},
                      'by_model': {k: round(v, 6) for k, v in ranked(acc.dollars_by_model).items()},
                      'by_part': by_part,
-                     'by_agent_part': {k: {part: round(v, 6) for part, v in acc.dollars_by_agent_part[k].items()}
-                                       for k in ranked(acc.dollars_by_agent)},
+                     # not rounded: an agent's parts sum, rounded to 6 decimals, to its by_agent value
+                     'by_agent_part': {k: acc.dollars_by_agent_part[k] for k in ranked(acc.dollars_by_agent)},
                      'unsplit_write_calls': acc.unsplit_write_calls,
                      'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,

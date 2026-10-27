@@ -47,11 +47,11 @@ import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from . import files, gitrepo, log, paths, ports, ticket
-from .shell import subagent_bash
 from .constants import (KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
 from .records import is_date
+from .shell import subagent_bash
 
 
 def head_problem(repo, key, value, head, what='merged'):

@@ -239,6 +239,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('review_code', ''),             # never read: MODEL_FALLBACKS gives the value
     ('review_feature', ''),
     ('review_security', ''),
+    ('review_combined', ''),         # anomaly:code in combined mode
     ('deep_analysis', 'opus'),
     ('browse', 'sonnet'),
     ('orchestrate', 'opus'),         # the build runner
@@ -248,6 +249,7 @@ MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the 
     'review_code': 'review',
     'review_feature': 'review',
     'review_security': 'review',
+    'review_combined': 'review_code',   # resolved after review_code, so the chain ends at review
 }
 MODEL_EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')   # a role value is `<model>` or `<model> <effort>`
 OVERRIDING_ENV = (                   # (variable, the warning's consequence): the profile's model or effort has no effect

@@ -19,8 +19,9 @@ IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the cor
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
 MODEL_ROLES = ('explore', 'implement', 'implement_wide', 'digest', 'survey', 'review', 'review_code',
-               'review_feature', 'review_security', 'deep_analysis', 'browse', 'orchestrate', 'stress')
+               'review_feature', 'review_security', 'review_combined', 'deep_analysis', 'browse', 'orchestrate', 'stress')
 REVIEW_LENSES = ('review_code', 'review_feature', 'review_security')
+COMBINED = 'review_combined'   # cost-levers ticket 01: the combined-mode review role, falls back to `review_code`
 EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 OVERRIDING_ENV = ('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', 'CLAUDE_CODE_EFFORT_LEVEL')
 ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` prints it is the implementation's choice
@@ -219,7 +220,7 @@ class ModelRolesTest(PortsCase):
     def test_no_models_key_gives_the_core_defaults(self):
         found = self.section(self.ports(), 'model')
         self.assertEqual(list(found), list(MODEL_ROLES))
-        self.assertEqual({role: found[role] for role in MODEL_ROLES if role not in REVIEW_LENSES}, {
+        self.assertEqual({role: found[role] for role in MODEL_ROLES if role not in (*REVIEW_LENSES, COMBINED)}, {
             'explore': ('sonnet', 'core default'),
             'implement': ('sonnet', 'core default'),
             'implement_wide': ('opus', 'core default'),
@@ -230,7 +231,8 @@ class ModelRolesTest(PortsCase):
             'browse': ('sonnet', 'core default'),
             'orchestrate': ('opus', 'core default'),
             'stress': ('opus', 'core default')})   # AC-14: the printed line `model stress = opus [core default]`
-        self.assertEqual({role: found[role][0] for role in REVIEW_LENSES}, {role: 'opus' for role in REVIEW_LENSES})
+        self.assertEqual({role: found[role][0] for role in (*REVIEW_LENSES, COMBINED)},
+                         {role: 'opus' for role in (*REVIEW_LENSES, COMBINED)})   # the combined role keeps today's model
 
     def test_the_models_key_maps_each_role_it_names(self):
         self.write_profile('models:', '  explore: model-x', '  review: model-y', '  deep_analysis: model-z')
@@ -254,6 +256,36 @@ class ModelRolesTest(PortsCase):
         self.assertEqual(models['review_feature'].value, 'model-y')
         self.assertEqual(models['review_security'].value, 'model-y')
         self.assertEqual(models['review'].value, 'model-y')
+
+    def test_the_combined_review_role_falls_back_to_review_code_and_that_to_review(self):
+        """Cost-levers ticket 01, AC-1: the chain is `review_combined`, `review_code`, `review`."""
+        self.write_profile('models:', '  review: model-y')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-y', found['review_code'][1]))
+        self.write_profile('models:', '  review: model-y', '  review_code: model-w')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-w', found['review_code'][1]))
+
+    def test_a_combined_review_value_in_the_profile_or_the_override_leaves_review_code_unchanged(self):
+        """Cost-levers ticket 01, AC-2."""
+        self.write_profile('models:', '  review: model-y', f'  {COMBINED}: model-c high')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-c high', 'profile'))
+        self.assertEqual(found['review_code'][0], 'model-y')
+        self.write_override('demo', 'models:', f'  {COMBINED}: model-o')
+        found = self.section(self.ports(), 'model')
+        self.assertEqual(found[COMBINED], ('model-o', 'override'))
+        self.assertEqual(found['review_code'][0], 'model-y')
+
+    def test_an_invalid_combined_review_value_is_refused_with_the_message_of_any_other_role(self):
+        """Cost-levers ticket 01, AC-3."""
+        errors = {}
+        for role in ('implement', COMBINED):
+            self.write_profile('models:', f'  {role}: sonnet turbo')
+            code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+            self.assertEqual((code, out), (2, ''), role)
+            errors[role] = err.replace(role, '<role>')
+        self.assertEqual(errors[COMBINED], errors['implement'])
 
     def test_a_role_value_is_a_model_or_a_model_and_an_effort_level(self):
         for effort in EFFORT_LEVELS:

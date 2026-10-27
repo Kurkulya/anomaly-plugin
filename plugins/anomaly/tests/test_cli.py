@@ -1745,6 +1745,65 @@ class BytePlanTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.BRIEFS.read_text(encoding='utf-8').replace('`', '')), [r'slice', r'raise', r'not enough', r'D-n'],
                             'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough', re.IGNORECASE)
 
+    ACTORS = ('main', 'runner', 'reviewer', 'implementer', 'fix', 'ui-check')
+
+    def budgets(self):
+        """SkillFileTest.ACTOR_BUDGETS: {actor: {'files': [Path, ...], 'budget': int}}, the one table of the actor budgets (ADR-0050, D-15)."""
+        table = getattr(SkillFileTest, 'ACTOR_BUDGETS', None)
+        self.assertIsNotNone(table, 'SkillFileTest has no ACTOR_BUDGETS table')
+        return table
+
+    def summed(self, entry):
+        return sum(Path(path).stat().st_size for path in entry['files'])
+
+    def test_one_table_lists_the_six_actors_with_their_files_and_a_budget_of_the_summed_size_plus_10_percent_and_no_per_file_cap_constant_is_left(self):
+        """AC-9, D-15 and its Amended line of 2026-10-27: each budget is above the summed size and at most 10% above it."""
+        table = self.budgets()
+        self.assertEqual(set(table), set(self.ACTORS))
+        for actor, entry in table.items():
+            with self.subTest(actor=actor):
+                self.assertTrue(entry['files'], f'{actor} loads no file')
+                for path in entry['files']:
+                    self.assertTrue(Path(path).is_file(), f'{actor}: no such file {path}')
+                total = self.summed(entry)
+                self.assertGreater(entry['budget'], total, f'{actor}: no headroom over {total}')
+                self.assertLessEqual(entry['budget'], -(-total * 110 // 100), f'{actor}: more than 10% over {total}')
+        self.assertEqual(self.cap_constants(), {}, 'per-file cap constants are left')
+
+    def test_a_file_that_grows_past_its_actors_budget_fails_a_check_whose_message_names_the_actor_the_budget_the_new_sum_and_the_bytes_over(self):
+        """AC-10: the budget of `main` is set 7 bytes under today's sum, as if a file had grown by that much."""
+        table = self.budgets()
+        check = 'test_every_actor_stays_within_its_budget'
+        ok = unittest.TestResult()
+        SkillFileTest(check).run(ok)
+        self.assertTrue(ok.wasSuccessful(), f'the check fails on the files as they are: {ok.failures + ok.errors}')
+        total, over = self.summed(table['main']), 7
+        tight = {**table, 'main': {**table['main'], 'budget': total - over}}
+        with mock.patch.object(SkillFileTest, 'ACTOR_BUDGETS', tight):
+            result = unittest.TestResult()
+            SkillFileTest(check).run(result)
+        self.assertEqual(result.errors, [])
+        text = '\n'.join(message for _, message in result.failures)
+        for token in (r'\bmain\b', rf'\b{total - over}\b', rf'\b{total}\b', rf'\b{over}\b'):
+            with self.subTest(token=token):
+                self.assertRegex(text, token)
+
+    def test_the_caps_script_cap_of_a_budgeted_file_is_its_size_plus_the_smallest_headroom_of_the_actors_that_load_it(self):
+        """AC-11, D-23: one entry per budgeted file and no other; the headroom of an actor is its budget minus its summed size."""
+        table = self.budgets()
+        want = {}
+        for entry in table.values():
+            room = entry['budget'] - self.summed(entry)
+            for path in entry['files']:
+                path = Path(path).resolve()
+                want[path] = min(room, want.get(path, room))
+        from tests import byte_caps
+        have = byte_caps.caps()
+        self.assertEqual(sorted(map(str, have)), sorted(map(str, want)))
+        for path, room in want.items():
+            with self.subTest(path=path.name):
+                self.assertEqual(have[path], path.stat().st_size + room)
+
 
 class ParallelRunnersTest(unittest.TestCase):
     """Autopilot-runner ticket 06 (AC-12, AC-13, D-3, D-40, D-48, D-49 and their Amended lines): the parallel wave's runners in

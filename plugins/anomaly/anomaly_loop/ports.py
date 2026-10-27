@@ -59,6 +59,25 @@ CORE_AND_PROFILE = f'{CORE} + {PROFILE}'
 OVERRIDE = repolayer.OVERRIDE
 CORE_AND_OVERRIDE = f'{CORE} + {OVERRIDE}'
 MAP_KEYS = (*(key for name, _, key, _ in PORTS if name in PER_STACK_PORTS), MODELS_KEY, USER_STOPS_KEY)   # per entry
+STAGE_PORTS = {   # stage (a skill folder) -> the ports and model roles its SKILL.md names in backticks; `ports --for`
+    'architecture': ('explore',),
+    'assess': ('digest',),
+    'build': ('commit', 'branch', 'test_writer', 'implement', 'implementer', 'implement_wide', 'ui_check', 'browse'),
+    'calibrate': ('digest', 'commit', 'branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
+    'conduct': ('branch', 'explore', 'deep_analysis', 'orchestrate', 'ci', 'implementer', 'implement_wide', 'ui_check',
+                'browse'),
+    'decide': ('survey', 'stress'),
+    'diagnose': ('gather', 'explore', 'ui_check', 'browse'),
+    'explore': ('feedback', 'implementer', 'implement', 'explore'),
+    'interview': ('issue_source', 'gather', 'explore'),
+    'observe': ('digest', 'review'),
+    'research': ('survey',),
+    'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
+               'review', 'ui_check', 'browse'),
+    'slice': ('gather', 'key_line', 'implement_wide', 'implement'),
+    'specify': ('gather', 'adr_folder'),
+    'tests': ('survey',),
+}
 
 
 @dataclass(frozen=True)
@@ -365,6 +384,15 @@ def entry(section, name, value, source):
     return f'{section} {name} = {value} [{source}]' if value else f'{section} {name} = [{source}]'
 
 
+def render_for(resolution, stage):
+    """The `port` and `model` lines of `render` that `stage` uses (STAGE_PORTS); a per-stack line follows its port."""
+    if stage not in STAGE_PORTS:
+        raise RecordError(f'unknown stage {stage!r} (known: {", ".join(STAGE_PORTS)})')
+    names = STAGE_PORTS[stage]
+    return [line for line in render(resolution)
+            if line.split(' ', 2)[0] in ('port', 'model') and line.split(' ', 2)[1].split('.')[0] in names]
+
+
 def render(resolution):
     """The `ports` output lines."""
     layer = resolution.layer
@@ -390,12 +418,14 @@ def register(commands, common):
                                   help='print the adapter of every port, the repo-layer commands, the model roles, '
                                        'the user stops and the MR size budget')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
+    command.add_argument('--for', dest='stage', help='print only the port and model lines this stage uses')
     command.set_defaults(handler=run_ports)
 
 
 def run_ports(args, environ):
     home = paths.resolve_home(args.home, environ)
     resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True)))
+    shown = render(resolution) if args.stage is None else render_for(resolution, args.stage)
     for name, consequence in OVERRIDING_ENV:
         if environ.get(name):
             print(f'warning: {name} is set; {consequence}', file=sys.stderr)
@@ -403,7 +433,7 @@ def run_ports(args, environ):
     if depth is not None and depth < MIN_SPAWN_DEPTH:
         print(f'warning: {SPAWN_DEPTH_ENV} is {depth}, below {MIN_SPAWN_DEPTH}; it turns off the build runner, '
               'so conduct builds each ticket inline', file=sys.stderr)
-    for line in render(resolution):
+    for line in shown:
         print(line)
     return 0
 

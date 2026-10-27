@@ -1220,25 +1220,16 @@ class DraftCheckTest(unittest.TestCase):
                 problems = self.check(draft_text(replace={'Status:': f'Status: {status}'}))
                 self.assertIn('Status', ' '.join(problems))
 
-    def test_an_unreadable_blocked_by_is_refused(self):
-        problems = self.check(draft_text(replace={'Blocked by:': 'Blocked by: 3'}))
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn('Blocked by', problems[0])
-
-    def test_a_draft_blocked_by_a_ticket_is_refused_saying_a_light_path_draft_has_none(self):
-        problems = self.check(draft_text(replace={'Blocked by:': 'Blocked by: 01'}))
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn('light-path draft has Blocked by: none', problems[0])
-
-    def test_an_empty_blocked_by_gives_one_problem(self):
-        problems = self.check(draft_text(replace={'Blocked by:': 'Blocked by:'}))
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn('empty', problems[0])
-
-    def test_an_empty_tests_value_is_refused(self):
-        problems = self.check(draft_text(replace={'Tests:': 'Tests:'}))
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn('Tests', problems[0])
+    def test_a_bad_blocked_by_or_an_empty_tests_value_gives_one_problem_naming_the_line(self):
+        for case, key, line, expected in (
+                ('unreadable_blocked_by', 'Blocked by:', 'Blocked by: 3', 'Blocked by'),
+                ('blocked_by_a_ticket', 'Blocked by:', 'Blocked by: 01', 'light-path draft has Blocked by: none'),
+                ('empty_blocked_by', 'Blocked by:', 'Blocked by:', 'empty'),
+                ('empty_tests_value', 'Tests:', 'Tests:', 'Tests')):
+            with self.subTest(case=case):
+                problems = self.check(draft_text(replace={key: line}))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(expected, problems[0])
 
     def test_a_model_line_other_than_implement_or_implement_wide_is_refused_as_check_slice_does(self):
         """AC-14, Amended: `ticket adhoc --from` runs the same `Model:` check as `check slice`; a draft with

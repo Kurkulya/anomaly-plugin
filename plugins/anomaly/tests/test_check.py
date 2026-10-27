@@ -554,8 +554,12 @@ class CheckStoriesTest(unittest.TestCase):
                 self.assert_error(15, 'owner:', 'D-', file_name='stories.md')
 
     def test_a_decision_that_leaves_an_item_out_of_scope_with_a_d_n_as_owner_is_an_error(self):
-        self.put(decisions=GOOD_DECISIONS + '- D-3: leave xlsx out. Why: later. Source: user, 2026-10-08 — owner: D-3\n')
-        self.assert_error(5, 'D-', file_name='decisions.md')
+        for case, line in (
+                ('owner_last', '- D-3: leave xlsx out. Why: later. Source: user, 2026-10-08 — owner: D-3\n'),
+                ('owner_before_why_and_source', '- D-4: leave xlsx out — owner: D-3. Why: x. Source: user\n')):
+            with self.subTest(case=case):
+                self.put(decisions=GOOD_DECISIONS + line)
+                self.assert_error(5, 'D-', file_name='decisions.md')
 
     def test_a_d_n_outside_the_owner_value_of_a_decision_is_not_an_error(self):
         self.put(decisions=GOOD_DECISIONS + '- D-3: the owner: field is required, see D-2. Why: x. '
@@ -746,11 +750,6 @@ class CheckStoriesTest(unittest.TestCase):
                 self.put(decisions=GOOD_DECISIONS + line)
                 errors, _ = self.stories()
                 self.assertFalse([e for e in errors if 'owner' in e or 'D-' in e], errors)
-
-    def test_a_d_n_owner_followed_by_why_and_source_is_still_an_error(self):
-        """Adhoc 2026-10-08-fix-the-10-findings-of-the-eval-fixes-cu, AC-1."""
-        self.put(decisions=GOOD_DECISIONS + '- D-4: leave xlsx out \u2014 owner: D-3. Why: x. Source: user\n')
-        self.assert_error(5, 'D-', file_name='decisions.md')
 
     def test_oversize_files_only_warn(self):
         self.put(stories=GOOD_STORIES + 'x' * (6 * 1024), decisions=GOOD_DECISIONS + 'x' * (8 * 1024))
@@ -944,14 +943,14 @@ class CheckSliceTest(unittest.TestCase):
         self.assertTrue(all(re.match(r'(tickets/)?\d\d-\w+\.md:4:', e) for e in hits), hits)
 
     def test_a_path_with_a_line_number_in_the_body_is_an_error_naming_the_line(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2',
-                                          body='\nSee plugins/anomaly/anomaly_loop/check.py:42 for it.\n'))
-        self.assert_error('01-first.md:9:', 'check.py:42', 'path')
-
-    def test_a_dotted_file_name_with_a_line_number_is_reported_whole(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2',
-                                          body='\nSee app.module.ts:5 for it.\n'))
-        self.assert_error('01-first.md:9:', 'app.module.ts:5', 'path')
+        for case, body, cite in (
+                ('path', '\nSee plugins/anomaly/anomaly_loop/check.py:42 for it.\n', 'check.py:42'),
+                ('dotted_file_name', '\nSee app.module.ts:5 for it.\n', 'app.module.ts:5'),
+                ('after_host_and_port', '\nServe it on https://example.com:8080, see check.py:42.\n', 'check.py:42'),
+                ('known_host_suffix', '\nSee notes.org:12 for it.\n', 'notes.org:12')):
+            with self.subTest(case=case):
+                self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+                self.assert_error('01-first.md:9:', cite, 'path')
 
     def test_a_host_and_port_after_a_scheme_or_an_at_sign_is_not_a_path_with_a_line_number(self):
         for host in ('https://example.com:8080', 'postgres://db.internal:5432', 'user@example.co.uk:443'):
@@ -959,16 +958,6 @@ class CheckSliceTest(unittest.TestCase):
                 self.put('01-first', slice_ticket('01', covers='AC-1, AC-2',
                                                   body=f'\nServe it on {host} for the demo.\n'))
                 self.assertEqual(self.slice(), ([], []))
-
-    def test_a_path_with_a_line_number_after_a_host_and_port_on_the_same_line_is_reported(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2',
-                                          body='\nServe it on https://example.com:8080, see check.py:42.\n'))
-        self.assert_error('01-first.md:9:', 'check.py:42', 'path')
-
-    def test_a_bare_name_with_a_known_host_suffix_and_a_line_number_is_reported(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2',
-                                          body='\nSee notes.org:12 for it.\n'))
-        self.assert_error('01-first.md:9:', 'notes.org:12', 'path')
 
     def test_line_anchor_is_linear_on_a_very_long_line_and_keeps_its_anchors(self):
         """Adhoc 2026-10-08-fix-the-10-findings-of-the-eval-fixes-cu, AC-1: the time grows about 4x for 4x the

@@ -36,7 +36,7 @@ class IndexTextTest(IndexCase):
         text = index.write_index(self.home, date(2026, 10, 4))
         lines = text.splitlines()
         self.assertEqual(lines[0], '# Anomaly backlog')
-        self.assertIn('Generated 2026-10-04 by `anomaly observe`. Do not edit by hand.', text)
+        self.assertIn('Generated 2026-10-04 by `anomaly observe` or `anomaly assess record`. Do not edit by hand.', text)
         self.assertIn('4 open · 1 closed · score = impact × occurrences', text)
         rows = [line for line in lines if line.startswith('| ') and '](anomalies/' in line]
         self.assertEqual([row.split('[')[1].split(']')[0] for row in rows], ['top', 'win-big', 'back', 'low'])

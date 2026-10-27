@@ -34,7 +34,7 @@ def render_index(anomalies, today):
     out = [
         '# Anomaly backlog',
         '',
-        f'Generated {today.isoformat()} by `anomaly observe`. Do not edit by hand.',
+        f'Generated {today.isoformat()} by `anomaly observe` or `anomaly assess record`. Do not edit by hand.',
         f'{backlog_summary(anomalies)} · score = impact × occurrences',
         '',
         '| Score | Anomaly | Kind | Category | Target | Scope | Impact | Seen | Effort | Last seen | Status |',

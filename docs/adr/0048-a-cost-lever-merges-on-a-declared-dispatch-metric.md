@@ -19,7 +19,9 @@ In the 28 days to 2026-10-26, 160 build sessions cost $5,623 at list price (ADR-
 - Both baselines were counted by a one-time script on commit f6f5a5d over the build transcripts of 2026-08-03 to 2026-10-27; on the 91 sessions both hold, its per-agent model-weighted tokens match `measure`'s exactly.
 - `review_combined` on Sonnet first passes ADR-0018's reviewer bench: `bench score` on the code reviewer's seeded-defect fixture.
 - A per-agent 1-hour cache pays when the agent's mean late resumes per dispatch is 0.625 or more: a 1-hour write costs 2x the input price and a 5-minute write 1.25x, so the 1-hour write costs 0.75 more; a late resume rewrites the context at 1.25x where a 1-hour cache reads it at 0.05x, a saving of 1.2; 0.75 / 1.2 = 0.625.
-- `implement_wide` on Sonnet is declared on `model-weighted tokens per dispatch anomaly:implement`, guard rework sightings; ticket 07 of the cost-levers unit makes the switch and adds its pass line here.
+- `implement_wide` on Sonnet is declared on `model-weighted tokens per dispatch anomaly:implement`, guard rework sightings; ticket 07 of the cost-levers unit makes the switch: `implement_wide`'s core default becomes sonnet, which changes ADR-0019's opus default.
+- `implement_wide` baseline: a one-time script on commit f6f5a5d counted 77 past `implement_wide` tickets with a `fix rounds` metric, 39 of 77 (50.6%) with 2 or more fix rounds, on Opus. Pass line: the share of Sonnet wide tickets with 2 or more fix rounds in the `model_pick_wide` lens is not above 50.6%, else revert.
+- The fix-round share is one manual check outside the verdict, like ADR-0047's manual check: `keep` needs both `verify` not giving `revert` and the share not above the baseline; a share above it means revert even when `verify` says `keep`. The person who runs the weekly calibrate runs it, once the lens holds 10 or more Sonnet wide tickets, the baseline's minimum. A `model_pick_wide` line has no model field, so the check splits the lens lines by date at ticket 07's merge: Opus before, Sonnet after. The `anomaly:implement` per-dispatch check by hand is read only after the same wait.
 - Later cost levers, each its own unit and experiment: `implement` effort medium, after the `implement_wide` experiment closes (same metric key), and `digest` effort low; `review_combined` on Sonnet; a per-agent 1-hour cache once `measure` holds late resumes per agent.
 
 ## Why
@@ -41,6 +43,7 @@ A dollars-only lever that cannot pass the A/B would never land, or would land wi
 - [ ] Calendar experiments rarely reach `keep` (ADR-0040 Why: 0 of 43 records); a per-dispatch metric ends `keep`, `revert` or `inconclusive`, so most cost levers will reach the user's `calibrate decide` after two inconclusive checks. Owner: VK · revisit 2027-01-26.
 - [ ] The `implement_wide` metric is mixed: one agent serves both implementer roles, so `model-weighted tokens per dispatch anomaly:implement` counts `implement` tickets too. Owner: VK · revisit 2027-01-26.
 - [ ] From ticket 05's merge (787cbd9), Medium, Low and Nit fix rounds go to `anomaly:fix`, so `model-weighted tokens per dispatch anomaly:implement` drops with no model change; the `anomaly:implement` per-dispatch check reads only dispatches after ticket 05's merge; `verify`'s before-window does not apply this cut, so the person who runs calibrate reads it by hand. Owner: VK · revisit 2027-01-26.
+- [ ] The `implement_wide` baseline assumes past wide tickets ran on Opus, the core default; a profile override in that time is not visible in ticket files. Owner: VK · revisit 2027-01-26.
 
 ## Revisit
 
@@ -48,4 +51,4 @@ After the first three cost-lever results; when ADR-0040's pass rule gains a doll
 
 ## Sources
 
-ADR-0002, ADR-0018, ADR-0019, ADR-0039, ADR-0040, ADR-0047. Implementing commits: the ticket merges ddfb5ff (the `review_combined` role), bffe9e0 (the `model_pick_wide` tally), 8c8302d (`measure`'s agent parts and late resumes), ae492ee (the ui-check agent) and 787cbd9 (the fix agent routing). The baselines ran on f6f5a5d (the time-levers-ab merge).
+ADR-0002, ADR-0018, ADR-0019, ADR-0039, ADR-0040, ADR-0047. Implementing commits: the ticket merges ddfb5ff (the `review_combined` role), bffe9e0 (the `model_pick_wide` tally), 8c8302d (`measure`'s agent parts and late resumes), ae492ee (the ui-check agent) and 787cbd9 (the fix agent routing). The baselines, the `implement_wide` fix-round count included, ran on f6f5a5d (the time-levers-ab merge).

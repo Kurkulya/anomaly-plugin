@@ -2265,11 +2265,11 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_build_close_answers_last_ticket_from_frontier_and_sums_only_for_the_last_review(self):
         sentences = self.sentences('skills/build/SKILL.md')
-        self.one(sentences, [r'last ticket of the session', r'last_ticket', r'frontier', r'startable', r'exit 1'],
+        self.one(sentences, [r'last ticket', r'\bsession\b', r'last_ticket', r'frontier', r'startable', r'exit 1'],
                  'no build sentence answers last_ticket from the startable tickets of frontier')
         self.one(sentences, [r'log add', r'auto: last_ticket'], 'no build sentence logs auto: last_ticket')
         self.one(sentences, [r'lens tally sum', r'observe apply'], 'no build sentence sums and applies after the close')
-        self.one(sentences, [r'only if the user called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
+        self.one(sentences, [r'only if', r'called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
 
     def test_every_brief_a_runner_sends_routes_each_answer_through_subagent_handback_and_names_agents_by_agent_id(self):
         for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
@@ -2289,7 +2289,7 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
         sentences = self.sentences('skills/review/delta-rounds.md')
-        self.one(sentences, [r'Every delta and conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
+        self.one(sentences, [r'Every delta', r'conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
         self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
 
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
@@ -2326,7 +2326,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'observe_offer', r'says auto'], 'observe: no sentence runs auto mode only at observe_offer auto')
         self.one(sentences, [r'\bat ask\b', r'\bdoes nothing\b'], 'observe: no sentence does nothing at ask')
         self.one(sentences, [r'log add <unit folder>', r'auto: observe_offer → auto mode'], 'observe: no sentence logs the auto mode line')
-        self.one(sentences, [r'decide each candidate yourself', r'no question'], 'observe: no sentence decides each candidate with no question')
+        self.one(sentences, [r'decide each candidate', r'yourself', r'no question'], 'observe: no sentence decides each candidate with no question')
 
     def test_the_docs_pass_is_skipped_on_a_docs_pass_log_line_and_logs_docs_pass_none_without_a_commit(self):
         sentences = self.sentences('skills/conduct/DOCS-PASS.md')

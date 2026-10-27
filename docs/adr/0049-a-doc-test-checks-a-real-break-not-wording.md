@@ -12,7 +12,7 @@ The suite holds about 2,500 test methods, bench fixtures included (test_cli.py a
 
 ## Decision
 
-- Kept test kinds: frontmatter parses; links and `file:line` cites resolve; every CLI line in a skill parses; privacy and neutrality (`tests/test_neutral.py`); size (ADR-0050); a rule a behaviour depends on is present.
+- Kept test kinds: frontmatter parses; links and `file:line` cites resolve; every CLI line in a skill parses; privacy and neutrality (`tests/test_neutral.py`); size (ADR-0050); a rule a behaviour depends on is present; an owned seam's text is not restated in another file (a whole-file absence check of the owner's key tokens).
 - A kept rule check names its rule's key tokens inside one sentence, never a long exact phrase and never a character window.
 - An exact-wording pin with no rule a behaviour depends on is deleted.
 - A rule that code could decide stays in skill text in this unit; moving it into code with a code test belongs to the deferred work owned by `TODO(VK, revisit 2026-11-16)`, because it changes what a skill tells the model (ADR-0043).

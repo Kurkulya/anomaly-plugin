@@ -238,6 +238,7 @@ class Accumulator:
         self.skipped_entries = self.skipped_spawns = 0
         self.dollars_by_agent, self.dollars_by_model = Counter(), Counter()
         self.dollars_by_part = dict.fromkeys(PRICE_PARTS, 0)
+        self.dollars_by_agent_part = {}
         self.unsplit_write_calls, self.unpriced_calls = 0, Counter()
 
     def add_ts(self, value):
@@ -283,7 +284,11 @@ class Accumulator:
                 self.dollars_by_part[part] += value
             self.dollars_by_model[call['model']] += sum(dollars.values())
         # a call with no agent is the main session's, so by_agent sums to the total
-        self.dollars_by_agent[call['agent'] or 'main'] += 0 if dollars is None else sum(dollars.values())
+        agent = call['agent'] or 'main'
+        self.dollars_by_agent[agent] += 0 if dollars is None else sum(dollars.values())
+        parts = self.dollars_by_agent_part.setdefault(agent, dict.fromkeys(PRICE_PARTS, 0))
+        for part, value in (dollars or {}).items():
+            parts[part] += value
 
     def add_trigrams(self, names):
         """Count the runs of three consecutive tool names of one transcript (in first-use order)."""
@@ -503,6 +508,8 @@ def build_row(acc, session_id, project_dir, ticket_key):
                      'by_agent': {k: round(v, 6) for k, v in ranked(acc.dollars_by_agent).items()},
                      'by_model': {k: round(v, 6) for k, v in ranked(acc.dollars_by_model).items()},
                      'by_part': by_part,
+                     'by_agent_part': {k: {part: round(v, 6) for part, v in acc.dollars_by_agent_part[k].items()}
+                                       for k in ranked(acc.dollars_by_agent)},
                      'unsplit_write_calls': acc.unsplit_write_calls,
                      'unpriced_calls_by_model': ranked(acc.unpriced_calls)},
         'subagents': acc.subagent_meta,

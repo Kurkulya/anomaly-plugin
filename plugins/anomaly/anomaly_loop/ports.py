@@ -389,15 +389,25 @@ def render_for(resolution, stage):
     if stage not in STAGE_PORTS:
         raise RecordError(f'unknown stage {stage!r} (known: {", ".join(STAGE_PORTS)})')
     names = STAGE_PORTS[stage]
-    return [line for line in render(resolution)
-            if line.split(' ', 2)[0] in ('port', 'model') and line.split(' ', 2)[1].split('.')[0] in names]
+    return port_lines(resolution, names) + model_lines(resolution, names)
+
+
+def port_lines(resolution, names=None):
+    """The `port` lines of `render`, only the ports in `names` when given; a per-stack line follows its port."""
+    return [entry('port', f'{line.name}.{line.stack}' if line.stack else line.name, line.value, line.source)
+            for line in resolution.ports if names is None or line.name in names]
+
+
+def model_lines(resolution, names=None):
+    """The `model` lines of `render`, only the roles in `names` when given."""
+    return [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()
+            if names is None or role in names]
 
 
 def render(resolution):
     """The `ports` output lines."""
     layer = resolution.layer
-    lines = [entry('port', f'{line.name}.{line.stack}' if line.stack else line.name, line.value, line.source)
-             for line in resolution.ports]
+    lines = port_lines(resolution)
     lines.append(entry('repo', 'name', layer.name, layer.name_source))
     lines.append(entry('repo', 'override', str(layer.override_path), 'found' if layer.override_found else 'absent'))
     lines.append(entry('repo', 'base', layer.base.value, layer.base.source))
@@ -405,7 +415,7 @@ def render(resolution):
     lines += [entry('command', name, setting.value, setting.source) for name, setting in layer.commands.items()]
     lines += [entry('app', name, setting.value, setting.source) for name, setting in layer.app.items()]
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
-    lines += [entry('model', role, setting.value, setting.source) for role, setting in resolution.models.items()]
+    lines += model_lines(resolution)
     lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
     lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
     return lines

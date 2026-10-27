@@ -630,8 +630,8 @@ late resumes: an incoming message (a `user` entry that is not a tool result) tha
 300 seconds (`LATE_RESUME_SECONDS`) after the spawn's previous entry, when a 5-minute prompt cache
 has expired. A spawn's first entry, the task prompt, has no previous entry and never counts. A spawn
 file with no parseable timestamp adds no late resume and is counted in `unknown_spawns_by_agent`.
-An agent with a count of 0 is left out of its table, and a key is left out when no agent has a count. Rows scanned before these keys existed lack them;
-`measure --full` adds them, but only for transcripts still on disk.
+An agent with a count of 0 is left out of its table, and a key is left out when no agent has a
+count. Rows scanned before these keys existed lack them; `measure --full` adds them, but only for transcripts still on disk.
 
 After `weighted tokens:`, the summary prints one `subagent seconds:` line: the `seconds_by_type`
 of all rows added up per agent type, largest first (for example
@@ -672,8 +672,8 @@ the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_a
 (`claude-opus-5-5` is Opus 5.5); a Haiku call whose prompt is over `LONG_PROMPT_TOKENS` takes the
 higher Haiku row (`LONG_PROMPT_PRICES`). A call whose model id matches no row adds no dollars, is
 never guessed, and is counted per model in `unpriced_calls_by_model`; its agent shows in
-`by_agent` with 0, its model is left out of `by_model`. Each dollar value is rounded to 6
-decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
+`by_agent` with 0, its model is left out of `by_model`. Each dollar value except those of
+`by_agent_part` is rounded to 6 decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
 only for transcripts still on disk.
 
 `cost_usd.by_agent_part` splits the same dollars per agent and price part (`{agent: {input,

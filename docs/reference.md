@@ -2924,107 +2924,43 @@ a malformed `--item`, before any step runs; so do `build close` for a malformed 
 
 ## Command line
 
-The skills run these; they are also usable by hand. Every command takes `--home <dir>`, and
-the ones that keep state take `--data <dir>` (see Configuration for the fallbacks). A call loads
-only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`, which a test checks
-against the names each module registers); `--help` and an unknown command load every module, so
-both still list every command.
+The skills run these; they are also usable by hand: `python plugins/anomaly/scripts/anomaly.py <command> ...`.
+Every command takes `--home <dir>`, and the ones that keep state take `--data <dir>` (see Configuration
+for the fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
+which a test checks against the names each module registers); `--help` and an unknown command load every
+module, so both still list every command. `anomaly.py <command> --help` lists the options of a command.
+The lines below are the help text of the parser, one line per command, with the actions of a command after
+its name.
 
-```
-python plugins/anomaly/scripts/anomaly.py measure   --home <dir> --data <dir> [--projects <dir>] [--full] [--quiet]
-python plugins/anomaly/scripts/anomaly.py digest    --home <dir> [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py observe   list|apply ...
-python plugins/anomaly/scripts/anomaly.py assess    check|record ...
-python plugins/anomaly/scripts/anomaly.py calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage ...
-python plugins/anomaly/scripts/anomaly.py nudge     --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket    show|gate|set-status|open|result|reviewed|verified|red|proof|adhoc|amend ...
-python plugins/anomaly/scripts/anomaly.py ports     --home <dir> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py bench     score <defects.json> <findings>...
-python plugins/anomaly/scripts/anomaly.py bench     facts <facts.json> <answers>...
-python plugins/anomaly/scripts/anomaly.py bench     replay <config.json>
-python plugins/anomaly/scripts/anomaly.py check     pre-merge|pre-push|stories|slice|subagent-bash ...
-python plugins/anomaly/scripts/anomaly.py seams     prune|add ...
-python plugins/anomaly/scripts/anomaly.py ci        watch|log <target> [--project <group/project>] [--repo <dir>] ...
-python plugins/anomaly/scripts/anomaly.py risk      <range> | --paths <path>... [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py lens      tally add|sum ...
-python plugins/anomaly/scripts/anomaly.py worklog   start|add|report ...
-python plugins/anomaly/scripts/anomaly.py log       add <folder> --stage <stage> '<text>' ['<text>'...]
-python plugins/anomaly/scripts/anomaly.py frontier  <work unit folder>
-python plugins/anomaly/scripts/anomaly.py conduct   status <work unit folder> [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        put|ready|show <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        reviewed|verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        finish <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr        cleanup [<work unit folder>] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py docs      scan <range> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py pkg-facts <ecosystem>:<name>|<name>... [--json] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py terms-grep --terms '<words>' <url>... [--context <n>] [--word]
-python plugins/anomaly/scripts/anomaly.py upstream  defect|tuning <signature> --home <dir> [--comment <number> | --create] [--user-config <dir>] [--plugin-root <dir>]
-python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py build     start|verify|close ...
-python plugins/anomaly/scripts/anomaly.py review    start|close ...
-```
-
-- `measure` scans transcripts into `metrics.jsonl` (see measure).
-- `digest` prints the review summary for `calibrate`: one block per section, and a section with
-  nothing to show is left out, except Experiment results, which always shows. The backlog
-  section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
-  closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
-  count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
-  lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or
-  `wins` label, so wins do not crowd problems out; a kind with no active entry has no list. The
-  others are described under The digest, the last one being `## Addenda to re-check`. After the
-  sections it prints the addenda of calibrate (see Addenda files). The data folder is optional
-  here, and a section that needs it says so.
-- `observe`, `assess` and `calibrate` take an action; their options are in their sections.
-- `nudge` is run by a hook (see The weekly nudge); `check subagent-bash` is run by the other (see The
-  subagent Bash check).
-- `ticket` takes an action; its options are in Tickets.
-- `build` and `review` are bundles of the commands above; see Bundle commands.
-- `ports` prints the adapter of every port, the repo-layer commands, the model roles and the user
-  stops for the repository that holds `--repo` (default: the current folder), and a `warning:` line
-  on stderr for each of `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` that is set
-  and for `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` below `constants.MIN_SPAWN_DEPTH`; see Ports and the repo layer and User stops.
-- `bench` takes the action `score`, `facts` or `replay`; their inputs, scoring rules and the run record are in
-  Benchmark.
-- `check` and `seams` take an action; their options are in The pre-merge check and the seam
-  ledger.
-- `ci` takes an action (`watch` or `log`); its options and exit codes are in CI.
-- `risk` prints the risk areas and files of a range, or of planned paths; see Risk areas, lens tally and work units.
-- `lens` takes `tally add` or `tally sum`; its options are in the same section.
-- `worklog` takes `start`, `add` or `report`; `add` appends one work-unit line to home and `report`
-  prints what one work unit cost; the options are in the same section.
-- `log` takes the action `add`, which appends one line to a work unit's `log.md`; see the same section.
-- `frontier` takes a work-unit folder and prints the tickets that can start now; see Frontier.
-- `conduct` takes the actions `status`, which prints the five-line wave report of a work unit (see Wave report), and `next`, which prints the next step as one JSON object (see Next step).
-- `mr` takes the actions `body` (writes the MR body of a work unit or an ad-hoc ticket to a file), `put`, `ready`, `show`, `reviewed` and `verified`; see MR body and MR.
-- `docs` takes the action `scan`, which prints the overdue ADRs, the deferral notes without an owner and date, and the dead paths of `CLAUDE.md` files; see Docs scan.
-- `pkg-facts` prints the same registry facts (latest version, date, licence, deprecated,
-  repository, stars, open issues, Scorecard, downloads) for every package, one table row each, or
-  a JSON list with `--json`; it reads deps.dev for npm, pypi, go, maven, cargo and nuget, and
-  pub.dev for pub. A bare name takes its ecosystem from the one manifest family in `--repo`
-  (default: the current folder, read as given, inside or outside git). A failed fetch prints
-  `FETCH FAILED` and an ecosystem with no adapter `no adapter: <system>`, each with Unknown cells
-  and exit 1; a bare name with no single ecosystem, or a name of `.` or `..`, is an error.
-- `terms-grep` fetches each page (`http`, `https` or `file://`) and prints every hit of each
-  comma-separated term in `--terms` with `--context` characters on each side (default 300);
-  `--word` matches whole words only. A page it cannot read prints `FETCH FAILED` and exits 1,
-  since that output cannot prove a clause absent.
-- `upstream` takes the action `defect` or `tuning`: it writes the report of one anomaly to
-  `<home>/upstream/<signature>.defect.md` or `<home>/upstream/<signature>.tuning.md`, then prints
-  the search link, or with `upstream_tool: gh` searches, adds a +1 or creates the issue. `tuning`
-  is refused unless the result is `keep` or `unproven` and the anomaly is still `fixed`. A plugin
-  checkout, or no target repository, exits 1; see Upstream reports.
-- `progress` prints one work unit as one JSON line for a UI to draw: its last ended stage, wave,
-  counts, next tickets, tickets, MR gate and cost, with `"schema": 1` first. `--unit` names its
-  folder under `.anomaly/` of the main checkout; left out, the unit is picked from the current
-  branch, else the newest unfinished one. It reads local files only and writes nothing; a name with
-  no folder gives `"unit": null` and a warning ([ADR-0025](adr/0025-progress-prints-a-versioned-json-report.md)).
+- `measure`: scan transcripts into per-session metrics under home
+- `observe list|apply`: record sightings, lens stats and session kinds
+- `digest`: print the calibrate digest for home
+- `assess check|record`: check an input against earlier ideas, or record an idea
+- `nudge`: print the once-a-week reminder as a user-only message (for the hook)
+- `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
+- `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `bench score|facts|replay`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot
+- `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
+- `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
+- `ci watch|log`: watch the CI pipeline of a commit, or read its failure log
+- `risk`: print the risk areas and files a range of changes touches
+- `lens tally`: count review findings per lens (see `lens tally`)
+- `worklog add|start|report`: record the pipeline stages run on a piece of work
+- `log add`: write a work unit's log.md
+- `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
+- `conduct status|next`: the helpers of the conduct skill
+- `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
+- `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
+- `docs scan`: checks of the docs of a repository
+- `pkg-facts`: print the same registry facts for every package, one row each
+- `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
+- `upstream defect|tuning`: report a plugin fault or a kept addenda line from an installed copy as a GitHub issue
+- `build start|verify|close`: bundles of the build skill: start, verify, close
+- `review start|close`: bundles of the review skill: start, close
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
-line starting with `anomaly:` and exit with status 2. `progress` is the exception for what it
-reads: a file it cannot read, or a git call that fails, becomes a JSON warning with exit 0 (a
-`work-units.jsonl` or `metrics.jsonl` that cannot be opened reads as missing, with no warning).
+line starting with `anomaly:` and exit with status 2.
 
 ## Docs scan
 

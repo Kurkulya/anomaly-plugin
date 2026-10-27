@@ -64,7 +64,7 @@ STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md n
     'architecture': ('explore',),
     'assess': ('digest',),
     'build': ('commit', 'branch', 'test_writer', 'implement', 'implementer', 'implement_wide', 'ui_check', 'browse'),
-    'calibrate': ('commit','branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
+    'calibrate': ('commit', 'branch', 'mr', 'implementer', 'ui_check', 'tracker', 'issue_source'),
     'conduct': ('branch', 'explore', 'deep_analysis', 'orchestrate', 'ci', 'implementer', 'implement_wide', 'ui_check',
                 'browse'),
     'decide': ('survey', 'stress'),

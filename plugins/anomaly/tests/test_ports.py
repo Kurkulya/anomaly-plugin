@@ -962,11 +962,11 @@ class ForStageTest(PortsCase):
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
         'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:59)'},
     }
-    VIA_COMMAND = {   # stage -> {port or role: the CLI command the stage runs that reaches it}
-        'ship': {'mr': '`mr put` (ship/SKILL.md:26) runs the mr tool',
-                 'ci': '`ci watch` (ship/SKILL.md:28) runs the ci tool',
-                 'tracker': 'the tracker re-check (ship/SKILL.md:44) reads the tracker'},
-        'pilot': {'mr': '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool'},
+    VIA_COMMAND = {   # stage -> {port or role: (text its SKILL.md must hold, the reason the command reaches it)}
+        'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
+                 'ci': ('ci watch', '`ci watch` (ship/SKILL.md:28) runs the ci tool'),
+                 'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:44) reads the tracker')},
+        'pilot': {'mr': ('mr cleanup', '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool')},
     }
 
     def stage_table(self):
@@ -1019,6 +1019,8 @@ class ForStageTest(PortsCase):
                 backticked = set(re.findall(r'`([a-z_]+)`', text)) & known
                 not_mentions = set(self.NOT_MENTIONS.get(stage, {}))
                 self.assertEqual(not_mentions - backticked, set(), f'{stage}: a NOT_MENTIONS token its SKILL.md lacks')
+                for via, (command, _) in self.VIA_COMMAND.get(stage, {}).items():
+                    self.assertIn(command, text, f'{stage}: its SKILL.md no longer holds the command for {via}')
                 named = (backticked - not_mentions) | set(self.VIA_COMMAND.get(stage, {}))
                 listed = set(table[stage])
                 self.assertEqual(listed - named, set(), f'{stage}: in the table, not named by its SKILL.md')

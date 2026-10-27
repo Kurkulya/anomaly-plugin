@@ -249,7 +249,7 @@ the repository root. `hook_path` is not a command: it is a folder relative to th
 root (for example a folder of hook shims), which `build` passes as
 `git -c core.hooksPath=<worktree>/<hook_path> commit`. A `hook_path` that is absolute, holds a
 space or leaves the root with `..` stops `ports` with one `anomaly:` line naming where it came
-from. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap; slice runs it
+from. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap, derived from the actor budgets (ADR-0050); slice runs it
 for its byte plan. It comes only from the override file, else it is unresolved: no repository
 file names it and nothing guesses it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
@@ -444,7 +444,7 @@ Everything under `home`:
 |---|---|
 | `anomalies/<signature>.md` | one anomaly per file (format below) |
 | `ideas/<slug>.md` | one assessed idea per file (format below) |
-| `INDEX.md` | the ranked backlog, written by `observe`; do not edit by hand |
+| `INDEX.md` | the ranked backlog, written by `observe` and rewritten by `assess record`; do not edit by hand |
 | `metrics.jsonl` | one row per main session: counts, normalized shapes and identifiers only |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
@@ -901,7 +901,7 @@ line ends with what to do: `calibrate drop <signature> --reason '<text>'` once i
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
 says so. A file or target that cannot be read is listed with why.
 
-**Backlog.** The backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
+**Backlog.** The digest's backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
 closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
 count with a comma for the dot, and `observe apply` prints it as the `index:` line), then the top problems and the top wins by score as two
 lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bold `problems` or

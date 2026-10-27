@@ -96,14 +96,27 @@ class SkillFileTest(unittest.TestCase):
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer'], build_tools),
                  'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
-                 'stress': ['Read', 'Grep', 'Glob']}   # AC-9, D-14: read-only, replies with its findings
+                 'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
+                 'ui-check': None}   # AC-13, D-22: no tools line, so it inherits the host's browser tools; the denials are in the test below
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
             with self.subTest(agent=path.stem):
                 self.assertEqual(fields.get('name'), path.stem)
-                self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
+                if tools[path.stem] is None:
+                    self.assertNotIn('tools', fields)
+                else:
+                    self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
+
+    def test_the_ui_check_agent_denies_edit_write_and_notebook_edit_and_reports_one_line_per_ui_ac(self):
+        """AC-13, D-22: agents/ui-check.md sets no `tools` line (checked in the agents test above) and denies the three
+        editing tools through `disallowedTools`; its description says it reports one line per UI AC."""
+        path = PLUGIN / 'agents' / 'ui-check.md'
+        self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
+        fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
+        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'Write', 'NotebookEdit'})
+        self.assertRegex(fields.get('description', ''), r'(?i)\bone line\b[^.;]*\bUI AC\b')
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
         """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""
@@ -252,6 +265,15 @@ class SkillFileTest(unittest.TestCase):
                 self.assertEqual(len(texts), 1, texts)
                 self.assertRegex(texts[0], self.role_mention(role))
                 self.assertRegex(texts[0], r'(?i)\beffort\b')
+
+    def test_build_conduct_and_waves_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
+        """AC-14, D-10: one rule sentence of each file names `anomaly:ui-check` and the `browse` role."""
+        for path in (PLUGIN / 'skills' / 'build' / 'SKILL.md', PLUGIN / 'skills' / 'conduct' / 'SKILL.md',
+                     PLUGIN / 'skills' / 'conduct' / 'WAVES.md'):
+            with self.subTest(file=path.relative_to(PLUGIN).as_posix()):
+                assert_one_sentence(self, rule_sentences(path.read_text(encoding='utf-8')),
+                                    [re.escape('`anomaly:ui-check`'), re.escape('`browse`'), r'(?i)\beffort\b'],
+                                    'no sentence names `anomaly:ui-check`, the `browse` role and the effort')
 
     def docs_agent_lines(self):
         """The docs agent's text as lines; fails while the file is missing."""

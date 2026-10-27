@@ -39,6 +39,7 @@ Output: one line per entry, `<section> <name> = <value> [<source>]` (value empty
 Sections, in order: `port` (name, or name.stack), `repo` (name, override, base, then one `unknown` per
 unknown key of the override file), `command`, `app` and `risk` (only what the override file sets), `model`,
 `user_stop`, `budget`.
+`--for <stage>` prints only the `port` and `model` lines of STAGE_PORTS[stage]; an unknown stage is a usage error.
 """
 import re
 import sys

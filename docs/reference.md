@@ -2716,7 +2716,7 @@ several times in a session (a delta round after a fix, a second ticket). The rev
 each reviewer's counts over its rounds with `lens tally add`, once when that reviewer is done,
 and, after the session's last review, sums them with `lens tally sum` and runs one
 `observe apply --file <path>`, so home holds the session's totals per lens; a later sum of the
-session replaces that line. `build` adds its `model_pick` line at
+session replaces that line. `build` adds its `model_pick` or `model_pick_wide` line at
 each close and sums after the close when its caller said "last review: yes".
 
 - `lens tally add` appends `{session, lens, accepted, rejected}` to `lens-tally.jsonl` in the data
@@ -2735,9 +2735,9 @@ each close and sums after the close when its caller said "last review: yes".
 - The lens names are fixed: `code`, `feature`, `security` (the core reviewers `anomaly:code`,
   `anomaly:feature`, `anomaly:security`), `plan` (the plan-gate reviewer `anomaly:plan`),
   `interview` (the interview's recommendations), `model_pick` and `model_pick_wide` (`build`'s
-  verdict on an `implement` and an `implement_wide` ticket's model pick) and each environment reviewer's adapter name from the `reviewers` port (see Ports and the
-  repo layer). Any other name is one `anomaly:` line that lists the allowed names, exit 2, and
-  nothing is written.
+  verdict on an `implement` and an `implement_wide` ticket's model pick) and each environment
+  reviewer's adapter name from the `reviewers` port (see Ports and the repo layer). Any other name
+  is one `anomaly:` line that lists the allowed names, exit 2, and nothing is written.
 - `--revised <n>` counts the accepted findings whose fix differed from the one the reviewer
   proposed, so it is at most `--accepted` (more is one `anomaly:` line naming both counts, exit
   2). The tally line, the batch line and the home line gain `revised` only when it is passed;

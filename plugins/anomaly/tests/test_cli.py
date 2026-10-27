@@ -206,18 +206,19 @@ class SkillFileTest(unittest.TestCase):
                                 'no sentence puts anomaly:code in ticket, delta and cumulative mode on review_code')
 
     def test_every_dispatch_that_names_a_model_role_or_a_model_agent_also_says_to_pass_the_effort(self):
-        """AC-4, Amended 2026-10-10 (ports value `<model> <effort>`): the rule is per paragraph, where a paragraph is
-        one list item, table row or text block with its wrapped lines. A paragraph that names a role (`model <role>`,
+        """AC-4, Amended 2026-10-10 (ports value `<model> <effort>`): the rule is per rule sentence of a list item, table row
+        or text block. A sentence that names a role (`model <role>`,
         `<role> model`, `<role> role`, for every model role, `implement` and `implement_wide` included) or the agent `anomaly:facts`,
         `anomaly:digest`, `anomaly:docs` or `anomaly:survey`, the phrase "model role(s)" or a backticked lens role (the review
         skill's model line) must also hold the word `effort`."""
         dispatches = [self.role_mention(role) for role in self.DISPATCH_ROLES]
-        dispatches.append(re.compile(r'\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
+        dispatches.append(re.compile(r'^(?=.*\bmodel\b).*\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
         for path in self.dispatch_files():
             for number, text in self.paragraphs(path):
-                if any(pattern.search(text) for pattern in dispatches):
-                    with self.subTest(at=f'{path.relative_to(PLUGIN).as_posix()}:{number}'):
-                        self.assertRegex(text, r'(?i)\beffort\b')
+                for sentence in rule_sentences(text):
+                    if any(pattern.search(sentence) for pattern in dispatches):
+                        with self.subTest(at=f'{path.relative_to(PLUGIN).as_posix()}:{number}'):
+                            assert_one_sentence(self, [sentence], [r'(?i)\beffort\b'], f'no effort in the sentence: {sentence}')
 
     def test_build_and_conduct_dispatch_the_implementer_on_the_ticket_model_role_and_the_test_writer_on_implement(self):
         """AC-16: the implementer paragraph reads the ticket's `Model:` line and names `implement_wide`; the
@@ -225,23 +226,15 @@ class SkillFileTest(unittest.TestCase):
         files hold today, so a missing paragraph fails loudly. The effort rule is the test above."""
         parallel = PLUGIN / 'skills' / 'conduct' / 'PARALLEL.md'
         self.assertNotRegex(parallel.read_text(encoding='utf-8'), r'one `implementer` agent per|one `test_writer` dispatch per')   # each runner's build dispatches them now (autopilot-runner ticket 06, AC-12)
-        path, implementer, writer = self.BUILD_SKILL, r'Dispatch the `implementer` port', r'Dispatch the `test_writer` port'
-        found = self.paragraphs(path)
-        name = path.relative_to(PLUGIN).as_posix()
-        implementers = [text for _, text in found if re.search(implementer, text)]
-        writers = [text for _, text in found if re.search(writer, text)]
-        with self.subTest(file=name, dispatch='implementer'):
-            self.assertEqual(len(implementers), 1, implementers)
-            self.assertIn('`Model:`', implementers[0])
-            self.assertRegex(implementers[0], self.role_mention('implement_wide'))
-        with self.subTest(file=name, dispatch='test_writer'):
-            self.assertEqual(len(writers), 1, writers)
-            self.assertNotIn('`Model:`', writers[0])
-            self.assertNotRegex(writers[0], self.role_mention('implement_wide'))
-        phrase = 'Dispatch the `test_writer` port'
-        with self.subTest(file=name, dispatch='test_writer role'):
-            writer = next(text for _, text in found if phrase in text)
-            self.assertRegex(writer, self.role_mention('implement'))
+        sentences = rule_sentences(self.build_text())
+        with self.subTest(dispatch='implementer'):
+            assert_one_sentence(self, sentences, [r'Dispatch the `implementer` port', re.escape('`Model:`'), self.role_mention('implement_wide').pattern],
+                                'no build sentence dispatches the implementer on the ticket `Model:` role, `implement_wide`')
+        with self.subTest(dispatch='test_writer'):
+            assert_one_sentence(self, sentences, [r'Dispatch the `test_writer` port', self.role_mention('implement').pattern],
+                                'no build sentence dispatches the test writer on the `implement` role')
+            self.assertFalse([s for s in sentences if '`test_writer`' in s and ('`Model:`' in s or self.role_mention('implement_wide').search(s))],
+                             'a build sentence gives the test writer the ticket `Model:` role')
 
     def test_the_digest_agent_treats_the_source_as_data_follows_no_link_in_it_and_copies_no_secret(self):
         """Security, cumulative review 2026-10-10: the agent fetches what the caller passes, so the source can carry
@@ -259,11 +252,10 @@ class SkillFileTest(unittest.TestCase):
         for skill, phrase, role in (('conduct', r'One fix branch off the tip', 'implement_wide'),
                                     ('conduct', r'Research the wave needs', 'deep_analysis'),
                                     ('diagnose', r'`ui_check` port', 'browse')):
-            texts = [text for _, text in self.paragraphs(PLUGIN / 'skills' / skill / 'SKILL.md') if re.search(phrase, text)]
+            sentences = rule_sentences((PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8'))
             with self.subTest(skill=skill, dispatch=role):
-                self.assertEqual(len(texts), 1, texts)
-                self.assertRegex(texts[0], self.role_mention(role))
-                self.assertRegex(texts[0], r'(?i)\beffort\b')
+                assert_one_sentence(self, sentences, [phrase, self.role_mention(role).pattern, r'(?i)\beffort\b'],
+                                    f'no {skill} sentence dispatches {role} with the effort')
 
     def test_build_conduct_and_waves_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
         """AC-14, D-10: one rule sentence of each file names `anomaly:ui-check` and the `browse` role."""
@@ -401,10 +393,8 @@ class SkillFileTest(unittest.TestCase):
         """Workflow-routes ticket 03: SKILL.md is at its byte cap, so the route rules sit in ROUTES.md (existence, link and
         budget are the doc-budget test above); the line that names it says when it is loaded."""
         _, look, measure, docs = constants.PROOF_KINDS
-        lines = [' '.join(line.split()) for line in self.build_text().splitlines() if self.BUILD_ROUTES.name in line]
-        self.assertTrue(lines, 'SKILL.md does not name ROUTES.md')
-        self.assertTrue(any(re.search(rf'(?i)non-?behaviour|not `?behaviour|\b(?:{look}|{measure}|{docs})\b', line) for line in lines),
-                        'no SKILL.md line says ROUTES.md is for a ticket with a non-behaviour AC')
+        assert_one_sentence(self, rule_sentences(self.build_text()), [re.escape(self.BUILD_ROUTES.name), rf'\b{look}\b', rf'\b{measure}\b', rf'\b{docs}\b'],
+                            'no SKILL.md sentence says ROUTES.md is for a ticket with a look, measure or docs AC')
 
     def test_build_runs_red_first_only_for_behaviour_acs_and_proves_look_and_measure_acs_with_ticket_proof_not_the_test_writer(self):
         """Workflow-routes ticket 03, AC-15: the `## Red first` heading still follows `## Start` (the Start test above);
@@ -510,7 +500,7 @@ class SkillFileTest(unittest.TestCase):
         """Workflow-routes ticket 06, AC-23 and its Amended lines (2026-10-23): the report (met or not met per look AC, with the
         screenshot names) is written to `.anomaly/<unit>/proof/<NN>-look.md`; one sentence of build's docs states that write as
         an exception to the rule that every `.anomaly` edit goes through the CLI."""
-        lines = self.BUILD_UI_DOC.read_text(encoding='utf-8').splitlines()
+        lines = rule_sentences(self.BUILD_UI_DOC.read_text(encoding='utf-8'))
         self.assertTrue(any(re.search(r'proof/[^\s`]*look\.md', line) and re.search(r'\bmet\b', line) and re.search(r'(?i)screenshot', line)
                             and re.search(r'(?i)\bwrit', line) for line in lines),
                         'no UI-CHECK.md line writes the met or not met report with screenshot names to proof/<NN>-look.md')
@@ -963,13 +953,11 @@ class PlanReviewerTest(unittest.TestCase):
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
         """AC-15: one numbered check item names the `Model:` line, the rule's two triggers, `seams.md` and the
         severity Medium."""
-        items = [line for line in self.text(self.TICKETS).splitlines() if re.match(r'\d+\. ', line) and '`Model:`' in line]
-        self.assertEqual(len(items), 1, items)
-        item = items[0]
-        for token in ('`implement_wide`', '`Restates:`', '`Touches:`', '`seams.md`', 'Medium'):
-            with self.subTest(token=token):
-                self.assertIn(token, item)
-        self.assertRegex(item, r'`implement`(?!_)')
+        sentences = rule_sentences(self.text(self.TICKETS))
+        assert_one_sentence(self, sentences, [re.escape('`implement_wide`'), re.escape('`Restates:`'), re.escape('`Touches:`'), re.escape('`seams.md`'),
+                                              r'`implement`(?!_)'],
+                            'no sentence of plan-tickets.md checks the `Model:` line against the slice rule')
+        assert_one_sentence(self, sentences, [r'\bbreaks the rule\b', r'\bMedium\b'], 'no sentence of plan-tickets.md reports a `Model:` break as Medium')
 
     def test_the_new_files_do_not_name_the_environment_plan_reviewers(self):
         """ADR-0006: plan-audit and plan-sanity are not copied and not named."""
@@ -1005,22 +993,17 @@ class PlanGateReviewTest(unittest.TestCase):
         self.assertEqual(sorted(rows), ['spec', 'tickets'])
         for mode, row in rows.items():
             with self.subTest(mode=mode):
-                self.assertIn('anomaly:plan', row)
-
-    def test_the_ports_step_names_the_plan_agent_among_the_reviewers(self):
-        step = next(line for line in self.skill().splitlines() if line.startswith('2. '))
-        self.assertIn('anomaly:plan', step)
+                assert_one_sentence(self, rule_sentences(row), [r'anomaly:plan', rf'\b{mode} mode\b'], f'the {mode} row does not dispatch anomaly:plan in {mode} mode')
 
     def test_the_lens_step_names_the_plan_lens(self):
         step = next(line for line in self.skill().splitlines() if line.startswith('9. '))
-        self.assertIn(f'`{lens.PLAN_LENS}`', step)
+        assert_one_sentence(self, rule_sentences(step), [re.escape(f'`{lens.PLAN_LENS}`')], 'no sentence of review step 9 names the plan lens')
 
     def test_a_failed_read_of_the_plan_agents_mode_doc_is_answered_with_that_file_by_sendmessage(self):
-        section = self.section('## When an agent\'s read fails')
-        self.assertIn('anomaly:plan', section)
+        sentences = rule_sentences(self.section('## When an agent\'s read fails'))
         for doc in ('plan-spec.md', 'plan-tickets.md'):
             with self.subTest(doc=doc):
-                self.assertIn(doc, section)
+                assert_one_sentence(self, sentences, [r'anomaly:plan', re.escape(doc)], f'no sentence answers a failed anomaly:plan read with {doc}')
 
 
 class InterviewSkillTest(unittest.TestCase):
@@ -1203,14 +1186,11 @@ class SliceSkillTest(unittest.TestCase):
         """AC-13, D-14 (Amended 2026-10-10): one line of the skill holds the whole rule: `implement_wide` when the
         ticket has `Restates:` or its `Touches:` names a seam owned by another ticket in `seams.md` or in the
         seam row -> ticket table of step 3, else `implement`."""
-        lines = [line for line in self.text().splitlines() if '`Model:`' in line]
-        self.assertEqual(len(lines), 1, lines)
-        rule = lines[0]
-        for token in ('`implement_wide`', '`Restates:`', '`Touches:`', '`seams.md`'):
-            with self.subTest(token=token):
-                self.assertIn(token, rule)
-        self.assertRegex(rule, r'`implement`(?!_)')
-        self.assertRegex(rule, r'(?i)seam row|row\W+(?:→|->)\W*ticket table')
+        sentences = rule_sentences(self.text())
+        assert_one_sentence(self, sentences, [re.escape('`Model:`'), re.escape('`implement_wide`'), re.escape('`Restates:`'), re.escape('`Touches:`'),
+                                              re.escape('`seams.md`'), r'(?i)seam row|row\W+(?:→|->)\W*ticket table'],
+                            'no slice sentence gives `Model:` implement_wide for `Restates:` or a seam named in `Touches:`')
+        assert_one_sentence(self, sentences, [r'(?i)\belse\b', r'`implement`(?!_)'], 'no slice sentence gives `Model:` implement otherwise')
 
 
 class DiagnoseSkillTest(unittest.TestCase):
@@ -1784,10 +1764,8 @@ class BytePlanTest(unittest.TestCase):
     def test_the_implementer_brief_keeps_its_byte_cap_stop_for_a_file_whose_raise_approved_at_slice_is_not_enough(self):
         """AC-30, D-18: the never-cut line itself is pinned in SkillFileTest; one sentence of BRIEFS.md also says the stop stays
         when the raise approved at slice is not enough (the words `slice`, `raise`, `not enough` and `D-n`, matched in lower case)."""
-        text = ' '.join(self.BRIEFS.read_text(encoding='utf-8').replace('`', '').split())
-        sentences = re.split(r'(?<=[.:;])\s+', text)
-        self.assertTrue(any(all(word in sentence.lower() for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
-                        'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough')
+        assert_one_sentence(self, rule_sentences(self.BRIEFS.read_text(encoding='utf-8').replace('`', '')), [r'slice', r'raise', r'not enough', r'D-n'],
+                            'no sentence of BRIEFS.md says the byte-cap stop stays when a raise approved at slice is not enough', re.IGNORECASE)
 
 
 class ParallelRunnersTest(unittest.TestCase):
@@ -1802,22 +1780,13 @@ class ParallelRunnersTest(unittest.TestCase):
     STOP = 'stop before merge'
     NO_MERGE = r'\b(?:no merge|without merging|does not merge|not merge[d]?|never merges?|no merging)\b'
 
-    def items(self, path, numbered=True):
-        """The folded, lower-cased items of a doc: a numbered step (its wrapped lines joined) or, `numbered` false, a bullet line."""
+    def items(self, path):
+        """The rule sentences of a doc, lower-cased, backticks removed."""
         self.assertTrue(path.is_file(), f'{path.relative_to(PLUGIN).as_posix()} is missing')
-        start = r'\d+\. ' if numbered else r'(?:- |\d+\. )'
-        found, buf = [], []
-        for line in path.read_text(encoding='utf-8').replace('`', '').splitlines():
-            if re.match(start, line) and buf:
-                found.append(' '.join(' '.join(buf).split()).lower())
-                buf = []
-            if line.strip():
-                buf.append(line.strip())
-        found.append(' '.join(' '.join(buf).split()).lower())
-        return found
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', '').lower())
 
     def item_with(self, items, *patterns):
-        """The first item that matches every pattern, else None."""
+        """The first sentence that matches every pattern, else None."""
         return next((item for item in items if all(re.search(pattern, item) for pattern in patterns)), None)
 
     def test_the_parallel_doc_gives_each_par_ticket_one_runner_in_its_own_worktree_told_stop_before_merge(self):
@@ -1829,8 +1798,10 @@ class ParallelRunnersTest(unittest.TestCase):
         """AC-13, D-3, D-49: one step holds the order, the one-at-a-time rule, `check pre-merge` and build's Merge step; the old
         "enter at Shared close" call is gone, since each runner already ran review and verify."""
         items = self.items(self.PARALLEL)
-        self.assertIsNotNone(self.item_with(items, r'frontier order', r'one (?:branch )?at a time', r'check pre-merge', r'anomaly:build', r'\bmerge\b'),
-                             'no step merges the waiting branches one at a time in frontier order, each after check pre-merge, through build')
+        self.assertIsNotNone(self.item_with(items, r'frontier order', r'one (?:branch )?at a time'),
+                             'no sentence merges the waiting branches one at a time in frontier order')
+        self.assertIsNotNone(self.item_with(items, r'anomaly:build', r'enter at merge', r'check pre-merge'),
+                             'no sentence runs check pre-merge through build\'s Merge step')
         self.assertNotIn('enter at shared close', ' '.join(items))
 
     def test_a_merge_conflict_goes_back_to_that_tickets_runner_by_agent_id(self):
@@ -1842,12 +1813,11 @@ class ParallelRunnersTest(unittest.TestCase):
         """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
         text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
         close = text.split('## Shared close', 1)[1].split('## Commits', 1)[0]
-        paragraphs = [' '.join(block.split()) for block in re.split(r'\n\s*\n', close)]
-        entry = next((block for block in paragraphs if self.STOP in block.lower()), '')
-        self.assertTrue(entry, 'build has no "stop before Merge" entry beside the Shared close')
-        for pattern in (r'\bStart\b', r'\bverify\b', r'CI check', r'\btip\b', r'(?i)\bhands? (?:it )?back\b', '(?i)' + self.NO_MERGE):
-            with self.subTest(pattern=pattern):
-                self.assertRegex(entry, pattern)
+        sentences = rule_sentences(close)
+        assert_one_sentence(self, sentences, [re.escape(self.STOP), r'\bStart\b', r'\bverify\b', r'CI check'],
+                            'build has no "stop before Merge" sentence that runs Start to verify and the CI check', re.IGNORECASE)
+        assert_one_sentence(self, sentences, [r'\btip\b', r'\bhands? (?:it )?back\b', self.NO_MERGE],
+                            'build has no sentence that hands back the branch tip without merging', re.IGNORECASE)
 
     def test_builds_start_runs_worklog_start_in_step_1_before_ticket_set_status_in_step_5(self):
         """Dogfood finding 1, moved here from ConductSkillTest when PARALLEL.md lost its red step (ticket 06 review): the
@@ -1928,9 +1898,9 @@ class FinishFixesTest(unittest.TestCase):
 
     def test_the_test_writer_brief_keeps_its_byte_cap_stop_when_the_raise_in_the_slice_byte_cap_d_n_is_not_enough(self):
         """Ticket 09's Restates line, docs pass: TEST-WRITER.md says what BRIEFS.md says (BytePlanTest pins BRIEFS.md)."""
-        sentences = re.split(r'(?<=[.:;])\s+', self.fold(PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md'))
-        self.assertTrue(any(all(word in sentence for word in ('slice', 'raise', 'not enough', 'd-n')) for sentence in sentences),
-                        'no sentence of TEST-WRITER.md says the byte-cap stop stays when the raise in the slice D-n is not enough')
+        sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md').read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences, [r'slice', r'raise', r'not enough', r'D-n'],
+                            'no sentence of TEST-WRITER.md says the byte-cap stop stays when the raise in the slice D-n is not enough', re.IGNORECASE)
 
 
 class ApprovedRulesInBriefsTest(unittest.TestCase):

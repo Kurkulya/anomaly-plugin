@@ -230,11 +230,28 @@ class CostTest(Base):
         for part, dollars in (('input', 6), ('cache_write_5m', 7.5), ('cache_write_1h', 8),
                               ('cache_read', 0.2), ('output', 30)):
             self.assertAlmostEqual(parts[part], dollars, places=6, msg=part)
+        # AC-9: the same dollars per agent and price part; each agent's parts sum to its by_agent value
+        by_agent_part = cost.get('by_agent_part', {})
+        self.assertEqual(sorted(by_agent_part), ['a-opus', 'a-sonnet'])
+        for agent, expected in (('a-opus', dict(input=4, cache_write_5m=5, cache_write_1h=8, cache_read=0.2,
+                                                output=20)),
+                                ('a-sonnet', dict(input=2, cache_write_5m=2.5, cache_write_1h=0, cache_read=0,
+                                                  output=10))):
+            self.assertEqual(sorted(by_agent_part[agent]), sorted(parts), msg=agent)
+            for part, dollars in expected.items():
+                self.assertAlmostEqual(by_agent_part[agent][part], dollars, places=6, msg=f'{agent} {part}')
+            self.assertAlmostEqual(sum(by_agent_part[agent].values()), cost['by_agent'][agent], places=6)
         # AC-6: the old readings of the same transcript keep their meaning
         self.assertAlmostEqual(row['weighted'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) + (M + M * 1.25 + M * 5))
         self.assertEqual(row['tokens_by_agent']['a-opus']['cache_write'], 2 * M)
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) * 2)
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-sonnet'], M + M * 1.25 + M * 5)
+
+    def test_an_agents_by_agent_part_values_sum_exactly_to_its_by_agent_value_when_each_part_is_under_a_microdollar(self):
+        """AC-9: "equals exactly": parts of 4e-7, 3.75e-7 and 4e-7 dollars sum to 1.175e-6, so by_agent is 1e-6."""
+        cost = self.cost([self.call('h1', 'claude-haiku-5-5', 'a-tiny', inp=4, w5m=3, read=40)])
+        self.assertEqual(cost['by_agent']['a-tiny'], 0.000001)
+        self.assertEqual(round(sum(cost['by_agent_part']['a-tiny'].values()), 6), cost['by_agent']['a-tiny'])
 
     def test_the_main_sessions_dollars_are_in_by_agent_under_main_so_by_agent_sums_to_total(self):
         """AC-1 amended: a call with no agent is the main session's; tokens_by_agent keeps no `main` key (D-2)."""
@@ -501,6 +518,58 @@ class SubagentTest(Base):
         self.assertEqual((subagents['count'], subagents['by_type']), (2, {'Explore': 1, 'Plan': 1}))
         self.assertEqual(subagents.get('seconds_by_type'), {'Explore': 20, 'Plan': 0})
         self.assertEqual(subagents.get('seconds_by_model'), {'sonnet': 20, 'haiku': 0})
+
+    def test_a_message_to_a_spawn_over_300_seconds_after_its_previous_entry_is_a_late_resume_of_its_agent(self):
+        """AC-10: `subagents.late_resumes_by_agent` counts, per agent, the incoming messages (user entries that
+        are not tool results) that come more than 300 s after the spawn's previous entry; the task prompt
+        has no previous entry. The agent is the spawn's `attributionAgent`."""
+        def spawn(name, agent, entries):
+            self.subagent(name, [{**e, 'attributionAgent': agent} for e in entries],
+                          {'agentType': agent, 'model': 'sonnet'})
+        self.session([assistant(ts(0), 'm1')])
+        spawn('agent-a1', 'a-late', [user(ts(1), 'task'), assistant(ts(1, 10), 's1'),
+                                     result(ts(1, 20), 't1', 'ok'),
+                                     user(ts(7, 21), 'resume after 361 s'),      # late
+                                     assistant(ts(7, 30), 's2'),
+                                     user(ts(12, 30), 'resume after exactly 300 s'),   # not late
+                                     assistant(ts(12, 40), 's3'),
+                                     user(ts(20, 0), 'resume after 440 s')])      # late
+        spawn('agent-a2', 'a-late', [user(ts(2), 'task'), assistant(ts(2, 10), 'x1'),
+                                     user(ts(10, 0), 'resume after 470 s')])      # late: counts for the agent
+        spawn('agent-a3', 'a-quick', [user(ts(3), 'task'), assistant(ts(3, 10), 'y1'),
+                                      user(ts(5, 0), 'resume after 110 s'),
+                                      assistant(ts(5, 10), 'y2'),
+                                      result(ts(15, 0), 't2', 'a tool result is not a message')])
+        row, _ = self.summarize()
+        late = row['subagents'].get('late_resumes_by_agent', {})
+        self.assertEqual(late.get('a-late'), 3)
+        self.assertEqual(late.get('a-quick', 0), 0)
+
+    def test_a_spawn_whose_entries_lack_timestamps_adds_no_late_resume_and_is_counted_as_unknown(self):
+        """AC-11: such a spawn is counted in `subagents.unknown_spawns_by_agent`, per agent."""
+        self.session([assistant(ts(0), 'm1')])
+        entries = [user('', 'task'), assistant('', 's1'), user('', 'resume'), assistant('', 's2')]
+        for entry in entries:
+            del entry['timestamp']
+        self.subagent('agent-a1', [{**e, 'attributionAgent': 'a-blind'} for e in entries],
+                      {'agentType': 'a-blind', 'model': 'sonnet'})
+        self.subagent('agent-a2', [{**e, 'attributionAgent': 'a-seen'} for e in
+                                   (user(ts(1), 'task'), assistant(ts(1, 10), 's3'))],
+                      {'agentType': 'a-seen', 'model': 'sonnet'})
+        row, _ = self.summarize()
+        subagents = row['subagents']
+        self.assertEqual(subagents.get('unknown_spawns_by_agent', {}).get('a-blind'), 1)
+        self.assertNotIn('a-seen', subagents.get('unknown_spawns_by_agent', {}))
+        self.assertEqual(subagents.get('late_resumes_by_agent', {}).get('a-blind', 0), 0)
+
+    def test_a_meta_user_entry_after_a_long_gap_is_not_a_late_resume(self):
+        self.session([assistant(ts(0), 'm1')])
+        self.subagent('agent-a1', [{**e, 'attributionAgent': 'a-meta'} for e in
+                                   (user(ts(1), 'task'), assistant(ts(1, 10), 's1'),
+                                    {**user(ts(10, 0), 'meta note'), 'isMeta': True})],
+                      {'agentType': 'a-meta', 'model': 'sonnet'})
+        row, _ = self.summarize()
+        self.assertEqual(row['subagents'].get('late_resumes_by_agent', {}).get('a-meta', 0), 0)
 
     def test_subagent_tool_use_counts_but_not_human_prompts(self):
         self.session([user(ts(0), 'hello'), assistant(ts(0, 5), 'm1', tools=[('t1', 'Read', {})])])

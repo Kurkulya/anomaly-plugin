@@ -125,6 +125,25 @@ class BuildCloseTest(BundleCase):
         self.assertEqual(self.read_ticket(), STARTED_TEXT)
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
+    def test_with_its_wide_counts_adds_the_model_pick_wide_tally_between_ticket_result_and_worklog_add(self):
+        """Cost-levers ticket 02, AC-7."""
+        code, out, err = self.close('--model-pick-wide-accepted', '0', '--model-pick-wide-rejected', '1')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('Status: done', self.read_ticket())
+        self.assertEqual([(row['lens'], row['accepted'], row['rejected'])
+                          for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('model_pick_wide', 0, 1)])
+        tallied, logged = self.positions(out, 'tally: model_pick_wide', 'work unit: unit build')
+        self.assertLess(tallied, logged)
+
+    def test_one_model_pick_wide_count_alone_is_refused_before_any_step_runs(self):
+        """Cost-levers ticket 02, AC-7: the pair is checked before `ticket result` writes."""
+        code, out, err = self.close('--model-pick-wide-accepted', '1')
+        self.assertEqual(code, 2, (out, err))
+        self.assertNotIn('unrecognized', err)
+        self.assertIn('--model-pick-wide-rejected', err)
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
     def test_a_docs_path_that_is_not_a_folder_is_refused_before_any_step_runs(self):
         """`--docs` would fail inside `worklog add`, after `ticket result` had written `Status: done`."""
         code, out, err = self.close('--docs', str(self.root / 'missing'))

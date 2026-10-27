@@ -24,7 +24,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci log <integration tip> --hom
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" seams prune <seams.md> --merge <merge sha> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" seams add <seams.md> --name '<seam>' --owner '<owner>' --replaces '<old way>' --ticket <NN>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build close <unit folder>/NN --feature <work-unit key> --session ${CLAUDE_SESSION_ID} --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --model-pick-accepted <n> --model-pick-rejected <n> --docs <work-unit folder> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build close <unit folder>/NN --feature <work-unit key> --session ${CLAUDE_SESSION_ID} --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --model-pick-accepted <n> --model-pick-rejected <n> --model-pick-wide-accepted <n> --model-pick-wide-rejected <n> --docs <work-unit folder> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --stage build '<event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file <printed path>
@@ -64,23 +64,23 @@ Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled
 
 Review → verify → CI check → merge → close. "Stop before Merge" (a runner of `conduct`'s parallel wave): Start through verify and the CI check, then hand back the ticket branch tip without merging. `conduct` enters at Merge with it: no Start (no second `worklog start`, no `git switch` of `<wt>`), no Implement; key, `ports` and branches as Start says; first the CI check on the current integration tip; the Close takes the runner's counts. [P7, D-49]
 
-**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, small diff, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". Every fix round goes to the same warm implementer, which fixes Blocker and High until none open or `high_cap` stops; any fix round gets a delta round. A Blocker or High open after 2 fix rounds: `high_cap` (`ports` line) asks: one more round, or a simpler design (the ticket stops)? `auto`: once per ticket, `log add` `auto: high_cap → one more round`; still open: ask.
+**Review** [I20, I21]. `anomaly:review` in ticket mode (combined: docs-only, small diff, ROUTES.md) on `<integration>...<ticket tip>`, with its inputs, the open tickets calling this code, and "last review: no". A fix round with a Blocker or High open stays with the same warm implementer until none open or `high_cap` stops; a fix round of only Medium, Low or Nit findings goes to a fresh `anomaly:fix` on the `implement` role and effort, with [BRIEFS.md](BRIEFS.md) filled, its fix-round line included, for the ticket, the findings and the diff; any fix round gets a delta round. A Blocker or High open after 2 fix rounds: `high_cap` (`ports` line) asks: one more round, or a simpler design (the ticket stops)? `auto`: once per ticket, `log add` `auto: high_cap → one more round`; still open: ask.
 
 **Verify**, after the last review fix (pending verdict, I15). Each step that applies:
 1. The agent's touched tests.
 2. One full verify: `command verify` with `run_in_background`, no changed-only selection, even after agent green, and wait for its notice before `ticket verified`; the ticket tip does not move while it runs; behaviour ticket with UI ACs: step 4's `ui_check` runs at the same time, `ticket verified` after both pass; `look` ACs: ROUTES.md (wave check only in a wave). [I16, I18]
 3. `Tests:` says e2e: `command e2e` on the area specs plus `--only-changed`; full e2e only in CI. [I17]
-4. `Tests:` says UI: the `ui_check` port, `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
+4. `Tests:` says UI: the `ui_check` port, `anomaly:ui-check` on the `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]
 
-No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the same agent fixes it, a delta round, verify again. Then `build verify`.
+No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's first implementer fixes it, a delta round, verify again. Then `build verify`.
 
 **CI check** [I29, O20, O21]. `ci log` (in `build verify`, or alone) on the integration tip. Exit 0: merge (say "no CI gate" if printed); 1: stop; 3 running or 5 no pipeline: merge, say so (`build verify`'s stop line is expected); 2 or 4: stop, report, never green.
 
 **Merge** [I30, P8, P9, I31], on the integration branch:
 1. `check pre-merge`. A failed line or exit 2: no merge.
 2. `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. Conflict: `git merge --abort`; the same agent merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `build verify` on the new tip; back to 1.
+3. Conflict: `git merge --abort`; the ticket's first implementer merges the integration tip into its branch; then verify, the review's conflict-merge round (name the conflicted files) and `build verify` on the new tip; back to 1.
 4. Lockfile changed: name each new dependency to the user, then `command install`. Codegen inputs changed: `command codegen` (pending verdict, I38).
 5. `git branch -d <ticket branch>`. Never push.
 
@@ -88,7 +88,7 @@ No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Fai
 1. `seams prune`. An `ambiguous:` line: ask the user.
 2. `seams add` per new single-owner seam, after a grep for a second owner; owner as `` `<path>` (`name`, …) ``.
 3. `ticket result`: `--branch` and every count, 0 included (resuming: only the counts you know); `--open` lists flakes and kept findings, if any.
-4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--model-pick-rejected 1`, else `--model-pick-accepted 1`, the other 0. Resuming (count unknown): add no line.
+4. `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no `model_pick` line; no `Model:` line counts as `implement`): its `fix rounds` (`--fix-rounds` passed) 2 or more: `--model-pick-rejected 1`, else `--model-pick-accepted 1`, the other 0. `implement_wide`: `model_pick_wide` alike, 2 or more `--model-pick-wide-rejected 1`, else `--model-pick-wide-accepted 1`. Resuming (count unknown): add no line.
 5. `build close` runs steps 3, 4 (no line: no `--model-pick-*`), then `worklog add`. A `build close` that stopped after a step that writes is never run again: stop and ask.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (`last_ticket` `auto`: yes if `frontier` lists no startable ticket, exit 1 too; `log add` `auto: last_ticket → <yes|no>`): `lens tally sum`, then `observe apply --file <printed path>`, and, only if the user called you directly (not `conduct`), `anomaly:observe` auto mode.
 

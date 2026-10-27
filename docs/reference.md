@@ -153,7 +153,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -194,7 +194,7 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>]
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs; its app facts come from the repo layer. With `explore.md`, it compares each `look` AC's screen with its reference file, and it writes the `look` report under the unit's `proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; its app facts come from the repo layer. With `explore.md`, it compares each `look` AC's screen with its reference file, and it writes the `look` report under the unit's `proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
 | `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
@@ -215,16 +215,18 @@ override file (other commands use the first line). An extend port lists every su
 `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
 (`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
 one `anomaly:` line naming the role and its file, the profile or the override file. Without the
-key: `explore` sonnet, `implement` sonnet, `implement_wide` opus, `digest` sonnet, `survey`
+key: `explore` sonnet, `implement` sonnet, `implement_wide` sonnet, `digest` sonnet, `survey`
 sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
 opus, `stress` (the stress agent) opus. A repository's override file may set
 `models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
 the profile's (see the override file below). `review_code`, `review_feature` and
 `review_security` are optional per-lens roles: one left out takes the value of `review` and prints
-the source of `review` too (`[profile]` when the profile sets only `review`). A model or effort
+the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`,
+the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code`
+instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort
 change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
 lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
-[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)).
+[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
 `ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
 `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
@@ -317,7 +319,7 @@ keep the profile's, a blank entry (`go:`) is not set, and lines without a stack 
 profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
 own and uses the line without a stack; a model role or user stop prints its core default with the
 source `override`, and `review_code`, `review_feature` or `review_security` takes the value and source of
-`review`. A line `none` without a stack drops the profile's lines without a stack and the other
+`review` (`review_combined`: of `review_code`). A line `none` without a stack drops the profile's lines without a stack and the other
 lines without a stack in the same override block (`conventions:` `none` `docs/x.md` keeps neither
 line): the port's line without a stack prints its core default with the source `override`, and
 the named stacks still merge. The key itself set to `none` drops the whole map: every stack,
@@ -376,13 +378,14 @@ command hook_path = [unresolved]
 command byte_caps = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet [core default]
-model implement_wide = opus [core default]
+model implement_wide = sonnet [core default]
 model digest = sonnet [core default]
 model survey = sonnet [core default]
 model review = opus [core default]
 model review_code = opus [core default]
 model review_feature = opus [core default]
 model review_security = opus [core default]
+model review_combined = opus [core default]
 model deep_analysis = opus [core default]
 model browse = sonnet [core default]
 model orchestrate = opus [core default]
@@ -444,7 +447,7 @@ Everything under `home`:
 | `INDEX.md` | the ranked backlog, generated by `index`; do not edit by hand |
 | `metrics.jsonl` | one row per main session: counts, normalized shapes and identifiers only |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
-| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
+| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
@@ -624,6 +627,14 @@ existed lack them; `measure --full` adds them, but only for transcripts still on
 stays in the span keys only. Rows scanned before these fields existed lack them; `measure --full`
 fills them, but only for transcripts still on disk.
 
+`late_resumes_by_agent` counts, per agent (the `attributionAgent` of the spawn's entries), the
+late resumes: an incoming message (a `user` entry that is not a tool result, meta or compact-summary entry) that arrives more than
+300 seconds (`LATE_RESUME_SECONDS`) after the spawn's previous entry, when a 5-minute prompt cache
+has expired. A spawn's first entry, the task prompt, has no previous entry and never counts. A spawn
+file with no parseable timestamp adds no late resume and is counted in `unknown_spawns_by_agent`.
+An agent with a count of 0 is left out of its table, and a key is left out when no agent has a
+count. Rows scanned before these keys existed lack them; `measure --full` adds them, but only for transcripts still on disk.
+
 After `weighted tokens:`, the summary prints one `subagent seconds:` line: the `seconds_by_type`
 of all rows added up per agent type, largest first (for example
 `subagent seconds: Plan 90, Explore 60, general-purpose 10`). Types with equal totals are ordered
@@ -663,9 +674,16 @@ the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_a
 (`claude-opus-5-5` is Opus 5.5); a Haiku call whose prompt is over `LONG_PROMPT_TOKENS` takes the
 higher Haiku row (`LONG_PROMPT_PRICES`). A call whose model id matches no row adds no dollars, is
 never guessed, and is counted per model in `unpriced_calls_by_model`; its agent shows in
-`by_agent` with 0, its model is left out of `by_model`. Each dollar value is rounded to 6
-decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
+`by_agent` with 0, its model is left out of `by_model`. Each dollar value except those of
+`by_agent_part` is rounded to 6 decimals. Rows scanned before these fields existed lack them; `measure --full` fills them, but
 only for transcripts still on disk.
+
+`cost_usd.by_agent_part` splits the same dollars per agent and price part (`{agent: {input,
+cache_write_5m, cache_write_1h, cache_read, output}}`, the agents of `by_agent`, `main` included).
+Both come from the same per-call dollars, so an agent's parts, added up and rounded to 6 decimals,
+equal its `by_agent` value (the parts themselves are not rounded); an
+unpriced call adds 0 to every part. Rows scanned before this field existed lack it; `measure --full`
+fills it, but only for transcripts still on disk.
 
 After the `subagent seconds` lines, the summary prints one `not measured:` line when the
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example
@@ -862,7 +880,7 @@ days ago are offered as `stale` (`offer stale`), a closed status that their next
 once are never offered. Two open
 anomalies of the same kind are near-duplicates when they share a target and category and their
 summaries or proposed fixes share at least 30% of their words, or when their signatures share at least 60% of their words; records that are linked this way are printed
-as one group, 5 groups at most. Each lens (a review lens, or `model_pick`)
+as one group, 5 groups at most. Each lens (a review lens, `model_pick` or `model_pick_wide`)
 shows accepted findings over all findings, summed over `lenses.jsonl`, under the heading `## Lenses`.
 A lens with `serious` counts (see lens tally) ends its line with `; <S> serious of <A> accepted`, both
 summed over only the lines that have a `serious` count, so older lines do not lower it (`lens_rates`
@@ -2211,7 +2229,7 @@ never the spec or stories file.
   extending an existing test first. The skill runs it, confirms it fails for the right reason,
   commits it alone and records it with `ticket red`. A ticket with no `behaviour` AC gets no test writer and no `Red:` line; its `look` and `measure` ACs are proven with `ticket proof` (the route, `ROUTES.md`).
   An untagged docs-only ticket still records `ticket red --changed` instead of a red step.
-- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent
+- **Proof** (`ROUTES.md`), in the verify, before the merge check. For `look` ACs the `ui_check` agent (`anomaly:ui-check`)
   writes its report to `.anomaly/<unit>/proof/<NN>-look.md` and copies its screenshots beside it,
   the one `.anomaly` write that is no CLI call; only a report with every `look` AC met becomes
   `ticket proof`, and a `measure` value only when it meets the AC. A `look` ticket of a parallel
@@ -2233,15 +2251,19 @@ never the spec or stories file.
   verify`: `ticket verified`, then `ci log` on the integration tip), the merge (`check pre-merge`, then
   `git merge --no-ff` with the subject `chore(<scope>): merge <NN-slug>`; when the lockfile
   changed, it names each new dependency to you before it runs the install), and the close
-  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` tally, `worklog add`).
+  (`seams prune`, `seams add`, then `build close`: `ticket result`, a `model_pick` or `model_pick_wide` tally, `worklog add`).
+  A review fix round with a Blocker or High open stays with the same warm implementer; a round of
+  only Medium, Low or Nit findings goes to a fresh `anomaly:fix` on the `implement` model role and
+  effort, briefed with the ticket, the findings and the diff. A real verify failure and a merge
+  conflict go to the ticket's first implementer, also after an `anomaly:fix` round.
   In a parallel wave a runner is told "stop before Merge": it runs from the start through the CI check and hands
   back the ticket branch tip without merging; `conduct` then enters at the merge with it, with no
   second start or implement step: first the CI check on the current integration tip, and the
   close takes the runner's counts. Every commit and merge message goes through a
   scratchpad file and `-F`. `build` never pushes. The `model_pick` tally is for an `implement`
-  ticket (a ticket with no `Model:` line counts as `implement`; `implement_wide` adds no line):
-  rejected 1 when its `fix rounds` is 2 or more, else accepted 1; a resumed build that does not know the
-  count adds no line.
+  ticket (a ticket with no `Model:` line counts as `implement`; `implement_wide` adds no `model_pick` line):
+  rejected 1 when its `fix rounds` is 2 or more, else accepted 1; an `implement_wide` ticket adds a
+  `model_pick_wide` line by the same rule; a resumed build that does not know the count adds no line.
   `build` tells `review` "last review: no"; after the close, when its caller said "last review:
   yes" (you, or `conduct` with one ticket), it runs `lens tally sum` and `observe apply` itself. When
   you called it without saying "last review: yes" or "no", it asks at its close whether this is the
@@ -2352,7 +2374,7 @@ The modes, in one line each (the full dispatch table is in
 The plugin ships five read-only reviewer agents in `plugins/anomaly/agents/`: the three code-review
 ones, `anomaly:plan`, the planning gate's, and `anomaly:docs`, the docs check (below the table). Only
 the `review` skill dispatches the first four, and it passes the model and effort of its lens model
-role: `review_code` for `anomaly:code`, `review_feature` for `anomaly:feature`, `review_security`
+role: `review_code` for `anomaly:code` in ticket, delta and cumulative mode, `review_combined` in combined mode, `review_feature` for `anomaly:feature`, `review_security`
 for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. No agent file pins one. Each
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
 fewer and a file of 6 KB or less. Two more read-only agents are readers, not reviewers:
@@ -2366,8 +2388,13 @@ and keeps the same limits. Three more agents are not read-only either
 `anomaly:runner`, the build runner `conduct` dispatches. They pin no model
 and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it argues against a
 draft recommendation under one stress lens and replies with its findings, and the main session
-writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md); twelve
-agents in all). It pins no model and keeps the same limits.
+writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It pins
+no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check` port's
+walkthrough: it sets no tools line, so it inherits the host's browser tools, and denies Edit and
+NotebookEdit; it writes only its report files. It pins no model and keeps the same limits. The
+fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low or Nit findings in `build`:
+it makes the fixes its brief names and commits them, with the implementer's tools (fourteen agents
+in all). It pins no model and keeps the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2383,6 +2410,8 @@ agents in all). It pins no model and keeps the same limits.
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
+| `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); no tools line, so the host's browser tools; denies Edit and NotebookEdit and writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
+| `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
@@ -2715,7 +2744,7 @@ several times in a session (a delta round after a fix, a second ticket). The rev
 each reviewer's counts over its rounds with `lens tally add`, once when that reviewer is done,
 and, after the session's last review, sums them with `lens tally sum` and runs one
 `observe apply --file <path>`, so home holds the session's totals per lens; a later sum of the
-session replaces that line. `build` adds its `model_pick` line at
+session replaces that line. `build` adds its `model_pick` or `model_pick_wide` line at
 each close and sums after the close when its caller said "last review: yes".
 
 - `lens tally add` appends `{session, lens, accepted, rejected}` to `lens-tally.jsonl` in the data
@@ -2733,10 +2762,10 @@ each close and sums after the close when its caller said "last review: yes".
   `anomaly_loop/lens.py`).
 - The lens names are fixed: `code`, `feature`, `security` (the core reviewers `anomaly:code`,
   `anomaly:feature`, `anomaly:security`), `plan` (the plan-gate reviewer `anomaly:plan`),
-  `interview` (the interview's recommendations), `model_pick` (`build`'s verdict on a ticket's
-  model pick) and each environment reviewer's adapter name from the `reviewers` port (see Ports and the
-  repo layer). Any other name is one `anomaly:` line that lists the allowed names, exit 2, and
-  nothing is written.
+  `interview` (the interview's recommendations), `model_pick` and `model_pick_wide` (`build`'s
+  verdict on an `implement` and an `implement_wide` ticket's model pick) and each environment
+  reviewer's adapter name from the `reviewers` port (see Ports and the repo layer). Any other name
+  is one `anomaly:` line that lists the allowed names, exit 2, and nothing is written.
 - `--revised <n>` counts the accepted findings whose fix differed from the one the reviewer
   proposed, so it is at most `--accepted` (more is one `anomaly:` line naming both counts, exit
   2). The tally line, the batch line and the home line gain `revised` only when it is passed;
@@ -2880,7 +2909,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | --- | --- |
 | `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
-| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `worklog add --stage build` |
+| `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
 | `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, only when `--item` is given |
 
@@ -2890,7 +2919,7 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
-run without it. `build close` refuses one model_pick count given alone, and `review close` refuses
+run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, before any step runs; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
 
 ## Command line
@@ -3634,7 +3663,12 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0010](adr/0010-static-guard-rails-read-live-deny-rules.md) static guard rails read the live deny rules, [0039](adr/0039-metrics-price-tokens-at-list-price.md) metrics price tokens at list price,
 [0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md) a lever passes an A/B replay before it lands,
 [0041](adr/0041-decide-is-a-skill-beside-research.md) decide is a skill beside research,
-[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent.
+[0042](adr/0042-stress-lenses-run-in-one-stress-agent.md) the stress lenses run in one stress agent,
+[0043](adr/0043-a-plain-change-merges-without-an-ab-replay.md) a plain change merges without an A/B replay,
+[0044](adr/0044-build-verify-runs-in-the-background.md) build's full verify runs in the background,
+[0046](adr/0046-a-small-behaviour-diff-gets-a-combined-review.md) a small behaviour diff gets a combined review,
+[0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md) a lever under the A/B floor merges on a direct measure and a calendar guard,
+[0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B.
 
 ## The decide skill
 

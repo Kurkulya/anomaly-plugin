@@ -60,7 +60,8 @@ def register(commands, common):
     verify.add_argument('--repo', help=gitrepo.REPO_HELP)
     verify.set_defaults(handler=run_build_verify)
     close = build_actions.add_parser('close', parents=[common],
-                                     help='ticket result, the model_pick tally (only with both counts), worklog add')
+                                     help='ticket result, the model_pick and model_pick_wide tallies (each only with '
+                                          'both its counts), worklog add')
     close.add_argument('ticket', help='path of the ticket file')
     close.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
     close.add_argument('--session', required=True, help='the session id (one word)')
@@ -74,6 +75,10 @@ def register(commands, common):
                        help='the model_pick tally: accepted (given with --model-pick-rejected, or not at all)')
     close.add_argument('--model-pick-rejected', type=records.count_option,
                        help='the model_pick tally: rejected (given with --model-pick-accepted, or not at all)')
+    close.add_argument('--model-pick-wide-accepted', type=records.count_option,
+                       help='the model_pick_wide tally: accepted (given with --model-pick-wide-rejected, or not at all)')
+    close.add_argument('--model-pick-wide-rejected', type=records.count_option,
+                       help='the model_pick_wide tally: rejected (given with --model-pick-wide-accepted, or not at all)')
     close.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
     close.add_argument('--docs', help='a folder, as --docs of `worklog add`')
     close.add_argument('--repo', help=gitrepo.REPO_HELP)
@@ -157,8 +162,11 @@ def run_build_verify(args, environ):
 
 
 def run_build_close(args, environ):
-    if (args.model_pick_accepted is None) != (args.model_pick_rejected is None):
-        raise cli.UsageError('build close: give --model-pick-accepted and --model-pick-rejected together, or neither')
+    picks = ((lens.MODEL_PICK_LENS, 'model_pick'), (lens.MODEL_PICK_WIDE_LENS, 'model_pick_wide'))
+    for _, dest in picks:
+        if (getattr(args, f'{dest}_accepted') is None) != (getattr(args, f'{dest}_rejected') is None):
+            flag = dest.replace('_', '-')
+            raise cli.UsageError(f'build close: give --{flag}-accepted and --{flag}-rejected together, or neither')
     if args.ticket_number is not None:
         records.check_ticket_number('build close: --ticket', args.ticket_number)
     if args.docs is not None:
@@ -166,11 +174,12 @@ def run_build_close(args, environ):
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
               *passed(args, [('--repo', 'repo')])]
     steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]
-    if args.model_pick_accepted is not None:
-        steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                          [f'--session={args.session}', '--lens=model_pick',
-                           *passed(args, [('--accepted', 'model_pick_accepted'),
-                                          ('--rejected', 'model_pick_rejected')])]))
+    for name, dest in picks:
+        if getattr(args, f'{dest}_accepted') is not None:
+            steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
+                              [f'--session={args.session}', f'--lens={name}',
+                               *passed(args, [('--accepted', f'{dest}_accepted'),
+                                              ('--rejected', f'{dest}_rejected')])]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=build', f'--session={args.session}',
                        *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs')])]))

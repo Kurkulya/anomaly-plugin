@@ -22,7 +22,7 @@ Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`,
 - Tokens per dispatch depend on what an actor loads in one run, so the budget is set where the cost is.
 - Seven numbers are easier to keep than 47, and 10% headroom (against a third today) asks the user much sooner.
 - No equal-cut rule: at zero headroom no file could grow, and the build brief forbids cutting rule text to fit.
-- Keeping the `byte_caps` line shape leaves every skill text unchanged except one phrase in slice (`(path, actor, new budget)`). ADR-0043 calls a change a lever when it changes "what a skill tells the model to do" (ADR-0043:5), so that phrase may make this a lever, not a plain change; the user decided the phrase and the sort is left open.
+- Keeping the `byte_caps` line shape leaves every skill text unchanged except one phrase in slice. The slice phrase `(path, actor, new budget)` is a lever under ADR-0043:5. It merges without an A/B replay by the user's waiver (2026-10-27), because it only names the `ACTOR_BUDGETS` entry a raise edits, slice's steps stay the same, and it has no speed or cost effect an A/B could see.
 
 ## Alternatives rejected
 

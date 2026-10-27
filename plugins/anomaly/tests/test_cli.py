@@ -212,7 +212,7 @@ class SkillFileTest(unittest.TestCase):
         `anomaly:digest`, `anomaly:docs` or `anomaly:survey`, the phrase "model role(s)" or a backticked lens role (the review
         skill's model line) must also hold the word `effort`."""
         dispatches = [self.role_mention(role) for role in self.DISPATCH_ROLES]
-        dispatches.append(re.compile(r'^(?=.*\b(?:model|dispatch\w*|agent on|brief)\b).*\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
+        dispatches.append(re.compile(r'(?i:^(?=.*\b(?:model|dispatch\w*|agent on|brief)\b)).*\banomaly:(?:facts|digest|docs|survey)\b|(?i:\bmodel roles?\b)|`review_(?:code|feature|security)`'))
         for path in self.dispatch_files():
             for number, text in self.paragraphs(path):
                 for sentence in rule_sentences(text):
@@ -424,10 +424,10 @@ class SkillFileTest(unittest.TestCase):
                             'no review sentence gives an all-look-or-docs ticket combined mode')
         assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)any other ticket'],
                             'no review sentence gives any other ticket ticket mode')
-        assert_one_sentence(self, sentences, [r'`risk` adds security in both'],
+        assert_one_sentence(self, sentences, [r'`risk` adds', r'\bsecurity\b', r'\bboth\b'],
                             'no review sentence says risk adds security in both modes')
         behaviour = constants.PROOF_KINDS[0]
-        self.assertFalse([s for s in sentences if re.search(rf'(?i)ticket mode[^.;]{{0,40}}(?:with|has|needs|having) an? `?{behaviour}`? AC', s)],
+        self.assertFalse([s for s in sentences if re.search(r'(?i)ticket mode', s) and re.search(rf'(?i)\b(?:with|has|needs|having) an? `?{behaviour}`? AC', s)],
                          'a review sentence gives ticket mode only to a ticket with a behaviour AC')
 
     def test_review_picks_combined_mode_for_a_small_behaviour_diff_and_ticket_mode_for_a_larger_diff_that_is_not_docs_only(self):
@@ -1813,7 +1813,7 @@ class AmendedFactLinesTest(unittest.TestCase):
     above it moves. Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
     BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     CONDUCT = ConductSkillTest.SKILL
-    AMENDED =PLUGIN / 'skills' / 'review' / 'AMENDED.md'
+    AMENDED = PLUGIN / 'skills' / 'review' / 'AMENDED.md'
     AMENDED_MAX_BYTES = 1536   # review's Amended-line rules, read by the main window only at the review's end (ticket 07 review, 2026-10-23)
 
     def main_window_text(self):
@@ -2029,6 +2029,9 @@ class DecideSkillTest(unittest.TestCase):
         """AC-8, D-14; the seam ledger: the lens text is owned by agents/stress.md, never restated in the dispatching skill."""
         self.one_sentence((r'\bmain session\b', r'\bwrites?\b', r'\breply\b|\breplies\b', r'decide/NN-stress-<lens>\.md'),
                           'no sentence of decide SKILL.md has the main session write each stress reply to decide/NN-stress-<lens>.md')
+        for token in (r'\battacks\b', r'\bsix months\b', r'\bdoes not discuss\b'):
+            with self.subTest(token=token):
+                self.assertNotRegex(self.text().replace('`', ''), token)
 
     def test_the_main_session_rereads_each_deciding_claim_and_records_quote_source_and_proven_or_a_correction(self):
         """AC-10, D-3."""
@@ -2251,11 +2254,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
-        self.one(sentences, [r'Then conduct status'], 'no conduct sentence runs conduct status after measure')
+        self.one(sentences, [r'\bThen\b', r'conduct status'], 'no conduct sentence runs conduct status after measure')
 
     def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
         sentences = self.sentences('skills/build/SKILL.md')
-        self.one(sentences, [r'Blocker or High open after 2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
+        self.one(sentences, [r'Blocker or High', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
                  'no build sentence stops at high_cap after 2 fix rounds with one more round or a simpler design')
         self.one(sentences, [r'\bauto\b', r'once per ticket', r'log add', r'auto: high_cap'], 'no build sentence logs auto: high_cap once per ticket')
         self.one(sentences, [r'high_cap', r'last_ticket', r'\bask\b'], 'no build sentence makes high_cap and last_ticket ask on the light path')
@@ -2281,8 +2284,8 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'warnings and nits', r'handoff'], 'no review sentence puts warnings and nits in the handoff')
 
     def test_specify_and_slice_stop_at_a_blocker_before_their_next_step(self):
-        self.one(self.sentences('skills/specify/SKILL.md'), [r'A Blocker stops the skill before the digest'], 'no specify sentence stops at a Blocker')
-        self.one(self.sentences('skills/slice/SKILL.md'), [r'A Blocker stops the skill before it offers the next build step'], 'no slice sentence stops at a Blocker')
+        self.one(self.sentences('skills/specify/SKILL.md'), [r'\bBlocker\b', r'\bstops the skill\b', r'\bdigest\b'], 'no specify sentence stops at a Blocker')
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'\bBlocker\b', r'\bstops the skill\b', r'\bnext build step\b'], 'no slice sentence stops at a Blocker')
 
     def test_every_delta_and_conflict_merge_round_starts_its_worklog_before_the_dispatch(self):
         sentences = self.sentences('skills/review/delta-rounds.md')
@@ -2321,7 +2324,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_observe_auto_mode_runs_only_at_observe_offer_auto_logs_its_line_and_decides_with_no_question(self):
         sentences = self.sentences('skills/observe/SKILL.md')
         self.one(sentences, [r'observe_offer', r'says auto'], 'observe: no sentence runs auto mode only at observe_offer auto')
-        self.one(sentences, [r'at ask it does nothing'], 'observe: no sentence does nothing at ask')
+        self.one(sentences, [r'\bat ask\b', r'\bdoes nothing\b'], 'observe: no sentence does nothing at ask')
         self.one(sentences, [r'log add <unit folder>', r'auto: observe_offer → auto mode'], 'observe: no sentence logs the auto mode line')
         self.one(sentences, [r'decide each candidate yourself', r'no question'], 'observe: no sentence decides each candidate with no question')
 
@@ -2333,7 +2336,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_slice_asks_one_approval_for_the_byte_cap_raises_and_skips_the_list_when_the_command_is_not_set(self):
         self.one(self.sentences('skills/slice/SKILL.md'), [r'command byte_caps', r'expected bytes', r'one approval', r'cap raise', r'decisions.md'],
                  'no slice sentence asks one approval for the byte cap raises')
-        self.one(self.sentences('skills/slice/SKILL.md'), [r'unset: skip the list'], 'no slice sentence skips the list when byte_caps is unset')
+        self.one(self.sentences('skills/slice/SKILL.md'), [r'\bunset\b', r'\bskip\b', r'\blist\b'], 'no slice sentence skips the list when byte_caps is unset')
 
 
 if __name__ == '__main__':

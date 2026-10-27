@@ -2292,7 +2292,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')
-        self.one(sentences, [r'mr finish', r'--open', r'--breaking'], 'no conduct sentence runs mr finish with --open and --breaking')
+        self.one(sentences, [r'mr finish', r'--open for each', r'--breaking for each'], 'no conduct sentence runs mr finish with --open and --breaking')
         self.one(sentences, [r'anomaly:review delta', r'pre-merge tip', r'\bwarm\b', r'last review: yes'], 'no conduct sentence runs a warm delta round on the fix merge')
         lines = self.cli_lines('skills/conduct/SKILL.md', 'mr finish')
         self.assertTrue(len(lines) == 1 and '<unit>' in lines[0], lines)

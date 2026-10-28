@@ -157,7 +157,7 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
     the `commit:` line, and the `top:` lines as the three highest scores.
 
 Done when every candidate is recorded, written to memory, or dropped by the user (in auto mode,
-by its rules below).
+by the auto mode rules).
 
 **Auto mode.** Read [AUTO.md](AUTO.md) when a caller says "auto mode".
 

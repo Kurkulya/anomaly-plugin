@@ -14,9 +14,8 @@ Be a critic, not a fan. An input that merely sounds good is not a reason to chan
 ## 1. Check whether it was seen before
 
 Run this with the Bash tool. The plugin fills in the paths before you see this text, so do
-not change them. Keep the quoting as written: the home value stays in single quotes, because
-Claude Code leaves it unfilled in skill text (ADR-0001), and the script then falls back to the
-default home.
+not change them. Keep the quoting as written: the home value stays in single quotes; the
+script then falls back to the default home.
 
 How to pass text to the script, so that no quote or `$` in it can break the command:
 

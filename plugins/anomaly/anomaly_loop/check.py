@@ -6,7 +6,7 @@
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
               work-unit folder, or in an ad-hoc ticket; each stale or missing line is one line, exit 1
   stories     exit 1 when stories.md or decisions.md of a work unit breaks the shapes in
-              docs/formats.md; oversize files only warn
+              docs/formats.md; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
               anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
@@ -382,6 +382,52 @@ def decisions_errors(text, folder, look_up_owners=True, adr_folder=ADR_FOLDER_CO
     return errors
 
 
+COMMIT_HASH = re.compile(r'\b[0-9a-f]{7,40}\b')
+QUOTE_BEFORE_CITE = re.compile(r'`([^`]+)` \(`?$')
+CITE_QUOTE_LINES = 2
+
+
+def decisions_cite_warnings(text, root):
+    """Warnings for the `path:NN` cites of the `- D-<n>:` lines of decisions.md, each path read from the repo
+    `root`: a file that is not there, a line past its end, and a backticked quote right before the cite (as
+    in "`name` (`path:NN`)") that is not on the cited line or within 2 lines of it. A bare `:NN` is checked
+    against the last full path cite before it on the line. A line that names a commit hash (7 to 40 hex
+    characters) is skipped, and so is an indented line (an `Amended` line)."""
+    warnings = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not D_LINE.match(line) or COMMIT_HASH.search(line):
+            continue
+        d_n = line.split(':', 1)[0][2:]
+        path = None
+        for match in CITE.finditer(line):
+            cite = match.group()
+            bare = cite.startswith(':')
+            if bare:
+                if path is None:
+                    continue
+            elif line.endswith(HOST_PREFIXES, 0, match.start()):
+                path = None
+                continue
+            else:
+                path = cite.rsplit(':', 1)[0]
+            cited = int(cite.rsplit(':', 1)[1])
+            where = f'decisions.md:{number}: {d_n} cites {path}:{cited}'
+            target = root / path
+            if not target.is_file():
+                warnings.append(f'{where}, but {path} is not a file under the repo root')
+                continue
+            file_lines = target.read_text(encoding='utf-8', errors='replace').splitlines()
+            if cited > len(file_lines):
+                warnings.append(f'{where}, but {path} has {len(file_lines)} lines')
+                continue
+            quoted = QUOTE_BEFORE_CITE.search(line, 0, match.start())
+            if quoted is not None:
+                near = file_lines[max(cited - 1 - CITE_QUOTE_LINES, 0):cited + CITE_QUOTE_LINES]
+                if not any(quoted.group(1) in near_line for near_line in near):
+                    warnings.append(f'{where}, but `{quoted.group(1)}` is not within {CITE_QUOTE_LINES} lines of it')
+    return warnings
+
+
 def logged_ac_ids(text):
     """(ids, errors) for the `specify:` lines of log.md, read with log.LINE (a line of another shape is not
     read): ids maps each AC id to the number of the first line that names it, in order; a `specify:` line
@@ -414,7 +460,8 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
     """(errors, warnings) for a work-unit folder, each a list of one-line strings; `adr_folder` is the folder
     where an ADR owner is looked up besides the adr/ of a unit folder. A missing
     stories.md is an error line; a missing decisions.md or log.md is empty (no decisions, no
-    recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn. A folder that is not
+    recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn, and so do the cites of
+    the `- D-n:` lines (decisions_cite_warnings, read from `<root>`). A folder that is not
     `<root>/.anomaly/<unit>` gets one layout error and no owner lookup, since `<root>` is found from that
     layout."""
     folder = unit_folder(folder)
@@ -443,6 +490,8 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
         errors.extend(decisions_errors(decisions_text, folder, in_layout, adr_folder))
         if len(decisions_text.encode('utf-8')) > DECISIONS_WARN_BYTES:
             warnings.append('decisions.md: over 8 KB; consider moving settled decisions out')
+        if in_layout:
+            warnings.extend(decisions_cite_warnings(decisions_text, folder.resolve().parent.parent))
     return errors, warnings
 
 
@@ -459,6 +508,8 @@ TICKET_NUMBER = re.compile(rf'^(\d{{{TICKET_NUMBER_DIGITS}}})-')
 # A match starts only at a token head (no path char, or one `/` that itself starts a token, before it).
 LINE_ANCHOR = re.compile(r'(?<![\w.-])(?<![\w.-]/)(?:[\w.-]+/)*\.*[\w-][\w.-]*\.[A-Za-z]\w*:\d+\b')
 HOST_PREFIXES = ('://', '@')
+# A cite of decisions.md is a path:NN (LINE_ANCHOR) or a bare :NN that follows a path cite on the same line.
+CITE = re.compile(LINE_ANCHOR.pattern + r'|(?<![\w.:/-]):\d+\b')
 
 
 def line_anchor(body):
@@ -797,7 +848,10 @@ def register(commands, common):
                      'and in the adr/ of every unit folder)\n'
                      'and carries no TODO(<owner>, revisit YYYY-MM-DD) key with a real date, a work-unit folder\n'
                      'that is not <root>/.anomaly/<unit> (one error, no owner lookup).\n'
-                     'Warnings: stories.md over 6 KB, decisions.md over 8 KB. Each is one line on stdout;\n'
+                     'Warnings: stories.md over 6 KB, decisions.md over 8 KB, and in a D-n line a path:NN cite\n'
+                     'whose file is not under <root> or whose line is past the end, or a `quote` right before\n'
+                     'a cite that is not within 2 lines of it (a bare :NN follows the last path cite; a line\n'
+                     'that names a commit hash is skipped). Each is one line on stdout;\n'
                      'exit 1 on any error, 0 otherwise; an error (a folder that is not there) is one\n'
                      'anomaly: line and exit 2.'))
     check_stories.add_argument('folder', help='the work-unit folder (holds stories.md)')

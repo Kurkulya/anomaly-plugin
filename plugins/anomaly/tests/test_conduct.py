@@ -28,7 +28,7 @@ WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'fi
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
 READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
 REPORT, REPORT_ERROR = 'report', 'report_error'   # the wave report of `conduct next` and its error text (AC-9, AC-10)
-CLEAR_RULE, MISSING ='clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
+CLEAR_RULE, MISSING = 'clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
 CLEAR_TOOL = 'mcp__ccd_session_mgmt__clear_session'
 CLEAR_SERVER = 'mcp__ccd_session_mgmt'
 FRESH_LINE = '2026-10-24 12:30 conduct: fresh session\n'   # the line `log add <unit> --stage conduct 'fresh session'` writes
@@ -184,10 +184,9 @@ class ConductNextTest(test_progress.ProgressCase):
         return json.loads(out)
 
     def assert_keys(self, found, *keys):
-        """The object's keys are `keys` and then `clear_rule` last, with the value `missing` (the test repo has no
-        allow entry for the clear tool unless the test writes one). AC-9: every object also holds `report`
-        (`test_the_keys_of_each_action_are_pinned` checks it); its place among the keys is not pinned."""
-        self.assertEqual([key for key in found if key != REPORT], [*keys, CLEAR_RULE], found)
+        """The object's keys are `keys`, then `report`, then `clear_rule` last, with the value `missing` (the test repo
+        has no allow entry for the clear tool unless the test writes one). AC-9: every object holds `report`."""
+        self.assertEqual(list(found), [*keys, REPORT, CLEAR_RULE], found)
         self.assertEqual(found[CLEAR_RULE], MISSING)
 
     def write_allow(self, *entries):
@@ -244,6 +243,18 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
         self.assertIsNone(found[REPORT])
         self.assertEqual(found[REPORT_ERROR], 'no lines for work unit')
+
+    def test_a_home_file_that_is_not_utf8_still_prints_the_step_with_report_null_and_the_error_naming_it(self):
+        """AC-17 (Amended): each of the two home files in turn; the exit code is 0 and the error text names the file."""
+        for name in ('work-units.jsonl', 'metrics.jsonl'):
+            with self.subTest(file=name):
+                self.write_files()
+                self.unit(self.independent_wave())
+                (self.home / name).write_bytes(b'\xff\xfe\n')
+                found = self.decision()
+                self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
+                self.assertIsNone(found[REPORT])
+                self.assertIn(name, found[REPORT_ERROR])
 
     def test_a_unit_whose_tickets_are_all_done_gives_finish_with_a_reason(self):
         """AC-18: the frontier says the unit is finished."""
@@ -440,7 +451,6 @@ class ConductNextTest(test_progress.ProgressCase):
     def test_the_keys_of_each_action_are_pinned(self):
         """D-33, as ADR-0025 does for `progress`: a change adds fields at the end, so a test fails on one."""
         self.unit(self.independent_wave())
-        self.assertIn(REPORT, self.decision())   # AC-9: the one added field, its place not pinned
         self.assert_keys(self.decision(), SCHEMA, ACTION, REASON, MODE, TICKETS)
         self.assert_keys(self.decision('--context', str(CONTEXT_LIMIT)), SCHEMA, ACTION, REASON)
         self.write_user_stops(context_stop='ask')
@@ -469,7 +479,7 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.write_allow('Bash(ls)', entry, 'Read')
                 found = self.decision()
                 if matches:
-                    self.assertEqual([key for key in found if key != REPORT], [SCHEMA, ACTION, REASON, MODE, TICKETS])
+                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, MODE, TICKETS, REPORT])
                 else:
                     self.assert_keys(found, SCHEMA, ACTION, REASON, MODE, TICKETS)
 

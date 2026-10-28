@@ -1626,7 +1626,8 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   (done, failed, open, next, cost) as a list of strings, read with the same `conduct.wave_lines`
   reader; `conduct status` and its output do not change. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
-  after it; any other error of the report is an error of the command.
+  after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
+  `"report_error"` with the error text, which names the file.
 - `clear_rule` (`missing`) is the last key of every action's object when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
   the tool the pilot clears a session with (`conduct.clear_rule`); with a matching rule the key is not

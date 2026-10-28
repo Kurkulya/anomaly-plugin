@@ -669,8 +669,12 @@ def slice(folder, key_line=KEY_LINE_CORE):
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
-        if len(text.encode('utf-8')) > SLICE_WARN_BYTES:
-            warnings.append(f'{name}: over 5 KB; consider splitting the ticket')
+        lines = ticket.split_lines(text)
+        copied = {index for first, end in ticket.copied_blocks(lines) for index in range(first, end)}
+        own = sum(len((body + end).encode('utf-8')) for index, (body, end) in enumerate(lines)
+                  if index not in copied)
+        if own > SLICE_WARN_BYTES:
+            warnings.append(f'{name}: over 5 KB, the copied lines not counted; consider splitting the ticket')
     for name, text, parsed in loaded:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)

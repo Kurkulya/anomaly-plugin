@@ -130,6 +130,24 @@ def find_lines(lines, key):
     return [index for index, (body, _) in enumerate(lines) if index not in skip and pattern.match(body)]
 
 
+COPIED_HEAD = re.compile(r'- [DT]-\d+:')   # the first line of a copied decision or term block
+
+
+def copied_blocks(lines):
+    """The blocks a ticket copies, in file order, as (first, end) line indexes, `end` one past the last
+    line: a `- D-n:` or `- T-n:` line, or an AC checkbox line, with the indented `Amended` lines right under
+    it. Lines inside fenced code blocks are not copies."""
+    skip, blocks = fenced(lines), []
+    for index, (body, _) in enumerate(lines):
+        if index in skip:
+            continue
+        if blocks and blocks[-1][1] == index and body[:1].isspace() and AMENDED_LINE.match(body):
+            blocks[-1][1] = index + 1
+        elif COPIED_HEAD.match(body) or CHECKBOX.match(body):
+            blocks.append([index, index + 1])
+    return [tuple(block) for block in blocks]
+
+
 def value_of(lines, key):
     """The first value of this key, or None when the file has no such line."""
     found = find_lines(lines, key)

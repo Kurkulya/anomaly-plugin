@@ -273,7 +273,7 @@ class SkillFileTest(unittest.TestCase):
 
     def test_build_conduct_and_waves_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
         """AC-14, D-10: one rule sentence of each file names `anomaly:ui-check` and the `browse` role."""
-        for path in (PLUGIN / 'skills' / 'build' / 'SKILL.md', PLUGIN / 'skills' / 'conduct' / 'SKILL.md',
+        for path in (PLUGIN / 'skills' / 'build' / 'SKILL.md', PLUGIN / 'skills' / 'conduct' / 'FINISH.md',
                      PLUGIN / 'skills' / 'conduct' / 'WAVES.md'):
             with self.subTest(file=path.relative_to(PLUGIN).as_posix()):
                 assert_one_sentence(self, rule_sentences(path.read_text(encoding='utf-8')),

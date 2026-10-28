@@ -11,7 +11,8 @@
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
               anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
               the glossary file with no docs AC in its Covers:. Prints as `stories` does
-              (`slice check passed`).
+              (`slice check passed`); with no error it first prints the `wave N:` lines and a
+              `critical path:` line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -730,6 +731,8 @@ def waves_view(folder):
         found = TICKET_NUMBER.match(path.name)
         if found:
             tickets[found.group(1)] = ticket.load(path)[1]
+    if not tickets:
+        return []
     ledger = conduct.ledger_owners(folder)
     lines, placed, pending, chains = [], set(), sorted(tickets), {}
     while pending:

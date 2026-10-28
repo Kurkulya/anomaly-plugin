@@ -1122,6 +1122,15 @@ class CheckSliceTest(unittest.TestCase):
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2, AC-3'))
         self.assertEqual(self.waves_output()[-1], 'critical path: 01 (1 of 1 tickets)')
 
+    def test_a_unit_with_no_ticket_files_and_no_story_acs_prints_only_the_passed_line(self):
+        for path in (self.folder / 'tickets').glob('*.md'):
+            path.unlink()
+        write_text(self.folder / 'stories.md', '# Stories\n')
+        code, out, err = run_cli('check', 'slice', str(self.folder))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue(out.startswith('slice check passed'), out)
+        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+
     def test_a_line_anchor_in_a_fenced_block_or_a_copied_decision_line_is_not_an_error(self):
         body = '\n- D-3: x. Why: y. Source: a.py:3\n```\na.py:10\n```\nSee ticket.py:199 here.\n'
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))

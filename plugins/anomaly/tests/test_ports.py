@@ -964,7 +964,7 @@ class ForStageTest(PortsCase):
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
         'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:58)'},
     }
-    VIA_COMMAND = {   # stage -> {port or role: (text its SKILL.md must hold, the reason the command reaches it)}
+    VIA_COMMAND = {   # stage -> {port or role: (text its top-level .md files must hold, the reason the command reaches it)}
         'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
                  'ci': ('ci watch', '`ci watch` (ship/SKILL.md:28) runs the ci tool'),
                  'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:44) reads the tracker')},

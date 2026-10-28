@@ -84,14 +84,13 @@ class CheckTestCase(unittest.TestCase):
     def run_fix(self, line, **fill):
         """Run the fix command a failed line ends with, as printed: the tail of the line from `ticket|mr
         reviewed|verified|red`. A `<name>` token takes its value from `fill` (the value the user supplies);
-        `--home` is added, and `--repo` unless the command is `ticket red --changed`."""
-        found = re.search(r'\b(?:ticket|mr) (?:reviewed|verified|red)\b.*', line)
+        only `--home` is added (the test environment)."""
+        found = re.search(r'; fix: (.*)$', line)
         self.assertIsNotNone(found, f'no fix command in: {line}')
         argv = [re.sub(r'<(\w+)>', lambda m: fill.get(m.group(1), m.group(0)), token.strip("'"))
-                for token in re.findall(r"'[^']*'|\S+", found.group(0))]
+                for token in re.findall(r"'[^']*'|\S+", found.group(1))]
         self.assertFalse([a for a in argv if re.search(r'<\w+>', a)], f'unfilled placeholder in: {line}')
-        repo = () if '--changed' in argv else ('--repo', str(self.repo.root))
-        code, out, err = run_cli(*argv, *repo, '--home', str(self.home))
+        code, out, err = run_cli(*argv, '--home', str(self.home))
         self.assertEqual((code, err), (0, ''), (line, out))
 
 
@@ -485,6 +484,15 @@ class PrePushTest(CheckTestCase):
                 self.assertEqual([line.split(':')[0] for line in lines], [missing], lines)
                 self.run_fix(lines[0], ref=self.code, sha=self.code)
                 self.assertEqual(self.push_check(self.unit)[0], 0)
+
+    def test_a_reviewed_line_that_is_not_a_commit_fails_and_its_fix_runs_as_printed(self):
+        self.unit_record(reviewed=None)
+        mr_file = self.unit / 'mr.md'
+        write_text(mr_file, 'Reviewed: main\n' + mr_file.read_text(encoding='utf-8'))
+        lines = self.problems(self.push_check(self.unit))
+        self.assertEqual([line.split(':')[0] for line in lines], ['Reviewed'], lines)
+        self.run_fix(lines[0], ref=self.code)
+        self.assertEqual(self.push_check(self.unit)[0], 0)
 
     def test_a_head_that_moved_after_the_review_fails_and_names_both_stale_lines(self):
         path = self.adhoc_record()

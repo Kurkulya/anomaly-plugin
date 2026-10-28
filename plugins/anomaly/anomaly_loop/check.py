@@ -43,6 +43,7 @@ import argparse
 import glob
 import json
 import re
+import shlex
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -59,6 +60,11 @@ def fix_suffix(fix):
     return f'; fix: {fix}' if fix else ''
 
 
+def repo_option(repo_arg):
+    """The ` --repo <path>` end of a printed fix command when the check ran with `--repo`, else ''."""
+    return f' --repo {shlex.quote(repo_arg)}' if repo_arg else ''
+
+
 def head_problem(repo, key, value, head, what='merged', fix=None):
     """One line when the ticket's `<key>:` value is not the head being `what` (merged, or pushed), else None.
     The line ends with the `fix` command when one is given."""
@@ -72,7 +78,7 @@ def head_problem(repo, key, value, head, what='merged', fix=None):
     return None
 
 
-def acceptance_test_result(repo, parsed, head, target):
+def acceptance_test_result(repo, parsed, head, target, repo_arg=None):
     """(problem, note) for the acceptance test rule: the file at the head equals the file at the
     `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. Each
     test path of the line is checked; the first problem wins over any note. At most one of the two is set.
@@ -91,7 +97,7 @@ def acceptance_test_result(repo, parsed, head, target):
     red = ticket.named_commit(repo, sha)
     if red is None:
         return f'Red: {ticket.not_a_commit(sha)}', None
-    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), head, parsed.red_changed, reasons, target)
+    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), head, parsed.red_changed, reasons, target, repo_arg)
                for path in paths.split(TICKET_FIELD_SEPARATOR)]
     problems = [problem for problem, _ in results if problem]
     notes = [note for _, note in results if note]
@@ -108,12 +114,12 @@ def proof_problem(parsed):
             + '; a ticket needs one for each look and measure kind its ACs use (record it with ticket proof)')
 
 
-def test_file_result(repo, red, path, head, red_changed, reasons, target):
+def test_file_result(repo, red, path, head, red_changed, reasons, target, repo_arg=None):
     """(problem, note) for one test path of the `Red:` line, as acceptance_test_result describes. A problem
     ends with the `ticket red` command for the ticket `target` that fixes it."""
     at_red = gitrepo.file_at(repo, red, path)
     if at_red is None:
-        fix = f'ticket red {target} <sha> <paths>'
+        fix = f'ticket red {shlex.quote(target)} <sha> <paths>{repo_option(repo_arg)}'
         return f'Red: {path} is not in the red commit {gitrepo.short(red)}{fix_suffix(fix)}', None
     at_head = gitrepo.file_at(repo, head, path)
     if at_head == at_red:
@@ -121,24 +127,28 @@ def test_file_result(repo, red, path, head, red_changed, reasons, target):
     if red_changed:
         return None, f'note: {path} changed since its red commit {gitrepo.short(red)}; the ticket says why: {reasons}'
     what = 'is not in the head' if at_head is None else 'changed'
-    fix = f"ticket red {target} --changed '<reason>'"
+    fix = f"ticket red {shlex.quote(target)} --changed '<reason>'"
     return (f'Test: {path} {what} since its red commit {gitrepo.short(red)} and the ticket has no Red-changed: line'
             f'{fix_suffix(fix)}'), None
 
 
-def pre_merge(repo, parsed, head, target):
-    """(problems, notes) for a ticket (the reference `target` as given) and the head being merged."""
-    problems = [head_problem(repo, key, value, head, fix=f'ticket {key.lower()} {target} <sha>')
+def pre_merge(repo, parsed, head, target, repo_arg=None):
+    """(problems, notes) for a ticket (the reference `target` as given) and the head being merged. A fix command
+    ends with ` --repo <repo_arg>` when the check got one."""
+    problems = [head_problem(repo, key, value, head,
+                             fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}')
                 for key, value in (('Reviewed', parsed.reviewed), ('Verified', parsed.verified))]
-    problem, note = acceptance_test_result(repo, parsed, head, target)
+    problem, note = acceptance_test_result(repo, parsed, head, target, repo_arg)
     problems += [problem, proof_problem(parsed)]
     return [line for line in problems if line], [note] if note else []
 
 
-def pre_push(repo, gate_lines, head, unit=None):
+def pre_push(repo, gate_lines, head, unit=None, repo_arg=None):
     """The problems for the `(label, value)` gate lines and the head being pushed, one line each, in order;
-    [] when every value names the head. For a work-unit folder `unit` each line ends with its `mr` command."""
-    problems = [head_problem(repo, key, value, head, 'pushed', fix=unit and f'mr {key.lower()} {unit} <ref>')
+    [] when every value names the head. For a work-unit folder `unit` each line ends with its `mr` command
+    (and ` --repo <repo_arg>` when the check got one)."""
+    problems = [head_problem(repo, key, value, head, 'pushed',
+                             fix=unit and f'mr {key.lower()} {shlex.quote(unit)} <ref>{repo_option(repo_arg)}')
                 for key, value in gate_lines]
     return [line for line in problems if line]
 
@@ -793,7 +803,7 @@ def run_pre_merge(args, environ):
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
     gitrepo.refresh_index(repo)
-    problems, notes = pre_merge(repo, parsed, head, args.ticket)
+    problems, notes = pre_merge(repo, parsed, head, args.ticket, args.repo)
     if problems:
         for line in problems:
             print(line)
@@ -817,7 +827,7 @@ def run_pre_push(args, environ):
         gate_lines = [(mr.REVIEWED_LABEL, parsed.reviewed), (mr.VERIFIED_LABEL, parsed.verified)]
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, 'HEAD')
-    problems = pre_push(repo, gate_lines, head, args.target if found.unit else None)
+    problems = pre_push(repo, gate_lines, head, args.target if found.unit else None, args.repo)
     if problems:
         for line in problems:
             print(line)

@@ -975,7 +975,7 @@ class CheckStoriesTest(unittest.TestCase):
         for case, text in (
                 ('scheme', 'see https://host/src/gone.py:3. Why: x. Source: user'),
                 ('at', 'see git@host/src/gone.py:3. Why: x. Source: user'),
-                ('bare_after_host', 'see src/mod.py:3, https://h/b.py:9 :99. Why: x. Source: user')):
+                ('bare_after_host', 'see src/mod.py:3, https://example.com/b.py:9 :99. Why: x. Source: user')):
             with self.subTest(case=case):
                 self.assertEqual(self.cite_decisions(text), [])
 

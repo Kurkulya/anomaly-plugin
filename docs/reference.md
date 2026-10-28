@@ -613,7 +613,8 @@ first, because the digest and `calibrate` read these rows (`calibrate` runs it f
 
 The plugin also runs `measure --quiet` on its own: an async start hook in
 `plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
-once in its Report step (step 13), just before `conduct next` prints the wave report. `--quiet`
+once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
+`report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
 `anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async
 hook's stderr; a later plain run shows an error that persists. Every run holds the lock
@@ -1629,13 +1630,14 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
   | `finish` | `reason`; `ready` (`stale`) when the `Ready:` line's sha is not the tip of its branch | every ticket is done, and `mr.md` has no `Merged:` line equal to its `Ready:` line and holds no `Ready:` line whose sha is the tip of its branch |
   | `done` | `reason` | every ticket is done or waits for a person, and `mr.md` has a `Merged:` line (`mr cleanup`) equal to its `Ready:` line (a reopened unit's new `Ready:` value is read through the tip), or its `Ready: <sha> <branch>` line (`mr ready`, also with no MR to mark ready) names the tip of that branch |
 
-- `schema` is `1` and a reader checks it first. A change only adds fields, at the end. A rename or a
-  removal of a field raises `schema`. A test pins the keys of each action, as it does for `progress`.
+- `schema` is `1` and a reader checks it first. A change only adds fields after the existing ones, with
+  `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
+  each action, as it does for `progress`.
 - `report` is a key of every action's object, before `clear_rule`: the five lines of `conduct status`
   (done, failed, open, next, cost) as a list of strings, read with the same `conduct.wave_lines`
   reader; `conduct status` and its output do not change. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
-  after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
+  (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
   `"report_error"` with the error text, which names the file.
 - `clear_rule` (`missing`) is the last key of every action's object when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
@@ -2431,7 +2433,8 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
-  ` --repo <path>` when the check got `--repo` (`check.repo_option`). An error (a missing ticket, a
+  ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
+  command, which takes no `--repo` (check.py:130). An error (a missing ticket, a
   head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)

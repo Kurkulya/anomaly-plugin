@@ -19,7 +19,7 @@ changes:
   `scope`: `privacy.check_text` in `anomaly_loop/privacy.py`, called by `parse_sighting` in
   `anomaly_loop/observe.py`): never reword it; the reword rule of the writing rules does not apply
   here. Drop that item, keep the refusal for the report, and run `apply` again without it. Any
-  other `anomaly:` line: as the `apply` rules above.
+  other `anomaly:` line: as the `apply` rules of SKILL.md's The commands.
 - One question, only for memory rows (the "both" and memory-only rows of step 7): show them, one
   line each, and ask once which to write; write the chosen ones as step 10 says. No memory row: no
   question.

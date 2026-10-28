@@ -1044,8 +1044,8 @@ class InterviewSkillTest(unittest.TestCase):
     def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
         """AC-33 (D-40): the block lines, the optional better-way line, and the dialog placement in one sentence."""
         assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')),
-                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'AskUserQuestion', r'\bbefore\b'],
-                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, and the block before an AskUserQuestion dialog',
+                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'AskUserQuestion', r'\bbefore\b'],
+                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before an AskUserQuestion dialog',
                             re.IGNORECASE)
 
 

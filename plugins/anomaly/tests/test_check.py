@@ -1196,7 +1196,10 @@ class CheckSliceTest(unittest.TestCase):
         write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3:', '- AC-3 [docs]:'))
         self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
                                            body='Touches: README.md, CONTEXT.md\n'))
-        self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='Touches: README.md\n'))
+        warnings = self.hub_warnings(home)
+        self.assertEqual([w for w in warnings if '02-second.md' in w], [])
+        self.assertTrue([w for w in warnings if '01-first.md' in w and 'README.md' in w], warnings)
 
     def test_ready_for_human_without_a_reason_is_an_error_quoting_the_value(self):
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human'))

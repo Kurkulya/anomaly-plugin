@@ -610,9 +610,9 @@ first, because the digest and `calibrate` read these rows (`calibrate` runs it f
 
 The plugin also runs `measure --quiet` on its own: an async start hook in
 `plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
-once in its Report step (step 13), just before `conduct next` prints the wave report. `--quiet` prints nothing on
-success or on a skip, and hides the `home:` notice; an error still prints its `anomaly:` line on
-stderr with exit 2. The Claude Code hooks docs do not say who sees an async hook's stderr; a later
+once in its Report step (step 13), just before `conduct next` prints the wave report. `--quiet`
+prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
+`anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async hook's stderr; a later
 plain run shows an error that persists. Every run holds the lock
 `<home>/metrics.lock` while it reads and writes the rows. A run that finds the lock held waits up
 to 30 s, then prints `measure: skipped, another run holds <home>/metrics.lock` (nothing with
@@ -1554,7 +1554,8 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
 
 `conduct status` prints the **wave report**: where a work unit stands after a wave of tickets, in
 five lines. It reads the tickets of the unit like `frontier` and the cost like `worklog report`, and
-writes nothing. Conduct step 13 does not call it: it prints the same five lines from the `report` field of `conduct next`, and on `report_error` runs `worklog add`, then `conduct next` again.
+writes nothing. Conduct step 13 does not call it: it prints the same five lines from the `report`
+field of `conduct next`, and on `report_error` runs `worklog add`, then `conduct next` again.
 
 ```
 python plugins/anomaly/scripts/anomaly.py conduct status <work unit folder> [--home <dir>]

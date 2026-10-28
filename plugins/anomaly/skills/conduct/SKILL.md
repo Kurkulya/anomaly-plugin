@@ -70,4 +70,4 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup --repo <main> --hom
 
 ## Finish: `frontier` says the unit is finished
 
-Steps 17-20, the finish: read [FINISH.md](FINISH.md) when `conduct next` says `finish`.
+Steps 17-20, the finish: read [FINISH.md](FINISH.md) when `conduct next` says `finish`, or step 2 sends you here.

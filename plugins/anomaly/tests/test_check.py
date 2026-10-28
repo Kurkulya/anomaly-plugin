@@ -560,6 +560,7 @@ class CheckStoriesTest(unittest.TestCase):
         self.folder = self.root / '.anomaly' / 'unit'
         self.folder.mkdir(parents=True)
         write_text(self.folder / 'tickets' / '05-x.md', '# 05: x\n')
+        write_text(self.root / 'docs' / 'formats.md', 'x\n' * 30)
         self.put(stories=GOOD_STORIES, decisions=GOOD_DECISIONS, log=GOOD_LOG)
 
     def put(self, **texts):
@@ -926,6 +927,80 @@ class CheckStoriesTest(unittest.TestCase):
                 self.put(stories=GOOD_STORIES.replace('- AC-3:', start))
                 self.assert_error(12, 'behaviour', 'look', 'measure', 'docs', file_name='stories.md')
                 self.assertFalse([e for e in self.stories()[0] if e.startswith('log.md:1:')])
+
+    def cite_decisions(self, text, lines=10, name='src/mod.py'):
+        """A repo file `name` of `lines` lines (`line 1`, `line 2`, ...) and a decisions.md of one `- D-1:` line
+        holding `text`; returns the warnings."""
+        write_text(self.root / name, ''.join(f'line {n}\n' for n in range(1, lines + 1)))
+        self.put(decisions=f'- D-1: {text}\n')
+        errors, warnings = self.stories()
+        self.assertEqual(errors, [])
+        return warnings
+
+    def test_a_cite_to_a_missing_file_or_a_short_name_not_at_the_root_is_a_warning_naming_the_d_n_and_the_cite(self):
+        """AC-13: the path is read from the repo root (`self.root`)."""
+        write_text(self.root / 'pkg' / 'check.py', 'x\n' * 10)
+        for cite in ('src/gone.py:3', 'check.py:3'):
+            with self.subTest(cite=cite):
+                self.put(decisions=f'- D-1: see {cite}. Why: x. Source: user\n')
+                _, warnings = self.stories()
+                self.assertTrue(any('D-1' in w and cite in w for w in warnings), warnings)
+
+    def test_a_cite_past_the_end_of_the_file_is_a_warning(self):
+        """AC-14."""
+        warnings = self.cite_decisions('see src/mod.py:11. Why: x. Source: user')
+        self.assertTrue(any('D-1' in w and 'src/mod.py:11' in w for w in warnings), warnings)
+
+    def test_a_bare_colon_number_after_a_path_cite_is_checked_against_the_last_full_path_cite_before_it(self):
+        """AC-15."""
+        write_text(self.root / 'src' / 'other.py', 'x\n' * 50)
+        warnings = self.cite_decisions('see src/other.py:40 and :45, then src/mod.py:3 and :11. Why: x. Source: user')
+        self.assertTrue(any(':11' in w for w in warnings), warnings)
+        self.assertFalse(any(':45' in w for w in warnings), warnings)
+
+    def test_a_backticked_token_right_before_a_cite_not_within_2_lines_is_a_warning(self):
+        """AC-16 (amended): the token is directly followed by ` (` and the cite; exact text, case included."""
+        write_text(self.root / 'src' / 'mod.py', ''.join(f'line {n}\n' for n in range(1, 21)) + 'def wave_step():\n')
+        for case, text in (
+                ('far', '`wave_step` (`src/mod.py:3`)'),
+                ('case_differs', '`Wave_Step` (`src/mod.py:21`)')):
+            with self.subTest(case=case):
+                self.put(decisions=f'- D-1: calls {text}. Why: x. Source: user\n')
+                _, warnings = self.stories()
+                self.assertTrue(any('D-1' in w and 'src/mod.py:' in w for w in warnings), warnings)
+
+    def test_a_token_after_a_cite_is_not_checked(self):
+        """AC-16 (amended)."""
+        warnings = self.cite_decisions('see `src/mod.py:3` for `wave_step`. Why: x. Source: user')
+        self.assertEqual(warnings, [])
+
+    def test_a_line_that_names_a_commit_hash_has_none_of_its_cites_checked(self):
+        """AC-17 (amended): 7 to 40 hex characters; the whole `- D-n:` line is skipped."""
+        for hash_ in ('716cffc', 'a' * 40):
+            with self.subTest(hash=hash_):
+                warnings = self.cite_decisions(f'see src/gone.py:3 and src/mod.py:99. Source: {hash_}:src/mod.py:99')
+                self.assertEqual(warnings, [])
+
+    def test_a_hex_word_shorter_than_7_characters_does_not_skip_the_line(self):
+        """AC-17 (amended)."""
+        warnings = self.cite_decisions('see src/mod.py:99, beef. Why: x. Source: user')
+        self.assertTrue(any('src/mod.py:99' in w for w in warnings), warnings)
+
+    def test_an_indented_amended_line_is_not_checked(self):
+        """AC-17."""
+        write_text(self.root / 'src' / 'mod.py', 'x\n' * 10)
+        self.put(decisions='- D-1: pick x. Why: y. Source: user\n  Amended 2026-10-02: was src/mod.py:99\n')
+        self.assertEqual(self.stories(), ([], []))
+
+    def test_a_cite_to_an_existing_line_with_a_token_within_2_lines_gives_no_warning(self):
+        """AC-18: the token sits on the cited line, 2 lines before it and 2 lines after it."""
+        write_text(self.root / 'src' / 'mod.py', 'a\nb\nc\ndef wave_step():\nd\ne\nf\n')
+        for cite_line in (2, 4, 6):
+            with self.subTest(cite_line=cite_line):
+                self.put(decisions=f'- D-1: `wave_step` (`src/mod.py:{cite_line}`). Why: x. Source: user\n')
+                self.assertEqual(self.stories(), ([], []))
+        self.put(decisions='- D-1: see src/mod.py:7 and src/mod.py:1. Why: x. Source: user\n')
+        self.assertEqual(self.stories(), ([], []))
 
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',

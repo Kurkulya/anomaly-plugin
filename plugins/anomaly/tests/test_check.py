@@ -491,6 +491,7 @@ class PrePushTest(CheckTestCase):
         write_text(mr_file, 'Reviewed: main\n' + mr_file.read_text(encoding='utf-8'))
         lines = self.problems(self.push_check(self.unit))
         self.assertEqual([line.split(':')[0] for line in lines], ['Reviewed'], lines)
+        self.assertIn('main is not a commit id', lines[0])
         self.run_fix(lines[0], ref=self.code)
         self.assertEqual(self.push_check(self.unit)[0], 0)
 

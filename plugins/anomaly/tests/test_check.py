@@ -137,6 +137,16 @@ class PreMergeTest(CheckTestCase):
         self.run_fix(lines[0], sha=self.code)
         self.assertEqual(self.check()[0], 0)
 
+    def test_a_ticket_path_with_a_space_gets_a_quoted_fix_command_that_runs_as_printed(self):
+        spaced = self.repo.root / '.anomaly' / 'my unit' / 'tickets' / '06-a-ticket.md'
+        write_text(spaced, TICKET_TEXT)
+        self.record(reviewed=None, ticket=spaced)
+        lines = self.problems(self.check(ticket=spaced))
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Reviewed:'), lines)
+        self.run_fix(lines[0], sha=self.code)
+        self.assertEqual(self.check(ticket=spaced)[0], 0)
+
     def test_a_verified_older_than_the_head_fails_and_names_verified_only(self):
         self.record(verified=self.red)
         lines = self.problems(self.check())

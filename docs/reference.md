@@ -2511,8 +2511,12 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).
-  Warning: a ticket over 5 KB. Exit codes and the `warning:` prefix as for `check stories` (a clean
-  run prints `slice check passed for <folder>`). Nothing is written.
+  Warning: a ticket over 5 KB. Exit codes and the `warning:` prefix as for `check stories`. With no
+  error it prints, after the `warning:` lines, one `wave N:` line per wave (the tickets whose
+  blockers are all in earlier waves, whatever their status; those `conduct next` marks `par` first
+  with `in parallel` when there are two or more, then each other ticket with its clash reason) and
+  a `critical path:` line (the longest `Blocked by:` chain, a tie to the lower numbers), then
+  `slice check passed for <folder>`. With an error it prints neither. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
   the exempt agent (`SUBAGENT_BASH_EXEMPT` in `anomaly_loop/subagent_gate.py`), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",

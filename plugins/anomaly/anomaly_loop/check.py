@@ -11,7 +11,8 @@
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
               anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
               the glossary file with no docs AC in its Covers:. Prints as `stories` does
-              (`slice check passed`).
+              (`slice check passed`); with no error it first prints the `wave N:` lines and a
+              `critical path:` line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -705,6 +706,48 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     return errors, warnings
 
 
+def wave_line(number, wave, tickets, ledger, conduct):
+    """The `wave N:` line (D-18) of one wave: the tickets conduct.wave_step marks `par` first, then the others
+    with the clash reason conduct gives."""
+    step = conduct.wave_step([(found, tickets[found].touches) for found in wave], ledger)
+    picked = step['tickets']
+    if step['mode'] == conduct.PARALLEL:
+        head = ' '.join(pick['ticket'] for pick in picked if pick['pick'] == conduct.PAR) + ' in parallel'
+        rest, joiner = [pick for pick in picked if pick['pick'] != conduct.PAR], '; then '
+    else:
+        head, rest, joiner = picked[0]['ticket'], picked[1:], ', then '
+    tail = ', '.join(f'{pick["ticket"]} ({pick["reason"]})' for pick in rest)
+    return f'wave {number}: {head}{joiner + tail if tail else ""}'
+
+
+def waves_view(folder):
+    """The lines of the planned waves and the critical path for a unit with no slice error: one `wave N:` line per
+    wave (a wave holds the tickets whose blockers are all in earlier waves, whatever their status), then a
+    `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
+    from . import conduct   # inside the function: conduct imports frontier, which imports this module
+    folder = unit_folder(folder)
+    tickets = {}
+    for path in sorted((folder / 'tickets').glob('*.md')):
+        found = TICKET_NUMBER.match(path.name)
+        if found:
+            tickets[found.group(1)] = ticket.load(path)[1]
+    if not tickets:
+        return []
+    ledger = conduct.ledger_owners(folder)
+    lines, placed, pending, chains = [], set(), sorted(tickets), {}
+    while pending:
+        wave = [number for number in pending if all(blocker in placed for blocker in tickets[number].blockers)]
+        lines.append(wave_line(len(lines) + 1, wave, tickets, ledger, conduct))
+        for number in wave:
+            behind = [chains[blocker] for blocker in tickets[number].blockers]
+            chains[number] = min(behind, key=lambda chain: (-len(chain), chain), default=[]) + [number]
+        placed.update(wave)
+        pending = [number for number in pending if number not in placed]
+    longest = min(chains.values(), key=lambda chain: (-len(chain), chain))
+    lines.append(f'critical path: {" → ".join(longest)} ({len(longest)} of {len(tickets)} tickets)')
+    return lines
+
+
 # ---------- the command line ----------
 
 def register(commands, common):
@@ -773,7 +816,10 @@ def register(commands, common):
                      'too). Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
                      'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
-                     'not there) is one anomaly: line and exit 2.'))
+                     'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
+                     'per wave (tickets whose blockers are all in earlier waves, parallel ones first, then the\n'
+                     'ones that clash, as conduct next marks them) and a critical path: line (the longest\n'
+                     'Blocked by: chain), before the passed line.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')
     check_slice.set_defaults(handler=run_slice)
     actions.add_parser(
@@ -790,15 +836,17 @@ def register(commands, common):
                      )).set_defaults(handler=run_subagent_bash)
 
 
-def print_check(word, errors, warnings, folder):
-    """Print the errors, then the warnings, then a `<word> check passed` line when there is no error;
-    the exit code: 1 on any error, 0 otherwise."""
+def print_check(word, errors, warnings, folder, view=()):
+    """Print the errors, then the warnings, then the `view` lines and a `<word> check passed` line when there is
+    no error; the exit code: 1 on any error, 0 otherwise."""
     for line in errors:
         print(line)
     for line in warnings:
         print(f'warning: {line}')
     if errors:
         return 1
+    for line in view:
+        print(line)
     print(f'{word} check passed for {Path(folder).name}')
     return 0
 
@@ -813,7 +861,8 @@ def run_slice(args, environ):
     key_line = ports.key_line(home, unit_folder(args.folder))
     glossary = profile.load_profile(home).values.get('glossary_file')
     glossary_file = profile.one_line(glossary) if profile.is_set(glossary) else GLOSSARY_FILE_CORE
-    return print_check('slice', *slice(args.folder, key_line, glossary_file), args.folder)
+    errors, warnings = slice(args.folder, key_line, glossary_file)
+    return print_check('slice', errors, warnings, args.folder, [] if errors else waves_view(args.folder))
 
 
 def run_subagent_bash(args, environ):

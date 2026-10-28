@@ -1045,10 +1045,10 @@ class CheckSliceTest(unittest.TestCase):
     def test_the_size_warning_leaves_copied_blocks_out_of_the_count_and_says_so(self):
         """AC-11, AC-12 (with the Amended line of AC-11): copied D-n and T-n blocks, AC lines and the Amended
         lines under them are not counted."""
-        filler = 'x' * 2000
+        filler = 'x' * 2700
         copied = (f'\n- D-3: {filler}. Why: y.\n  Amended 2026-10-12: {filler}.\n'
                   f'- T-2: {filler}.\n  Amended 2026-10-12: {filler}.\n'
-                  f'- [ ] AC-1 [behaviour]: {filler}.\n  Amended 2026-10-12: {filler}.\n')
+                  f'- [ ] AC-1 [behaviour]: {filler}.\nAmended 2026-10-12: {"x" * 5200}.\n')
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=copied))
         self.assertGreater((self.folder / 'tickets' / '01-first.md').stat().st_size, 5 * 1024)
         self.assertEqual(self.slice(), ([], []))

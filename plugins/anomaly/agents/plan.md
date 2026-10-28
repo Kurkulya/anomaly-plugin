@@ -30,7 +30,7 @@ Delta round: asked again after a fix, with the work-unit folder instead of a ran
 ## Severity
 
 - Blocker: stops the gate. An AC nobody can test, a claim the code contradicts, a code or tool claim with no cite, an open question left, a path that does not exist and no ticket creates, an order that needs a ticket built before its blocker, an AC covered by no ticket.
-- High: an out-of-scope line with no owner, parallel tickets that touch the same file or symbol or share a `Restates:` file.
+- High: an out-of-scope line with no owner, parallel tickets that share a symbol or helper in different files. Parallel tickets that share only a path, a seam or a `Restates:` file are not High.
 - Medium: a missing `Tests:` level, an unlisted restating file, an oversized or trivial ticket, a claim you could not verify.
 - Low and Nit: wording.
 

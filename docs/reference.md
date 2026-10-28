@@ -401,7 +401,10 @@ budget mr_lines = 1500 [core default]
 
 `ports --for <stage>` prints only the `port` and `model` lines the stage uses, in the same shape, from
 `STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports.py`](../plugins/anomaly/anomaly_loop/ports.py). An
-unknown stage exits 2 with one `anomaly:` line that names the known stages.
+unknown stage exits 2 with one `anomaly:` line that names the known stages. A test checks each
+stage's entry against the backticked port and role names in the top-level `*.md` files of the
+stage's skill folder, side files included (`plugins/anomaly/tests/test_ports.py`, `NOT_MENTIONS` for
+the tokens that name something else).
 
 ## User stops
 
@@ -612,8 +615,8 @@ The plugin also runs `measure --quiet` on its own: an async start hook in
 `plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
 once in its Report step (step 13), just before `conduct next` prints the wave report. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
-`anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async hook's stderr; a later
-plain run shows an error that persists. Every run holds the lock
+`anomaly:` line on stderr with exit 2. The Claude Code hooks docs do not say who sees an async
+hook's stderr; a later plain run shows an error that persists. Every run holds the lock
 `<home>/metrics.lock` while it reads and writes the rows. A run that finds the lock held waits up
 to 30 s, then prints `measure: skipped, another run holds <home>/metrics.lock` (nothing with
 `--quiet`) and exits 0. A lock older than 10 min is stale and is taken over
@@ -720,7 +723,10 @@ records every candidate that matches an existing signature and every new one bac
 drops a new candidate that rests only on the agent's impression. A text that `observe apply`
 refuses is never reworded: its item is dropped and the refusal reported. Its one question is about
 memory rows only, and its report ends with a `written:` line naming each text it wrote and a `dropped:` line naming each dropped item. At `ask`
-it does nothing, and ship, where it runs, offers `/anomaly:observe` as before.
+it does nothing, and ship, where it runs, offers `/anomaly:observe` as before. The steps of auto mode
+are in the side file [AUTO.md](../plugins/anomaly/skills/observe/AUTO.md) and those of Note mode in
+[NOTE.md](../plugins/anomaly/skills/observe/NOTE.md), both beside the skill's `SKILL.md`; the skill
+reads each only when it runs that mode.
 
 The judgement is the skill's; the writing is a script. Two subcommands, used by the skill:
 
@@ -951,7 +957,9 @@ uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
 nudge). The skill is `anomaly:calibrate`; it runs only when asked. It runs `measure`, shows the
 digest and the week's list-price dollars by model (`calibrate usage`; the skill asks you for the
 `/usage` percentage), tidies the backlog, lets you pick one batch of problems to fix, and records
-the batch as one experiment. A script does the ranking, the recording and the arithmetic:
+the batch as one experiment. A fix whose target is the plugin has its steps in the side file
+[PLUGIN-FIX.md](../plugins/anomaly/skills/calibrate/PLUGIN-FIX.md). A script does the ranking, the
+recording and the arithmetic:
 
 ```
 python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
@@ -2297,13 +2305,14 @@ count that is null adds none to B's sum.
 
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
 [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
-It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md).
+It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md).
 
 ## The review skill
 
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (see Reviewer
 agents) and gives their findings back per axis. The `build` and `conduct` skills call it, and you
-may too. The rules are in [SKILL.md](../plugins/anomaly/skills/review/SKILL.md).
+may too. The rules are in [SKILL.md](../plugins/anomaly/skills/review/SKILL.md); the steps for an
+agent whose read fails are in the side file [READ-FAILS.md](../plugins/anomaly/skills/review/READ-FAILS.md).
 
 ## Reviewer agents
 
@@ -2418,7 +2427,12 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
   not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
-  `ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line
+  `ticket gate`. A `Reviewed:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`
+  or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
+  `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
+  `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
+  ` --repo <path>` when the check got `--repo` (`check.repo_option`). An error (a missing ticket, a
+  head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
   cannot make the merge that follows refuse; run it in the checkout that will merge. A lock on
@@ -2445,7 +2459,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   an ad-hoc ticket keeps them in the ticket itself (`ticket reviewed`, `ticket verified`). Every
   failed line is one line on stdout, named by its label (`Reviewed:` or `Verified:`: no line, not a
   commit id, not a commit of this repository, or not the head, so a head that moved after the
-  review names both lines), and the exit code is 1. A missing or unreadable `mr.md`, or a target
+  review names both lines), and the exit code is 1. For a work-unit folder each line ends with
+  `; fix: mr reviewed <unit folder> <ref>` or `; fix: mr verified <unit folder> <ref>`, and
+  ` --repo <path>` when the check got `--repo`; an ad-hoc ticket's lines have no fix ending. A missing or unreadable `mr.md`, or a target
   that is neither a work-unit folder nor an ad-hoc ticket, is one `anomaly:` line and exit 2.
   Nothing is written, and the red commit and the test file are not checked (`check pre-merge`
   does that).
@@ -2982,7 +2998,8 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 `/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
 ([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
-[SKILL.md](../plugins/anomaly/skills/specify/SKILL.md).
+[SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
+[ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
 ## The slice skill
 
@@ -3006,7 +3023,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the unattended recipe is under Next step.
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step.
 
 ## The pilot skill
 

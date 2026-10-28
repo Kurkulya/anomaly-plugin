@@ -245,7 +245,7 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(found[REPORT_ERROR], 'no lines for work unit')
 
     def test_a_home_file_that_is_not_utf8_still_prints_the_step_with_report_null_and_the_error_naming_it(self):
-        """AC-17 (Amended): each of the two home files in turn; the exit code is 0 and the error text names the file."""
+        """Amended 2026-10-28 (D-29, option A): each of the two home files in turn; the exit code is 0 and the error text names the file."""
         for name in ('work-units.jsonl', 'metrics.jsonl'):
             with self.subTest(file=name):
                 self.write_files()

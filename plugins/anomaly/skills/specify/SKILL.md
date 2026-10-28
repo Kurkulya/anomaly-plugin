@@ -72,7 +72,7 @@ Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in format
 - A prototype snippet that encodes a decision goes in its `D-n`. [TS13]
 - A defect found in code is not written as `Open:`. The digest names it with its `file:line`; the user's answer becomes a plain `D-n` with `Source: user, <date>`. [FC12]
 - This skill never writes a `T-n` line or a row of `CONTEXT.md`; terms are the interview's.
-- For each `D-n` tagged ` ADR?` that the user agrees is an ADR, read [ADR-DRAFT.md](ADR-DRAFT.md) and draft it.
+- For each `D-n` tagged ` ADR?` that the user agrees is an ADR, read [ADR-DRAFT.md](ADR-DRAFT.md) and draft its ADR.
 
 ## The checks and the gate
 

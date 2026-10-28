@@ -1158,6 +1158,46 @@ class CheckSliceTest(unittest.TestCase):
             code, out, err = run()
             self.assertEqual((code, err), (0, ''), out)
 
+    def hub_warnings(self, home):
+        code, out, err = run_cli('check', 'slice', str(self.folder), '--home', str(home))
+        self.assertEqual((code, err), (0, ''), out)
+        return [line for line in out.splitlines() if line.startswith('warning:')]
+
+    def test_a_ticket_that_names_readme_or_the_glossary_file_without_a_docs_ac_gets_a_warning_naming_both(self):
+        """AC-3 and D-22: the glossary file is the profile's `glossary_file`, `CONTEXT.md` when unset or a placeholder."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        for case, profile, touched, named in (
+                ('readme', None, 'README.md', 'README.md'),
+                ('default glossary', None, 'CONTEXT.md', 'CONTEXT.md'),
+                ('placeholder glossary', '---\nglossary_file: <glossary file>\n---\n', 'CONTEXT.md', 'CONTEXT.md'),
+                ('profile glossary', '---\nglossary_file: GLOSSARY.md\n---\n', 'docs/GLOSSARY.md', 'GLOSSARY.md')):
+            with self.subTest(case=case):
+                if profile:
+                    write_text(home / 'profile.md', profile)
+                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                                   body=f'Touches: plugins/x.py, {touched}\n'))
+                hits = [w for w in self.hub_warnings(home) if '02-second.md' in w and named in w]
+                self.assertTrue(hits, (case, hits))
+
+    def test_a_profile_glossary_name_replaces_context_md_and_a_ticket_without_a_hub_file_gets_no_warning(self):
+        """AC-3 and D-22: `CONTEXT.md` is not the glossary file once the profile names another."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        write_text(home / 'profile.md', '---\nglossary_file: GLOSSARY.md\n---\n')
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body='Touches: CONTEXT.md, plugins/x.py\n'))
+        self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
+
+    def test_a_ticket_that_names_readme_and_covers_a_docs_ac_gets_no_warning(self):
+        """AC-4."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3:', '- AC-3 [docs]:'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body='Touches: README.md, CONTEXT.md\n'))
+        self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
+
     def test_ready_for_human_without_a_reason_is_an_error_quoting_the_value(self):
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human'))
         self.assert_error('03-third.md:5:', '"ready-for-human"', '(<why>)')

@@ -959,6 +959,8 @@ class ForStageTest(PortsCase):
 
     NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
         'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:220)'},
+        'review': {'implement': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses',
+                   'implement_wide': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses'},
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
         'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:59)'},
     }
@@ -1014,8 +1016,8 @@ class ForStageTest(PortsCase):
         for stage in sorted(stages):
             with self.subTest(stage=stage):
                 self.assertIn(stage, table, f'{stage}: a skill folder with no table entry')
-                path = skills / stage / 'SKILL.md'
-                text = path.read_text(encoding='utf-8') if path.is_file() else ''
+                files = sorted((skills / stage).glob('*.md'))   # D-40: the top-level side files too, not subfolders
+                text = '\n'.join(path.read_text(encoding='utf-8') for path in files)
                 backticked = set(re.findall(r'`([a-z_]+)`', text)) & known
                 not_mentions = set(self.NOT_MENTIONS.get(stage, {}))
                 self.assertEqual(not_mentions - backticked, set(), f'{stage}: a NOT_MENTIONS token its SKILL.md lacks')

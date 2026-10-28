@@ -44,22 +44,22 @@ class SkillFileTest(unittest.TestCase):
     REVIEW_BRIEF = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
     BUILD_SKILL = PLUGIN / 'skills' / 'build' / 'SKILL.md'
     BUILD_UI_DOC = BUILD_SKILL.parent / 'UI-CHECK.md'
-    BUILD_DOC_NAMES = ('BRIEFS.md', 'TEST-WRITER.md', 'WORKTREE.md', BUILD_UI_DOC.name, 'ROUTES.md')   # the build skill's extra docs, each loaded only when used (AC-42)
+    BUILD_DOC_NAMES = ('BRIEFS.md', 'TEST-WRITER.md', 'WORKTREE.md', BUILD_UI_DOC.name, 'ROUTES.md', 'LIGHT-PATH.md')   # the build skill's extra docs, each loaded only when used (AC-42)
     # ADR-0050: one byte budget per actor, the summed size of the files it loads plus 10% headroom; a file loaded by two actors counts in both.
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     ACTOR_BUDGETS = {
         'main': {'budget': 164452, 'files': [PLUGIN / name for name in (
-            'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
+            'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
-            'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
+            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
         'runner': {'budget': 45518, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
-            'skills/review/delta-rounds.md')]},
+            'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
         'reviewer': {'budget': 47943, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
@@ -452,7 +452,7 @@ class SkillFileTest(unittest.TestCase):
                             'no review sentence gives a diff over either limit that is not docs-only ticket mode')
 
     def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
-        """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md:67 Review names the small-diff case where it
+        """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md's Review step names the small-diff case where it
         picks the mode; agents/code.md's combined line (:45) names the small diff."""
         build = rule_sentences(self.build_text())
         assert_one_sentence(self, build, [r'(?i)\bcombined\b', r'(?i)\bsmall[- ]diff\b'], 'no build sentence names the small diff beside combined mode')
@@ -1002,7 +1002,10 @@ class PlanGateReviewTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(step), [re.escape(f'`{lens.PLAN_LENS}`')], 'no sentence of review step 9 names the plan lens')
 
     def test_a_failed_read_of_the_plan_agents_mode_doc_is_answered_with_that_file_by_sendmessage(self):
-        sentences = rule_sentences(self.section('## When an agent\'s read fails'))
+        doc_path = self.REVIEW / 'READ-FAILS.md'
+        self.assertTrue(doc_path.is_file(), 'skills/review/READ-FAILS.md is missing')
+        self.assertIn('READ-FAILS.md', self.skill(), 'review SKILL.md does not link READ-FAILS.md')
+        sentences = rule_sentences(doc_path.read_text(encoding='utf-8'))
         for doc in ('plan-spec.md', 'plan-tickets.md'):
             with self.subTest(doc=doc):
                 assert_one_sentence(self, sentences, [r'anomaly:plan', re.escape(doc)], f'no sentence answers a failed anomaly:plan read with {doc}')
@@ -2248,7 +2251,8 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'Blocker or High', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
                  'no build sentence stops at high_cap after 2 fix rounds with one more round or a simpler design')
         self.one(sentences, [r'\bauto\b', r'once per ticket', r'log add', r'auto: high_cap'], 'no build sentence logs auto: high_cap once per ticket')
-        self.one(sentences, [r'high_cap', r'last_ticket', r'\bask\b'], 'no build sentence makes high_cap and last_ticket ask on the light path')
+        self.one(self.sentences('skills/build/LIGHT-PATH.md'), [r'high_cap', r'last_ticket', r'\bask\b'],
+                 'no LIGHT-PATH.md sentence makes high_cap and last_ticket ask on the light path')
 
     def test_build_close_answers_last_ticket_from_frontier_and_sums_only_for_the_last_review(self):
         sentences = self.sentences('skills/build/SKILL.md')

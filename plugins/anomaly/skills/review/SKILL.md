@@ -12,7 +12,7 @@ The caller passes: mode, range (spec and tickets: the work-unit folder instead),
 
 ## The CLI calls
 
-One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number, `--reviewed` while a Blocker or High is open, `--item` before an agent's last round. Each `--item` gives the lens and all four counts, 0 included.
+One plain command each, in exactly this form, none of: chains, inline code, a pipe into an interpreter, redirection. [N10, N11] No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. Leave out `--ticket` with no ticket number.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" review start --feature <key> --range <range> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
@@ -55,10 +55,4 @@ For a delta or conflict-merge round, read [delta-rounds.md](delta-rounds.md).
 
 ## When an agent's read fails
 
-Keep no copy here; SendMessage the one copy to the same agent:
-
-- `anomaly:code` in combined mode, `${CLAUDE_PLUGIN_ROOT}/agents/feature.md`: send its Ticket-mode checklist and Severity sections.
-- `anomaly:feature` in rules mode, `${CLAUDE_PLUGIN_ROOT}/skills/review/rules-mode.md`: send that file.
-- `anomaly:plan`, `${CLAUDE_PLUGIN_ROOT}/skills/review/plan-spec.md` or `plan-tickets.md`: send the file of its mode.
-
-`build` and `conduct` dispatch the UI walkthrough (`anomaly:ui-check`, `ui_check` port, `browse` model role and effort). [R10, R11, N13]
+When an agent's read fails, read [READ-FAILS.md](READ-FAILS.md).

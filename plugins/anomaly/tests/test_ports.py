@@ -959,6 +959,8 @@ class ForStageTest(PortsCase):
 
     NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
         'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:220)'},
+        'review': {'implement': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses',
+                   'implement_wide': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses'},
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
         'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:59)'},
     }
@@ -1002,7 +1004,7 @@ class ForStageTest(PortsCase):
             self.assertIn(stage, err)
 
     def test_each_stage_table_entry_matches_the_ports_and_model_roles_its_skill_names(self):
-        """AC-18: a port or role is "named" when the stage's SKILL.md holds it as a backticked token. The known
+        """AC-18: a port or role is "named" when the stage's top-level .md files hold it as a backticked token. The known
         names are the port names of constants.PORTS and the roles of constants.MODEL_ROLES; any other backticked
         token is ignored, and so is a NOT_MENTIONS token of that stage. A port a stage reaches only through a CLI
         command it runs (VIA_COMMAND, with its reason) counts as named. Every skill folder has a table entry, empty
@@ -1014,17 +1016,17 @@ class ForStageTest(PortsCase):
         for stage in sorted(stages):
             with self.subTest(stage=stage):
                 self.assertIn(stage, table, f'{stage}: a skill folder with no table entry')
-                path = skills / stage / 'SKILL.md'
-                text = path.read_text(encoding='utf-8') if path.is_file() else ''
+                files = sorted((skills / stage).glob('*.md'))   # D-40: the top-level side files too, not subfolders
+                text = '\n'.join(path.read_text(encoding='utf-8') for path in files)
                 backticked = set(re.findall(r'`([a-z_]+)`', text)) & known
                 not_mentions = set(self.NOT_MENTIONS.get(stage, {}))
-                self.assertEqual(not_mentions - backticked, set(), f'{stage}: a NOT_MENTIONS token its SKILL.md lacks')
+                self.assertEqual(not_mentions - backticked, set(), f'{stage}: a NOT_MENTIONS token its top-level .md files lack')
                 for via, (command, _) in self.VIA_COMMAND.get(stage, {}).items():
-                    self.assertIn(command, text, f'{stage}: its SKILL.md no longer holds the command for {via}')
+                    self.assertIn(command, text, f'{stage}: its top-level .md files no longer hold the command for {via}')
                 named = (backticked - not_mentions) | set(self.VIA_COMMAND.get(stage, {}))
                 listed = set(table[stage])
-                self.assertEqual(listed - named, set(), f'{stage}: in the table, not named by its SKILL.md')
-                self.assertEqual(named - listed, set(), f'{stage}: named by its SKILL.md, missing from the table')
+                self.assertEqual(listed - named, set(), f'{stage}: in the table, not named by its top-level .md files')
+                self.assertEqual(named - listed, set(), f'{stage}: named by its top-level .md files, missing from the table')
 
 
 class ErrorContractTest(PortsCase):

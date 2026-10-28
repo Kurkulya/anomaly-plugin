@@ -14,7 +14,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 ## anomaly:code
 
 - Repo docs, and the environment conventions sections for the touched areas only. [R5, I23]
-- Combined mode: also apply the ticket-mode checklist of <the `agents/feature.md` path in SKILL.md § When an agent's read fails> to <ticket path or task text>. Light path: <yes|no>. [I22]
+- Combined mode: also apply the ticket-mode checklist of <the `agents/feature.md` path in READ-FAILS.md> to <ticket path or task text>. Light path: <yes|no>. [I22]
 
 ## anomaly:feature
 

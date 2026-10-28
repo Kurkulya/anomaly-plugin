@@ -42,11 +42,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 
 ## Light path: a free-text task [N8, N9, AC-39]
 
-Start as above, but:
-1. `ticket adhoc` prints the ticket's path; pass that path where `<unit folder>/NN` stands. Work-unit key = that file name without `.md`. `build start`/`close` take no `--ticket` or `--docs`. Resume by that path.
-2. A `branch` or `commit` value that holds `<key>`: as Start step 2. [I2]
-3. Start branch = the head's branch; read it for the integration branch, `<integration>` and `<checkout>` below (no step 6). Detached head, head on the base branch, or (resuming) off the start branch: ask the user. [I8] Ticket-branch slug and merge subject use the adhoc stem.
-4. Red first, Implement and the Shared close, with a combined review and no `seams prune` or `seams add`; `high_cap`, `last_ticket` ask.
+Read [LIGHT-PATH.md](LIGHT-PATH.md) for a free-text task.
 
 ## Red first, for `behaviour` ACs [N7, AC-32]
 
@@ -96,4 +92,4 @@ Only these ticket lines and `seams.md` change. [O47]
 
 ## Commits [I28, P14, P16, O24]
 
-The `commit` port format, atomic, no AI trailers. After the red commit: one commit per green step, code and docs together. Write each commit or merge message with the Write tool to `msg-<NN>-<n>.txt` (light path: the adhoc stem for `<NN>`) in the session scratchpad, then `-F <file>`. Never `--no-verify`.
+Commits: the Commits rule of [BRIEFS.md](BRIEFS.md), merge messages included; light path: the adhoc stem for `<NN>`.

@@ -81,6 +81,18 @@ class CheckTestCase(unittest.TestCase):
         self.assertEqual((code, err), (1, ''), (out, err))
         return out.splitlines()
 
+    def run_fix(self, line, **fill):
+        """Run the fix command a failed line ends with, as printed: the tail of the line from `ticket|mr
+        reviewed|verified|red`. A `<name>` token takes its value from `fill` (the value the user supplies);
+        only `--home` is added (the test environment)."""
+        found = re.search(r'; fix: (.*)$', line)
+        self.assertIsNotNone(found, f'no fix command in: {line}')
+        argv = [re.sub(r'<(\w+)>', lambda m: fill.get(m.group(1), m.group(0)), token.strip("'"))
+                for token in re.findall(r"'[^']*'|\S+", found.group(1))]
+        self.assertFalse([a for a in argv if re.search(r'<\w+>', a)], f'unfilled placeholder in: {line}')
+        code, out, err = run_cli(*argv, '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''), (line, out))
+
 
 class RegistryTest(CheckTestCase):
     def test_check_is_registered_once_and_lists_pre_merge(self):
@@ -122,6 +134,8 @@ class PreMergeTest(CheckTestCase):
         lines = self.problems(self.check())
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('Reviewed:'), lines)
+        self.run_fix(lines[0], sha=self.code)
+        self.assertEqual(self.check()[0], 0)
 
     def test_a_verified_older_than_the_head_fails_and_names_verified_only(self):
         self.record(verified=self.red)
@@ -129,6 +143,8 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith('Verified:'), lines)
         self.assertIn(self.red[:7], lines[0])
+        self.run_fix(lines[0], sha=self.code)
+        self.assertEqual(self.check()[0], 0)
 
     def test_a_test_file_edited_after_the_red_commit_fails_and_names_the_file(self):
         head = self.edit_test()
@@ -138,6 +154,17 @@ class PreMergeTest(CheckTestCase):
         self.assertTrue(lines[0].startswith('Test:'), lines)
         self.assertIn(TEST_PATH, lines[0])
         self.assertIn(self.red[:7], lines[0])
+        self.run_fix(lines[0], reason='the seam moved')
+        self.assertEqual(self.check()[0], 0)
+
+    def test_a_red_path_not_in_the_red_commit_fails_and_its_fix_command_records_the_right_path(self):
+        self.record(red=False)
+        self.ticket_cmd('red', self.red, 'tests/test_missing.py')
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Red:'), lines)
+        self.run_fix(lines[0], sha=self.red, paths=TEST_PATH)
+        self.assertEqual(self.check()[0], 0)
 
     def test_an_edited_test_file_passes_when_the_ticket_holds_a_red_changed_line(self):
         head = self.edit_test()
@@ -176,6 +203,8 @@ class PreMergeTest(CheckTestCase):
         lines = self.problems(self.check())
         self.assertEqual(len(lines), 1, lines)
         self.assertIn('main is not a commit id', lines[0])
+        self.run_fix(lines[0], sha=self.code)
+        self.assertEqual(self.check()[0], 0)
 
     def test_a_red_changed_line_does_not_excuse_a_wrong_reviewed_or_verified(self):
         head = self.edit_test()
@@ -453,15 +482,30 @@ class PrePushTest(CheckTestCase):
                 self.unit_record(**kept)
                 lines = self.problems(self.push_check(self.unit))
                 self.assertEqual([line.split(':')[0] for line in lines], [missing], lines)
+                self.run_fix(lines[0], ref=self.code, sha=self.code)
+                self.assertEqual(self.push_check(self.unit)[0], 0)
+
+    def test_a_reviewed_line_that_is_not_a_commit_fails_and_its_fix_runs_as_printed(self):
+        self.unit_record(reviewed=None)
+        mr_file = self.unit / 'mr.md'
+        write_text(mr_file, 'Reviewed: main\n' + mr_file.read_text(encoding='utf-8'))
+        lines = self.problems(self.push_check(self.unit))
+        self.assertEqual([line.split(':')[0] for line in lines], ['Reviewed'], lines)
+        self.assertIn('main is not a commit id', lines[0])
+        self.run_fix(lines[0], ref=self.code)
+        self.assertEqual(self.push_check(self.unit)[0], 0)
 
     def test_a_head_that_moved_after_the_review_fails_and_names_both_stale_lines(self):
         path = self.adhoc_record()
         self.unit_record()
-        self.move_head()
+        head = self.move_head()
         for name, target in (('unit', self.unit), ('light path', path)):
             with self.subTest(layout=name):
                 lines = self.problems(self.push_check(target))
                 self.assertEqual(sorted(line.split(':')[0] for line in lines), ['Reviewed', 'Verified'], lines)
+        for line in self.problems(self.push_check(self.unit)):
+            self.run_fix(line, ref=head, sha=head)
+        self.assertEqual(self.push_check(self.unit)[0], 0)
 
     def test_a_target_that_cannot_be_checked_is_an_error_not_a_failed_line(self):
         for name, target, fragment in (('unit without mr.md', self.unit, 'mr.md'),

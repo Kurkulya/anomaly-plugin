@@ -655,7 +655,7 @@ def slice(folder, key_line=KEY_LINE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB only warns."""
+    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
@@ -749,7 +749,7 @@ def register(commands, common):
                      'line anchor (not in a fenced block or a copied - D-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
-                     'too). Warning: a ticket over 5 KB.\n'
+                     'too). Warning: a ticket over 5 KB, copied lines not counted.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
                      'not there) is one anomaly: line and exit 2.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')

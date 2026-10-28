@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     ACTOR_BUDGETS = {
         'main': {'budget': 164452, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
-            'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/KICKOFF.md',
+            'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
@@ -265,7 +265,8 @@ class SkillFileTest(unittest.TestCase):
         for skill, phrase, role in (('conduct', r'One fix branch off the tip', 'implement_wide'),
                                     ('conduct', r'Research the wave needs', 'deep_analysis'),
                                     ('diagnose', r'`ui_check` port', 'browse')):
-            sentences = rule_sentences((PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8'))
+            side = 'FINISH.md' if phrase == r'One fix branch off the tip' else 'SKILL.md'   # D-36: conduct's finish step 18 sits in FINISH.md
+            sentences = rule_sentences((PLUGIN / 'skills' / skill / side).read_text(encoding='utf-8'))
             with self.subTest(skill=skill, dispatch=role):
                 assert_one_sentence(self, sentences, [phrase, self.role_mention(role).pattern, r'(?i)\beffort\b'],
                                     f'no {skill} sentence dispatches {role} with the effort')
@@ -1428,13 +1429,27 @@ class DocsAtFinishTest(unittest.TestCase):
     wording stays free; conduct's SKILL.md is at its byte cap, so the brief sits in DOCS-PASS.md."""
     CONDUCT = ConductSkillTest.SKILL
     DOCS_PASS = CONDUCT.parent / 'DOCS-PASS.md'
+    FINISH = CONDUCT.parent / 'FINISH.md'
 
     def test_the_finish_names_the_docs_pass_brief_once(self):
-        """AC-26 and its Amended line (2026-10-23): SKILL.md names DOCS-PASS.md on one line, in the Finish."""
+        """AC-26 and its Amended line (2026-10-23), D-36: FINISH.md (the Finish, steps 17-20) names DOCS-PASS.md on one line."""
         self.assertTrue(self.DOCS_PASS.is_file(), 'skills/conduct/DOCS-PASS.md is missing')
-        about = named_once_about(self, self.CONDUCT.read_text(encoding='utf-8'), self.DOCS_PASS)
+        self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
+        about = named_once_about(self, self.FINISH.read_text(encoding='utf-8'), self.DOCS_PASS)
         self.assertRegex(about, r'(?i)docs pass')
-        self.assertIn('Finish', about)
+
+    def test_the_skill_links_the_finish_file_on_one_line_that_says_when_to_read_it_and_the_link_resolves(self):
+        """AC-1, AC-3, D-34, D-39: one SKILL.md line names FINISH.md, links it with a target that is an existing file, and
+        says to read it when `conduct next` says `finish`."""
+        text = self.CONDUCT.read_text(encoding='utf-8')
+        lines = [line for line in text.splitlines() if self.FINISH.name in line]
+        self.assertEqual(len(lines), 1, f'SKILL.md names {self.FINISH.name} on {len(lines)} lines, expected 1')
+        self.assertRegex(lines[0], r'(?i)\bread\b')
+        self.assertRegex(lines[0], r'conduct next')
+        self.assertRegex(lines[0], r'`finish`')
+        targets = re.findall(r'\]\(([^)#]+)\)', lines[0])
+        self.assertIn(self.FINISH.name, targets, 'the FINISH.md line has no link to it')
+        self.assertTrue((self.CONDUCT.parent / self.FINISH.name).is_file(), 'the FINISH.md link does not resolve to a file')
 
 
 def rule_sentences(text):
@@ -1475,6 +1490,7 @@ class LookWavesTest(unittest.TestCase):
     CONDUCT = ConductSkillTest.SKILL
     PARALLEL = ConductSkillTest.PARALLEL
     WAVES = CONDUCT.parent / 'WAVES.md'
+    FINISH = CONDUCT.parent / 'FINISH.md'
 
     def conduct_text(self):
         """Every doc of the conduct folder as one text: where a wave rule sits is free."""
@@ -1490,8 +1506,9 @@ class LookWavesTest(unittest.TestCase):
         self.assertTrue(self.WAVES.is_file(), 'skills/conduct/WAVES.md is missing')
         fields, body = frontmatter.split(self.CONDUCT.read_text(encoding='utf-8'))
         self.assertNotIn(self.WAVES.name, ' '.join(str(value) for value in fields.values()))
-        self.assertEqual(body.count(self.WAVES.name), 2, 'SKILL.md does not name WAVES.md on exactly two lines')
-        for heading, section in (('Run', body.split('\n## Run', 1)[1].split('\n## ', 1)[0]), ('Finish', body.split('\n## Finish', 1)[1])):
+        self.assertEqual(body.count(self.WAVES.name), 1, 'SKILL.md does not name WAVES.md on exactly one line (the Finish moved to FINISH.md, D-36)')
+        self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
+        for heading, section in (('Run', body.split('\n## Run', 1)[1].split('\n## ', 1)[0]), ('Finish', self.FINISH.read_text(encoding='utf-8'))):
             named = [line for line in section.splitlines() if self.WAVES.name in line]
             with self.subTest(section=heading):
                 self.assertEqual(len(named), 1, f'{heading} does not name WAVES.md on one line')
@@ -1499,7 +1516,8 @@ class LookWavesTest(unittest.TestCase):
 
     def test_the_finish_points_to_the_screenshot_doc_before_the_ship_step(self):
         """AC-24: the final screenshot step comes before `anomaly:ship`."""
-        finish = ' '.join(self.CONDUCT.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split())
+        self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
+        finish = ' '.join(self.FINISH.read_text(encoding='utf-8').split())
         pointer, ship = finish.find(self.WAVES.name), finish.find('`anomaly:ship`')
         self.assertGreater(pointer, -1, 'Finish does not point to WAVES.md')
         self.assertGreater(ship, -1, 'Finish has no `anomaly:ship` step')
@@ -2237,14 +2255,17 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'conduct next', r'act on its action'], 'no pilot sentence acts on the action of conduct next')
         self.assertFalse([s for s in sentences if 'mr.md' in s.lower()], 'a pilot sentence names mr.md')
 
-    def test_conduct_runs_measure_quiet_once_before_conduct_status_and_a_nonzero_exit_stops_nothing(self):
+    def test_conduct_runs_measure_quiet_once_then_prints_the_report_of_conduct_next_with_no_conduct_status_call_and_a_nonzero_exit_stops_nothing(self):
         lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data "${CLAUDE_PLUGIN_DATA}"' in lines[0], lines)
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
-        self.one(sentences, [r'\bThen\b', r'conduct status'], 'no conduct sentence runs conduct status after measure')
+        self.assertEqual(self.cli_lines('skills/conduct/SKILL.md', 'conduct status'), [], 'conduct SKILL.md still has a `conduct status` call (AC-12, D-8)')
+        self.one(sentences, [r'\bprint', r'\breport\b', r'conduct next'], 'no conduct sentence prints the report from conduct next')
+        self.one(sentences, [r'report_error', r'worklog add[^.;]*conduct next[^.;]*\bagain\b'],
+                 'no conduct sentence runs worklog add, then conduct next again, on report_error (AC-12, D-29)')
 
     def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
         sentences = self.sentences('skills/build/SKILL.md')
@@ -2288,7 +2309,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
 
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
-        sentences = self.sentences('skills/conduct/SKILL.md')
+        sentences = self.sentences('skills/conduct/FINISH.md')
         self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')
         self.one(sentences, [r'mr finish', r'--open for each', r'--breaking for each'], 'no conduct sentence runs mr finish with --open and --breaking')
         self.one(sentences, [r'anomaly:review delta', r'pre-merge tip', r'\bwarm\b', r'last review: yes'], 'no conduct sentence runs a warm delta round on the fix merge')

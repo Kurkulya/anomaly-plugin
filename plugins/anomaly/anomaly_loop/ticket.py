@@ -54,7 +54,7 @@ METRIC_COUNTS = (('full suites', 'suites'), ('type-checks', 'type_checks'), ('re
 WAITS_FOR_PERSON = (TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS_WONTFIX)   # the statuses only a person moves on
 STARTS_OR_RUNS = (TICKET_STATUS_READY, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)   # the statuses that do not wait
 BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
-BEHAVIOUR, LOOK, MEASURE, _ = PROOF_KINDS   # unpacked, so the words keep one owner; a changed length fails here;
+BEHAVIOUR, LOOK, MEASURE, DOCS = PROOF_KINDS  # unpacked, so the words keep one owner; a changed length fails here;
                                             # the order is behaviour, look, measure, docs
 PROOF_LINE_KINDS = (LOOK, MEASURE)          # the kinds a `Proof:` line proves: behaviour has `Red:`, docs needs no line
 PROOF_WAVE = 'wave'                         # `Proof: look wave <n>`: a look proof deferred to the wave's ui_check

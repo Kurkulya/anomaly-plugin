@@ -9,7 +9,8 @@
               docs/formats.md; oversize files only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor); a ticket over 5 KB only warns. Prints as `stories` does
+              anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
+              the glossary file with no docs AC in its Covers:. Prints as `stories` does
               (`slice check passed`).
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
@@ -654,7 +655,8 @@ def draft_warnings(text):
 def docs_acs(text):
     """The ids of the ACs of a stories text that carry the `docs` tag."""
     matches = (AC_LINE.match(line) for line in (text or '').splitlines())
-    return {match.group(1) for match in matches if match and match.group(2) == f' [{PROOF_KINDS[-1]}]'}
+    tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
+    return {ac for ac, tag in tags if tag and tag.group(1) == ticket.DOCS}
 
 
 def hub_warnings(name, parsed, docs, glossary_file):
@@ -671,7 +673,8 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns."""
+    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
+    `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings)."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
@@ -683,6 +686,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     else:
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
+    docs = docs_acs(stories_text)
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
         lines = ticket.split_lines(text)
@@ -691,7 +695,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
                   if index not in copied)
         if own > SLICE_WARN_BYTES:
             warnings.append(f'{name}: over 5 KB, the copied lines not counted; consider splitting the ticket')
-        warnings.extend(hub_warnings(name, parsed, docs_acs(stories_text), glossary_file))
+        warnings.extend(hub_warnings(name, parsed, docs, glossary_file))
     for name, text, parsed in loaded:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)

@@ -55,7 +55,7 @@
 | **plan gate** | The `spec` or `tickets` review mode that ends `specify` or `slice`; it stops only on a Blocker. | plan-sanity, claim check (for the whole gate) |
 | **frontier** | The tickets of a work unit whose blockers are all done, that are neither done nor in progress, and that wait for no person; only a `ready-for-agent` ticket counts. | queue, backlog (that is the anomaly list) |
 | **wave** | One round of frontier tickets run together, one after another or in parallel. | batch, round (that is a review round) |
-| **wave report** | The 5-line chat summary `conduct` prints after a wave: done, failed, open, next, cost. | digest (that is the backlog digest command and an Avoid word for **log**) |
+| **wave report** | The 5-line chat summary `conduct` prints after a wave: done, failed, open, next, cost; from the `report` field of `conduct next`, or `conduct status`. | digest (that is the backlog digest command and an Avoid word for **log**) |
 | **MR** | The one merge request of a work unit (a pull request on GitHub), opened as a draft and made ready through `ship`. | PR (in plugin text) |
 | **stack profile** | One file per stack (language and test runner) in a skill's `reference/stacks/` that gives the commands and greps the skill runs on that stack; a stack with no file gets a drafted one. | profile (alone; that is the environment mapping) |
 | **lock** | A guard that stops an architecture finding from coming back: an import or lint rule at error level, or a failing test. | guard rail |
@@ -86,4 +86,5 @@
 | **plain change** | A speed change that keeps every agent's inputs and steps the same; it is proven by a direct timing or behaviour test and merges with no A/B replay (ADR-0043). | non-lever, mechanical change |
 | **measured lever** | A lever judged by a direct measure declared before it merges and a calendar guard declared at calibrate after it, instead of an A/B replay (ADR-0047); the bundles are one; the fresh fixer is not, it is a cost lever that merges on a declared dispatch metric (ADR-0048). | small lever, plain lever |
 | **late resume** | A SendMessage resume of a subagent that comes more than 5 minutes after its last turn, so a 5-minute prompt cache has expired and the context is written again; `measure` counts it per agent from the spawn's entry timestamps (`LATE_RESUME_SECONDS`). | cold resume, cache miss |
+| **side file** | A file in a skill's folder, linked from its SKILL.md and read only when the step that links it runs (for example `skills/conduct/PARALLEL.md`). | sub-skill, include file |
 | **actor budget** | The byte limit on the sum of the plugin files one actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) loads in a run: the summed size plus 10% headroom, in `SkillFileTest.ACTOR_BUDGETS`. Growth past it is a user-approved raise; no equal cut (ADR-0050). | per-file cap, byte plan |

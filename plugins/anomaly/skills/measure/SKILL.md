@@ -12,7 +12,7 @@ files and counts.
 
 Run this one command with the Bash tool. The plugin fills in the three paths before you see
 this text, so do not change them. Keep the quoting exactly as written: the home value stays in
-single quotes, because Claude Code leaves it unfilled in skill text (ADR-0001), and the script
+single quotes; the script
 then falls back to the default home.
 
 ```

@@ -52,9 +52,6 @@ top -l 2 -n 0 -s 1 | grep "CPU usage" | tail -1
 top -l 2 -s 1 -o cpu -n 5 -stats pid,command,cpu | tail -5    # top consumers now
 ```
 
-`ps %cpu` on Linux is an average over the whole process life, not current load, so it is
-not used here.
-
 `Win32_Processor.LoadPercentage` works on any Windows language. `Get-Counter` and
 `typeperf` counter names are translated on non-English Windows; avoid them.
 

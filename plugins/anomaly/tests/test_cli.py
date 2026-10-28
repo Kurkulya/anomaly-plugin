@@ -262,10 +262,9 @@ class SkillFileTest(unittest.TestCase):
         """AC-4, AC-16, Amended 2026-10-10 (cumulative review): conduct's fix-branch implementer on `implement_wide`,
         its research agent on `deep_analysis`, diagnose's `ui_check` port on `browse`. Located by the phrases the
         paragraphs hold today; the effort word is checked here, since the effort test above sees only named roles."""
-        for skill, phrase, role in (('conduct', r'One fix branch off the tip', 'implement_wide'),
-                                    ('conduct', r'Research the wave needs', 'deep_analysis'),
-                                    ('diagnose', r'`ui_check` port', 'browse')):
-            side = 'FINISH.md' if phrase == r'One fix branch off the tip' else 'SKILL.md'   # D-36: conduct's finish step 18 sits in FINISH.md
+        for skill, phrase, role, side in (('conduct', r'One fix branch off the tip', 'implement_wide', 'FINISH.md'),   # D-36: conduct's finish step 18 sits in FINISH.md
+                                          ('conduct', r'Research the wave needs', 'deep_analysis', 'SKILL.md'),
+                                          ('diagnose', r'`ui_check` port', 'browse', 'SKILL.md')):
             sentences = rule_sentences((PLUGIN / 'skills' / skill / side).read_text(encoding='utf-8'))
             with self.subTest(skill=skill, dispatch=role):
                 assert_one_sentence(self, sentences, [phrase, self.role_mention(role).pattern, r'(?i)\beffort\b'],
@@ -2263,6 +2262,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
         self.assertEqual(self.cli_lines('skills/conduct/SKILL.md', 'conduct status'), [], 'conduct SKILL.md still has a `conduct status` call (AC-12, D-8)')
+        self.assertFalse([s for s in sentences if 'conduct status' in s], 'a conduct sentence names `conduct status` (AC-12, D-8)')
         self.one(sentences, [r'\bprint', r'\breport\b', r'conduct next'], 'no conduct sentence prints the report from conduct next')
         self.one(sentences, [r'report_error', r'worklog add[^.;]*conduct next[^.;]*\bagain\b'],
                  'no conduct sentence runs worklog add, then conduct next again, on report_error (AC-12, D-29)')

@@ -64,6 +64,9 @@ from .files import RecordError
 LABEL = 'worklog'
 TICKET_STAGES = ', '.join(WORKLOG_TICKET_STAGES)
 UNIT_FIELDS = ('feature', 'stage', 'ticket')   # what ties a start to its add
+ASKING_LINE = ("asking: before a decision, say what it is about from zero (which part, what it does today, what goes wrong) "
+               "and why the user's call is needed; give the reason for your pick in the recommendation; "
+               "name a better way when one exists; a fact request needs none.")
 
 
 def register(commands, common):
@@ -159,6 +162,7 @@ def run_start(args, environ):
     started = now_text(args)
     files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
     print(f'start: {args.key} {args.stage} {started}')
+    print(ASKING_LINE)
     addenda.print_addenda(home, args.stage)
     return 0
 

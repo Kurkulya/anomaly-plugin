@@ -157,9 +157,14 @@ class StartTest(WorklogCase):
     def records(self):
         return sorted(self.data.rglob('*'))
 
-    def test_start_prints_one_line_and_writes_only_in_the_data_folder(self):
+    ASKING = ("asking: before a decision, say what it is about from zero (which part, what it does today, what goes wrong) "
+              "and why the user's call is needed; give the reason for your pick in the recommendation; "
+              "name a better way when one exists; a fact request needs none.")
+
+    def test_start_prints_the_start_line_then_the_asking_line_and_writes_only_in_the_data_folder(self):
+        """AC-32: the asking rule is the second line, right after `start:`."""
         out = self.start_ok('workflow-build', 'build')
-        self.assertEqual(out, ['start: workflow-build build 2026-10-04 09:30'])
+        self.assertEqual(out, ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
         self.assertTrue(any(path.is_file() for path in self.records))
         self.assertFalse(self.home.exists())
 

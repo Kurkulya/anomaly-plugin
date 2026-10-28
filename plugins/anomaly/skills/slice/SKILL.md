@@ -50,7 +50,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - `Out of scope:` names the sibling ticket that owns the next thing. [Q13]
 - Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it, named in its `Touches:`. [AC-23]
 - It never writes the lines formats.md lists as written later (`Result:` and the rest). [T16]
-- A ticket over 5 KB is a warning: suggest a split. [N7]
+- A ticket over 5 KB, copied lines not counted, is a warning: suggest a split. [N7]
 
 ## The checks and the gate
 

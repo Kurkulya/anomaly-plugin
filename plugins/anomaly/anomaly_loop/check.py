@@ -655,7 +655,7 @@ def slice(folder, key_line=KEY_LINE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB only warns."""
+    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
@@ -669,8 +669,12 @@ def slice(folder, key_line=KEY_LINE_CORE):
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
-        if len(text.encode('utf-8')) > SLICE_WARN_BYTES:
-            warnings.append(f'{name}: over 5 KB; consider splitting the ticket')
+        lines = ticket.split_lines(text)
+        copied = {index for first, end in ticket.copied_blocks(lines) for index in range(first, end)}
+        own = sum(len((body + end).encode('utf-8')) for index, (body, end) in enumerate(lines)
+                  if index not in copied)
+        if own > SLICE_WARN_BYTES:
+            warnings.append(f'{name}: over 5 KB, the copied lines not counted; consider splitting the ticket')
     for name, text, parsed in loaded:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)
@@ -745,7 +749,7 @@ def register(commands, common):
                      'line anchor (not in a fenced block or a copied - D-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
-                     'too). Warning: a ticket over 5 KB.\n'
+                     'too). Warning: a ticket over 5 KB, copied lines not counted.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
                      'not there) is one anomaly: line and exit 2.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')

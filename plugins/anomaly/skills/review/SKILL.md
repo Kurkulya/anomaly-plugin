@@ -56,5 +56,3 @@ For a delta or conflict-merge round, read [delta-rounds.md](delta-rounds.md).
 ## When an agent's read fails
 
 When an agent's read fails, read [READ-FAILS.md](READ-FAILS.md).
-
-`build` and `conduct` dispatch the UI walkthrough (`anomaly:ui-check`, `ui_check` port, `browse` model role and effort). [R10, R11, N13]

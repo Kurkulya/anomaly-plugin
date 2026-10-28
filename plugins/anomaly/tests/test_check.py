@@ -963,11 +963,21 @@ class CheckStoriesTest(unittest.TestCase):
         write_text(self.root / 'src' / 'mod.py', ''.join(f'line {n}\n' for n in range(1, 21)) + 'def wave_step():\n')
         for case, text in (
                 ('far', '`wave_step` (`src/mod.py:3`)'),
-                ('case_differs', '`Wave_Step` (`src/mod.py:21`)')):
+                ('case_differs', '`Wave_Step` (`src/mod.py:21`)'),
+                ('bare', 'src/mod.py:21, `wave_step` (`:3`)')):
             with self.subTest(case=case):
                 self.put(decisions=f'- D-1: calls {text}. Why: x. Source: user\n')
                 _, warnings = self.stories()
                 self.assertTrue(any('D-1' in w and 'src/mod.py:' in w for w in warnings), warnings)
+
+    def test_a_cite_after_a_host_prefix_is_skipped_and_a_bare_number_after_it_is_not_checked(self):
+        """D-19: a cite after `://` or `@` is no repo path; a bare `:NN` after it has no full path cite to follow."""
+        for case, text in (
+                ('scheme', 'see https://host/src/gone.py:3. Why: x. Source: user'),
+                ('at', 'see git@host/src/gone.py:3. Why: x. Source: user'),
+                ('bare_after_host', 'see src/mod.py:3, https://h/b.py:9 :99. Why: x. Source: user')):
+            with self.subTest(case=case):
+                self.assertEqual(self.cite_decisions(text), [])
 
     def test_a_token_after_a_cite_is_not_checked(self):
         """AC-16 (amended)."""

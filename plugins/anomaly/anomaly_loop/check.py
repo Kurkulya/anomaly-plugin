@@ -406,6 +406,7 @@ def decisions_cite_warnings(text, root):
                 if path is None:
                     continue
             elif line.endswith(HOST_PREFIXES, 0, match.start()):
+                path = None
                 continue
             else:
                 path = cite.rsplit(':', 1)[0]
@@ -419,7 +420,7 @@ def decisions_cite_warnings(text, root):
             if cited > len(file_lines):
                 warnings.append(f'{where}, but {path} has {len(file_lines)} lines')
                 continue
-            quoted = None if bare else QUOTE_BEFORE_CITE.search(line, 0, match.start())
+            quoted = QUOTE_BEFORE_CITE.search(line, 0, match.start())
             if quoted is not None:
                 near = file_lines[max(cited - 1 - CITE_QUOTE_LINES, 0):cited + CITE_QUOTE_LINES]
                 if not any(quoted.group(1) in near_line for near_line in near):

@@ -89,7 +89,7 @@ Write `scopes`; the split rules are in `agent-briefs.md`.
 ## Phase 2 — audit agents
 
 When agents run: all value agents first, in one message. The runtime agent goes alone,
-after every value agent has returned, because their greps add CPU load.
+after every value agent has returned.
 
 Each agent is `anomaly:survey` (`survey` role: model, effort if set), with its brief from
 `agent-briefs.md` and the tip sha; the brief holds its exact output path and word limit. A

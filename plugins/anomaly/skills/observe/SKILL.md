@@ -19,9 +19,8 @@ Pick the mode from the user's words:
 ## The commands
 
 Run them with the Bash tool. The plugin fills in the paths before you see this text, so do not
-change them. Keep the quoting exactly as written: the home value stays in single quotes,
-because Claude Code leaves it unfilled in skill text (ADR-0001), and the script then falls back
-to the default home. If `python` is not found, try `python3`.
+change them. Keep the quoting exactly as written: the home value stays in single quotes;
+the script then falls back to the default home. If `python` is not found, try `python3`.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
@@ -158,56 +157,13 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
     the `commit:` line, and the `top:` lines as the three highest scores.
 
 Done when every candidate is recorded, written to memory, or dropped by the user (in auto mode,
-by its rules below).
+by the auto mode rules).
 
-**Auto mode.** `conduct` runs it at its Finish, after ship; `build` runs it after a last-ticket
-close only when the user called build directly. It runs only when the `user_stop observe_offer`
-line of the caller's `ports` output says `auto`; at `ask` it does nothing (where ship runs, its step 9
-offers `/anomaly:observe`). Run for a work unit, it first runs
-`log add <unit folder> --stage observe 'auto: observe_offer → auto mode'`. Steps 1 to 8 as above, with these
-changes:
-
-- Step 2: this window, never a digest. Under `conduct`, the `candidate:` lines of the unit's
-  `log.md` (conduct writes there each observe candidate a runner hands back) are
-  candidates too, each with its evidence.
-- Instead of step 9, decide each candidate yourself, with no question. Record every candidate that
-  matches an existing signature (step 8's match), and every new one backed by a user action (an
-  interrupt, a reject, a correction, praise) or a recorded count. A runner's candidate is backed
-  when it rests on a recorded count: fix rounds, Highs, a failed verify, a stop. Drop a new
-  candidate that rests only on your impression (step 6).
-- Write the batch with the recorded anomalies and the lens stats as Lens stats says, and run
-  `apply`, with no table and no question.
-- A text `apply` refuses (an `anomaly:` line for a sighting's `text`, `summary`, `fix`, `target` or
-  `scope`: `privacy.check_text` in `anomaly_loop/privacy.py`, called by `parse_sighting` in
-  `anomaly_loop/observe.py`): never reword it; the reword rule of the writing rules does not apply
-  here. Drop that item, keep the refusal for the report, and run `apply` again without it. Any
-  other `anomaly:` line: as the `apply` rules above.
-- One question, only for memory rows (the "both" and memory-only rows of step 7): show them, one
-  line each, and ask once which to write; write the chosen ones as step 10 says. No memory row: no
-  question.
-- The report is step 11's, then one `written:` line that lists each text it wrote (each sighting's
-  `text`, each memory entry), or `written: none`, and one `dropped:` line that lists each dropped candidate (impression
-  only) and each refused item with its `anomaly:` line, or `dropped: none`.
+**Auto mode.** Read [AUTO.md](AUTO.md) when a caller says "auto mode".
 
 ## Note
 
-For "log this: ..." or "note: ...".
-
-1. Run `list`.
-2. Take the user's line and what this session shows. Infer every field yourself, do not analyse
-   further and do not ask anything. Match against the list by root cause as in capture.
-3. Write a batch with that one sighting and run `apply`. A match needs `signature`, `text`,
-   `session`, `repo` (and `impact` if this one is worse). A new anomaly needs all of: `signature`,
-   `kind`, `category`, `scope`, `impact`, `summary`, `text`, `session`, `repo`, and `fix` for a
-   problem; `target` may stay empty.
-4. Reply in one line: `Logged: <signature> (new)` or `Logged: <signature> (seen n times, score s)`,
-   adding `; it was fixed, so it is reopened` or `; it was stale, so it is reopened` when the script's
-   `reopened:` line says `was fixed` or `was stale`, or `; it is wontfix, so it keeps that status` when
-   it printed `wontfix:`. If it printed `skipped:`, say that this session
-   already counted.
-
-When you work around an environment problem on your own during a session, offer a note in one
-line with a draft signature. Write it only after the user says yes.
+Read [NOTE.md](NOTE.md) for "log this: ..." or "note: ...".
 
 ## Lens stats
 

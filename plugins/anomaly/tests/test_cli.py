@@ -55,7 +55,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
-            'skills/specify/SKILL.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
+            'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
         'runner': {'budget': 45518, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
@@ -2339,11 +2339,22 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'no AC-n or D-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
 
     def test_observe_auto_mode_runs_only_at_observe_offer_auto_logs_its_line_and_decides_with_no_question(self):
-        sentences = self.sentences('skills/observe/SKILL.md')
+        sentences = self.sentences('skills/observe/AUTO.md')   # D-36: observe's auto mode sits in AUTO.md
         self.one(sentences, [r'observe_offer', r'says auto'], 'observe: no sentence runs auto mode only at observe_offer auto')
         self.one(sentences, [r'\bat ask\b', r'\bdoes nothing\b'], 'observe: no sentence does nothing at ask')
         self.one(sentences, [r'log add <unit folder>', r'auto: observe_offer → auto mode'], 'observe: no sentence logs the auto mode line')
         self.one(sentences, [r'decide each candidate', r'yourself', r'no question'], 'observe: no sentence decides each candidate with no question')
+
+    def test_each_loop_and_planning_skill_links_its_side_file_on_one_line_and_the_link_resolves(self):
+        """AC-3, D-34: one SKILL.md line names the side file, links it with a target that is an existing file."""
+        for skill, name in (('observe', 'AUTO.md'), ('observe', 'NOTE.md'), ('calibrate', 'PLUGIN-FIX.md'), ('specify', 'ADR-DRAFT.md')):
+            with self.subTest(skill=skill, side=name):
+                folder = PLUGIN / 'skills' / skill
+                lines = [line for line in (folder / 'SKILL.md').read_text(encoding='utf-8').splitlines() if name in line]
+                self.assertEqual(len(lines), 1, f'{skill} SKILL.md names {name} on {len(lines)} lines, expected 1')
+                targets = re.findall(r'\]\(([^)#]+)\)', lines[0])
+                self.assertIn(name, targets, f'the {name} line has no link to it')
+                self.assertTrue((folder / name).is_file(), f'skills/{skill}/{name} is missing')
 
     def test_the_docs_pass_is_skipped_on_a_docs_pass_log_line_and_logs_docs_pass_none_without_a_commit(self):
         sentences = self.sentences('skills/conduct/DOCS-PASS.md')

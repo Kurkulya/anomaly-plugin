@@ -12,7 +12,7 @@ file shape are in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md); this file does not rep
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `pkg-facts` takes one `<ecosystem>:<name>` per package, and `...` stands for more of them; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page.
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `...` stands for more packages; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> research --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
@@ -25,7 +25,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" pkg-facts --json <ecosystem>:<
 **Paths.** `<checkout>` is the root of the repo the decision is for (ask when the session is
 not in one). `<research>` is `<checkout>/.anomaly/<unit>/research/`. It is git-excluded, so
 nothing here is committed. Each new file takes the next free two-digit `NN` in `<research>`
-at the time it is written, so it cannot clash with files already there. Before the first
+at the time it is written. Before the first
 write, make sure the file at `git rev-parse --git-path info/exclude` has a `.anomaly/` line;
 add it with the Edit tool, or create the file with the Write tool if it is missing. Use that
 command for the path: in a worktree `.git` is a file.

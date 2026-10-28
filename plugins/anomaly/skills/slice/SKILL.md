@@ -48,7 +48,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - A ticket that changes a rule gets `Restates:`, the files that repeat it, found by a grep for each wording of the rule (its key terms, its synonyms, its id) in skills, agents, docs and the README. [N4]
 - `Model:` is `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns, in `seams.md` or in the seam row → ticket table of step 3; else `implement`. [AC-13, D-14]
 - `Out of scope:` names the sibling ticket that owns the next thing. [Q13]
-- Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it, named in its `Touches:`. [AC-23]
+- Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it; an ADR draft is named in its `Touches:`, a `T-n` line is not: the glossary file is left to the finish docs pass. `Touches:` names `README.md` or the glossary file only when a `docs` AC makes it the deliverable; `check slice` warns on one with no `docs` AC. [AC-23, AC-5]
 - It never writes the lines formats.md lists as written later (`Result:` and the rest). [T16]
 - A ticket over 5 KB, copied lines not counted, is a warning: suggest a split. [N7]
 

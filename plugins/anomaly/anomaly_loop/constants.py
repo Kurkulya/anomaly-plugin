@@ -162,6 +162,7 @@ TICKET_FIELD_SEPARATOR = ' · '       # between the parts of a Result: or Red: l
 TICKET_TIME_FORMAT = '%Y-%m-%d %H:%M'   # the times on a Metrics: line
 TICKET_START_UNKNOWN = 'unknown'     # `started unknown` on a Metrics: line closed without a start time
 KEY_LINE_CORE = 'Key'                # the ticket line that holds the key (the `key_line` port's core default)
+GLOSSARY_FILE_CORE = 'CONTEXT.md'    # the glossary file when the profile's `glossary_file` is unset or a placeholder
 TICKET_NUMBER_DIGITS = 2             # a ticket is named by a number of two ASCII digits (NN): ledger lines, work-unit lines
 NO_START_WARNING = 'warning: no start time'   # printed (on stdout, like the other ticket warnings) by `worklog add` and `ticket result`
 TICKET_STATUS_DONE = 'done'          # ticket Status: words the commands write or test for

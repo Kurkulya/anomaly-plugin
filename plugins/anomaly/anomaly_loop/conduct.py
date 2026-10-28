@@ -255,13 +255,22 @@ def step_object(folder, repo, home, context):
     return wave
 
 
+NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
+
+
 def next_step(folder, home, context):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
-    finds, and then clear_rule's field as the last key (D-13); `schema` stays 1."""
+    finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
+    follows it, D-29), and then clear_rule's field as the last key (D-13); `schema` stays 1."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
-    return {**step_object(folder, repo, home, context), **clear_rule(repo)}
+    step = step_object(folder, repo, home, context)
+    try:
+        report = {'report': wave_lines(folder, home)}
+    except worklog.NoUnitLines:
+        report = {'report': None, 'report_error': NO_LINES_ERROR}
+    return {**step, **report, **clear_rule(repo)}
 
 
 def run_next(args, environ):

@@ -27,6 +27,7 @@ IN_PROGRESS = 'in_progress'   # the `stop` of a question about a ticket that is 
 WAVE, FRESH_SESSION, ASK_USER, FINISH = 'wave', 'fresh_session', 'ask_user', 'finish'
 DONE, AT = 'done', 'at'   # the action of a unit whose MR is ready on the current tip (D-56); the time field of `fresh_session` (D-67)
 READY, STALE = 'ready', 'stale'   # the field of a `finish` whose `Ready:` line is not its branch's tip, and its value (D-56, Amended)
+REPORT, REPORT_ERROR = 'report', 'report_error'   # the wave report of `conduct next` and its error text (AC-9, AC-10)
 CLEAR_RULE, MISSING = 'clear_rule', 'missing'   # the last key of every object when no allow entry matches the clear tool (D-6, D-13)
 CLEAR_TOOL = 'mcp__ccd_session_mgmt__clear_session'
 CLEAR_SERVER = 'mcp__ccd_session_mgmt'
@@ -183,9 +184,9 @@ class ConductNextTest(test_progress.ProgressCase):
         return json.loads(out)
 
     def assert_keys(self, found, *keys):
-        """The object's keys are `keys` and then `clear_rule` last, with the value `missing` (the test repo has no
-        allow entry for the clear tool unless the test writes one)."""
-        self.assertEqual(list(found), [*keys, CLEAR_RULE], found)
+        """The object's keys are `keys`, then `report`, then `clear_rule` last, with the value `missing` (the test repo
+        has no allow entry for the clear tool unless the test writes one). AC-9: every object holds `report`."""
+        self.assertEqual(list(found), [*keys, REPORT, CLEAR_RULE], found)
         self.assertEqual(found[CLEAR_RULE], MISSING)
 
     def write_allow(self, *entries):
@@ -223,6 +224,37 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(found[SCHEMA], 1)
         self.assertEqual(found[ACTION], WAVE)
         self.assertTrue(found[REASON], found)
+
+    def test_the_report_field_holds_the_five_lines_of_conduct_status_and_schema_stays_1(self):
+        """AC-9: the lines are the ones `conduct status` prints for the same unit and home."""
+        self.unit(self.wave_tickets())
+        found = self.decision()
+        self.assertEqual(found[SCHEMA], 1)
+        code, out, err = run_cli('conduct', 'status', str(self.folder), '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(len(out.splitlines()), 5, out)
+        self.assertEqual(found[REPORT], out.splitlines())
+
+    def test_a_unit_with_no_worklog_line_still_prints_its_step_with_report_null_and_the_error(self):
+        """AC-10: the step is the wave of the unit; the worklog is empty, so no report can be read."""
+        self.write_files([])
+        self.unit(self.independent_wave())
+        found = self.decision()
+        self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
+        self.assertIsNone(found[REPORT])
+        self.assertEqual(found[REPORT_ERROR], 'no lines for work unit')
+
+    def test_a_home_file_that_is_not_utf8_still_prints_the_step_with_report_null_and_the_error_naming_it(self):
+        """Amended 2026-10-28 (D-29, option A): each of the two home files in turn; the exit code is 0 and the error text names the file."""
+        for name in ('work-units.jsonl', 'metrics.jsonl'):
+            with self.subTest(file=name):
+                self.write_files()
+                self.unit(self.independent_wave())
+                (self.home / name).write_bytes(b'\xff\xfe\n')
+                found = self.decision()
+                self.assertEqual((found[SCHEMA], found[ACTION]), (1, WAVE))
+                self.assertIsNone(found[REPORT])
+                self.assertIn(name, found[REPORT_ERROR])
 
     def test_a_unit_whose_tickets_are_all_done_gives_finish_with_a_reason(self):
         """AC-18: the frontier says the unit is finished."""
@@ -447,7 +479,7 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.write_allow('Bash(ls)', entry, 'Read')
                 found = self.decision()
                 if matches:
-                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, MODE, TICKETS])
+                    self.assertEqual(list(found), [SCHEMA, ACTION, REASON, MODE, TICKETS, REPORT])
                 else:
                     self.assert_keys(found, SCHEMA, ACTION, REASON, MODE, TICKETS)
 

@@ -377,7 +377,7 @@ class FrontierTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         printed = output.splitlines()
         for stem in ('02-bravo', '03-charlie'):
-            lines, _ =ticket.copy_check(folder / 'tickets' / f'{stem}.md', tickets[stem])
+            lines, _ = ticket.copy_check(folder / 'tickets' / f'{stem}.md', tickets[stem])
             self.assertTrue(lines, stem)
             for line in lines:
                 self.assertEqual(printed.count(line), 1, (line, output))

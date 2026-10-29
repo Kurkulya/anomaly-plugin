@@ -630,21 +630,26 @@ def checked_note(note):
 def item_block(lines, item_id):
     """(first, last, indent) of the list item `item_id` (AC-n, D-n, T-n) in a file's lines, or None when it has no
     such line: `last` is the line of its last `Amended` line (or `first`), `indent` what a line written after `last`
-    takes: two spaces under a D-n or T-n, else that of the last `Amended` line (none under an AC-n with none)."""
+    takes: two spaces under a D-n or T-n, else that of the last `Amended` line (none under an AC-n with none).
+    Under a D-n or T-n the walk stops at the first unindented line, so the block is what `copied_blocks` copies."""
     item, skip = re.compile(rf'\s*[-*+]\s+(?:\[{CHECKBOX_MARK}\]\s*)?\**{re.escape(item_id)}(?!\d)'), fenced(lines)
     first = next((index for index, (body, _) in enumerate(lines) if index not in skip and item.match(body)), None)
     if first is None:
         return None
-    last, indent = first, '  ' if item_id.startswith('D-') else ''
+    is_ac = item_id.startswith('AC-')
+    last, indent = first, ''
     while last + 1 < len(lines) and last + 1 not in skip and (older := AMENDED_LINE.match(lines[last + 1][0])):
+        if not is_ac and not older.group(1):
+            break
         last, indent = last + 1, older.group(1)
-    return first, last, indent if item_id.startswith('AC-') else '  '
+    return first, last, indent if is_ac else '  '
 
 
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
     With `after` (AC-n, D-n or T-n) it goes below that list item and below any `Amended` lines already under
-    it, indented like them under an AC-n (none if it has none), always two spaces under a D-n or T-n.
+    it, indented like them under an AC-n (none if it has none). Under a D-n or T-n it is always indented by two
+    spaces and goes below the indented `Amended` lines only: a flat one ends the block, so the line goes above it.
     The note and the id are checked before anything is changed."""
     note = checked_note(note)
     line = f'Amended {today.isoformat()}: {note}'
@@ -757,7 +762,7 @@ def register(commands, common):
                      'path of the ticket, stories.md or decisions.md')
     amended.add_argument('text', nargs='+', help='a note, one line (checked for private content); several notes '
                                                  'write one line each, in order, and one refused note writes none')
-    amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n or T-n of decisions.md; '
+    amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n or T-n of a ticket or decisions.md; '
                                                        'each line goes below it and below the Amended lines already under it')
     adhoc = actions.add_parser('adhoc', parents=[common],
                                help='write .anomaly/adhoc/<date>-<slug>.md under the main checkout from a task text '

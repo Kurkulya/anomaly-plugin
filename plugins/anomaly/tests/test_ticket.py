@@ -650,7 +650,7 @@ class AmendTest(TicketTestCase):
 
     def test_after_a_term_or_a_decision_always_indents_the_line_by_two_spaces(self):
         """AC-31, D-29 (Amended 2026-10-29): `--after T-n` writes under the `- T-n:` line; under a D-n or T-n the
-        line is indented by two spaces even when the last `Amended` line under it has no indent."""
+        line is indented by two spaces and goes above a flat `Amended` line, which ends the item's block."""
         text = ('# Decisions\n\n- T-1: **word** — a term.\n- T-2: **other** — a term.\nAmended 2026-10-01: flat note\n'
                 '- D-1: a decision. Why: a reason.\nAmended 2026-10-01: flat note\n')
         path = self.unit_file('decisions.md', text)
@@ -659,8 +659,8 @@ class AmendTest(TicketTestCase):
             self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.read(path), (
             '# Decisions\n\n- T-1: **word** — a term.\n  Amended 2026-10-04: T-1 note\n'
-            '- T-2: **other** — a term.\nAmended 2026-10-01: flat note\n  Amended 2026-10-04: T-2 note\n'
-            '- D-1: a decision. Why: a reason.\nAmended 2026-10-01: flat note\n  Amended 2026-10-04: D-1 note\n'))
+            '- T-2: **other** — a term.\n  Amended 2026-10-04: T-2 note\nAmended 2026-10-01: flat note\n'
+            '- D-1: a decision. Why: a reason.\n  Amended 2026-10-04: D-1 note\nAmended 2026-10-01: flat note\n'))
 
     def test_an_id_that_is_no_ac_or_decision_is_refused_and_the_file_is_unchanged(self):
         path = self.unit_file('stories.md', STORIES_TEXT)

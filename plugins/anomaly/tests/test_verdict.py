@@ -9,6 +9,7 @@ from tests.test_calibrate import FIX, CalibrateCase
 
 RULE = '; permutation test, ADR-0009'   # every verdict reason ends with the rule that produced it
 RARE_RULE = '; rare-event rule, ADR-0009'   # ... and a rare-event primary's with its own rule
+SHARED_RULE = '; shared-guard rule, ADR-0053'   # ... and a worse guard shared with other experiments' with its rule
 
 
 def shown(sample):
@@ -477,6 +478,64 @@ class VerdictTest(VerdictCase):
         self.assertEqual(found[:2], ('unproven', 'no recurrence in build sessions since the fix; the guard rework sightings could '
                                      f'not be judged (it rose by fewer than {constants.GUARD_MIN_SIGHTINGS} '
                                      'sightings)' + RARE_RULE))
+
+    def peer(self, signature='peer-check', fixed_by='2026-09-20 · def5678', kind='build', **fields):
+        """Another experiment whose fix landed on `fixed_by`: a peer of slow-check when that day is from
+        slow-check's fix day to today and its kind is slow-check's or none (ADR-0053)."""
+        write_experiment_anomaly(self.home, signature, metric='sightings since the fix', guard='rework sightings',
+                                 kind=kind, fixed_by=fixed_by, check_by='2026-10-11', status='fixed', **fields)
+
+    def test_a_worse_guard_shared_with_another_experiment_in_the_window_goes_to_the_user(self):
+        _, after = self.baseline_and_after()
+        self.redo(after[1:4])
+        self.peer()
+        self.assertEqual(self.rare_event()[:2], (
+            'inconclusive', 'the guard rework sightings got worse, but 1 other experiment landed in the same window '
+                            '(peer-check): the rise cannot be blamed on this one; the user decides' + SHARED_RULE))
+
+    def test_the_shared_guard_reason_names_the_first_two_peers_and_counts_the_rest(self):
+        _, after = self.baseline_and_after()
+        self.redo(after[1:4])
+        for signature, day in (('c-peer', '2026-09-20'), ('a-peer', '2026-09-26'), ('b-peer', '2026-09-20')):
+            self.peer(signature, fixed_by=f'{day} · def5678')
+        self.assertIn('but 3 other experiments landed in the same window (b-peer, c-peer, +1):',
+                      self.rare_event().reason)
+
+    def test_a_rare_event_fix_that_came_back_reverts_even_when_its_worse_guard_is_shared(self):
+        _, after = self.baseline_and_after()
+        self.redo(after[1:4])
+        self.peer()
+        found = self.rare_event([f'2026-09-25 · demo · {after[0]["session_id"]} · back'])
+        self.assertEqual(found[:2], ('revert', 'the anomaly came back after the fix (sightings since the fix: 1); the '
+                                               'guard rework sightings also rose, shared with 1 other experiment'
+                                     + RARE_RULE))
+
+    def test_a_worse_count_primary_reverts_even_when_the_worse_guard_is_shared(self):
+        _, after = self.baseline_and_after(before_active=10, after_active=20)
+        self.redo(after[1:4])
+        self.peer()
+        self.experiment()
+        self.assertEqual(self.judged()[:2], ('revert', 'active minutes got worse' + RULE))
+
+    def test_a_better_count_primary_with_a_shared_worse_guard_goes_to_the_user(self):
+        _, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.redo(after[1:4])
+        self.peer()
+        self.experiment()
+        found = self.judged()
+        self.assertEqual(found.result, 'inconclusive')
+        self.assertTrue(found.reason.endswith('the user decides' + SHARED_RULE), found.reason)
+
+    def test_no_peer_from_the_same_batch_an_earlier_fix_or_another_kind(self):
+        _, after = self.baseline_and_after()
+        self.redo(after[1:4])
+        for name, peer, batch in (('same batch', {'batch': 'batch-one'}, 'batch-one'),
+                                  ('fixed the day before', {'fixed_by': '2026-09-19 · def5678'}, ''),
+                                  ('another kind', {'kind': 'plan'}, '')):
+            with self.subTest(name):
+                self.peer(**peer)
+                self.assertEqual(self.rare_event(batch=batch)[:2], (
+                    'revert', 'the guard rework sightings got worse; quality comes first' + RARE_RULE))
 
     def test_sightings_since_the_fix_are_always_reported(self):
         self.baseline_and_after()

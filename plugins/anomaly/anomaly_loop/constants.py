@@ -153,6 +153,10 @@ SHARED_GUARD_NAMES = 2               # the shared-guard reason names this many p
 WORKFLOW_MIN_SCORE = 4               # a workflow-category fix needs this score, unless impact is the highest
 GUARD_MIN_SIGHTINGS = 2              # a sighting guard counts as worse only with this many sightings since the fix
 QUALITY_GUARDS = ('rework sightings', 'late-catch sightings', 'interrupts')   # the only metrics a guard may be
+ALARM_GUARDS = ('rework sightings', 'late-catch sightings')   # the guards the quality alarm watches (ADR-0054)
+ALARM_DAYS = 7                       # quality alarm: the last window, read against the BASELINE_DAYS before it
+ALARM_CANDIDATE_DAYS = 14            # quality alarm: an experiment with a fix day this recent is a candidate
+ALARM_NAMES = 3                      # a firing alarm line names this many experiments, then counts the rest
 GUARD_HELP = f'exactly one quality guard that must not get worse: {", ".join(QUALITY_GUARDS)}'
 
 # ---------- ticket files ----------

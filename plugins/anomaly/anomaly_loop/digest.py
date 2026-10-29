@@ -25,6 +25,7 @@ from .files import load_lines
 # opens with direction; the index section follows them.
 SECTIONS = (
     ('trends', 'trends_section'),
+    ('alarm', 'quality_alarm_section'),
     ('trends', 'top_skills_section'),
     ('trends', 'experiments_due_section'),
     ('trends', 'experiment_results_section'),

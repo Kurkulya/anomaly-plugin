@@ -745,8 +745,9 @@ def run_verify(args, environ):
                     '; the anomaly is reopened' if len(members) == 1 else '; the anomalies are reopened')
         lines += [f'written: result {found.result}{reopened}'] + removed
     elif reason == trends.DUE_FOR_DECISION:
-        lines.append('still inconclusive after the moved check date: the user decides '
-                     f'(`calibrate decide --signature {seen.signature} --result keep|revert`)')
+        still = ('still inconclusive: the guard rise is still shared;' if found.reason.endswith(SHARED_GUARD_RULE)
+                 else 'still inconclusive after the moved check date:')
+        lines.append(f'{still} the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)')
         print('\n'.join(lines))
         return 0
     else:

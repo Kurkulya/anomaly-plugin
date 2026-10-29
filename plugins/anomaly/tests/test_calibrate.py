@@ -379,6 +379,16 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
 
+    def test_a_shared_guard_rise_verified_again_says_it_is_still_shared_not_that_the_date_moved(self):
+        self.shared_guard_rise()
+        self.experiment(metric='sightings since the fix')
+        self.cli('verify', '--signature', 'slow-check')
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('still inconclusive: the guard rise is still shared; the user decides '
+                      '(`calibrate decide --signature slow-check --result keep|revert`)', out)
+        self.assertNotIn('moved check date', out)
+
     def test_verify_again_judges_a_verify_revert_under_the_shared_guard_rule_and_restores_fixed(self):
         self.shared_guard_rise()
         self.experiment(metric='sightings since the fix', result='revert', status='reopened',

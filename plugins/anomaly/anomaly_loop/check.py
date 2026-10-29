@@ -855,7 +855,7 @@ def register(commands, common):
                      'and carries no TODO(<owner>, revisit YYYY-MM-DD) key with a real date, a work-unit folder\n'
                      'that is not <root>/.anomaly/<unit> (one error, no owner lookup).\n'
                      'Warnings: stories.md over 6 KB, decisions.md over 8 KB, and in a D-n line a path:NN cite\n'
-                     'whose file is not under <root> or whose line is past the end, or a `quote` right before\n'
+                     'whose file is not under <root> or whose line is past the end or is 0, or a `quote` right before\n'
                      'a cite that is not within 2 lines of it (a bare :NN follows the last path cite; a line\n'
                      'that names a commit hash is skipped). Each is one line on stdout;\n'
                      'exit 1 on any error, 0 otherwise; an error (a folder that is not there) is one\n'

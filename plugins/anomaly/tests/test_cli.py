@@ -2345,7 +2345,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'one yes', r'end of the review'], 'AMENDED.md: no sentence asks one yes at the end of the review')
         self.one(sentences, [r'any other line', r'does not confirm', r'decision line'], 'AMENDED.md: no sentence makes any other or unconfirmed line a decision line')
         self.one(sentences, [r'ticket amend <file>', r'--after <AC-n\|D-n\|T-n>'], 'AMENDED.md: no sentence writes a line with --after <AC-n|D-n|T-n>')
-        self.one(sentences, [r'no AC-n or D-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
+        self.one(sentences, [r'no AC-n, D-n or T-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
 
     def test_observe_auto_mode_runs_only_at_observe_offer_auto_logs_its_line_and_decides_with_no_question(self):
         sentences = self.sentences('skills/observe/AUTO.md')   # D-36: observe's auto mode sits in AUTO.md

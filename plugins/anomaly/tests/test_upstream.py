@@ -518,7 +518,7 @@ class TuningCase(UpstreamCase):
         self.write_experiment()
 
     def write_experiment(self, result='keep', metric='active minutes'):
-        write_experiment_anomaly(self.home, SIGNATURE, target=TUNING_TARGET, metric=metric, guard='rework sightings',
+        write_experiment_anomaly(self.home, SIGNATURE, target=TUNING_TARGET, metric=metric, guard='interrupts',
                                  fixed_by=FIX_REF, check_by='2026-10-01', result=result, status='fixed',
                                  summary=SUMMARY)
 

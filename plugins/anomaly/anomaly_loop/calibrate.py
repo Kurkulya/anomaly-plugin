@@ -15,11 +15,12 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member; an experiment with a `commit`
-           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a
-           worse guard shared with other experiments (ADR-0053) is `inconclusive` with the check date set to
-           today, so the user decides at once; `--again` clears a result verify wrote and judges it again
-           (check_again), and a non-revert result sets a reopened member with no sighting after the fix
-           day back to `fixed`
+           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a worse
+           `interrupts` guard shared with other experiments (ADR-0053) is `inconclusive` with the check date set to
+           today, so the user decides at once; a sighting-category guard is watched by the quality alarm (ADR-0054),
+           shown but never setting the result; `--again` clears a result verify wrote and judges it again
+           (check_again), and a non-revert result sets a reopened member with no sighting after the fix day back to
+           `fixed`
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays

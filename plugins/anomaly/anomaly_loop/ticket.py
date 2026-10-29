@@ -779,6 +779,79 @@ def print_blocker_warnings(path, parsed):
         print(f'warning: Blocked by: "{parsed.blocked_by}" in {name} {BLOCKED_UNREADABLE}')
 
 
+COPY_SOURCE_FILES = {'D': 'decisions.md', 'T': 'decisions.md', 'AC': 'stories.md'}   # the planning file that holds the source of each copied kind
+COPY_START_CHARS = 60   # how much of each line an `error:` of the copy check shows
+
+
+def copy_id_of(body):
+    """The id (`D-4`, `T-1`, `AC-2`) of the first line of a copied block."""
+    box = CHECKBOX.match(body)
+    return f'AC-{box.group(4)}' if box else COPIED_HEAD.match(body).group()[2:-1]
+
+
+def without_checkbox(body):
+    """An AC copy line as stories.md has it: the checkbox removed, the proof tag kept."""
+    box = CHECKBOX.match(body)
+    return box.group(1)[:-1] + box.group(3)[1:].lstrip() + body[box.end():] if box else body
+
+
+def amended_notes(lines, first, end):
+    """The note text after `Amended <date>: ` of each `Amended` line in lines[first:end]; the date is not read."""
+    return [re.sub(r'^[:\s]+', '', lines[index][0][AMENDED_LINE.match(lines[index][0]).end():]).rstrip()
+            for index in range(first, end)]
+
+
+def source_block(lines, copy_id):
+    """(main line, notes) of the line of `copy_id` in a planning file's lines, or None when it has no such line:
+    a D-n / T-n line takes the indented `Amended` lines under it, an AC line those with or without indent."""
+    skip, head = fenced(lines), re.compile(rf'\s*[-*+]\s+\**{re.escape(copy_id)}(?!\d)')
+    first = next((index for index, (body, _) in enumerate(lines) if index not in skip and head.match(body)), None)
+    if first is None:
+        return None
+    end = first + 1
+    while (end < len(lines) and end not in skip and AMENDED_LINE.match(lines[end][0])
+           and (copy_id.startswith('AC-') or lines[end][0][:1].isspace())):
+        end += 1
+    return lines[first][0].rstrip(), amended_notes(lines, first + 1, end)
+
+
+def quoted(note):
+    return "'" + note.replace("'", "'\\''") + "'"
+
+
+def copy_check(path, text):
+    """(lines, code) of the copy check of a startable ticket's `text`: each copied block against its source
+    in the unit folder; a missing source `Amended` line and an id with no source line are `warning:` lines,
+    a changed main line an `error:` line and code 2 (ADR-0051). The date of an `Amended` line is not compared."""
+    from . import check   # a lazy import: check.py imports this module at its top
+    name, folder, out, code, sources = Path(path).name, Path(path).parent.parent, [], 0, {}
+    ticket_lines = split_lines(text)
+    for first, end in copied_blocks(ticket_lines):
+        main, copy_id = ticket_lines[first][0].rstrip(), copy_id_of(ticket_lines[first][0])
+        source_name = COPY_SOURCE_FILES[copy_id.split('-')[0]]
+        if source_name not in sources:
+            source = check.read_optional(folder / source_name)
+            sources[source_name] = None if source is None else split_lines(source)
+        if sources[source_name] is None:
+            continue
+        found = source_block(sources[source_name], copy_id)
+        if found is None:
+            out.append(f'warning: {name}: {copy_id} has no line in {source_name}')
+            continue
+        source_main, source_notes = found
+        if without_checkbox(main) != source_main:
+            out.append(f"error: {name}: {copy_id} differs from {source_name} (ticket: '{main[:COPY_START_CHARS]}…' · "
+                       f"source: '{source_main[:COPY_START_CHARS]}…'); fix by hand after a yes")
+            code = 2
+            continue
+        have = set(amended_notes(ticket_lines, first + 1, end))
+        missing = [note for note in dict.fromkeys(source_notes) if note not in have]
+        if missing:
+            out.append(f'warning: {name}: {copy_id} copy misses {len(missing)} Amended line(s) of {source_name}; '
+                       f"fix: anomaly.py ticket amend {path} --after {copy_id} {' '.join(quoted(note) for note in missing)}")
+    return out, code
+
+
 def run_show(args, environ):
     ticket = resolve_reference(args.ticket)
     text = read_text(ticket)   # a missing ticket is named before its folder is resolved
@@ -792,7 +865,8 @@ def run_show(args, environ):
 
 def run_gate(args, environ):
     ticket = resolve_reference(args.ticket)
-    parsed = parse(read_text(ticket), slug=Path(ticket).stem)
+    text = read_text(ticket)
+    parsed = parse(text, slug=Path(ticket).stem)
     print_blocker_warnings(ticket, parsed)
     unfinished = unfinished_blockers(Path(ticket).parent, parsed)
     for line in blocker_lines(ticket, unfinished):
@@ -800,7 +874,15 @@ def run_gate(args, environ):
     if waits(parsed):
         print(wait_text(parsed))
         return 1
-    return 1 if is_blocked(parsed, unfinished) else 0
+    if is_blocked(parsed, unfinished):
+        return 1
+    from . import check   # a lazy import: check.py imports this module at its top
+    if parsed.status != TICKET_STATUS_READY or check.is_adhoc(Path(ticket).parent):
+        return 0
+    lines, code = copy_check(ticket, text)
+    for line in lines:
+        print(line)
+    return code
 
 
 def run_set_status(args, environ):

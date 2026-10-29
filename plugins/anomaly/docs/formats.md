@@ -98,7 +98,7 @@ Decisions:
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
 - `conduct next` reads the file paths of `Touches:` for its parallel pick (`touched_paths` in `anomaly_loop/ticket.py`); a bracketed note is never read for paths, so write each path outside brackets.
 - `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Red:`, `Red-changed:` and `Proof:` are written later by the
-  CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.
+  CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n | T-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.
 - A light-path ticket from `diagnose` has `Blocked by: none` (`ticket show` warns without a `Blocked by:` line), `Covers: AC-1`, `Status: ready-for-agent`,
   the `Tests:` line, then `Repro: <command>` (runnable as written, red at hand-over). AC-1 is the exact symptom gone with the repro
   green. The body holds Symptom, Root cause, Fix, Risk, and the seam or a no-correct-seam finding, and a

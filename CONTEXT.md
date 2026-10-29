@@ -88,3 +88,5 @@
 | **late resume** | A SendMessage resume of a subagent that comes more than 5 minutes after its last turn, so a 5-minute prompt cache has expired and the context is written again; `measure` counts it per agent from the spawn's entry timestamps (`LATE_RESUME_SECONDS`). | cold resume, cache miss |
 | **side file** | A file in a skill's folder, linked from its SKILL.md and read only when the step that links it runs (for example `skills/conduct/PARALLEL.md`). | sub-skill, include file |
 | **actor budget** | The byte limit on the sum of the plugin files one actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) loads in a run: the summed size plus 10% headroom, in `SkillFileTest.ACTOR_BUDGETS`. Growth past it is a user-approved raise; no equal cut (ADR-0050). | per-file cap, byte plan |
+| **copy check** | The check that each block a ticket copies from `decisions.md` or `stories.md` still matches its source (ADR-0051). | drift check, sync check |
+| **asking rule** | The plugin rule that every decision put to the user opens with what it is about, from zero, and why the user's call is needed (ADR-0052). | ELI5 rule, question style |

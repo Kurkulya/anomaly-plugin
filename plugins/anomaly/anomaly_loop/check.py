@@ -6,11 +6,13 @@
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
               work-unit folder, or in an ad-hoc ticket; each stale or missing line is one line, exit 1
   stories     exit 1 when stories.md or decisions.md of a work unit breaks the shapes in
-              docs/formats.md; oversize files only warn
+              docs/formats.md; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor); a ticket over 5 KB only warns. Prints as `stories` does
-              (`slice check passed`).
+              anchor); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              Touches: names README.md or the glossary file with no docs AC in its Covers:. Prints as
+              `stories` does (`slice check passed`); with no error the `wave N:` lines and a
+              `critical path:` line print after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -47,8 +49,8 @@ import shlex
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import files, gitrepo, log, paths, ports, ticket
-from .constants import (KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
+from . import files, gitrepo, log, paths, ports, profile, ticket
+from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
 from .records import is_date
@@ -380,6 +382,58 @@ def decisions_errors(text, folder, look_up_owners=True, adr_folder=ADR_FOLDER_CO
     return errors
 
 
+COMMIT_HASH = re.compile(r'\b[0-9a-f]{7,40}\b')
+QUOTE_BEFORE_CITE = re.compile(r'`([^`]+)` \(`?$')
+CITE_QUOTE_LINES = 2
+
+
+def decisions_cite_warnings(text, root):
+    """Warnings for the `path:NN` cites of the `- D-<n>:` lines of decisions.md, each path read from the repo
+    `root`: a file that is not there, a line past its end, and a backticked quote right before the cite (as
+    in "`name` (`path:NN`)") that is not on the cited line or within 2 lines of it. A bare `:NN` is checked
+    against the last full path cite before it on the line. A line that names a commit hash (7 to 40 hex
+    characters) is skipped, and so is an indented line (an `Amended` line)."""
+    warnings = []
+    split_files = {}   # path -> its lines, read once
+    missing = set()   # paths already warned about as not a file
+    for number, line in enumerate(text.splitlines(), 1):
+        if not D_LINE.match(line) or COMMIT_HASH.search(line):
+            continue
+        d_n = line.split(':', 1)[0][2:]
+        path = None
+        for match in CITE.finditer(line):
+            cite = match.group()
+            bare = cite.startswith(':')
+            if bare:
+                if path is None:
+                    continue
+            elif line.endswith(HOST_PREFIXES, 0, match.start()):
+                path = None
+                continue
+            else:
+                path = cite.rsplit(':', 1)[0]
+            cited = int(cite.rsplit(':', 1)[1])
+            where = f'decisions.md:{number}: {d_n} cites {path}:{cited}'
+            target = root / path
+            if not target.is_file():
+                if not (bare and path in missing):
+                    warnings.append(f'{where}, but {path} is not a file under the repo root')
+                missing.add(path)
+                continue
+            if path not in split_files:
+                split_files[path] = target.read_text(encoding='utf-8', errors='replace').splitlines()
+            file_lines = split_files[path]
+            if not 1 <= cited <= len(file_lines):
+                warnings.append(f'{where}, but {path} has {len(file_lines)} lines')
+                continue
+            quoted = QUOTE_BEFORE_CITE.search(line, 0, match.start())
+            if quoted is not None:
+                near = file_lines[max(cited - 1 - CITE_QUOTE_LINES, 0):cited + CITE_QUOTE_LINES]
+                if not any(quoted.group(1) in near_line for near_line in near):
+                    warnings.append(f'{where}, but `{quoted.group(1)}` is not within {CITE_QUOTE_LINES} lines of it')
+    return warnings
+
+
 def logged_ac_ids(text):
     """(ids, errors) for the `specify:` lines of log.md, read with log.LINE (a line of another shape is not
     read): ids maps each AC id to the number of the first line that names it, in order; a `specify:` line
@@ -412,7 +466,8 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
     """(errors, warnings) for a work-unit folder, each a list of one-line strings; `adr_folder` is the folder
     where an ADR owner is looked up besides the adr/ of a unit folder. A missing
     stories.md is an error line; a missing decisions.md or log.md is empty (no decisions, no
-    recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn. A folder that is not
+    recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn, and so do the cites of
+    the `- D-n:` lines (decisions_cite_warnings, read from `<root>`). A folder that is not
     `<root>/.anomaly/<unit>` gets one layout error and no owner lookup, since `<root>` is found from that
     layout."""
     folder = unit_folder(folder)
@@ -441,6 +496,8 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
         errors.extend(decisions_errors(decisions_text, folder, in_layout, adr_folder))
         if len(decisions_text.encode('utf-8')) > DECISIONS_WARN_BYTES:
             warnings.append('decisions.md: over 8 KB; consider moving settled decisions out')
+        if in_layout:
+            warnings.extend(decisions_cite_warnings(decisions_text, folder.resolve().parent.parent))
     return errors, warnings
 
 
@@ -457,6 +514,8 @@ TICKET_NUMBER = re.compile(rf'^(\d{{{TICKET_NUMBER_DIGITS}}})-')
 # A match starts only at a token head (no path char, or one `/` that itself starts a token, before it).
 LINE_ANCHOR = re.compile(r'(?<![\w.-])(?<![\w.-]/)(?:[\w.-]+/)*\.*[\w-][\w.-]*\.[A-Za-z]\w*:\d+\b')
 HOST_PREFIXES = ('://', '@')
+# A cite of decisions.md is a path:NN (LINE_ANCHOR) or a bare :NN that follows a path cite on the same line.
+CITE = re.compile(LINE_ANCHOR.pattern + r'|(?<![\w.:/-]):\d+\b')
 
 
 def line_anchor(body):
@@ -573,11 +632,11 @@ def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
                                                          (key_line, f'{key_line}: {KEY_VALUE_SHAPE}')))]
     errors += [f'{name}:{number}: {message}' for number, message in model_errors(lines, parsed)]
     skip = ticket.fenced(lines)
-    copied = False   # the line above is a copied D line, or an indented Amended line under one
+    copied = False   # the line above is a copied D or T line, or an indented Amended line under one
     for number, (body, _) in enumerate(lines, 1):
         fenced = number - 1 in skip
         amended = copied and body[:1].isspace() and ticket.AMENDED_LINE.match(body)
-        copied = not fenced and bool(D_LINE.match(body) or amended)
+        copied = not fenced and bool(ticket.COPIED_HEAD.match(body) or amended)
         match = None if fenced or copied else line_anchor(body)
         if match:
             errors.append(f'{name}:{number}: {match.group(0)} is a path with a line number '
@@ -651,11 +710,29 @@ def draft_warnings(text):
     return []
 
 
-def slice(folder, key_line=KEY_LINE_CORE):
+def docs_acs(text):
+    """The ids of the ACs of a stories text that carry the `docs` tag."""
+    matches = (AC_LINE.match(line) for line in (text or '').splitlines())
+    tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
+    return {ac for ac, tag in tags if tag and tag.group(1) == ticket.DOCS}
+
+
+def hub_warnings(name, parsed, docs, glossary_file):
+    """The warnings for a ticket whose `Touches:` names `README.md` or the glossary file (a path of that name counts)
+    when none of its `Covers:` ACs is a `docs` AC (`docs`: the ids of the stories' docs ACs)."""
+    if docs.intersection(parsed.covers):
+        return []
+    hubs = ('README.md', PurePosixPath(glossary_file).name)
+    return [f'{name}: Touches: names {hub} but none of its Covers: ACs is tagged docs; name it only when a docs AC '
+            f'makes it the deliverable' for hub in hubs if any(PurePosixPath(path).name == hub for path in parsed.touches)]
+
+
+def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB only warns."""
+    line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
+    `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings)."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
@@ -667,10 +744,16 @@ def slice(folder, key_line=KEY_LINE_CORE):
     else:
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
+    docs = docs_acs(stories_text)
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
-        if len(text.encode('utf-8')) > SLICE_WARN_BYTES:
-            warnings.append(f'{name}: over 5 KB; consider splitting the ticket')
+        lines = ticket.split_lines(text)
+        copied = {index for first, end in ticket.copied_blocks(lines) for index in range(first, end)}
+        own = sum(len((body + end).encode('utf-8')) for index, (body, end) in enumerate(lines)
+                  if index not in copied)
+        if own > SLICE_WARN_BYTES:
+            warnings.append(f'{name}: over 5 KB, the copied lines not counted; consider splitting the ticket')
+        warnings.extend(hub_warnings(name, parsed, docs, glossary_file))
     for name, text, parsed in loaded:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)
@@ -678,6 +761,48 @@ def slice(folder, key_line=KEY_LINE_CORE):
             line = ticket.find_lines(ticket.split_lines(text), 'Blocked by')[0] + 1
             errors.append(f'{name}:{line}: blocker cycle {" -> ".join(path)} ({BLOCKED_SHAPE})')
     return errors, warnings
+
+
+def wave_line(number, wave, tickets, ledger, conduct):
+    """The `wave N:` line (D-18) of one wave: the tickets conduct.wave_step marks `par` first, then the others
+    with the clash reason conduct gives."""
+    step = conduct.wave_step([(found, tickets[found].touches) for found in wave], ledger)
+    picked = step['tickets']
+    if step['mode'] == conduct.PARALLEL:
+        head = ' '.join(pick['ticket'] for pick in picked if pick['pick'] == conduct.PAR) + ' in parallel'
+        rest, joiner = [pick for pick in picked if pick['pick'] != conduct.PAR], '; then '
+    else:
+        head, rest, joiner = picked[0]['ticket'], picked[1:], ', then '
+    tail = ', '.join(f'{pick["ticket"]} ({pick["reason"]})' for pick in rest)
+    return f'wave {number}: {head}{joiner + tail if tail else ""}'
+
+
+def waves_view(folder):
+    """The lines of the planned waves and the critical path for a unit with no slice error: one `wave N:` line per
+    wave (a wave holds the tickets whose blockers are all in earlier waves, whatever their status), then a
+    `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
+    from . import conduct   # inside the function: conduct imports frontier, which imports this module
+    folder = unit_folder(folder)
+    tickets = {}
+    for path in sorted((folder / 'tickets').glob('*.md')):
+        found = TICKET_NUMBER.match(path.name)
+        if found:
+            tickets[found.group(1)] = ticket.load(path)[1]
+    if not tickets:
+        return []
+    ledger = conduct.ledger_owners(folder)
+    lines, placed, pending, chains = [], set(), sorted(tickets), {}
+    while pending:
+        wave = [number for number in pending if all(blocker in placed for blocker in tickets[number].blockers)]
+        lines.append(wave_line(len(lines) + 1, wave, tickets, ledger, conduct))
+        for number in wave:
+            behind = [chains[blocker] for blocker in tickets[number].blockers]
+            chains[number] = min(behind, key=lambda chain: (-len(chain), chain), default=[]) + [number]
+        placed.update(wave)
+        pending = [number for number in pending if number not in placed]
+    longest = min(chains.values(), key=lambda chain: (-len(chain), chain))
+    lines.append(f'critical path: {" → ".join(longest)} ({len(longest)} of {len(tickets)} tickets)')
+    return lines
 
 
 # ---------- the command line ----------
@@ -729,7 +854,10 @@ def register(commands, common):
                      'and in the adr/ of every unit folder)\n'
                      'and carries no TODO(<owner>, revisit YYYY-MM-DD) key with a real date, a work-unit folder\n'
                      'that is not <root>/.anomaly/<unit> (one error, no owner lookup).\n'
-                     'Warnings: stories.md over 6 KB, decisions.md over 8 KB. Each is one line on stdout;\n'
+                     'Warnings: stories.md over 6 KB, decisions.md over 8 KB, and in a D-n line a path:NN cite\n'
+                     'whose file is not under <root> or whose line is past the end or is 0, or a `quote` right before\n'
+                     'a cite that is not within 2 lines of it (a bare :NN follows the last path cite; a line\n'
+                     'that names a commit hash is skipped). Each is one line on stdout;\n'
                      'exit 1 on any error, 0 otherwise; an error (a folder that is not there) is one\n'
                      'anomaly: line and exit 2.'))
     check_stories.add_argument('folder', help='the work-unit folder (holds stories.md)')
@@ -742,12 +870,16 @@ def register(commands, common):
                      '(the line the key_line port names: the override file in --home of the folder\'s repo,\n'
                      'over the profile),\n'
                      'a Status: that is no status word, a blocker with no ticket file or in a cycle, a path:NN\n'
-                     'line anchor (not in a fenced block or a copied - D-n: line and the indented Amended lines under it; a host:port after :// or @\n'
+                     'line anchor (not in a fenced block or a copied - D-n: or - T-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
-                     'too). Warning: a ticket over 5 KB.\n'
+                     'too). Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
+                     'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
-                     'not there) is one anomaly: line and exit 2.'))
+                     'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
+                     'per wave (tickets whose blockers are all in earlier waves, parallel ones first, then the\n'
+                     'ones that clash, as conduct next marks them) and a critical path: line (the longest\n'
+                     'Blocked by: chain), before the passed line.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')
     check_slice.set_defaults(handler=run_slice)
     actions.add_parser(
@@ -764,15 +896,17 @@ def register(commands, common):
                      )).set_defaults(handler=run_subagent_bash)
 
 
-def print_check(word, errors, warnings, folder):
-    """Print the errors, then the warnings, then a `<word> check passed` line when there is no error;
-    the exit code: 1 on any error, 0 otherwise."""
+def print_check(word, errors, warnings, folder, view=()):
+    """Print the errors, then the warnings, then the `view` lines and a `<word> check passed` line when there is
+    no error; the exit code: 1 on any error, 0 otherwise."""
     for line in errors:
         print(line)
     for line in warnings:
         print(f'warning: {line}')
     if errors:
         return 1
+    for line in view:
+        print(line)
     print(f'{word} check passed for {Path(folder).name}')
     return 0
 
@@ -783,8 +917,12 @@ def run_stories(args, environ):
 
 
 def run_slice(args, environ):
-    key_line = ports.key_line(paths.resolve_home(args.home, environ), unit_folder(args.folder))
-    return print_check('slice', *slice(args.folder, key_line), args.folder)
+    home = paths.resolve_home(args.home, environ)
+    key_line = ports.key_line(home, unit_folder(args.folder))
+    glossary = profile.load_profile(home).values.get('glossary_file')
+    glossary_file = profile.one_line(glossary) if profile.is_set(glossary) else GLOSSARY_FILE_CORE
+    errors, warnings = slice(args.folder, key_line, glossary_file)
+    return print_check('slice', errors, warnings, args.folder, [] if errors else waves_view(args.folder))
 
 
 def run_subagent_bash(args, environ):

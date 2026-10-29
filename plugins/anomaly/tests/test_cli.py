@@ -1041,6 +1041,13 @@ class InterviewSkillTest(unittest.TestCase):
                 self.assertTrue((PLUGIN / 'docs' / name).is_file())
         self.assertFalse((self.SKILL.parent / 'docs').exists())
 
+    def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
+        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement in one sentence."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')),
+                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'AskUserQuestion', r'\bbefore\b'],
+                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before an AskUserQuestion dialog',
+                            re.IGNORECASE)
+
 
 class ExploreSkillTest(unittest.TestCase):
     """Workflow-routes ticket 07 (AC-3, AC-4, AC-6, AC-7, AC-8): the explore skill's text, by key tokens. The port line
@@ -2337,7 +2344,8 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'Under conduct', r'decision lines', r'handed back', r'unasked'], 'AMENDED.md: no sentence hands decision lines back under conduct')
         self.one(sentences, [r'one yes', r'end of the review'], 'AMENDED.md: no sentence asks one yes at the end of the review')
         self.one(sentences, [r'any other line', r'does not confirm', r'decision line'], 'AMENDED.md: no sentence makes any other or unconfirmed line a decision line')
-        self.one(sentences, [r'no AC-n or D-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
+        self.one(sentences, [r'ticket amend <file>', r'--after <AC-n\|D-n\|T-n>'], 'AMENDED.md: no sentence writes a line with --after <AC-n|D-n|T-n>')
+        self.one(sentences, [r'no AC-n, D-n or T-n', r'without --after'], 'AMENDED.md: no sentence writes a line with no id without --after')
 
     def test_observe_auto_mode_runs_only_at_observe_offer_auto_logs_its_line_and_decides_with_no_question(self):
         sentences = self.sentences('skills/observe/AUTO.md')   # D-36: observe's auto mode sits in AUTO.md

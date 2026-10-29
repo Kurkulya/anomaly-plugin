@@ -17,7 +17,8 @@ Exit 0 when a ticket is startable, or a ticket is in progress (the unit is not s
 printed when nothing is startable), or every ticket left waits (for a person, or on a status that is not ready-for-agent), or every ticket is done (one
 `finished` line). Exit 1 when no ticket is startable, none is in progress and one is blocked by a ticket that is
 not done. Exit 2 (one `anomaly:` line naming each ticket)
-when a ticket that is not done has no `Blocked by:` line or names a blocker with no ticket file. A `warning:`
+when a ticket that is not done has no `Blocked by:` line or names a blocker with no ticket file. The copy-check
+lines of each startable ticket (`ticket.startable_copy_check`) follow; they never change the exit code. A `warning:`
 line follows for each AC of the unit's `stories.md` that no ticket's `Covers:` names.
 
 The rule "every blocker is done" is `ticket.unfinished_blockers` and `ticket.is_blocked`, and the rule "waits" is
@@ -117,6 +118,17 @@ def ac_warnings(folder, tickets):
             for ac, number in check.uncovered_acs(text, (parsed for _, parsed in tickets))]
 
 
+def copy_check_lines(entries):
+    """The `ticket.startable_copy_check` lines of each startable ticket, in ticket order; their exit code is not
+    used, only `ticket gate` stops a build."""
+    lines = []
+    for entry in entries:
+        if entry.kind == START:
+            text, parsed = ticket.load(entry.path)
+            lines.extend(ticket.startable_copy_check(entry.path, parsed, text)[0])
+    return lines
+
+
 def read(folder):
     """(tickets, entries) of a work-unit folder: every ticket as load_tickets gives it, and the classify entries
     of the tickets that are not done. An error of the unit or of a ticket (see classify) raises RecordError."""
@@ -168,7 +180,7 @@ def look(folder):
     lines = [entry.line for entry in entries if entry.kind in shown]
     if not entries:
         lines = [f'{folder.resolve().name}: finished, every ticket is done']
-    return lines + ac_warnings(folder, tickets), code
+    return lines + copy_check_lines(entries) + ac_warnings(folder, tickets), code
 
 
 def register(commands, common):

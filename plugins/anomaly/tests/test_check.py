@@ -560,6 +560,7 @@ class CheckStoriesTest(unittest.TestCase):
         self.folder = self.root / '.anomaly' / 'unit'
         self.folder.mkdir(parents=True)
         write_text(self.folder / 'tickets' / '05-x.md', '# 05: x\n')
+        write_text(self.root / 'docs' / 'formats.md', 'x\n' * 30)
         self.put(stories=GOOD_STORIES, decisions=GOOD_DECISIONS, log=GOOD_LOG)
 
     def put(self, **texts):
@@ -927,6 +928,96 @@ class CheckStoriesTest(unittest.TestCase):
                 self.assert_error(12, 'behaviour', 'look', 'measure', 'docs', file_name='stories.md')
                 self.assertFalse([e for e in self.stories()[0] if e.startswith('log.md:1:')])
 
+    def cite_decisions(self, text, lines=10, name='src/mod.py'):
+        """A repo file `name` of `lines` lines (`line 1`, `line 2`, ...) and a decisions.md of one `- D-1:` line
+        holding `text`; returns the warnings."""
+        write_text(self.root / name, ''.join(f'line {n}\n' for n in range(1, lines + 1)))
+        self.put(decisions=f'- D-1: {text}\n')
+        errors, warnings = self.stories()
+        self.assertEqual(errors, [])
+        return warnings
+
+    def test_a_cite_to_a_missing_file_or_a_short_name_not_at_the_root_is_a_warning_naming_the_d_n_and_the_cite(self):
+        """AC-13: the path is read from the repo root (`self.root`)."""
+        write_text(self.root / 'pkg' / 'check.py', 'x\n' * 10)
+        for cite in ('src/gone.py:3', 'check.py:3'):
+            with self.subTest(cite=cite):
+                self.put(decisions=f'- D-1: see {cite}. Why: x. Source: user\n')
+                _, warnings = self.stories()
+                self.assertTrue(any('D-1' in w and cite in w for w in warnings), warnings)
+
+    def test_a_cite_past_the_end_of_the_file_is_a_warning(self):
+        """AC-14; line 0 is no line, so it warns the same way."""
+        for cite in ('src/mod.py:11', 'src/mod.py:0'):
+            with self.subTest(cite=cite):
+                warnings = self.cite_decisions(f'see {cite}. Why: x. Source: user')
+                self.assertTrue(any('D-1' in w and cite in w for w in warnings), warnings)
+
+    def test_a_bare_number_after_a_cite_to_a_missing_file_does_not_repeat_the_warning(self):
+        warnings = self.cite_decisions('see src/gone.py:3 and :5. Why: x. Source: user')
+        self.assertEqual(len(warnings), 1, warnings)
+
+    def test_a_bare_colon_number_after_a_path_cite_is_checked_against_the_last_full_path_cite_before_it(self):
+        """AC-15."""
+        write_text(self.root / 'src' / 'other.py', 'x\n' * 50)
+        warnings = self.cite_decisions('see src/other.py:40 and :45, then src/mod.py:3 and :11. Why: x. Source: user')
+        self.assertTrue(any(':11' in w for w in warnings), warnings)
+        self.assertFalse(any(':45' in w for w in warnings), warnings)
+
+    def test_a_backticked_token_right_before_a_cite_not_within_2_lines_is_a_warning(self):
+        """AC-16 (amended): the token is directly followed by ` (` and the cite; exact text, case included."""
+        write_text(self.root / 'src' / 'mod.py', ''.join(f'line {n}\n' for n in range(1, 21)) + 'def wave_step():\n')
+        for case, text in (
+                ('far', '`wave_step` (`src/mod.py:3`)'),
+                ('case_differs', '`Wave_Step` (`src/mod.py:21`)'),
+                ('bare', 'src/mod.py:21, `wave_step` (`:3`)')):
+            with self.subTest(case=case):
+                self.put(decisions=f'- D-1: calls {text}. Why: x. Source: user\n')
+                _, warnings = self.stories()
+                self.assertTrue(any('D-1' in w and 'src/mod.py:' in w for w in warnings), warnings)
+
+    def test_a_cite_after_a_host_prefix_is_skipped_and_a_bare_number_after_it_is_not_checked(self):
+        """D-19: a cite after `://` or `@` is no repo path; a bare `:NN` after it has no full path cite to follow."""
+        for case, text in (
+                ('scheme', 'see https://host/src/gone.py:3. Why: x. Source: user'),
+                ('at', 'see git@host/src/gone.py:3. Why: x. Source: user'),
+                ('bare_after_host', 'see src/mod.py:3, https://example.com/b.py:9 :99. Why: x. Source: user')):
+            with self.subTest(case=case):
+                self.assertEqual(self.cite_decisions(text), [])
+
+    def test_a_token_after_a_cite_is_not_checked(self):
+        """AC-16 (amended)."""
+        warnings = self.cite_decisions('see `src/mod.py:3` for `wave_step`. Why: x. Source: user')
+        self.assertEqual(warnings, [])
+
+    def test_a_line_that_names_a_commit_hash_has_none_of_its_cites_checked(self):
+        """AC-17 (amended): 7 to 40 hex characters; the whole `- D-n:` line is skipped."""
+        for hash_ in ('716cffc', 'a' * 40):
+            with self.subTest(hash=hash_):
+                warnings = self.cite_decisions(f'see src/gone.py:3 and src/mod.py:99. Source: {hash_}:src/mod.py:99')
+                self.assertEqual(warnings, [])
+
+    def test_a_hex_word_shorter_than_7_characters_does_not_skip_the_line(self):
+        """AC-17 (amended)."""
+        warnings = self.cite_decisions('see src/mod.py:99, beef. Why: x. Source: user')
+        self.assertTrue(any('src/mod.py:99' in w for w in warnings), warnings)
+
+    def test_an_indented_amended_line_is_not_checked(self):
+        """AC-17."""
+        write_text(self.root / 'src' / 'mod.py', 'x\n' * 10)
+        self.put(decisions='- D-1: pick x. Why: y. Source: user\n  Amended 2026-10-02: was src/mod.py:99\n')
+        self.assertEqual(self.stories(), ([], []))
+
+    def test_a_cite_to_an_existing_line_with_a_token_within_2_lines_gives_no_warning(self):
+        """AC-18: the token sits on the cited line, 2 lines before it and 2 lines after it."""
+        write_text(self.root / 'src' / 'mod.py', 'a\nb\nc\ndef wave_step():\nd\ne\nf\n')
+        for cite_line in (2, 4, 6):
+            with self.subTest(cite_line=cite_line):
+                self.put(decisions=f'- D-1: `wave_step` (`src/mod.py:{cite_line}`). Why: x. Source: user\n')
+                self.assertEqual(self.stories(), ([], []))
+        self.put(decisions='- D-1: see src/mod.py:7 and src/mod.py:1. Why: x. Source: user\n')
+        self.assertEqual(self.stories(), ([], []))
+
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',
                  tests='unit tests', body='', key_line='Key'):
@@ -1042,6 +1133,24 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(any('01-first.md' in w for w in warnings), warnings)
 
+    def test_the_size_warning_leaves_copied_blocks_out_of_the_count_and_says_so(self):
+        """AC-11, AC-12 (with the Amended line of AC-11): copied D-n and T-n blocks, AC lines and the Amended
+        lines under them are not counted."""
+        filler = 'x' * 2700
+        copied = (f'\n- D-3: {filler}. Why: y.\n  Amended 2026-10-12: {filler}.\n'
+                  f'- T-2: {filler}.\n  Amended 2026-10-12: {filler}.\n'
+                  f'- [ ] AC-1 [behaviour]: {filler}.\nAmended 2026-10-12: {"x" * 5200}.\n')
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=copied))
+        self.assertGreater((self.folder / 'tickets' / '01-first.md').stat().st_size, 5 * 1024)
+        self.assertEqual(self.slice(), ([], []))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=copied + '\n' + 'x' * (5 * 1024)))
+        errors, warnings = self.slice()
+        self.assertEqual(errors, [])
+        mine = [w for w in warnings if '01-first.md' in w]
+        self.assertEqual(len(mine), 1, warnings)
+        self.assertIn('copied', mine[0])
+        self.assertIn('not counted', mine[0])
+
     def test_cli_exit_codes_and_output(self):
         run = lambda: run_cli('check', 'slice', str(self.folder))
         code, out, err = run()
@@ -1050,10 +1159,68 @@ class CheckSliceTest(unittest.TestCase):
         code, out, err = run()
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('warning: ', out)
+        lines = out.splitlines()
+        first_wave = next((i for i, l in enumerate(lines) if l.startswith('wave 1:')), None)
+        self.assertIsNotNone(first_wave, out)
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith('warning: ')), first_wave, out)
+        self.assertTrue(lines[-1].startswith('slice check passed'), out)
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(('wave ', 'critical path:'))),
+                        len(lines) - 1, out)
         self.put('03-third', slice_ticket('03', covers='none', blocked='09'))
         code, out, err = run()
         self.assertEqual((code, err), (1, ''), out)
         self.assertIn('03-third.md:4:', out)
+        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+
+    def waves_output(self):
+        code, out, err = run_cli('check', 'slice', str(self.folder))
+        self.assertEqual((code, err), (0, ''), out)
+        return [l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))]
+
+    def test_the_waves_view_lists_each_wave_with_its_parallel_tickets_first_then_the_clashing_ones_and_the_critical_path(self):
+        """AC-6, AC-7, AC-8: a wave holds the tickets whose blockers are in earlier waves, whatever their status;
+        D-18's shapes. 04 clashes with the parallel 02, 06 lists no path, 01 and 05 are alone in their wave."""
+        touching = lambda path: f'Touches: {path}\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=touching('skills/a.md')))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body=touching('skills/x.md')))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/y.md')))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01', body=touching('skills/x.md')))
+        self.put('05-fifth', slice_ticket('05', covers='none', blocked='04', body=touching('skills/z.md')))
+        self.put('06-sixth', slice_ticket('06', covers='none', blocked='01'))
+        self.assertEqual(self.waves_output(), [
+            'wave 1: 01',
+            'wave 2: 02 03 in parallel; then 04 (shares skills/x.md with 02), 06 (lists no touched path)',
+            'wave 3: 05',
+            'critical path: 01 → 04 → 05 (3 of 6 tickets)'])
+
+    def test_a_wave_with_fewer_than_two_parallel_tickets_lists_the_first_then_the_clashing_one(self):
+        """AC-7: no `in parallel`, only `, then`."""
+        touching = lambda path: f'Touches: {path}\n'
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', body=touching('skills/x.md')))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/x.md')))
+        waves = self.waves_output()
+        self.assertIn('wave 2: 02, then 03 (shares skills/x.md with 02)', waves)
+        self.assertFalse([l for l in waves if 'in parallel' in l], waves)
+
+    def test_a_critical_path_tie_goes_to_the_lower_numbers_and_a_one_ticket_unit_is_one_of_one(self):
+        """AC-8."""
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01'))
+        self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.waves_output())
+        (self.folder / 'tickets' / '02-second.md').unlink()
+        (self.folder / 'tickets' / '03-third.md').unlink()
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2, AC-3'))
+        self.assertEqual(self.waves_output()[-1], 'critical path: 01 (1 of 1 tickets)')
+
+    def test_a_unit_with_no_ticket_files_and_no_story_acs_prints_only_the_passed_line(self):
+        for path in (self.folder / 'tickets').glob('*.md'):
+            path.unlink()
+        write_text(self.folder / 'stories.md', '# Stories\n')
+        code, out, err = run_cli('check', 'slice', str(self.folder))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue(out.startswith('slice check passed'), out)
+        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
 
     def test_a_line_anchor_in_a_fenced_block_or_a_copied_decision_line_is_not_an_error(self):
         body = '\n- D-3: x. Why: y. Source: a.py:3\n```\na.py:10\n```\nSee ticket.py:199 here.\n'
@@ -1061,6 +1228,11 @@ class CheckSliceTest(unittest.TestCase):
         errors, _ = self.slice()
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith('tickets/01-first.md:13:'), errors)
+
+    def test_a_line_anchor_in_a_copied_term_line_is_not_an_error(self):
+        body = '\n- T-1: a term. Source: src/x.py:3\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+        self.assertEqual(self.slice(), ([], []))
 
     def test_an_amended_line_under_a_copied_decision_line_or_under_another_such_amended_line_is_not_an_error(self):
         body = ('\n- D-3: x. Why: y. Source: check.py:42\n  Amended 2026-10-12: moved. Source: ticket.py:480\n'
@@ -1139,6 +1311,49 @@ class CheckSliceTest(unittest.TestCase):
             write_text(home / 'repos' / f'{self.folder.name}.md', '---\nkey_line: Story\n---\n')
             code, out, err = run()
             self.assertEqual((code, err), (0, ''), out)
+
+    def hub_warnings(self, home):
+        code, out, err = run_cli('check', 'slice', str(self.folder), '--home', str(home))
+        self.assertEqual((code, err), (0, ''), out)
+        return [line for line in out.splitlines() if line.startswith('warning:')]
+
+    def test_a_ticket_that_names_readme_or_the_glossary_file_without_a_docs_ac_gets_a_warning_naming_both(self):
+        """AC-3 and D-22: the glossary file is the profile's `glossary_file`, `CONTEXT.md` when unset or a placeholder."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        for case, profile, touched, named in (
+                ('readme', None, 'README.md', 'README.md'),
+                ('default glossary', None, 'CONTEXT.md', 'CONTEXT.md'),
+                ('placeholder glossary', '---\nglossary_file: <glossary file>\n---\n', 'CONTEXT.md', 'CONTEXT.md'),
+                ('profile glossary', '---\nglossary_file: GLOSSARY.md\n---\n', 'docs/GLOSSARY.md', 'GLOSSARY.md')):
+            with self.subTest(case=case):
+                if profile:
+                    write_text(home / 'profile.md', profile)
+                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                                   body=f'Touches: plugins/x.py, {touched}\n'))
+                hits = [w for w in self.hub_warnings(home) if '02-second.md' in w and named in w]
+                self.assertTrue(hits, (case, hits))
+
+    def test_a_profile_glossary_name_replaces_context_md_and_a_ticket_without_a_hub_file_gets_no_warning(self):
+        """AC-3 and D-22: `CONTEXT.md` is not the glossary file once the profile names another."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        write_text(home / 'profile.md', '---\nglossary_file: GLOSSARY.md\n---\n')
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body='Touches: CONTEXT.md, plugins/x.py\n'))
+        self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
+
+    def test_a_ticket_that_names_readme_and_covers_a_docs_ac_gets_no_warning(self):
+        """AC-4."""
+        home = self.folder.parent / 'home'
+        home.mkdir()
+        write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3:', '- AC-3 [docs]:'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                                           body='Touches: README.md, CONTEXT.md\n'))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='Touches: README.md\n'))
+        warnings = self.hub_warnings(home)
+        self.assertEqual([w for w in warnings if '02-second.md' in w], [])
+        self.assertTrue([w for w in warnings if '01-first.md' in w and 'README.md' in w], warnings)
 
     def test_ready_for_human_without_a_reason_is_an_error_quoting_the_value(self):
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human'))

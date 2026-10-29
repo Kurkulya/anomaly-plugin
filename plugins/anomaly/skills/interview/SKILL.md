@@ -40,6 +40,11 @@ Markdown: bold labels, one blank line between blocks, options as a list. Ask the
 2. …
 
 ❓ **Q<n> — <title>** (blast radius: high | medium | low)
+
+🧒 **What this is about:** <the topic from zero: what part of the system, what it does today, what goes wrong>
+
+**Why I need you:** <one line>
+
 <body>
 - **A)** …
 - **B)** …
@@ -47,7 +52,11 @@ Markdown: bold labels, one blank line between blocks, options as a list. Ask the
 🔎 **Assumes:** <premise> (<source>)
 
 👉 **Recommend:** **A)**. <answer>. ⚠️ **Risk:** <one line>. 🔗 **Conflicts:** <D-n / ADR-n / none>
+
+💡 **Better way:** <a better approach outside the options>
 ```
+
+- Under each question title the block gives `🧒 What this is about:` and `Why I need you:` lines, plus a `💡 Better way:` line only when a better approach exists, each part its own paragraph with a blank line between parts, and for an AskUserQuestion dialog the block goes in the text before the dialog.
 
 - Every question has `Assumes:` with its source and `Recommend:` with a real flaw in `Risk:`. A tool or library limit says whether a documented way around exists. [A2, CM12]
 - Low-risk items with an obvious answer go in the one defaults block, not as questions. [A9]

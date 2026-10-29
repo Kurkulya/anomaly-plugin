@@ -49,7 +49,10 @@ and the guard as a rise only (permutation.WORSE): a guard that fell, or that sta
 worse. A sighting metric tests the per-session counts; sightings that belong to no session of the
 window count in the shown rate, not in the test. A sighting guard counts as worse only with
 GUARD_MIN_SIGHTINGS sightings since the fix; with fewer it is thin. In order:
-  1. the guard is worse: revert (the quality floor comes first);
+  1. the guard is worse: revert (the quality floor comes first), unless it is shared: other experiments
+     (guard_peers) landed in the window too (ADR-0053). A shared worse guard does not revert by itself;
+     steps 2 and 3 still do, a keep cannot follow, and anything else is inconclusive with the check
+     date set to today, so the user decides at once;
   2. the primary is weighted tokens and active minutes are worse: revert (time before tokens);
   3. the primary is worse: revert;
   4. the primary is better, the guard is better or the same, and (for weighted tokens) active
@@ -59,13 +62,14 @@ GUARD_MIN_SIGHTINGS sightings since the fix; with fewer it is thin. In order:
 The rare-event primary `sightings since the fix` uses no count test and no baseline: 1 or 2 sightings
 can never prove a fix (ADR-0009). Only a worse guard comes first (step 1); a guard that is unknown or
 thin does not block, and the reason names it. Otherwise the anomaly's own sightings since the fix
-decide: one or more is `revert` (it came back), none is `unproven` (kept, not proven). A backlog that
+decide: one or more is `revert` (it came back), none is `unproven` (kept, not proven), or with a shared
+worse guard `inconclusive` (SHARED_GUARD_RULE). A backlog that
 does not cover the baseline never makes it inconclusive.
 The sightings of the anomaly since the fix (kind-filtered, counted once by sighting_counts) are always
 shown, and so are its sightings on the fix day: they are in neither window, so the verdict does not
 count them, even when one of them is the sighting that reopened the anomaly. `revert` reopens the
 anomaly. Every reason ends with the rule that produced it, VERDICT_RULE (RARE_EVENT_RULE for the
-rare-event primary), so a result written under the older 15% rule can be told apart.
+rare-event primary, SHARED_GUARD_RULE for an inconclusive from a shared guard), so a result written under the older 15% rule can be told apart.
 """
 from collections import Counter, namedtuple
 from dataclasses import dataclass
@@ -75,7 +79,7 @@ from statistics import fmean
 
 from . import permutation, records, trends, worklog
 from .constants import (BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
-                        SECURITY_REVIEWER, VERDICT_RULE)
+                        SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
 from .files import RecordError
 
 SIGHTINGS_SINCE_FIX = 'sightings since the fix'
@@ -378,32 +382,69 @@ def why_guard_unjudged(guard, look):
     return trends.why_unknown(guard.before, guard.after) if look == 'unknown' else None
 
 
-def judge_rare_event(primary, guard, look, kind=''):
+def guard_peers(context, anomaly, fix_day):
+    """The signatures of the other experiments whose fix landed from `fix_day` to today, of the anomaly's
+    experiment kind or of none (either side without a kind matches any), outside its batch
+    (records.same_batch_id), the earliest fix first: a worse guard is shared with them (ADR-0053)."""
+    kind = anomaly.experiment.kind
+    ours = {anomaly.signature} | {other.signature for other in records.same_batch_id(context.anomalies, anomaly)}
+    found = []
+    for other in context.anomalies:
+        day = records.fix_date(other)
+        if other.signature in ours or other.experiment is None or day is None or not fix_day <= day <= context.today:
+            continue
+        if not kind or not other.experiment.kind or other.experiment.kind == kind:
+            found.append((day, other.signature))
+    return [signature for _, signature in sorted(found)]
+
+
+def other_experiments(peers):
+    return f'{len(peers)} other experiment{"" if len(peers) == 1 else "s"}'
+
+
+def shared_guard_reason(guard, peers):
+    """The reason of a worse guard shared with `peers`: it names the first SHARED_GUARD_NAMES of them."""
+    named = peers[:SHARED_GUARD_NAMES] + ([f'+{len(peers) - SHARED_GUARD_NAMES}']
+                                          if len(peers) > SHARED_GUARD_NAMES else [])
+    return (f'the guard {guard.name} got worse, but {other_experiments(peers)} landed in the same window '
+            f'({", ".join(named)}): the rise cannot be blamed on this one; the user decides')
+
+
+def judge_rare_event(primary, guard, look, kind='', peers=()):
     """(result, reason) for the primary `sightings since the fix`, whose guard is not worse (`look` is
-    the guard_look): `revert` when the anomaly came back, else `unproven`. The reading's sightings
-    are the kind-filtered count since the fix, so with a `kind` the reason says which sessions
-    were watched. A guard that could not be judged is named in either reason, not a block."""
+    the guard_look) or is worse and shared with `peers`: `revert` when the anomaly came back, else
+    `unproven`, or with a shared guard `inconclusive`. The reading's sightings are the kind-filtered
+    count since the fix, so with a `kind` the reason says which sessions were watched. A guard that
+    could not be judged is named in either reason, not a block."""
     why = why_guard_unjudged(guard, look)
     named = f'; the guard {guard.name} could not be judged ({why})' if why else ''
+    if peers:
+        named = f'; the guard {guard.name} also rose, shared with {other_experiments(peers)}'
     if primary.sightings:
         return 'revert', f'the anomaly came back after the fix ({SIGHTINGS_SINCE_FIX}: {primary.sightings}){named}'
+    if peers:
+        return 'inconclusive', shared_guard_reason(guard, peers)
     return 'unproven', f'no recurrence{f" in {kind} sessions" if kind else ""} since the fix{named}'
 
 
-def judge(primary, guard, time=None, kind=''):
+def judge(primary, guard, time=None, kind='', peers=()):
     """(result, reason) from the readings, in the order of the module doc (ADR-0002); a rare-event
-    primary goes on to judge_rare_event once the guard is not worse. `time` is the active-minutes
-    reading, given when the primary is a tokens metric (is_token_metric); `kind` is the experiment's session kind."""
+    primary goes on to judge_rare_event once the guard is not worse, or is worse and shared. `time` is
+    the active-minutes reading, given when the primary is a tokens metric (is_token_metric); `kind` is
+    the experiment's session kind; `peers` the guard_peers, which make a worse guard shared (ADR-0053)."""
     looks = {'primary': None if is_rare_event(primary.name) else compare(primary), 'guard': guard_look(guard),
              'time': compare(time) if time else None}
-    if looks['guard'] == 'worse':
+    shared = list(peers) if looks['guard'] == 'worse' else []
+    if looks['guard'] == 'worse' and not shared:
         return 'revert', f'the guard {guard.name} got worse; quality comes first'
     if is_rare_event(primary.name):
-        return judge_rare_event(primary, guard, looks['guard'], kind)
+        return judge_rare_event(primary, guard, looks['guard'], kind, shared)
     if looks['time'] == 'worse':
         return 'revert', f'{TIME} got worse; time comes before tokens'
     if looks['primary'] == 'worse':
         return 'revert', f'{primary.name} got worse'
+    if shared:
+        return 'inconclusive', shared_guard_reason(guard, shared)
     held = looks['guard'] in ('better', 'same') and looks['time'] in (None, 'better', 'same')
     if looks['primary'] == 'better' and held:
         return 'keep', f'{primary.name} made a {trends.MOVED} for the better and the guard held'
@@ -449,16 +490,18 @@ def verdict(context, anomaly):
         rare = metric is primary and is_rare_event(metric.name)
         tested = None if rare else trends.real_change(then, since, metric.statistic, direction)
         readings.append(Reading(metric.name, then, since, sightings, tested))
-    result, reason = judge(*readings, kind=experiment.kind)
+    peers = guard_peers(context, anomaly, fix_day)
+    result, reason = judge(*readings, kind=experiment.kind, peers=peers)
+    shared = result == 'inconclusive' and bool(peers) and guard_look(readings[1]) == 'worse'
     judgeable = first_judgeable_fix_day(context)
     uncovered = judgeable is None or fix_day < judgeable
-    if result == 'inconclusive' and uncovered and any(is_sighting_metric(m.name) for m in metrics):
+    if result == 'inconclusive' and not shared and uncovered and any(is_sighting_metric(m.name) for m in metrics):
         reason = f'{trends.BACKLOG_GAP} the {BASELINE_DAYS} days before the fix' + (
             f' (it starts on {backlog_start(context)})' if judgeable else ' (it has no sightings yet)')
     own = (readings[0].sightings if is_rare_event(primary.name)
            else REGISTRY[SIGHTINGS_SINCE_FIX].read(context, anomaly, after, after_days).total)
     on_fix_day = [records.sighting_day(line) for line in dict.fromkeys(own_sightings(context, anomaly))].count(fix_day)
-    rule = RARE_EVENT_RULE if is_rare_event(primary.name) else VERDICT_RULE
+    rule = SHARED_GUARD_RULE if shared else RARE_EVENT_RULE if is_rare_event(primary.name) else VERDICT_RULE
     skipped = (len(trends.fall_backs(context, fix_day, experiment.kind, experiment.skill))
                if experiment.skill else None)
     agent = per_dispatch_agent(primary.name)

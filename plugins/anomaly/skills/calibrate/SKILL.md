@@ -36,7 +36,7 @@ The `calibrate` actions:
 | `effort` | `--set <signature>=S\|M\|L` (repeat) | sets the effort of anomalies |
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
-| `verify` | `--signature` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it |
+| `verify` | `--signature`, optional `--again` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it; `--again` judges a result verify wrote once more, only when the user asks |
 | `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
 | `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
@@ -81,7 +81,8 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   the result. `revert` means the change did not help: the anomaly is reopened. When the fix was an
   addenda line, the script removes that line itself and prints it as `removed:`; otherwise you offer
   to undo the change in its home. `inconclusive` moves the check date once. When it comes back as still
-  inconclusive, ask the user for `keep` or `revert` and run `decide`. `unproven` means the
+  inconclusive, ask the user for `keep` or `revert` and run `decide`. A worse guard shared with other
+  experiments (`shared-guard rule`) goes to the user at once: ask and run `decide`. `unproven` means the
   anomaly did not come back: it is kept, not proven, the
   anomaly is not reopened and the experiment is not due again; say so in those words, never as
   `keep`. An experiment whose metric the script cannot measure (an older record) is also decided

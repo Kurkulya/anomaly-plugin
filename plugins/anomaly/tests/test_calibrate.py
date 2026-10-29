@@ -357,6 +357,60 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
 
+    def shared_guard_rise(self):
+        """Three rework sightings since the fix, and a peer experiment fixed on the same day (ADR-0053)."""
+        _, after = self.baseline_and_after()
+        write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,
+                           sightings=[f'2026-09-23 · demo · {row["session_id"]} · redone' for row in after[1:4]])
+        write_experiment_anomaly(self.home, 'peer-check', metric='sightings since the fix', guard='rework sightings',
+                                 kind='build', fixed_by=FIX, check_by='2026-10-11', status='fixed')
+
+    def test_a_shared_guard_rise_goes_to_the_user_at_once(self):
+        self.shared_guard_rise()
+        self.experiment(metric='sightings since the fix')
+        code, out, err = self.cli('verify', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('written: result inconclusive; the user decides '
+                      '(`calibrate decide --signature slow-check --result keep|revert`)', out)
+        anomaly = self.anomaly('slow-check')
+        self.assertEqual((anomaly.experiment.result, anomaly.experiment.check_by, anomaly.status),
+                         ('inconclusive', TODAY.isoformat(), 'fixed'))
+        code, _, err = self.cli('decide', '--signature', 'slow-check', '--result', 'keep')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
+
+    def test_verify_again_judges_a_verify_revert_under_the_shared_guard_rule_and_restores_fixed(self):
+        self.shared_guard_rise()
+        self.experiment(metric='sightings since the fix', result='revert', status='reopened',
+                        reason='the guard rework sightings got worse; quality comes first; rare-event rule, ADR-0009')
+        code, out, err = self.cli('verify', '--signature', 'slow-check', '--again')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('result: inconclusive (the guard rework sightings got worse, but 1 other experiment', out)
+        anomaly = self.anomaly('slow-check')
+        self.assertEqual((anomaly.experiment.result, anomaly.status), ('inconclusive', 'fixed'))
+
+    def test_verify_again_keeps_reopened_when_the_anomaly_was_seen_after_the_fix(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        self.experiment(result='revert', status='reopened', reason='active minutes got worse; permutation test, ADR-0009',
+                        sightings=['2026-09-25 · demo · a2026-09-22-0 · back'])
+        code, _, err = self.cli('verify', '--signature', 'slow-check', '--again')
+        self.assertEqual((code, err), (0, ''))
+        anomaly = self.anomaly('slow-check')
+        self.assertEqual((anomaly.experiment.result, anomaly.status), ('keep', 'reopened'))
+
+    def test_verify_again_is_refused_for_a_result_verify_did_not_write_or_a_fix_in_an_addenda_file(self):
+        rule = '; rare-event rule, ADR-0009'
+        for name, fields, words in (
+                ('decided by the user', dict(result='keep', reason='decided by the user'), 'verify did not write'),
+                ('no result', dict(result=''), 'verify did not write'),
+                ('addenda fix', dict(result='revert', reason='the guard rework sightings got worse' + rule,
+                                     fixed_by='2026-09-20 · addenda/observe.md'), 'addenda/observe.md')):
+            with self.subTest(name):
+                self.experiment(metric='sightings since the fix', **fields)
+                code, _, err = self.cli('verify', '--signature', 'slow-check', '--again')
+                self.assertEqual(code, 2)
+                self.assertIn(words, err)
+
 
 # ---------- declare and fix ----------
 

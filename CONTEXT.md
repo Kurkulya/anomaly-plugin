@@ -90,3 +90,4 @@
 | **actor budget** | The byte limit on the sum of the plugin files one actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) loads in a run: the summed size plus 10% headroom, in `SkillFileTest.ACTOR_BUDGETS`. Growth past it is a user-approved raise; no equal cut (ADR-0050). | per-file cap, byte plan |
 | **copy check** | The check that each block a ticket copies from `decisions.md` or `stories.md` still matches its source (ADR-0051). | drift check, sync check |
 | **asking rule** | The plugin rule that every decision put to the user opens with what it is about, from zero, and why the user's call is needed (ADR-0052). | ELI5 rule, question style |
+| **shared guard rise** | A worse guard of an experiment while other experiments outside its batch (its peers) landed from its fix day to today. It does not revert by itself; the user decides (ADR-0053). | confounded guard |

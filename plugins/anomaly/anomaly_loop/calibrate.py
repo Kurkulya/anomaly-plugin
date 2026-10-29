@@ -15,7 +15,11 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            file in home (ADR-0023); refused when a plugin checkout is set (ADDENDUM_CHECKOUT_SET)
   verify   judge a due experiment from the numbers and write its result; a batch experiment is judged
            once, from any member, and the result is written into every member; an experiment with a `commit`
-           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only
+           also gets the count of commits to the plugin's PLUGIN_CODE folders since it, a warning only; a
+           worse guard shared with other experiments (ADR-0053) is `inconclusive` with the check date set to
+           today, so the user decides at once; `--again` clears a result verify wrote and judges it again
+           (check_again), and a non-revert result sets a reopened member with no sighting after the fix
+           day back to `fixed`
   decide   the user's result for an experiment the numbers could not judge, into every member of a batch
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
@@ -56,9 +60,10 @@ from statistics import median
 
 from . import (addenda, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
                verdict, worklog)
-from .constants import (BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS, EXPERIMENT_CHECK_SESSIONS,
-                        GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE, QUALITY_GUARDS, SESSION_KINDS,
-                        SIGHTING_MAX_CHARS, USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE,
+from .constants import (ADDENDA_DIR, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
+                        EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
+                        QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
+                        USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_RULE,
                         WORKFLOW_CATEGORIES, WORKFLOW_MIN_SCORE)
 from .files import RecordError
 
@@ -676,17 +681,43 @@ def write_result(home, anomaly, result, reason):
     return [] if path is None else remove_addendum(home, anomaly, path)
 
 
+VERIFY_RULES = (VERDICT_RULE, RARE_EVENT_RULE, SHARED_GUARD_RULE)   # a reason that ends with one was written by verify
+
+
+def check_again(anomaly):
+    """Refuse `verify --again` for a result verify did not write (none, or the user's), and for a revert of a fix
+    that is a line of an addenda file: the revert removed that line, and a new verdict would not bring it back."""
+    label = f'verify --again for {anomaly.signature}'
+    experiment = anomaly.experiment
+    if experiment is None or not experiment.result or not experiment.reason.endswith(VERIFY_RULES):
+        raise RecordError(f'{label}: verify did not write its result '
+                          f'({getattr(experiment, "reason", "") or "no result"})')
+    ref = anomaly.fixed_by.partition(FIXED_BY_SEPARATOR)[2].strip()
+    if experiment.result == 'revert' and ref.startswith(f'{ADDENDA_DIR}/'):
+        raise RecordError(f'{label}: its fix was a line of {ref}, which the revert removed; declare it again instead')
+
+
+def came_back(anomaly):
+    """True when the anomaly has a sighting dated after its fix day."""
+    fix_day = records.fix_date(anomaly)
+    return any(day is not None and day > fix_day for day in map(records.sighting_day, anomaly.sightings))
+
+
 def run_verify(args, environ):
     context = digest.context_from_args(args, environ, strict=True)
     anomalies = addenda.writable(context)
     seen = next((a for a in context.anomalies if a.signature == args.signature), None)
     if seen is None:
         raise RecordError(f'no anomaly {args.signature!r} in home')
+    members = records.batch_members(anomalies.values(), anomalies[seen.signature])
+    if args.again:
+        check_again(seen)
+        for experiment in [seen.experiment] + [member.experiment for member in members]:
+            experiment.result = experiment.reason = ''
     reason = trends.experiment_due(context, seen)
     if reason is None:
         raise RecordError(f'the experiment of {seen.signature} is not due')
     found = verdict.verdict(context, seen)
-    members = records.batch_members(anomalies.values(), anomalies[seen.signature])
     signatures = [member.signature for member in members]
     lines = [f'verify: {", ".join(signatures)} ({reason})']
     if seen.experiment.skill:
@@ -719,11 +750,21 @@ def run_verify(args, environ):
         print('\n'.join(lines))
         return 0
     else:
-        check_by = (args.today + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
+        shared = found.reason.endswith(SHARED_GUARD_RULE)
+        check_by = (args.today + timedelta(days=0 if shared else EXPERIMENT_CHECK_DAYS)).isoformat()
         for member in members:
             write_result(context.home, member, 'inconclusive', found.reason)
             member.experiment.check_by = check_by
-        lines.append(f'written: result inconclusive; check date moved once, to {check_by}')
+        lines.append('written: result inconclusive; ' + (
+            f'the user decides (`calibrate decide --signature {seen.signature} --result keep|revert`)' if shared
+            else f'check date moved once, to {check_by}'))
+    if args.again and found.result != 'revert':
+        fixed = [member for member in members if member.status == 'reopened' and not came_back(member)]
+        for member in fixed:
+            member.status = 'fixed'
+        if fixed:
+            lines.append(f'written: status fixed again for {", ".join(m.signature for m in fixed)} '
+                         '(no sighting after the fix day)')
     lines.append(observe.save_anomalies(context.home, args.today, anomalies, signatures,
                                         COMMIT_PREFIX + f'verify {", ".join(signatures)}'))
     print('\n'.join(lines))
@@ -938,6 +979,8 @@ def register(commands, common):
     fix.add_argument('--date', help='the day it landed (default today)')
     verify = action('verify', run_verify, 'judge a due experiment and write its result')
     verify.add_argument('--signature', required=True)
+    verify.add_argument('--again', action='store_true',
+                        help='judge again a result verify wrote, under the rules of today (ADR-0053)')
     decide = action('decide', run_decide, "write the user's result for an experiment the numbers cannot judge")
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))

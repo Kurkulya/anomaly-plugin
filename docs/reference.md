@@ -967,7 +967,7 @@ python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
 python plugins/anomaly/scripts/anomaly.py calibrate effort  --home <dir> --set <signature>=S|M|L [--set ...]
 python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
 python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
-python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s>
+python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s> [--again]
 python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert
 python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
 python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
@@ -1185,8 +1185,24 @@ cannot be judged yet (the backlog is too young, or too few sessions or sightings
 reason. `unproven` is written like `keep`: the anomaly stays fixed, the experiment is not due
 again, and a later sighting reopens the anomaly as it does for any fixed one.
 
-Every reason ends with the rule that produced it, `permutation test, ADR-0009` or
-`rare-event rule, ADR-0009`, so a result written under the older 15% rule can be told apart.
+**A shared guard rise** ([ADR-0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md)). A
+sighting guard counts the sightings of every anomaly of its category, so experiments that landed
+in the same days share its rise. When the guard is worse, `verify` looks for **peers**: other
+experiments outside this batch whose fix day is from this fix day to today, of the same kind or
+with no kind. With none, step 1 above reverts as before. With one or more, the guard alone does
+not revert: a rare-event primary whose anomaly came back still gives `revert`, and so do worse
+active minutes or a worse metric; otherwise the result is `inconclusive`, the reason names the
+first 2 peers and counts the rest, and the check date is set to today, so you decide with
+`decide` at once. More time would not tell experiments that share a window apart.
+
+`verify --again` judges once more a result that `verify` wrote (its reason ends with one of the
+rules below), under the rules of today. It refuses a result the user decided, and a `revert` of a
+fix that was an addenda line (the revert removed that line). When the new result is not `revert`,
+an anomaly reopened by the old one goes back to `fixed`, unless it has a sighting after the fix day.
+
+Every reason ends with the rule that produced it, `permutation test, ADR-0009`,
+`rare-event rule, ADR-0009` or `shared-guard rule, ADR-0053`, so a result written under the older
+15% rule can be told apart.
 
 `verify` prints the metric and the guard (and active minutes when the metric is a tokens metric,
 see the registry), each as

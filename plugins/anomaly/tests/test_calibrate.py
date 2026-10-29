@@ -241,7 +241,6 @@ class VerifyCommandTest(CalibrateCase):
                         prefix='n')
         dogfood = self.rows(['2026-09-15'], active=10, skills=('demo:build',), prefix='d')
         fall_back = self.rows(['2026-09-23'], active=90, skills=('demo:build', 'implement'), prefix='f')
-        new[0]['friction']['interrupts'] = 1
         write_metrics_rows(self.home, old_before + old_beside + new + dogfood + fall_back)
         self.backlog_started('2026-08-01')
         write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,

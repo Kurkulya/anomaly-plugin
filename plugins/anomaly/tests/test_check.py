@@ -1223,6 +1223,11 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith('tickets/01-first.md:13:'), errors)
 
+    def test_a_line_anchor_in_a_copied_term_line_is_not_an_error(self):
+        body = '\n- T-1: a term. Source: src/x.py:3\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+        self.assertEqual(self.slice(), ([], []))
+
     def test_an_amended_line_under_a_copied_decision_line_or_under_another_such_amended_line_is_not_an_error(self):
         body = ('\n- D-3: x. Why: y. Source: check.py:42\n  Amended 2026-10-12: moved. Source: ticket.py:480\n'
                 '  Amended 2026-10-13: moved again. Source: seams.py:62\n')

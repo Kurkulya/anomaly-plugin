@@ -816,7 +816,12 @@ def source_block(lines, copy_id):
     """(main line, notes) of the line of `copy_id` in a planning file's lines, with the `Amended` lines right
     under it (as `amend` finds them), or None when it has no such line."""
     block = item_block(lines, copy_id)
-    return None if block is None else (lines[block[0]][0].rstrip(), amended_notes(lines, block[0] + 1, block[1] + 1))
+    if block is None:
+        return None
+    end = block[1] + 1
+    if not copy_id.startswith('AC-'):   # under a D-n or T-n head only indented `Amended` lines join the block (D-45)
+        end = next((index for index in range(block[0] + 1, end) if not lines[index][0][:1].isspace()), end)
+    return lines[block[0]][0].rstrip(), amended_notes(lines, block[0] + 1, end)
 
 
 def quoted(note):

@@ -450,6 +450,23 @@ class GateTest(TicketTestCase):
             code, out, _ = self.copy_gate(copies, decisions, path=adhoc)
             self.assertEqual((code, out), (0, ''))
 
+    def test_a_file_level_amended_line_after_a_copied_d_block_is_not_a_note_of_that_block(self):
+        """D-45 (Amended 2026-10-29): under a D-n head only indented `Amended` lines join the block, on the source
+        side too; `ticket amend` appends a column-0 line at the end of decisions.md."""
+        decisions = '- D-4: the rule. Source: a\nAmended 2026-10-02: a file-level note\n'
+        self.assertEqual(self.copy_gate('- D-4: the rule. Source: a\n', decisions)[:2], (0, ''))
+
+    def test_the_fix_hint_quotes_a_ticket_path_that_holds_a_space(self):
+        """AC-22: the path is one word in the command."""
+        write_text(self.tickets_dir.parent.parent / 'my unit' / 'decisions.md',
+                   '- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n')
+        path = self.tickets_dir.parent.parent / 'my unit' / 'tickets' / '03-x.md'
+        write_text(path, '# 03: Copies\n\nKey: no-ticket\nBlocked by: None\nStatus: ready-for-agent\n\n'
+                         '- D-4: the rule. Source: a\n')
+        code, out, err = self.run_ticket('gate', str(path))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f"ticket amend '{path.absolute()}' --after D-4 'a note'", out)
+
     def test_the_fix_hint_names_the_absolute_ticket_path_when_the_gate_is_given_a_relative_one(self):
         """AC-22: `<absolute ticket path>`, whatever form the reference had."""
         write_text(self.tickets_dir.parent / 'decisions.md', '- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n')

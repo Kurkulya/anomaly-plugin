@@ -381,11 +381,11 @@ class GateTest(TicketTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines(), [
             f"warning: 03-x.md: D-4 copy misses 2 Amended line(s) of decisions.md; fix: anomaly.py ticket amend "
-            f"{path} --after D-4 'first note' 'second note'",
+            f"'{path}' --after D-4 'first note' 'second note'",
             f"warning: 03-x.md: T-1 copy misses 1 Amended line(s) of decisions.md; fix: anomaly.py ticket amend "
-            f"{path} --after T-1 'term note'",
+            f"'{path}' --after T-1 'term note'",
             f"warning: 03-x.md: AC-1 copy misses 1 Amended line(s) of stories.md; fix: anomaly.py ticket amend "
-            f"{path} --after AC-1 'ac note'"])
+            f"'{path}' --after AC-1 'ac note'"])
 
     def test_a_copied_amended_line_counts_as_present_by_its_note_text_whatever_its_date(self):
         """AC-23: the note after `Amended <date>: ` is compared, not the date."""
@@ -476,7 +476,7 @@ class GateTest(TicketTestCase):
         os.chdir(self.root)
         code, out, err = self.run_ticket('gate', os.path.join('.anomaly', 'unit', 'tickets', '03-x.md'))
         self.assertEqual((code, err), (0, ''))
-        self.assertIn(f"ticket amend {os.path.abspath(path)} --after D-4 'a note'", out)
+        self.assertIn(f"ticket amend '{os.path.abspath(path)}' --after D-4 'a note'", out)
 
     def test_show_prints_the_same_warning(self):
         path = self.ticket_path(blocked_ticket('Blocked by: 02, 101'))

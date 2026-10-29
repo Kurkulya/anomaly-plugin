@@ -56,7 +56,7 @@ WAITS_FOR_PERSON = (TICKET_STATUS_HUMAN, TICKET_STATUS_NEEDS_INFO, TICKET_STATUS
 STARTS_OR_RUNS = (TICKET_STATUS_READY, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_DONE)   # the statuses that do not wait
 BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
 BEHAVIOUR, LOOK, MEASURE, DOCS = PROOF_KINDS  # unpacked, so the words keep one owner; a changed length fails here;
-                                            # the order is behaviour, look, measure, docs
+                                              # the order is behaviour, look, measure, docs
 PROOF_LINE_KINDS = (LOOK, MEASURE)          # the kinds a `Proof:` line proves: behaviour has `Red:`, docs needs no line
 PROOF_WAVE = 'wave'                         # `Proof: look wave <n>`: a look proof deferred to the wave's ui_check
 
@@ -819,17 +819,18 @@ def amended_notes(lines, first, end):
 
 def source_block(lines, copy_id):
     """(main line, notes) of the line of `copy_id` in a planning file's lines, with the `Amended` lines right
-    under it (as `amend` finds them), or None when it has no such line."""
+    under it (as item_block finds them: under a D-n or T-n head it stops at the first unindented `Amended`
+    line), or None when it has no such line."""
     block = item_block(lines, copy_id)
     if block is None:
         return None
     end = block[1] + 1
-    if not copy_id.startswith('AC-'):   # under a D-n or T-n head only indented `Amended` lines join the block (D-45)
-        end = next((index for index in range(block[0] + 1, end) if not lines[index][0][:1].isspace()), end)
     return lines[block[0]][0].rstrip(), amended_notes(lines, block[0] + 1, end)
 
 
 def quoted(note):
+    """`note` in single quotes, a quote inside it escaped: one word in the printed `fix:` command, which is
+    POSIX-shell syntax."""
     return "'" + note.replace("'", "'\\''") + "'"
 
 
@@ -861,8 +862,7 @@ def copy_check(path, text):
         have = set(amended_notes(ticket_lines, first + 1, end))
         missing = [note for note in dict.fromkeys(source_notes) if note not in have]
         if missing:
-            where = str(Path(path).absolute())
-            where = quoted(where) if ' ' in where else where   # a path with a space is one word in the command
+            where = quoted(str(Path(path).absolute()))
             out.append(f'warning: {name}: {copy_id} copy misses {len(missing)} Amended line(s) of {source_name}; '
                        f"fix: anomaly.py ticket amend {where} --after {copy_id} {' '.join(quoted(note) for note in missing)}")
     return out, code

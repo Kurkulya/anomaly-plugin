@@ -2509,7 +2509,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `. Source:`; a plain `owner:` elsewhere is ignored. Warnings, never a failure: `stories.md` over
   6 KB, `decisions.md` over 8 KB, and a bad cite in a `- D-<n>:` line of `decisions.md` (a
   `path:NN` whose file is not under the repo root, or has fewer lines; a backticked quote right
-  before the cite that is not within 2 lines of it; a bare `:NN` is read against the last path cite
+  before the cite that is not within `CITE_QUOTE_LINES` (in `anomaly_loop/check.py`) lines of it; a bare `:NN` is read against the last path cite
   before it; a line that names a commit hash and an indented `Amended` line are skipped), printed
   as `warning:` lines; the rule is `decisions_cite_warnings` in `anomaly_loop/check.py`. Exit 1 on any error, 0 otherwise (a
   clean run prints `stories check passed for <folder>`); a folder that is not there is one

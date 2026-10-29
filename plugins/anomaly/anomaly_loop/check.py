@@ -9,10 +9,10 @@
               docs/formats.md; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
-              the glossary file with no docs AC in its Covers:. Prints as `stories` does
-              (`slice check passed`); with no error it first prints the `wave N:` lines and a
-              `critical path:` line.
+              anchor); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              Touches: names README.md or the glossary file with no docs AC in its Covers:. Prints as
+              `stories` does (`slice check passed`); with no error the `wave N:` lines and a
+              `critical path:` line print after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -394,6 +394,8 @@ def decisions_cite_warnings(text, root):
     against the last full path cite before it on the line. A line that names a commit hash (7 to 40 hex
     characters) is skipped, and so is an indented line (an `Amended` line)."""
     warnings = []
+    split_files = {}   # path -> its lines, read once
+    missing = set()   # paths already warned about as not a file
     for number, line in enumerate(text.splitlines(), 1):
         if not D_LINE.match(line) or COMMIT_HASH.search(line):
             continue
@@ -414,10 +416,14 @@ def decisions_cite_warnings(text, root):
             where = f'decisions.md:{number}: {d_n} cites {path}:{cited}'
             target = root / path
             if not target.is_file():
-                warnings.append(f'{where}, but {path} is not a file under the repo root')
+                if not (bare and path in missing):
+                    warnings.append(f'{where}, but {path} is not a file under the repo root')
+                missing.add(path)
                 continue
-            file_lines = target.read_text(encoding='utf-8', errors='replace').splitlines()
-            if cited > len(file_lines):
+            if path not in split_files:
+                split_files[path] = target.read_text(encoding='utf-8', errors='replace').splitlines()
+            file_lines = split_files[path]
+            if not 1 <= cited <= len(file_lines):
                 warnings.append(f'{where}, but {path} has {len(file_lines)} lines')
                 continue
             quoted = QUOTE_BEFORE_CITE.search(line, 0, match.start())
@@ -626,11 +632,11 @@ def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
                                                          (key_line, f'{key_line}: {KEY_VALUE_SHAPE}')))]
     errors += [f'{name}:{number}: {message}' for number, message in model_errors(lines, parsed)]
     skip = ticket.fenced(lines)
-    copied = False   # the line above is a copied D line, or an indented Amended line under one
+    copied = False   # the line above is a copied D or T line, or an indented Amended line under one
     for number, (body, _) in enumerate(lines, 1):
         fenced = number - 1 in skip
         amended = copied and body[:1].isspace() and ticket.AMENDED_LINE.match(body)
-        copied = not fenced and bool(D_LINE.match(body) or amended)
+        copied = not fenced and bool(ticket.COPIED_HEAD.match(body) or amended)
         match = None if fenced or copied else line_anchor(body)
         if match:
             errors.append(f'{name}:{number}: {match.group(0)} is a path with a line number '
@@ -725,7 +731,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
+    line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
     `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings)."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
@@ -864,7 +870,7 @@ def register(commands, common):
                      '(the line the key_line port names: the override file in --home of the folder\'s repo,\n'
                      'over the profile),\n'
                      'a Status: that is no status word, a blocker with no ticket file or in a cycle, a path:NN\n'
-                     'line anchor (not in a fenced block or a copied - D-n: line and the indented Amended lines under it; a host:port after :// or @\n'
+                     'line anchor (not in a fenced block or a copied - D-n: or - T-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
                      'too). Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'

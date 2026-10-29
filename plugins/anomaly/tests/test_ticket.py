@@ -358,6 +358,126 @@ class GateTest(TicketTestCase):
         path = self.ticket_path(blocked_ticket('Blocked by: 02 (the 2026 rewrite, 100 items)'))
         self.assertEqual(self.run_ticket('gate', str(path))[:2], (0, ''))
 
+    def copy_gate(self, copies, decisions='', stories='', status='ready-for-agent', blocked='None', path=None):
+        """Gate a ticket that copies `copies` against a unit's decisions.md and stories.md; (code, out, ticket path)."""
+        write_text(self.tickets_dir.parent / 'decisions.md', decisions)
+        write_text(self.tickets_dir.parent / 'stories.md', stories)
+        text = f'# 03: Copies\n\nKey: no-ticket\nBlocked by: {blocked}\nStatus: {status}\n\n{copies}'
+        path = path or self.ticket_path(text, name='03-x.md')
+        if path.parent != self.tickets_dir:
+            write_text(path, text)
+        code, out, err = self.run_ticket('gate', str(path))
+        self.assertEqual(err, '')
+        return code, out, path
+
+    def test_a_copy_that_misses_source_amended_lines_warns_with_one_ready_amend_call_and_keeps_exit_0(self):
+        """AC-22: a D-n or T-n copy against decisions.md, an AC-n copy against stories.md; one quoted note per
+        missing line, in one call."""
+        decisions = ('- D-4: the rule. Source: a\n  Amended 2026-10-02: first note\n  Amended 2026-10-03: second note\n'
+                     '- T-1: **word** — a term.\n  Amended 2026-10-02: term note\n')
+        stories = '- AC-1 [behaviour]: it works\nAmended 2026-10-02: ac note\n'
+        copies = '- D-4: the rule. Source: a\n- T-1: **word** — a term.\n- [ ] AC-1 [behaviour]: it works\n'
+        code, out, path = self.copy_gate(copies, decisions, stories)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), [
+            f"warning: 03-x.md: D-4 copy misses 2 Amended line(s) of decisions.md; fix: anomaly.py ticket amend "
+            f"{path} --after D-4 'first note' 'second note'",
+            f"warning: 03-x.md: T-1 copy misses 1 Amended line(s) of decisions.md; fix: anomaly.py ticket amend "
+            f"{path} --after T-1 'term note'",
+            f"warning: 03-x.md: AC-1 copy misses 1 Amended line(s) of stories.md; fix: anomaly.py ticket amend "
+            f"{path} --after AC-1 'ac note'"])
+
+    def test_a_copied_amended_line_counts_as_present_by_its_note_text_whatever_its_date(self):
+        """AC-23: the note after `Amended <date>: ` is compared, not the date."""
+        decisions = '- D-4: the rule. Source: a\n  Amended 2026-10-02: the note\n'
+        copies = '- D-4: the rule. Source: a\n  Amended 2026-10-29: the note\n'
+        self.assertEqual(self.copy_gate(copies, decisions)[:2], (0, ''))
+
+    def test_a_ticked_copy_of_an_unchanged_ac_gives_no_line(self):
+        """AC-24: the checkbox is removed before the compare, the proof tag stays."""
+        stories = '- AC-1 [behaviour]: it works\n- AC-2: plain\n'
+        for mark in ('[ ]', '[x]', '[X]'):
+            with self.subTest(mark=mark):
+                copies = f'- {mark} AC-1 [behaviour]: it works\n- {mark} AC-2: plain\n'
+                self.assertEqual(self.copy_gate(copies, stories=stories)[:2], (0, ''))
+
+    def test_a_ticket_own_amended_line_that_the_source_lacks_gives_no_line(self):
+        """AC-25, for a D-n copy and an AC-n copy."""
+        decisions = '- D-4: the rule. Source: a\n'
+        stories = '- AC-1 [behaviour]: it works\n'
+        copies = ('- D-4: the rule. Source: a\n  Amended 2026-10-29: only in the ticket\n'
+                  '- [ ] AC-1 [behaviour]: it works\nAmended 2026-10-29: only in the ticket\n')
+        self.assertEqual(self.copy_gate(copies, decisions, stories)[:2], (0, ''))
+
+    def test_a_changed_main_line_is_an_error_with_exit_2_naming_the_first_60_characters_of_both(self):
+        """AC-26: a changed proof tag counts as a change; a blocked ticket keeps exit 1 and gets no copy line
+        (Amended 2026-10-28)."""
+        long_new, long_old = 'new ' + 'n' * 80, 'old ' + 'o' * 80
+        decisions = f'- D-4: {long_old}. Source: a\n'
+        copies = f'- D-4: {long_new}. Source: a\n'
+        code, out, path = self.copy_gate(copies, decisions)
+        self.assertEqual(code, 2)
+        self.assertEqual(out.splitlines(), [
+            f"error: 03-x.md: D-4 differs from decisions.md (ticket: '{copies[:60]}…' · source: "
+            f"'{decisions[:60]}…'); fix by hand after a yes"])
+        code, out, _ = self.copy_gate('- [ ] AC-1 [look]: it works\n', stories='- AC-1 [behaviour]: it works\n')
+        self.assertEqual(code, 2)
+        self.assertIn("error: 03-x.md: AC-1 differs from stories.md (ticket: '- [ ] AC-1 [look]: it works…'", out)
+        code, out, _ = self.copy_gate(copies, decisions, blocked='07')
+        self.assertEqual((code, 'differs' in out), (1, False))
+
+    def test_a_copied_id_with_no_line_in_its_source_warns(self):
+        """AC-27."""
+        copies = '- D-9: gone. Source: a\n- [ ] AC-9: gone\n'
+        code, out, _ = self.copy_gate(copies, decisions='- D-4: other. Source: a\n', stories='- AC-1: other\n')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ['warning: 03-x.md: D-9 has no line in decisions.md',
+                                            'warning: 03-x.md: AC-9 has no line in stories.md'])
+
+    def test_in_progress_done_and_adhoc_tickets_get_no_copy_check_line(self):
+        """AC-28."""
+        decisions = '- D-4: the rule. Source: a\n  Amended 2026-10-02: missing note\n'
+        copies = '- D-4: changed rule. Source: a\n- D-9: no source line\n'
+        for status in ('in-progress', 'done'):
+            with self.subTest(status=status):
+                code, out, _ = self.copy_gate(copies, decisions, status=status)
+                self.assertNotIn('D-4', out)
+                self.assertNotIn('D-9', out)
+                self.assertEqual(code, 0)
+        with self.subTest(status='adhoc'):
+            adhoc = self.root / '.anomaly' / 'adhoc' / '2026-10-29-x.md'
+            write_text(self.root / '.anomaly' / 'decisions.md', decisions)   # the source `copy_check` would read for it
+            code, out, _ = self.copy_gate(copies, decisions, path=adhoc)
+            self.assertEqual((code, out), (0, ''))
+
+    def test_a_file_level_amended_line_after_a_copied_d_block_is_not_a_note_of_that_block(self):
+        """D-45 (Amended 2026-10-29): under a D-n head only indented `Amended` lines join the block, on the source
+        side too; `ticket amend` appends a column-0 line at the end of decisions.md."""
+        decisions = '- D-4: the rule. Source: a\nAmended 2026-10-02: a file-level note\n'
+        self.assertEqual(self.copy_gate('- D-4: the rule. Source: a\n', decisions)[:2], (0, ''))
+
+    def test_the_fix_hint_quotes_a_ticket_path_that_holds_a_space(self):
+        """AC-22: the path is one word in the command."""
+        write_text(self.tickets_dir.parent.parent / 'my unit' / 'decisions.md',
+                   '- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n')
+        path = self.tickets_dir.parent.parent / 'my unit' / 'tickets' / '03-x.md'
+        write_text(path, '# 03: Copies\n\nKey: no-ticket\nBlocked by: None\nStatus: ready-for-agent\n\n'
+                         '- D-4: the rule. Source: a\n')
+        code, out, err = self.run_ticket('gate', str(path))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f"ticket amend '{path.absolute()}' --after D-4 'a note'", out)
+
+    def test_the_fix_hint_names_the_absolute_ticket_path_when_the_gate_is_given_a_relative_one(self):
+        """AC-22: `<absolute ticket path>`, whatever form the reference had."""
+        write_text(self.tickets_dir.parent / 'decisions.md', '- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n')
+        path = self.ticket_path('# 03: Copies\n\nKey: no-ticket\nBlocked by: None\nStatus: ready-for-agent\n\n'
+                                '- D-4: the rule. Source: a\n', name='03-x.md')
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        code, out, err = self.run_ticket('gate', os.path.join('.anomaly', 'unit', 'tickets', '03-x.md'))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f"ticket amend {os.path.abspath(path)} --after D-4 'a note'", out)
+
     def test_show_prints_the_same_warning(self):
         path = self.ticket_path(blocked_ticket('Blocked by: 02, 101'))
         out = self.run_ticket('show', str(path))[1].splitlines()

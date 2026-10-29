@@ -446,8 +446,20 @@ class GateTest(TicketTestCase):
                 self.assertEqual(code, 0)
         with self.subTest(status='adhoc'):
             adhoc = self.root / '.anomaly' / 'adhoc' / '2026-10-29-x.md'
+            write_text(self.root / '.anomaly' / 'decisions.md', decisions)   # the source `copy_check` would read for it
             code, out, _ = self.copy_gate(copies, decisions, path=adhoc)
             self.assertEqual((code, out), (0, ''))
+
+    def test_the_fix_hint_names_the_absolute_ticket_path_when_the_gate_is_given_a_relative_one(self):
+        """AC-22: `<absolute ticket path>`, whatever form the reference had."""
+        write_text(self.tickets_dir.parent / 'decisions.md', '- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n')
+        path = self.ticket_path('# 03: Copies\n\nKey: no-ticket\nBlocked by: None\nStatus: ready-for-agent\n\n'
+                                '- D-4: the rule. Source: a\n', name='03-x.md')
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        code, out, err = self.run_ticket('gate', os.path.join('.anomaly', 'unit', 'tickets', '03-x.md'))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f"ticket amend {os.path.abspath(path)} --after D-4 'a note'", out)
 
     def test_show_prints_the_same_warning(self):
         path = self.ticket_path(blocked_ticket('Blocked by: 02, 101'))

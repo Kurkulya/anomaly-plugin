@@ -6,7 +6,8 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
 (`**Status:** x`); both are read, and a rewritten line keeps its own shape.
 
   show        print the state lines; warn when `Blocked by:` is missing
-  gate        exit 0 only when every blocker is `done` and the ticket is `ready-for-agent` (or `in-progress`)
+  gate        exit 0 only when every blocker is `done` and the ticket is `ready-for-agent` (or `in-progress`);
+              a startable ticket's copies are checked (exit 2 on a changed main line, ADR-0051)
   set-status  rewrite `Status:`; `in-progress` also writes `Metrics: started <t>`
   result      tick the ACs, write `Status: done`, `Result:` and `Metrics:`
   open        rewrite the `Open:` items of a done ticket's `Result:` line (a fix branch closed some)
@@ -626,6 +627,20 @@ def checked_note(note):
     return note
 
 
+def item_block(lines, item_id):
+    """(first, last, indent) of the list item `item_id` (AC-n, D-n) in a file's lines, or None when it has no such
+    line: `last` is the line of its last `Amended` line (or `first`), `indent` what a line written after `last`
+    takes: that of the last `Amended` line, else two spaces under a D-n and none under an AC-n."""
+    item, skip = re.compile(rf'\s*[-*+]\s+(?:\[{CHECKBOX_MARK}\]\s*)?\**{re.escape(item_id)}(?!\d)'), fenced(lines)
+    first = next((index for index, (body, _) in enumerate(lines) if index not in skip and item.match(body)), None)
+    if first is None:
+        return None
+    last, indent = first, '  ' if item_id.startswith('D-') else ''
+    while last + 1 < len(lines) and last + 1 not in skip and (older := AMENDED_LINE.match(lines[last + 1][0])):
+        last, indent = last + 1, older.group(1)
+    return first, last, indent
+
+
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
     With `after` (AC-n or D-n) it goes below that list item and below any `Amended` lines already under
@@ -642,14 +657,10 @@ def amend(text, today, note, after=None):
         return join_lines(lines)
     if not AMEND_TARGET.fullmatch(after):
         raise RecordError(f'--after names an AC or a decision like AC-12 or D-3, got: {after}')
-    item, skip = re.compile(rf'\s*[-*+]\s+(?:\[{CHECKBOX_MARK}\]\s*)?\**{re.escape(after)}(?!\d)'), fenced(lines)
-    target = next((index for index, (body, _) in enumerate(lines) if index not in skip and item.match(body)), None)
-    if target is None:
+    block = item_block(lines, after)
+    if block is None:
         raise RecordError(f'no {after} line in the file')
-    last, indent = target, '  ' if after.startswith('D-') else ''
-    while last + 1 < len(lines) and last + 1 not in skip and (older := AMENDED_LINE.match(lines[last + 1][0])):
-        last, indent = last + 1, older.group(1)
-    insert_after(lines, last, indent + line)
+    insert_after(lines, block[1], block[2] + line)
     return join_lines(lines)
 
 
@@ -701,7 +712,7 @@ def register(commands, common):
         return parser
 
     action('show', run_show, 'print the state lines; warn when Blocked by: is missing')
-    action('gate', run_gate, 'exit 0 only when every blocker is done and the ticket is ready-for-agent or in-progress; else say why (exit 1)')
+    action('gate', run_gate, 'exit 0 only when every blocker is done and the ticket is ready-for-agent or in-progress; else say why (exit 1); a startable ticket\'s copies are checked (exit 2 on a changed main line)')
     status = action('set-status', run_set_status, 'rewrite Status:; in-progress also writes Metrics: started')
     status.add_argument('status', help='one word, for example in-progress or done')
     result = action('result', run_result, 'tick the ACs, write Status: done, Result: and Metrics:')
@@ -802,17 +813,10 @@ def amended_notes(lines, first, end):
 
 
 def source_block(lines, copy_id):
-    """(main line, notes) of the line of `copy_id` in a planning file's lines, or None when it has no such line:
-    a D-n / T-n line takes the indented `Amended` lines under it, an AC line those with or without indent."""
-    skip, head = fenced(lines), re.compile(rf'\s*[-*+]\s+\**{re.escape(copy_id)}(?!\d)')
-    first = next((index for index, (body, _) in enumerate(lines) if index not in skip and head.match(body)), None)
-    if first is None:
-        return None
-    end = first + 1
-    while (end < len(lines) and end not in skip and AMENDED_LINE.match(lines[end][0])
-           and (copy_id.startswith('AC-') or lines[end][0][:1].isspace())):
-        end += 1
-    return lines[first][0].rstrip(), amended_notes(lines, first + 1, end)
+    """(main line, notes) of the line of `copy_id` in a planning file's lines, with the `Amended` lines right
+    under it (as `amend` finds them), or None when it has no such line."""
+    block = item_block(lines, copy_id)
+    return None if block is None else (lines[block[0]][0].rstrip(), amended_notes(lines, block[0] + 1, block[1] + 1))
 
 
 def quoted(note):
@@ -847,8 +851,10 @@ def copy_check(path, text):
         have = set(amended_notes(ticket_lines, first + 1, end))
         missing = [note for note in dict.fromkeys(source_notes) if note not in have]
         if missing:
+            where = str(Path(path).absolute())
+            where = quoted(where) if ' ' in where else where   # a path with a space is one word in the command
             out.append(f'warning: {name}: {copy_id} copy misses {len(missing)} Amended line(s) of {source_name}; '
-                       f"fix: anomaly.py ticket amend {path} --after {copy_id} {' '.join(quoted(note) for note in missing)}")
+                       f"fix: anomaly.py ticket amend {where} --after {copy_id} {' '.join(quoted(note) for note in missing)}")
     return out, code
 
 

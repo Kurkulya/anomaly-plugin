@@ -9,10 +9,10 @@
               docs/formats.md; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor); a ticket over 5 KB only warns, and so does one whose Touches: names README.md or
-              the glossary file with no docs AC in its Covers:. Prints as `stories` does
-              (`slice check passed`); with no error it first prints the `wave N:` lines and a
-              `critical path:` line.
+              anchor); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              Touches: names README.md or the glossary file with no docs AC in its Covers:. Prints as
+              `stories` does (`slice check passed`); with no error the `wave N:` lines and a
+              `critical path:` line print after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)

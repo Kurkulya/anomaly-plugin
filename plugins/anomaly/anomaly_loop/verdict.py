@@ -48,7 +48,8 @@ primary, and active minutes read next to weighted tokens, are tested both ways (
 and the guard as a rise only (permutation.WORSE): a guard that fell, or that stayed at 0, is never
 worse. A sighting metric tests the per-session counts; sightings that belong to no session of the
 window count in the shown rate, not in the test. A sighting guard counts as worse only with
-GUARD_MIN_SIGHTINGS sightings since the fix; with fewer it is thin. A guard that counts sightings of a category
+GUARD_MIN_SIGHTINGS sightings since the fix; with fewer it is thin (guard_look; only the quality alarm
+uses that state, since the sighting guards are watched in verify). A guard that counts sightings of a category
 (constants.ALARM_GUARDS: `rework sightings`, `late-catch sightings`) is watched by the quality alarm (ADR-0054):
 verify reads and shows it (role `guard, watched by the quality alarm`) but it never sets the result: never worse,
 thin, unknown or shared, and not a condition of keep. `interrupts` stays a judged guard (ADR-0053). Every reason
@@ -66,8 +67,8 @@ the guard. In order:
   5. anything else: inconclusive. The first time, the check date moves EXPERIMENT_CHECK_DAYS out;
      when it comes again and the numbers still cannot say, the user decides (`decide`).
 The rare-event primary `sightings since the fix` uses no count test and no baseline: 1 or 2 sightings
-can never prove a fix (ADR-0009). Only a worse guard comes first (step 1); a guard that is unknown or
-thin does not block, and the reason names it. Otherwise the anomaly's own sightings since the fix
+can never prove a fix (ADR-0009). Only a worse guard comes first (step 1); a guard that is unknown
+does not block, and the reason names it. Otherwise the anomaly's own sightings since the fix
 decide: one or more is `revert` (it came back), none is `unproven` (kept, not proven), or with a shared
 worse guard `inconclusive` (SHARED_GUARD_RULE). A backlog that
 does not cover the baseline never makes it inconclusive. For any other primary, an `inconclusive` reason is
@@ -384,9 +385,7 @@ def guard_look(guard):
 
 
 def why_guard_unjudged(guard, look):
-    """Why the guard cannot be judged (for a `look` of `unknown` or `thin`), else None."""
-    if look == 'thin':
-        return f'it {THIN_TEXT}'
+    """Why the guard cannot be judged (for a `look` of `unknown`), else None."""
     return trends.why_unknown(guard.before, guard.after) if look == 'unknown' else None
 
 
@@ -474,8 +473,6 @@ def judge(primary, guard, time=None, kind='', peers=()):
         if watched:
             return 'keep', f'{primary.name} made a {trends.MOVED} for the better{note}'
         return 'keep', f'{primary.name} made a {trends.MOVED} for the better and the guard held'
-    if looks['guard'] == 'thin':
-        return 'inconclusive', f'the guard {guard.name} {THIN_TEXT}; wait for more'
     if looks['time'] == 'unknown':
         why = trends.why_unknown(time.before, time.after)
         return 'inconclusive', f'{TIME} cannot be judged yet: {why}; time comes before tokens{note}'
@@ -593,6 +590,6 @@ WATCHED_ROLE = 'guard, watched by the quality alarm'   # the role of the guard r
 def reading_lines(found):
     """reading_line of each reading of the Verdict `found`, with its role (READING_ROLES; the guard's is
     WATCHED_ROLE when it is watched)."""
-    roles = [WATCHED_ROLE if role == 'guard' and reading.name in ALARM_GUARDS else role
+    roles = [WATCHED_ROLE if role == 'guard' and is_watched(reading) else role
              for reading, role in zip(found.readings, READING_ROLES)]
     return [reading_line(reading, role) for reading, role in zip(found.readings, roles)]

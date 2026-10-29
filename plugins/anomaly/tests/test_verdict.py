@@ -682,6 +682,8 @@ class WatchedGuardTest(VerdictCase):
                 ('shared with a peer', lambda: (self.redo(self.baseline_and_after(
                     before_active=20, after_active=10)[1][1:4]), self.peer()))):
             with self.subTest(name):
+                for signature in ('redo', 'peer-check', 'backlog-start'):   # fresh state: nothing of the last subtest
+                    records.anomaly_path(self.home, signature).unlink(missing_ok=True)
                 build()
                 self.experiment()
                 self.assertEqual(self.judged()[:2], ('keep', f'active minutes made a real change for the better; '

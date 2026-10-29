@@ -244,12 +244,17 @@ class VerifyCommandTest(CalibrateCase):
         new[0]['friction']['interrupts'] = 1
         write_metrics_rows(self.home, old_before + old_beside + new + dogfood + fall_back)
         self.backlog_started('2026-08-01')
-        self.experiment(skill='demo:build')
+        write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,
+                           sightings=[f'2026-09-23 · demo · {new[0]["session_id"]} · redone',
+                                      '2026-09-24 · demo · never-measured · no side can be known',
+                                      '2026-09-20 · demo · on-the-fix-day · in neither side'])
+        self.experiment(skill='demo:build', guard='rework sightings')
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))
         self.assertIn('verify: slow-check (20 demo:build sessions since the fix)', out)
         self.assertIn('- active minutes (primary): 20 (n=11) before, 10 (n=20) since, -50%;', out)
-        self.assertIn('- interrupts (guard): 0 (n=11) before, 0.05 (n=20) since', out)
+        self.assertIn('- rework sightings (guard, watched by the quality alarm): 0 (n=11) before, 0.05 (n=20) since',
+                      out)
         self.assertIn('- fall-backs: 1', out)
         self.assertIn('result: keep', out)
 

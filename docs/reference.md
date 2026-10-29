@@ -1411,7 +1411,7 @@ python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test
 python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
 python plugins/anomaly/scripts/anomaly.py ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
 python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n] '<text>'...
+python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 ```
 
 - A state line is plain (`Status: done`) or bold (`**Status:** done`); both are read, `Blocked
@@ -1440,6 +1440,14 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   `1, 3`, `02, 101`, `soon`, blank), prints a `warning:` line and exits 1; `ticket show` prints
   the same warning. Exit 2 is kept for real errors (a missing file, a bad option, a ticket path
   of `-`, which is refused because it would read standard input).
+- `ticket gate` also runs the **copy check** (ADR-0051) when it would exit 0, on a `ready-for-agent`
+  ticket outside the ad-hoc folder (`ticket.startable_copy_check`; a blocked, waiting, in-progress or
+  done ticket is not checked). It compares each copied `D-n` and `T-n` block with `decisions.md` and
+  each copied `AC-n` line with `stories.md` of the ticket's work unit. A copy that misses a source
+  `Amended` line prints one `warning:` line with a `fix:` command (`ticket amend <ticket> --after
+  <id> '<note>'...`); an id with no source line prints a `warning:` line; a main line that differs
+  from its source prints an `error:` line and the gate exits 2. Only the note after `Amended <date>:`
+  is compared, never the date. A missing source file is skipped (`ticket.copy_check`).
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
@@ -1507,14 +1515,16 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
   planning file needs no hand edit. The date is today's, from the CLI clock. Without `--after` the
   line goes at the end of the file (a ticket, or any markdown file). With `--after AC-n` (in
   `stories.md`, or a ticket's checkbox line `- [ ] AC-n:` or `- [x] AC-n:`, each also with a
-  proof-kind tag such as `- [ ] AC-n [look]:`) or `--after D-n` (in
+  proof-kind tag such as `- [ ] AC-n [look]:`), `--after D-n` or `--after T-n` (in
   `decisions.md`) it goes right below that list item, and below the `Amended` lines already under
-  it, so the dated lines stay in order; it is indented like those lines, else by two spaces under a
-  `D-n` and not at all under an `AC-n`. An id matches whole (`AC-1` is not the line of `AC-10`),
+  it, so the dated lines stay in order. Under an `AC-n` it is indented like those lines (not at all
+  when it has none); under a `D-n` or `T-n` it is always indented by two spaces and goes below the
+  indented `Amended` lines only: a flat `Amended` line ends the block, so the new line goes above
+  it (the block is what `ticket.copied_blocks` copies). An id matches whole (`AC-1` is not the line of `AC-10`),
   and the first match outside a fenced code block is used. The text must be one line and pass the
   privacy check (no email address, credential, URL with a query, pasted program output or long
   opaque identifier). It has no length limit, because real `Amended` lines are long. An id that is
-  not in the file, an id that is no `AC-n` or `D-n`, or a text that fails a check is an error
+  not in the file, an id that is no `AC-n`, `D-n` or `T-n`, or a text that fails a check is an error
   (exit 2) and the file is left byte for byte as it was. This action does not need a `Status:` line.
 - `ticket amend` with several texts writes one `Amended` line per text, in the given order; with
   `--after`, each goes below the one before it. Every text is checked before the one write, so one
@@ -1554,7 +1564,10 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
 - A ticket that is not `done` and has no `Blocked by:` line, or names a blocker number with no
   ticket file, is an error: one `anomaly:` line names each such ticket, nothing else is printed, and
   the exit code is 2.
-- After the ticket lines, one `warning:` line names each AC of the unit's AC file that no ticket's
+- After the ticket lines, the copy-check lines of each startable ticket follow (the `warning:` and
+  `error:` lines of `ticket gate`, see Tickets; `frontier` applies the same filter as the gate,
+  `ticket.startable_copy_check`). They never change the exit code: only the gate stops a build.
+- Then one `warning:` line names each AC of the unit's AC file that no ticket's
   `Covers:` names. The file is `stories.md` (ADR-0011); the AC lines are read as `check stories`
   reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same
   function as in `check slice`. A unit with no `stories.md` gets one `warning:` line, not an error.
@@ -2348,7 +2361,7 @@ in all). It pins no model and keeps the same limits.
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
 | `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, in the actor budgets of `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets, sizing, `Restates:` overlap, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -2407,7 +2420,8 @@ file and git. `check pre-push` holds a push to the review and the verify of the 
 `seams prune` and `seams add` keep the seam ledger true after a merge. None of them
 needs a home or a profile; `check stories` and `check slice` read the `key_line` and `adr_folder`
 ports from `--home` when it holds them: the override file of the work-unit folder's repository,
-over the profile.
+over the profile. `check slice` also reads the `glossary_file` key from the profile in `--home`
+(`run_slice` in `anomaly_loop/check.py`); no override file applies to it.
 
 ```
 python plugins/anomaly/scripts/anomaly.py check pre-merge <ticket> [--head <rev>] [--repo <dir>]
@@ -2493,7 +2507,11 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   that is not `<root>/.anomaly/<unit>` gets one layout error and no
   owner lookup. Only the first `— owner:` starts the owner; it ends at the first `. Why:` or
   `. Source:`; a plain `owner:` elsewhere is ignored. Warnings, never a failure: `stories.md` over
-  6 KB, `decisions.md` over 8 KB, printed as `warning:` lines. Exit 1 on any error, 0 otherwise (a
+  6 KB, `decisions.md` over 8 KB, and a bad cite in a `- D-<n>:` line of `decisions.md` (a
+  `path:NN` whose file is not under the repo root, or has fewer lines; a backticked quote right
+  before the cite that is not within 2 lines of it; a bare `:NN` is read against the last path cite
+  before it; a line that names a commit hash and an indented `Amended` line are skipped), printed
+  as `warning:` lines; the rule is `decisions_cite_warnings` in `anomaly_loop/check.py`. Exit 1 on any error, 0 otherwise (a
   clean run prints `stories check passed for <folder>`); a folder that is not there is one
   `anomaly:` line and exit 2.
   A missing `stories.md` is an error line; a missing `decisions.md` or `log.md` is read as empty.
@@ -2511,7 +2529,11 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).
-  Warning: a ticket over 5 KB. Exit codes and the `warning:` prefix as for `check stories`. With no
+  Warnings: a ticket over 5 KB, not counting its copied `D-n`, `T-n` and AC blocks with their
+  `Amended` lines (`ticket.copied_blocks`; `SLICE_WARN_BYTES` in `anomaly_loop/check.py`); a ticket
+  whose `Touches:` names `README.md` or the glossary file with no `docs` AC in its `Covers:` (the
+  `glossary_file` profile key; `CONTEXT.md` when unset or a
+  placeholder, `GLOSSARY_FILE_CORE` in `anomaly_loop/constants.py`). Exit codes and the `warning:` prefix as for `check stories`. With no
   error it prints, after the `warning:` lines, one `wave N:` line per wave (the tickets whose
   blockers are all in earlier waves, whatever their status; those `conduct next` marks `par` first
   with `in parallel` when there are two or more, then each other ticket with its clash reason) and
@@ -2773,7 +2795,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
   in the data folder (`--data` or `CLAUDE_PLUGIN_DATA`; throwaway, never home) and prints
-  `start: <key> <stage> <time>`, then the addenda of the skill named by the stage and of the
+  `start: <key> <stage> <time>`, then the **asking rule** as one `asking:` line (`ASKING_LINE` in
+  `anomaly_loop/worklog.py`; ADR-0052), then the addenda of the skill named by the stage and of the
   agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the
   work-unit line (the file is never rewritten), so one start measures one `add`: two starts in a row
@@ -3126,7 +3149,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md) a lever under the A/B floor merges on a direct measure and a calendar guard,
 [0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md) a cost lever merges on a declared dispatch metric, not a time A/B,
 [0049](adr/0049-a-doc-test-checks-a-real-break-not-wording.md) a doc test checks a real break, not wording,
-[0050](adr/0050-one-byte-budget-per-actor.md) one byte budget per actor.
+[0050](adr/0050-one-byte-budget-per-actor.md) one byte budget per actor,
+[0051](adr/0051-tickets-keep-copies-a-copy-check-holds-them.md) tickets keep copies and a copy check holds them,
+[0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`.
 
 ## The decide skill
 

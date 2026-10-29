@@ -8,6 +8,7 @@ import unittest
 from collections import namedtuple
 from pathlib import Path
 
+from anomaly_loop import ticket
 from tests.fixtures import run_cli, write_text
 from tests.test_check import slice_ticket
 
@@ -353,6 +354,37 @@ class FrontierTest(unittest.TestCase):
                 code, output = self.frontier(self.unit(layout, tickets))
                 self.assertEqual(code, 2, output)
                 self.assertTrue(self.lines_naming(output, 'bravo'), output)
+
+    def test_prints_the_copy_check_lines_of_each_startable_ticket_only_and_keeps_the_exit_code(self):
+        """AC-29, D-28 (Amended 2026-10-28, 2026-10-29): a startable ticket gets the lines `ticket.copy_check` gives
+        (a missing Amended line, a changed main line); a waiting, in-progress or blocked ticket gets none; the
+        error line of a changed main line leaves the exit code 0."""
+        decisions = ('- D-4: the rule. Source: a\n  Amended 2026-10-02: a note\n'
+                     '- D-5: old words. Source: a\n')
+        stale = '- D-4: the rule. Source: a\n- D-5: new words. Source: a\n'
+        tickets = {
+            '01-alpha': slice_ticket('01', status='done'),
+            '02-bravo': slice_ticket('02', blocked='01', body='\n- D-4: the rule. Source: a\n'),
+            '03-charlie': slice_ticket('03', blocked='01', body='\n' + stale),
+            '04-delta': slice_ticket('04', blocked='01', status='ready-for-human', body='\n' + stale),
+            '05-echo': slice_ticket('05', blocked='01', status='in-progress', body='\n' + stale),
+            '06-foxtrot': slice_ticket('06', blocked='07', body='\n' + stale),
+            '07-golf': slice_ticket('07', blocked='01'),
+        }
+        folder = self.unit(LAYOUTS[0], tickets)
+        write_text(folder / 'decisions.md', decisions)
+        code, output = self.frontier(folder)
+        self.assertEqual(code, 0, output)
+        printed = output.splitlines()
+        for stem in ('02-bravo', '03-charlie'):
+            lines, _ = ticket.copy_check(folder / 'tickets' / f'{stem}.md', tickets[stem])
+            self.assertTrue(lines, stem)
+            for line in lines:
+                self.assertEqual(printed.count(line), 1, (line, output))
+        self.assertTrue(any(line.startswith('error: 03-charlie.md') for line in printed), output)
+        for stem in ('04-delta', '05-echo', '06-foxtrot'):
+            self.assertEqual([line for line in printed if line.startswith((f'warning: {stem}.md', f'error: {stem}.md'))],
+                             [], (stem, output))
 
 
 if __name__ == '__main__':

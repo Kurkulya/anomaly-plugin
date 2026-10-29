@@ -19,7 +19,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
               and a look or measure AC needs its `Proof:` line on any ticket
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
-  amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n
+  amend       add one `Amended <date>: <text>` line per note, in order, at the end of a file, or --after an AC-n / D-n / T-n
               line of a ticket / stories.md / decisions.md; one refused note writes none
 
 Writing is a text edit: only the named lines change, every other byte (line endings, a missing
@@ -66,7 +66,7 @@ NUMBERED_TITLE = re.compile(rf'#\s*[0-9]{{{TICKET_NUMBER_DIGITS}}}:\s*(.+?)\s*$'
 HEADING = re.compile(r'#\s+(\S.*?)\s*$')
 STATUS_WORD = re.compile(r'[\w-]+')
 AC_ID = re.compile(r'AC-\d+')
-AMEND_TARGET = re.compile(r'(?:AC|D)-\d+')
+AMEND_TARGET = re.compile(r'(?:AC|D|T)-\d+')
 AMENDED_LINE = re.compile(r'(\s*)Amended \d{4}-\d{2}-\d{2}\b')
 CHECKBOX_MARK = r'[ xX]'   # the mark inside an AC checkbox `[ ]`: open, or ticked in either case
 CHECKBOX = re.compile(rf'(\s*[-*+]\s+\[)({CHECKBOX_MARK})(\]\s*\**AC-(\d+)(?!\d))')
@@ -628,23 +628,28 @@ def checked_note(note):
 
 
 def item_block(lines, item_id):
-    """(first, last, indent) of the list item `item_id` (AC-n, D-n) in a file's lines, or None when it has no such
-    line: `last` is the line of its last `Amended` line (or `first`), `indent` what a line written after `last`
-    takes: that of the last `Amended` line, else two spaces under a D-n and none under an AC-n."""
+    """(first, last, indent) of the list item `item_id` (AC-n, D-n, T-n) in a file's lines, or None when it has no
+    such line: `last` is the line of its last `Amended` line (or `first`), `indent` what a line written after `last`
+    takes: two spaces under a D-n or T-n, else that of the last `Amended` line (none under an AC-n with none).
+    Under a D-n or T-n the walk stops at the first unindented line, so the block is what `copied_blocks` copies."""
     item, skip = re.compile(rf'\s*[-*+]\s+(?:\[{CHECKBOX_MARK}\]\s*)?\**{re.escape(item_id)}(?!\d)'), fenced(lines)
     first = next((index for index, (body, _) in enumerate(lines) if index not in skip and item.match(body)), None)
     if first is None:
         return None
-    last, indent = first, '  ' if item_id.startswith('D-') else ''
+    is_ac = item_id.startswith('AC-')
+    last, indent = first, ''
     while last + 1 < len(lines) and last + 1 not in skip and (older := AMENDED_LINE.match(lines[last + 1][0])):
+        if not is_ac and not older.group(1):
+            break
         last, indent = last + 1, older.group(1)
-    return first, last, indent
+    return first, last, indent if is_ac else '  '
 
 
 def amend(text, today, note, after=None):
     """The text with one `Amended <date>: <note>` line. Without `after` it goes at the end of the file.
-    With `after` (AC-n or D-n) it goes below that list item and below any `Amended` lines already under
-    it, indented like them (else two spaces under a D-n, none under an AC-n, as in the planning files).
+    With `after` (AC-n, D-n or T-n) it goes below that list item and below any `Amended` lines already under
+    it, indented like them under an AC-n (none if it has none). Under a D-n or T-n it is always indented by two
+    spaces and goes below the indented `Amended` lines only: a flat one ends the block, so the line goes above it.
     The note and the id are checked before anything is changed."""
     note = checked_note(note)
     line = f'Amended {today.isoformat()}: {note}'
@@ -656,7 +661,7 @@ def amend(text, today, note, after=None):
             lines.append([line, '\n'])
         return join_lines(lines)
     if not AMEND_TARGET.fullmatch(after):
-        raise RecordError(f'--after names an AC or a decision like AC-12 or D-3, got: {after}')
+        raise RecordError(f'--after names an AC, a decision or a term like AC-12, D-3 or T-2, got: {after}')
     block = item_block(lines, after)
     if block is None:
         raise RecordError(f'no {after} line in the file')
@@ -753,11 +758,11 @@ def register(commands, common):
     proof.add_argument('--wave', type=records.count_option,
                        help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
     amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
-                                         'or below an AC-n / D-n line',
+                                         'or below an AC-n / D-n / T-n line',
                      'path of the ticket, stories.md or decisions.md')
     amended.add_argument('text', nargs='+', help='a note, one line (checked for private content); several notes '
                                                  'write one line each, in order, and one refused note writes none')
-    amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n of decisions.md; '
+    amended.add_argument('--after', metavar='ID', help='an AC-n of a ticket or stories.md, or a D-n or T-n of a ticket or decisions.md; '
                                                        'each line goes below it and below the Amended lines already under it')
     adhoc = actions.add_parser('adhoc', parents=[common],
                                help='write .anomaly/adhoc/<date>-<slug>.md under the main checkout from a task text '
@@ -863,6 +868,15 @@ def copy_check(path, text):
     return out, code
 
 
+def startable_copy_check(path, parsed, text):
+    """(lines, code) of `copy_check` for a ticket that is `ready-for-agent` and not in the adhoc folder, else
+    ([], 0): the one filter `ticket gate` and `frontier` share."""
+    from . import check   # a lazy import: check.py imports this module at its top
+    if parsed.status != TICKET_STATUS_READY or check.is_adhoc(Path(path).parent):
+        return [], 0
+    return copy_check(path, text)
+
+
 def run_show(args, environ):
     ticket = resolve_reference(args.ticket)
     text = read_text(ticket)   # a missing ticket is named before its folder is resolved
@@ -887,10 +901,7 @@ def run_gate(args, environ):
         return 1
     if is_blocked(parsed, unfinished):
         return 1
-    from . import check   # a lazy import: check.py imports this module at its top
-    if parsed.status != TICKET_STATUS_READY or check.is_adhoc(Path(ticket).parent):
-        return 0
-    lines, code = copy_check(ticket, text)
+    lines, code = startable_copy_check(ticket, parsed, text)
     for line in lines:
         print(line)
     return code

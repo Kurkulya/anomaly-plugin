@@ -21,7 +21,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <unit>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <unit>/NN --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <unit>/NN
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <unit>/NN '<claim and what is true now>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <file> --after <AC-n/D-n> '<text>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <file> --after <AC-n/D-n/T-n> '<text>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket open <unit>/NN '<still open, or none>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit> --stage conduct '<event>' '<next event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <tip> --max-min 30 --home '${user_config.home}' --repo <wt>
@@ -37,12 +37,12 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup --repo <main> --hom
 ## Start
 
 1. `worklog start` (key: the unit folder name). `ports`: `repo base` is the base; `<base>` is `origin/<repo base>` when `repo name` has source `origin` (a remote exists), else `<repo base>`. No remote: no push, MR or CI step, no override question; `ports` alone decides. [N4, N6, AC-24] Then `mr cleanup` with no target: show its lines, and its exit code never stops the start. [AC-28, D-31]
-2. `frontier`: show its `warning:` lines. [O3] Exit 1: name the blockers, stop. [O48, AC-14] Exit 2: print the `anomaly:` line, stop. A finished line, or only "waits for a person" or "is not ready-for-agent" lines: name those, step 3, then Finish. An in-progress ticket: ask the user to confirm no other session runs it, then resume it. [O4, O12, AC-12]
+2. `frontier`: show its `warning:` and `error:` lines. [O3] Exit 1: name the blockers, stop. [O48, AC-14] Exit 2: print the `anomaly:` line, stop. A finished line, or only "waits for a person" or "is not ready-for-agent" lines: name those, step 3, then Finish. An in-progress ticket: ask the user to confirm no other session runs it, then resume it. [O4, O12, AC-12]
 3. Integration branch: the first ticket's `Base:` (`ticket show`), else the `branch` port with the unit key as slug. A key placeholder in the port value is the `<ticket key>` from the key line of `ticket show`; stop if it is missing or a placeholder. Once: `git -C <main> worktree add <wt> -b <branch> <start>`; `<wt>` beside `<main>`, named `<repo name>-<key>`; `<start>` is `<base>` after `git fetch` (no remote: the local base). Existing: reuse it; branch exists, worktree gone: `git -C <main> worktree add <wt> <branch>`. `<main>` stays on the base branch. Then `command install` from `ports`, once, in `<wt>`. [O5, O6, O7, AC-13, D-11]
 
 ## Plan, before each wave
 
-4. The wave is the startable tickets in frontier order. `ticket gate` each: exit 0 runs; 1 waits, never built ahead; 2 prints the `anomaly:` line, stop. A held ticket becomes a `-2` part (its `Base:`) only on the user's word, as a `ticket amend` line. [AC-26, D-20, O33]
+4. The wave is the startable tickets in frontier order. `ticket gate` each: exit 0 runs; 1 waits, never built ahead; 2 prints the `anomaly:` or `error:` line, stop. A held ticket becomes a `-2` part (its `Base:`) only on the user's word, as a `ticket amend` line. [AC-26, D-20, O33]
 5. `anomaly:facts` (`explore` role: model, effort if set) checks the wave's code claims and returns only the claims that are false or moved, one line each. [O14, L3, AC-16] A long check: say it takes minutes first; a stated tool limit cites its source and a workaround. [N7]
 6. Each such claim: `ticket amend`, no `--after`. A claim whose fix changes the scope goes to the user; the wave waits. [O14, AC-17]
 7. Research the wave needs: an agent (`deep_analysis` role, effort) writes `<unit>/research/NN-slug.md`; `ticket amend <ticket> 'research notes: <path>'` puts the path, not the text, on the ticket build reads. [O13, D-6, AC-20]

@@ -208,9 +208,16 @@ class MinutesPerTicketTest(CalibrateCase):
 # ---------- the verdict ----------
 
 class VerdictCase(CalibrateCase):
-    def experiment(self, metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX, **fields):
+    def experiment(self, metric='active minutes', guard='interrupts', kind='build', fixed_by=FIX, **fields):
         write_experiment_anomaly(self.home, 'slow-check', metric=metric, guard=guard, kind=kind,
                                  fixed_by=fixed_by, check_by='2026-10-01', status='fixed', **fields)
+
+    def interrupted(self, before, after, rows, count=1):
+        """The sessions `rows` (of `before` or `after`) with `count` interrupts each: the guard `interrupts`
+        rises or falls there. Rewrites the metrics file."""
+        for row in rows:
+            row['friction']['interrupts'] = count
+        write_metrics_rows(self.home, before + after)
 
     def judged(self):
         ctx = self.ctx()
@@ -267,7 +274,7 @@ class VerdictTest(VerdictCase):
         before, after = self.baseline_and_after()
         self.redo(before[:1] + [{'session_id': 'never-measured'}] * 8, day='2026-09-12', signature='redo-before')
         self.redo(after)
-        self.experiment(metric='rework sightings', guard='late-catch sightings')
+        self.experiment(metric='rework sightings')
         found = self.judged()
         line = verdict.reading_line(found.readings[0], 'primary')
         self.assertIn('1.5 (n=6) before, 1 (n=5) since, -33%; 2% of random splits change this much → within noise',
@@ -290,31 +297,30 @@ class VerdictTest(VerdictCase):
         self.assertEqual(self.judged()[:2], ('revert', 'active minutes got worse' + RULE))
 
     def test_a_guard_that_fell_lets_a_better_primary_keep(self):
-        before, _ = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(before[:3], day='2026-09-12')
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.interrupted(before, after, before[:3])
         self.experiment()
         found = self.judged()
         self.assertEqual((found.readings[1].before.value, found.readings[1].after.value), (0.5, 0))
         self.assertEqual(found.result, 'keep')
         self.assertEqual(verdict.reading_line(found.readings[1], 'guard'),
-                         '- rework sightings (guard): 0.5 (n=6) before, 0 (n=5) since, -100%; '
+                         '- interrupts (guard): 0.5 (n=6) before, 0 (n=5) since, -100%; '
                          '100% of random splits change this much → within noise')
 
-    def test_three_rework_sightings_after_the_fix_make_the_guard_worse(self):
+    def test_three_interrupts_after_the_fix_make_the_guard_worse(self):
         before, after = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(after[1:4])
+        self.interrupted(before, after, after[1:4])
         self.experiment()
         found = self.judged()
         self.assertEqual(found.readings[1].after, (0.6, (0, 1, 1, 1, 0), 0))
-        self.assertEqual(found.readings[1].sightings, 3)
-        self.assertEqual(found[:2], ('revert', 'the guard rework sightings got worse; quality comes first' + RULE))
+        self.assertEqual(found[:2], ('revert', 'the guard interrupts got worse; quality comes first' + RULE))
         self.assertEqual(verdict.reading_line(found.readings[1], 'guard'),
-                         '- rework sightings (guard): 0 (n=6) before, 0.6 (n=5) since, from 0; '
+                         '- interrupts (guard): 0 (n=6) before, 0.6 (n=5) since, from 0; '
                          '7% of random splits change this much → real change')
 
     def test_the_guard_reads_the_one_way_level_not_the_two_way_one(self):
-        _, after = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.interrupted(before, after, after[1:4])
         self.experiment()
         self.assertEqual(self.judged().result, 'revert')   # chance alone for a rise is 7%, at or below 10%
         with mock.patch.dict(trends.LEVELS, {permutation.TWO_WAY: 0.10, permutation.WORSE: 0.05}):
@@ -323,29 +329,19 @@ class VerdictTest(VerdictCase):
         self.assertEqual(found[:2], ('keep', 'active minutes made a real change for the better and the guard held'
                                      + RULE))
 
-    def test_two_rework_sightings_after_the_fix_are_within_noise_for_the_guard(self):
-        _, after = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(after[1:3])
+    def test_two_interrupts_after_the_fix_are_within_noise_for_the_guard(self):
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.interrupted(before, after, after[1:3])
         self.experiment()
         found = self.judged()
-        self.assertEqual(found.readings[1].sightings, 2)
         self.assertEqual(found.result, 'keep')
         line = verdict.reading_line(found.readings[1], 'guard')
         self.assertIn('0.4 (n=5) since, from 0; ', line)
         self.assertIn('→ within noise', line)
 
-    def test_a_guard_that_would_be_worse_on_one_sighting_is_thin_and_inconclusive(self):
-        _, after = self.baseline_and_after(before_active=20, after_active=10, before_n=60, after_n=5)
-        self.redo(after[:1])
-        self.experiment()
-        found = self.judged()
-        self.assertEqual(verdict.compare(found.readings[1]), 'worse')
-        self.assertEqual(found.result, 'inconclusive')
-        self.assertIn(f'{constants.GUARD_MIN_SIGHTINGS} sightings', found.reason)
-
-    def test_one_sighting_against_few_sessions_is_within_noise_not_thin(self):
-        _, after = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(after[:1])
+    def test_one_interrupt_against_few_sessions_is_within_noise(self):
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.interrupted(before, after, after[:1])
         self.experiment()
         found = self.judged()
         self.assertEqual(verdict.compare(found.readings[1]), 'same')
@@ -448,36 +444,17 @@ class VerdictTest(VerdictCase):
         self.assertEqual(self.rare_event(kind='')[:2], ('unproven', 'no recurrence since the fix' + RARE_RULE))
 
     def test_a_worse_guard_reverts_a_rare_event_fix_before_the_recurrence_is_read(self):
-        _, after = self.baseline_and_after()
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after()
+        self.interrupted(before, after, after[1:4])
         found = self.rare_event([f'2026-09-25 · demo · {after[0]["session_id"]} · back'])
-        self.assertEqual(found[:2], ('revert', 'the guard rework sightings got worse; quality comes first'
+        self.assertEqual(found[:2], ('revert', 'the guard interrupts got worse; quality comes first'
                                      + RARE_RULE))
-
-    def test_a_guard_the_backlog_cannot_judge_does_not_block_a_rare_event_fix_and_is_named(self):
-        self.baseline_and_after()
-        self.backlog_started('2026-09-01')
-        found = self.rare_event()
-        self.assertEqual(found[:2], ('unproven', 'no recurrence in build sessions since the fix; the guard rework sightings could '
-                                     'not be judged (the backlog does not cover its baseline)' + RARE_RULE))
-        self.assertEqual(self.rare_event(['2026-09-25 · demo · x1 · back'])[:2], (
-            'revert', 'the anomaly came back after the fix (sightings since the fix: 1); the guard rework '
-                      'sightings could not be judged (the backlog does not cover its baseline)' + RARE_RULE))
 
     def test_a_guard_with_too_few_sessions_does_not_block_a_rare_event_fix_and_is_named(self):
         self.baseline_and_after(after_n=4)
         found = self.rare_event()
-        self.assertEqual(found[:2], ('unproven', 'no recurrence in build sessions since the fix; the guard rework sightings could '
+        self.assertEqual(found[:2], ('unproven', 'no recurrence in build sessions since the fix; the guard interrupts could '
                                      'not be judged (fewer than 5 sessions on a side)' + RARE_RULE))
-
-    def test_a_thin_guard_does_not_block_a_rare_event_fix_and_is_named(self):
-        _, after = self.baseline_and_after(before_n=60, after_n=5)
-        self.redo(after[:1])
-        found = self.rare_event()
-        self.assertEqual(verdict.guard_look(found.readings[1]), 'thin')
-        self.assertEqual(found[:2], ('unproven', 'no recurrence in build sessions since the fix; the guard rework sightings could '
-                                     f'not be judged (it rose by fewer than {constants.GUARD_MIN_SIGHTINGS} '
-                                     'sightings)' + RARE_RULE))
 
     def peer(self, signature='peer-check', fixed_by='2026-09-20 · def5678', kind='build', **fields):
         """Another experiment whose fix landed on `fixed_by`: a peer of slow-check when that day is from
@@ -486,40 +463,40 @@ class VerdictTest(VerdictCase):
                                  kind=kind, fixed_by=fixed_by, check_by='2026-10-11', status='fixed', **fields)
 
     def test_a_worse_guard_shared_with_another_experiment_in_the_window_goes_to_the_user(self):
-        _, after = self.baseline_and_after()
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after()
+        self.interrupted(before, after, after[1:4])
         self.peer()
         self.assertEqual(self.rare_event()[:2], (
-            'inconclusive', 'the guard rework sightings got worse, but 1 other experiment landed in the same window '
+            'inconclusive', 'the guard interrupts got worse, but 1 other experiment landed in the same window '
                             '(peer-check): the rise cannot be blamed on this one; the user decides' + SHARED_RULE))
 
     def test_the_shared_guard_reason_names_the_first_two_peers_and_counts_the_rest(self):
-        _, after = self.baseline_and_after()
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after()
+        self.interrupted(before, after, after[1:4])
         for signature, day in (('c-peer', '2026-09-20'), ('a-peer', '2026-09-26'), ('b-peer', '2026-09-20')):
             self.peer(signature, fixed_by=f'{day} · def5678')
         self.assertIn('but 3 other experiments landed in the same window (b-peer, c-peer, +1):',
                       self.rare_event().reason)
 
     def test_a_rare_event_fix_that_came_back_reverts_even_when_its_worse_guard_is_shared(self):
-        _, after = self.baseline_and_after()
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after()
+        self.interrupted(before, after, after[1:4])
         self.peer()
         found = self.rare_event([f'2026-09-25 · demo · {after[0]["session_id"]} · back'])
         self.assertEqual(found[:2], ('revert', 'the anomaly came back after the fix (sightings since the fix: 1); the '
-                                               'guard rework sightings also rose, shared with 1 other experiment'
+                                               'guard interrupts also rose, shared with 1 other experiment'
                                      + RARE_RULE))
 
     def test_a_worse_count_primary_reverts_even_when_the_worse_guard_is_shared(self):
-        _, after = self.baseline_and_after(before_active=10, after_active=20)
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after(before_active=10, after_active=20)
+        self.interrupted(before, after, after[1:4])
         self.peer()
         self.experiment()
         self.assertEqual(self.judged()[:2], ('revert', 'active minutes got worse' + RULE))
 
     def test_a_better_count_primary_with_a_shared_worse_guard_goes_to_the_user(self):
-        _, after = self.baseline_and_after(before_active=20, after_active=10)
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        self.interrupted(before, after, after[1:4])
         self.peer()
         self.experiment()
         found = self.judged()
@@ -527,15 +504,15 @@ class VerdictTest(VerdictCase):
         self.assertTrue(found.reason.endswith('the user decides' + SHARED_RULE), found.reason)
 
     def test_no_peer_from_the_same_batch_an_earlier_fix_or_another_kind(self):
-        _, after = self.baseline_and_after()
-        self.redo(after[1:4])
+        before, after = self.baseline_and_after()
+        self.interrupted(before, after, after[1:4])
         for name, peer, batch in (('same batch', {'batch': 'batch-one'}, 'batch-one'),
                                   ('fixed the day before', {'fixed_by': '2026-09-19 · def5678'}, ''),
                                   ('another kind', {'kind': 'plan'}, '')):
             with self.subTest(name):
                 self.peer(**peer)
                 self.assertEqual(self.rare_event(batch=batch)[:2], (
-                    'revert', 'the guard rework sightings got worse; quality comes first' + RARE_RULE))
+                    'revert', 'the guard interrupts got worse; quality comes first' + RARE_RULE))
 
     def test_sightings_since_the_fix_are_always_reported(self):
         self.baseline_and_after()
@@ -554,7 +531,7 @@ class VerdictTest(VerdictCase):
         self.baseline_and_after(before_weighted=2000, after_weighted=1000, before_active=10, after_active=20)
         self.experiment(metric='weighted tokens')
         found = self.judged()
-        self.assertEqual([r.name for r in found.readings], ['weighted tokens', 'rework sightings', 'active minutes'])
+        self.assertEqual([r.name for r in found.readings], ['weighted tokens', 'interrupts', 'active minutes'])
         self.assertEqual(found[:2], ('revert', 'active minutes got worse; time comes before tokens' + RULE))
         self.baseline_and_after(before_weighted=2000, after_weighted=1000, before_active=10, after_active=10)
         self.assertEqual(self.judged().result, 'keep')
@@ -575,7 +552,7 @@ class VerdictTest(VerdictCase):
         self.experiment(metric=f'{PER_DISPATCH} anomaly:facts')
         found = self.judged()
         self.assertEqual([r.name for r in found.readings],
-                         [f'{PER_DISPATCH} anomaly:facts', 'rework sightings', 'active minutes'])
+                         [f'{PER_DISPATCH} anomaly:facts', 'interrupts', 'active minutes'])
         self.assertEqual(found[:2], ('revert', 'active minutes got worse; time comes before tokens' + RULE))
 
     def test_verify_says_how_many_sessions_it_skipped_for_a_model_with_no_factor(self):
@@ -623,20 +600,20 @@ class VerdictTest(VerdictCase):
                                        f'{constants.VERDICT_MIN_SAMPLES} sessions on a side; time comes before tokens' + RULE)
 
     def test_quality_comes_before_time(self):
-        _, after = self.baseline_and_after(before_weighted=2000, after_weighted=1000, before_active=10,
-                                           after_active=20)
-        self.redo(after[:3])
+        before, after = self.baseline_and_after(before_weighted=2000, after_weighted=1000, before_active=10,
+                                                after_active=20)
+        self.interrupted(before, after, after[:3])
         self.experiment(metric='weighted tokens')
         found = self.judged()
         self.assertEqual(found.result, 'revert')
-        self.assertIn('the guard rework sightings got worse', found.reason)
+        self.assertIn('the guard interrupts got worse', found.reason)
 
-    def test_a_baseline_before_the_backlog_began_makes_a_sighting_guard_unknown(self):
+    def test_a_baseline_before_the_backlog_began_makes_a_sighting_primary_unknown(self):
         self.baseline_and_after(before_active=20, after_active=10)
         self.backlog_started('2026-09-01')
-        self.experiment()
+        self.experiment(metric='rework sightings')
         found = self.judged()
-        self.assertEqual(found.readings[1].before.value, None)
+        self.assertEqual(found.readings[0].before.value, None)
         self.assertEqual(found.result, 'inconclusive')
         self.assertIn('the backlog does not cover the 28 days before the fix', found.reason)
 
@@ -648,6 +625,118 @@ class VerdictTest(VerdictCase):
         self.experiment(metric='minutes per build')
         with self.assertRaises(records.RecordError):
             self.judged()
+
+
+def watched(guard='rework sightings'):
+    """The phrase every reason of an experiment with a watched guard carries before its rule (ADR-0054)."""
+    return f'the guard {guard} is watched by the quality alarm, ADR-0054'
+
+
+class WatchedGuardTest(VerdictCase):
+    """A guard that counts sightings of a category is read and shown, and never sets the result (D-7)."""
+
+    def experiment(self, guard='rework sightings', **fields):
+        super().experiment(guard=guard, **fields)
+
+    def peer(self):
+        write_experiment_anomaly(self.home, 'peer-check', metric='sightings since the fix', guard='rework sightings',
+                                 kind='build', fixed_by='2026-09-20 · def5678', check_by='2026-10-11', status='fixed')
+
+    def readings(self, before, after):
+        """The ways the watched guard `rework sightings` can read, one after the other, each set up on the rows
+        before and after: (name, a call that sets it up)."""
+        return (('not moved', lambda: None),
+                ('fell', lambda: self.redo(before[:3], day='2026-09-12')),
+                ('rose', lambda: self.redo(after[1:4])),
+                ('rose, shared with a peer', self.peer))
+
+    def test_a_better_count_primary_keeps_whatever_the_watched_guard_read(self):
+        before, after = self.baseline_and_after(before_active=20, after_active=10)
+        for name, set_up in self.readings(before, after):
+            with self.subTest(name):
+                set_up()
+                self.experiment()
+                self.assertEqual(self.judged()[:2], ('keep', f'active minutes made a real change for the better; '
+                                                             f'{watched()}' + RULE))
+
+    def test_a_sighting_primary_is_unproven_or_reverted_by_its_own_recurrence_whatever_the_watched_guard_read(self):
+        before, after = self.baseline_and_after()
+        back = [f'2026-09-25 · demo · {after[0]["session_id"]} · back']
+        for name, set_up in self.readings(before, after):
+            with self.subTest(name):
+                set_up()
+                self.experiment(metric='sightings since the fix', sightings=[])
+                self.assertEqual(self.judged()[:2], (
+                    'unproven', f'no recurrence in build sessions since the fix; {watched()}' + RARE_RULE))
+                self.experiment(metric='sightings since the fix', sightings=back)
+                self.assertEqual(self.judged()[:2], (
+                    'revert', 'the anomaly came back after the fix (sightings since the fix: 1); '
+                              f'{watched()}' + RARE_RULE))
+
+    def test_a_thin_unknown_or_shared_watched_guard_never_makes_the_result_inconclusive(self):
+        for name, build in (
+                ('thin', lambda: self.redo(self.baseline_and_after(
+                    before_active=20, after_active=10, before_n=60, after_n=5)[1][:1])),
+                ('before the backlog', lambda: (self.baseline_and_after(before_active=20, after_active=10),
+                                                self.backlog_started('2026-09-01'))),
+                ('shared with a peer', lambda: (self.redo(self.baseline_and_after(
+                    before_active=20, after_active=10)[1][1:4]), self.peer()))):
+            with self.subTest(name):
+                build()
+                self.experiment()
+                self.assertEqual(self.judged()[:2], ('keep', f'active minutes made a real change for the better; '
+                                                             f'{watched()}' + RULE))
+
+    def test_a_count_primary_within_noise_is_inconclusive_for_its_own_reason_not_the_watched_guards(self):
+        before, after = self.baseline_and_after(before_active=[10, 20, 12, 18, 11, 19],
+                                                after_active=[11, 19, 10, 20, 12])
+        for name, set_up in (('guard read', lambda: None),
+                             ('guard shared with a peer', lambda: (self.redo(after[1:4]), self.peer())),
+                             ('fix before the first judgeable day', lambda: self.backlog_started('2026-09-25'))):
+            with self.subTest(name):
+                set_up()
+                self.experiment()
+                self.assertEqual(self.judged()[:2], ('inconclusive', f'active minutes is within noise; '
+                                                                     f'{watched()}' + RULE))
+
+    def test_the_watched_phrase_comes_before_the_rule_in_every_other_reason(self):
+        few = f'fewer than {constants.VERDICT_MIN_SAMPLES} sessions on a side'
+        cases = (   # (name, rows, experiment fields, result, reason)
+            ('worse active minutes', dict(before_weighted=2000, after_weighted=1000, before_active=10,
+                                          after_active=20), dict(metric='weighted tokens'), 'revert',
+             f'active minutes got worse; time comes before tokens; {watched()}'),
+            ('worse primary', dict(before_active=10, after_active=20), {}, 'revert',
+             f'active minutes got worse; {watched()}'),
+            ('active minutes that cannot be judged',
+             dict(before_weighted=2000, after_weighted=1000, before_active=10, after_active=[10, 10, 10, None, None]),
+             dict(metric='weighted tokens'), 'inconclusive',
+             f'active minutes cannot be judged yet: {few}; time comes before tokens; {watched()}'),
+            ('primary that cannot be judged', dict(before_active=20, after_active=10, after_n=4), {},
+             'inconclusive', f'active minutes cannot be judged yet: {few}; {watched()}'))
+        for name, rows, fields, result, reason in cases:
+            with self.subTest(name):
+                self.baseline_and_after(**rows)
+                self.experiment(**fields)
+                self.assertEqual(self.judged()[:2], (result, reason + RULE))
+
+    def test_the_backlog_gap_reason_of_a_sighting_primary_carries_the_watched_phrase(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        self.backlog_started('2026-09-01')
+        self.experiment(metric='rework sightings', guard='late-catch sightings')
+        self.assertEqual(self.judged()[:2], (
+            'inconclusive', f'{trends.BACKLOG_GAP} the {constants.BASELINE_DAYS} days before the fix '
+                            f'(it starts on 2026-09-01); {watched("late-catch sightings")}' + RULE))
+
+    def test_the_reading_line_of_a_watched_guard_names_its_role_and_an_interrupts_line_keeps_guard(self):
+        self.baseline_and_after(before_active=20, after_active=10)
+        for guard, role in (('rework sightings', 'guard, watched by the quality alarm'),
+                            ('late-catch sightings', 'guard, watched by the quality alarm'),
+                            ('interrupts', 'guard')):
+            with self.subTest(guard):
+                self.experiment(guard=guard)
+                lines = verdict.reading_lines(self.judged())
+                self.assertTrue(lines[0].startswith('- active minutes (primary): '), lines[0])
+                self.assertTrue(lines[1].startswith(f'- {guard} ({role}): '), lines[1])
 
 
 class ReadingLineTest(VerdictCase):
@@ -676,7 +765,7 @@ class ReadingLineTest(VerdictCase):
     def test_from_a_zero_baseline_the_line_shows_from_0_with_chance_alone_and_the_verdict_word(self):
         _, after = self.baseline_and_after()
         self.redo(after)
-        self.experiment(metric='rework sightings', guard='late-catch sightings')
+        self.experiment(metric='rework sightings')
         found = self.judged()
         self.assertEqual(found[:2], ('revert', 'rework sightings got worse' + RULE))
         self.assertEqual(self.line(found), '- rework sightings (primary): 0 (n=6) before, 1 (n=5) since, from 0; '
@@ -696,18 +785,18 @@ class ReadingLineTest(VerdictCase):
 
     def test_zero_before_and_since_shows_no_change(self):
         self.baseline_and_after()
-        self.experiment(metric='rework sightings', guard='late-catch sightings')
+        self.experiment(metric='rework sightings')
         found = self.judged()
         self.assertEqual(self.line(found), '- rework sightings (primary): 0 (n=6) before, 0 (n=5) since; '
                                            '100% of random splits change this much → within noise')
-        self.assertEqual(self.line(found, 1, 'guard'), '- late-catch sightings (guard): 0 (n=6) before, 0 (n=5) since; '
+        self.assertEqual(self.line(found, 1, 'guard'), '- interrupts (guard): 0 (n=6) before, 0 (n=5) since; '
                                                        '100% of random splits change this much → within noise')
         self.assertEqual(found.result, 'inconclusive')
 
     def test_sightings_from_no_session_of_the_window_count_in_the_rate_and_are_left_out_of_the_test(self):
         _, after = self.baseline_and_after()
         self.redo(after + [{'session_id': 'never-measured'}] * 2)
-        self.experiment(metric='rework sightings', guard='late-catch sightings')
+        self.experiment(metric='rework sightings')
         line = self.line(self.judged())
         self.assertIn('0 (n=6) before, 1.4 (n=5) since, from 0; 1% of random splits change this much → real change',
                       line)

@@ -162,7 +162,7 @@ class CalibrateCase(unittest.TestCase):
 
 class VerifyCommandTest(CalibrateCase):
     def experiment(self, **fields):
-        values = dict(metric='active minutes', guard='rework sightings', kind='build', fixed_by=FIX,
+        values = dict(metric='active minutes', guard='interrupts', kind='build', fixed_by=FIX,
                       check_by='2026-10-01', status='fixed')
         values.update(fields)
         write_experiment_anomaly(self.home, 'slow-check', **values)
@@ -241,18 +241,15 @@ class VerifyCommandTest(CalibrateCase):
                         prefix='n')
         dogfood = self.rows(['2026-09-15'], active=10, skills=('demo:build',), prefix='d')
         fall_back = self.rows(['2026-09-23'], active=90, skills=('demo:build', 'implement'), prefix='f')
+        new[0]['friction']['interrupts'] = 1
         write_metrics_rows(self.home, old_before + old_beside + new + dogfood + fall_back)
         self.backlog_started('2026-08-01')
-        write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,
-                           sightings=[f'2026-09-23 · demo · {new[0]["session_id"]} · redone',
-                                      '2026-09-24 · demo · never-measured · no side can be known',
-                                      '2026-09-20 · demo · on-the-fix-day · in neither side'])
         self.experiment(skill='demo:build')
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))
         self.assertIn('verify: slow-check (20 demo:build sessions since the fix)', out)
         self.assertIn('- active minutes (primary): 20 (n=11) before, 10 (n=20) since, -50%;', out)
-        self.assertIn('- rework sightings (guard): 0 (n=11) before, 0.05 (n=20) since', out)
+        self.assertIn('- interrupts (guard): 0 (n=11) before, 0.05 (n=20) since', out)
         self.assertIn('- fall-backs: 1', out)
         self.assertIn('result: keep', out)
 
@@ -358,10 +355,11 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
 
     def shared_guard_rise(self):
-        """Three rework sightings since the fix, and a peer experiment fixed on the same day (ADR-0053)."""
-        _, after = self.baseline_and_after()
-        write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,
-                           sightings=[f'2026-09-23 · demo · {row["session_id"]} · redone' for row in after[1:4]])
+        """Three interrupts since the fix, and a peer experiment fixed on the same day (ADR-0053)."""
+        before, after = self.baseline_and_after()
+        for row in after[1:4]:
+            row['friction']['interrupts'] = 1
+        write_metrics_rows(self.home, before + after)
         write_experiment_anomaly(self.home, 'peer-check', metric='sightings since the fix', guard='rework sightings',
                                  kind='build', fixed_by=FIX, check_by='2026-10-11', status='fixed')
 
@@ -392,12 +390,36 @@ class VerifyCommandTest(CalibrateCase):
     def test_verify_again_judges_a_verify_revert_under_the_shared_guard_rule_and_restores_fixed(self):
         self.shared_guard_rise()
         self.experiment(metric='sightings since the fix', result='revert', status='reopened',
-                        reason='the guard rework sightings got worse; quality comes first; rare-event rule, ADR-0009')
+                        reason='the guard interrupts got worse; quality comes first; rare-event rule, ADR-0009')
         code, out, err = self.cli('verify', '--signature', 'slow-check', '--again')
         self.assertEqual((code, err), (0, ''))
-        self.assertIn('result: inconclusive (the guard rework sightings got worse, but 1 other experiment', out)
+        self.assertIn('result: inconclusive (the guard interrupts got worse, but 1 other experiment', out)
         anomaly = self.anomaly('slow-check')
         self.assertEqual((anomaly.experiment.result, anomaly.status), ('inconclusive', 'fixed'))
+
+    def test_verify_again_judges_a_revert_or_a_shared_inconclusive_of_a_watched_guard_again_and_restores_fixed(self):
+        _, after = self.baseline_and_after()
+        write_anomaly_with(self.home, 'redo', category='rework', occurrences=3,
+                           sightings=[f'2026-09-23 · demo · {row["session_id"]} · redone' for row in after[1:4]])
+        write_experiment_anomaly(self.home, 'peer-check', metric='sightings since the fix', guard='rework sightings',
+                                 kind='build', fixed_by=FIX, check_by='2026-10-11', status='fixed')
+        for name, fields in (
+                ('revert', dict(result='revert', status='reopened',
+                                reason='the guard rework sightings got worse; quality comes first; '
+                                       'rare-event rule, ADR-0009')),
+                ('shared inconclusive', dict(result='inconclusive', status='fixed',
+                                             reason='the guard rework sightings got worse, but 1 other experiment '
+                                                    'landed in the same window (peer-check): the rise cannot be '
+                                                    'blamed on this one; the user decides; '
+                                                    'shared-guard rule, ADR-0053'))):
+            with self.subTest(name):
+                self.experiment(metric='sightings since the fix', guard='rework sightings', **fields)
+                code, out, err = self.cli('verify', '--signature', 'slow-check', '--again')
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn('result: unproven (no recurrence in build sessions since the fix; the guard rework '
+                              'sightings is watched by the quality alarm, ADR-0054; rare-event rule, ADR-0009)', out)
+                anomaly = self.anomaly('slow-check')
+                self.assertEqual((anomaly.experiment.result, anomaly.status), ('unproven', 'fixed'))
 
     def test_verify_again_keeps_reopened_when_the_anomaly_was_seen_after_the_fix(self):
         self.baseline_and_after(before_active=20, after_active=10)
@@ -413,7 +435,7 @@ class VerifyCommandTest(CalibrateCase):
         for name, fields, words in (
                 ('decided by the user', dict(result='keep', reason='decided by the user'), 'verify did not write'),
                 ('no result', dict(result=''), 'verify did not write'),
-                ('addenda fix', dict(result='revert', reason='the guard rework sightings got worse' + rule,
+                ('addenda fix', dict(result='revert', reason='the guard interrupts got worse' + rule,
                                      fixed_by='2026-09-20 · addenda/observe.md'), 'addenda/observe.md')):
             with self.subTest(name):
                 self.experiment(metric='sightings since the fix', **fields)

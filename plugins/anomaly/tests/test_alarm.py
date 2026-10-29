@@ -73,7 +73,7 @@ class AlarmSectionTest(AlarmCase):
                 ('gamma-fix', '2026-09-25', {}), ('delta-fix', '2026-09-26', {}), ('zeta-fix', '2026-09-27', {}),
                 ('batch-one', '2026-10-01', {'batch': 'b1'}), ('batch-two', '2026-10-01', {'batch': 'b1'}),
                 ('beta-fix', '2026-10-02', {'kind': ''}),
-                ('alpha-fix', '2026-09-30', {'guard': 'late-catch sightings'}),
+                ('alpha-fix', '2026-09-22', {'guard': 'late-catch sightings'}),
                 ('old-fix', '2026-09-19', {}), ('config-fix', '2026-10-01', {'kind': 'config'})):
             self.candidate(signature, fix_day, **fields)
         line = next(line for line in self.section() if line.startswith('- rework sightings, build:'))

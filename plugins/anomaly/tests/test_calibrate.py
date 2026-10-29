@@ -157,6 +157,27 @@ class CalibrateCase(unittest.TestCase):
         write_anomaly_with(self.home, 'backlog-start', kind='win', proposed_fix='', category='automated-checks',
                            sightings=[f'{day} · demo · seed · the backlog began'])
 
+    def alarm_rise(self):
+        """A rework sightings line of the build sessions that fires on the fixture day (alarm.read_alarms): 1 sighting
+        in 10 sessions before the last 7 days, 4 in 6 sessions in them."""
+        seen, rows = [records.sighting_line('2026-08-30', 'demo', 'older', 'it happened')], []
+        for side, count, sightings, start in (('b', 10, 1, date(2026, 9, 1)), ('a', 6, 4, date(2026, 9, 28))):
+            for number in range(count):
+                day = start + timedelta(days=number)
+                rows.append(metrics_row(f'{side}{number}', day, skills=['implement']))
+                if number < sightings:
+                    seen.append(records.sighting_line(day.isoformat(), 'demo', f'{side}{number}', 'it happened again'))
+        write_metrics_rows(self.home, rows)
+        write_anomaly_with(self.home, 'rework-seen', category='rework', sightings=seen)
+
+    def landed(self, signature, fix_day='2026-10-01', **fields):
+        """An experiment of the build kind guarded by rework sightings whose fix landed on `fix_day`, due since 1 October
+        (alarm.candidates: a fix day in the last 14 days)."""
+        values = dict(metric='active minutes', guard='rework sightings', kind='build', fixed_by=f'{fix_day} · abc1234',
+                      check_by='2026-10-01', status='fixed')
+        values.update(fields)
+        return write_experiment_anomaly(self.home, signature, **values)
+
 
 # ---------- verify and decide ----------
 
@@ -358,6 +379,85 @@ class VerifyCommandTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('slow-check').experiment.result, 'keep')
 
+    def test_decide_on_an_alarm_reverts_every_batch_member_whatever_its_result_and_removes_the_addenda_line(self):
+        self.plugin = self.lay_out_plugin()
+        self.alarm_rise()
+        path, rest = seed_addenda_file(self.home, self.plugin, 'observe', 'slow-check')
+        addenda.append_line(path, 'Say which batch.', 'other-check', addenda.stamp(self.plugin / 'skills' / 'observe'))
+        self.batch_members(target='anomaly:observe', metric='active minutes', guard='rework sightings', kind='build',
+                           fixed_by='2026-10-01 · addenda/observe.md', check_by='2026-10-01', status='fixed',
+                           result='keep', reason='the numbers improved')
+        code, out, err = self.cli('decide', '--signature', 'other-check', '--alarm', 'rework', '--result', 'revert')
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'(?m)^decided: (slow-check, other-check|other-check, slow-check) result revert on the '
+                              r'rework sightings alarm \(build\); reopened$')
+        for signature in ('slow-check', 'other-check'):
+            anomaly = self.anomaly(signature)
+            self.assertEqual((anomaly.experiment.result, anomaly.status, anomaly.experiment.reason),
+                             ('revert', 'reopened', 'reverted by the user on the rework sightings alarm (build); '
+                                                    'it was keep; ADR-0054'), signature)
+        self.assertEqual(path.read_bytes(), rest.encode('utf-8'))
+
+    def test_decide_on_an_alarm_keeps_the_old_result_in_the_reason_and_takes_either_name_of_the_guard(self):
+        self.alarm_rise()
+        for old, said in (('keep', 'keep'), ('unproven', 'unproven'), ('', 'pending')):
+            for alarm in ('rework', 'rework sightings'):
+                with self.subTest(old=old, alarm=alarm):
+                    self.landed('slow-check', result=old, reason='an earlier reason' if old else '')
+                    code, out, err = self.cli('decide', '--signature', 'slow-check', '--alarm', alarm,
+                                              '--result', 'revert')
+                    self.assertEqual((code, err), (0, ''))
+                    self.assertIn('decided: slow-check result revert on the rework sightings alarm (build); reopened',
+                                  out)
+                    experiment = self.anomaly('slow-check').experiment
+                    self.assertEqual((experiment.result, experiment.reason),
+                                     ('revert', f'reverted by the user on the rework sightings alarm (build); '
+                                                f'it was {said}; ADR-0054'))
+
+    def test_decide_on_an_alarm_takes_a_kindless_experiment_and_one_the_line_folds_into_the_count(self):
+        self.alarm_rise()
+        for signature, day in (('fix-a', '09-25'), ('fix-b', '09-26'), ('fix-c', '09-27'), ('fix-d', '09-28'),
+                               ('fix-e', '09-29')):
+            self.landed(signature, f'2026-{day}')
+        self.landed('any-kind', kind='')
+        for signature in ('fix-e', 'any-kind'):   # fix-e is past the 3 names the line prints
+            with self.subTest(signature):
+                code, out, err = self.cli('decide', '--signature', signature, '--alarm', 'rework', '--result', 'revert')
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn(f'decided: {signature} result revert on the rework sightings alarm (build); reopened', out)
+                self.assertEqual(self.anomaly(signature).experiment.result, 'revert')
+
+    def test_decide_on_an_alarm_is_refused_with_one_line_unless_a_firing_line_names_the_experiment(self):
+        self.alarm_rise()
+        self.landed('slow-check', result='keep', reason='the numbers improved')
+        self.landed('config-fix', kind='config')
+        self.landed('old-fix', '2026-09-10')   # fixed before the last 14 days: no line names it
+        files = lambda: {p: p.read_bytes() for p in sorted(self.home.rglob('*')) if p.is_file()}
+        before = files()
+        for name, argv in (
+                ('keep result', ('slow-check', 'rework', 'keep')),
+                ('unknown category', ('slow-check', 'speed', 'revert')),
+                ('alarm that is quiet', ('slow-check', 'late-catch', 'revert')),
+                ('alarm that does not fire for the kind', ('config-fix', 'rework', 'revert')),
+                ('experiment the line does not name', ('old-fix', 'rework', 'revert'))):
+            with self.subTest(name):
+                signature, alarm, result = argv
+                code, out, err = self.cli('decide', '--signature', signature, '--alarm', alarm, '--result', result)
+                self.assertEqual((code, out), (2, ''))
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertEqual(files(), before)
+        code, _, err = self.cli('decide', '--signature', 'slow-check', '--alarm', 'rework', '--result', 'revert')
+        self.assertEqual((code, err), (0, ''))   # what the refusals have in common is not the command itself
+
+    def test_decide_without_an_alarm_is_refused_for_a_result_that_is_not_due(self):
+        for result, status in (('keep', 'fixed'), ('unproven', 'fixed'), ('revert', 'reopened')):
+            with self.subTest(result):
+                self.experiment(metric='minutes per build', result=result, status=status, reason='an earlier reason')
+                code, _, err = self.cli('decide', '--signature', 'slow-check', '--result', 'keep')
+                self.assertEqual(code, 2)
+                self.assertIn('not due', err)
+                self.assertEqual(self.anomaly('slow-check').experiment.result, result)
+
     def shared_guard_rise(self):
         """Three interrupts since the fix, and a peer experiment fixed on the same day (ADR-0053)."""
         before, after = self.baseline_and_after()
@@ -438,6 +538,9 @@ class VerifyCommandTest(CalibrateCase):
         rule = '; rare-event rule, ADR-0009'
         for name, fields, words in (
                 ('decided by the user', dict(result='keep', reason='decided by the user'), 'verify did not write'),
+                ('reverted on the alarm', dict(result='revert', status='reopened',
+                                               reason='reverted by the user on the rework sightings alarm (build); '
+                                                      'it was keep; ADR-0054'), 'verify did not write'),
                 ('no result', dict(result=''), 'verify did not write'),
                 ('addenda fix', dict(result='revert', reason='the guard interrupts got worse' + rule,
                                      fixed_by='2026-09-20 · addenda/observe.md'), 'addenda/observe.md')):
@@ -476,6 +579,21 @@ class DeclareCommandTest(CalibrateCase):
         self.assertEqual((anomaly.fixed_by, anomaly.status), ('', 'open'))
         self.assertIn('declared: slow-check', out)
         self.assertIn('calibrate fix', out)
+
+    def test_a_watched_guard_is_named_after_the_declared_line_and_the_interrupts_guard_is_not(self):
+        for guard in ('rework sightings', 'late-catch sightings'):
+            with self.subTest(guard):
+                _, out, _ = self.declare('--guard', guard)
+                lines = out.splitlines()
+                said = (f'guard: {guard} is watched by the quality alarm of the digest, not judged per experiment '
+                        '(ADR-0054)')
+                self.assertIn(said, lines)
+                self.assertGreater(lines.index(said), next(n for n, line in enumerate(lines)
+                                                           if line.startswith('declared:')))
+                write_anomaly_with(self.home, 'slow-check', category='automated-checks', impact=2, occurrences=2,
+                                   target='scripts/check.sh', scope='repo:demo')   # a fresh anomaly for the next guard
+        _, out, _ = self.declare('--guard', 'interrupts')
+        self.assertNotIn('watched by the quality alarm', out)
 
     def test_the_plan_and_loop_kinds_are_accepted_and_written_to_the_experiment(self):
         for kind in ('plan', 'loop'):
@@ -696,8 +814,11 @@ class DeclareCommandTest(CalibrateCase):
         self.assertIn('the backlog starts on 2026-09-22', out)
         self.assertIn('2026-10-20', out)
         _, out, _ = self.declare('--metric', 'active minutes', '--guard', 'rework sightings')
-        self.assertIn('2026-10-20', out)
-        self.assertIn('interrupts', out)
+        self.assertNotIn('backlog', out)   # the watched guard is the only sighting name: the alarm judges it
+        _, out, _ = self.declare('--metric', 'late-catch sightings', '--guard', 'rework sightings')
+        line = next(line for line in out.splitlines() if line.startswith('backlog:'))
+        self.assertIn('late-catch sightings count sightings', line)
+        self.assertNotIn('rework sightings', line)
 
     def test_no_backlog_warning_for_a_rare_event_primary_because_it_needs_no_baseline(self):
         self.backlog_started('2026-09-22')

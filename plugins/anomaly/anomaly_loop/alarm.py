@@ -10,12 +10,11 @@ the read too. The alarm never writes and never reverts by itself.
 """
 from collections import namedtuple
 from datetime import timedelta
-from math import ceil
 from statistics import fmean
 
 from . import permutation, trends, verdict
 from .constants import (ALARM_CANDIDATE_DAYS, ALARM_DAYS, ALARM_GUARDS, ALARM_NAMES, BASELINE_DAYS,
-                        GUARD_MIN_SIGHTINGS, SESSION_KINDS)
+                        SESSION_KINDS)
 from .records import fix_date, one_per_batch
 
 ALARM, THIN, QUIET, UNKNOWN = 'alarm', 'thin', 'quiet', 'unknown'   # the state of an Alarm
@@ -53,11 +52,14 @@ def sessions_by_kind(context):
 def read_alarms(context):
     """One Alarm for each watched guard and each kind a candidate declares (ALARM_GUARDS order, then
     SESSION_KINDS order); empty without a candidate."""
-    found = candidates(context)
+    return read_with(context, candidates(context), sessions_by_kind(context))
+
+
+def read_with(context, found, by_kind):
+    """read_alarms for the `found` candidates and the sessions `by_kind` already read."""
     last_first = trends.window_start(context.today, ALARM_DAYS)
     before_last = last_first - timedelta(days=1)
     before_days = (trends.window_start(before_last, BASELINE_DAYS), before_last)
-    by_kind = sessions_by_kind(context)
     declared = {a.experiment.kind for a in found}
     alarms = []
     for guard in ALARM_GUARDS:
@@ -68,12 +70,8 @@ def read_alarms(context):
             after = trends.sample(fmean, verdict.sighting_counts(context, lines, after_rows,
                                                                  (last_first, context.today), kind))
             change = trends.real_change(before, after, fmean, permutation.WORSE)
-            if change.state == trends.UNKNOWN:
-                state = UNKNOWN
-            elif change.state == trends.NOT_MOVED:
-                state = QUIET
-            else:
-                state = ALARM if after.total >= GUARD_MIN_SIGHTINGS else THIN
+            look = verdict.guard_look(verdict.Reading(guard, before, after, after.total, change))
+            state = {'worse': ALARM, 'thin': THIN, 'unknown': UNKNOWN}.get(look, QUIET)
             names = named_for(found, guard, kind) if state in (ALARM, THIN) else []
             alarms.append(Alarm(guard, kind, state, before, after, change, after.total, last_first, names))
     return alarms
@@ -85,7 +83,7 @@ def full_line(alarm, candidates_since):
             f'{trends.plain(after.value, fmean)} (n={after.n}) since {alarm.since.isoformat()}')
     text = trends.relative_change(after.value, before.value)
     line += f', {text}' if text else ''
-    line += f'; {ceil(round(alarm.change.chance * 100, 6))}% of random splits rise this much → {alarm.state}'
+    line += f'; {verdict.chance_percent(alarm.change.chance)}% of random splits rise this much → {alarm.state}'
     if alarm.state == THIN:
         return f'{line}: {verdict.THIN_TEXT}'
     shown = ', '.join(a.signature for a in alarm.names[:ALARM_NAMES])
@@ -108,7 +106,8 @@ def quality_alarm_section(context):
     found = candidates(context)
     if not found:
         return []
-    alarms = read_alarms(context)
+    by_kind = sessions_by_kind(context)
+    alarms = read_with(context, found, by_kind)
     since = trends.window_start(context.today, ALARM_CANDIDATE_DAYS)
     lines = [full_line(a, since) for a in alarms if a.state in (ALARM, THIN)]
     if quiet := folded(alarms, QUIET):
@@ -119,7 +118,7 @@ def quality_alarm_section(context):
             reasons.setdefault(trends.why_unknown(alarm.before, alarm.after), []).append(alarm)
     lines += [f'- cannot judge, {reason}: {folded(group, UNKNOWN)}' for reason, group in reasons.items()]
     declared = {a.experiment.kind for a in found}
-    untested = [kind for kind in SESSION_KINDS if kind in sessions_by_kind(context) and kind not in declared]
+    untested = [kind for kind in SESSION_KINDS if kind in by_kind and kind not in declared]
     if untested:
         lines.append(f'- not tested, no experiment of the kind landed since {since.isoformat()}: '
                      f'{", ".join(untested)}')

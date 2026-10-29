@@ -529,6 +529,12 @@ def format_value(name, value):
     return trends.size(value) if is_token_metric(name) else trends.plain(value, REGISTRY[name].statistic)
 
 
+def chance_percent(chance):
+    """The share of random splits as a whole percent, rounded up, so chance alone above its level never
+    shows as the level or less."""
+    return ceil(round(chance * 100, 6))
+
+
 def reading_line(reading, role):
     """The values and sample sizes. A reading without a Change (the rare-event primary) adds the
     sightings since the fix and nothing else: no count test is used for it. For any other reading
@@ -546,7 +552,7 @@ def reading_line(reading, role):
         return line
     text = trends.relative_change(after.value, before.value)
     line += f', {text}' if text else ''
-    line += f'; {ceil(round(found.chance * 100, 6))}% of random splits change this much → {found.state}'
+    line += f'; {chance_percent(found.chance)}% of random splits change this much → {found.state}'
     if found.opposed:
         line += '; the tested sessions moved the other way'
     left_out = before.left_out + after.left_out

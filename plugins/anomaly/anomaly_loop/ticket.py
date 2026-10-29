@@ -830,6 +830,8 @@ def source_block(lines, copy_id):
 
 
 def quoted(note):
+    """`note` in single quotes, a quote inside it escaped: one word in the printed `fix:` command, which is
+    POSIX-shell syntax."""
     return "'" + note.replace("'", "'\\''") + "'"
 
 
@@ -861,8 +863,7 @@ def copy_check(path, text):
         have = set(amended_notes(ticket_lines, first + 1, end))
         missing = [note for note in dict.fromkeys(source_notes) if note not in have]
         if missing:
-            where = str(Path(path).absolute())
-            where = quoted(where) if ' ' in where else where   # a path with a space is one word in the command
+            where = quoted(str(Path(path).absolute()))
             out.append(f'warning: {name}: {copy_id} copy misses {len(missing)} Amended line(s) of {source_name}; '
                        f"fix: anomaly.py ticket amend {where} --after {copy_id} {' '.join(quoted(note) for note in missing)}")
     return out, code

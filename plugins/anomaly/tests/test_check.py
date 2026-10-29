@@ -947,9 +947,15 @@ class CheckStoriesTest(unittest.TestCase):
                 self.assertTrue(any('D-1' in w and cite in w for w in warnings), warnings)
 
     def test_a_cite_past_the_end_of_the_file_is_a_warning(self):
-        """AC-14."""
-        warnings = self.cite_decisions('see src/mod.py:11. Why: x. Source: user')
-        self.assertTrue(any('D-1' in w and 'src/mod.py:11' in w for w in warnings), warnings)
+        """AC-14; line 0 is no line, so it warns the same way."""
+        for cite in ('src/mod.py:11', 'src/mod.py:0'):
+            with self.subTest(cite=cite):
+                warnings = self.cite_decisions(f'see {cite}. Why: x. Source: user')
+                self.assertTrue(any('D-1' in w and cite in w for w in warnings), warnings)
+
+    def test_a_bare_number_after_a_cite_to_a_missing_file_does_not_repeat_the_warning(self):
+        warnings = self.cite_decisions('see src/gone.py:3 and :5. Why: x. Source: user')
+        self.assertEqual(len(warnings), 1, warnings)
 
     def test_a_bare_colon_number_after_a_path_cite_is_checked_against_the_last_full_path_cite_before_it(self):
         """AC-15."""

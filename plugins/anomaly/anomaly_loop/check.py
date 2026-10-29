@@ -394,6 +394,8 @@ def decisions_cite_warnings(text, root):
     against the last full path cite before it on the line. A line that names a commit hash (7 to 40 hex
     characters) is skipped, and so is an indented line (an `Amended` line)."""
     warnings = []
+    split_files = {}   # path -> its lines, read once
+    missing = set()   # paths already warned about as not a file
     for number, line in enumerate(text.splitlines(), 1):
         if not D_LINE.match(line) or COMMIT_HASH.search(line):
             continue
@@ -414,10 +416,14 @@ def decisions_cite_warnings(text, root):
             where = f'decisions.md:{number}: {d_n} cites {path}:{cited}'
             target = root / path
             if not target.is_file():
-                warnings.append(f'{where}, but {path} is not a file under the repo root')
+                if not (bare and path in missing):
+                    warnings.append(f'{where}, but {path} is not a file under the repo root')
+                missing.add(path)
                 continue
-            file_lines = target.read_text(encoding='utf-8', errors='replace').splitlines()
-            if cited > len(file_lines):
+            if path not in split_files:
+                split_files[path] = target.read_text(encoding='utf-8', errors='replace').splitlines()
+            file_lines = split_files[path]
+            if not 1 <= cited <= len(file_lines):
                 warnings.append(f'{where}, but {path} has {len(file_lines)} lines')
                 continue
             quoted = QUOTE_BEFORE_CITE.search(line, 0, match.start())

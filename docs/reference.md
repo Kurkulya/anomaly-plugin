@@ -2508,7 +2508,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   owner lookup. Only the first `— owner:` starts the owner; it ends at the first `. Why:` or
   `. Source:`; a plain `owner:` elsewhere is ignored. Warnings, never a failure: `stories.md` over
   6 KB, `decisions.md` over 8 KB, and a bad cite in a `- D-<n>:` line of `decisions.md` (a
-  `path:NN` whose file is not under the repo root, or has fewer lines; a backticked quote right
+  `path:NN` whose file is not under the repo root, or has fewer lines, or the line is 0; a backticked quote right
   before the cite that is not within `CITE_QUOTE_LINES` (in `anomaly_loop/check.py`) lines of it; a bare `:NN` is read against the last path cite
   before it; a line that names a commit hash and an indented `Amended` line are skipped), printed
   as `warning:` lines; the rule is `decisions_cite_warnings` in `anomaly_loop/check.py`. Exit 1 on any error, 0 otherwise (a
@@ -2525,7 +2525,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   repository; it accepts any word for now, see ADR-0017, Revisit); an empty `Model:` or one other
   than `implement` or `implement_wide`; a `Status:` that is not a triage word or run state of
   `formats.md`, or `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a
-  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:`
+  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).

@@ -1956,6 +1956,12 @@ class CalibrateUsageSkillTest(unittest.TestCase):
                             'no sentence of calibrate SKILL.md section 1 runs calibrate usage and asks the user for the /usage percentage',
                             re.IGNORECASE)
 
+
+class CalibrateAlarmSkillTest(unittest.TestCase):
+    """Sighting-guard-alarm ticket 04 (AC-17): the quality alarms rule of the calibrate skill, key words inside one
+    sentence of `rule_sentences`, backticks removed."""
+    SKILL = PLUGIN / 'skills' / 'calibrate' / 'SKILL.md'
+
     def test_one_rule_sentence_shows_alarm_lines_asks_which_experiments_to_revert_and_runs_decide_alarm(self):
         """Sighting-guard-alarm ticket 04 (AC-17): one sentence holds `→ alarm`, the which-named-experiments-to-revert
         question, that none is a valid answer, and `decide --alarm`."""

@@ -8,7 +8,7 @@
 | **target** | The skill, agent, hook, rule or process an anomaly is about. | |
 | **score** | `impact × occurrences`. Computed, never stored. | priority |
 | **experiment** | A fix with an expected effect, a metric and a check date. | |
-| **guard metric** | The quality signal an experiment must not make worse, declared before the change together with the primary metric. | |
+| **guard metric** | The quality signal an experiment must not make worse, declared before the change together with the primary metric. `interrupts` is judged per experiment; `rework sightings` and `late-catch sightings` are watched by the **quality alarm**, not judged (ADR-0054). | |
 | **chance alone** | The share of random splits of the pooled sessions, from before and after a fix, that change at least as much as the real change. Printed as "N% of random splits change this much". | p-value, significance, "the chance the fix worked" |
 | **real change** | A change where chance alone is at or below its level, the change is at least the minimum change, and each side has enough sessions (the numbers are in ADR-0009). A guard is tested one way, for a rise only, so `→ real change` on a guard line means the guard got worse. | significant |
 | **within noise** | A change that is not a real change, including a change below the minimum change whatever chance alone says. | not significant |
@@ -90,4 +90,5 @@
 | **actor budget** | The byte limit on the sum of the plugin files one actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) loads in a run: the summed size plus 10% headroom, in `SkillFileTest.ACTOR_BUDGETS`. Growth past it is a user-approved raise; no equal cut (ADR-0050). | per-file cap, byte plan |
 | **copy check** | The check that each block a ticket copies from `decisions.md` or `stories.md` still matches its source (ADR-0051). | drift check, sync check |
 | **asking rule** | The plugin rule that every decision put to the user opens with what it is about, from zero, and why the user's call is needed (ADR-0052). | ELI5 rule, question style |
-| **shared guard rise** | A worse guard of an experiment while other experiments outside its batch (its peers) landed from its fix day to today. It does not revert by itself; the user decides (ADR-0053). | confounded guard |
+| **shared guard rise** | A worse `interrupts` guard of an experiment while other experiments outside its batch (its peers) landed from its fix day to today. It does not revert by itself; the user decides (ADR-0053). The `rework sightings` and `late-catch sightings` guards are watched by the **quality alarm** instead (ADR-0054). | confounded guard |
+| **quality alarm** | The digest's weekly check of the `rework sightings` and `late-catch sightings` rates per session kind, last 7 days against the 28 before; when it fires it names the experiments that landed in the last 14 days, and the user picks which to revert. `interrupts` has none (ADR-0054). | period guard, guard alarm, period alarm |

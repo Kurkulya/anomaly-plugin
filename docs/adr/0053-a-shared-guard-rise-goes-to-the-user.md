@@ -1,6 +1,6 @@
 # ADR-0053: A guard rise shared with other experiments goes to the user
 
-Status: Proposed; amends ADR-0009 (the guard step of its verdict order) · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-01
+Status: Proposed; amends ADR-0009 (the guard step of its verdict order); its peer rule is superseded by ADR-0054 for `rework sightings` and `late-catch sightings` · Date: 2026-10-29 · Owner: VK · Revisit-by: 2026-12-01
 
 Decision: when an experiment's guard is worse and one or more other experiments outside its batch, of the same kind or of no kind, have a fix day from its fix day to today, `verify` does not revert on the guard. A rare-event primary whose anomaly came back still reverts, and so do worse active minutes or a worse primary. Otherwise the result is `inconclusive`, the reason names the first 2 peers, counts the rest and ends with `shared-guard rule, ADR-0053`, and the check date is set to today, so the user decides at once. `calibrate verify --again` judges a result that `verify` wrote once more.
 Why: on 2026-10-29 the guard reverted 8 of 8 experiments fixed on 2026-10-21 with 0 recurrences, each with 19 peers; every build fix day from 2026-10-20 to 2026-10-24 reads the same rise, so it belongs to the period, not to one fix.

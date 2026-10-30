@@ -1,6 +1,6 @@
 # ADR-0002: Every fix is an experiment: declared first, one metric, one quality guard, dated fix
 
-Status: Accepted; partly superseded by ADR-0009 (its gate of 15% with 5 sessions and the median for every metric, and its due-by-5-sessions rule) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; partly superseded by ADR-0009 (its gate of 15% with 5 sessions and the median for every metric, and its due-by-5-sessions rule); its guard step amended by ADR-0054 for `rework sightings` and `late-catch sightings` · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-12-01
 
 ## Context
 

@@ -9,7 +9,7 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
            the block's `commit` is its HEAD; a guard the quality alarm watches (ADR-0054) is said so, and the
            `backlog:` warning covers only a primary metric that counts sightings
-  fix     record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
+  fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
            (check_skill_budget); with `--addendum` the CLI makes the change itself, a line in an addenda
@@ -62,7 +62,7 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, digest,files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
+from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
                verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
@@ -572,9 +572,9 @@ def run_declare(args, environ):
     if (verdict.is_sighting_metric(metric) and not verdict.is_rare_event(metric)
             and (judgeable is None or judgeable > today)):
         began = verdict.backlog_start(context)
-        lines.append(f'backlog: {metric} count sightings, and '
-                     + (f'the backlog starts on {began}, so a fix can be judged on them only from {judgeable}'
-                        if began else 'the backlog has no sightings yet, so they cannot be judged')
+        lines.append(f'backlog: {metric} counts sightings, and '
+                     + (f'the backlog starts on {began}, so a fix can be judged on it only from {judgeable}'
+                        if began else 'the backlog has no sightings yet, so it cannot be judged')
                      + '; until then the verdict stays inconclusive. Consider the guard interrupts, '
                        'and a number such as active minutes as the metric')
     lines += [f'tried before: {text}' for text in earlier]
@@ -786,14 +786,17 @@ def measurable(anomaly):
     return True
 
 
-def firing_alarm(context, members, category):
+ALARM_NAMES = ', '.join(name.removesuffix(' sightings') for name in ALARM_GUARDS)
+
+
+def firing_alarm(context, members, category, signature):
     """The first firing Alarm (alarm.read_alarms) of the watched guard `category` (`rework` or `rework sightings`)
-    whose names include a member of the batch; RecordError for an unknown category or when no firing line names one."""
-    label = f'decide --alarm {category} for {members[0].signature}'
+    whose names include a member of the batch; RecordError for an unknown category or when no firing line names one;
+    `signature` is the one the user passed, named in the refusals."""
+    label = f'decide --alarm {category} for {signature}'
     guard = next((name for name in ALARM_GUARDS if category in (name, name.removesuffix(' sightings'))), None)
     if guard is None:
-        raise RecordError(f'{label}: no alarm of that name; the alarms are: '
-                          f'{", ".join(name.removesuffix(" sightings") for name in ALARM_GUARDS)}')
+        raise RecordError(f'{label}: no alarm of that name; the alarms are: {ALARM_NAMES}')
     signatures = {member.signature for member in members}
     for found in alarm.read_alarms(context):
         if found.guard == guard and found.state == alarm.ALARM and signatures & {a.signature for a in found.names}:
@@ -813,7 +816,7 @@ def run_decide(args, environ):
     members = records.batch_members(anomalies.values(), anomaly)
     reason, on_alarm = 'decided by the user', ''
     if args.alarm:
-        found = firing_alarm(context, members, args.alarm)
+        found = firing_alarm(context, members, args.alarm, args.signature)
         where = f'on the {found.guard} alarm ({found.kind})'
         on_alarm = f' {where}'
         reason = f'reverted by the user {where}; it was {anomaly.experiment.result or "pending"}; ADR-0054'
@@ -1016,7 +1019,7 @@ def register(commands, common):
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))
     decide.add_argument('--alarm', help='revert an experiment a firing quality alarm line names (ADR-0054): '
-                                        f'{", ".join(name.removesuffix(" sightings") for name in ALARM_GUARDS)}; '
+                                        f'{ALARM_NAMES}; '
                                         'takes only --result revert')
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)

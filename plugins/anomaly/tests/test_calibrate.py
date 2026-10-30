@@ -432,6 +432,7 @@ class VerifyCommandTest(CalibrateCase):
         self.landed('slow-check', result='keep', reason='the numbers improved')
         self.landed('config-fix', kind='config')
         self.landed('old-fix', '2026-09-10')   # fixed before the last 14 days: no line names it
+        self.landed('any-kind', kind='')
         files = lambda: {p: p.read_bytes() for p in sorted(self.home.rglob('*')) if p.is_file()}
         before = files()
         for name, argv in (
@@ -439,6 +440,7 @@ class VerifyCommandTest(CalibrateCase):
                 ('unknown category', ('slow-check', 'speed', 'revert')),
                 ('alarm that is quiet', ('slow-check', 'late-catch', 'revert')),
                 ('alarm that does not fire for the kind', ('config-fix', 'rework', 'revert')),
+                ('kind-less experiment, no tested kind fires', ('any-kind', 'late-catch', 'revert')),
                 ('experiment the line does not name', ('old-fix', 'rework', 'revert'))):
             with self.subTest(name):
                 signature, alarm, result = argv
@@ -817,7 +819,7 @@ class DeclareCommandTest(CalibrateCase):
         self.assertNotIn('backlog', out)   # the watched guard is the only sighting name: the alarm judges it
         _, out, _ = self.declare('--metric', 'late-catch sightings', '--guard', 'rework sightings')
         line = next(line for line in out.splitlines() if line.startswith('backlog:'))
-        self.assertIn('late-catch sightings count sightings', line)
+        self.assertIn('late-catch sightings counts sightings', line)
         self.assertNotIn('rework sightings', line)
 
     def test_no_backlog_warning_for_a_rare_event_primary_because_it_needs_no_baseline(self):

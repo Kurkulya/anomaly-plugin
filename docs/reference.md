@@ -772,7 +772,7 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 
 ### The digest: trends
 
-`digest` opens with direction. Six sections come first (the quality alarm follows Trends, below), all computed from files, at no
+`digest` opens with direction. Seven sections come first (the quality alarm is the second, after Trends; it is described below the list), all computed from files, at no
 model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
@@ -826,15 +826,16 @@ A section with nothing to show is left out, except Experiment results, which alw
 
 **The quality alarm** ([ADR-0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md)) is
 a section right after Trends, headed `## Quality alarms: last 7 days vs the 28 before (sightings
-per session, a rise only)` (`anomaly_loop/alarm.py`). It is left out when no experiment landed in
-the last 14 days. Its candidates are the experiments, one per batch, with a fix day in those 14
+per session, a rise only)` (`anomaly_loop/alarm.py`). The 7 is `ALARM_DAYS` and the 28 is
+`BASELINE_DAYS`. It is left out when no experiment landed in
+the last 14 days (`ALARM_CANDIDATE_DAYS`). Its candidates are the experiments, one per batch, with a fix day in those 14
 days. For each watched guard (`rework sightings`, `late-catch sightings`) and each session kind a
 candidate declares, it reads the sighting rate per session of the last 7 days against the 28 days
 before, with the one-way guard test of ADR-0009 (see Verdict). A line is `alarm` on a real rise
-with at least 2 sightings in the last 7 days, `thin` on a real rise with fewer, `quiet`, or
+with at least 2 sightings (`GUARD_MIN_SIGHTINGS`) in the last 7 days, `thin` on a real rise with fewer, `quiet`, or
 `unknown`. An `alarm` or `thin` line shows the two rates with `n=`, the change and chance alone. A
 `thin` line then says it rose by fewer than 2 sightings; an `alarm` line adds the sightings, the
-number of experiments that landed in the last 14 days and the first 3 of them by signature (then
+number of experiments it names (landed in the last 14 days) and the first 3 (`ALARM_NAMES`) of them by signature (then
 `+N`), and ends with `(calibrate: pick which to revert)`. The experiments an `alarm` line names
 are those of its kind or of no kind, the ones guarded by that category first, then the
 earliest fix day. Quiet lines are folded into one `- quiet:` line; unknown ones into one
@@ -1182,8 +1183,8 @@ only chance. `verify` asks instead how often chance alone would give such a chan
   for a rise at least as large is 10% or less, the rise is 15% or more, and each side has at
   least 5 sessions. A fall is never `worse`, so a guard is never `better`, only `worse` or
   `same`. A sighting guard that would be `worse` but has fewer than 2 of its sightings since the
-  fix is `thin`: it cannot count as worse. `verify` meets this state only for a sighting guard it
-  judges; the sighting guards are watched, so only the quality alarm uses `thin`.
+  fix is `thin`: it cannot count as worse. `verify` does not meet this state, since every
+  sighting guard is watched; only the quality alarm uses `thin`.
 
 When goals conflict, quality comes first, then your time, then tokens:
 
@@ -1253,14 +1254,14 @@ to hold. Every reason of an experiment with such a guard adds `the guard <name> 
 quality alarm, ADR-0054` before its rule, and `declare` says the same on a `guard:` line. A primary
 metric that counts sightings of a category keeps its per-experiment verdict. `interrupts` stays a
 judged guard (steps 1 to 5 above and ADR-0053). The digest reads the watched guards instead (see
-The digest: the quality alarm), and `decide --alarm` writes the revert.
+**The quality alarm** under The digest: trends), and `decide --alarm` writes the revert.
 
 `calibrate decide --signature <s> --alarm <category> --result revert` (`rework` or `late-catch`,
 or the full guard name) reverts an experiment that a firing alarm line names, whatever its result
 and whether or not it is due. It is refused for a category that is not a watched guard, for any
 `--result` but `revert`, and when no firing line of that guard names the experiment or a member of
 its batch (`firing_alarm` in `anomaly_loop/calibrate.py`). The revert goes into every member of a
-batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result>;
+batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result> (`pending` when it has none);
 ADR-0054`.
 
 When the metric is `model-weighted tokens per dispatch <agent>`, `verify` prints up to two more lines

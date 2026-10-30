@@ -81,12 +81,15 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   the result. `revert` means the change did not help: the anomaly is reopened. When the fix was an
   addenda line, the script removes that line itself and prints it as `removed:`; otherwise you offer
   to undo the change in its home. `inconclusive` moves the check date once. When it comes back as still
-  inconclusive, ask the user for `keep` or `revert` and run `decide`. A worse guard shared with other
+  inconclusive, ask the user for `keep` or `revert` and run `decide`. A worse `interrupts` guard shared with other
   experiments (`shared-guard rule`) goes to the user at once: ask and run `decide`. `unproven` means the
   anomaly did not come back: it is kept, not proven, the
   anomaly is not reopened and the experiment is not due again; say so in those words, never as
   `keep`. An experiment whose metric the script cannot measure (an older record) is also decided
   by the user.
+- **Quality alarms**: show the user each line of the digest's `## Quality alarms` section that holds
+  `→ alarm`, ask which of the named experiments to revert (none is a valid answer), and for each
+  pick run `calibrate decide --alarm <rework|late-catch> --signature <signature> --result revert`.
 - **Near-duplicates**: propose which record stays (usually the one seen more often) and, after a
   yes, run `merge`. The folded record becomes `wontfix` and says where it went.
 - **Stale anomalies**: problems seen once and not seen for longer than the stale limit (the

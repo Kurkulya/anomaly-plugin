@@ -3207,7 +3207,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0049](adr/0049-a-doc-test-checks-a-real-break-not-wording.md) a doc test checks a real break, not wording,
 [0050](adr/0050-one-byte-budget-per-actor.md) one byte budget per actor,
 [0051](adr/0051-tickets-keep-copies-a-copy-check-holds-them.md) tickets keep copies and a copy check holds them,
-[0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`.
+[0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`,
+[0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md) a shared guard rise goes to the user,
+[0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md) a sighting guard is a weekly alarm in the digest.
 
 ## The decide skill
 

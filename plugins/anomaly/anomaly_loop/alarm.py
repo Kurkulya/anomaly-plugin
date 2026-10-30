@@ -25,9 +25,10 @@ Alarm = namedtuple('Alarm', 'guard kind state before after change sightings sinc
 
 
 def candidates(context):
-    """The experiments with a fix day in the last ALARM_CANDIDATE_DAYS days, one per batch (records.one_per_batch)."""
+    """The experiments with a fix day in the last ALARM_CANDIDATE_DAYS days, one per batch (records.one_per_batch),
+    leaving out those whose result is already `revert`."""
     first = trends.window_start(context.today, ALARM_CANDIDATE_DAYS)
-    experiments = (a for a in context.anomalies if a.experiment is not None)
+    experiments = (a for a in context.anomalies if a.experiment is not None and a.experiment.result != 'revert')
     return [a for a in one_per_batch(experiments)
             if (day := fix_date(a)) is not None and first <= day <= context.today]
 
@@ -63,7 +64,7 @@ def read_with(context, found, by_kind):
     declared = {a.experiment.kind for a in found}
     alarms = []
     for guard in ALARM_GUARDS:
-        lines = verdict.category_sightings(guard.removesuffix(' sightings'))(context, None)
+        lines = verdict.category_sightings(verdict.guard_category(guard))(context, None)
         for kind in (kind for kind in SESSION_KINDS if kind in declared):
             after_rows, before_rows = by_kind.get(kind, ([], []))
             before = trends.sample(fmean, verdict.sighting_counts(context, lines, before_rows, before_days, kind))
@@ -71,7 +72,7 @@ def read_with(context, found, by_kind):
                                                                  (last_first, context.today), kind))
             change = trends.real_change(before, after, fmean, permutation.WORSE)
             look = verdict.guard_look(verdict.Reading(guard, before, after, after.total, change))
-            state = {'worse': ALARM, 'thin': THIN, 'unknown': UNKNOWN}.get(look, QUIET)
+            state = {'worse': ALARM, 'thin': THIN, 'unknown': UNKNOWN, 'same': QUIET, 'better': QUIET}[look]
             names = named_for(found, guard, kind) if state in (ALARM, THIN) else []
             alarms.append(Alarm(guard, kind, state, before, after, change, after.total, last_first, names))
     return alarms
@@ -93,6 +94,13 @@ def full_line(alarm, candidates_since):
             f'(calibrate: pick which to revert)')
 
 
+def all_named(alarm):
+    """The `all named:` line after an ALARM line that hides names behind `+N`, else None."""
+    if alarm.state == ALARM and len(alarm.names) > ALARM_NAMES:
+        return f'  all named: {", ".join(a.signature for a in alarm.names)}'
+    return None
+
+
 def folded(alarms, state):
     """The kinds of the alarms in `state` as `<guard> (<kinds>), …`, in the order of `alarms`."""
     guards = {}
@@ -109,7 +117,10 @@ def quality_alarm_section(context):
     by_kind = sessions_by_kind(context)
     alarms = read_with(context, found, by_kind)
     since = trends.window_start(context.today, ALARM_CANDIDATE_DAYS)
-    lines = [full_line(a, since) for a in alarms if a.state in (ALARM, THIN)]
+    lines = []
+    for a in alarms:
+        if a.state in (ALARM, THIN):
+            lines += [full_line(a, since)] + ([extra] if (extra := all_named(a)) else [])
     if quiet := folded(alarms, QUIET):
         lines.append(f'- quiet: {quiet}')
     reasons = {}

@@ -66,6 +66,7 @@ class AlarmSectionTest(AlarmCase):
             r'\d+% of random splits rise this much → alarm; 4 sightings; '
             rf'2 experiments landed since {DAY}: fix-one, fix-two {REVERT}') + '$')
         self.assertFalse([line for line in lines if line.startswith('- late-catch sightings, build:')])
+        self.assertFalse([line for line in lines if 'all named' in line])
 
     def test_the_names_are_the_candidates_of_the_kind_or_of_none_guarded_first_then_earliest_fix(self):
         self.build_rise()
@@ -74,16 +75,21 @@ class AlarmSectionTest(AlarmCase):
                 ('batch-one', '2026-10-01', {'batch': 'b1'}), ('batch-two', '2026-10-01', {'batch': 'b1'}),
                 ('beta-fix', '2026-10-02', {'kind': ''}),
                 ('alpha-fix', '2026-09-22', {'guard': 'late-catch sightings'}),
-                ('old-fix', '2026-09-19', {}), ('config-fix', '2026-10-01', {'kind': 'config'})):
+                ('old-fix', '2026-09-19', {}), ('config-fix', '2026-10-01', {'kind': 'config'}),
+                ('undone-fix', '2026-09-24', {'result': 'revert'})):
             self.candidate(signature, fix_day, **fields)
-        line = next(line for line in self.section() if line.startswith('- rework sightings, build:'))
-        self.assertRegex(line, rf'; 6 experiments landed since {DAY}: gamma-fix, delta-fix, zeta-fix, \+3 {REVERT}$')
-        for left_out in ('old-fix', 'config-fix'):
-            self.assertNotIn(left_out, line)
+        lines = self.section()
+        at = next(n for n, line in enumerate(lines) if line.startswith('- rework sightings, build:'))
+        self.assertRegex(lines[at], rf'; 6 experiments landed since {DAY}: gamma-fix, delta-fix, zeta-fix, \+3 {REVERT}$')
+        self.assertEqual(lines[at + 1], '  all named: gamma-fix, delta-fix, zeta-fix, batch-one, beta-fix, alpha-fix')
+        for left_out in ('old-fix', 'config-fix', 'undone-fix'):
+            self.assertNotIn(left_out, lines[at] + lines[at + 1])
 
     def test_a_real_rise_by_fewer_than_2_sightings_is_a_thin_line(self):
         self.build_rise(before=60, after=5, before_seen=0, after_seen=1)
-        self.candidate('fix-one', '2026-10-01')
+        for signature in ('fix-one', 'fix-two', 'fix-three', 'fix-four'):
+            self.candidate(signature, '2026-10-01')
+        self.assertFalse([line for line in self.section() if 'all named' in line])
         line = next(line for line in self.section() if line.startswith('- rework sightings, build:'))
         self.assertRegex(line, r'^- rework sightings, build: 0 \(n=60\) → 0\.2 \(n=5\) since 2026-09-28, from 0; '
                                r'\d+% of random splits rise this much → thin')

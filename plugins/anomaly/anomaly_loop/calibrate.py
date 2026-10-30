@@ -7,7 +7,8 @@ module ranks, records and judges, so the numbers never depend on the conversatio
   declare  write the experiment BEFORE the change: expect, one metric, one guard, check_by, kind,
            and for a switch-over the new skill (ADR-0013); several `--signature` values make one batch
            experiment: the same block, with one `batch` id, in each anomaly (ADR-0031); with a plugin checkout
-           the block's `commit` is its HEAD
+           the block's `commit` is its HEAD; a guard the quality alarm watches (ADR-0054) is said so, and the
+           `backlog:` warning covers only a primary metric that counts sightings
   fix      record the change AFTER it landed: `fixed_by` = `YYYY-MM-DD · <ref>`, status fixed, in every
            anomaly of a batch experiment with any member's signature; a commit that adds more lines than it
            removes in a plugin SKILL.md is refused unless `--budget` says what goes or why nothing can
@@ -21,7 +22,9 @@ module ranks, records and judges, so the numbers never depend on the conversatio
            shown but never setting the result; `--again` clears a result verify wrote and judges it again
            (check_again), and a non-revert result sets a reopened member with no sighting after the fix day back to
            `fixed`
-  decide   the user's result for an experiment the numbers could not judge, into every member of a batch
+  decide   the user's result for an experiment the numbers could not judge, into every member of a batch; with
+           `--alarm <category>` a revert of an experiment a firing quality alarm line names (firing_alarm), whatever
+           its result, with the old result in the reason (ADR-0054)
   close    mark anomalies wontfix, or `stale` with --stale (the housekeeping stale offer)
   merge    fold a near-duplicate into the anomaly that stays
   drop     remove the addenda line of an experiment that has a verdict, keep the result, log why
@@ -59,9 +62,9 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
+from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
                verdict, worklog)
-from .constants import (ADDENDA_DIR, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
+from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
                         QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
                         USAGE_DAYS, USAGE_FILE, USAGE_MEDIAN_MIN_LINES, USAGE_PCT_RANGE, VERDICT_RULE,
@@ -554,6 +557,9 @@ def run_declare(args, environ):
              + (f'skill {skill} · due after {EXPERIMENT_CHECK_SESSIONS} {skill} sessions' if skill else
                 f'check by {check_by or f"the fix day + {EXPERIMENT_CHECK_DAYS} days"}')
              + (f' · batch {batch}' if batch else '')]
+    if verdict.is_watched(verdict.resolve_metric(guard)):
+        lines.append(f'guard: {guard} is watched by the quality alarm of the digest, not judged per experiment '
+                     '(ADR-0054)')
     if skill:
         lines.append(f'switch-over: {switch_over_text(kind, skill)}')
     if kind:
@@ -562,14 +568,13 @@ def run_declare(args, environ):
                      + ('' if sessions >= EXPERIMENT_CHECK_SESSIONS else
                         f'; fewer than {EXPERIMENT_CHECK_SESSIONS}, so before and after will be thin: '
                         "leave --kind out (declare again with --kind '') unless the user wants this kind"))
-    sighting_metrics = [name for name in (metric, guard) if verdict.is_sighting_metric(name)]
     judgeable = verdict.first_judgeable_fix_day(context)
-    if (sighting_metrics and not verdict.is_rare_event(metric)
+    if (verdict.is_sighting_metric(metric) and not verdict.is_rare_event(metric)
             and (judgeable is None or judgeable > today)):
         began = verdict.backlog_start(context)
-        lines.append(f'backlog: {" and ".join(sighting_metrics)} count sightings, and '
-                     + (f'the backlog starts on {began}, so a fix can be judged on them only from {judgeable}'
-                        if began else 'the backlog has no sightings yet, so they cannot be judged')
+        lines.append(f'backlog: {metric} counts sightings, and '
+                     + (f'the backlog starts on {began}, so a fix can be judged on it only from {judgeable}'
+                        if began else 'the backlog has no sightings yet, so it cannot be judged')
                      + '; until then the verdict stays inconclusive. Consider the guard interrupts, '
                        'and a number such as active minutes as the metric')
     lines += [f'tried before: {text}' for text in earlier]
@@ -781,23 +786,50 @@ def measurable(anomaly):
     return True
 
 
+ALARM_NAMES = ', '.join(name.removesuffix(' sightings') for name in ALARM_GUARDS)
+
+
+def firing_alarm(context, members, category, signature):
+    """The first firing Alarm (alarm.read_alarms) of the watched guard `category` (`rework` or `rework sightings`)
+    whose names include a member of the batch; RecordError for an unknown category or when no firing line names one;
+    `signature` is the one the user passed, named in the refusals."""
+    label = f'decide --alarm {category} for {signature}'
+    guard = next((name for name in ALARM_GUARDS if category in (name, name.removesuffix(' sightings'))), None)
+    if guard is None:
+        raise RecordError(f'{label}: no alarm of that name; the alarms are: {ALARM_NAMES}')
+    signatures = {member.signature for member in members}
+    for found in alarm.read_alarms(context):
+        if found.guard == guard and found.state == alarm.ALARM and signatures & {a.signature for a in found.names}:
+            return found
+    raise RecordError(f'{label}: no firing {guard} alarm names it; see the quality alarms of the digest')
+
+
 def run_decide(args, environ):
     """Write the user's result into the anomaly and, for a batch experiment, into every member
-    (records.batch_members); each member must be due and beyond the numbers."""
+    (records.batch_members); each member must be due and beyond the numbers. With `--alarm` the result is a revert
+    that a firing alarm line names (firing_alarm), whatever the result and the due state of the experiment (D-9)."""
+    if args.alarm and args.result != 'revert':
+        raise RecordError(f'decide --alarm {args.alarm} for {args.signature}: --alarm takes only --result revert')
     context = digest.context_from_args(args, environ, strict=True)
     anomalies = addenda.writable(context)
     anomaly = addenda.find(anomalies, args.signature)
     members = records.batch_members(anomalies.values(), anomaly)
-    for member in members:
-        reason = trends.experiment_due(context, member)
-        if reason is None:
-            raise RecordError(f'the experiment of {member.signature} is not due')
-        if reason != trends.DUE_FOR_DECISION and measurable(member):
-            raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
+    reason, on_alarm = 'decided by the user', ''
+    if args.alarm:
+        found = firing_alarm(context, members, args.alarm, args.signature)
+        where = f'on the {found.guard} alarm ({found.kind})'
+        on_alarm = f' {where}'
+        reason = f'reverted by the user {where}; it was {anomaly.experiment.result or "pending"}; ADR-0054'
+    else:
+        for member in members:
+            due = trends.experiment_due(context, member)
+            if due is None:
+                raise RecordError(f'the experiment of {member.signature} is not due')
+            if due != trends.DUE_FOR_DECISION and measurable(member):
+                raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
     signatures = [member.signature for member in members]
-    removed = [line for member in members for line in write_result(context.home, member, args.result,
-                                                                   'decided by the user')]
-    print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}'
+    removed = [line for member in members for line in write_result(context.home, member, args.result, reason)]
+    print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}{on_alarm}'
                      + ('; reopened' if args.result == 'revert' else '')] + removed))
     print(observe.save_anomalies(context.home, args.today, anomalies, signatures,
                                  COMMIT_PREFIX + f'decide {", ".join(signatures)}'))
@@ -986,6 +1018,9 @@ def register(commands, common):
     decide = action('decide', run_decide, "write the user's result for an experiment the numbers cannot judge")
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))
+    decide.add_argument('--alarm', help='revert an experiment a firing quality alarm line names (ADR-0054): '
+                                        f'{ALARM_NAMES}; '
+                                        'takes only --result revert')
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)
     close.add_argument('--stale', action='store_true',

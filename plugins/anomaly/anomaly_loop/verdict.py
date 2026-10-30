@@ -26,7 +26,7 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     `late-catch sightings`): sightings of problems of that category. Sightings are rare, so they are
     compared as a rate: sightings per session.
 User corrections and review misses reach the backlog as rework and late-catch sightings, so those
-two are the usual guards. For every metric fewer is better.
+two are the usual guards; both are watched by the quality alarm (ADR-0054), not judged per experiment. For every metric fewer is better.
 
 A guard must be one of QUALITY_GUARDS and differ from the metric (experiment_metrics, checked when
 assess drafts an experiment and when calibrate declares one).
@@ -421,6 +421,11 @@ def is_watched(guard):
     """True for a guard the quality alarm watches (constants.ALARM_GUARDS): verify reads and shows it, and it never
     sets the result (ADR-0054)."""
     return guard.name in ALARM_GUARDS
+
+
+def guard_category(name):
+    """The category of a sighting guard name: `rework sightings` -> `rework`."""
+    return name.removesuffix(' sightings')
 
 
 def watched_note(guard):

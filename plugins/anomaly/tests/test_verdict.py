@@ -635,6 +635,9 @@ def watched(guard='rework sightings'):
 class WatchedGuardTest(VerdictCase):
     """A guard that counts sightings of a category is read and shown, and never sets the result (D-7)."""
 
+    def test_the_category_of_a_sighting_guard_is_its_name_without_sightings(self):
+        self.assertEqual(verdict.guard_category('rework sightings'), 'rework')
+
     def experiment(self, guard='rework sightings', **fields):
         super().experiment(guard=guard, **fields)
 

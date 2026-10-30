@@ -1,6 +1,6 @@
 # ADR-0009: Verdicts use a permutation test
 
-Status: Accepted; its guard step amended by ADR-0053 (a worse guard shared with other experiments goes to the user) · Date: 2026-10-06 · Owner: VK · Revisit-by: 2026-12-01
+Status: Accepted; its guard step amended by ADR-0053 (a worse guard shared with other experiments goes to the user), and for `rework sightings` and `late-catch sightings` by ADR-0054 (a weekly alarm in the digest) · Date: 2026-10-06 · Owner: VK · Revisit-by: 2026-12-01
 
 ## Context
 

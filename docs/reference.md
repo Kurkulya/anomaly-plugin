@@ -772,7 +772,7 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 
 ### The digest: trends
 
-`digest` opens with direction. Six sections come first, all computed from files, at no
+`digest` opens with direction. Seven sections come first (the quality alarm is the second, after Trends; it is described below the list), all computed from files, at no
 model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
@@ -823,6 +823,26 @@ model cost:
   experiment metric ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)).
 
 A section with nothing to show is left out, except Experiment results, which always shows.
+
+**The quality alarm** ([ADR-0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md)) is
+a section right after Trends, headed `## Quality alarms: last 7 days vs the 28 before (sightings
+per session, a rise only)` (`anomaly_loop/alarm.py`). The 7 is `ALARM_DAYS` and the 28 is
+`BASELINE_DAYS`. It is left out when no experiment landed in
+the last 14 days (`ALARM_CANDIDATE_DAYS`). Its candidates are the experiments, one per batch, with a fix day in those 14
+days, leaving out those whose result is already `revert`. For each watched guard (`rework sightings`, `late-catch sightings`) and each session kind a
+candidate declares, it reads the sighting rate per session of the last 7 days against the 28 days
+before, with the one-way guard test of ADR-0009 (see Verdict). A line is `alarm` on a real rise
+with at least 2 sightings (`GUARD_MIN_SIGHTINGS`) in the last 7 days, `thin` on a real rise with fewer, `quiet`, or
+`unknown`. An `alarm` or `thin` line shows the two rates with `n=`, the change and chance alone. A
+`thin` line then says it rose by fewer than 2 sightings; an `alarm` line adds the sightings, the
+number of experiments it names (landed in the last 14 days) and the first 3 (`ALARM_NAMES`) of them by signature (then
+`+N`), and ends with `(calibrate: pick which to revert)`. When the line hides names behind `+N`, the
+next line, `  all named: <every name, comma-separated, same order>`, gives the full list. The
+experiments an `alarm` line names are those of its kind or of no kind whose result is not already
+`revert`, the ones guarded by that category first, then the earliest fix day. Quiet lines are folded into one `- quiet:` line; unknown ones into one
+`- cannot judge, <reason>:` line each; kinds that have sessions but no candidate are listed on a
+`- not tested` line. The alarm never writes and never reverts by itself: you pick which
+experiment to revert, none included, with `calibrate decide --alarm`.
 
 **Session kind** is never stored in a metrics row; it is worked out when it is read, so it
 also works for older rows. The order is: an entry for the session
@@ -968,7 +988,7 @@ python plugins/anomaly/scripts/anomaly.py calibrate effort  --home <dir> --set <
 python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
 python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
 python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s> [--again]
-python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert
+python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert [--alarm rework|late-catch]
 python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
 python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
 python plugins/anomaly/scripts/anomaly.py calibrate drop    --home <dir> <signature> --reason '<text>'
@@ -1029,10 +1049,11 @@ session trigger of Due), or are `inconclusive` with a moved check date on or bef
 on `decide`), and names that count and the limit: verify or decide them first. A batch counts once,
 and a switch-over is left out, since its check date alone never makes it due. It says how many
 sessions of the chosen kind ran in the last 28 days, and warns below 20, the number an experiment
-waits for (then leave the kind out). When the metric or the guard counts sightings and the backlog
+waits for (then leave the kind out). When the metric counts sightings and the backlog
 does not yet cover the 28 days before today, it names the first fix day that can be judged on them
-and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings
-since the fix`, which needs no baseline. A finished experiment is moved to `## Earlier
+and suggests the `interrupts` guard; it says nothing of the kind when the metric is `sightings since the fix`, which needs no baseline.
+A guard the quality alarm watches (`rework sightings`, `late-catch sightings`) gets a `guard:` line
+saying it is watched by the alarm of the digest and not judged per experiment (ADR-0054). A finished experiment is moved to `## Earlier
 experiments` and the new one takes its place. A target that is part of this plugin
 (`anomaly:<skill>` in any case, or a path inside the plugin folder or its checkout) needs
 `--approved`: the loop proposes changes to itself and applies them only after your explicit yes.
@@ -1113,11 +1134,12 @@ matter). Fewer is better for all of them.
 | `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, the rule `worklog report` uses, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
-| `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session |
+| `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
 
 User corrections and review misses reach the backlog through `observe` as rework and late-catch
-sightings, so those two are the usual guards. Sightings are rare, so a sighting metric is read as
+sightings, so those two are the usual guards; both are watched by the quality alarm (ADR-0054), not
+judged per experiment. Sightings are rare, so a sighting metric is read as
 a rate (sightings over sessions) and tested as the mean of the sightings of each measured
 session, not as a median. A sighting from a session that was not measured still counts in the
 shown rate but not in the test; the reading says how many were left out of the test. With a
@@ -1158,16 +1180,17 @@ only chance. `verify` asks instead how often chance alone would give such a chan
   rise meets the 15% and the line says `from 0`. Anything else is **within noise**, and that also
   covers a change under 15% even when chance alone is 10% or less. With fewer than 5 sessions on
   a side, the line shows only the values and sample sizes.
-- **The guard is tested one way**, for "did it get worse?". It is `worse` only when chance alone
+- **The guard is tested one way**, for "did it get worse?" (a watched guard is read but not
+  judged, see below). It is `worse` only when chance alone
   for a rise at least as large is 10% or less, the rise is 15% or more, and each side has at
   least 5 sessions. A fall is never `worse`, so a guard is never `better`, only `worse` or
   `same`. A sighting guard that would be `worse` but has fewer than 2 of its sightings since the
-  fix is `thin`: it cannot count as worse, though a worse primary metric still reverts, and it
-  stops a `keep`.
+  fix is `thin`: it cannot count as worse. `verify` does not meet this state, since every
+  sighting guard is watched; only the quality alarm uses `thin`.
 
 When goals conflict, quality comes first, then your time, then tokens:
 
-1. the guard got worse: `revert`;
+1. the guard got worse: `revert` (a watched guard skips this step and the guard condition of step 4);
 2. the metric is a tokens metric and active minutes got worse: `revert`;
 3. the metric got worse: `revert`;
 4. the metric made a real change for the better, the guard held (`same`) and, when the metric is
@@ -1180,14 +1203,14 @@ sightings, and no count of one or two can prove that a fix worked. So `verify` u
 no baseline. A worse guard still comes first and gives `revert`. Otherwise one or more sightings
 of the anomaly after the fix day (a sighting from a measured session of another kind is left
 out) give `revert`, with the reason that it came back. If there are none, the result is
-`unproven`: kept, but not proven, because chance alone would also explain the quiet. Only a worse guard blocks this; a guard that
-cannot be judged yet (the backlog is too young, or too few sessions or sightings) is named in the
-reason. `unproven` is written like `keep`: the anomaly stays fixed, the experiment is not due
+`unproven`: kept, but not proven, because chance alone would also explain the quiet. Only a worse guard blocks this; an `interrupts`
+guard that cannot be judged yet (too few sessions) is named in the reason; a watched guard is named
+by the watched note. `unproven` is written like `keep`: the anomaly stays fixed, the experiment is not due
 again, and a later sighting reopens the anomaly as it does for any fixed one.
 
-**A shared guard rise** ([ADR-0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md)). A
-sighting guard counts the sightings of every anomaly of its category, so experiments that landed
-in the same days share its rise. When the guard is worse, `verify` looks for **peers**: other
+**A shared guard rise** ([ADR-0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md)). Since
+ADR-0054 it applies to the `interrupts` guard only; the sighting guards are watched (see below).
+Experiments that landed in the same days share the rise of a guard. When the guard is worse, `verify` looks for **peers**: other
 experiments outside this batch whose fix day is from this fix day to today, of the same kind or
 with no kind. With none, step 1 above reverts as before. With one or more, the guard alone does
 not revert: a rare-event primary whose anomaly came back still gives `revert`, and so do worse
@@ -1202,7 +1225,7 @@ an anomaly reopened by the old one goes back to `fixed`, unless it has a sightin
 
 Every reason ends with the rule that produced it, `permutation test, ADR-0009`,
 `rare-event rule, ADR-0009` or `shared-guard rule, ADR-0053`, so a result written under the older
-15% rule can be told apart.
+15% rule can be told apart. With a watched guard the reason adds the watched note before the rule.
 
 `verify` prints the metric and the guard (and active minutes when the metric is a tokens metric,
 see the registry), each as
@@ -1218,11 +1241,30 @@ the anomaly has sightings on the fix day, it says how many and that the verdict 
 them (they are in neither window), and when one of them is what reopened the anomaly, it says
 that too. On a guard line, `→ real change`
 means the one-way test passed (the guard is worse), even when the result is `inconclusive`
-because a sighting guard is `thin`. `revert` reopens the anomaly; when the fix was an addenda
+because the guard is shared. A watched guard has the role `guard, watched by the quality alarm`
+and is shown the same way, but its line sets no result. `revert` reopens the anomaly; when the fix was an addenda
 line, it also removes that line from its file, commits that file alone and prints
 `removed: <line>` (from `verify` or `decide`). `decide` is accepted once the
 moved check date of an inconclusive result has come, or when an experiment is due but its metric
 or fix date cannot be measured (older records).
+
+**A watched guard and the quality alarm** ([ADR-0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md)).
+`rework sightings` and `late-catch sightings` (`ALARM_GUARDS` in `anomaly_loop/constants.py`) stay
+allowed guards, but `verify` does not judge them. It reads and shows the guard, and it never sets
+the result: no `revert`, no shared `inconclusive`, no `thin`, and a `keep` does not need the guard
+to hold. Every reason of an experiment with such a guard adds `the guard <name> is watched by the
+quality alarm, ADR-0054` before its rule, and `declare` says the same on a `guard:` line. A primary
+metric that counts sightings of a category keeps its per-experiment verdict. `interrupts` stays a
+judged guard (steps 1 to 5 above and ADR-0053). The digest reads the watched guards instead (see
+**The quality alarm** under The digest: trends), and `decide --alarm` writes the revert.
+
+`calibrate decide --signature <s> --alarm <category> --result revert` (`rework` or `late-catch`,
+or the full guard name) reverts an experiment that a firing alarm line names, whatever its result
+and whether or not it is due. It is refused for a category that is not a watched guard, for any
+`--result` but `revert`, and when no firing line of that guard names the experiment or a member of
+its batch (`firing_alarm` in `anomaly_loop/calibrate.py`). The revert goes into every member of a
+batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result>; ADR-0054`, with
+`pending` as the old result when it has none.
 
 When the metric is `model-weighted tokens per dispatch <agent>`, `verify` prints up to two more lines
 after the readings. `- sessions skipped for a model with no factor: N` counts the sessions of both
@@ -3167,7 +3209,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0049](adr/0049-a-doc-test-checks-a-real-break-not-wording.md) a doc test checks a real break, not wording,
 [0050](adr/0050-one-byte-budget-per-actor.md) one byte budget per actor,
 [0051](adr/0051-tickets-keep-copies-a-copy-check-holds-them.md) tickets keep copies and a copy check holds them,
-[0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`.
+[0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`,
+[0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md) a shared guard rise goes to the user,
+[0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md) a sighting guard is a weekly alarm in the digest.
 
 ## The decide skill
 

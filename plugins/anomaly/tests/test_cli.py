@@ -1957,6 +1957,20 @@ class CalibrateUsageSkillTest(unittest.TestCase):
                             re.IGNORECASE)
 
 
+class CalibrateAlarmSkillTest(unittest.TestCase):
+    """Sighting-guard-alarm ticket 04 (AC-17): the quality alarms rule of the calibrate skill, key words inside one
+    sentence of `rule_sentences`, backticks removed."""
+    SKILL = PLUGIN / 'skills' / 'calibrate' / 'SKILL.md'
+
+    def test_one_rule_sentence_shows_alarm_lines_asks_which_experiments_to_revert_and_runs_decide_alarm(self):
+        """Sighting-guard-alarm ticket 04 (AC-17): one sentence holds `→ alarm`, the which-named-experiments-to-revert
+        question, that none is a valid answer, and `decide --alarm`."""
+        text = self.SKILL.read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text), (r'→ alarm', r'\bwhich\b[^.;]*\bexperiments?\b[^.;]*\brevert', r'\bnone\b[^.;]*\bvalid\b', r'\bdecide --alarm\b'),
+                            'no sentence of calibrate SKILL.md holds → alarm, the which-experiments-to-revert question, none as a valid answer and decide --alarm',
+                            re.IGNORECASE)
+
+
 class DecideSkillTest(unittest.TestCase):
     """Decide ticket 02 (AC-1 to AC-8, AC-10 to AC-14; AC-9 and the lens text are ticket 01's). One rule_sentences check per
     step rule, backticks removed, key words only. The all-skills checks (folder set, CLI-call parse, 250-character

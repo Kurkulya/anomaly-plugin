@@ -547,7 +547,8 @@ class RevertedTest(TrendsCase):
 
 class RegistrationTest(TrendsCase):
     def test_the_sections_open_the_digest_in_this_order(self):
-        self.assertEqual(digest.SECTIONS[:4], (('trends', 'trends_section'), ('trends', 'top_skills_section'),
+        self.assertEqual(digest.SECTIONS[:5], (('trends', 'trends_section'), ('alarm', 'quality_alarm_section'),
+                                               ('trends', 'top_skills_section'),
                                                ('trends', 'experiments_due_section'),
                                                ('trends', 'experiment_results_section')))
         self.assertIn(('trends', 'reverted_section'), digest.SECTIONS)

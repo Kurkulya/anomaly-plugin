@@ -1,6 +1,6 @@
 # ADR-0018: A model change is a measured experiment on one agent, never an automatic switch
 
-Status: Proposed · Date: 2026-10-10 · Owner: VK · Revisit-by: 2027-01-10
+Status: Proposed; its guard step amended by ADR-0054 for `rework sightings` and `late-catch sightings` (a weekly alarm in the digest) · Date: 2026-10-10 · Owner: VK · Revisit-by: 2027-01-10
 
 Decision: each kind of subagent dispatch has its own agent and its own model role (`explore`, `digest`, and per-lens `review_*` roles); a model or effort change for one role is a `calibrate` experiment on the new metric `model-weighted tokens per dispatch <agent>`, with the guard rework sightings, approved by the user; a cheaper model for facts or for a reviewer must first pass a bench. The plugin never switches a model by itself.
 Why: `weighted tokens` weighs token types only, so a haiku switch showed no saving; the facts dispatches named a model role but no agent, so their cost could not be told apart; and per-agent quality signals are too thin for an automatic router to trust (ADR-0009).

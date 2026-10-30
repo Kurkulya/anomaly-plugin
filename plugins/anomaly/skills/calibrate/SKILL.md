@@ -37,7 +37,7 @@ The `calibrate` actions:
 | `declare` | `--signature` (repeat), `--expect`, `--metric`, `--guard`, `--kind`, optional `--check-by`, `--effort`, `--approved` | writes the experiment, before the change; several signatures make one batch experiment, the same block with one `batch:` id in each anomaly |
 | `fix` | `--signature`, `--ref <commit or file>` or `--addendum '<line>'`, optional `--date`, `--budget '<text>'` | records the change, after it landed, in every anomaly of a batch; with `--addendum` it writes the line to the target's addenda file itself; a commit that adds more lines than it removes in a plugin `SKILL.md` is refused without `--budget` |
 | `verify` | `--signature`, optional `--again` | judges a due experiment and writes the result; a batch is judged once and the result goes into every anomaly of it; `--again` judges a result verify wrote once more, only when the user asks |
-| `decide` | `--signature`, `--result keep\|revert` | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
+| `decide` | `--signature`, `--result keep\|revert`, optional `--alarm <guard>` (only with `--result revert`, for an experiment a firing quality alarm line names) | the user's result, when the numbers cannot judge; for a batch, in every anomaly of it |
 | `close` | `--signature` (repeat), optional `--stale` | marks anomalies `wontfix`, or `stale` with `--stale` |
 | `merge` | `--into <stays>`, `--from <folded in>` | folds a near-duplicate into the anomaly that stays |
 | `drop` | `<signature>`, `--reason '<text>'` | removes the addenda line of an experiment that has a verdict, keeps the result, and logs the reason under the anomaly's `## Addenda log`; a blank or `inconclusive` result is no verdict yet |
@@ -81,12 +81,15 @@ Work through the `## Housekeeping` part, one kind at a time, and ask before each
   the result. `revert` means the change did not help: the anomaly is reopened. When the fix was an
   addenda line, the script removes that line itself and prints it as `removed:`; otherwise you offer
   to undo the change in its home. `inconclusive` moves the check date once. When it comes back as still
-  inconclusive, ask the user for `keep` or `revert` and run `decide`. A worse guard shared with other
-  experiments (`shared-guard rule`) goes to the user at once: ask and run `decide`. `unproven` means the
-  anomaly did not come back: it is kept, not proven, the
-  anomaly is not reopened and the experiment is not due again; say so in those words, never as
-  `keep`. An experiment whose metric the script cannot measure (an older record) is also decided
+  inconclusive, ask the user for `keep` or `revert` and run `decide`. A worse `interrupts` guard
+  shared with other experiments (`shared-guard rule`) goes to the user at once: ask and run
+  `decide`. `unproven` means the anomaly did not come back: it is kept, not proven, the anomaly is
+  not reopened and the experiment is not due again; say so in those words, never as `keep`. An experiment whose metric the script cannot measure (an older record) is also decided
   by the user.
+- **Quality alarms**: show the user each line of the digest's `## Quality alarms` section that holds
+  `→ alarm`, ask which of the named experiments to revert (none is a valid answer), and for each pick
+  run `calibrate decide --alarm '<the guard the line starts with>' --signature <signature>
+  --result revert`. When a line ends in `+N`, the full list is on the `all named:` line after it.
 - **Near-duplicates**: propose which record stays (usually the one seen more often) and, after a
   yes, run `merge`. The folded record becomes `wontfix` and says where it went.
 - **Stale anomalies**: problems seen once and not seen for longer than the stale limit (the
@@ -178,9 +181,10 @@ for the whole batch (step 2), make every change (step 3) and run `fix` once (ste
    once) are past their check date with no verdict, and names the count and the limit: verify or
    decide those first, then declare. It says how many sessions of the kind ran recently and warns
    when they are few; then declare again with `--kind ''` unless the user wants that kind. A line
-   starting with `backlog:` means a sighting metric or guard cannot be judged before the date it
+   starting with `backlog:` means the sighting primary metric cannot be judged before the date it
    names; tell the user, and offer to declare again with a number as the metric and `interrupts`
-   as the guard. It names any reverted attempt on the same target; mention it to the user.
+   as the guard. A line starting with `guard:` means the quality alarm watches the guard; nothing
+   needs to be done. It names any reverted attempt on the same target; mention it to the user.
 
 3. **Make the changes** in their one home, the way that home works, and only what the user agreed to.
 

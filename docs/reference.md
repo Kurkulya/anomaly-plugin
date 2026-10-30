@@ -829,16 +829,17 @@ a section right after Trends, headed `## Quality alarms: last 7 days vs the 28 b
 per session, a rise only)` (`anomaly_loop/alarm.py`). The 7 is `ALARM_DAYS` and the 28 is
 `BASELINE_DAYS`. It is left out when no experiment landed in
 the last 14 days (`ALARM_CANDIDATE_DAYS`). Its candidates are the experiments, one per batch, with a fix day in those 14
-days. For each watched guard (`rework sightings`, `late-catch sightings`) and each session kind a
+days, leaving out those whose result is already `revert`. For each watched guard (`rework sightings`, `late-catch sightings`) and each session kind a
 candidate declares, it reads the sighting rate per session of the last 7 days against the 28 days
 before, with the one-way guard test of ADR-0009 (see Verdict). A line is `alarm` on a real rise
 with at least 2 sightings (`GUARD_MIN_SIGHTINGS`) in the last 7 days, `thin` on a real rise with fewer, `quiet`, or
 `unknown`. An `alarm` or `thin` line shows the two rates with `n=`, the change and chance alone. A
 `thin` line then says it rose by fewer than 2 sightings; an `alarm` line adds the sightings, the
 number of experiments it names (landed in the last 14 days) and the first 3 (`ALARM_NAMES`) of them by signature (then
-`+N`), and ends with `(calibrate: pick which to revert)`. The experiments an `alarm` line names
-are those of its kind or of no kind, the ones guarded by that category first, then the
-earliest fix day. Quiet lines are folded into one `- quiet:` line; unknown ones into one
+`+N`), and ends with `(calibrate: pick which to revert)`. When the line hides names behind `+N`, the
+next line, `  all named: <every name, comma-separated, same order>`, gives the full list. The
+experiments an `alarm` line names are those of its kind or of no kind whose result is not already
+`revert`, the ones guarded by that category first, then the earliest fix day. Quiet lines are folded into one `- quiet:` line; unknown ones into one
 `- cannot judge, <reason>:` line each; kinds that have sessions but no candidate are listed on a
 `- not tested` line. The alarm never writes and never reverts by itself: you pick which
 experiment to revert, none included, with `calibrate decide --alarm`.
@@ -1137,7 +1138,8 @@ matter). Fewer is better for all of them.
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
 
 User corrections and review misses reach the backlog through `observe` as rework and late-catch
-sightings, so those two are the usual guards. Sightings are rare, so a sighting metric is read as
+sightings, so those two are the usual guards; both are watched by the quality alarm (ADR-0054), not
+judged per experiment. Sightings are rare, so a sighting metric is read as
 a rate (sightings over sessions) and tested as the mean of the sightings of each measured
 session, not as a median. A sighting from a session that was not measured still counts in the
 shown rate but not in the test; the reading says how many were left out of the test. With a
@@ -1201,9 +1203,9 @@ sightings, and no count of one or two can prove that a fix worked. So `verify` u
 no baseline. A worse guard still comes first and gives `revert`. Otherwise one or more sightings
 of the anomaly after the fix day (a sighting from a measured session of another kind is left
 out) give `revert`, with the reason that it came back. If there are none, the result is
-`unproven`: kept, but not proven, because chance alone would also explain the quiet. Only a worse guard blocks this; a guard that
-cannot be judged yet (the backlog is too young, or too few sessions or sightings) is named in the
-reason. `unproven` is written like `keep`: the anomaly stays fixed, the experiment is not due
+`unproven`: kept, but not proven, because chance alone would also explain the quiet. Only a worse guard blocks this; an `interrupts`
+guard that cannot be judged yet (too few sessions) is named in the reason; a watched guard is named
+by the watched note. `unproven` is written like `keep`: the anomaly stays fixed, the experiment is not due
 again, and a later sighting reopens the anomaly as it does for any fixed one.
 
 **A shared guard rise** ([ADR-0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md)). Since
@@ -1261,8 +1263,8 @@ or the full guard name) reverts an experiment that a firing alarm line names, wh
 and whether or not it is due. It is refused for a category that is not a watched guard, for any
 `--result` but `revert`, and when no firing line of that guard names the experiment or a member of
 its batch (`firing_alarm` in `anomaly_loop/calibrate.py`). The revert goes into every member of a
-batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result> (`pending` when it has none);
-ADR-0054`.
+batch, and the reason is `reverted by the user on the <guard> alarm (<kind>); it was <old result>; ADR-0054`, with
+`pending` as the old result when it has none.
 
 When the metric is `model-weighted tokens per dispatch <agent>`, `verify` prints up to two more lines
 after the readings. `- sessions skipped for a model with no factor: N` counts the sessions of both

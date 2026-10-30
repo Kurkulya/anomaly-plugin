@@ -62,8 +62,8 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends, upstream,
-               verdict, worklog)
+from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends,
+               upstream, verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
                         QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
@@ -786,7 +786,7 @@ def measurable(anomaly):
     return True
 
 
-ALARM_NAMES = ', '.join(name.removesuffix(' sightings') for name in ALARM_GUARDS)
+ALARM_CATEGORIES = ', '.join(verdict.guard_category(name) for name in ALARM_GUARDS)
 
 
 def firing_alarm(context, members, category, signature):
@@ -794,9 +794,9 @@ def firing_alarm(context, members, category, signature):
     whose names include a member of the batch; RecordError for an unknown category or when no firing line names one;
     `signature` is the one the user passed, named in the refusals."""
     label = f'decide --alarm {category} for {signature}'
-    guard = next((name for name in ALARM_GUARDS if category in (name, name.removesuffix(' sightings'))), None)
+    guard = next((name for name in ALARM_GUARDS if category in (name, verdict.guard_category(name))), None)
     if guard is None:
-        raise RecordError(f'{label}: no alarm of that name; the alarms are: {ALARM_NAMES}')
+        raise RecordError(f'{label}: no alarm of that name; the alarms are: {ALARM_CATEGORIES}')
     signatures = {member.signature for member in members}
     for found in alarm.read_alarms(context):
         if found.guard == guard and found.state == alarm.ALARM and signatures & {a.signature for a in found.names}:
@@ -1019,7 +1019,7 @@ def register(commands, common):
     decide.add_argument('--signature', required=True)
     decide.add_argument('--result', required=True, choices=('keep', 'revert'))
     decide.add_argument('--alarm', help='revert an experiment a firing quality alarm line names (ADR-0054): '
-                                        f'{ALARM_NAMES}; '
+                                        f'{ALARM_CATEGORIES}; '
                                         'takes only --result revert')
     close = action('close', run_close, 'mark anomalies wontfix, or stale with --stale')
     close.add_argument('--signature', action='append', required=True)

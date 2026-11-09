@@ -17,6 +17,9 @@ Precedence, highest first; within a tier the sources are read in the order liste
    Makefile target `deps`; for pubspec.yaml `<tool> test` and `<tool> pub get`, where the tool is
    `flutter` when it declares `sdk: flutter`, else `dart`, and the build_runner command as codegen
    when it names build_runner.
+When no source sets `hook_path`, the git setting `core.hooksPath` of the repository root is the fallback (source
+`git config core.hooksPath`); it counts only when it is a folder inside the root (is_inside), else `hook_path` stays
+unresolved, and a git-config value never raises.
 A command that no source names stays unresolved. `byte_caps` (it prints one `<path> <cap> <size>`
 line per capped file; slice's byte plan runs it) has only the override file as a source.
 
@@ -53,6 +56,7 @@ OVERRIDE = 'override'
 UNRESOLVED = 'unresolved'
 GUESSED = 'guessed from'
 GIT = 'git'
+GIT_CONFIG = 'git config core.hooksPath'
 CORE_DEFAULT = 'core default'
 KNOWN_KEYS = (*REPO_COMMANDS, BASE_KEY, UI_CHECK_KEY, RISK_PATTERNS_KEY, *OVERRIDE_KEYS)   # the override file's keys
 LABEL_LINE = re.compile(r'\s*(?:[-*]\s+)?(?:\*\*)?(verify|e2e|install|codegen|hooks?[ _-]path)(?:\*\*)?\s*:'
@@ -140,11 +144,23 @@ def resolve_commands(root, override):
     for source, _, guessed in sources:
         for command, value in guessed.items():
             commands.setdefault(command, Setting(value, f'{GUESSED} {source}'))
+    if 'hook_path' not in commands:
+        configured = git_hooks_path(root)
+        if configured and is_inside(configured):
+            commands['hook_path'] = Setting(configured, GIT_CONFIG)
     hook = commands.get('hook_path')
     if hook and not is_inside(hook.value):
         raise RecordError(f'hook_path {hook.value!r} from {hook.source}: not a folder inside the repository '
                           '(it is absolute, holds a space, or leaves the root with ..)')
     return {command: commands.get(command, Setting('', UNRESOLVED)) for command in REPO_COMMANDS}
+
+
+def git_hooks_path(root):
+    """The `core.hooksPath` setting of the repository at `root`, '' when it is not set or git cannot be run."""
+    try:
+        return gitrepo.run(root, 'config', '--get', 'core.hooksPath', check=False).stdout.strip()
+    except gitrepo.GitError:
+        return ''
 
 
 def is_inside(folder):

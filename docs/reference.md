@@ -249,7 +249,9 @@ the repository root. `hook_path` is not a command: it is a folder relative to th
 root (for example a folder of hook shims), which `build` passes as
 `git -c core.hooksPath=<worktree>/<hook_path> commit`. A `hook_path` that is absolute, holds a
 space or leaves the root with `..` stops `ports` with one `anomaly:` line naming where it came
-from. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap, derived from the actor budgets (ADR-0050); slice runs it
+from. When no source below sets `hook_path`, the git setting `core.hooksPath` of the repository
+root is the fallback (source `git config core.hooksPath`); it counts only when it is a folder
+inside the root, else `hook_path` stays unresolved. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap, derived from the actor budgets (ADR-0050); slice runs it
 for its byte plan. It comes only from the override file, else it is unresolved: no repository
 file names it and nothing guesses it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
@@ -1996,11 +1998,11 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     `Metrics:` lines, summed (`ticket.metric_counts` reads them); `Docs gate: <text>` when
     `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
     `ci` port is on its core default.
-  - How to review: the line `Review the merge commits one at a time, in order:`, then one
-    `- <subject>` line per merge commit on the first-parent chain of the current branch that is not
-    on the base, oldest first (`mr.merge_subjects`). The base is the local ref `origin/<repo base>`
+  - How to review: the line `Review the commits one at a time, in order:`, then one
+    `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that
+    is not on the base, oldest first (`mr.review_subjects`). The base is the local ref `origin/<repo base>`
     when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
-    is no such merge commit. When neither names a commit, the body is an error naming How to review and the base.
+    is no such commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
 - **Ad-hoc ticket.** The light-path body has two sections: Why (the ticket's

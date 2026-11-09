@@ -6,7 +6,7 @@ Writes the MR body to a file (bodies go through files, ADR-0007). The file start
 and a blank line; the body follows, in markdown (`## <Section>`). A work unit folder gives `<folder>/mr-body.md`; an
 ad-hoc ticket gives the sibling file `<ticket name>.mr-body.md` in `.anomaly/adhoc/`; a file target outside that
 folder is refused. Facts come only from the ticket files, the AC file (`stories.md`, ADR-0011), `decisions.md`,
-the finish file (`finish.md`, written by `mr finish`) and the merge commit subjects of the branch, or, for an ad-hoc
+the finish file (`finish.md`, written by `mr finish`) and the first-parent commit subjects of the branch, or, for an ad-hoc
 ticket, the subjects of the non-merge commits of its branch; never the diff.
 
 The title: the type is the part of the current branch name before the first `/` when it is an Angular type, else
@@ -19,8 +19,8 @@ A work unit body has these sections, each left out when it has no facts: Why (th
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
-`Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the merge commits one at a time, in order:`,
-then one `- <subject>` line per merge commit on the first-parent chain of the current branch that is not on the base,
+`Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
+then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
 error). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
@@ -120,7 +120,7 @@ DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source o
 NO_OPEN = re.compile(r'none\.?', re.I)
 WHY_KEY = 'Why'
 WHAT_TO_BUILD_KEY = 'What to build'
-HOW_TO_REVIEW_LINE = 'Review the merge commits one at a time, in order:'
+HOW_TO_REVIEW_LINE = 'Review the commits one at a time, in order:'
 
 
 def register(commands, common):
@@ -246,7 +246,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     finish_path = folder / FINISH_FILE
     check_finish_file(finish_path, 'mr body')
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
-    review = [] if draft else [f'- {fact}' for fact in facts(merge_subjects(repo, resolution.layer.base.value))]
+    review = [] if draft else [f'- {fact}' for fact in facts(review_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
@@ -283,14 +283,14 @@ def branch_subjects(repo, base):
     return done.stdout.splitlines()
 
 
-def merge_subjects(repo, base):
-    """The subjects of the merge commits on the first-parent chain of the current branch that are not on the base,
-    oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`; when
+def review_subjects(repo, base):
+    """The subjects of every commit (merge or not) on the first-parent chain of the current branch that is not on the
+    base, oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`; when
     neither names a commit it is an error that names How to review and the base."""
     start = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}') or gitrepo.resolve_commit(repo, base)
     if start is None:
         raise RecordError(f'How to review: neither refs/remotes/origin/{base} nor {base} names a commit in {repo}')
-    done = gitrepo.run(repo, 'log', '--first-parent', '--merges', '--reverse', '--format=%s', '--end-of-options',
+    done = gitrepo.run(repo, 'log', '--first-parent', '--reverse', '--format=%s', '--end-of-options',
                        f'{start}..HEAD')
     return done.stdout.splitlines()
 

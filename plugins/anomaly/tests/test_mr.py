@@ -48,7 +48,7 @@ ATTRIBUTION = ('co-authored-by', 'generated with')
 TRAILER = 'Co-Authored-By: Helper <helper@example.invalid>'
 PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
 INTEGRATION = 'feat/widget-list-unit'   # the integration branch of the unit fixture, cut from main
-HOW_TO_REVIEW = 'Review the merge commits one at a time, in order:'
+HOW_TO_REVIEW = 'Review the commits one at a time, in order:'
 TICKET_MERGES = (f'chore({KEY}): merge 01-alpha', f'chore({KEY}): merge 02-bravo')   # the subjects of the two ticket merges
 MAIN_MERGE = 'chore: merge main into the integration branch'
 SIDE_MERGE = 'chore: merge the side work'
@@ -225,25 +225,32 @@ class BodyTest(UnitCase):
         self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
         self.assertIn('no CI ran', body)
 
-    def test_how_to_review_lists_a_merge_of_main_and_not_a_plain_commit_or_a_merge_of_a_second_parent(self):
+    def test_how_to_review_lists_a_merge_of_main_and_not_a_merge_of_a_second_parent(self):
         """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
-        merge of its own; only the merges on the first-parent chain are listed."""
+        merge of its own; the second-parent merge is not listed."""
         folder = self.unit()
         self.add_history()
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['how to review'],
-                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, MAIN_MERGE, SIDE_MERGE))], body)
-        self.assertNotIn(PLAIN_COMMIT, body)
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, MAIN_MERGE, PLAIN_COMMIT, SIDE_MERGE))],
+                         body)
         self.assertNotIn(INNER_MERGE, body)
 
-    def test_how_to_review_is_left_out_when_the_range_holds_no_merge_commit(self):
+    def test_how_to_review_lists_a_direct_commit_on_the_branch_after_the_merges_oldest_first(self):
+        """Every first-parent commit not on the base is listed: the ticket merges, then a direct commit."""
+        folder = self.unit()
+        self.commit_file('plain', PLAIN_COMMIT)
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['how to review'],
+                         [HOW_TO_REVIEW, *(f'- {subject}' for subject in (*TICKET_MERGES, PLAIN_COMMIT))], body)
+
+    def test_how_to_review_lists_the_one_plain_commit_when_the_range_holds_no_merge_commit(self):
         """AC-14: the base is moved onto the ticket merges and one plain commit follows them."""
         folder = self.unit()
         self.repo.git('branch', '-f', 'main', INTEGRATION)
         self.commit_file('plain', PLAIN_COMMIT)
         _, body = self.body_of(folder)
-        self.assertNotIn('how to review', sections(body), body)
-        self.assertNotIn('Review the merge commits', body)
+        self.assertEqual(sections(body)['how to review'], [HOW_TO_REVIEW, f'- {PLAIN_COMMIT}'], body)
         self.assertTrue(sections(body)['what changed'], body)
 
     def test_how_to_review_counts_from_the_origin_ref_of_the_base_when_it_exists_else_from_the_base(self):

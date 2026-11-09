@@ -588,6 +588,12 @@ class RepoLayerTest(PortsCase):
         self.repo.write('CLAUDE.md', 'verify: `run-all`\n')
         self.assertEqual(self.commands()['verify'], ('run-all', 'CLAUDE.md'))
 
+    def test_hook_path_falls_back_to_the_git_hooks_path_setting_and_an_explicit_line_still_wins(self):
+        self.repo.git('config', 'core.hooksPath', '.vite-hooks/_')
+        self.assertEqual(self.commands()['hook_path'][0], '.vite-hooks/_')
+        self.write_override('demo', 'hook_path: .githooks')
+        self.assertEqual(self.commands()['hook_path'], ('.githooks', 'override'))
+
     def test_byte_caps_comes_only_from_the_override_file_not_from_claude_md_or_a_package_json_script(self):
         """AC-29, D-46: a CLAUDE.md line and a package.json script named `byte_caps` leave it unresolved."""
         self.repo.write('CLAUDE.md', 'byte_caps: `x`\n')

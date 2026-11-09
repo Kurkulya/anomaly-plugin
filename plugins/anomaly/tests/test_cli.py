@@ -2389,6 +2389,14 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no slice sentence asks one approval for the byte cap raises')
         self.one(self.sentences('skills/slice/SKILL.md'), [r'\bunset\b', r'\bskip\b', r'\blist\b'], 'no slice sentence skips the list when byte_caps is unset')
 
+    def test_worktree_copies_the_hook_path_folder_from_the_main_checkout_before_the_first_commit_when_the_worktree_lacks_it(self):
+        self.one(self.sentences('skills/build/WORKTREE.md'), [r'hook_path|hooks folder', r'main checkout', r'\bcopy\b|\bcopies\b', r'first commit'],
+                 'no WORKTREE.md sentence copies the hook_path folder from the main checkout before the first commit')
+
+    def test_plan_spec_tool_claims_need_the_installed_library_source_for_a_library_mechanism_or_it_is_a_blocker(self):
+        self.one(self.sentences('skills/review/plan-spec.md'), [r'mechanism', r'librar', r'installed[^.;]*source|source[^.;]*installed|rule sentence', r'\bBlocker\b'],
+                 'no plan-spec.md sentence makes a D-n naming a library mechanism cite the installed source, else a Blocker')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -84,7 +84,8 @@ def build_parser(argv=None):
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--home', help='home folder (durable loop data; default: env '
                                        f'CLAUDE_PLUGIN_OPTION_HOME, then {paths.DEFAULT_HOME})')
-    common.add_argument('--data', help='throwaway state folder (default: env CLAUDE_PLUGIN_DATA; no fallback)')
+    common.add_argument('--data', help='throwaway state folder (default: env CLAUDE_PLUGIN_DATA, then '
+                                       "the installed plugin's own data folder; else no fallback)")
     parser = Parser(prog='anomaly', description='Feedback loop helpers for Claude Code.')
     commands = parser.add_subparsers(dest='command', required=True, metavar='command')
     for module in command_modules((module_name,) if module_name else COMMANDS):

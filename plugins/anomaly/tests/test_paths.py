@@ -72,6 +72,22 @@ class DataTest(PathsBase):
         self.assertIn('--data', message)
         self.assertIn('CLAUDE_PLUGIN_DATA', message)
 
+    def test_installed_plugin_falls_back_to_its_data_folder_named_by_plugin_and_marketplace(self):
+        plugins = self.root / '.claude' / 'plugins'
+        plugin_root = plugins / 'cache' / 'my.market' / 'tool' / 'abc123'
+        expected = plugins / 'data' / 'tool-my-market'
+        self.assertEqual(paths.resolve_data(None, {}, self.home, plugin_root), expected)
+        self.assertEqual(paths.resolve_optional_data(None, {}, self.home, plugin_root), expected)
+        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        self.assertEqual(paths.resolve_data(None, env, self.home, plugin_root), self.root / 'from-env')
+
+    def test_plugin_outside_a_plugin_cache_has_no_fallback(self):
+        plugin_root = self.root / 'checkout' / 'plugins' / 'anomaly'
+        with self.assertRaises(paths.PathError) as raised:
+            paths.resolve_data(None, {}, self.home, plugin_root)
+        self.assertIn('no data folder', str(raised.exception))
+        self.assertIsNone(paths.resolve_optional_data(None, {}, self.home, plugin_root))
+
     def test_unfilled_placeholder_is_an_error_not_a_folder_name(self):
         with self.assertRaises(paths.PathError):
             paths.resolve_data('${CLAUDE_PLUGIN_DATA}', {}, self.home)

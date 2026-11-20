@@ -113,8 +113,15 @@ the loop).
 
 How the folders are found: `--home` falls back to the environment variable
 `CLAUDE_PLUGIN_OPTION_HOME` (set for hooks only), then `~/.claude/anomaly`. `--data` falls
-back to `CLAUDE_PLUGIN_DATA` (also set for hooks only, not for Bash commands); with neither,
-the command stops with an error. `--projects` (the transcript root) falls back to
+back to `CLAUDE_PLUGIN_DATA` (also set for hooks only, not for Bash commands), then, when the
+script runs from an installed copy (`<plugins>/cache/<marketplace>/<plugin>/<version>`), to the
+data folder Claude Code gives that plugin: `<plugins>/data/<id>`, where `<id>` is
+`<plugin>@<marketplace>` with every character other than a letter, a digit, `_` or `-` replaced
+by `-`. So a skill command passes no `--data`. From a checkout there is no such folder: with
+neither `--data` nor the variable, the command stops with an error. An input file option
+(`observe apply --file`, `assess` `--source-file` and `--body-file`) that gets a bare file name
+which is no file in the working folder reads the file of that name in the data folder, so a
+skill command names such a file without the folder's path. `--projects` (the transcript root) falls back to
 `ANOMALY_PROJECTS`, then `~/.claude/projects`. `--user-config` (your Claude Code folder, used by
 the digest and calibrate) falls back to `ANOMALY_USER_CONFIG`, then `~/.claude`.
 
@@ -2854,7 +2861,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   are, and a failed commit leaves the line written and says so.
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
-  in the data folder (`--data` or `CLAUDE_PLUGIN_DATA`; throwaway, never home) and prints
+  in the data folder (see Configuration for how it is found; throwaway, never home) and prints
   `start: <key> <stage> <time>`, then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then the addenda of the skill named by the stage and of the
   agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`

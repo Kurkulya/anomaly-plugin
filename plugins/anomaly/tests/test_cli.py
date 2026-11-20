@@ -2279,7 +2279,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_conduct_runs_measure_quiet_once_then_prints_the_report_of_conduct_next_with_no_conduct_status_call_and_a_nonzero_exit_stops_nothing(self):
         lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
         self.assertEqual(len(lines), 1, lines)
-        self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data "${CLAUDE_PLUGIN_DATA}"' in lines[0], lines)
+        self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data' not in lines[0], lines)
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')

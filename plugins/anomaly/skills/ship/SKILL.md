@@ -13,7 +13,7 @@ Explicit request only (user or `conduct`), draft or ready. `<target>`: a work un
 One plain command each, exactly this form: no chains, inline code or redirection. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<checkout>`: the integration branch's (light path: the start branch's). `<main>`: the first path of `git -C <checkout> worktree list`. [N12]
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> ship --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> ship --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check pre-push <target> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr reviewed <work unit folder> <head> --repo <checkout>
@@ -29,7 +29,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <head> --home '${user
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr ready <target> --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr show <target> --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup <target> --repo <main> --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage ship --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage ship --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}'
 ```
 
 ## Steps

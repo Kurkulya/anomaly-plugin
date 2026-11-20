@@ -395,6 +395,13 @@ class BatchShapeTest(ObserveCase):
         self.assertEqual(code, 2)
         self.assertTrue(err.startswith('anomaly: '))
 
+    def test_a_bare_batch_file_name_is_read_from_the_data_folder(self):
+        write_text(self.batch_path, 'not json')
+        code, _, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', self.batch_path.name,
+                               '--data', str(self.batch_path.parent))
+        self.assertEqual(code, 2)
+        self.assertIn('not valid JSON', err)
+
     def test_an_empty_batch_writes_nothing(self):
         code, out, _ = self.apply()
         self.assertEqual(code, 0)

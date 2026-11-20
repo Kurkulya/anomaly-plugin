@@ -13,11 +13,11 @@ Changes no source; issue and log sources: read only. Bracket ids: rule trace. Sm
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. [as build N12] `<key>` is `<date>-<slug>`. Use one slug for `worklog start`, `--slug` and `worklog add`; if the stem `ticket adhoc` prints differs, use it for `worklog add`. [N3] `<checkout>` is the repo of the bug.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> diagnose --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> diagnose --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket adhoc --from <draft file> --slug <slug> --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <ticket> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage diagnose --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <ticket> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage diagnose --session ${CLAUDE_SESSION_ID} --home '${user_config.home}'
 ```
 
 ## Steps

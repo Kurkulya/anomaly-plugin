@@ -16,9 +16,9 @@ No tickets, tests, reviews or docs: it never dispatches the test writer or a rev
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> explore --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> explore --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage explore --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage explore --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}'
 ```
 
 ## Start

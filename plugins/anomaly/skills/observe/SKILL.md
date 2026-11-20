@@ -23,8 +23,8 @@ change them. Keep the quoting exactly as written: the home value stays in single
 the script then falls back to the default home. If `python` is not found, try `python3`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file "${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --file "observe-batch-${CLAUDE_SESSION_ID}.json"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit folder> --stage observe '<event>'
 ```
 
@@ -37,8 +37,8 @@ mode. This is how you find out which anomalies exist.
 If its output has a line that starts with `profile:`, the profile lacks some keys. Repeat that
 line once, as it is, and carry on; do not ask the user to fix it now.
 
-**`apply`** records one batch. Write the batch as JSON to the file named in the command (use the
-Write tool), then run it. The file name holds the session id, so parallel sessions never share a
+**`apply`** records one batch. Write the batch as JSON to `${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json` (use the
+Write tool), then run it; the command names that file by its name alone. The file name holds the session id, so parallel sessions never share a
 file. The Write tool refuses to overwrite a file it has not read, so when the file already exists
 (an earlier run in this session), Read it first, then write the new batch. Never feed the batch
 through standard input or a heredoc. Every key is optional:

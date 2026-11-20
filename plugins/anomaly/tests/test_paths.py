@@ -72,6 +72,22 @@ class DataTest(PathsBase):
         self.assertIn('--data', message)
         self.assertIn('CLAUDE_PLUGIN_DATA', message)
 
+    def test_installed_plugin_falls_back_to_its_data_folder_named_by_plugin_and_marketplace(self):
+        plugins = self.root / '.claude' / 'plugins'
+        plugin_root = plugins / 'cache' / 'my.market' / 'tool' / 'abc123'
+        expected = plugins / 'data' / 'tool-my-market'
+        self.assertEqual(paths.resolve_data(None, {}, self.home, plugin_root), expected)
+        self.assertEqual(paths.resolve_optional_data(None, {}, self.home, plugin_root), expected)
+        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        self.assertEqual(paths.resolve_data(None, env, self.home, plugin_root), self.root / 'from-env')
+
+    def test_plugin_outside_a_plugin_cache_has_no_fallback(self):
+        plugin_root = self.root / 'checkout' / 'plugins' / 'anomaly'
+        with self.assertRaises(paths.PathError) as raised:
+            paths.resolve_data(None, {}, self.home, plugin_root)
+        self.assertIn('no data folder', str(raised.exception))
+        self.assertIsNone(paths.resolve_optional_data(None, {}, self.home, plugin_root))
+
     def test_unfilled_placeholder_is_an_error_not_a_folder_name(self):
         with self.assertRaises(paths.PathError):
             paths.resolve_data('${CLAUDE_PLUGIN_DATA}', {}, self.home)
@@ -108,6 +124,27 @@ class OptionalDataTest(PathsBase):
     def test_a_given_folder_inside_home_is_still_an_error(self):
         with self.assertRaises(paths.PathError):
             paths.resolve_optional_data(str(self.home / 'state'), {}, self.home)
+
+
+class InputFileTest(PathsBase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.root / 'home'
+        self.data = self.root / 'data'
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+
+    def test_a_bare_name_that_is_no_file_here_is_the_file_of_that_name_in_the_data_folder(self):
+        self.assertEqual(paths.resolve_input('batch.json', str(self.data), {}, self.home),
+                         str(self.data / 'batch.json'))
+
+    def test_a_path_a_file_here_standard_input_and_no_data_folder_stay_as_given(self):
+        (self.root / 'here.json').write_text('{}', encoding='utf-8')
+        nested = str(Path('sub') / 'batch.json')
+        for source, option in ((nested, str(self.data)), ('here.json', str(self.data)), ('-', str(self.data)),
+                               (None, str(self.data)), ('batch.json', None)):
+            with self.subTest(source=source, option=option):
+                self.assertEqual(paths.resolve_input(source, option, {}, self.home), source)
 
 
 class NoticeTest(PathsBase):

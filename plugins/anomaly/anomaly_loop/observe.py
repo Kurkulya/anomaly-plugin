@@ -398,7 +398,7 @@ def run_list(args, environ):
 
 def run_apply(args, environ):
     home = paths.resolve_home(args.home, environ)
-    batch = parse_batch(read_batch(args.file), args.today)
+    batch = parse_batch(read_batch(paths.resolve_input(args.file, args.data, environ, home)), args.today)
     for line in apply_batch(home, batch, args.today):
         print(line)
     return 0

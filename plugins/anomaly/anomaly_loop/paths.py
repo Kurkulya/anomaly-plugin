@@ -2,9 +2,11 @@
 
 home   durable data (metrics.jsonl, profile.md): option --home, env CLAUDE_PLUGIN_OPTION_HOME,
        then ~/.claude/anomaly.
-data   throwaway state (scan state, prompt cache): option --data, then env CLAUDE_PLUGIN_DATA.
-       There is no default, and a data folder inside home is an error: throwaway state must
-       never land in home. Commands that can work without it use resolve_optional_data (None).
+data   throwaway state (scan state, prompt cache): option --data, then env CLAUDE_PLUGIN_DATA,
+       then, when this plugin runs from a plugin cache, the data folder Claude Code gives it
+       (installed_data). Outside a plugin cache there is no default, and a data folder inside
+       home is an error: throwaway state must never land in home. Commands that can work
+       without it use resolve_optional_data (None).
 user config   the user's Claude Code folder: option, env ANOMALY_USER_CONFIG, then ~/.claude.
 plugin root   this plugin's folder: option, env CLAUDE_PLUGIN_ROOT, then the folder that holds
               this package.
@@ -30,6 +32,7 @@ PROJECTS_ENV = 'ANOMALY_PROJECTS'
 USER_CONFIG_ENV = 'ANOMALY_USER_CONFIG'
 PLUGIN_ROOT_ENV = 'CLAUDE_PLUGIN_ROOT'
 UNFILLED = re.compile(r'\$\{[^{}]*\}')
+NOT_ID = re.compile(r'[^A-Za-z0-9_-]')
 
 
 class PathError(Exception):
@@ -65,8 +68,20 @@ def home_notice(option, environ):
     return f'home: placeholder unfilled, using {resolve_home(option, environ)}'
 
 
-def resolve_data(option, environ, home):
-    value = first_value(option, environ.get(DATA_ENV))
+def installed_data(plugin_root):
+    """The data folder Claude Code gives an installed plugin, from the plugin's own folder
+    <plugins>/cache/<marketplace>/<plugin>/<version>: <plugins>/data/<id>, where <id> is
+    <plugin>@<marketplace> with every character other than a letter, digit, _ or - replaced by -.
+    None when the folder is not in a plugin cache (a repo checkout)."""
+    parts = Path(plugin_root).parts
+    if len(parts) < 5 or parts[-5:-3] != ('plugins', 'cache'):
+        return None
+    marketplace, plugin = parts[-3], parts[-2]
+    return str(Path(*parts[:-4], 'data', NOT_ID.sub('-', f'{plugin}@{marketplace}')))
+
+
+def resolve_data(option, environ, home, plugin_root=DEFAULT_PLUGIN_ROOT):
+    value = first_value(option, environ.get(DATA_ENV), installed_data(plugin_root))
     if value is None:
         raise PathError(f'no data folder: pass --data or set {DATA_ENV} '
                         '(scan state and the prompt cache are never written into home)')
@@ -77,11 +92,21 @@ def resolve_data(option, environ, home):
     return data
 
 
-def resolve_optional_data(option, environ, home):
+def resolve_optional_data(option, environ, home, plugin_root=DEFAULT_PLUGIN_ROOT):
     """The data folder like resolve_data, or None when none is given (for readers that can work without it)."""
-    if first_value(option, environ.get(DATA_ENV)) is None:
+    if first_value(option, environ.get(DATA_ENV), installed_data(plugin_root)) is None:
         return None
-    return resolve_data(option, environ, home)
+    return resolve_data(option, environ, home, plugin_root)
+
+
+def resolve_input(source, option, environ, home):
+    """The input file `source` as given, or, for a bare file name that is no file in the working
+    folder, the file of that name in the data folder when there is one. So a command line can name
+    a file a skill wrote into the data folder without the folder's path. `-` and None stay."""
+    if source in (None, '-') or Path(source).name != source or Path(source).is_file():
+        return source
+    data = resolve_optional_data(option, environ, home)
+    return source if data is None else str(data / source)
 
 
 def resolve_projects(option, environ):

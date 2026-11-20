@@ -15,18 +15,18 @@ Explicit request only. [AC-15] One work unit = one branch = one MR. [O2] State l
 One plain command each, exactly this form: no chains, inline code, heredoc or redirection. Free text in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. [N12]
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> conduct --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <key> conduct --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <main>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <unit>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <unit>/NN --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket show <unit>/NN --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <unit>/NN
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <unit>/NN '<claim and what is true now>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <file> --after <AC-n/D-n/T-n> '<text>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket open <unit>/NN '<still open, or none>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit> --stage conduct '<event>' '<next event>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <tip> --max-min 30 --home '${user_config.home}' --repo <wt>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage conduct --session ${CLAUDE_SESSION_ID} --docs <unit> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --quiet --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage conduct --session ${CLAUDE_SESSION_ID} --docs <unit> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --quiet --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" conduct next <unit> --json --context <estimate> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr reviewed <unit> <tip> --repo <wt>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr verified <unit> <tip> --repo <wt>

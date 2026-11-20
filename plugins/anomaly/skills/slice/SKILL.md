@@ -14,13 +14,13 @@ Started by the user as `/anomaly:slice <work unit>`; the model never starts it. 
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> slice --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> slice --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check slice <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check slice <work unit folder> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" risk --paths <path> --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work unit folder> --stage slice '<text>' --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage slice --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket gate <ticket> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work unit folder> --stage slice '<text>' --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage slice --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}'
 ```
 
 ## Before it writes

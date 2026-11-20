@@ -14,9 +14,9 @@ Started by the user as `/anomaly:interview`; the model never starts it. [GM1, GW
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> interview --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <work unit> interview --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage interview --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work unit> --stage interview --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}'
 ```
 
 ## Before round 1

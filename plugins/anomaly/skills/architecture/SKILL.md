@@ -24,9 +24,9 @@ Per area: [lesson-outline](reference/lesson-outline.md). Before pass two:
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<date>` is the run's `YYYY-MM-DD`; `<unit folder>` is `.anomaly/architecture-<date>/` in the audited repo. `docs scan` reads the whole repo; the empty range `HEAD..HEAD` marks no line `[touched]`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start architecture-<date> architecture --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start architecture-<date> architecture --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" docs scan HEAD..HEAD --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature architecture-<date> --stage architecture --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature architecture-<date> --stage architecture --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}'
 ```
 
 ## Ground rules

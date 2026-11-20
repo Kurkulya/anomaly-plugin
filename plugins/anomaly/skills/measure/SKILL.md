@@ -16,7 +16,7 @@ single quotes; the script
 then falls back to the default home.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}'
 ```
 
 - If `python` is not found, try `python3`.

@@ -13,7 +13,7 @@ Explicit request only (user or `conduct`). [I35] Read only the ticket and `seams
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<checkout>` is the integration branch's checkout. Every `.anomaly` edit goes through the CLI, never Write, Edit or the shell, except the `<key>-repro` script `diagnose` writes. [N12, I39]
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build start <unit folder>/NN --feature <work-unit key> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <a repo checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build start <unit folder>/NN --feature <work-unit key> --ticket <NN> --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket adhoc '<task>' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <work-unit folder>
@@ -24,10 +24,10 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci log <integration tip> --hom
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" seams prune <seams.md> --merge <merge sha> --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" seams add <seams.md> --name '<seam>' --owner '<owner>' --replaces '<old way>' --ticket <NN>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build close <unit folder>/NN --feature <work-unit key> --session ${CLAUDE_SESSION_ID} --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --model-pick-accepted <n> --model-pick-rejected <n> --model-pick-wide-accepted <n> --model-pick-wide-rejected <n> --docs <work-unit folder> --ticket <NN> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --repo <checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build close <unit folder>/NN --feature <work-unit key> --session ${CLAUDE_SESSION_ID} --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --model-pick-accepted <n> --model-pick-rejected <n> --model-pick-wide-accepted <n> --model-pick-wide-rejected <n> --docs <work-unit folder> --ticket <NN> --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <work-unit folder> --stage build '<event>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file <printed path>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" lens tally sum --session ${CLAUDE_SESSION_ID} --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --file <printed path>
 ```
 
 ## Start

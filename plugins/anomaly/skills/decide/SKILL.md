@@ -16,9 +16,9 @@ all 3 stress lenses. The lens rules are in the `anomaly:stress` agent; this file
 One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> decide --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> decide --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage decide --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage decide --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}'
 ```
 
 **Paths.** `<checkout>` is the root of the repo the choice is for (ask when the session is not in

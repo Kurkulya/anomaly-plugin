@@ -32,8 +32,8 @@ How to pass text to the script, so that no quote or `$` in it can break the comm
   go in single quotes with `'` written as `'\''`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --source '<link>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --source-file "${CLAUDE_PLUGIN_DATA}/assess-source-${CLAUDE_SESSION_ID}.txt"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --source '<link>'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --source-file "${CLAUDE_PLUGIN_DATA}/assess-source-${CLAUDE_SESSION_ID}.txt"
 ```
 
 Use the first form for a link and the second for anything else.
@@ -100,7 +100,7 @@ an anomaly signature or a target. The script adds each signature's score at asse
 itself. For `--source`, pass the link, or for a text the value of the `key:` line from step 1.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess record --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file "${CLAUDE_PLUGIN_DATA}/assess-body-${CLAUDE_SESSION_ID}.txt"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess record --home '${user_config.home}' --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file "${CLAUDE_PLUGIN_DATA}/assess-body-${CLAUDE_SESSION_ID}.txt"
 ```
 
 For `adopt`, add the drafted experiment to the same command:

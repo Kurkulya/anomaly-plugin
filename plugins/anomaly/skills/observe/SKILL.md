@@ -23,8 +23,8 @@ change them. Keep the quoting exactly as written: the home value stays in single
 the script then falls back to the default home. If `python` is not found, try `python3`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file "${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json"
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --file "${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit folder> --stage observe '<event>'
 ```
 

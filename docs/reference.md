@@ -118,7 +118,10 @@ script runs from an installed copy (`<plugins>/cache/<marketplace>/<plugin>/<ver
 data folder Claude Code gives that plugin: `<plugins>/data/<id>`, where `<id>` is
 `<plugin>@<marketplace>` with every character other than a letter, a digit, `_` or `-` replaced
 by `-`. So a skill command passes no `--data`. From a checkout there is no such folder: with
-neither `--data` nor the variable, the command stops with an error. `--projects` (the transcript root) falls back to
+neither `--data` nor the variable, the command stops with an error. An input file option
+(`observe apply --file`, `assess` `--source-file` and `--body-file`) that gets a bare file name
+which is no file in the working folder reads the file of that name in the data folder, so a
+skill command names such a file without the folder's path. `--projects` (the transcript root) falls back to
 `ANOMALY_PROJECTS`, then `~/.claude/projects`. `--user-config` (your Claude Code folder, used by
 the digest and calibrate) falls back to `ANOMALY_USER_CONFIG`, then `~/.claude`.
 

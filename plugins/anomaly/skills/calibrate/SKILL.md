@@ -22,9 +22,9 @@ script then falls back to the default home. If `python` is not found, try `pytho
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" digest --home '${user_config.home}' --plugin-root "${CLAUDE_PLUGIN_ROOT}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" calibrate <action> --home '${user_config.home}' --plugin-root "${CLAUDE_PLUGIN_ROOT}" <options>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" upstream tuning|defect <signature> --home '${user_config.home}' --plugin-root "${CLAUDE_PLUGIN_ROOT}" [--comment <number> | --create]
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" digest --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" calibrate <action> --home '${user_config.home}' <options>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" upstream tuning|defect <signature> --home '${user_config.home}' [--comment <number> | --create]
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
 ```
 

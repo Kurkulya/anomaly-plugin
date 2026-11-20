@@ -261,6 +261,18 @@ class FileOptionsTest(HomeCase):
         self.assertIn('assess: seen before', out)
         self.assertIn('idea: from-files', out)
 
+    def test_a_bare_file_name_is_read_from_the_data_folder(self):
+        self.file('data/source.txt', self.TEXT)
+        self.file('data/body.txt', 'A plain note.\n')
+        code, _, err = self.run_assess('record', '--slug', 'from-data', '--source-file', 'source.txt',
+                                       '--body-file', 'body.txt', '--verdict', 'reject',
+                                       '--data', str(Path(self.tmp.name) / 'data'))
+        self.assertEqual((code, err), (0, ''))
+        idea = ideas.load_ideas(self.home)[0]
+        self.assertEqual((idea.source, idea.body), (assess.source_key(self.TEXT), 'A plain note.'))
+        _, out, _ = self.run_assess('check', '--source-file', 'source.txt', '--data', str(Path(self.tmp.name) / 'data'))
+        self.assertIn('idea: from-data', out)
+
     def test_a_file_with_a_link_is_keyed_as_a_link(self):
         _, out, _ = self.run_assess('check', '--source-file', self.file('s.txt', 'https://example.com/a?utm_x=1\n'))
         self.assertIn('key: https://example.com/a', out)

@@ -99,6 +99,16 @@ def resolve_optional_data(option, environ, home, plugin_root=DEFAULT_PLUGIN_ROOT
     return resolve_data(option, environ, home, plugin_root)
 
 
+def resolve_input(source, option, environ, home):
+    """The input file `source` as given, or, for a bare file name that is no file in the working
+    folder, the file of that name in the data folder when there is one. So a command line can name
+    a file a skill wrote into the data folder without the folder's path. `-` and None stay."""
+    if source in (None, '-') or Path(source).name != source or Path(source).is_file():
+        return source
+    data = resolve_optional_data(option, environ, home)
+    return source if data is None else str(data / source)
+
+
 def resolve_projects(option, environ):
     return expand(first_value(option, environ.get(PROJECTS_ENV), DEFAULT_PROJECTS))
 

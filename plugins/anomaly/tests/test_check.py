@@ -410,6 +410,7 @@ class StatOnlyDirtyTest(CheckTestCase):
         later = path.stat().st_mtime + 60
         write_text(path, 'code v1\n')   # the same bytes as the commit
         os.utime(path, (later, later))
+        self.assertTrue(self.dirty(), 'the fixture should leave the file dirty by its stat only')
         (self.repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
         assert_cli_error(self, self.check(), 'update-index')
 

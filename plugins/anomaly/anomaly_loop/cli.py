@@ -54,6 +54,7 @@ COMMAND_MODULES = {
     'upstream': 'upstream',
     'build': 'bundle',
     'review': 'bundle',
+    'scratch': 'scratch',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

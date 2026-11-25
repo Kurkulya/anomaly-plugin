@@ -402,6 +402,16 @@ class BatchShapeTest(ObserveCase):
         self.assertEqual(code, 2)
         self.assertIn('not valid JSON', err)
 
+    def test_a_batch_at_the_scratch_path_is_applied_with_no_data_folder(self):
+        code, out, err = run_cli('scratch', 'observe-batch.json', environ={'TMPDIR': str(self.root / 'temp')})
+        self.assertEqual((code, err), (0, ''))
+        batch = Path(out.strip())
+        self.assertEqual(batch, self.root / 'temp' / 'anomaly' / 'observe-batch.json')
+        write_batch(batch, sightings=[observed()])
+        code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', str(batch), environ={})
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('logged: slow-check (new)', out.splitlines())
+
     def test_an_empty_batch_writes_nothing(self):
         code, out, _ = self.apply()
         self.assertEqual(code, 0)

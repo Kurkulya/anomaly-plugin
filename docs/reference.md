@@ -102,7 +102,8 @@ after the first run: `measure` prints the metrics file it wrote.
 | Where | What | Location |
 |---|---|---|
 | home | durable: anomalies, ideas, metrics, lens, session-kind and work-unit lines, profile (see Data layout) | `userConfig.home` |
-| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`), and the per-session files the skills write (`<skill>-<purpose>-<session>.<ext>`: `observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) | `${CLAUDE_PLUGIN_DATA}` |
+| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
+| temp folder | the per-session files the skills write with the Write tool (`<skill>-<purpose>-<session>.<ext>`: `observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`), at the path `scratch` prints; never under the plugins folder, where a guard hook may refuse a Write tool call | `<temp>/anomaly` |
 
 The data folder must not be inside home: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because home is the one folder a hook
@@ -2939,6 +2940,19 @@ text that is empty or has a line break, and a `log.md` that is a symlink stop th
 (from 1); a single refused text keeps the message `the text`. Put `--` before a text that starts with `-`. Cost numbers do not belong
 in `log.md`; the command does not check this.
 
+### scratch
+
+```
+python plugins/anomaly/scripts/anomaly.py scratch <name>
+```
+
+Prints the absolute path `<temp>/anomaly/<name>` and makes the folder. `<temp>` is the environment
+variable `TMPDIR`, then `TEMP`, then `TMP`, then the system temp folder. `<name>` must be a bare file
+name; a path is refused. A skill runs it, writes its per-session file to the printed path with the
+Write tool, and passes that path to `observe apply --file`, `assess --source-file` or `--body-file`.
+The data folder is not used for these files: an installed plugin's data folder lies under the plugins
+folder, and a guard hook may refuse every Write tool call there.
+
 ## Bundle commands
 
 ```
@@ -3007,6 +3021,7 @@ its name.
 - `upstream defect|tuning`: report a plugin fault or a kept addenda line from an installed copy as a GitHub issue
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
+- `scratch`: print the temp path where a skill writes a per-session input file
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

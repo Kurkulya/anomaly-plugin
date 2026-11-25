@@ -1881,6 +1881,9 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
                                 'runner.md: the foreground rule does not name build\'s full verify as its one exception')
+        with self.subTest(rule='the full verify starts as the plain command with no output redirect'):
+            assert_one_sentence(self, sentences, [r'(?i)\bfull verify starts with run_in_background\b', r'(?i)\bplain command\b', r'(?i)\bno output redirect\b'],
+                                'runner.md: no one sentence starts the full verify as the plain command with no output redirect')
 
 
 class FinishFixesTest(unittest.TestCase):

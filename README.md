@@ -13,14 +13,23 @@ its own records, never your product code.
 
 ## Install
 
-Requirements: Python 3.13 and git 2.31 or later.
+Requirements: Python 3.13 on the PATH as `python` (the hooks call it by that name) and git 2.31 or
+later.
+
+From GitHub, with no clone:
 
 ```
-claude plugin marketplace add <path-to-this-repo>
+claude plugin marketplace add Kurkulya/anomaly-plugin
 claude plugin install anomaly@anomaly-local
 ```
 
-Then run `/reload-plugins` in a session, or start a new session.
+To work on the plugin itself, clone the repository and add the marketplace from the clone instead:
+`claude plugin marketplace add <path-to-the-clone>`. Skills then load from that folder on
+`/reload-plugins`, so a skill edit needs no new version.
+
+Then run `/reload-plugins` in a session, or start a new session. The skill list shows the
+`anomaly:*` skills. Without a profile (see Configuration) every skill still runs and says once
+which keys are missing.
 
 To update:
 
@@ -28,6 +37,9 @@ To update:
 claude plugin marketplace update anomaly-local
 claude plugin update anomaly@anomaly-local
 ```
+
+The installed version is the commit, so every new commit on `main` is a new version. Or turn on
+auto-update for this marketplace under `/plugin`; it is off by default.
 
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.

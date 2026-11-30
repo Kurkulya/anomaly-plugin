@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
-from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
+from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
@@ -2396,6 +2396,17 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_plan_spec_tool_claims_need_the_installed_library_source_for_a_library_mechanism_or_it_is_a_blocker(self):
         self.one(self.sentences('skills/review/plan-spec.md'), [r'mechanism', r'librar', r'installed[^.;]*source|source[^.;]*installed|rule sentence', r'\bBlocker\b'],
                  'no plan-spec.md sentence makes a D-n naming a library mechanism cite the installed source, else a Blocker')
+
+
+class RemovedCommandsTest(unittest.TestCase):
+    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
+        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
+        with self.subTest('help'):
+            self.assertNotIn('upstream', ReferenceTest().help_names())
+        with self.subTest('registry'):
+            self.assertNotIn('upstream', cli.COMMAND_MODULES)
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 """Scans of the environment that tests and runtime checks share: the deny-shape matcher, the allow rules of a repo's
 local settings and their MCP tool match, the profile's environment markers, the same markers from the repo override
-files, their match rule and the repo-layer names."""
+files and their match rule."""
 import json
 import re
 from pathlib import Path
@@ -99,19 +99,18 @@ def profile_markers(values, plugin_root):
     """Identifiers that name agents, tools and skills, with each '-' part of an agent id: every
     agent id in `implementers` and `test_writers` (the stack name is left out; stack lines are read
     as frontmatter.nested reads them, so a line without a stack keeps its whole id), every item of
-    `build_skills`, `reviewers`, `gather` and `upstream_repo`, only the first identifier of `mr_tool`,
-    `verify_ui`, `ci` and `upstream_tool` (the rest is prose, such as "or the built-in browser"), and
-    the first identifier of each `conventions` value: 11 keys. An identifier holds a `-` or `:`, so of
-    `upstream_repo` only such an owner or name becomes a marker, and a plain `owner/plugin` gives none.
+    `build_skills`, `reviewers` and `gather`, only the first identifier of `mr_tool`,
+    `verify_ui` and `ci` (the rest is prose, such as "or the built-in browser"), and
+    the first identifier of each `conventions` value: 9 keys.
     A name qualified by this plugin's own name (`<plugin>:<skill>`) is the plugin's, not an environment
     fact, so it is no marker."""
     found = []
     for key in ('implementers', 'test_writers'):
         for line in stack_values(values.get(key, '')):
             found += IDENTIFIER.findall(line)
-    for key in ('build_skills', 'reviewers', 'gather', 'upstream_repo'):
+    for key in ('build_skills', 'reviewers', 'gather'):
         found += IDENTIFIER.findall(values.get(key, ''))
-    for key in ('mr_tool', 'verify_ui', 'ci', 'upstream_tool'):
+    for key in ('mr_tool', 'verify_ui', 'ci'):
         found += IDENTIFIER.findall(values.get(key, ''))[:1]
     for line in stack_values(values.get('conventions', '')):
         found += IDENTIFIER.findall(line)[:1]
@@ -120,20 +119,13 @@ def profile_markers(values, plugin_root):
 
 
 def marker_hits(text, markers):
-    """The markers that `text` holds, sorted: a case-sensitive substring match, the one rule for the
-    neutrality test and the upstream report check (which case-folds the text and the markers first)."""
+    """The markers that `text` holds, sorted: a case-sensitive substring match."""
     return [marker for marker in sorted(markers) if marker in text]
 
 
 def override_files(home):
     """The repo-layer files in home: `<home>/repos/*.md`."""
     return (Path(home) / REPOS_DIR).glob('*.md')
-
-
-def repo_layer_names(home):
-    """The names of the repositories that have a repo-layer file in home (`<home>/repos/<name>.md`): repository
-    names are environment facts too."""
-    return {path.stem for path in override_files(home)}
 
 
 def override_markers(home, plugin_root):

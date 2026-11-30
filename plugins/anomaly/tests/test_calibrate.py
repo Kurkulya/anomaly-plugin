@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, records, trends
-from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
+from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date()
@@ -1579,6 +1579,21 @@ class BatchTest(CalibrateCase):
         code, out, _ = self.cli('plan')
         self.assertEqual(code, 0)
         self.assertIn('- no open problems', out)
+
+    def test_without_a_checkout_the_plan_prints_no_upstream_step_and_calibrate_docs_omit_upstream(self):
+        """AC-1 (D-9, Amended 2026-11-30): the `calibrate` upstream step is removed from `calibrate plan` and the skill docs."""
+        self.lay_out_plugin()
+        self.kept_addendum('kept-one')
+        write_anomaly_with(self.home, 'in-code', target='anomaly_loop/calibrate.py', scope='repo:demo')
+        write_anomaly_with(self.home, 'slow-measure', target='anomaly:measure', scope='repo:demo')
+        code, out, err = self.cli('plan')
+        self.assertEqual((code, err), (0, ''))
+        with self.subTest('plan'):
+            self.assertNotIn('upstream', out.lower())
+        for name in ('SKILL.md', 'PLUGIN-FIX.md'):
+            with self.subTest(doc=name):
+                text = (PLUGIN / 'skills' / 'calibrate' / name).read_text(encoding='utf-8')
+                self.assertNotIn('upstream', text.lower())
 
 
 class HousekeepingCommandTest(CalibrateCase):

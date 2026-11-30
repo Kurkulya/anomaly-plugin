@@ -3,13 +3,15 @@ order done, failed, open, next, cost (AC-27). The fixture unit is a folder `.ano
 test home holds `work-units.jsonl` and `metrics.jsonl` as the `worklog report` tests build them (the unit folder's
 name is the work unit name). Lines are checked by label, count and ticket name, never by wording; one unit test
 checks `conduct.wave_counts`, the data the lines are built from (D-21)."""
+import contextlib
+import io
 import json
 import re
 import shutil
 import unittest
 from datetime import date
 
-from anomaly_loop import conduct, frontier
+from anomaly_loop import cli, conduct, frontier
 from tests import test_progress, test_worklog
 from tests.fixtures import assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -159,6 +161,19 @@ def touching(number, line, **kwargs):
     """A startable ticket (or the kind `kwargs` give) whose `Touches:` line is `line`, written as in a real
     ticket: paths in backticks or bare, notes in brackets that hold commas and backticks, `X and Y (note)`."""
     return slice_ticket(number, body=f'Touches: {line}\n', **kwargs)
+
+
+class RegistryTest(unittest.TestCase):
+    def test_conduct_is_registered_with_only_the_next_action_and_status_is_refused(self):
+        """AC-1 (D-9): `conduct status` is removed."""
+        self.assertEqual(cli.COMMANDS.count('conduct'), 1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['conduct', '--help'], environ={})
+        with self.subTest('help'):
+            self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)), ['next'])
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('conduct', 'status', '.'), 'invalid choice', 'status')
 
 
 class ConductNextTest(test_progress.ProgressCase):

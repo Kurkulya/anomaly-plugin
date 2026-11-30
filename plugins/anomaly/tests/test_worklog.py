@@ -63,13 +63,18 @@ class WorklogCase(unittest.TestCase):
 
 
 class RegistryTest(WorklogCase):
-    def test_worklog_is_registered_once_with_the_add_report_and_start_actions(self):
+    def test_worklog_is_registered_once_with_the_add_and_start_actions_only(self):
+        """AC-1 (D-9): `worklog report` is removed."""
         self.assertEqual(cli.COMMANDS.count('worklog'), 1)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['worklog', '--help'], environ={})
-        self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
-                         ['add', 'report', 'start'])
+        with self.subTest('help'):
+            self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
+                             ['add', 'start'])
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('worklog', 'report', 'a-unit', '--home', str(self.home)),
+                             'invalid choice', 'report')
 
     def test_a_missing_action_is_a_usage_error_on_one_line(self):
         assert_cli_error(self, run_cli('worklog', '--home', str(self.home)))

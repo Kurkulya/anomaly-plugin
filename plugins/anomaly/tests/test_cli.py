@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
-from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
+from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
@@ -554,6 +554,15 @@ class ReferenceTest(unittest.TestCase):
         self.assertIn('calibrate', self.help_names())
         self.assertIn('declare', self.help_names('calibrate'))
         self.assertEqual(self.help_names('measure'), [])
+
+    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
+        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
+        with self.subTest('help'):
+            self.assertNotIn('upstream', self.help_names())
+        with self.subTest('registry'):
+            self.assertNotIn('upstream', cli.COMMAND_MODULES)
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
 
     def test_the_reference_command_section_equals_the_one_tests_reference_commands_prints(self):
         """AC-19, D-24, D-28: reference_commands.section() returns the whole "## Command line" section (its heading line up to,

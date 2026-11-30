@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -312,8 +313,14 @@ class StartTest(WorklogCase):
                                        '--data', str(self.data)), '--at')
         self.assertFalse(self.path.exists())
 
-    def test_start_needs_a_data_folder_outside_home(self):
-        assert_cli_error(self, run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home)), 'data')
+    def test_start_uses_os_cache_by_default_and_refuses_data_inside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, out, err = run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home),
+                                 environ=environ, now=EARLIER)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue((expected_data / 'worklog-starts.jsonl').is_file())
         assert_cli_error(self, run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home),
                                        '--data', str(self.home / 'data')), 'home')
         self.assertFalse(self.home.exists())

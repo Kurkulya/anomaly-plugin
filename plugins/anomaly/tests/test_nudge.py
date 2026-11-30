@@ -1,4 +1,5 @@
 import json
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -150,10 +151,16 @@ class NudgeCommandTest(NudgeCase):
         later = datetime(2026, 10, 12, 9, tzinfo=timezone.utc)
         self.assertIn('systemMessage', json.loads(self.run_nudge(later)[1]))
 
-    def test_without_a_data_folder_it_stops_with_the_usual_error(self):
-        code, out, err = run_cli('nudge', '--home', str(self.home), now=NOW)
-        self.assertEqual((code, out), (2, ''))
-        self.assertTrue(err.startswith('anomaly: no data folder'))
+    def test_without_a_data_folder_it_uses_os_cache_outside_home(self):
+        self.add('big', 2, 2)
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, out, err = run_cli('nudge', '--home', str(self.home), environ=environ, now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('systemMessage', json.loads(out))
+        self.assertTrue((expected_data / constants.NUDGE_MARKER_FILE).is_file())
+        self.assertFalse((self.home / constants.NUDGE_MARKER_FILE).exists())
 
     def test_a_broken_anomaly_file_is_reported_once_a_week_not_at_every_startup(self):
         broken = self.home / 'anomalies' / 'broken.md'

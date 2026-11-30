@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import types
 import unittest
@@ -757,12 +758,16 @@ class CliTest(unittest.TestCase):
         self.measure('--full')
         self.assertEqual(self.rows()[0]['ticket_keys'], ['PRJ42'])
 
-    def test_no_data_folder_is_an_error_and_writes_nothing_into_home(self):
-        code, out, err = run_cli('measure', '--home', str(self.home), '--projects', str(self.projects))
-        self.assertEqual(code, 2)
-        self.assertIn('data folder', err)
-        self.assertEqual(out, '')
-        self.assertFalse(self.home.exists())
+    def test_without_a_data_folder_uses_os_cache_outside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, _, err = run_cli('measure', '--home', str(self.home), '--projects', str(self.projects),
+                               environ=environ)
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue((expected_data / 'measure-state.json').is_file())
+        self.assertFalse((self.home / 'measure-state.json').exists())
+        self.assertFalse((self.home / 'cache').exists())
 
     def test_data_folder_inside_or_equal_to_home_is_an_error(self):
         for data in (self.home / 'state', self.home, self.home / 'a' / '..' / 'b'):
@@ -811,11 +816,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue((self.root / '.claude' / 'anomaly' / 'metrics.jsonl').is_file())
 
-    def test_unfilled_data_placeholder_is_the_no_data_folder_error(self):
+    def test_unfilled_data_placeholder_uses_os_cache_outside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
         code, _, err = run_cli('measure', '--home', str(self.home), '--data', '${CLAUDE_PLUGIN_DATA}',
-                                    '--projects', str(self.projects))
-        self.assertEqual(code, 2)
-        self.assertIn('data folder', err)
+                               '--projects', str(self.projects), environ=environ)
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue((expected_data / 'measure-state.json').is_file())
+        self.assertFalse((self.home / 'measure-state.json').exists())
         self.assertFalse(Path('${CLAUDE_PLUGIN_DATA}').exists())
 
     def test_unfilled_home_placeholder_prints_a_one_line_notice_with_the_path_used(self):

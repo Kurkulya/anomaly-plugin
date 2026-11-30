@@ -1,10 +1,16 @@
-"""Where the loop reads and writes.
+"""Where the loop reads and writes, plus active host and session discovery.
 
-home   durable data (metrics.jsonl, profile.md): option --home, env CLAUDE_PLUGIN_OPTION_HOME,
-       then ~/.claude/anomaly.
-data   throwaway state (scan state, prompt cache): option --data, then env CLAUDE_PLUGIN_DATA.
-       There is no default, and a data folder inside home is an error: throwaway state must
-       never land in home. Commands that can work without it use resolve_optional_data (None).
+home   durable data (metrics.jsonl, profile.md): option --home, env ANOMALY_HOME,
+       env CLAUDE_PLUGIN_OPTION_HOME, then ~/.claude/anomaly.
+data   throwaway state (scan state, prompt cache): option --data, env ANOMALY_DATA,
+       env CLAUDE_PLUGIN_DATA, then an OS cache folder outside home (%LOCALAPPDATA%/anomaly/data
+       on Windows, ${XDG_CACHE_HOME:-~/.cache}/anomaly on POSIX). A data folder inside home is an
+       error: throwaway state must never land in home. Commands that can work without it use
+       resolve_optional_data (None when unset).
+host   active AI runtime: option --host, env ANOMALY_HOST, live AI env vars, profile default_host,
+       then claude.
+session   active session id: option --session, env ANOMALY_SESSION_ID,
+          env ANTIGRAVITY_CONVERSATION_ID, env CLAUDE_SESSION_ID, else None.
 user config   the user's Claude Code folder: option, env ANOMALY_USER_CONFIG, then ~/.claude.
 plugin root   this plugin's folder: option, env CLAUDE_PLUGIN_ROOT, then the folder that holds
               this package.
@@ -18,14 +24,32 @@ does, drop the plugin's own expansion — see ADR-0001
 """
 import os
 import re
+import sys
 from pathlib import Path
 
 DEFAULT_HOME = '~/.claude/anomaly'
 DEFAULT_PROJECTS = '~/.claude/projects'
 DEFAULT_USER_CONFIG = '~/.claude'
 DEFAULT_PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_HOST = 'claude'
+ANOMALY_HOME_ENV = 'ANOMALY_HOME'
 HOME_ENV = 'CLAUDE_PLUGIN_OPTION_HOME'
+ANOMALY_DATA_ENV = 'ANOMALY_DATA'
 DATA_ENV = 'CLAUDE_PLUGIN_DATA'
+HOST_ENV = 'ANOMALY_HOST'
+LIVE_HOST_ENVS = (
+    ('ANTIGRAVITY_AGENT', 'antigravity'),
+    ('CLAUDECODE', 'claude'),
+    ('CLAUDE_PLUGIN_ROOT', 'claude'),
+    ('CODEX_SANDBOX', 'codex'),
+    ('CODEX_CI', 'codex'),
+    ('CURSOR_TRACE_ID', 'cursor'),
+)
+SESSION_ENVS = (
+    'ANOMALY_SESSION_ID',
+    'ANTIGRAVITY_CONVERSATION_ID',
+    'CLAUDE_SESSION_ID',
+)
 PROJECTS_ENV = 'ANOMALY_PROJECTS'
 USER_CONFIG_ENV = 'ANOMALY_USER_CONFIG'
 PLUGIN_ROOT_ENV = 'CLAUDE_PLUGIN_ROOT'
@@ -55,7 +79,7 @@ def expand(value):
 
 
 def resolve_home(option, environ):
-    return expand(first_value(option, environ.get(HOME_ENV), DEFAULT_HOME))
+    return expand(first_value(option, environ.get(ANOMALY_HOME_ENV), environ.get(HOME_ENV), DEFAULT_HOME))
 
 
 def home_notice(option, environ):
@@ -65,12 +89,21 @@ def home_notice(option, environ):
     return f'home: placeholder unfilled, using {resolve_home(option, environ)}'
 
 
+def _default_data_dir(environ):
+    if sys.platform == 'win32':
+        local_app_data = first_value(environ.get('LOCALAPPDATA'))
+        if local_app_data is not None:
+            return expand(local_app_data) / 'anomaly' / 'data'
+        return Path.home() / 'AppData' / 'Local' / 'anomaly' / 'data'
+    xdg_cache = first_value(environ.get('XDG_CACHE_HOME'))
+    if xdg_cache is not None:
+        return expand(xdg_cache) / 'anomaly'
+    return expand('~/.cache') / 'anomaly'
+
+
 def resolve_data(option, environ, home):
-    value = first_value(option, environ.get(DATA_ENV))
-    if value is None:
-        raise PathError(f'no data folder: pass --data or set {DATA_ENV} '
-                        '(scan state and the prompt cache are never written into home)')
-    data = expand(value)
+    value = first_value(option, environ.get(ANOMALY_DATA_ENV), environ.get(DATA_ENV))
+    data = _default_data_dir(environ) if value is None else expand(value)
     if data.resolve().is_relative_to(Path(home).resolve()):
         raise PathError(f'data folder {data} is inside home {home}: '
                         'throwaway state must stay outside home')
@@ -79,7 +112,7 @@ def resolve_data(option, environ, home):
 
 def resolve_optional_data(option, environ, home):
     """The data folder like resolve_data, or None when none is given (for readers that can work without it)."""
-    if first_value(option, environ.get(DATA_ENV)) is None:
+    if first_value(option, environ.get(ANOMALY_DATA_ENV), environ.get(DATA_ENV)) is None:
         return None
     return resolve_data(option, environ, home)
 
@@ -94,3 +127,18 @@ def resolve_user_config(option, environ):
 
 def resolve_plugin_root(option, environ):
     return expand(first_value(option, environ.get(PLUGIN_ROOT_ENV), DEFAULT_PLUGIN_ROOT))
+
+
+def _live_host(environ):
+    for env_name, host in LIVE_HOST_ENVS:
+        if first_value(environ.get(env_name)) is not None:
+            return host
+    return None
+
+
+def resolve_host(option, environ, default_host=None):
+    return first_value(option, environ.get(HOST_ENV), _live_host(environ), default_host, DEFAULT_HOST)
+
+
+def resolve_session(option, environ):
+    return first_value(option, *(environ.get(name) for name in SESSION_ENVS))

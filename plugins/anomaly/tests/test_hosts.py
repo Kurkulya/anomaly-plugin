@@ -2,6 +2,7 @@
 import ast
 import contextlib
 import importlib
+import inspect
 import io
 import json
 import tomllib
@@ -125,6 +126,23 @@ class HostContractTest(unittest.TestCase):
         self.assertEqual(len(claude_warnings), 3)
         self.assertEqual(tuple(antigravity_warnings), ())
         self.assertEqual(tuple(generic_warnings), ())
+
+    def test_claude_host_wires_transcript_importer_and_non_claude_hosts_have_none(self):
+        """AC-10, D-10: hosts/claude/transcript.py exists, is wired on ClaudeHost.transcript, and non-Claude hosts have None."""
+        transcript_path = HOSTS_DIR / 'claude' / 'transcript.py'
+        self.assertTrue(transcript_path.is_file(), f'missing {transcript_path}')
+        base = importlib.import_module('anomaly_loop.hosts.base')
+        hosts = importlib.import_module('anomaly_loop.hosts')
+        importlib.import_module('anomaly_loop.hosts.claude.transcript')
+
+        claude = hosts.get_host('claude')
+        self.assertIsNotNone(claude.transcript)
+        self.assertIsInstance(claude.transcript, base.TranscriptImporter)
+        mod = inspect.getmodule(claude.transcript)
+        self.assertIsNotNone(mod)
+        self.assertEqual(mod.__name__, 'anomaly_loop.hosts.claude.transcript')
+        self.assertIsNone(hosts.get_host('antigravity').transcript)
+        self.assertIsNone(hosts.get_host('generic').transcript)
 
     def test_hosts_package_has_no_print_or_sys_exit_calls(self):
         """D-10: all Host plugs return pure dataclasses/dicts with no print() or sys.exit()."""

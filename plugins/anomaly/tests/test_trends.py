@@ -5,8 +5,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from anomaly_loop import digest, trends
-from tests.fixtures import (anomaly_text, context, metrics_row, write_build_skills_profile, write_experiment_anomaly,
-                            write_metrics_rows, write_text)
+from tests.fixtures import (anomaly_text, context, metrics_row, run_cli, write_build_skills_profile,
+                            write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = date(2026, 10, 4)
 
@@ -564,6 +564,97 @@ class RegistrationTest(TrendsCase):
                                         '## Top skills by weighted tokens (last 14 days)',
                                         '## Experiments due', '## Experiment results'])
         self.assertEqual(headings[-1], '## Backlog')
+
+
+class HostPartitionAndUnobservedTest(TrendsCase):
+    """AC-10, D-1, D-2: trends and digest filter metrics.jsonl to one target host (legacy -> claude),
+    never pool across hosts, and drop None capability fields rather than treating them as 0 or {}."""
+
+    def test_trends_and_digest_filter_by_target_host_and_never_pool_across_hosts(self):
+        build = ['implement']
+        rows = [
+            metrics_row('s1', '2026-10-01', wall_min=20.0, weighted=100_000, active_min=10, skills=build,
+                        by_skill={'claude-skill': 500_000}),  # legacy row (no host) -> claude
+            metrics_row('s2', '2026-10-02', host='claude', wall_min=20.0, weighted=100_000, active_min=10,
+                        skills=build),
+            metrics_row('s3', '2026-09-10', wall_min=30.0, weighted=200_000, active_min=20, skills=build),
+            metrics_row('s1', '2026-10-01', host='antigravity', wall_min=95.0, weighted=9_000_000, active_min=90,
+                        skills=build, by_skill={'ag-skill': 9_000_000}),
+            metrics_row('s3', '2026-09-10', host='antigravity', wall_min=85.0, weighted=8_000_000, active_min=80,
+                        skills=build),
+        ]
+        write_metrics_rows(self.home, rows)
+
+        claude_lines = trends.trends_section(self.ctx(today=TODAY, host='claude'))
+        self.assertIn('- weighted tokens 100k (n=2) vs 200k (n=1)', claude_lines)
+        self.assertIn('- active minutes 10 (n=2) vs 20 (n=1)', claude_lines)
+
+        ag_lines = trends.trends_section(self.ctx(today=TODAY, host='antigravity'))
+        self.assertIn('- weighted tokens 9.0M (n=1) vs 8.0M (n=1)', ag_lines)
+        self.assertIn('- active minutes 90 (n=1) vs 80 (n=1)', ag_lines)
+
+        self.assertEqual(trends.top_skills_section(self.ctx(today=TODAY, host='claude'))[1:],
+                         ['- claude-skill  500k (1 session)'])
+        self.assertEqual(trends.top_skills_section(self.ctx(today=TODAY, host='antigravity'))[1:],
+                         ['- ag-skill  9.0M (1 session)'])
+
+        code_c, out_c, err_c = run_cli('digest', '--host', 'claude', '--home', str(self.home),
+                                       '--user-config', str(self.root / 'user-config'),
+                                       '--plugin-root', str(self.root / 'plugin'))
+        code_a, out_a, err_a = run_cli('digest', '--host', 'antigravity', '--home', str(self.home),
+                                       '--user-config', str(self.root / 'user-config'),
+                                       '--plugin-root', str(self.root / 'plugin'))
+        self.assertEqual((code_c, err_c, code_a, err_a), (0, '', 0, ''))
+        self.assertIn('claude-skill', out_c)
+        self.assertNotIn('ag-skill', out_c)
+        self.assertIn('ag-skill', out_a)
+        self.assertNotIn('claude-skill', out_a)
+
+    def test_unobserved_none_capabilities_are_dropped_not_zeroed_in_trends(self):
+        recent_active = (8, 9, 10, 10, 11, 12)
+        before_active = (19, 20, 20, 21, 22)
+
+        def ag_row(sid, day, active, observed):
+            return {
+                'host': 'antigravity',
+                'session_id': sid,
+                'first_ts': f'{day}T10:00:00.000Z',
+                'last_ts': f'{day}T10:30:00.000Z',
+                'wall_min': 30.0,
+                'active_min': active,
+                'weighted': 2000.0 if observed else None,
+                'tokens': None,
+                'tokens_by_skill': None,
+                'skills_invoked': None,
+                'slash_commands': None,
+                'cost_usd': {'by_part': {'cache_write_5m': None, 'cache_write_1h': None}},
+                'friction': {'interrupts': 2 if observed else None,
+                             'denials': {'total': 1} if observed else None},
+            }
+
+        claude_rows = ([metrics_row(f'cn{n}', f'2026-09-2{n + 1}', host='claude', wall_min=20.0, weighted=1000,
+                                    active_min=10, interrupts=0, denials=0) for n in range(6)]
+                       + [metrics_row(f'co{n}', f'2026-09-1{n}', host='claude', wall_min=20.0, weighted=1000,
+                                      active_min=10, interrupts=0, denials=0) for n in range(5)])
+        partial_ag = ([ag_row(f'an{n}', f'2026-09-2{n + 1}', val, n < 3) for n, val in enumerate(recent_active)]
+                      + [ag_row(f'ao{n}', f'2026-09-1{n}', val, n < 3) for n, val in enumerate(before_active)])
+        write_metrics_rows(self.home, claude_rows + partial_ag)
+
+        lines = trends.trends_section(self.ctx(today=TODAY, host='antigravity'))
+        self.assertIn('- active minutes 10 (n=6) vs 20 (n=5) (-50%) → real change', lines)
+        self.assertIn('- weighted tokens 2k (n=3) vs 2k (n=3)', lines)
+        self.assertIn('- interrupts 2 (n=3) vs 2 (n=3)', lines)
+        self.assertIn('- denials 1 (n=3) vs 1 (n=3)', lines)
+
+        none_ag = ([ag_row(f'an{n}', f'2026-09-2{n + 1}', val, False) for n, val in enumerate(recent_active)]
+                   + [ag_row(f'ao{n}', f'2026-09-1{n}', val, False) for n, val in enumerate(before_active)])
+        write_metrics_rows(self.home, claude_rows + none_ag)
+        none_lines = trends.trends_section(self.ctx(today=TODAY, host='antigravity'))
+        self.assertIn('- active minutes 10 (n=6) vs 20 (n=5) (-50%) → real change', none_lines)
+        for label in ('weighted tokens', 'interrupts', 'denials'):
+            matching = [line for line in none_lines if line.startswith(f'- {label} ')]
+            if matching:
+                self.assertEqual(matching, [f'- {label} - (n=0) vs - (n=0)'])
 
 
 if __name__ == '__main__':

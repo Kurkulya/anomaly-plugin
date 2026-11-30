@@ -5,7 +5,7 @@ from unittest import mock
 
 from anomaly_loop import constants, permutation, records, trends, verdict
 from tests.fixtures import metrics_row, write_anomaly_with, write_experiment_anomaly, write_metrics_rows
-from tests.test_calibrate import FIX, CalibrateCase
+from tests.test_calibrate import FIX, CalibrateCase, spread
 
 RULE = '; permutation test, ADR-0009'   # every verdict reason ends with the rule that produced it
 RARE_RULE = '; rare-event rule, ADR-0009'   # ... and a rare-event primary's with its own rule
@@ -806,6 +806,96 @@ class ReadingLineTest(VerdictCase):
         self.assertIn('0 (n=6) before, 1.4 (n=5) since, from 0; 1% of random splits change this much → real change',
                       line)
         self.assertIn('sightings left out of the test: 2', line)
+
+
+class HostPartitionAndUnobservedVerdictTest(VerdictCase):
+    """AC-10, D-1, D-2: verdict filters metrics.jsonl to one target host, never pools across hosts,
+    and treats None capability fields as unobserved (unknown) instead of 0."""
+
+    def test_verdict_filters_to_target_host_and_never_pools_across_hosts(self):
+        before_days = [f'2026-09-{10 + n:02d}' for n in range(6)]
+        after_days = [f'2026-09-{22 + n:02d}' for n in range(5)]
+        claude_before = [metrics_row(f'b{n}', day, wall_min=30.0, active_min=val, skills=['implement'],
+                                     **({'host': 'claude'} if n >= 3 else {}))
+                         for n, (day, val) in enumerate(zip(before_days, spread(20.0, 6)))]
+        claude_after = [metrics_row(f'a{n}', day, host='claude', wall_min=20.0, active_min=val, skills=['implement'])
+                        for n, (day, val) in enumerate(zip(after_days, spread(10.0, 5)))]
+        ag_before = [metrics_row(f'b{n}', day, host='antigravity', wall_min=20.0, active_min=val, skills=['implement'])
+                     for n, (day, val) in enumerate(zip(before_days, spread(10.0, 6)))]
+        ag_after = [metrics_row(f'a{n}', day, host='antigravity', wall_min=40.0, active_min=val, skills=['implement'])
+                    for n, (day, val) in enumerate(zip(after_days, spread(30.0, 5)))]
+        write_metrics_rows(self.home, claude_before + claude_after + ag_before + ag_after)
+        self.backlog_started('2026-08-01')
+        self.experiment()
+
+        claude_ctx = self.ctx(host='claude')
+        [anomaly] = [a for a in claude_ctx.anomalies if a.signature == 'slow-check']
+        claude_verdict = verdict.verdict(claude_ctx, anomaly)
+        self.assertEqual(claude_verdict.result, 'keep')
+        self.assertEqual((claude_verdict.readings[0].before.n, claude_verdict.readings[0].after.n), (6, 5))
+
+        ag_ctx = self.ctx(host='antigravity')
+        [anomaly] = [a for a in ag_ctx.anomalies if a.signature == 'slow-check']
+        ag_verdict = verdict.verdict(ag_ctx, anomaly)
+        self.assertEqual(ag_verdict.result, 'revert')
+        self.assertEqual((ag_verdict.readings[0].before.n, ag_verdict.readings[0].after.n), (6, 5))
+
+        code, out, err = self.cli('verify', '--host', 'antigravity', '--signature', 'slow-check')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('result: revert', out)
+
+    def test_unobserved_none_capability_fields_make_verdict_unknown_not_zero(self):
+        before_days = [f'2026-09-{10 + n:02d}' for n in range(6)]
+        after_days = [f'2026-09-{22 + n:02d}' for n in range(5)]
+
+        def ag_row(sid, day, active, denials_val=None):
+            return {
+                'host': 'antigravity',
+                'session_id': sid,
+                'first_ts': f'{day}T10:00:00.000Z',
+                'last_ts': f'{day}T10:30:00.000Z',
+                'wall_min': 30.0,
+                'active_min': active,
+                'weighted': None,
+                'tokens': None,
+                'tokens_by_agent': None,
+                'tokens_by_skill': None,
+                'skills_invoked': None,
+                'slash_commands': None,
+                'cost_usd': {'by_part': {'cache_write_5m': None, 'cache_write_1h': None}},
+                'friction': {'interrupts': None,
+                             'denials': {'total': denials_val} if denials_val is not None else None},
+            }
+
+        claude_rows = ([metrics_row(f'cb{n}', day, host='claude', wall_min=30.0, active_min=val, weighted=2000.0,
+                                    interrupts=0, denials=5)
+                        for n, (day, val) in enumerate(zip(before_days, spread(20.0, 6)))]
+                       + [metrics_row(f'ca{n}', day, host='claude', wall_min=20.0, active_min=val, weighted=1000.0,
+                                      interrupts=0, denials=0)
+                          for n, (day, val) in enumerate(zip(after_days, spread(10.0, 5)))])
+        ag_rows = ([ag_row(f'ab{n}', day, val, 4 if n < 3 else None)
+                    for n, (day, val) in enumerate(zip(before_days, spread(20.0, 6)))]
+                   + [ag_row(f'aa{n}', day, val, 1 if n < 3 else None)
+                      for n, (day, val) in enumerate(zip(after_days, spread(10.0, 5)))])
+        write_metrics_rows(self.home, claude_rows + ag_rows)
+        self.backlog_started('2026-08-01')
+
+        cases = (
+            ('unobserved_guard_interrupts', 'active minutes', 'interrupts', 1, 0, 0),
+            ('unobserved_primary_weighted', 'weighted tokens', 'rework sightings', 0, 0, 0),
+            ('partial_none_denials_below_min_samples', 'denials', 'rework sightings', 0, 3, 3),
+        )
+        for name, metric, guard, reading_idx, exp_before_n, exp_after_n in cases:
+            with self.subTest(name=name):
+                self.experiment(metric=metric, guard=guard, kind='')
+                ctx = self.ctx(host='antigravity')
+                [anomaly] = [a for a in ctx.anomalies if a.signature == 'slow-check']
+                found = verdict.verdict(ctx, anomaly)
+                reading = found.readings[reading_idx]
+                self.assertEqual((reading.before.n, reading.after.n), (exp_before_n, exp_after_n))
+                self.assertEqual(verdict.compare(reading), 'unknown')
+                self.assertEqual(found.result, 'inconclusive')
+                self.assertIn(f'fewer than {constants.VERDICT_MIN_SAMPLES}', found.reason)
 
 
 if __name__ == '__main__':

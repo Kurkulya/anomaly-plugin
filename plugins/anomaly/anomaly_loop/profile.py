@@ -11,13 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter
-from .constants import BUILD_SKILLS, DEFAULT_TICKET_KEY, PROFILE_FILE
+from .constants import BUILD_SKILLS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, PROFILE_FILE
 from .files import RecordError, read_input
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
-OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'test_writers', 'conventions', 'reviewers', 'gather', 'ci',
-                 'feedback', 'models', 'user_stops', 'key_line', 'adr_folder', 'mr_lines')
+OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
+                 'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.generic',
+                 'user_stops', 'key_line', 'adr_folder', 'mr_lines')
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 
@@ -90,6 +91,12 @@ def load_profile(home):
 def ticket_key_pattern(profile):
     value = profile.values.get('ticket_key')
     return (compile_ticket_key(value) if is_set(value) else None) or re.compile(DEFAULT_TICKET_KEY)
+
+
+def default_host(profile):
+    """The profile's `default_host` when set (not blank or a `<...>` placeholder), else None."""
+    value = profile.values.get(DEFAULT_HOST_KEY)
+    return one_line(value) if is_set(value) else None
 
 
 def build_skills(profile):

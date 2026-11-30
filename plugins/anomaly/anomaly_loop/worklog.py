@@ -53,6 +53,7 @@ line open; the list-price dollars sum the `cost_usd` totals of the priced sessio
 """
 from datetime import datetime
 from typing import NamedTuple
+import uuid
 
 from . import addenda, files, flags, observe, paths, privacy, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
@@ -75,7 +76,7 @@ def register(commands, common):
     add.add_argument('--feature', required=True,
                      help='the work-unit key: a feature folder name or an ad-hoc ticket file name without .md')
     add.add_argument('--stage', required=True, help='the pipeline stage, one word, such as build or review')
-    add.add_argument('--session', required=True, help='the session id (one word)')
+    add.add_argument('--session', help='the session id (one word; defaults to session env var)')
     add.add_argument('--docs', help='a folder: the line gains doc_bytes, the bytes of its .md files '
                                     '(matched by suffix: case-insensitive on Windows), sub-folders included, '
                                     'symbolic links skipped')
@@ -157,14 +158,17 @@ def run_start(args, environ):
     files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
     print(f'start: {args.key} {args.stage} {started}')
     print(ASKING_LINE)
+    if paths.resolve_session(None, environ) is None:
+        print(f'session: {uuid.uuid4()}')
     addenda.print_addenda(home, args.stage)
     return 0
 
 
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
-    for key in ('feature', 'stage', 'session'):
-        privacy.check_identifier(LABEL, key, getattr(args, key))
+    session = records.require_session(LABEL, args.session, environ)
+    for key, value in (('feature', args.feature), ('stage', args.stage), ('session', session)):
+        privacy.check_identifier(LABEL, key, value)
     check_ticket(args.stage, args.ticket)
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)
@@ -173,7 +177,7 @@ def run_add(args, environ):
     key = unit_key(args.feature, args.stage, args.ticket)
     started = None if start_path is None else started_at(files.load_lines(start_path), key)
     ended = now_text(args)
-    record = records.work_unit_record(args.feature, args.stage, args.session, args.today.isoformat(),
+    record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode)
     if started is not None:

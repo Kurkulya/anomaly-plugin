@@ -1,0 +1,23 @@
+{
+  "prices_date": "2026-10-24",
+  "price_parts": ["input", "cache_write_5m", "cache_write_1h", "cache_read", "output"],
+  "long_prompt_tokens": 100000,
+  "long_prompt_factors": {
+    "haiku": 0.25
+  },
+  "model_factors": {
+    "haiku": 0.05,
+    "sonnet": 1,
+    "opus": 2,
+    "fable": 5
+  },
+  "prices": {
+    "opus-5-5": [4, 5, 8, 0.20, 20],
+    "sonnet-5-5": [2, 2.50, 4, 0.10, 10],
+    "haiku-5-5": [0.10, 0.125, 0.20, 0.01, 0.50],
+    "fable-5-1": [10, 12.50, 20, 0.25, 50]
+  },
+  "long_prompt_prices": {
+    "haiku-5-5": [0.50, 0.625, 1, 0.05, 2.50]
+  }
+}

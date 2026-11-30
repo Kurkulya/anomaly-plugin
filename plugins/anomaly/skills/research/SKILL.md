@@ -55,7 +55,7 @@ command for the path: in a worktree `.git` is a file.
    exists with `Status:`.
 4. **Verify the deciding sources yourself, in the main session.** Any claim that decides the
    recommendation (a licence clause, a platform rule, a hard limit) is re-read from the live
-   page, with `curl` into a new empty folder under the scratchpad when WebFetch truncates;
+   page, with `curl --proto =https,http --max-redirs 0` into a new empty folder under the scratchpad when WebFetch truncates;
    pass those files to `terms-grep` with `--file <path>`. Record each in
    `<research>/<NN>-verifications.md`: a quote of at most 15 words, the URL, the date, and
    either Doc-proven or a correction. Before accepting any "no clause" claim, run the

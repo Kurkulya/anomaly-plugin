@@ -22,7 +22,6 @@ from dataclasses import dataclass
 import html
 import http.client
 import ipaddress
-import mimetypes
 from pathlib import Path
 import re
 import socket
@@ -261,10 +260,9 @@ def fetch(url):
 def read_local(path):
     """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it; reject unknown file types."""
     suffix = Path(path).suffix.lower()
-    guessed = mimetypes.guess_type(str(path))[0]
-    content_type = guessed if guessed in TEXT_TYPES else LOCAL_TEXT_SUFFIXES.get(suffix)
+    content_type = LOCAL_TEXT_SUFFIXES.get(suffix)
     if not content_type:
-        raise FetchError(f'content type {guessed or "unknown"}, not HTML')
+        raise FetchError(f'content type {suffix or "unknown"}, not HTML')
     try:
         with open(path, 'rb') as f:
             body = f.read(pkg_facts.MAX_RESPONSE_BYTES)

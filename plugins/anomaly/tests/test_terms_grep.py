@@ -5,6 +5,7 @@ in-memory socket/DNS fakes, so no test reaches the network.
 """
 import io
 import socket
+import ssl
 import tempfile
 import unittest
 import urllib.parse
@@ -159,6 +160,7 @@ class TermsGrepTest(unittest.TestCase):
         class FakeSocket:
             def __init__(self):
                 self._sent = bytearray()
+                self.closed = False
 
             def setsockopt(self, *args, **kwargs):
                 pass
@@ -183,7 +185,7 @@ class TermsGrepTest(unittest.TestCase):
                 return io.BytesIO(raw)
 
             def close(self):
-                pass
+                self.closed = True
 
         host_ips = {
             'public.example': ('93.184.216.34', socket.AF_INET),
@@ -337,6 +339,64 @@ class TermsGrepTest(unittest.TestCase):
         self.assertEqual(mock_gai.call_count, 1)
         self.assertEqual(dialed, [('93.184.216.34', 80)])
         self.assertEqual(seen, ['/terms'])
+
+    def test_compressed_html_local_file_is_refused(self):
+        path = self._local_html('needle', name='terms.html.gz')
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+        self.assertEqual(code, 1)
+        self.assertIn('FETCH FAILED', out)
+        self.assertNotIn("'needle':", out)
+
+    def test_https_fetch_pins_public_ip_passes_sni_and_closes_socket_on_tls_error(self):
+        """PinnedHTTPSHandler/PinnedHTTPSConnection dial the validated IP, pass SNI, and close raw socket on TLS failure."""
+        seen, _, getaddrinfo, gethostbyname, create_conn = self._http_fixture()
+        dialed, sockets, wrapped = [], [], []
+
+        def recording_create_connection(address, *args, **kwargs):
+            dialed.append(address)
+            sock = create_conn(address, *args, **kwargs)
+            sockets.append(sock)
+            return sock
+
+        class FakeSSLContext:
+            post_handshake_auth = None
+
+            def __init__(self, fail=False):
+                self._fail = fail
+
+            def set_alpn_protocols(self, protocols):
+                pass
+
+            def wrap_socket(self, sock, server_hostname=None):
+                wrapped.append((sock, server_hostname))
+                if self._fail:
+                    raise ssl.SSLError('handshake failed')
+                return sock
+
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo) as mock_gai,
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=recording_create_connection),
+              mock.patch.object(ssl, '_create_default_https_context', return_value=FakeSSLContext())):
+            content_type, raw = terms_grep.fetch('https://public.example/terms')
+        self.assertEqual(content_type, 'text/html')
+        self.assertIn('alpha needle beta', raw)
+        self.assertEqual(mock_gai.call_count, 1)
+        self.assertEqual(dialed, [('93.184.216.34', 443)])
+        self.assertEqual(wrapped, [(sockets[0], 'public.example')])
+        self.assertEqual(seen, ['/terms'])
+
+        dialed.clear()
+        sockets.clear()
+        wrapped.clear()
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo),
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=recording_create_connection),
+              mock.patch.object(ssl, '_create_default_https_context', return_value=FakeSSLContext(fail=True))):
+            with self.assertRaises(terms_grep.FetchError):
+                terms_grep.fetch('https://public.example/terms')
+        self.assertEqual(dialed, [('93.184.216.34', 443)])
+        self.assertEqual(wrapped, [(sockets[0], 'public.example')])
+        self.assertTrue(sockets[0].closed)
 
     def test_control_character_in_source_prints_as_question_mark(self):
         with mock.patch.object(terms_grep, 'fetch', side_effect=terms_grep.FetchError('denied')):

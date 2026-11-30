@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anomaly"
+version = "0.1.0"
+description = "AI-independent feedback loop and development pipeline CLI"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+anomaly = "anomaly_loop.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "plugins/anomaly"}
+
+[tool.setuptools.packages.find]
+where = ["plugins/anomaly"]
+include = ["anomaly_loop*"]

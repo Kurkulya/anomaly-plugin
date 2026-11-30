@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -21,6 +22,9 @@ class FlagsCase(SharedRepoMixin, unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {'HOME': self.tmp.name, 'USERPROFILE': self.tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.root = Path(self.tmp.name).resolve()
         self.home = self.root / 'home'
         self.user = self.shared_build(lambda folder: GitFixture(folder / 'user-config'))

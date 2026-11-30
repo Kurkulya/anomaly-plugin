@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,10 +124,14 @@ class AddTest(LensCase):
         self.add_ok('feature', 0, 0)
         self.assertEqual(self.tally_lines()[0]['accepted'], 0)
 
-    def test_without_a_data_folder_it_is_an_error_and_nothing_is_written(self):
+    def test_without_a_data_folder_it_uses_os_cache_outside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
         code, out, err = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', 'code', '--accepted', '1',
-                                 '--rejected', '0', '--home', str(self.home))
-        assert_cli_error(self, (code, out, err), 'data folder')
+                                 '--rejected', '0', '--home', str(self.home), environ=environ)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue((expected_data / 'lens-tally.jsonl').is_file())
         self.assertFalse(self.home.exists())
 
     def test_a_data_folder_inside_home_is_refused(self):
@@ -363,9 +368,19 @@ class SumTest(LensCase):
         assert_cli_error(self, self.sum('local:7'), 'session', ':')
         self.assertEqual([path.name for path in self.data.iterdir()], ['lens-tally.jsonl'])
 
-    def test_without_a_data_folder_it_is_an_error(self):
-        assert_cli_error(self, run_cli('lens', 'tally', 'sum', '--session', SID, '--home', str(self.home)),
-                         'data folder')
+    def test_without_a_data_folder_it_uses_os_cache_outside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, out, err = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', 'code', '--accepted', '1',
+                                 '--rejected', '0', '--home', str(self.home), environ=environ)
+        self.assertEqual((code, err), (0, ''), out)
+        code, out, err = run_cli('lens', 'tally', 'sum', '--session', SID, '--home', str(self.home), environ=environ)
+        self.assertEqual((code, err), (0, ''), out)
+        batch_path = Path(out.strip())
+        self.assertTrue(batch_path.is_file())
+        self.assertTrue(batch_path.resolve().is_relative_to(expected_data.resolve()))
+        self.assertFalse(self.home.exists())
 
     def test_a_damaged_line_in_the_tally_is_skipped_and_the_rest_is_summed(self):
         self.add_ok('code', 2, 0)

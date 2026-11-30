@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, ports, records
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -132,6 +132,48 @@ class SkillFileTest(unittest.TestCase):
         self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
         fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
         self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit'})
+
+    def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
+        """AC-3, D-9: agents/survey.md and agents/ui-check.md do not combine untrusted web/page reads with unrestricted Bash and Write."""
+        def tool_set(fields, key):
+            return {tool.strip() for tool in fields.get(key, '').split(',') if tool.strip()}
+
+        def allows_unrestricted(fields, tool):
+            denied = tool_set(fields, 'disallowedTools')
+            if tool in denied or f'{tool}(*)' in denied:
+                return False
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools')
+                return tool in allowed or f'{tool}(*)' in allowed
+            return True
+
+        def allows_web_read(fields):
+            denied = tool_set(fields, 'disallowedTools')
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools') - denied
+                return any(t == w or t.startswith(f'{w}(') for t in allowed for w in ('WebFetch', 'WebSearch'))
+            return 'WebFetch' not in denied or 'WebSearch' not in denied
+
+        survey_fields = frontmatter.split((PLUGIN / 'agents' / 'survey.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='survey'):
+            if allows_web_read(survey_fields):
+                self.assertFalse(allows_unrestricted(survey_fields, 'Bash'), 'agents/survey.md combines web reads with unrestricted Bash')
+                self.assertFalse(allows_unrestricted(survey_fields, 'Write'), 'agents/survey.md combines web reads with unrestricted Write')
+
+        ui_fields = frontmatter.split((PLUGIN / 'agents' / 'ui-check.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='ui-check'):
+            self.assertFalse(allows_unrestricted(ui_fields, 'Bash'), 'agents/ui-check.md combines page reads with unrestricted Bash')
+            self.assertFalse(allows_unrestricted(ui_fields, 'Write'), 'agents/ui-check.md combines page reads with unrestricted Write')
+
+    def test_pilot_skill_lives_under_claude_host_outside_core_skills(self):
+        """AC-3, D-9, Amended 2026-11-30: skills/pilot/ lives under plugins/anomaly/hosts/claude/skills/pilot/SKILL.md, outside core skills and STAGE_PORTS."""
+        with self.subTest('moved to hosts/claude/skills/pilot'):
+            self.assertTrue((PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').is_file())
+        with self.subTest('removed from core skills'):
+            self.assertFalse((PLUGIN / 'skills' / 'pilot').exists())
+            self.assertNotIn('pilot', {path.parent.name for path in self.skills()})
+        with self.subTest('removed from ports.STAGE_PORTS'):
+            self.assertNotIn('pilot', ports.STAGE_PORTS)
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
         """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""

@@ -3,6 +3,8 @@
 The command is driven through the CLI entry (`run_cli`) with a `file://` URL on a temporary file,
 so no test reaches the network.
 """
+import io
+import socket
 import tempfile
 import unittest
 import urllib.parse
@@ -139,6 +141,142 @@ class TermsGrepTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('bad?gateway', out)
         self.assertNotIn('\x1b', out)
+
+    def _local_html(self, body, name='terms.html'):
+        """Write a temporary local HTML file and return its Path."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / name
+        path.write_text(f'<html><body><p>{body}</p></body></html>', encoding='utf-8', newline='\n')
+        return path
+
+    def _assert_refused(self, result):
+        """AC-2: refused with exit 2 or FETCH FAILED, with no hits printed."""
+        code, out, _ = result
+        self.assertTrue(code == 2 or (code != 0 and 'FETCH FAILED' in out), result)
+        self.assertNotIn("'needle':", out)
+
+    def _http_fixture(self):
+        """In-memory socket and DNS fakes so public, loopback, link-local, private and redirect cases run offline."""
+        seen, redirects = [], {}
+
+        class FakeSocket:
+            def __init__(self):
+                self._sent = bytearray()
+
+            def setsockopt(self, *args, **kwargs):
+                pass
+
+            def settimeout(self, timeout):
+                pass
+
+            def sendall(self, data):
+                self._sent.extend(data)
+
+            def makefile(self, mode='rb', *args, **kwargs):
+                request_line = bytes(self._sent).split(b'\r\n', 1)[0].decode('ascii', errors='replace')
+                path = request_line.split(' ')[1]
+                seen.append(path)
+                if path in redirects:
+                    raw = (f'HTTP/1.1 302 Found\r\nLocation: {redirects[path]}\r\n'
+                           f'Content-Length: 0\r\nConnection: close\r\n\r\n').encode('ascii')
+                else:
+                    body = b'<html><body><p>alpha needle beta</p></body></html>'
+                    raw = (f'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n'
+                           f'Content-Length: {len(body)}\r\nConnection: close\r\n\r\n').encode('ascii') + body
+                return io.BytesIO(raw)
+
+            def close(self):
+                pass
+
+        host_ips = {
+            'public.example': ('93.184.216.34', socket.AF_INET),
+            '93.184.216.34': ('93.184.216.34', socket.AF_INET),
+            'loopback.example': ('127.0.0.1', socket.AF_INET),
+            '127.0.0.1': ('127.0.0.1', socket.AF_INET),
+            'linklocal.example': ('169.254.169.254', socket.AF_INET),
+            '169.254.169.254': ('169.254.169.254', socket.AF_INET),
+            'private.example': ('10.0.0.1', socket.AF_INET),
+            '10.0.0.1': ('10.0.0.1', socket.AF_INET),
+            '::1': ('::1', socket.AF_INET6),
+        }
+
+        def fake_getaddrinfo(host, p, family=0, type=0, proto=0, flags=0):
+            name = host.decode() if isinstance(host, bytes) else host
+            if name not in host_ips:
+                raise socket.gaierror(f'unmocked host: {name}')
+            ip, fam = host_ips[name]
+            if family not in (0, fam):
+                return []
+            num = int(p) if isinstance(p, int) or (isinstance(p, str) and p.isdigit()) else 80
+            sockaddr = (ip, num, 0, 0) if fam == socket.AF_INET6 else (ip, num)
+            return [(fam, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', sockaddr)]
+
+        def fake_gethostbyname(host):
+            name = host.decode() if isinstance(host, bytes) else host
+            if name in host_ips and host_ips[name][1] == socket.AF_INET:
+                return host_ips[name][0]
+            raise socket.gaierror(f'unmocked host: {name}')
+
+        def fake_create_connection(address, *args, **kwargs):
+            return FakeSocket()
+
+        return seen, redirects, fake_getaddrinfo, fake_gethostbyname, fake_create_connection
+
+    def test_file_url_is_refused_with_exit_2_or_fetch_failed(self):
+        """AC-2: terms-grep refuses file: URLs with exit 2 or FETCH FAILED."""
+        url = self._local_html('alpha needle beta').as_uri()
+        self._assert_refused(run_cli('terms-grep', '--terms', 'needle', url))
+
+    def test_file_option_reads_a_local_html_file(self):
+        """AC-2: terms-grep reads local HTML files through --file <path>."""
+        path = self._local_html('alpha needle beta')
+        code, out, err = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+        self.assertEqual(code, 0, err or out)
+        self.assertIn("'needle': 1 hit(s)", out)
+
+    def test_targets_resolving_to_loopback_link_local_or_private_ips_are_refused(self):
+        """AC-2: direct HTTP targets resolving to loopback, link-local or private IPs are refused."""
+        seen, _, getaddrinfo, gethostbyname, create_conn = self._http_fixture()
+        targets = (
+            'http://127.0.0.1/terms',
+            'http://[::1]/terms',
+            'http://169.254.169.254/terms',
+            'http://10.0.0.1/terms',
+            'http://loopback.example/terms',
+            'http://linklocal.example/terms',
+            'http://private.example/terms',
+        )
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo),
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=create_conn),
+              mock.patch.object(urllib.request, 'getproxies', return_value={})):
+            for url in targets:
+                with self.subTest(url=url):
+                    seen.clear()
+                    self._assert_refused(run_cli('terms-grep', '--terms', 'needle', url))
+                    self.assertEqual(seen, [])
+
+    def test_http_redirects_to_loopback_link_local_or_private_ips_are_refused(self):
+        """AC-2: HTTP redirects from a public host to loopback, link-local or private IPs are refused."""
+        seen, redirects, getaddrinfo, gethostbyname, create_conn = self._http_fixture()
+        redirects.update({
+            '/to-loopback': 'http://127.0.0.1/secret',
+            '/to-ipv6-loopback': 'http://[::1]/secret',
+            '/to-linklocal': 'http://169.254.169.254/secret',
+            '/to-private': 'http://10.0.0.1/secret',
+            '/to-private-host': 'http://private.example/secret',
+        })
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo),
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=create_conn),
+              mock.patch.object(urllib.request, 'getproxies', return_value={})):
+            for path in redirects:
+                with self.subTest(redirect=path):
+                    seen.clear()
+                    self._assert_refused(run_cli('terms-grep', '--terms', 'needle', f'http://public.example{path}'))
+                    self.assertIn(path, seen)
+                    self.assertNotIn('/secret', seen)
 
 
 if __name__ == '__main__':

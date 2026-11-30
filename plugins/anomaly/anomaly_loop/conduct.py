@@ -1,23 +1,22 @@
 """conduct: the helpers of the `conduct` skill.
 
-  conduct status <work unit folder>     print the wave report: five lines, read-only
   conduct next <work unit folder> --json [--context <k>]
                                         print the next step as one JSON object, read-only (see next_step)
 
-The wave report is, in this order (the label opens each line):
+The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
   done: <N>                            tickets with `Status: done`
   failed: <N> (<ticket>, ...)          tickets in progress with no `Result:` line: a run that stopped without a merge
   open: <N> (<ticket>, ...)            every other ticket that is not done and not failed: startable, blocked, and
                                        in progress with a `Result:` line; the three counts add up to the tickets
   next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify)
-  cost: ...                            the cost line of `worklog report` for the unit (worklog.cost_line)
+  cost: ...                            the unit cost line (worklog.cost_line)
 
 The names and the count of a group are `0` and no names when it is empty; `next` says `none` when nothing can
 start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket that frontier reports as an error
 (no `Blocked by:` line, a blocker with no ticket file) ends the command with exit 2 and prints no line. The work
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
-line, which is an error of `worklog report` too (exit 2).
+line (`worklog.NoUnitLines`).
 """
 import json
 import sys
@@ -49,11 +48,6 @@ CLEAR_FIELD, MISSING = 'clear_rule', 'missing'   # the last field of every objec
 def register(commands, common):
     command = commands.add_parser('conduct', help='the helpers of the conduct skill')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
-    status = actions.add_parser('status', parents=[common],
-                                help='print the five-line wave report of a work unit: done, failed, open, next, '
-                                     'cost (writes nothing)')
-    status.add_argument('folder', help='the work-unit folder (holds tickets/)')
-    status.set_defaults(handler=run_status)
     following = actions.add_parser('next', parents=[common],
                                    help='print the next step of a work unit as one JSON object: wave, fresh_session, '
                                         'ask_user, finish or done (writes nothing)')
@@ -94,12 +88,6 @@ def wave_lines(folder, home):
             f'{LABELS[2]}: {counted(counts["open"])}',
             f'{LABELS[3]}: {", ".join(counts["next"]) or "none"}',
             cost]
-
-
-def run_status(args, environ):
-    for line in wave_lines(args.folder, paths.resolve_home(args.home, environ)):
-        print(line)
-    return 0
 
 
 def ledger_owners(folder):

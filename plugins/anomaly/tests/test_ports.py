@@ -625,7 +625,7 @@ class RepoLayerTest(PortsCase):
 
     def test_the_home_wide_keys_in_an_override_file_print_as_unknown_and_change_no_other_line(self):
         """AC-18: the profile's own values for these keys stay the only ones a command reads."""
-        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'upstream_repo', 'glossary_file')
+        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'glossary_file')
         self.write_profile('ci: profile-ci', 'ticket_key: PKEY')
         before = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))[1].splitlines()
         self.write_override('demo', *(f'{key}: from-override' for key in home_wide))

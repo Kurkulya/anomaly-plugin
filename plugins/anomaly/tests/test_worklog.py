@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import addenda, cli
+from anomaly_loop import addenda, cli, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_metrics_rows, write_text)
 
@@ -487,7 +487,7 @@ def number_in(text, number):
 
 
 class ReportCase(WorklogCase):
-    """AC-4 to AC-9: `worklog report <work unit>` joins `work-units.jsonl` with `metrics.jsonl` by session.
+    """Shared fixture for `worklog.read_report` / `worklog.cost_line` (used by `conduct next`, `progress`, and `digest`).
 
     The fixture unit `track-f` has three merged tickets (a `build` line each: 01, 02, 03), a ticket that was only
     reviewed (04, so not merged), five sessions and three lines without a start. Session values: alpha 900,
@@ -530,101 +530,58 @@ class ReportCase(WorklogCase):
         rows = [metrics_row(session, self.DAY, weighted=value) for session, value in weighted.items()]
         write_metrics_rows(self.home, rows + [metrics_row('sess-zulu', self.DAY, weighted=7777.0)])
 
-    def report(self, unit=None):
-        return run_cli('worklog', 'report', unit or self.UNIT, '--home', str(self.home))
-
-    def report_lines(self, unit=None):
-        code, out, err = self.report(unit)
-        self.assertEqual((code, err), (0, ''), out)
-        return out.splitlines()
-
-    def line_with(self, lines, *needles):
-        return next((line for line in lines if all(needle in line for needle in needles)), '')
+    def read_unit(self, unit=None):
+        return worklog.read_report(self.home, unit or self.UNIT)
 
 
 class ReportTest(ReportCase):
-    def test_it_joins_the_unit_by_session_and_prints_a_header_the_stage_lines_and_one_cost_line(self):
-        """AC-4 and AC-5: each session counts once however many lines it holds; no per-ticket token number."""
+    def test_read_report_joins_the_unit_by_session_and_builds_one_cost_line(self):
+        """Each session counts once however many lines it holds; merged tickets come from build lines only."""
         self.write_files()
-        lines = self.report_lines()
-        self.assertIn(self.UNIT, lines[0])
-        self.assertTrue(number_in(lines[0], 3) and number_in(lines[0], 5), lines[0])   # merged tickets, sessions
-        for shown in ('10:10', '10:40', '11:05', '12:05', '15:40', '4096'):
-            self.assertTrue(self.line_with(lines, shown), shown)
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
+        report = self.read_unit()
+        self.assertEqual((report.unit, report.merged, len(report.held)), (self.UNIT, 3, 5))
+        self.assertEqual(report.build_minutes, 120)
+        self.assertEqual(report.spans.count(None), 3)
+        cost = worklog.cost_line(report)
         # 3000 in all (900 + 600 + 1200 + 300), 1000 per merged ticket, 120 minutes in all, 40 per ticket
         for number in (3000, 1000, 40):
-            self.assertTrue(number_in(costs[0], number), (number, costs[0]))
-        for line in lines:
-            if not line.startswith('cost:'):
-                for number in (900, 600, 1200, 300, 3000, 1000, 7777):
-                    self.assertFalse(number_in(line, number), (number, line))
-        self.assertNotIn('7777', costs[0])
-        # alpha holds tickets 01 and 02, charlie holds 01 and 03
-        multi = [line for line in lines if 'session' in line and 'ticket' in line and number_in(line, 2)]
-        self.assertTrue(multi, lines)
+            self.assertTrue(number_in(cost, number), (number, cost))
+        self.assertNotIn('7777', cost)
 
-    def test_a_merged_ticket_is_a_build_line_and_its_minutes_come_from_its_build_lines_only(self):
-        """AC-6: the review-only ticket 04 is not merged; a build line without a start adds no minutes and is
-        counted; a ticket's review rounds are its review lines."""
-        self.write_files()
-        lines = self.report_lines()
-        self.assertTrue(number_in(lines[0], 3), lines[0])
-        self.assertTrue(number_in(self.line_with(lines, '10:10'), 30), lines)
-        self.assertTrue(number_in(self.line_with(lines, '11:05'), 60), lines)
-        self.assertTrue(number_in(self.line_with(lines, '15:10'), 30), lines)
-        missing = [line for line in lines if 'start' in line.lower() and number_in(line, 3)]
-        self.assertTrue(missing, lines)
-        rounds = [line for line in lines if 'review' in line.lower() and number_in(line, 2)]
-        self.assertTrue(rounds, lines)
-
-    def test_a_session_without_a_metrics_row_is_left_out_of_the_sums_and_counted_with_a_measure_hint(self):
-        """AC-7: delta (never measured) and, here, echo too."""
+    def test_a_session_without_a_metrics_row_is_left_out_of_the_sums_and_counted_as_unmeasured(self):
         self.write_files(weighted={key: value for key, value in self.WEIGHTED.items() if key != 'sess-echo'})
-        lines = self.report_lines()
-        hint = [line for line in lines if 'measure' in line]
-        self.assertEqual(len(hint), 1, lines)
-        self.assertTrue(number_in(hint[0], 2), hint)
-        cost = self.line_with(lines, 'cost:')
+        report = self.read_unit()
+        self.assertEqual(len(report.unmeasured), 2)
+        cost = worklog.cost_line(report)
         self.assertTrue(number_in(cost, 2700) and number_in(cost, 900), cost)
 
-    def test_a_unit_with_no_lines_stops_with_an_anomaly_line_naming_the_units_that_exist(self):
+    def test_a_unit_with_no_lines_raises_no_unit_lines_naming_the_units_that_exist(self):
         self.write_files()
-        assert_cli_error(self, self.report('no-such-unit'), self.UNIT, 'other-unit')
+        with self.assertRaises(worklog.NoUnitLines) as caught:
+            self.read_unit('no-such-unit')
+        self.assertIn(self.UNIT, str(caught.exception))
+        self.assertIn('other-unit', str(caught.exception))
 
-    def test_a_unit_with_no_merged_ticket_prints_no_per_ticket_numbers(self):
-        """AC-7: only reviewed or planned, so nothing to divide by."""
+    def test_a_unit_with_no_merged_ticket_has_no_per_ticket_numbers_on_its_cost_line(self):
         self.write_files(self.unit_lines() + [
             self.line('interview', 'sess-alpha', '08:20', started='08:00', feature='review-only'),
             self.line('review', 'sess-alpha', '08:50', started='08:30', ticket='04', mode='ticket',
                       feature='review-only')])
-        code, out, err = self.report('review-only')
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertNotIn('Traceback', out)
-        self.assertEqual([line for line in out.splitlines() if re.search(r'\bper\b.*ticket', line, re.I)], [])
+        cost = worklog.cost_line(self.read_unit('review-only'))
+        self.assertIsNone(re.search(r'\bper\b.*ticket', cost, re.I))
 
     def test_a_build_line_without_a_ticket_is_the_one_merged_ticket_of_an_ad_hoc_unit(self):
-        """An ad-hoc unit has no numbered tickets: its `build` line counts as 1 merged ticket, prints as
-        `adhoc build`, and the cost line gives the per-merged-ticket numbers (47 build minutes; the review
-        line adds none)."""
         unit = 'a-small-task'
         self.write_files([
             self.line('build', 'sess-kilo', '09:52', started='09:05', feature=unit),
             self.line('review', 'sess-lima', '10:13', started='09:53', mode='ticket', feature=unit)],
             weighted={'sess-kilo': 1234.0, 'sess-lima': 800.0})
-        lines = self.report_lines(unit)
-        self.assertIn(unit, lines[0])
-        self.assertTrue(number_in(lines[0], 1) and number_in(lines[0], 2), lines[0])   # merged tickets, sessions
-        adhoc = [line for line in lines if line.startswith('adhoc build')]
-        self.assertEqual(len(adhoc), 1, lines)
-        self.assertIn('09:05', adhoc[0])
-        self.assertIn('09:52', adhoc[0])
-        self.assertTrue(number_in(adhoc[0], 47), adhoc[0])
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
-        self.assertEqual(costs[0].count('per merged ticket'), 4, costs[0])   # tokens, minutes, dollars, elapsed
-        self.assertTrue(number_in(costs[0], 2034) and number_in(costs[0], 47), costs[0])
+        report = self.read_unit(unit)
+        self.assertTrue(report.adhoc)
+        self.assertEqual((report.merged, len(report.held), report.build_minutes), (1, 2, 47))
+        cost = worklog.cost_line(report)
+        self.assertEqual(cost.count('per merged ticket'), 4, cost)   # tokens, minutes, dollars, elapsed
+        self.assertTrue(number_in(cost, 2034) and number_in(cost, 47), cost)
 
 
 class ElapsedAndDollarsTest(ReportCase):
@@ -656,15 +613,10 @@ class ElapsedAndDollarsTest(ReportCase):
                             unpriced_calls else {}}}))
             for session, price in self.PRICES.items() if session not in unmeasured])
 
-    def cost_of(self, lines):
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
-        return costs[0]
-
     def test_elapsed_minutes_run_from_the_first_start_to_the_last_end_minus_the_gaps_over_30_minutes(self):
         """AC-9: 45 per merged ticket, not the 47.5 of the summed build minutes, which stay on the line."""
         self.write_span(self.span_lines())
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
         self.assertTrue(value_in(cost, '47.5'), cost)
 
@@ -672,13 +624,13 @@ class ElapsedAndDollarsTest(ReportCase):
         """AC-10: a late line of ticket 01 with no start, ended 14:10 (10 minutes after the last real end),
         would make the span 310 minus 120 and the elapsed 47.5 if it counted."""
         self.write_span(self.span_lines([self.line('build', 'sess-a', '14:10', ticket='01', feature=self.SPAN)]))
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
 
     def test_the_cost_line_adds_dollars_and_elapsed_minutes_per_merged_ticket_after_its_existing_parts(self):
         """AC-11"""
         self.write_span(self.span_lines())
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(cost.startswith(self.EXISTING), cost)
         added = cost[len(self.EXISTING):]
         self.assertTrue(value_in(added, '2.5'), cost)
@@ -696,34 +648,9 @@ class ElapsedAndDollarsTest(ReportCase):
             with self.subTest(dollars=dollars):
                 self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls,
                                 unmeasured=unmeasured)
-                lines = self.report_lines(self.SPAN)
-                cost = self.cost_of(lines)
+                cost = worklog.cost_line(self.read_unit(self.SPAN))
                 self.assertTrue(cost.endswith(f', list-price dollars per merged ticket {dollars}, '
                                               'elapsed minutes per merged ticket 45.0'), cost)
-                self.assertEqual([line for line in lines if 'price' in line], [cost])   # the cost line alone
-
-
-class ReportReadOnlyTest(ReportCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = GitFixture(self.root / 'repo')
-        self.home = self.repo.root / 'anomaly-home'
-
-    def snapshot(self):
-        return {path.relative_to(self.home): path.read_bytes() for path in sorted(self.home.rglob('*'))
-                if path.is_file()}
-
-    def test_it_writes_no_file_and_makes_no_commit(self):
-        """AC-9."""
-        self.write_files()
-        self.repo.commit(['anomaly-home/work-units.jsonl', 'anomaly-home/metrics.jsonl'], 'chore: start', NOW.date())
-        before, head = self.snapshot(), self.repo.git('rev-parse', 'HEAD')
-        code, out, err = self.report()
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.repo.git('rev-parse', 'HEAD'), head)
-        self.assertEqual(self.repo.status(), [])
-        self.assertFalse([line for line in out.splitlines() if line.startswith('commit')], out)
 
 
 class CommitTest(WorklogCase):

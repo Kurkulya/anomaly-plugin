@@ -9,5 +9,5 @@ its own.
 
 With no plugin checkout, `plan` marks the problem line. `fix home: addenda/...` means the change
 is one rule line in that file in home, written with `fix --addendum '<rule>'` (one clean line, at
-most 5 a file, never a denied command). `fix home: none` and `upstream defect` mean it cannot be
+most 5 a file, never a denied command). `fix home: none` means it cannot be
 fixed here: tell the user.

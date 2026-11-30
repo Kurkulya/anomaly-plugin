@@ -2988,16 +2988,15 @@ its name.
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log
 - `risk`: print the risk areas and files a range of changes touches
 - `lens tally`: count review findings per lens (see `lens tally`)
-- `worklog add|start|report`: record the pipeline stages run on a piece of work
+- `worklog add|start`: record the pipeline stages run on a piece of work
 - `log add`: write a work unit's log.md
 - `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
-- `conduct status|next`: the helpers of the conduct skill
+- `conduct next`: the helpers of the conduct skill
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
-- `upstream defect|tuning`: report a plugin fault or a kept addenda line from an installed copy as a GitHub issue
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
 

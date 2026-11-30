@@ -127,53 +127,11 @@ class SkillFileTest(unittest.TestCase):
 
     def test_the_ui_check_agent_denies_edit_and_notebook_edit(self):
         """AC-13, D-22, ADR-0055 D-9: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
-        denies Edit, NotebookEdit, Bash and Write through `disallowedTools` (the caller writes the report and copies screenshots)."""
+        denies shell, file-write, web and subagent tools through `disallowedTools` (the caller writes reports and copies screenshots)."""
         path = PLUGIN / 'agents' / 'ui-check.md'
         self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
         fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
-        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit', 'Bash', 'Write'})
-
-    def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
-        """AC-3, D-9: agents/survey.md and agents/ui-check.md do not combine untrusted web/page reads with unrestricted Bash and Write."""
-        def tool_set(fields, key):
-            return {tool.strip() for tool in fields.get(key, '').split(',') if tool.strip()}
-
-        def allows_unrestricted(fields, tool):
-            denied = tool_set(fields, 'disallowedTools')
-            if tool in denied or f'{tool}(*)' in denied:
-                return False
-            if 'tools' in fields:
-                allowed = tool_set(fields, 'tools')
-                return tool in allowed or f'{tool}(*)' in allowed
-            return True
-
-        def allows_web_read(fields):
-            denied = tool_set(fields, 'disallowedTools')
-            if 'tools' in fields:
-                allowed = tool_set(fields, 'tools') - denied
-                return any(t == w or t.startswith(f'{w}(') for t in allowed for w in ('WebFetch', 'WebSearch'))
-            return 'WebFetch' not in denied or 'WebSearch' not in denied
-
-        survey_fields = frontmatter.split((PLUGIN / 'agents' / 'survey.md').read_text(encoding='utf-8'))[0]
-        with self.subTest(agent='survey'):
-            if allows_web_read(survey_fields):
-                self.assertFalse(allows_unrestricted(survey_fields, 'Bash'), 'agents/survey.md combines web reads with unrestricted Bash')
-                self.assertFalse(allows_unrestricted(survey_fields, 'Write'), 'agents/survey.md combines web reads with unrestricted Write')
-
-        ui_fields = frontmatter.split((PLUGIN / 'agents' / 'ui-check.md').read_text(encoding='utf-8'))[0]
-        with self.subTest(agent='ui-check'):
-            self.assertFalse(allows_unrestricted(ui_fields, 'Bash'), 'agents/ui-check.md combines page reads with unrestricted Bash')
-            self.assertFalse(allows_unrestricted(ui_fields, 'Write'), 'agents/ui-check.md combines page reads with unrestricted Write')
-
-    def test_pilot_skill_lives_under_claude_host_outside_core_skills(self):
-        """AC-3, D-9, Amended 2026-11-30: skills/pilot/ lives under plugins/anomaly/hosts/claude/skills/pilot/SKILL.md, outside core skills and STAGE_PORTS."""
-        with self.subTest('moved to hosts/claude/skills/pilot'):
-            self.assertTrue((PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').is_file())
-        with self.subTest('removed from core skills'):
-            self.assertFalse((PLUGIN / 'skills' / 'pilot').exists())
-            self.assertNotIn('pilot', {path.parent.name for path in self.skills()})
-        with self.subTest('removed from ports.STAGE_PORTS'):
-            self.assertNotIn('pilot', ports.STAGE_PORTS)
+        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit', 'Bash', 'Write', 'Agent', 'Skill', 'WebFetch', 'WebSearch', 'MultiEdit'})
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
         """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""
@@ -2064,9 +2022,9 @@ class DecideSkillTest(unittest.TestCase):
                           'no sentence of decide SKILL.md gives exactly 1 survey agent in light mode and one per topic in full mode')
 
     def test_each_survey_agent_reads_the_brief_and_writes_only_the_numbered_file_the_brief_gave_its_topic(self):
-        """AC-5, D-18: the brief gives each topic its file number before the dispatch."""
-        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
-                          'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and write only its decide/NN-<slug>.md')
+        """AC-5, D-18, ADR-0055 D-9: the brief gives each topic its file number before the dispatch; survey returns findings for the main session to write."""
+        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bmain session\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
+                          'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and return findings so the main session writes only its decide/NN-<slug>.md')
         self.one_sentence((r'\bbrief\b', r'\bfile number\b|\bnumbers?\b', r'\btopic\b', r'\bbefore\b', r'\bdispatch\b'),
                           'no sentence of decide SKILL.md gives each topic its file number in the brief before the dispatch')
         self.one_sentence((r'\blight\b', r'\bone file\b', r'\ball\b', r'\btopic 1\b'),
@@ -2438,6 +2396,53 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_plan_spec_tool_claims_need_the_installed_library_source_for_a_library_mechanism_or_it_is_a_blocker(self):
         self.one(self.sentences('skills/review/plan-spec.md'), [r'mechanism', r'librar', r'installed[^.;]*source|source[^.;]*installed|rule sentence', r'\bBlocker\b'],
                  'no plan-spec.md sentence makes a D-n naming a library mechanism cite the installed source, else a Blocker')
+
+
+class AgentHardeningAndPilotQuarantineTest(unittest.TestCase):
+    """AC-3, D-9 (ADR-0055): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
+
+    def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
+        """AC-3, D-9: agents/survey.md and agents/ui-check.md do not combine untrusted web/page reads with unrestricted Bash and Write."""
+        def tool_set(fields, key):
+            return {tool.strip() for tool in fields.get(key, '').split(',') if tool.strip()}
+
+        def allows_unrestricted(fields, tool):
+            denied = tool_set(fields, 'disallowedTools')
+            if tool in denied or f'{tool}(*)' in denied:
+                return False
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools')
+                return tool in allowed or f'{tool}(*)' in allowed
+            return True
+
+        def allows_web_read(fields):
+            denied = tool_set(fields, 'disallowedTools')
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools') - denied
+                return any(t == w or t.startswith(f'{w}(') for t in allowed for w in ('WebFetch', 'WebSearch'))
+            return 'WebFetch' not in denied or 'WebSearch' not in denied
+
+        survey_fields = frontmatter.split((PLUGIN / 'agents' / 'survey.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='survey'):
+            if allows_web_read(survey_fields):
+                self.assertFalse(allows_unrestricted(survey_fields, 'Bash'), 'agents/survey.md combines web reads with unrestricted Bash')
+                self.assertFalse(allows_unrestricted(survey_fields, 'Write'), 'agents/survey.md combines web reads with unrestricted Write')
+
+        ui_fields = frontmatter.split((PLUGIN / 'agents' / 'ui-check.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='ui-check'):
+            self.assertFalse(allows_unrestricted(ui_fields, 'Bash'), 'agents/ui-check.md combines page reads with unrestricted Bash')
+            self.assertFalse(allows_unrestricted(ui_fields, 'Write'), 'agents/ui-check.md combines page reads with unrestricted Write')
+
+    def test_pilot_skill_lives_under_claude_host_outside_core_skills(self):
+        """AC-3, D-9, Amended 2026-11-30: skills/pilot/ lives under plugins/anomaly/hosts/claude/skills/pilot/SKILL.md, outside core skills and STAGE_PORTS."""
+        with self.subTest('moved to hosts/claude/skills/pilot'):
+            self.assertTrue((PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').is_file())
+        with self.subTest('removed from core skills'):
+            self.assertFalse((PLUGIN / 'skills' / 'pilot').exists())
+            core_skills = {path.parent.name for path in sorted((PLUGIN / 'skills').glob('*/SKILL.md'))}
+            self.assertNotIn('pilot', core_skills)
+        with self.subTest('removed from ports.STAGE_PORTS'):
+            self.assertNotIn('pilot', ports.STAGE_PORTS)
 
 
 if __name__ == '__main__':

@@ -6,14 +6,15 @@ Prints, per URL or local file: the content type, the "last modified" or "effecti
 then every hit of every term with --context characters on each side (default 300). Tags become
 spaces and all whitespace (also &nbsp;) becomes one space before matching, so a term split by a
 tag or a line break still matches. --word matches whole words only. A control character in the
-page or in a FETCH FAILED note prints as `?` (pkg_facts.printable).
+page, source name, or FETCH FAILED note prints as `?` (pkg_facts.printable).
 
 A failed fetch, a refused host/redirect (loopback, link-local, private, unspecified, multicast,
 reserved or non-global IP), an empty page, a page at or over pkg_facts.MAX_RESPONSE_BYTES or a
-non-HTML page (a PDF) prints FETCH FAILED and the command exits with code 1, a negative result:
-that output cannot prove absence. A very short page is likely built by JavaScript; the command
-warns, and the page then needs a browser. --terms with no word, no URL or --file, or a URL that
-is not http or https, is bad input: one `anomaly:` line and exit 2 before anything is fetched.
+non-HTML page (a PDF or unknown local file type) prints FETCH FAILED and the command exits with
+code 1, a negative result: that output cannot prove absence. A very short page is likely built by
+JavaScript; the command warns, and the page then needs a browser. --terms with no word, no URL or
+--file, or a URL that is not http or https, is bad input: one `anomaly:` line and exit 2 before
+anything is fetched.
 
 Standard library only.
 """
@@ -22,6 +23,7 @@ import html
 import http.client
 import ipaddress
 import mimetypes
+from pathlib import Path
 import re
 import socket
 import urllib.parse
@@ -34,6 +36,13 @@ YEAR = r'\b(?:19|20)\d\d(?:[-/.]\d{1,2}){0,2}\b'   # ends a date excerpt: whites
 DATE_PATTERNS = [rf'[Ll]ast (?:modified|updated).{{0,40}}?{YEAR}', rf'[Ee]ffective (?:date|as of).{{0,40}}?{YEAR}',
                  rf'[Vv]ersion.{{0,40}}?{YEAR}', r'(?:[Ll]ast (?:modified|updated)|[Ee]ffective (?:date|as of)).{0,30}']
 TEXT_TYPES = ('text/html', 'application/xhtml+xml', 'text/plain')
+LOCAL_TEXT_SUFFIXES = {
+    '.html': 'text/html',
+    '.htm': 'text/html',
+    '.xhtml': 'application/xhtml+xml',
+    '.txt': 'text/plain',
+    '.md': 'text/plain',
+}
 META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", re.I)
 SHORT_PAGE = 2000
 HIT_LIMIT = 6
@@ -87,8 +96,36 @@ def is_blocked_ip(raw_ip):
     return False
 
 
+def resolve_public_ips(host, port):
+    """Resolve `host` and verify every address is a globally routable public IP; returns a tuple of IPs."""
+    try:
+        if is_blocked_ip(host):
+            raise FetchError(f'refused address {host}')
+        return (host,)
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise FetchError(str(e)) from e
+    if not infos:
+        raise FetchError(f'could not resolve {host}')
+    ips = []
+    for _, _, _, _, sockaddr in infos:
+        addr = sockaddr[0]
+        try:
+            blocked = is_blocked_ip(addr)
+        except ValueError as e:
+            raise FetchError(f'invalid resolved address {addr}') from e
+        if blocked:
+            raise FetchError(f'refused address {addr} for {host}')
+        if addr not in ips:
+            ips.append(addr)
+    return tuple(ips)
+
+
 def validate_url(url):
-    """Ensure `url` is http/https and resolves only to globally routable public IPs; else raise FetchError."""
+    """Ensure `url` is http/https and resolves only to globally routable public IPs; returns validated IPs."""
     parts = urllib.parse.urlsplit(url)
     scheme = parts.scheme.lower()
     if scheme not in SCHEMES:
@@ -100,40 +137,85 @@ def validate_url(url):
         port = parts.port or (443 if scheme == 'https' else 80)
     except ValueError as e:
         raise FetchError(f'invalid port: {e}') from e
-    try:
-        if is_blocked_ip(host):
-            raise FetchError(f'refused address {host}')
-        return
-    except ValueError:
-        pass
-    try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as e:
-        raise FetchError(str(e)) from e
-    if not infos:
-        raise FetchError(f'could not resolve {host}')
-    for _, _, _, _, sockaddr in infos:
-        addr = sockaddr[0]
+    return resolve_public_ips(host, port)
+
+
+def _connect_pinned(host, port, timeout, source_address, pinned_ips=None):
+    """Connect directly to validated public IP(s) without re-resolving DNS; verify peer IP if available."""
+    ips = pinned_ips if pinned_ips else resolve_public_ips(host, port)
+    last_error = None
+    for ip in ips:
         try:
-            blocked = is_blocked_ip(addr)
-        except ValueError as e:
-            raise FetchError(f'invalid resolved address {addr}') from e
-        if blocked:
-            raise FetchError(f'refused address {addr} for {host}')
+            sock = socket.create_connection((ip, port), timeout, source_address)
+        except OSError as e:
+            last_error = e
+            continue
+        if hasattr(sock, 'getpeername'):
+            try:
+                peer = sock.getpeername()
+                if peer and is_blocked_ip(peer[0]):
+                    sock.close()
+                    raise FetchError(f'refused peer address {peer[0]} for {host}')
+            except (OSError, ValueError):
+                pass
+        return sock
+    raise FetchError(str(last_error) if last_error else f'could not connect to {host}')
+
+
+class PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTPConnection that dials only pre-validated public IPs while keeping the original Host header."""
+
+    def __init__(self, *args, pinned_ips=None, **kwargs):
+        self._pinned_ips = pinned_ips
+        super().__init__(*args, **kwargs)
+
+    def connect(self):
+        self.sock = _connect_pinned(self.host, self.port, self.timeout, self.source_address, self._pinned_ips)
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection that dials only pre-validated public IPs while keeping Host and TLS SNI."""
+
+    def __init__(self, *args, pinned_ips=None, **kwargs):
+        self._pinned_ips = pinned_ips
+        super().__init__(*args, **kwargs)
+
+    def connect(self):
+        raw = _connect_pinned(self.host, self.port, self.timeout, self.source_address, self._pinned_ips)
+        try:
+            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        except Exception:
+            raw.close()
+            raise
+
+
+class PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        ips = getattr(req, '_pinned_ips', None)
+        return self.do_open(lambda *a, **kw: PinnedHTTPConnection(*a, pinned_ips=ips, **kw), req)
+
+
+class PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        ips = getattr(req, '_pinned_ips', None)
+        return self.do_open(lambda *a, **kw: PinnedHTTPSConnection(*a, pinned_ips=ips, **kw), req, context=self._context)
 
 
 class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Validates every redirect target's scheme and resolved IPs before following it."""
+    """Validates every redirect target's scheme and resolved IPs and pins those IPs on the new request."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         try:
-            validate_url(target)
+            ips = validate_url(target)
         except FetchError:
             if fp is not None:
                 fp.close()
             raise
-        return super().redirect_request(req, fp, code, msg, headers, target)
+        new_req = super().redirect_request(req, fp, code, msg, headers, target)
+        if new_req is not None:
+            new_req._pinned_ips = ips
+        return new_req
 
 
 def decode_page(body, content_type, charset=None):
@@ -155,9 +237,15 @@ def decode_page(body, content_type, charset=None):
 
 def fetch(url):
     """The page text, decoded with its declared charset: the HTTP header, then a <meta> tag, then UTF-8."""
-    validate_url(url)
+    ips = validate_url(url)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (research; terms-grep)'})
-    opener = urllib.request.build_opener(SafeRedirectHandler)
+    req._pinned_ips = ips
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        PinnedHTTPHandler,
+        PinnedHTTPSHandler,
+        SafeRedirectHandler,
+    )
     try:
         with opener.open(req, timeout=60) as r:
             body = r.read(pkg_facts.MAX_RESPONSE_BYTES)
@@ -171,13 +259,17 @@ def fetch(url):
 
 
 def read_local(path):
-    """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it."""
+    """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it; reject unknown file types."""
+    suffix = Path(path).suffix.lower()
+    guessed = mimetypes.guess_type(str(path))[0]
+    content_type = guessed if guessed in TEXT_TYPES else LOCAL_TEXT_SUFFIXES.get(suffix)
+    if not content_type:
+        raise FetchError(f'content type {guessed or "unknown"}, not HTML')
     try:
         with open(path, 'rb') as f:
             body = f.read(pkg_facts.MAX_RESPONSE_BYTES)
     except OSError as e:
         raise FetchError(str(e)) from e
-    content_type = mimetypes.guess_type(str(path))[0] or 'text/plain'
     return decode_page(body, content_type)
 
 
@@ -292,7 +384,7 @@ def run_terms_grep(args, environ):
     failed = False
     for res in results:
         print('=' * 100)
-        print(res.source)
+        print(pkg_facts.printable(res.source))
         if res.error:
             print(pkg_facts.printable(f'FETCH FAILED: {res.error} (cannot prove absence)'))
             failed = True

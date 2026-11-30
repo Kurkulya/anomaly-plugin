@@ -224,12 +224,20 @@ class TermsGrepTest(unittest.TestCase):
         url = self._local_html('alpha needle beta').as_uri()
         self._assert_refused(run_cli('terms-grep', '--terms', 'needle', url))
 
-    def test_file_option_reads_a_local_html_file(self):
-        """AC-2: terms-grep reads local HTML files through --file <path>."""
-        path = self._local_html('alpha needle beta')
-        code, out, err = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
-        self.assertEqual(code, 0, err or out)
-        self.assertIn("'needle': 1 hit(s)", out)
+    def test_public_http_fetch_and_public_redirect_succeed(self):
+        """AC-2: valid public HTTP fetches and redirects to public hosts still succeed."""
+        seen, redirects, getaddrinfo, gethostbyname, create_conn = self._http_fixture()
+        redirects['/to-public'] = 'http://public.example/terms'
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo),
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=create_conn)):
+            for path in ('/terms', '/to-public'):
+                with self.subTest(path=path):
+                    seen.clear()
+                    code, out, err = run_cli('terms-grep', '--terms', 'needle', f'http://public.example{path}')
+                    self.assertEqual(code, 0, err or out)
+                    self.assertIn("'needle': 1 hit(s)", out)
+                    self.assertIn('/terms', seen)
 
     def test_targets_resolving_to_loopback_link_local_or_private_ips_are_refused(self):
         """AC-2: direct HTTP targets resolving to loopback, link-local or private IPs are refused."""
@@ -297,6 +305,45 @@ class TermsGrepTest(unittest.TestCase):
         code, out, err = run_cli('terms-grep', '--terms', 'needle', '--file', str(first), '--file', str(second))
         self.assertEqual(code, 0, err or out)
         self.assertEqual(out.count("'needle': 1 hit(s)"), 2)
+
+    def test_extensionless_and_unknown_local_files_are_refused(self):
+        for name in ('.env', 'id_rsa', 'secret.pem'):
+            with self.subTest(name=name):
+                path = self._local_html('needle', name=name)
+                code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+                self.assertEqual(code, 1)
+                self.assertIn('FETCH FAILED', out)
+                self.assertNotIn("'needle':", out)
+
+    def test_dns_rebinding_and_env_proxy_cannot_bypass_ip_pinning(self):
+        """A10 SSRF: DNS is resolved once per hop, the socket dials the validated IP directly, and env proxies are ignored."""
+        seen, _, _, gethostbyname, create_conn = self._http_fixture()
+        dialed = []
+
+        def recording_create_connection(address, *args, **kwargs):
+            dialed.append(address)
+            return create_conn(address, *args, **kwargs)
+
+        calls = [
+            [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ('93.184.216.34', 80))],
+            [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ('127.0.0.1', 80))],
+        ]
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=calls) as mock_gai,
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=recording_create_connection),
+              mock.patch.object(urllib.request, 'getproxies', return_value={'http': 'http://127.0.0.1:8888'})):
+            code, out, err = run_cli('terms-grep', '--terms', 'needle', 'http://public.example/terms')
+        self.assertEqual(code, 0, err or out)
+        self.assertEqual(mock_gai.call_count, 1)
+        self.assertEqual(dialed, [('93.184.216.34', 80)])
+        self.assertEqual(seen, ['/terms'])
+
+    def test_control_character_in_source_prints_as_question_mark(self):
+        with mock.patch.object(terms_grep, 'fetch', side_effect=terms_grep.FetchError('denied')):
+            code, out, _ = run_cli('terms-grep', '--terms', 'needle', 'https://example.com/a\x1bb')
+        self.assertEqual(code, 1)
+        self.assertIn('https://example.com/a?b', out)
+        self.assertNotIn('\x1b', out)
 
 
 if __name__ == '__main__':

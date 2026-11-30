@@ -16,8 +16,9 @@ plain stdout to the model's context, which would cost tokens; `systemMessage` is
 only.
 """
 import json
+import sys
 
-from . import digest, paths, records, trends
+from . import digest, hosts, paths, profile, records, trends
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -68,10 +69,44 @@ def register(commands, common):
     command.set_defaults(handler=run_nudge)
 
 
+def _read_stdin(stream):
+    """Read optional hook JSON from `stream` without blocking on TTYs or open idle pipes."""
+    try:
+        if stream is None or stream.isatty():
+            return ''
+        try:
+            fd = stream.fileno()
+        except (AttributeError, OSError, ValueError):
+            return stream.read()
+        if sys.platform == 'win32':
+            import ctypes
+            import msvcrt
+            handle = msvcrt.get_osfhandle(fd)
+            if ctypes.windll.kernel32.GetFileType(handle) == 3:
+                avail = ctypes.c_ulong()
+                if ctypes.windll.kernel32.PeekNamedPipe(handle, None, 0, None, ctypes.byref(avail), None) and avail.value == 0:
+                    return ''
+        else:
+            import select
+            ready, _, _ = select.select([fd], [], [], 0)
+            if not ready:
+                return ''
+        return stream.read()
+    except Exception:
+        return ''
+
+
 def run_nudge(args, environ):
     home = paths.resolve_home(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
-    line = nudge_line(digest.context_from_args(args, environ, data=data), data / NUDGE_MARKER_FILE)
-    if line:
+    context = digest.context_from_args(args, environ, data=data)
+    line = nudge_line(context, data / NUDGE_MARKER_FILE)
+    host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
+    host = hosts.get_host(host_name)
+    if host.hooks is not None:
+        payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
+        if payload:
+            print(json.dumps(payload))
+    elif line:
         print(json.dumps({'systemMessage': line}))
     return 0

@@ -1,0 +1,108 @@
+"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, and start notes)."""
+from dataclasses import dataclass
+import json
+from typing import Any
+
+from ..base import HooksSpec
+
+SUBAGENT_BASH_EXEMPT = 'anomaly:survey'   # its brief allows shell writes (ADR-0022)
+SESSION_START_EVENT = 'SessionStart'
+PRE_TOOL_USE_EVENT = 'PreToolUse'
+BUILD_START_NOTES = (
+    'host note (claude): every subagent brief and follow-up must route answers through SubagentHandback; '
+    'send follow-ups and resumes via SendMessage to the agent ID.',
+)
+CONDUCT_START_NOTES = (
+    'host note (claude): subagents and runners return answers through SubagentHandback; '
+    'when a runner returns `waiting: <agent ids> <why>`, relay any incoming SubagentHandback from those agent IDs '
+    'verbatim via SendMessage to that runner, and treat `waiting: <command id> verify` as no news until close '
+    'summary or `stop:`.',
+)
+START_NOTES_BY_STAGE = {
+    'build': BUILD_START_NOTES,
+    'conduct': CONDUCT_START_NOTES,
+}
+
+
+def reads_subagent_bash(data: Any) -> bool:
+    """True when Claude's PreToolUse subagent-bash check reads this parsed hook input."""
+    return isinstance(data, dict) and bool(data.get('agent_id')) and data.get('agent_type') != SUBAGENT_BASH_EXEMPT
+
+
+def hook_text(stream: Any) -> str | None:
+    """Read hook input once from `stream` when the subagent Bash check reads it, else None (fail open)."""
+    try:
+        text = stream.read()
+        return text if reads_subagent_bash(json.loads(text)) else None
+    except Exception:   # fail open on any error, as the check does (ADR-0022)
+        return None
+
+
+def subagent_bash(data: Any) -> dict[str, Any] | None:
+    """Return Claude PreToolUse deny JSON when a subagent Bash call writes a file through the shell, else None."""
+    from ... import shell
+    reason = shell.subagent_bash_reason(data)
+    if not reason:
+        return None
+    return {
+        'hookSpecificOutput': {
+            'hookEventName': PRE_TOOL_USE_EVENT,
+            'permissionDecision': 'deny',
+            'permissionDecisionReason': reason,
+        }
+    }
+
+
+def parse_session_id(stdin_text: str) -> str | None:
+    """Extract `session_id` from optional Claude SessionStart hook JSON on stdin, or None."""
+    if not stdin_text or not stdin_text.strip():
+        return None
+    try:
+        data = json.loads(stdin_text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    session_id = data.get('session_id')
+    return session_id.strip() if isinstance(session_id, str) and session_id.strip() else None
+
+
+def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
+    """Build Claude SessionStart hook JSON from an optional nudge message and stdin JSON."""
+    payload: dict[str, Any] = {}
+    if nudge_line:
+        payload['systemMessage'] = nudge_line
+    session_id = parse_session_id(stdin_text)
+    if session_id:
+        payload['hookSpecificOutput'] = {
+            'hookEventName': SESSION_START_EVENT,
+            'additionalContext': f'anomaly session: {session_id}',
+        }
+    return payload
+
+
+def start_notes(stage: str) -> tuple[str, ...]:
+    """Return Claude-specific start notes for `stage` (`build` or `conduct`), or `()` otherwise."""
+    return START_NOTES_BY_STAGE.get(stage, ())
+
+
+@dataclass(frozen=True)
+class ClaudeHooks(HooksSpec):
+    """Plug 2 implementation for Claude Code."""
+
+    entries: tuple[str, ...] = (SESSION_START_EVENT, PRE_TOOL_USE_EVENT)
+
+    def session_start(self, nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
+        return session_start(nudge_line, stdin_text)
+
+    def subagent_bash(self, data: Any) -> dict[str, Any] | None:
+        return subagent_bash(data)
+
+    def hook_text(self, stream: Any) -> str | None:
+        return hook_text(stream)
+
+    def start_notes(self, stage: str) -> tuple[str, ...]:
+        return start_notes(stage)
+
+
+HOOKS = ClaudeHooks()

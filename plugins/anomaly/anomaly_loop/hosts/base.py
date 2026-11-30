@@ -23,9 +23,21 @@ class PackagingSpec:
 
 @dataclass(frozen=True)
 class HooksSpec:
-    """Plug 2: optional host hook definitions (populated in Phase 2)."""
+    """Plug 2: optional host hook definitions and pure-data hook formatters."""
 
     entries: tuple[str, ...] = ()
+
+    def session_start(self, nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
+        """Return pure hook JSON for SessionStart."""
+        return {'systemMessage': nudge_line} if nudge_line else {}
+
+    def subagent_bash(self, data: Any) -> dict[str, Any] | None:
+        """Return pure hook JSON denying a subagent shell write, or None."""
+        return None
+
+    def start_notes(self, stage: str) -> tuple[str, ...]:
+        """Return host-specific guidance lines printed by `worklog start`."""
+        return ()
 
 
 @runtime_checkable

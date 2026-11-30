@@ -55,7 +55,7 @@ from datetime import datetime
 from typing import NamedTuple
 import uuid
 
-from . import addenda, files, flags, observe, paths, privacy, records, trends
+from . import addenda, files, flags, hosts, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
                         WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -160,6 +160,11 @@ def run_start(args, environ):
     print(ASKING_LINE)
     if paths.resolve_session(None, environ) is None:
         print(f'session: {uuid.uuid4()}')
+    host_name = paths.resolve_host(args.host, environ, profile.default_host(profile.load_profile(home)))
+    host = hosts.get_host(host_name)
+    if host.hooks is not None:
+        for note in host.hooks.start_notes(args.stage):
+            print(note)
     addenda.print_addenda(home, args.stage)
     return 0
 

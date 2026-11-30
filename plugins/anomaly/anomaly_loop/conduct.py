@@ -22,7 +22,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import files, frontier, gitrepo, log, mr, paths, ports, records, scans, seams, ticket, worklog
+from . import files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
@@ -40,9 +40,6 @@ IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two st
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
-CLEAR_SERVER = 'mcp__ccd_session_mgmt'   # the MCP server of the session clear tool (D-6)
-CLEAR_TOOL = f'{CLEAR_SERVER}__clear_session'
-CLEAR_FIELD, MISSING = 'clear_rule', 'missing'   # the last field of every object when no allow rule matches it (D-13)
 
 
 def register(commands, common):
@@ -185,14 +182,12 @@ def fresh_session_line(folder):
     return None
 
 
-def clear_rule(repo):
-    """`{clear_rule: missing}` when no allow rule of the repo's local settings file matches the session clear tool
-    (scans.local_allow_rules, scans.allows_mcp_tool), else nothing; other settings files are not read (D-8)."""
-    allowed = scans.allows_mcp_tool(scans.local_allow_rules(repo), CLEAR_SERVER, CLEAR_TOOL)
-    return {} if allowed else {CLEAR_FIELD: MISSING}
+def clear_rule(repo, host=None, environ=None):
+    """Host-aware `clear_rule` status for `conduct next`; non-Claude hosts omit it."""
+    return scans.clear_rule(repo, host=host, environ=environ)
 
 
-def step_object(folder, repo, home, context):
+def step_object(folder, repo, home, context, host=None, environ=None):
     """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
     every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
@@ -202,7 +197,7 @@ def step_object(folder, repo, home, context):
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
     the unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     tickets, entries = frontier.read(folder)
-    resolution = ports.checked(ports.resolve(home, repo))
+    resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if context is not None and context >= CONTEXT_LIMIT:
         reason = f'the context is {context} tokens, {CONTEXT_LIMIT} or more'
@@ -246,25 +241,28 @@ def step_object(folder, repo, home, context):
 NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
 
 
-def next_step(folder, home, context):
+def next_step(folder, home, context, host=None, environ=None):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
     follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13); `schema` stays 1."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
-    step = step_object(folder, repo, home, context)
+    step = step_object(folder, repo, home, context, host=host, environ=environ)
     try:
         report = {'report': wave_lines(folder, home)}
     except worklog.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
     except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a home file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}
-    return {**step, **report, **clear_rule(repo)}
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
+    return {**step, **report, **clear_rule(repo, host=host_name, environ=env)}
 
 
 def run_next(args, environ):
     if args.home_notice:   # set by cli.main; stdout holds only the JSON
         print(args.home_notice, file=sys.stderr)
-    print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context)))
+    print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context,
+                               host=args.host, environ=environ)))
     return 0

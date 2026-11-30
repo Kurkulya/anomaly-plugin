@@ -57,8 +57,8 @@ class HostContractTest(unittest.TestCase):
 
         self.assertTrue(getattr(base.Host, '_is_protocol', False), 'hosts.base.Host must be a typing.Protocol')
         # The 5 plugs: (1) packaging/install, (2) hooks, (3) transcript, (4) models+capabilities, (5) replay
-        plug_attrs = ('packaging', 'hooks', 'transcript', 'capabilities', 'role_defaults', 'valid_model',
-                      'env_warnings', 'replay')
+        plug_attrs = ('packaging', 'hooks', 'transcript', 'capabilities', 'role_defaults', 'model_hint',
+                      'valid_model', 'env_warnings', 'replay')
         for attr in plug_attrs:
             self.assertTrue(
                 attr in getattr(base.Host, '__annotations__', {}) or hasattr(base.Host, attr),
@@ -103,6 +103,13 @@ class HostContractTest(unittest.TestCase):
             self.assertTrue(antigravity.valid_model(model), model)
         self.assertFalse(antigravity.valid_model('sonnet medium'))
         self.assertFalse(antigravity.valid_model('opus'))
+
+        self.assertEqual(set(generic.role_defaults.values()), {'default'})
+        self.assertTrue(generic.valid_model('default'))
+        self.assertTrue(generic.valid_model('gpt-5 high'))
+        self.assertFalse(generic.valid_model(''))
+        self.assertFalse(generic.valid_model('gpt-5 turbo'))
+        self.assertFalse(generic.valid_model('a b c'))
 
         claude_env = {
             'CLAUDE_CODE_SUBAGENT_MODEL_FORCE': 'sonnet',

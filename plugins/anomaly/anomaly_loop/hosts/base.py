@@ -56,6 +56,7 @@ class Host(Protocol):
     transcript: TranscriptImporter | None
     capabilities: HostCapabilities
     role_defaults: Mapping[str, str]
+    model_hint: str
     replay: ReplayRunner | None
 
     def valid_model(self, value: str) -> bool:

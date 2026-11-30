@@ -1,6 +1,7 @@
 """Antigravity runtime host integration."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from ..base import HostCapabilities, PackagingSpec
 
@@ -33,13 +34,9 @@ class AntigravityHost:
     hooks: None = None
     transcript: None = None
     capabilities: HostCapabilities = HostCapabilities(subagent_resume=True, nested_subagents=False)
-    role_defaults: Mapping[str, str] = None  # type: ignore[assignment]
+    role_defaults: Mapping[str, str] = MappingProxyType(ROLE_DEFAULTS)
     replay: None = None
     model_hint: str = MODEL_HINT
-
-    def __post_init__(self) -> None:
-        if self.role_defaults is None:
-            object.__setattr__(self, 'role_defaults', dict(ROLE_DEFAULTS))
 
     def valid_model(self, value: str) -> bool:
         """Return True when `value` is one of Antigravity's supported model tiers."""

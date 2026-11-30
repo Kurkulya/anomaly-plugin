@@ -1,6 +1,7 @@
 """Generic fallback runtime host integration."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from ...constants import MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES
 from ..base import HostCapabilities, PackagingSpec, valid_model_with_effort
@@ -18,13 +19,9 @@ class GenericHost:
     hooks: None = None
     transcript: None = None
     capabilities: HostCapabilities = HostCapabilities(subagent_resume=False, nested_subagents=False)
-    role_defaults: Mapping[str, str] = None  # type: ignore[assignment]
+    role_defaults: Mapping[str, str] = MappingProxyType(ROLE_DEFAULTS)
     replay: None = None
     model_hint: str = MODEL_HINT
-
-    def __post_init__(self) -> None:
-        if self.role_defaults is None:
-            object.__setattr__(self, 'role_defaults', dict(ROLE_DEFAULTS))
 
     def valid_model(self, value: str) -> bool:
         """Return True for `<model>` or `<model> <effort>`."""

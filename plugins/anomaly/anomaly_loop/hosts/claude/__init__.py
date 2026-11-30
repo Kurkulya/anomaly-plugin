@@ -1,6 +1,7 @@
 """Claude Code runtime host integration."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from ...constants import (MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, OVERRIDING_ENV,
                           SPAWN_DEPTH_ENV)
@@ -27,13 +28,9 @@ class ClaudeHost:
     hooks: None = None
     transcript: None = None
     capabilities: HostCapabilities = HostCapabilities(subagent_resume=True, nested_subagents=True)
-    role_defaults: Mapping[str, str] = None  # type: ignore[assignment]
+    role_defaults: Mapping[str, str] = MappingProxyType(ROLE_DEFAULTS)
     replay: None = None
     model_hint: str = MODEL_HINT
-
-    def __post_init__(self) -> None:
-        if self.role_defaults is None:
-            object.__setattr__(self, 'role_defaults', dict(ROLE_DEFAULTS))
 
     def valid_model(self, value: str) -> bool:
         """Return True for `<model>` or `<model> <effort>` with a valid Claude effort."""

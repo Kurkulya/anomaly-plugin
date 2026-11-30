@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter, gitrepo, hosts, paths, profile, repolayer
-from .constants import (ADD, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
+from .constants import (ADD, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
                         MR_LINES_KEY, OVERRIDE_NONE, PER_STACK_PORTS, PORTS, REPLACE,
                         USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
@@ -117,12 +117,13 @@ class Resolution:
 
 def model_keys_for(host_name):
     """The `models` frontmatter keys active for `host_name` in lowest-to-highest precedence order."""
-    host = hosts.get_host(host_name)
+    key = (host_name or '').strip().lower()
+    host = hosts.get_host(key)
     if host.name == paths.DEFAULT_HOST:
         return (MODELS_KEY, f'{MODELS_KEY}.{paths.DEFAULT_HOST}')
     keys = [f'{MODELS_KEY}.{host.name}']
-    if host_name != host.name:
-        keys.append(f'{MODELS_KEY}.{host_name}')
+    if key and key != host.name:
+        keys.append(f'{MODELS_KEY}.{key}')
     return tuple(keys)
 
 
@@ -366,7 +367,7 @@ def resolve_models(values, origins=None, host=None):
     roles = {role_name(role): one_line(model)
              for role, model in frontmatter.nested(values.get(MODELS_KEY, ''))[0].items() if is_set(model)}
     own, problems = {}, []
-    hint = getattr(host, 'model_hint', f'must be a model, or a model and an effort ({", ".join(MODEL_EFFORTS)})')
+    hint = host.model_hint
     for role, _ in MODEL_ROLES:
         default = host.role_defaults.get(role, '')
         origin = origins.get((MODELS_KEY, role)) or origins.get(MODELS_KEY)
@@ -387,10 +388,6 @@ def resolve_models(values, origins=None, host=None):
 def role_name(role):
     """A model role as MODEL_ROLES names it: lower case, each run of spaces, `_` and `-` one `_`."""
     return re.sub(r'[ _-]+', '_', role.lower())
-
-
-def valid_model(value):
-    return hosts.get_host(paths.DEFAULT_HOST).valid_model(value)
 
 
 def resolve_user_stops(values, origins=None):

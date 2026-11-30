@@ -318,6 +318,29 @@ class BundleSessionAndHostTest(BundleCase):
                 self.assertIn('session', err)
                 self.assertNotIn('Reviewed:', self.read_ticket())
 
+    def test_close_bundles_refuse_colon_session_from_env_before_mutating_ticket(self):
+        """When tally/item steps require a file-token session, ANOMALY_SESSION_ID='local:7' exits 2 with no ticket edit."""
+        path = self.write_ticket(STARTED_TEXT)
+        code, out, err = run_cli('build', 'close', path, '--feature', 'unit', '--branch', 'feat/x',
+                                 '--merge', self.second, '--changed-lines', '1',
+                                 '--model-pick-accepted', '1', '--model-pick-rejected', '0',
+                                 *self.options(), environ={'ANOMALY_SESSION_ID': 'local:7'})
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('session', err)
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+        path = self.write_ticket(TICKET_TEXT)
+        code, out, err = run_cli('review', 'close', '--feature', 'unit', '--mode', 'ticket',
+                                 '--reviewed', path, self.second, '--item', 'code:1:0',
+                                 *self.options(), environ={'ANOMALY_SESSION_ID': 'local:7'})
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('session', err)
+        self.assertEqual(self.read_ticket(), TICKET_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
     def test_start_bundles_forward_host_flag_to_ports(self):
         path = self.write_ticket()
         code, out, err = run_cli('build', 'start', path, '--feature', 'unit', '--host', 'generic', *self.options())

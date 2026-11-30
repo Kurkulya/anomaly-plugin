@@ -22,21 +22,22 @@ agent, the main session follows the brief itself.
 ## Brief for a value scope
 
 ```text
-You audit the tests in <folders> of <repo root> at tip <sha>. You are read-only on the
-repo. You write exactly one file: <research>/<NN>-audit-<scope>.md. Nothing else.
+You audit the tests in <folders> of <repo root> at tip <sha>. You are read-only (no Bash or
+Write): return the full audit table and Open list for <research>/<NN>-audit-<scope>.md so the
+main session writes it.
 
 1. Read the topic map in <facts>: each topic's source file:line. Read those lines, and
    <skill folder>/reference/classes.md (classes, verdicts, the cover rule). The repo's
    reason list: <path, or "none: the topic map's fallback">.
 2. Find candidates with the recipes in <skill folder>/reference/grep-recipes.md and the
-   stack profile <stack profile file>. A grep hit is a candidate, not a verdict. Read every candidate test. Also skim
-   each file in scope once: some classes do not grep well. Read at tip <sha>: first
-   check `git rev-parse HEAD` is <sha>; if not, read each file with `git show <sha>:<path>`.
+   stack profile <stack profile file>. A grep hit is a candidate, not a verdict. Read every
+   candidate test. Also skim each file in scope once: some classes do not grep well. Read files
+   directly from <repo root> (the main session verified HEAD is at tip <sha>).
 3. For every proposed cut, open the cover at the tip and read that test. Write it as
    path:line — '<title>'. If the cover tests another unit, is an e2e test with
    no listed reason, or asserts less: the row gets the keep verdict or rewrite, not cut. A dev-only
    tooling cut cites file:line evidence that the tool neither gates CI nor ships.
-4. Write a table: | file:line | tests | class | verdict | cover (path:line — title) |
+4. Return a table: | file:line | tests | class | verdict | cover (path:line — title) |
    rule (file:line from the topic map, or "no rule found") | what would break unnoticed
    if this test were gone | reason, with evidence lines | size |. Never cite coverage as
    proof. One row per file; split the row when tests in one file get different
@@ -45,16 +46,17 @@ repo. You write exactly one file: <research>/<NN>-audit-<scope>.md. Nothing else
 5. List judgement calls separately under "Open", one line each, with your recommendation.
 6. Do not run the test suite. Do not time anything. Do not restate the rules.
 
-Return a digest of at most 400 words: counts per class and verdict (static, with the
-command), the 5 biggest cuts with cover, the open items, and anything that surprised you.
-No tables in the digest.
+End with a digest of at most 400 words: counts per class and verdict, the 5 biggest cuts with
+cover, the open items, and anything that surprised you. No tables in the digest.
 ```
 
-## Brief for the runtime scope
+## Runtime scope (main session)
+
+The main session runs the runtime scope itself (read-only `anomaly:survey` has no Bash or Write):
 
 ```text
-You measure test run time, setup cost, hooks and CI for <repo root> at tip <sha>.
-Read-only on the repo. You write <research>/<NN>-timings.md and files in
+Measure test run time, setup cost, hooks and CI for <repo root> at tip <sha>.
+Read-only on the repo. Write <research>/<NN>-timings.md and files in
 <research>/evidence/, nothing else. Follow <skill folder>/reference/timing.md exactly:
 install freshness first (stale -> stop and report), git status --porcelain after each
 run compared with evidence/status-0.txt (record untracked outputs in the timings file; a
@@ -64,23 +66,24 @@ Measure: full unit suite wall and phase split, the 25 slowest files, e2e
 wall if runnable, the global test setup cost, pre-commit hook cost (in a copy), and
 the CI test jobs (read <CI file>; do not trigger a pipeline). Mark "re-time isolated:
 yes" on any number a cut or a setup change would be judged by.
-Return a digest of at most 400 words: the load band, the headline numbers with load,
+Summarise in at most 400 words: the load band, the headline numbers with load,
 where the time goes, and what you could not measure.
 ```
 
 ## Brief for the cover check (Phase 3)
 
 ```text
-Read every row with verdict "cut" in <research>/*-audit-*.md.
-For each, open the named cover and the cut test at tip <sha> (if HEAD is not <sha>,
-use `git show <sha>:<path>`). Answer: does the cover fail if the behaviour the cut test
-pins breaks? A cover that is itself a "cut" row in any audit file does not hold:
+You are read-only (no Bash or Write). Read every row with verdict "cut" in
+<research>/*-audit-*.md. For each, open the named cover and the cut test from <repo root>
+(the main session verified HEAD is at tip <sha>). Answer: does the cover fail if the behaviour
+the cut test pins breaks? A cover that is itself a "cut" row in any audit file does not hold:
 follow the chain to its last link, which must be a kept test. For a pair that names each
 other, propose keeping the cheaper row and re-pointing the other cut to it. For a
 dev-only tooling cut, check instead that the cited file:line shows the tool neither
 gates CI nor ships. Use the "not good enough" list in
-<skill folder>/reference/classes.md. Write <research>/<NN>-covers-check.md:
+<skill folder>/reference/classes.md. Return the table for <research>/<NN>-covers-check.md so
+the main session writes it:
 | cut row | cover | holds? yes/no | why, with lines |. Do not edit the audit files; the
-main window does. Read-only on the repo.
-Return at most 300 words: rows checked, rows that fail, and the pattern behind them.
+main window does.
+End with at most 300 words: rows checked, rows that fail, and the pattern behind them.
 ```

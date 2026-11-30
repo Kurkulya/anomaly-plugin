@@ -973,7 +973,6 @@ class ForStageTest(PortsCase):
         'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
                  'ci': ('ci watch', '`ci watch` (ship/SKILL.md:28) runs the ci tool'),
                  'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:44) reads the tracker')},
-        'pilot': {'mr': ('mr cleanup', '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool')},
     }
 
     def stage_table(self):

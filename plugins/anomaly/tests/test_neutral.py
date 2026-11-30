@@ -18,7 +18,8 @@ from tests.fixtures import BENCH, PLUGIN, GitFixture, plugin_files, run_cli, wri
 
 HOST = re.compile(r'https?://([A-Za-z0-9.-]+)')
 RESERVED_HOST = re.compile(r'(?:.+\.)?(?:example(?:\.com|\.net|\.org)?|test|invalid|localhost)')
-ALLOWED_HOSTS = {'host', 'person', 'www.youtube.com', 'api.deps.dev', 'pub.dev'}   # placeholders, a link example, the two pkg-facts API hosts
+ALLOWED_HOSTS = {'host', 'person', 'www.youtube.com', 'api.deps.dev', 'pub.dev',
+                 '127.0.0.1', '169.254.169.254', '10.0.0.1'}   # placeholders, a link example, the two pkg-facts API hosts, SSRF-block test literals
 
 
 def files_with(root, markers):

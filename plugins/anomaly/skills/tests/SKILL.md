@@ -81,28 +81,27 @@ Size by the test-file count (the stack profile's "Find tests"):
 | Test files | Who audits |
 |---|---|
 | under 60 | the main session alone, no agents |
-| 60–300 | 2 value agents; the main session does the runtime scope after them |
-| over 300 | 3–5 value scopes of about 80–150 files, plus one runtime scope |
+| 60–300 | 2 read-only value agents; the main session writes their files and runs the runtime scope after them |
+| over 300 | 3–5 read-only value scopes of about 80–150 files; the main session writes their files and runs the runtime scope |
 
 Write `scopes`; the split rules are in `agent-briefs.md`.
 
 ## Phase 2 — audit agents
 
-When agents run: all value agents first, in one message. The runtime agent goes alone,
-after every value agent has returned.
-
-Each agent is `anomaly:survey` (`survey` role: model, effort if set), with its brief from
-`agent-briefs.md` and the tip sha; the brief holds its exact output path and word limit. A
-value agent writes `audit-<scope>` and returns a digest of at most 400 words. The runtime
-agent writes `timings`, with the load next to every number.
+When agents run: all value agents first, in one message. Each value agent is `anomaly:survey`
+(`survey` role: model, effort if set), read-only (no Bash or Write), with its brief from
+`agent-briefs.md` and the tip sha; the brief holds its target output path and word limit. Each
+returns its `audit-<scope>` table and a digest of at most 400 words; the main session writes
+`audit-<scope>`. The main session runs the runtime scope alone after every value agent returns
+(it needs Bash for tests and timings), writing `timings` with the load next to every number.
 
 ## Phase 3 — cover check
 
 Dispatch one fresh `anomaly:survey` agent (`survey` role: model, effort if set) with the
-cover-check brief, which holds its exact output path and word limit (under 60 files, the
-main session does it). It re-reads every cover and writes `covers-check` only. Then the
-main window edits the `audit-<scope>` tables: each failed row gets a `keep` or `rewrite` verdict,
-with a correction line (`outputs.md`).
+cover-check brief, which holds its target output path and word limit (under 60 files, the
+main session does it). It is read-only: it re-reads every cover and returns the `covers-check`
+table for the main session to write. Then the main window edits the `audit-<scope>` tables:
+each failed row gets a `keep` or `rewrite` verdict, with a correction line (`outputs.md`).
 
 ## Phase 4 — break probes
 

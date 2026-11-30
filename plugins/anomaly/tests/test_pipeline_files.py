@@ -19,7 +19,7 @@ from anomaly_loop import cli, constants, frontmatter
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
-ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'pilot', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'research', 'review', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
 PLACEHOLDER_FREE_SKILLS = ALLOWED_TOOLS_SKILLS   # the skills whose docs other than SKILL.md hold no `${…}`
 
 LIST_MARKER = re.compile(r'^(?:>\s*|(?:[-*+]|\d+[.)]|\$)\s+)+')   # quote and list markers in front of a call
@@ -39,7 +39,7 @@ SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
 SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to read them, never writes them or prints an allow rule (ADR-0023): the whole file
-                   'skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
+                   'hosts/claude/skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0]}   # placeholders whose option type refuses 1
@@ -590,11 +590,11 @@ class NoSettingsEditTest(TempPluginTest):
             'skills/review/SKILL.md:5: settings file or allow rule'])
 
     def test_the_pilot_skill_may_name_only_the_local_settings_file_literal_and_not_print_an_allow_rule(self):
-        plant(self.root, {'skills/pilot/SKILL.md': skill_text(
+        plant(self.root, {'hosts/claude/skills/pilot/SKILL.md': skill_text(
             constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n'
                                    'Or add it to `settings.json`.\n')})
-        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule',
-                                                         'skills/pilot/SKILL.md:7: settings file or allow rule'])
+        self.assertEqual(settings_edit_hits(self.root), ['hosts/claude/skills/pilot/SKILL.md:6: settings file or allow rule',
+                                                         'hosts/claude/skills/pilot/SKILL.md:7: settings file or allow rule'])
 
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})
@@ -649,7 +649,7 @@ class PilotSkillTextTest(unittest.TestCase):
         """The rule sentences of the pilot skill (or of the part from the `start` heading to the `end` heading), lower
         case, backticks folded away. `rule_sentences` is imported inside the method: test_cli imports this module."""
         from tests.test_cli import rule_sentences
-        text = (PLUGIN / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
+        text = (PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
         if start:
             text = text[text.index(start):]
         if end:

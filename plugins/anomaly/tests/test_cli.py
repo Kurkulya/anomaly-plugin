@@ -53,7 +53,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
-            'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
+            'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
@@ -106,12 +106,12 @@ class SkillFileTest(unittest.TestCase):
     def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_ui_check_and_fix_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the description and tools checks run over every agent,
         so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-13, D-22: ui-check the thirteenth, no tools line; AC-15, D-25 (cost-levers ticket 05): fix the fourteenth, the implementer's tools;
-        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
+        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey reads repositories and searches and fetches the web without Bash or Write (ADR-0055, D-9), implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports; AC-15: fix, the implementer's tools
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer', 'fix'], build_tools),
-                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
+                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
                  'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
                  'ui-check': None}   # AC-13, D-22: no tools line, so it inherits the host's browser tools; the denials are in the test below
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
@@ -126,12 +126,12 @@ class SkillFileTest(unittest.TestCase):
                 self.assertNotIn('model', fields)
 
     def test_the_ui_check_agent_denies_edit_and_notebook_edit(self):
-        """AC-13, D-22, Amended 2026-10-27: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
-        denies Edit and NotebookEdit through `disallowedTools`, Write stays allowed (the walkthrough writes its report)."""
+        """AC-13, D-22, ADR-0055 D-9: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
+        denies Edit, NotebookEdit, Bash and Write through `disallowedTools` (the caller writes the report and copies screenshots)."""
         path = PLUGIN / 'agents' / 'ui-check.md'
         self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
         fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
-        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit'})
+        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit', 'Bash', 'Write'})
 
     def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
         """AC-3, D-9: agents/survey.md and agents/ui-check.md do not combine untrusted web/page reads with unrestricted Bash and Write."""
@@ -1425,7 +1425,7 @@ class ConductSkillTest(unittest.TestCase):
 
 class PilotSkillTest(unittest.TestCase):
     """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""
-    SKILL = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
+    SKILL = PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md'
 
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
         assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
@@ -2311,9 +2311,9 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_the_pilot_runs_conduct_next_with_json_and_never_passes_context_and_never_reads_mr_md(self):
         """The pilot's `conduct next` call has no `--context` (conduct next would ignore the fresh session line); D-56: `conduct next` is the one reader of `Ready:`."""
-        calls = self.cli_lines('skills/pilot/SKILL.md', 'conduct next')
+        calls = self.cli_lines('hosts/claude/skills/pilot/SKILL.md', 'conduct next')
         self.assertTrue(calls and all('--json' in line and '--context' not in line for line in calls), calls)
-        sentences = self.sentences('skills/pilot/SKILL.md')
+        sentences = self.sentences('hosts/claude/skills/pilot/SKILL.md')
         self.one(sentences, [r'never pass --context'], 'no pilot sentence says never to pass --context')
         self.one(sentences, [r'conduct next', r'act on its action'], 'no pilot sentence acts on the action of conduct next')
         self.assertFalse([s for s in sentences if 'mr.md' in s.lower()], 'a pilot sentence names mr.md')

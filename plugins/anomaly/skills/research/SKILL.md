@@ -12,12 +12,13 @@ file shape are in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md); this file does not rep
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `...` stands for more packages; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page.
+One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `...` stands for more packages; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page or `--file <path>` for a local HTML file.
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> research --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage research --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" terms-grep --terms '<word>,<phrase>' <urls>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" terms-grep --terms '<word>,<phrase>' --file <path>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" pkg-facts <ecosystem>:<name>...
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" pkg-facts --json <ecosystem>:<name>...
 ```
@@ -53,7 +54,7 @@ command for the path: in a worktree `.git` is a file.
 4. **Verify the deciding sources yourself, in the main session.** Any claim that decides the
    recommendation (a licence clause, a platform rule, a hard limit) is re-read from the live
    page, with `curl` into a new empty folder under the scratchpad when WebFetch truncates;
-   pass those files to `terms-grep` by `file://` path. Record each in
+   pass those files to `terms-grep` with `--file <path>`. Record each in
    `<research>/<NN>-verifications.md`: a quote of at most 15 words, the URL, the date, and
    either Doc-proven or a correction. Before accepting any "no clause" claim, run the
    `terms-grep` call on the pages and attach the output. Exit code 1 (FETCH FAILED) cannot

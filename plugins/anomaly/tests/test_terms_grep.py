@@ -1,7 +1,7 @@
-"""Offline tests for the `terms-grep` command (AC-20).
+"""Offline tests for the `terms-grep` command (AC-20, ADR-0055 AC-2).
 
-The command is driven through the CLI entry (`run_cli`) with a `file://` URL on a temporary file,
-so no test reaches the network.
+The command is driven through the CLI entry (`run_cli`) with `--file` on a temporary file or with
+in-memory socket/DNS fakes, so no test reaches the network.
 """
 import io
 import socket
@@ -20,20 +20,16 @@ DEFAULT_CONTEXT = 300
 
 class TermsGrepTest(unittest.TestCase):
     def page(self, body, name='terms.html'):
-        """A temporary HTML page holding `body`; returns its file:// URL."""
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path = Path(folder.name) / name
-        path.write_text(f'<html><body><p>{body}</p></body></html>', encoding='utf-8', newline='\n')
-        return path.as_uri()
+        """A temporary HTML page holding `body`; returns its path as a string for `--file`."""
+        return str(self._local_html(body, name=name))
 
     def hit_lines(self, out):
         """The printed context lines of the hits (the lines that start with the ellipsis marker)."""
         return [line for line in out.splitlines() if line.lstrip().startswith('…')]
 
     def test_a_match_prints_context_characters_each_side_default_300(self):
-        url = self.page('A' * 500 + 'needle' + 'B' * 500)
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle', url)
+        path = self.page('A' * 500 + 'needle' + 'B' * 500)
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', path)
         self.assertEqual(code, 0)
         (line,) = self.hit_lines(out)
         self.assertIn('A' * DEFAULT_CONTEXT + 'needle', line)
@@ -42,8 +38,8 @@ class TermsGrepTest(unittest.TestCase):
         self.assertNotIn('B' * (DEFAULT_CONTEXT + 1), line)
 
     def test_context_sets_the_characters_each_side(self):
-        url = self.page('A' * 500 + 'needle' + 'B' * 500)
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--context', '20', url)
+        path = self.page('A' * 500 + 'needle' + 'B' * 500)
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--context', '20', '--file', path)
         self.assertEqual(code, 0)
         (line,) = self.hit_lines(out)
         self.assertIn('A' * 20 + 'needle', line)
@@ -51,14 +47,14 @@ class TermsGrepTest(unittest.TestCase):
         self.assertNotIn('B' * 21, line)
 
     def test_word_matches_whole_words_only(self):
-        url = self.page('foo food foobar')
-        _, plain, _ = run_cli('terms-grep', '--terms', 'foo', url)
-        _, whole, _ = run_cli('terms-grep', '--terms', 'foo', '--word', url)
+        path = self.page('foo food foobar')
+        _, plain, _ = run_cli('terms-grep', '--terms', 'foo', '--file', path)
+        _, whole, _ = run_cli('terms-grep', '--terms', 'foo', '--word', '--file', path)
         self.assertIn("'foo': 3 hit(s)", plain)
         self.assertIn("'foo': 1 hit(s)", whole)
 
     def test_a_comma_splits_terms_and_a_phrase_matches_across_a_tag_and_a_line_break(self):
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle,two words', self.page('two<b>\n</b>words needle'))
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle,two words', '--file', self.page('two<b>\n</b>words needle'))
         self.assertEqual(code, 0)
         self.assertIn("'needle': 1 hit(s)", out)
         self.assertIn("'two words': 1 hit(s)", out)
@@ -92,8 +88,8 @@ class TermsGrepTest(unittest.TestCase):
     def test_an_unreadable_url_prints_fetch_failed_and_exits_1(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        missing = (Path(folder.name) / 'nowhere.html').as_uri()
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle', missing)
+        missing = str(Path(folder.name) / 'nowhere.html')
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', missing)
         self.assertEqual(code, 1)
         self.assertIn('FETCH FAILED', out)
 
@@ -105,30 +101,30 @@ class TermsGrepTest(unittest.TestCase):
         self.assertEqual(len(err.splitlines()), 1, err)
 
     def test_terms_without_a_word_is_one_anomaly_line(self):
-        self.assert_one_anomaly_line(run_cli('terms-grep', '--terms', ' , ', self.page('needle')))
+        self.assert_one_anomaly_line(run_cli('terms-grep', '--terms', ' , ', '--file', self.page('needle')))
 
     def test_a_url_of_another_scheme_is_refused_before_any_fetch(self):
         # data: is one urllib reads with no network, so the red run needs none either
-        result = run_cli('terms-grep', '--terms', 'needle', self.page('needle'), 'data:text/html,needle')
+        result = run_cli('terms-grep', '--terms', 'needle', '--file', self.page('needle'), 'data:text/html,needle')
         self.assert_one_anomaly_line(result)
         self.assertIn('data:text/html,needle', result[2])
 
     def test_a_pdf_page_prints_fetch_failed_and_exits_1(self):
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle', self.page('needle', name='terms.pdf'))
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', self.page('needle', name='terms.pdf'))
         self.assertEqual(code, 1)
         self.assertIn('FETCH FAILED', out)
 
     def test_a_page_at_or_over_the_cap_prints_fetch_failed(self):
-        url = self.page('needle')
-        size = Path(urllib.request.url2pathname(urllib.parse.urlsplit(url).path)).stat().st_size
+        path = self.page('needle')
+        size = Path(path).stat().st_size
         for cap, expected_code in ((size - 1, 1), (size, 1), (size + 1, 0)):
             with self.subTest(cap=cap), mock.patch.object(pkg_facts, 'MAX_RESPONSE_BYTES', cap):
-                code, out, _ = run_cli('terms-grep', '--terms', 'needle', url)
+                code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', path)
                 self.assertEqual(code, expected_code)
                 self.assertEqual('FETCH FAILED' in out, expected_code == 1)
 
     def test_a_control_character_in_a_hit_prints_as_a_question_mark(self):
-        code, out, _ = run_cli('terms-grep', '--terms', 'needle', self.page('needle\x1bend'))
+        code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', self.page('needle\x1bend'))
         self.assertEqual(code, 0)
         (line,) = self.hit_lines(out)
         self.assertIn('needle?end', line)
@@ -277,6 +273,30 @@ class TermsGrepTest(unittest.TestCase):
                     self._assert_refused(run_cli('terms-grep', '--terms', 'needle', f'http://public.example{path}'))
                     self.assertIn(path, seen)
                     self.assertNotIn('/secret', seen)
+
+    def test_ipv4_mapped_ipv6_and_non_http_redirects_and_missing_sources_are_refused(self):
+        """AC-2: IPv4-mapped IPv6 loopback, redirects to file:, and invocations with no url or --file are refused."""
+        self.assertTrue(terms_grep.is_blocked_ip('::ffff:127.0.0.1'))
+        self.assertTrue(terms_grep.is_blocked_ip('::ffff:10.0.0.1'))
+        self.assertFalse(terms_grep.is_blocked_ip('::ffff:93.184.216.34'))
+        self.assert_one_anomaly_line(run_cli('terms-grep', '--terms', 'needle'))
+
+        seen, redirects, getaddrinfo, gethostbyname, create_conn = self._http_fixture()
+        local_uri = self._local_html('alpha needle beta').as_uri()
+        redirects['/to-file'] = local_uri
+        with (mock.patch.object(socket, 'getaddrinfo', side_effect=getaddrinfo),
+              mock.patch.object(socket, 'gethostbyname', side_effect=gethostbyname),
+              mock.patch.object(socket, 'create_connection', side_effect=create_conn),
+              mock.patch.object(urllib.request, 'getproxies', return_value={})):
+            self._assert_refused(run_cli('terms-grep', '--terms', 'needle', 'http://public.example/to-file'))
+            self.assertIn('/to-file', seen)
+
+    def test_multiple_file_options_are_all_grepped(self):
+        first = self._local_html('first needle here', name='a.html')
+        second = self._local_html('second needle here', name='b.html')
+        code, out, err = run_cli('terms-grep', '--terms', 'needle', '--file', str(first), '--file', str(second))
+        self.assertEqual(code, 0, err or out)
+        self.assertEqual(out.count("'needle': 1 hit(s)"), 2)
 
 
 if __name__ == '__main__':

@@ -1,24 +1,29 @@
 """terms-grep: fetch terms pages and grep them for clause words, as the evidence for an `Absent` label.
 
-  terms-grep --terms '<word>,<phrase>' <url>... [--context N] [--word]    print the hits; nothing is written
+  terms-grep --terms '<word>,<phrase>' [<url>...] [--file <path>]... [--context N] [--word]
 
-Prints, per URL: the content type, the "last modified" or "effective" line if found, then
-every hit of every term with --context characters on each side (default 300). Tags become
+Prints, per URL or local file: the content type, the "last modified" or "effective" line if found,
+then every hit of every term with --context characters on each side (default 300). Tags become
 spaces and all whitespace (also &nbsp;) becomes one space before matching, so a term split by a
 tag or a line break still matches. --word matches whole words only. A control character in the
 page or in a FETCH FAILED note prints as `?` (pkg_facts.printable).
 
-A failed fetch, an empty page, a page at or over pkg_facts.MAX_RESPONSE_BYTES or a non-HTML page
-(a PDF) prints FETCH FAILED and the command exits with code 1, a negative result: that output
-cannot prove absence. A very short page is likely built by JavaScript; the command warns, and the
-page then needs a browser. --terms with no word, or a URL that is not http, https or file, is bad
-input: one `anomaly:` line and exit 2 before anything is fetched.
+A failed fetch, a refused host/redirect (loopback, link-local, private, unspecified, multicast,
+reserved or non-global IP), an empty page, a page at or over pkg_facts.MAX_RESPONSE_BYTES or a
+non-HTML page (a PDF) prints FETCH FAILED and the command exits with code 1, a negative result:
+that output cannot prove absence. A very short page is likely built by JavaScript; the command
+warns, and the page then needs a browser. --terms with no word, no URL or --file, or a URL that
+is not http or https, is bad input: one `anomaly:` line and exit 2 before anything is fetched.
 
 Standard library only.
 """
+from dataclasses import dataclass
 import html
 import http.client
+import ipaddress
+import mimetypes
 import re
+import socket
 import urllib.parse
 import urllib.request
 
@@ -32,9 +37,7 @@ TEXT_TYPES = ('text/html', 'application/xhtml+xml', 'text/plain')
 META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", re.I)
 SHORT_PAGE = 2000
 HIT_LIMIT = 6
-# TODO(VK, revisit 2026-10-17): a file: URL reads any local file, and a redirect can reach loopback or internal
-# hosts — see ADR-0020
-SCHEMES = ('http', 'https', 'file')
+SCHEMES = ('http', 'https')
 COMMENT = re.compile(r'<!--.*?-->', re.S)
 HIDDEN_NAMES = ('script', 'style', 'noscript', 'template')
 # tag names match as ASCII, because re.I alone folds ſ to s; so `<scripté>` counts as a script opener
@@ -47,16 +50,94 @@ class FetchError(Exception):
     """The page cannot serve as evidence of absence."""
 
 
-def fetch(url):
-    """The page text, decoded with its declared charset: the HTTP header, then a <meta> tag, then UTF-8."""
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (research; terms-grep)'})
+@dataclass(frozen=True)
+class TermHits:
+    term: str
+    total: int
+    excerpts: tuple
+
+
+@dataclass(frozen=True)
+class PageResult:
+    source: str
+    content_type: str = ''
+    char_count: int = 0
+    short: bool = False
+    date_line: str = ''
+    hits: tuple = ()
+    error: str = ''
+
+
+def is_blocked_ip(raw_ip):
+    """True when `raw_ip` is loopback, link-local, private, unspecified, multicast, reserved or non-global
+    (unwrapping IPv4-mapped IPv6 addresses first)."""
+    ip = ipaddress.ip_address(raw_ip.split('%', 1)[0])
+    mapped = getattr(ip, 'ipv4_mapped', None)
+    if mapped is not None:
+        ip = mapped
+    if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_unspecified
+            or ip.is_multicast or ip.is_reserved or not ip.is_global):
+        return True
+    sixtofour = getattr(ip, 'sixtofour', None)
+    if sixtofour is not None and is_blocked_ip(str(sixtofour)):
+        return True
+    teredo = getattr(ip, 'teredo', None)
+    if teredo is not None and any(is_blocked_ip(str(addr)) for addr in teredo):
+        return True
+    return False
+
+
+def validate_url(url):
+    """Ensure `url` is http/https and resolves only to globally routable public IPs; else raise FetchError."""
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    if scheme not in SCHEMES:
+        raise FetchError(f'refused scheme {scheme or "(none)"}')
+    host = parts.hostname
+    if not host:
+        raise FetchError('missing host')
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            body = r.read(pkg_facts.MAX_RESPONSE_BYTES)
-            content_type = r.headers.get_content_type()
-            charset = r.headers.get_content_charset()
-    except (OSError, ValueError, http.client.HTTPException) as e:
+        port = parts.port or (443 if scheme == 'https' else 80)
+    except ValueError as e:
+        raise FetchError(f'invalid port: {e}') from e
+    try:
+        if is_blocked_ip(host):
+            raise FetchError(f'refused address {host}')
+        return
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
         raise FetchError(str(e)) from e
+    if not infos:
+        raise FetchError(f'could not resolve {host}')
+    for _, _, _, _, sockaddr in infos:
+        addr = sockaddr[0]
+        try:
+            blocked = is_blocked_ip(addr)
+        except ValueError as e:
+            raise FetchError(f'invalid resolved address {addr}') from e
+        if blocked:
+            raise FetchError(f'refused address {addr} for {host}')
+
+
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validates every redirect target's scheme and resolved IPs before following it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        try:
+            validate_url(target)
+        except FetchError:
+            if fp is not None:
+                fp.close()
+            raise
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def decode_page(body, content_type, charset=None):
+    """Validate size, content type and body, then decode with the declared charset, <meta> tag or UTF-8."""
     if len(body) >= pkg_facts.MAX_RESPONSE_BYTES:
         raise FetchError(f'page at or over {pkg_facts.MAX_RESPONSE_BYTES} bytes')
     if content_type not in TEXT_TYPES:
@@ -70,6 +151,34 @@ def fetch(url):
         return content_type, body.decode(charset, errors='replace')
     except LookupError:
         return content_type, body.decode('utf-8', errors='replace')
+
+
+def fetch(url):
+    """The page text, decoded with its declared charset: the HTTP header, then a <meta> tag, then UTF-8."""
+    validate_url(url)
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (research; terms-grep)'})
+    opener = urllib.request.build_opener(SafeRedirectHandler)
+    try:
+        with opener.open(req, timeout=60) as r:
+            body = r.read(pkg_facts.MAX_RESPONSE_BYTES)
+            content_type = r.headers.get_content_type()
+            charset = r.headers.get_content_charset()
+    except FetchError:
+        raise
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise FetchError(str(e)) from e
+    return decode_page(body, content_type, charset)
+
+
+def read_local(path):
+    """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it."""
+    try:
+        with open(path, 'rb') as f:
+            body = f.read(pkg_facts.MAX_RESPONSE_BYTES)
+    except OSError as e:
+        raise FetchError(str(e)) from e
+    content_type = mimetypes.guess_type(str(path))[0] or 'text/plain'
+    return decode_page(body, content_type)
 
 
 def up_to_last(raw, regex, closer):
@@ -112,10 +221,65 @@ def pattern(term, word):
     return re.compile(rf'\b{body}\b' if word else body, re.I)
 
 
+def grep_page(source, content_type, raw, terms, word=False, context=300):
+    """Clean `raw`, locate any date excerpt and find hits for each term; returns a PageResult."""
+    text = pkg_facts.printable(clean(raw))
+    if not text:
+        return PageResult(source=source, error='no visible text')
+    date_line = ''
+    for pat in DATE_PATTERNS:
+        m = re.search(pat, text)
+        if m:
+            date_line = m.group(0)
+            break
+    term_hits = []
+    for term in terms:
+        spans = [m.span() for m in pattern(term, word).finditer(text)]
+        excerpts = tuple(text[max(0, start - context): end + context] for start, end in spans[:HIT_LIMIT])
+        term_hits.append(TermHits(term=term, total=len(spans), excerpts=excerpts))
+    return PageResult(
+        source=source,
+        content_type=content_type,
+        char_count=len(text),
+        short=len(text) < SHORT_PAGE,
+        date_line=date_line,
+        hits=tuple(term_hits),
+    )
+
+
+def grep_sources(urls, files, terms, word=False, context=300):
+    """Validate inputs, fetch `urls` and read `files`, and return a list of PageResult records."""
+    if not terms:
+        raise RecordError('--terms needs at least one word')
+    if not urls and not files:
+        raise RecordError('at least one url or --file is required')
+    refused = [url for url in urls if urllib.parse.urlsplit(url).scheme.lower() not in SCHEMES]
+    if refused:
+        raise RecordError(f'{", ".join(refused)}: not an http or https URL')
+    results = []
+    for url in urls:
+        try:
+            content_type, raw = fetch(url)
+        except FetchError as e:
+            results.append(PageResult(source=url, error=str(e)))
+            continue
+        results.append(grep_page(url, content_type, raw, terms, word=word, context=context))
+    for path in files:
+        try:
+            content_type, raw = read_local(path)
+        except FetchError as e:
+            results.append(PageResult(source=path, error=str(e)))
+            continue
+        results.append(grep_page(path, content_type, raw, terms, word=word, context=context))
+    return results
+
+
 def register(commands, common):
     command = commands.add_parser('terms-grep', parents=[common],
                                   help='grep terms pages for clause words; the output is the evidence for an Absent label')
-    command.add_argument('urls', nargs='+', metavar='url', help='page to fetch (http, https or file)')
+    command.add_argument('urls', nargs='*', metavar='url', help='page to fetch (http or https)')
+    command.add_argument('--file', dest='files', action='append', default=[], metavar='path',
+                         help='local HTML file to read (repeatable)')
     command.add_argument('--terms', required=True, help='comma-separated words or phrases to look for')
     command.add_argument('--context', type=int, default=300, help='characters shown on each side of a hit (default 300)')
     command.add_argument('--word', action='store_true', help='match whole words only')
@@ -124,38 +288,23 @@ def register(commands, common):
 
 def run_terms_grep(args, environ):
     terms = [t.strip() for t in args.terms.split(',') if t.strip()]
-    if not terms:
-        raise RecordError('--terms needs at least one word')
-    refused = [url for url in args.urls if urllib.parse.urlsplit(url).scheme.lower() not in SCHEMES]
-    if refused:
-        raise RecordError(f'{", ".join(refused)}: not an http, https or file URL')
+    results = grep_sources(args.urls, args.files, terms, word=args.word, context=args.context)
     failed = False
-    for url in args.urls:
+    for res in results:
         print('=' * 100)
-        print(url)
-        try:
-            content_type, raw = fetch(url)
-        except FetchError as e:
-            print(pkg_facts.printable(f'FETCH FAILED: {e} (cannot prove absence)'))
+        print(res.source)
+        if res.error:
+            print(pkg_facts.printable(f'FETCH FAILED: {res.error} (cannot prove absence)'))
             failed = True
             continue
-        text = pkg_facts.printable(clean(raw))
-        if not text:
-            print('FETCH FAILED: no visible text (cannot prove absence)')
-            failed = True
-            continue
-        short = '  (suspiciously short: JS-rendered page? cannot prove absence)' if len(text) < SHORT_PAGE else ''
-        print(f'content type: {content_type}; chars after strip: {len(text)}{short}')
-        for pat in DATE_PATTERNS:
-            m = re.search(pat, text)
-            if m:
-                print('date line:', m.group(0))
-                break
-        for term in terms:
-            hits = [m.span() for m in pattern(term, args.word).finditer(text)]
-            print(f"\n--- '{term}': {len(hits)} hit(s)")
-            for start, end in hits[:HIT_LIMIT]:
-                print('   …', text[max(0, start - args.context): end + args.context], '…')
-            if len(hits) > HIT_LIMIT:
-                print(f'   (+{len(hits) - HIT_LIMIT} more)')
+        short = '  (suspiciously short: JS-rendered page? cannot prove absence)' if res.short else ''
+        print(f'content type: {res.content_type}; chars after strip: {res.char_count}{short}')
+        if res.date_line:
+            print('date line:', res.date_line)
+        for item in res.hits:
+            print(f"\n--- '{item.term}': {item.total} hit(s)")
+            for excerpt in item.excerpts:
+                print('   …', excerpt, '…')
+            if item.total > HIT_LIMIT:
+                print(f'   (+{item.total - HIT_LIMIT} more)')
     return 1 if failed else 0

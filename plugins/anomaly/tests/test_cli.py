@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, ports, records
-from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
+from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
@@ -2443,6 +2443,17 @@ class AgentHardeningAndPilotQuarantineTest(unittest.TestCase):
             self.assertNotIn('pilot', core_skills)
         with self.subTest('removed from ports.STAGE_PORTS'):
             self.assertNotIn('pilot', ports.STAGE_PORTS)
+
+
+class RemovedCommandsTest(unittest.TestCase):
+    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
+        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
+        with self.subTest('help'):
+            self.assertNotIn('upstream', ReferenceTest().help_names())
+        with self.subTest('registry'):
+            self.assertNotIn('upstream', cli.COMMAND_MODULES)
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
 
 
 if __name__ == '__main__':

@@ -6,8 +6,7 @@ the text the line adds to: the sorted relative paths and bytes of every file in 
 bytes of the one agent file, so it changes only when that skill or agent changes.
 
 Which part of the plugin a target is (plugin_part) lives here too, with the anomaly copies a writer
-changes (writable, find) and the addenda file an anomaly's fix names (addendum_file): calibrate and
-upstream both read them, and upstream does not import calibrate.
+changes (writable, find) and the addenda file an anomaly's fix names (addendum_file).
 """
 import copy
 import hashlib
@@ -31,7 +30,7 @@ TAGGED = re.compile(   # a rule, then its tag, as one line
     rf'(?P<stamp>[0-9a-f]{{{STAMP_CHARS}}}){re.escape(TAG_CLOSE)}')
 HEADER = 'Extra rules for {skill}. They add or narrow; the core rules and invariants win on a clash.'
 HAND_OVER = 'add these lines to the brief of `anomaly:{agent}`'
-LOG_HEADING = 'Addenda log'   # the CLI's event log of the anomaly: addenda drops, upstream reports, fix budgets
+LOG_HEADING = 'Addenda log'   # the CLI's event log of the anomaly: addenda drops, fix budgets
 RECHECK_HEADING = '## Addenda to re-check'
 
 
@@ -82,7 +81,7 @@ def append_line(path, line, signature, stamp):
                           'experiment; remove the old line from this file first, then run the fix again')
     if len(lines) >= ADDENDA_MAX_LINES:
         raise RecordError(f'{path}: holds {len(lines)} lines, the cap of an addenda file is {ADDENDA_MAX_LINES}; '
-                          'drop or upstream a line first')
+                          'drop a line first')
     tagged = f'{line} {TAG_OPEN}{signature}{TAG_SEPARATOR}{stamp}{TAG_CLOSE}'
     files.write_lines(path, lines + [tagged])
     return tagged

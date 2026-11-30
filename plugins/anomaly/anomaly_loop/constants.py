@@ -228,7 +228,6 @@ PORTS = (
     ('feedback', REPLACE, 'feedback', ('built-in browser preview',)),
     ('key_line', REPLACE, 'key_line', (KEY_LINE_CORE,)),
     ('adr_folder', REPLACE, 'adr_folder', ('docs/adr/',)),
-    ('upstream', REPLACE, 'upstream_tool', ('write the GitHub issue text to a file and print the search link',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
 OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
@@ -330,7 +329,6 @@ SEAM_REPLACES = 'replaces'           # the word before the old way; the parts ar
 # ---------- mr put, ready and show ----------
 
 MR_ADAPTERS = ('glab', 'gh')         # the `mr` profile values that name an MR tool wrapper (glab.py, gh.py)
-UPSTREAM_ADAPTERS = ('gh',)          # the `upstream` profile values that name an issue tool wrapper (gh.py)
 
 # ---------- ci watch and ci log ----------
 

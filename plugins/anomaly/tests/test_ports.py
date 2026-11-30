@@ -13,7 +13,7 @@ from tests.fixtures import GitFixture, SharedRepoMixin, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
-              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
+              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder'}
 COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
@@ -199,11 +199,11 @@ class ProfileKeysTest(unittest.TestCase):
         keys = {key for _, _, key, _ in constants.PORTS} | {constants.MODELS_KEY}
         new = keys - set(profile.PROFILE_KEYS)
         self.assertEqual(new, {'test_writers', 'conventions', 'reviewers', 'gather', 'ci', 'models',
-                               'feedback', 'key_line', 'adr_folder', 'upstream_tool'})
+                               'feedback', 'key_line', 'adr_folder'})
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {'upstream_repo', constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
+        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
@@ -625,7 +625,7 @@ class RepoLayerTest(PortsCase):
 
     def test_the_home_wide_keys_in_an_override_file_print_as_unknown_and_change_no_other_line(self):
         """AC-18: the profile's own values for these keys stay the only ones a command reads."""
-        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'upstream_repo', 'glossary_file')
+        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'glossary_file')
         self.write_profile('ci: profile-ci', 'ticket_key: PKEY')
         before = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))[1].splitlines()
         self.write_override('demo', *(f'{key}: from-override' for key in home_wide))
@@ -713,8 +713,7 @@ class RepoLayerTest(PortsCase):
                  ('mr_tool', 'mr', 'override-mr'), ('commit_style', 'commit', 'override-commit'),
                  ('branch_pattern', 'branch', 'override-branch'), ('verify_ui', 'ui_check', 'override-ui'),
                  ('feedback', 'feedback', 'override-feedback'),
-                 ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'),
-                 ('upstream_tool', 'upstream', 'override-upstream'))
+                 ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'))
         self.assertEqual({key for key, _, _ in table}, {key for _, _, key, _ in constants.PORTS})
         modes = {name: mode for name, mode, _, _ in constants.PORTS}
         for key, name, value in table:

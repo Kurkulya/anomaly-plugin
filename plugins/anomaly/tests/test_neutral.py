@@ -12,9 +12,9 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from anomaly_loop import flags, paths, profile
+from anomaly_loop import files, flags, paths, profile
 from anomaly_loop.scans import marker_hits, override_markers, profile_markers
-from tests.fixtures import BENCH, PLUGIN, GitFixture, plugin_files, run_cli
+from tests.fixtures import BENCH, PLUGIN, GitFixture, plugin_files, run_cli, write_text
 
 HOST = re.compile(r'https?://([A-Za-z0-9.-]+)')
 RESERVED_HOST = re.compile(r'(?:.+\.)?(?:example(?:\.com|\.net|\.org)?|test|invalid|localhost)')
@@ -75,6 +75,35 @@ class ProfileMarkersTest(unittest.TestCase):
             self.assertEqual(files_with(root, {'acme-web-builder'}),
                              [f'{Path("agents") / "code.md"}: acme-web-builder',
                               f'{Path("skills") / "build" / "BRIEF.md"}: acme-web-builder'])
+
+
+class OverrideMarkersTest(unittest.TestCase):
+    def test_override_keys_set_in_an_override_file_become_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            write_text(home / 'repos' / 'demo.md',
+                       '---\nimplementers:\n  web-ui: acme-kit:web-builder\nmr_tool: acme-kit:open-mr skill\n'
+                       'reviewers: acme-reviewer\nconventions:\n  web-ui: acme-docs/rules.md\n---\n')
+            self.assertEqual(override_markers(home, PLUGIN), {
+                'acme-kit:web-builder', 'acme-kit', 'web-builder', 'acme-kit:open-mr', 'open-mr',
+                'acme-reviewer', 'acme-docs'})
+
+    def test_non_override_keys_in_an_override_file_do_not_become_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            write_text(home / 'repos' / 'demo.md',
+                       '---\nci: acme-ci-tool\nverify: acme-verify-runner\n'
+                       'build_skills: acme-build-skill\nextra_key: acme-unknown-tool\n---\n')
+            self.assertEqual(override_markers(home, PLUGIN), {'acme-ci-tool'})
+
+    def test_a_non_utf8_override_file_raises_record_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            bad = home / 'repos' / 'bad.md'
+            bad.parent.mkdir(parents=True)
+            bad.write_bytes(b'---\nimplementers: caf\xe9-agent\n---\n')
+            with self.assertRaises(files.RecordError):
+                override_markers(home, PLUGIN)
 
 
 class EnvironmentNeutralTest(unittest.TestCase):

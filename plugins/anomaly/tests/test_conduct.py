@@ -162,7 +162,7 @@ class RegistryTest(unittest.TestCase):
 
 
 class ConductNextTest(test_progress.ProgressCase):
-    """`conduct next <unit folder> --json` (AC-18 to AC-22): the unit is the folder, as for `conduct status`."""
+    """`conduct next <unit folder> --json` (AC-18 to AC-22): the unit is the folder."""
 
     def independent_wave(self):
         """Alpha is done, bravo and delta can start and touch different files, charlie waits for bravo."""

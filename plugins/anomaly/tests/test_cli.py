@@ -555,15 +555,6 @@ class ReferenceTest(unittest.TestCase):
         self.assertIn('declare', self.help_names('calibrate'))
         self.assertEqual(self.help_names('measure'), [])
 
-    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
-        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
-        with self.subTest('help'):
-            self.assertNotIn('upstream', self.help_names())
-        with self.subTest('registry'):
-            self.assertNotIn('upstream', cli.COMMAND_MODULES)
-        with self.subTest('refused'):
-            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
-
     def test_the_reference_command_section_equals_the_one_tests_reference_commands_prints(self):
         """AC-19, D-24, D-28: reference_commands.section() returns the whole "## Command line" section (its heading line up to,
         not including, the next "## " heading); the reference holds that same text, trailing whitespace aside."""
@@ -2405,6 +2396,17 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_plan_spec_tool_claims_need_the_installed_library_source_for_a_library_mechanism_or_it_is_a_blocker(self):
         self.one(self.sentences('skills/review/plan-spec.md'), [r'mechanism', r'librar', r'installed[^.;]*source|source[^.;]*installed|rule sentence', r'\bBlocker\b'],
                  'no plan-spec.md sentence makes a D-n naming a library mechanism cite the installed source, else a Blocker')
+
+
+class RemovedCommandsTest(unittest.TestCase):
+    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
+        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
+        with self.subTest('help'):
+            self.assertNotIn('upstream', ReferenceTest().help_names())
+        with self.subTest('registry'):
+            self.assertNotIn('upstream', cli.COMMAND_MODULES)
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
 
 
 if __name__ == '__main__':

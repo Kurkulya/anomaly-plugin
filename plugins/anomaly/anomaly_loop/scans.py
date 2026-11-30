@@ -1,6 +1,6 @@
 """Scans of the environment that tests and runtime checks share: the deny-shape matcher, the allow rules of a repo's
 local settings and their MCP tool match, the profile's environment markers, the same markers from the repo override
-files, their match rule and the repo-layer names."""
+files and their match rule."""
 import json
 import re
 from pathlib import Path
@@ -126,12 +126,6 @@ def marker_hits(text, markers):
 def override_files(home):
     """The repo-layer files in home: `<home>/repos/*.md`."""
     return (Path(home) / REPOS_DIR).glob('*.md')
-
-
-def repo_layer_names(home):
-    """The names of the repositories that have a repo-layer file in home (`<home>/repos/<name>.md`): repository
-    names are environment facts too."""
-    return {path.stem for path in override_files(home)}
 
 
 def override_markers(home, plugin_root):

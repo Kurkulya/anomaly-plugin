@@ -8,7 +8,7 @@ value is removed. Without a closed block there are no fields and the whole text 
 """
 import re
 
-KEY_LINE = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*)\s*:(.*)$')
+KEY_LINE = re.compile(r'([A-Za-z_][A-Za-z0-9_.-]*)\s*:(.*)$')
 NESTED_LINE = re.compile(r'([A-Za-z0-9_][A-Za-z0-9_-]*)\s*:(.*)$')
 NAMED_LINE = re.compile(r'([A-Za-z0-9_](?:[A-Za-z0-9_ -]*[A-Za-z0-9_])?)\s*:(?:\s+(.*)|\s*)')
 

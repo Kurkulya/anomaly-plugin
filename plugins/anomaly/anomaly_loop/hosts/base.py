@@ -1,0 +1,74 @@
+"""Pure-data 5-plug Host protocol for AI runtime integrations (ADR-0055, D-10)."""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Protocol, runtime_checkable
+
+
+@dataclass(frozen=True)
+class HostCapabilities:
+    """Orchestration capabilities supported by an AI runtime host."""
+
+    subagent_resume: bool
+    nested_subagents: bool
+
+
+@dataclass(frozen=True)
+class PackagingSpec:
+    """Plug 1: host packaging and frontmatter installation metadata."""
+
+    skills_dir: str = ''
+    agents_dir: str = ''
+    strip_frontmatter_keys: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class HooksSpec:
+    """Plug 2: optional host hook definitions (populated in Phase 2)."""
+
+    entries: tuple[str, ...] = ()
+
+
+@runtime_checkable
+class TranscriptImporter(Protocol):
+    """Plug 3: optional host transcript importer (populated in Phase 2)."""
+
+    def summarize(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Return pure summary rows without I/O side effects."""
+        ...
+
+
+@runtime_checkable
+class ReplayRunner(Protocol):
+    """Plug 5: optional headless runner for `bench replay` (populated in Phase 2)."""
+
+    def run(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Return pure replay result data without stdout/exit side effects."""
+        ...
+
+
+@runtime_checkable
+class Host(Protocol):
+    """5-plug contract every AI runtime host satisfies (pure data/dicts, zero print or exit)."""
+
+    name: str
+    packaging: PackagingSpec | None
+    hooks: HooksSpec | None
+    transcript: TranscriptImporter | None
+    capabilities: HostCapabilities
+    role_defaults: Mapping[str, str]
+    model_hint: str
+    replay: ReplayRunner | None
+
+    def valid_model(self, value: str) -> bool:
+        """Return True when `value` is a valid model specification for this host."""
+        ...
+
+    def env_warnings(self, environ: Mapping[str, str]) -> tuple[str, ...]:
+        """Return pure warning strings for overriding or limiting host environment variables."""
+        ...
+
+
+def valid_model_with_effort(value: str, efforts: tuple[str, ...]) -> bool:
+    """Validate `<model>` or `<model> <effort>` against `efforts`."""
+    words = value.split()
+    return len(words) == 1 or (len(words) == 2 and words[1] in efforts)

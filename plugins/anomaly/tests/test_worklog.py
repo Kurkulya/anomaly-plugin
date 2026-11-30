@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, worklog
+from anomaly_loop import addenda, cli, privacy, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_metrics_rows, write_text)
 
@@ -172,9 +172,12 @@ class StartTest(WorklogCase):
               "name a better way when one exists; a fact request needs none.")
 
     def test_start_prints_the_start_line_then_the_asking_line_and_writes_only_in_the_data_folder(self):
-        """AC-32: the asking rule is the second line, right after `start:`."""
+        """AC-32, AC-7: asking is right after `start:`, followed by fallback `session:` when no session env var is set."""
         out = self.start_ok('workflow-build', 'build')
-        self.assertEqual(out, ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
+        self.assertEqual(out[:2], ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
+        self.assertEqual(len(out), 3, out)
+        self.assertRegex(out[2], r'^session: \S+$')
+        privacy.check_file_token('worklog', 'session', out[2].split(' ', 1)[1])
         self.assertTrue(any(path.is_file() for path in self.records))
         self.assertFalse(self.home.exists())
 
@@ -724,3 +727,50 @@ class CommitTest(WorklogCase):
         self.assertEqual(len(self.lines()), 1)
         failed = [line for line in out if line.startswith('commit: failed')]
         self.assertEqual(len(failed), 1, out)
+
+
+class SessionFallbackTest(WorklogCase):
+    """AC-7, D-6: session fallback precedence on `worklog add` and fallback `session:` token on `worklog start`."""
+
+    def test_worklog_add_falls_back_to_session_env_vars_when_omitted_or_unfilled(self):
+        cases = (
+            ('anomaly_env', (), {'ANOMALY_SESSION_ID': 'sess-anomaly', 'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag',
+                                 'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-anomaly'),
+            ('antigravity_env', (), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag', 'CLAUDE_SESSION_ID': 'sess-claude'},
+             'sess-ag'),
+            ('claude_env', (), {'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-claude'),
+            ('unfilled_placeholder', ('--session', '${CLAUDE_SESSION_ID}'), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag'},
+             'sess-ag'),
+        )
+        for name, extra, environ, expected in cases:
+            with self.subTest(case=name):
+                code, out, err = run_cli('worklog', 'add', '--feature', 'feat-a', '--stage', 'build', *extra,
+                                         '--home', str(self.home), '--data', str(self.data), environ=environ, now=NOW)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.lines()[-1]['session'], expected)
+
+    def test_worklog_add_errors_cleanly_when_session_is_missing_or_unfilled_with_no_env(self):
+        for case, extra in (('omitted', ()), ('unfilled', ('--session', '${CLAUDE_SESSION_ID}'))):
+            with self.subTest(case=case):
+                result = run_cli('worklog', 'add', '--feature', 'feat-a', '--stage', 'build', *extra,
+                                 '--home', str(self.home), '--data', str(self.data), environ={})
+                assert_cli_error(self, result, 'session')
+        self.assertFalse(self.home.exists())
+
+    def test_worklog_start_prints_fallback_session_token_only_when_no_session_env_is_set(self):
+        code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
+                                 '--data', str(self.data), environ={}, now=EARLIER)
+        self.assertEqual((code, err), (0, ''), out)
+        session_lines = [line for line in out.splitlines() if line.startswith('session: ')]
+        self.assertEqual(len(session_lines), 1, out)
+        token = session_lines[0].removeprefix('session: ')
+        self.assertTrue(token)
+        privacy.check_file_token('worklog', 'session', token)
+
+        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID'):
+            with self.subTest(env_key=env_key):
+                code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
+                                         '--data', str(self.data), environ={env_key: SID}, now=EARLIER)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+

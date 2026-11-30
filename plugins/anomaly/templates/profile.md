@@ -61,8 +61,12 @@ feedback: <tool or command>
 key_line: <line name>
 # The repo folder ADR drafts are moved to. Core default: docs/adr/.
 adr_folder: <repo-relative folder>
+# Optional: default AI runtime host when no --host, ANOMALY_HOST, or live AI env var is set
+# (claude, antigravity, or generic). Core default: claude.
+default_host: <host>
 # The model per dispatch role. One role per indented line; a value is `<model>` or `<model> <effort>`
 # (effort: low, medium, high, xhigh or max). A review_* role you leave out takes the value of review (review_combined: of review_code).
+# Bare `models:` aliases `models.claude:`; other hosts use `models.<host>:` (such as `models.antigravity:`).
 models:
   explore: <model>
   implement: <model>

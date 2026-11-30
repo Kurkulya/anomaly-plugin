@@ -85,6 +85,8 @@ def build_parser(argv=None):
                                        f'{paths.ANOMALY_HOME_ENV}, {paths.HOME_ENV}, then {paths.DEFAULT_HOME})')
     common.add_argument('--data', help='throwaway state folder (default: env '
                                        f'{paths.ANOMALY_DATA_ENV}, {paths.DATA_ENV}, then OS cache outside home)')
+    common.add_argument('--host', help='active AI runtime host (default: env '
+                                       f'{paths.HOST_ENV}, live AI env, profile default_host, then {paths.DEFAULT_HOST})')
     parser = Parser(prog='anomaly', description='Feedback loop helpers for Claude Code.')
     commands = parser.add_subparsers(dest='command', required=True, metavar='command')
     for module in command_modules((module_name,) if module_name else COMMANDS):

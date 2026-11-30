@@ -1,0 +1,141 @@
+"""Host contract (`anomaly_loop.hosts`) and externalized pricing (`anomaly_loop/data/prices.json`): AC-8, D-4, D-5, D-10."""
+import ast
+import contextlib
+import importlib
+import io
+import json
+import tomllib
+import unittest
+from pathlib import Path
+
+from anomaly_loop import constants
+
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PRICES_PATH = PLUGIN_ROOT / 'anomaly_loop' / 'data' / 'prices.json'
+HOSTS_DIR = PLUGIN_ROOT / 'anomaly_loop' / 'hosts'
+
+
+class PricesDataTest(unittest.TestCase):
+    def test_prices_json_exists_and_populates_constants(self):
+        """AC-8, D-4: PRICES, LONG_PROMPT_PRICES, and MODEL_FACTORS load from anomaly_loop/data/prices.json."""
+        self.assertTrue(PRICES_PATH.is_file(), f'missing {PRICES_PATH}')
+        data = json.loads(PRICES_PATH.read_text(encoding='utf-8'))
+        self.assertIn('prices', data)
+        self.assertIn('long_prompt_prices', data)
+        self.assertIn('model_factors', data)
+
+        expected_prices = {key: tuple(row) for key, row in data['prices'].items()}
+        expected_long = {key: tuple(row) for key, row in data['long_prompt_prices'].items()}
+        self.assertEqual(constants.PRICES, expected_prices)
+        self.assertEqual(constants.LONG_PROMPT_PRICES, expected_long)
+        self.assertEqual(constants.MODEL_FACTORS, data['model_factors'])
+        for key in ('opus-5-5', 'sonnet-5-5', 'haiku-5-5', 'fable-5-1'):
+            self.assertIn(key, constants.PRICES)
+            self.assertEqual(len(constants.PRICES[key]), len(constants.PRICE_PARTS))
+        self.assertIn('haiku-5-5', constants.LONG_PROMPT_PRICES)
+        self.assertEqual(set(constants.MODEL_FACTORS), {'haiku', 'sonnet', 'opus', 'fable'})
+
+        constants_src = Path(constants.__file__).read_text(encoding='utf-8')
+        self.assertIn('prices.json', constants_src)
+
+    def test_pyproject_declares_package_data_for_prices_json(self):
+        """AC-8 (Amended 2026-11-30): pyproject.toml includes data/*.json for non-editable installs."""
+        if not (REPO_ROOT / 'docs' / 'reference.md').is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        data = tomllib.loads((REPO_ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+        pkg_data = data.get('tool', {}).get('setuptools', {}).get('package-data', {})
+        patterns = pkg_data.get('anomaly_loop', [])
+        self.assertIn('data/*.json', patterns)
+
+
+class HostContractTest(unittest.TestCase):
+    def test_base_defines_five_plug_host_protocol_and_host_modules_conform(self):
+        """AC-8, D-5, D-10: hosts/base.py defines the 5-plug Host protocol; claude, antigravity, and generic conform."""
+        base = importlib.import_module('anomaly_loop.hosts.base')
+        hosts = importlib.import_module('anomaly_loop.hosts')
+
+        self.assertTrue(getattr(base.Host, '_is_protocol', False), 'hosts.base.Host must be a typing.Protocol')
+        # The 5 plugs: (1) packaging/install, (2) hooks, (3) transcript, (4) models+capabilities, (5) replay
+        plug_attrs = ('packaging', 'hooks', 'transcript', 'capabilities', 'role_defaults', 'valid_model',
+                      'env_warnings', 'replay')
+        for attr in plug_attrs:
+            self.assertTrue(
+                attr in getattr(base.Host, '__annotations__', {}) or hasattr(base.Host, attr),
+                f'Host protocol missing plug attribute {attr!r}',
+            )
+
+        for name in ('claude', 'antigravity', 'generic'):
+            with self.subTest(host=name):
+                mod = importlib.import_module(f'anomaly_loop.hosts.{name}')
+                host = hosts.get_host(name)
+                self.assertEqual(host.name, name)
+                self.assertIsInstance(host, base.Host)
+                self.assertIs(mod.HOST, host)
+                self.assertIsInstance(host.capabilities.subagent_resume, bool)
+                self.assertIsInstance(host.capabilities.nested_subagents, bool)
+
+        # Unknown runtime hosts (e.g. codex, cursor before dedicated modules) fall back to generic
+        self.assertEqual(hosts.get_host('codex').name, 'generic')
+
+    def test_host_model_defaults_validation_capabilities_and_env_warnings(self):
+        """AC-8, D-4, D-5: each host owns its role defaults, valid_model(), capabilities, and env warnings."""
+        hosts = importlib.import_module('anomaly_loop.hosts')
+        non_fallback_roles = {role for role, _ in constants.MODEL_ROLES if role not in constants.MODEL_FALLBACKS}
+
+        claude = hosts.get_host('claude')
+        antigravity = hosts.get_host('antigravity')
+        generic = hosts.get_host('generic')
+
+        self.assertEqual((claude.capabilities.subagent_resume, claude.capabilities.nested_subagents), (True, True))
+        self.assertEqual((generic.capabilities.subagent_resume, generic.capabilities.nested_subagents), (False, False))
+
+        self.assertEqual(set(claude.role_defaults), non_fallback_roles)
+        self.assertEqual(set(antigravity.role_defaults), non_fallback_roles)
+        self.assertEqual(set(generic.role_defaults), non_fallback_roles)
+
+        self.assertTrue(claude.valid_model('sonnet medium'))
+        self.assertFalse(claude.valid_model('sonnet turbo'))
+
+        antigravity_models = {'inherit', 'pro', 'flash', 'flash_lite'}
+        self.assertLessEqual(set(antigravity.role_defaults.values()), antigravity_models)
+        for model in antigravity_models:
+            self.assertTrue(antigravity.valid_model(model), model)
+        self.assertFalse(antigravity.valid_model('sonnet medium'))
+        self.assertFalse(antigravity.valid_model('opus'))
+
+        claude_env = {
+            'CLAUDE_CODE_SUBAGENT_MODEL_FORCE': 'sonnet',
+            'CLAUDE_CODE_EFFORT_LEVEL': 'high',
+            'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH': '1',
+        }
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            claude_warnings = claude.env_warnings(claude_env)
+            antigravity_warnings = antigravity.env_warnings(claude_env)
+            generic_warnings = generic.env_warnings(claude_env)
+        self.assertEqual((out.getvalue(), err.getvalue()), ('', ''))
+        self.assertEqual(len(claude_warnings), 3)
+        self.assertEqual(tuple(antigravity_warnings), ())
+        self.assertEqual(tuple(generic_warnings), ())
+
+    def test_hosts_package_has_no_print_or_sys_exit_calls(self):
+        """D-10: all Host plugs return pure dataclasses/dicts with no print() or sys.exit()."""
+        self.assertTrue(HOSTS_DIR.is_dir(), f'missing {HOSTS_DIR}')
+        py_files = sorted(HOSTS_DIR.rglob('*.py'))
+        self.assertTrue(py_files, 'no Python modules found under anomaly_loop/hosts/')
+        for path in py_files:
+            tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Name) and node.func.id in ('print', 'exit', 'quit'):
+                        self.fail(f'{path}:{node.lineno}: forbidden {node.func.id}() call in hosts/')
+                    if isinstance(node.func, ast.Attribute) and node.func.attr == 'exit':
+                        self.fail(f'{path}:{node.lineno}: forbidden .exit() call in hosts/')
+                if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                    if isinstance(node.exc.func, ast.Name) and node.exc.func.id == 'SystemExit':
+                        self.fail(f'{path}:{node.lineno}: forbidden SystemExit in hosts/')
+
+
+if __name__ == '__main__':
+    unittest.main()

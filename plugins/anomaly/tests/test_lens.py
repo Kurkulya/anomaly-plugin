@@ -477,3 +477,42 @@ class ObserveHandOffTest(LensCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.lens_rows(), [(SID, 'feature', 1, 0)])
         self.assertIn('skipped: lens code has no accepted or rejected findings', out.splitlines())
+
+
+class SessionFallbackTest(LensCase):
+    """AC-7, D-6: `lens tally add` and `lens tally sum` resolve session from env when --session is omitted or unfilled."""
+
+    def test_lens_tally_add_and_sum_fall_back_to_session_env_vars_when_omitted_or_unfilled(self):
+        cases = (
+            ('anomaly_env', (), {'ANOMALY_SESSION_ID': 'sess-anomaly', 'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag',
+                                 'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-anomaly'),
+            ('antigravity_env', (), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag', 'CLAUDE_SESSION_ID': 'sess-claude'},
+             'sess-ag'),
+            ('claude_env', (), {'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-claude'),
+            ('unfilled_placeholder', ('--session', '${CLAUDE_SESSION_ID}'), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag'},
+             'sess-ag'),
+        )
+        for name, extra, environ, expected in cases:
+            with self.subTest(case=name):
+                code, out, err = run_cli('lens', 'tally', 'add', *extra, '--lens', 'code', '--accepted', '1',
+                                         '--rejected', '0', *self.options(), environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.tally_lines()[-1]['session'], expected)
+
+                code, out, err = run_cli('lens', 'tally', 'sum', *extra, *self.options(), environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                batch_path = Path(out.strip())
+                self.assertEqual(batch_path.name, f'lens-batch-{expected}.json')
+                batch = json.loads(batch_path.read_bytes().decode('utf-8'))
+                self.assertEqual(batch['lenses'][0]['session'], expected)
+
+    def test_lens_tally_add_and_sum_error_cleanly_when_session_is_missing_or_unfilled_with_no_env(self):
+        for case, extra in (('omitted', ()), ('unfilled', ('--session', '${CLAUDE_SESSION_ID}'))):
+            with self.subTest(case=case):
+                add_res = run_cli('lens', 'tally', 'add', *extra, '--lens', 'code', '--accepted', '1',
+                                  '--rejected', '0', *self.options(), environ={})
+                assert_cli_error(self, add_res, 'session')
+                sum_res = run_cli('lens', 'tally', 'sum', *extra, *self.options(), environ={})
+                assert_cli_error(self, sum_res, 'session')
+        self.assertFalse(self.data.exists())
+

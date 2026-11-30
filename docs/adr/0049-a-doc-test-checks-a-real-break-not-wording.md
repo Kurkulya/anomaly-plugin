@@ -8,7 +8,7 @@ Revisit: when a deleted pin's rule is lost and no kept test fails (a late-catch 
 
 ## Context
 
-The suite holds about 2,500 test methods, bench fixtures included (test_cli.py alone 342). On 2026-10-24 the roadmap counted about 175 to 200 tests that pin skill or doc wording (U4 item 38); that count is not checked again. The 2026-10-10 test audit listed 73 prose-pin tests and left the rule open, recommending to keep them all. The repo rule since then is that a skill-text test checks its key tokens inside one sentence (`rule_sentences`, `plugins/anomaly/tests/test_cli.py`, from 2002bf6); 52 tests use it.
+The suite holds about 2,500 test methods, bench fixtures included (test_cli.py alone 342). On 2026-10-24 the roadmap counted about 175 to 200 tests that pin skill or doc wording (U4 item 38); that count is not checked again. The 2026-10-10 test audit listed 73 prose-pin tests and left the rule open, recommending to keep them all. The repo rule since then is that a skill-text test checks its key tokens inside one sentence (`rule_sentences`, `plugins/anomaly/tests/test_cli.py`, from 57617e0); 52 tests use it.
 
 ## Decision
 
@@ -40,4 +40,4 @@ When a late-catch sighting names a rule whose pin was deleted; when the work own
 
 ## Sources
 
-2002bf6 (`rule_sentences`), ff4572f (main at the interview).
+57617e0 (`rule_sentences`), 96fcfc3 (main at the interview).

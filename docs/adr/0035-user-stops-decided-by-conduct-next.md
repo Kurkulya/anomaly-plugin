@@ -34,4 +34,4 @@ The `auto:` lines turn a synchronous yes into a list the user reviews later, and
 
 ## Sources
 
-- `plugins/anomaly/skills/conduct/SKILL.md:48`, `:64`; `plugins/anomaly/skills/conduct/PARALLEL.md:5`; `plugins/anomaly/anomaly_loop/ticket.py:46` at a684584.
+- `plugins/anomaly/skills/conduct/SKILL.md:48`, `:64`; `plugins/anomaly/skills/conduct/PARALLEL.md:5`; `plugins/anomaly/anomaly_loop/ticket.py:46` at 6a95e19.

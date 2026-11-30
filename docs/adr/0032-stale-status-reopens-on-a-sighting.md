@@ -21,4 +21,4 @@ Revisit: when more than one stale anomaly in five comes back within a month, or 
 
 ## Sources
 
-- `plugins/anomaly/anomaly_loop/constants.py:18`, `:22`, `:46-47`; `plugins/anomaly/anomaly_loop/flags.py:213`; `plugins/anomaly/skills/observe/SKILL.md:138` at a684584.
+- `plugins/anomaly/anomaly_loop/constants.py:18`, `:22`, `:46-47`; `plugins/anomaly/anomaly_loop/flags.py:213`; `plugins/anomaly/skills/observe/SKILL.md:138` at 6a95e19.

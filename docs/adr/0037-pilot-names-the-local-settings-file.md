@@ -27,6 +27,6 @@ The pilot needs a permission allow rule for `mcp__ccd_session_mgmt__clear_sessio
 
 ## Sources
 
-- Commits 92d9b24 (the guard exempts the pilot skill) and 159b796 (merge of ticket 04).
-- `plugins/anomaly/tests/test_pipeline_files.py:41-42` (`SETTINGS_NAMERS`), `:239` (the guarded matches), `:590` (the pilot test) and `plugins/anomaly/skills/pilot/SKILL.md:24` (Start step 2) at 159b796.
-- Commit e9bf3f4 (fix round: the pilot skill's exemption narrowed to the one literal `.claude/settings.local.json`; `SETTINGS_NAMERS` at `plugins/anomaly/tests/test_pipeline_files.py:41-42`, the match at `:239`, the planted-file test at `:590`).
+- Commits 7d0f432 (the guard exempts the pilot skill) and ca3ae1a (merge of ticket 04).
+- `plugins/anomaly/tests/test_pipeline_files.py:41-42` (`SETTINGS_NAMERS`), `:239` (the guarded matches), `:590` (the pilot test) and `plugins/anomaly/skills/pilot/SKILL.md:24` (Start step 2) at ca3ae1a.
+- Commit bfbdcb0 (fix round: the pilot skill's exemption narrowed to the one literal `.claude/settings.local.json`; `SETTINGS_NAMERS` at `plugins/anomaly/tests/test_pipeline_files.py:41-42`, the match at `:239`, the planted-file test at `:590`).

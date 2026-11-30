@@ -27,4 +27,4 @@ ADR-0002's declare-first rule, one metric and one guard stay. What changes is th
 
 ## Sources
 
-- `docs/adr/0002-every-fix-is-an-experiment.md`; `plugins/anomaly/skills/calibrate/SKILL.md:207`; `plugins/anomaly/anomaly_loop/calibrate.py:367`; `plugins/anomaly/anomaly_loop/trends.py:370`, `:426` at a684584.
+- `docs/adr/0002-every-fix-is-an-experiment.md`; `plugins/anomaly/skills/calibrate/SKILL.md:207`; `plugins/anomaly/anomaly_loop/calibrate.py:367`; `plugins/anomaly/anomaly_loop/trends.py:370`, `:426` at 6a95e19.

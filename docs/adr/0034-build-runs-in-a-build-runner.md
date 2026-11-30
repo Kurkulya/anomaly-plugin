@@ -37,7 +37,7 @@ Conduct then holds one short summary per ticket, plus any late hand-back it rela
 
 ## Sources
 
-- `plugins/anomaly/skills/conduct/SKILL.md:52` and `plugins/anomaly/skills/build/SKILL.md` at a684584.
-- `plugins/anomaly/anomaly_loop/check.py:864-916` at a684584 (the shapes the hook denies).
+- `plugins/anomaly/skills/conduct/SKILL.md:52` and `plugins/anomaly/skills/build/SKILL.md` at 6a95e19.
+- `plugins/anomaly/anomaly_loop/check.py:864-916` at 6a95e19 (the shapes the hook denies).
 - code.claude.com/docs/en/sub-agents (nesting depth, tools withheld from subagents; a background nested subagent "reports to your main conversation if it outlasts the spawning subagent").
 - The 2026-10-24 conduct run of a two-fix-round ticket: both implementer hand-backs reached the main session after the runner's run had ended; the delta-round reviewers, which finished while the runner still ran, reached the runner.

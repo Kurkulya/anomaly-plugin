@@ -8,7 +8,7 @@ Revisit: when an actor budget is raised three times; when a file grows past half
 
 ## Context
 
-Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`, `SKILL_CAPS`, `BUILD_DOCS`, `DOC_BUDGETS` and per-class constants); `plugins/anomaly/tests/byte_caps.py` (385b724) prints them for slice's byte plan, and `BytePlanTest` fails when a cap constant has no line there. A raise was a constant edit plus a note. The autopilot unit kept byte caps beside the rule budget ("Byte caps stay"); this ADR keeps a byte limit and changes its unit from a file to an actor.
+Caps lived as constants in `plugins/anomaly/tests/test_cli.py` (`SkillFileTest`, `SKILL_CAPS`, `BUILD_DOCS`, `DOC_BUDGETS` and per-class constants); `plugins/anomaly/tests/byte_caps.py` (d51a960) prints them for slice's byte plan, and `BytePlanTest` fails when a cap constant has no line there. A raise was a constant edit plus a note. The autopilot unit kept byte caps beside the rule budget ("Byte caps stay"); this ADR keeps a byte limit and changes its unit from a file to an actor.
 
 ## Decision
 
@@ -41,4 +41,4 @@ When a budget is raised three times, when one file grows past half its actor's b
 
 ## Sources
 
-385b724 (`byte_caps.py`), ff4572f (main at the interview).
+d51a960 (`byte_caps.py`), 96fcfc3 (main at the interview).

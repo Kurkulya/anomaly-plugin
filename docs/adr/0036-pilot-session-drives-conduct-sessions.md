@@ -39,5 +39,5 @@ A probe in the desktop app showed: a session starts a child with no click on the
 
 - The desktop app's session tools (`start_session` with `wake_when_done`, `clear_session`, `SendMessage`), probed 2026-10-23.
 - The `mcp__ccd_session_mgmt__clear_session` and `mcp__ccd_session_mgmt__get_session` tool descriptions.
-- `plugins/anomaly/skills/conduct/SKILL.md:64` (step 14), `:65` (step 15), `:67` (chip mode), `:69` (step 16); `plugins/anomaly/anomaly_loop/conduct.py:178` (`is_ready`), `:196` (`next_step`); `plugins/anomaly/anomaly_loop/mr.py:483` (`ready_of`) at dfbdb51.
+- `plugins/anomaly/skills/conduct/SKILL.md:64` (step 14), `:65` (step 15), `:67` (chip mode), `:69` (step 16); `plugins/anomaly/anomaly_loop/conduct.py:178` (`is_ready`), `:196` (`next_step`); `plugins/anomaly/anomaly_loop/mr.py:483` (`ready_of`) at bf3c6ca.
 - The live pilot probe of ticket 05 (its proof, 2026-10-24): the three preconditions of a run with no clicks.

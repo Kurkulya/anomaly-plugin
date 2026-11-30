@@ -38,4 +38,4 @@ When the metrics show one lens with a clearly different cost or failure kind fro
 
 ## Sources
 
-ADR-0006, ADR-0009, ADR-0018, ADR-0022. `MODEL_ROLES` and `SKILL_AGENTS` at main 0515d9f. Implementing commits: ticket 01 of work unit `decide` (the agent and the role); ticket 02 (the decide skill) follows.
+ADR-0006, ADR-0009, ADR-0018, ADR-0022. `MODEL_ROLES` and `SKILL_AGENTS` at main 7622834. Implementing commits: ticket 01 of work unit `decide` (the agent and the role); ticket 02 (the decide skill) follows.

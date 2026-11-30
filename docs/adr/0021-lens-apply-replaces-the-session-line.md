@@ -8,7 +8,7 @@ Revisit: when a second reader of `lenses.jsonl` needs the history of a session's
 
 ## Context
 
-`observe apply` skipped a lens record when the session already had a line for that lens. This kept a repeated apply from inflating the counts. `lens tally sum` adds up every run of the session, and the build and review skills apply after a ticket's close. A session that builds more than one ticket applies more than once, and every apply after the first was skipped. On main at d33184f the rule lived in README.md, in docstrings (`observe.py`, `lens.py`) and, as a premise, in one ADR-0019 Decision sentence (`docs/adr/0019-slice-picks-the-implementer-model.md:18`: a lens counts once per session), which this ADR partly supersedes. The one reader, `lens_rates` in `flags.py`, sums the counts per lens over all lines and counts one session per line.
+`observe apply` skipped a lens record when the session already had a line for that lens. This kept a repeated apply from inflating the counts. `lens tally sum` adds up every run of the session, and the build and review skills apply after a ticket's close. A session that builds more than one ticket applies more than once, and every apply after the first was skipped. On main at 949af22 the rule lived in README.md, in docstrings (`observe.py`, `lens.py`) and, as a premise, in one ADR-0019 Decision sentence (`docs/adr/0019-slice-picks-the-implementer-model.md:18`: a lens counts once per session), which this ADR partly supersedes. The one reader, `lens_rates` in `flags.py`, sums the counts per lens over all lines and counts one session per line.
 
 ## Decision
 

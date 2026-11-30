@@ -8,7 +8,7 @@ Revisit: when a subagent needs shell writes the check refuses, or 2027-01-11.
 
 ## Context
 
-The build briefs ask implementers and test writers to edit files only with Edit or Write. The rule was broken with heredocs, `sed -i`, `curl -o` and redirects. Claude Code hook input carries `agent_id` for the subagent or in-process teammate the hook fires in, and `agent_type` for a subagent or a main session started with `--agent` (Claude Code hooks docs, common input fields). The `hooks` field of an agent's frontmatter is ignored for plugin subagents (Claude Code docs, sub-agents page, and the location table of the hooks page), so the check must live in the plugin's `hooks.json`. The survey agent's brief allows Bash and file writes with no shell-write rule, and its runtime task saves command output as evidence files (`agents/survey.md` and `skills/tests/reference/agent-briefs.md` on main at d33184f).
+The build briefs ask implementers and test writers to edit files only with Edit or Write. The rule was broken with heredocs, `sed -i`, `curl -o` and redirects. Claude Code hook input carries `agent_id` for the subagent or in-process teammate the hook fires in, and `agent_type` for a subagent or a main session started with `--agent` (Claude Code hooks docs, common input fields). The `hooks` field of an agent's frontmatter is ignored for plugin subagents (Claude Code docs, sub-agents page, and the location table of the hooks page), so the check must live in the plugin's `hooks.json`. The survey agent's brief allows Bash and file writes with no shell-write rule, and its runtime task saves command output as evidence files (`agents/survey.md` and `skills/tests/reference/agent-briefs.md` on main at 949af22).
 
 ## Decision
 

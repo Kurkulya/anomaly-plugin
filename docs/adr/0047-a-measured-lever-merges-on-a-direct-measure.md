@@ -41,4 +41,4 @@ The manual check finds a Blocker or High that a small-diff ticket merged; after 
 
 ## Sources
 
-ADR-0002, ADR-0040, ADR-0043, ADR-0046. Implementing commits: the ticket merges d871705 (the bundle commands), 958d5a8 (the skills call the bundles) and 3b7e927 (the small-diff combined review); the finish merges 6e8e181, e5b9522 and c7e4859 (docs, and a stopped close bundle is not run again).
+ADR-0002, ADR-0040, ADR-0043, ADR-0046. Implementing commits: the ticket merges c6eddf2 (the bundle commands), 71d8b59 (the skills call the bundles) and 3aab60d (the small-diff combined review); the finish merges 41304d2, 33e38ea and b13613d (docs, and a stopped close bundle is not run again).

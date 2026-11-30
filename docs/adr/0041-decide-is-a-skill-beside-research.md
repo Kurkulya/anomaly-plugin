@@ -20,7 +20,7 @@ Roadmap unit U5 asks for a general decide flow shipped in the plugin, with its o
 
 ## Why
 
-A mode of research would add a fourth kind whose steps differ from step 2 onward: a separate brief shape, the stress step, the "what changed" table. One SKILL.md holding both flows would pass the 8 KB cap (research is 7,634 bytes at 0515d9f). A separate skill also gets its own worklog stage, so its cost is measured apart.
+A mode of research would add a fourth kind whose steps differ from step 2 onward: a separate brief shape, the stress step, the "what changed" table. One SKILL.md holding both flows would pass the 8 KB cap (research is 7,634 bytes at 7622834). A separate skill also gets its own worklog stage, so its cost is measured apart.
 
 ## Alternatives rejected
 
@@ -30,7 +30,7 @@ A mode of research would add a fourth kind whose steps differ from step 2 onward
 ## Accepted risks
 
 - [ ] The two descriptions may both match one request, and the model may suggest the wrong one. Owner: VK · revisit 2027-01-25.
-- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 0515d9f, so its text gets reworded. Owner: VK · revisit 2026-12-15.
+- [ ] Both descriptions must fit the 250-character cap; research's is at 248 characters at 7622834, so its text gets reworded. Owner: VK · revisit 2026-12-15.
 - [ ] decide adds a second entry point for anomaly:survey agents that read untrusted web pages with Bash and Write; ADR-0022 exempts survey from the subagent write check, so the "write only your topic file" rule is prompt-only (the same exposure research has). Owner: VK · revisit 2027-01-25.
 
 ## Revisit
@@ -39,4 +39,4 @@ When two decide runs in a row hand their question to research, or 2027-01-25.
 
 ## Sources
 
-ADR-0006, ADR-0018, ADR-0020. The research skill at main 0515d9f. Implementing commits: ticket 02 of work unit `decide` (the skill); ticket 03 (the session kind) follows.
+ADR-0006, ADR-0018, ADR-0020. The research skill at main 7622834. Implementing commits: ticket 02 of work unit `decide` (the skill); ticket 03 (the session kind) follows.

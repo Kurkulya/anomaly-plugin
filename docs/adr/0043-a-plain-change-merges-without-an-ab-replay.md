@@ -38,4 +38,4 @@ After the first three A/B results, or 2027-01-24.
 
 ## Sources
 
-ADR-0040; ADR-0002. ADR-0040 landed in 0515d9f (Merge pull request #36, judge-replay). Implementing commits: to be added at this unit's merge.
+ADR-0040; ADR-0002. ADR-0040 landed in 7622834 (Merge pull request #36, judge-replay). Implementing commits: to be added at this unit's merge.

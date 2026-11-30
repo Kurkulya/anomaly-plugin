@@ -1533,6 +1533,18 @@ class SubagentBashCliTest(unittest.TestCase):
         """AC-27, the input-parse path."""
         self.assertEqual(self.run_check('not json {'), (0, '', ''))
 
+    def test_pre_tool_use_json_wrapper_is_owned_by_claude_hooks_not_shell(self):
+        """AC-11: hosts/claude/hooks.py owns the PreToolUse subagent-bash JSON wrapper, not shell.py."""
+        import importlib
+        from anomaly_loop import shell
+        importlib.import_module('anomaly_loop.hosts.claude.hooks')
+        shell_src = Path(shell.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('hookSpecificOutput', shell_src)
+        self.assertNotIn('PreToolUse', shell_src)
+        verdict = check.subagent_bash(hook_input('echo x > f'))
+        self.assertEqual(verdict['hookSpecificOutput']['hookEventName'], 'PreToolUse')
+        self.assertEqual(verdict['hookSpecificOutput']['permissionDecision'], 'deny')
+
 
 class ScriptImportsTest(unittest.TestCase):
     """`scripts/anomaly.py` as a real subprocess; a runner reports which `anomaly_loop` modules it imported."""
@@ -1587,3 +1599,12 @@ class ScriptImportsTest(unittest.TestCase):
                                                    stdin=json.dumps(hook_input('cat <<EOF\nx\nEOF')))
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
+
+    def test_subagent_bash_fast_path_delegates_to_claude_hooks_without_importing_command_modules(self):
+        """AC-11: scripts/anomaly.py:9 fast path delegates through hosts/claude/hooks.py with zero command modules loaded."""
+        no_agent = hook_input('echo x > f')
+        del no_agent['agent_id']
+        code, out, err, imported = self.run_script('check', 'subagent-bash', stdin=json.dumps(no_agent))
+        self.assertEqual((code, out, err), (0, '', ''))
+        self.assertEqual(self.command_modules_imported(imported), set())
+        self.assertIn('anomaly_loop.hosts.claude.hooks', imported)

@@ -649,6 +649,24 @@ class ConductNextTest(test_progress.ProgressCase):
         assert_cli_error(self, result, 'parallel_pick')
         self.assertEqual(result[1], '')
 
+    def test_on_non_claude_hosts_clear_rule_is_omitted_and_ports_uses_active_host(self):
+        """AC-11: non-Claude hosts omit Claude clear_rule without scanning .claude/settings.local.json and resolve ports for the active host."""
+        self.unit(self.independent_wave())
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host):
+                found = self.decision('--host', host)
+                self.assertEqual(found[ACTION], WAVE)
+                self.assertNotIn(CLEAR_RULE, found)
+
+        # Profile has an invalid Claude model but valid Antigravity model: conduct next --host antigravity must succeed.
+        write_text(
+            self.home / 'profile.md',
+            '---\nmodels.claude:\n  implement: sonnet turbo\nmodels.antigravity:\n  implement: pro\n---\n',
+        )
+        found = self.decision('--host', 'antigravity')
+        self.assertEqual(found[ACTION], WAVE)
+        self.assertNotIn(CLEAR_RULE, found)
+
 
 if __name__ == '__main__':
     unittest.main()

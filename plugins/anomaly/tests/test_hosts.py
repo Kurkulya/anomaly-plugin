@@ -126,6 +126,26 @@ class HostContractTest(unittest.TestCase):
         self.assertEqual(tuple(antigravity_warnings), ())
         self.assertEqual(tuple(generic_warnings), ())
 
+    def test_claude_host_wires_hooks_settings_scan_and_replay_modules(self):
+        """AC-11, D-10: ClaudeHost wires hooks and replay from hosts/claude/{hooks,replay}.py alongside settings_scan.py."""
+        base = importlib.import_module('anomaly_loop.hosts.base')
+        hosts = importlib.import_module('anomaly_loop.hosts')
+        importlib.import_module('anomaly_loop.hosts.claude.hooks')
+        importlib.import_module('anomaly_loop.hosts.claude.settings_scan')
+        importlib.import_module('anomaly_loop.hosts.claude.replay')
+
+        claude = hosts.get_host('claude')
+        antigravity = hosts.get_host('antigravity')
+        generic = hosts.get_host('generic')
+
+        self.assertIsNotNone(claude.hooks)
+        self.assertIsNotNone(claude.replay)
+        self.assertIsInstance(claude.replay, base.ReplayRunner)
+        self.assertIsNone(antigravity.hooks)
+        self.assertIsNone(antigravity.replay)
+        self.assertIsNone(generic.hooks)
+        self.assertIsNone(generic.replay)
+
     def test_hosts_package_has_no_print_or_sys_exit_calls(self):
         """D-10: all Host plugs return pure dataclasses/dicts with no print() or sys.exit()."""
         self.assertTrue(HOSTS_DIR.is_dir(), f'missing {HOSTS_DIR}')

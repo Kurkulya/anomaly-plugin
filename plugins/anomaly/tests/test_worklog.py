@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import addenda, cli
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
@@ -28,6 +29,9 @@ class WorklogCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {'HOME': tmp.name, 'USERPROFILE': tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.root = Path(tmp.name).resolve()
         self.home = self.root / 'home'
         self.data = self.root / 'data'
@@ -324,6 +328,10 @@ class StartTest(WorklogCase):
         assert_cli_error(self, run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home),
                                        '--data', str(self.home / 'data')), 'home')
         self.assertFalse(self.home.exists())
+        code, out, err = run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
+                                 '--home', str(self.home), environ=environ, now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines()[0]['started'], '2026-10-04 09:30')
 
     def test_start_needs_a_key_and_a_stage(self):
         assert_cli_error(self, run_cli('worklog', 'start', '--home', str(self.home), '--data', str(self.data)))

@@ -14,6 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 class PyprojectTest(unittest.TestCase):
     def test_pyproject_exposes_anomaly_entry_point_and_package_dir(self):
+        if not (REPO_ROOT / 'docs' / 'reference.md').is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
         pyproject = REPO_ROOT / 'pyproject.toml'
         self.assertTrue(pyproject.is_file(), f'missing {pyproject}')
         data = tomllib.loads(pyproject.read_text(encoding='utf-8'))
@@ -129,7 +131,7 @@ class DataTest(PathsBase):
                 with self.subTest(case=case):
                     self.assertEqual(paths.resolve_data(option, env, self.home), local_app_data / 'anomaly' / 'data')
             fallback = paths.resolve_data(None, {}, self.home)
-            self.assertIsInstance(fallback, Path)
+            self.assertEqual(fallback, self.root / 'AppData' / 'Local' / 'anomaly' / 'data')
             self.assertFalse(fallback.resolve().is_relative_to(self.home.resolve()))
 
     def test_default_os_cache_on_posix_uses_xdg_cache_home_or_dot_cache(self):
@@ -171,13 +173,30 @@ class OptionalDataTest(PathsBase):
         super().setUp()
         self.home = self.root / 'home'
 
-    def test_unset_blank_or_unfilled_data_is_none(self):
-        for option, env in ((None, {}), ('  ', {'CLAUDE_PLUGIN_DATA': ''}), ('${CLAUDE_PLUGIN_DATA}', {})):
-            self.assertIsNone(paths.resolve_optional_data(option, env, self.home))
+    def test_unset_blank_or_unfilled_data_falls_back_to_os_cache(self):
+        local_app_data = self.root / 'local'
+        with mock.patch.object(sys, 'platform', 'win32'):
+            for option, env in (
+                (None, {'LOCALAPPDATA': str(local_app_data)}),
+                ('  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
+                ('${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
+            ):
+                self.assertEqual(paths.resolve_optional_data(option, env, self.home),
+                                 local_app_data / 'anomaly' / 'data')
+        xdg_cache = self.root / 'xdg'
+        with mock.patch.object(sys, 'platform', 'linux'):
+            for option, env in (
+                (None, {'XDG_CACHE_HOME': str(xdg_cache)}),
+                ('  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'XDG_CACHE_HOME': str(xdg_cache)}),
+                ('${CLAUDE_PLUGIN_DATA}', {'XDG_CACHE_HOME': str(xdg_cache)}),
+            ):
+                self.assertEqual(paths.resolve_optional_data(option, env, self.home), xdg_cache / 'anomaly')
 
     def test_a_given_folder_resolves_like_the_required_one(self):
-        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_optional_data(None, env, self.home), self.root / 'from-env')
+        env = {'ANOMALY_DATA': str(self.root / 'from-anomaly'), 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        self.assertEqual(paths.resolve_optional_data(None, env, self.home), self.root / 'from-anomaly')
+        self.assertEqual(paths.resolve_optional_data(None, {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}, self.home),
+                         self.root / 'from-env')
         self.assertEqual(paths.resolve_optional_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
 
     def test_a_given_folder_inside_home_is_still_an_error(self):

@@ -8,12 +8,13 @@ Revisit: when a user asks for the repeated-prompts section back by default, or 2
 
 ## Context
 
-At commit `52982409`, the start hook runs `measure --quiet` (`plugins/anomaly/hooks/hooks.json:4-21`). `read_user` keeps `redact(text[:PROMPT_SOURCE_CHARS])[:PROMPT_CHARS]` per prompt (`plugins/anomaly/anomaly_loop/metrics.py:396`, `:411`). `redact()` (`plugins/anomaly/anomaly_loop/metrics.py:103-125`) catches 4 shapes only. The only reader is the digest's repeated-prompts tally (`plugins/anomaly/anomaly_loop/repeats.py:84-86`). ADR-0003:17 allows a redacted prompt cache in the data folder, so this ADR narrows when it is filled; it does not reverse ADR-0003. `privacy.py:28` imports `metrics`, so the shared patterns cannot be imported at module level from `metrics`.
+At commit `52982409`, the start hook runs `measure --quiet` (`plugins/anomaly/hooks/hooks.json:4-21`). `read_user` keeps `redact(text[:PROMPT_SOURCE_CHARS])[:PROMPT_CHARS]` per prompt (`plugins/anomaly/anomaly_loop/metrics.py:396`, `:411`). `redact()` (`plugins/anomaly/anomaly_loop/metrics.py:103-125`) catches 4 shapes only. The only reader is the digest's repeated-prompts tally (`plugins/anomaly/anomaly_loop/repeats.py:84-86`). ADR-0003:17 allows a redacted prompt cache in the data folder, so this ADR narrows when it is filled; it does not reverse ADR-0003. `privacy.py:28` imports `metrics`, so `metrics` cannot import `privacy` at module level.
 
 ## Decision
 
 - New optional profile key `prompt_excerpts` (`on` | `off`, default `off`), in `OPTIONAL_KEYS` (`plugins/anomaly/anomaly_loop/profile.py:19`).
 - Off: no excerpt is written. On: excerpts as today, with the `privacy.py` credential shapes removed too.
+- The credential patterns (`CREDENTIAL`, `BEARER`) move to `metrics.py` and `privacy.py` reuses them (D-47).
 - With excerpts off, `measure` empties the prompt cache, so excerpts kept earlier go at the next run.
 - The README names the all-project scan and the opt-in key.
 

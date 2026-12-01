@@ -2490,5 +2490,134 @@ class RuleBlocksAndBudgetsTest(unittest.TestCase):
             ])
 
 
+class SkillAndAgentNeutralityTest(unittest.TestCase):
+    """Ticket 08 (AC-13, D-5, D-6, D-7, D-8, Amended 2026-11-30 & 2026-12-01): sits at the bottom so lines above
+    `rule_sentences` (:1464) stay fixed."""
+    _TRACE_ITEM = r'(?:AC-\d+|[IONRSXFCPKL]\d+|D-\d+)(?:-(?:AC-\d+|[IONRSXFCPKL]\d+|D-\d+))?'
+    TRACE_TAG_RE = re.compile(rf'\[{_TRACE_ITEM}(?:,\s*(?:{_TRACE_ITEM}|Amended [^\]]+))*\]')
+    CLI_FLAG_RE = re.compile(r'(?<!\w)--(?:home|data)\b')
+
+    def core_markdown_files(self):
+        files = sorted((PLUGIN / 'skills').rglob('*.md')) + sorted((PLUGIN / 'agents').glob('*.md'))
+        self.assertTrue(files, 'no core skill or agent markdown files found')
+        return files
+
+    def body_of(self, path):
+        return frontmatter.split(path.read_text(encoding='utf-8'))[1]
+
+    def sentences(self, *parts):
+        text = '\n\n'.join(self.body_of(PLUGIN / part) for part in parts)
+        return rule_sentences(text.replace('`', ''))
+
+    def test_constants_cli_command_and_pattern_invoke_anomaly_directly(self):
+        """AC-13, D-6: CLI_COMMAND and CLI_PATTERN use `anomaly` instead of `python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"`."""
+        self.assertEqual(constants.CLI_COMMAND, 'anomaly')
+        self.assertEqual(constants.CLI_PATTERN, 'Bash(anomaly *)')
+
+    def test_core_skill_and_agent_bodies_have_no_claude_tokens_user_config_subagent_handback_or_trace_tags(self):
+        """AC-13, D-5, D-6, D-7, D-8: strip YAML frontmatter and verify all core skills and agents carry zero
+        Claude env placeholders, `${user_config.*}`, `SubagentHandback`, or inline trace tags."""
+        claude_hits, config_hits, handback_hits, trace_hits = [], [], [], []
+        for path in self.core_markdown_files():
+            rel = path.relative_to(PLUGIN).as_posix()
+            body = self.body_of(path)
+            if '${CLAUDE_' in body:
+                claude_hits.append(rel)
+            if '${user_config.' in body:
+                config_hits.append(rel)
+            if 'SubagentHandback' in body:
+                handback_hits.append(rel)
+            found = self.TRACE_TAG_RE.findall(body)
+            if found:
+                trace_hits.append(f'{rel}: {found[:3]}')
+        with self.subTest('zero ${CLAUDE_ in bodies'):
+            self.assertEqual(claude_hits, [], f'files with ${{CLAUDE_ in body: {claude_hits}')
+        with self.subTest('zero ${user_config. in bodies'):
+            self.assertEqual(config_hits, [], f'files with ${{user_config. in body: {config_hits}')
+        with self.subTest('zero SubagentHandback in bodies'):
+            self.assertEqual(handback_hits, [], f'files with SubagentHandback in body: {handback_hits}')
+        with self.subTest('zero inline trace tags in bodies'):
+            self.assertEqual(trace_hits, [], f'files with inline trace tags in body: {trace_hits}')
+
+    def test_core_skill_and_agent_cli_calls_invoke_anomaly_without_home_or_data(self):
+        """AC-13, D-6: core skill and agent CLI call lines invoke `anomaly <cmd>` with zero `--home` or `--data` flags."""
+        cmd_re = re.compile(r'^anomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMANDS) + r')\b')
+        legacy_hits, flag_hits, missing_anomaly = [], [], []
+        for path in self.core_markdown_files():
+            rel = path.relative_to(PLUGIN).as_posix()
+            body = self.body_of(path)
+            in_fence, has_anomaly_call = False, False
+            for lineno, raw in enumerate(body.splitlines(), 1):
+                stripped = raw.strip()
+                if stripped.startswith('```') or stripped.startswith('~~~'):
+                    in_fence = not in_fence
+                    continue
+                if 'anomaly.py' in stripped:
+                    legacy_hits.append(f'{rel}:{lineno}')
+                if in_fence and cmd_re.match(stripped):
+                    has_anomaly_call = True
+                candidates = []
+                if in_fence and (cmd_re.match(stripped) or 'anomaly.py' in stripped):
+                    candidates.append(stripped)
+                else:
+                    for span in re.findall(r'`([^`\n]+)`', raw):
+                        s = span.strip()
+                        if cmd_re.match(s) or 'anomaly.py' in s:
+                            candidates.append(s)
+                if any(self.CLI_FLAG_RE.search(c) for c in candidates):
+                    flag_hits.append(f'{rel}:{lineno}')
+            if path.name == 'SKILL.md' and path.parent.parent == PLUGIN / 'skills' and not has_anomaly_call:
+                missing_anomaly.append(rel)
+        with self.subTest('no legacy anomaly.py calls in bodies'):
+            self.assertEqual(legacy_hits, [], f'legacy anomaly.py lines: {legacy_hits[:10]}')
+        with self.subTest('no --home or --data in CLI call lines'):
+            self.assertEqual(flag_hits, [], f'CLI calls with --home/--data: {flag_hits[:10]}')
+        with self.subTest('every core SKILL.md invokes anomaly <cmd>'):
+            self.assertEqual(missing_anomaly, [], f'SKILL.md files missing `anomaly <cmd>` CLI calls: {missing_anomaly}')
+
+    def test_orchestration_docs_gate_runner_dispatch_and_warm_resume_on_ports_host_lines(self):
+        """AC-13, D-5, Amended 2026-11-30: core orchestration files read plain `ports` (not `ports --for`) and gate
+        `runner` dispatch on `nested_subagents` (inline fallback when false) and warm resume on `subagent_resume`
+        (fresh-agent/inline fallback when false)."""
+        for part in ('skills/conduct/SKILL.md', 'skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(plain_ports=part):
+                self.assertNotRegex(self.body_of(PLUGIN / part), r'\bports\s+--for\b',
+                                    f'{part} uses `ports --for`, which omits `host` lines')
+
+        conduct = self.sentences('skills/conduct/SKILL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/PARALLEL.md')
+        with self.subTest('conduct gates runner dispatch on nested_subagents with inline fallback'):
+            assert_one_sentence(self, conduct, [r'\bnested_subagents\b', r'\bfalse\b', r'\binline\b'],
+                                'conduct docs do not gate runner dispatch on `nested_subagents = false` with inline fallback',
+                                re.IGNORECASE)
+        with self.subTest('conduct gates warm resume on subagent_resume with fresh/new/inline fallback'):
+            assert_one_sentence(self, conduct, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b|\binline\b'],
+                                'conduct docs do not gate warm resume on `subagent_resume = false` with a fallback',
+                                re.IGNORECASE)
+
+        build = self.sentences('skills/build/SKILL.md')
+        with self.subTest('build gates warm resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, build, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'build/SKILL.md does not gate warm resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+        review = self.sentences('skills/review/SKILL.md', 'skills/review/delta-rounds.md')
+        with self.subTest('review gates warm delta/conflict resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, review, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'review docs do not gate warm resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+        runner = self.sentences('agents/runner.md')
+        with self.subTest('runner gates warm subagent resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, runner, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'agents/runner.md does not gate warm subagent resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+    def test_docs_agent_names_both_claude_md_and_agents_md_for_docs_scan(self):
+        """Amended 2026-12-01 fact: agents/docs.md names both CLAUDE.md and AGENTS.md for `docs scan`."""
+        docs_sentences = self.sentences('agents/docs.md')
+        assert_one_sentence(self, docs_sentences, [r'\bdocs scan\b', r'\bCLAUDE\.md\b', r'\bAGENTS\.md\b'],
+                            'agents/docs.md does not name both CLAUDE.md and AGENTS.md for `docs scan`')
+
+
 if __name__ == '__main__':
     unittest.main()

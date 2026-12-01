@@ -13,32 +13,27 @@ Be a critic, not a fan. An input that merely sounds good is not a reason to chan
 
 ## 1. Check whether it was seen before
 
-Run this with the Bash tool. The plugin fills in the paths before you see this text, so do
-not change them. Keep the quoting as written: the home value stays in single quotes; the
-script then falls back to the default home.
-
-How to pass text to the script, so that no quote or `$` in it can break the command:
+Run this with the Bash tool. How to pass text to the script, so that no quote or `$` in it can break the command:
 
 - A link goes after `--source` in single quotes. If it holds a `'`, write that as `'\''`.
 - Any other input (a pasted text, an opinion) and every body goes in a file, never in the
-  command line and never in a here-document. Write it with the Write tool to
-  `${CLAUDE_PLUGIN_DATA}/assess-source-${CLAUDE_SESSION_ID}.txt` (the input) or
-  `${CLAUDE_PLUGIN_DATA}/assess-body-${CLAUDE_SESSION_ID}.txt` (the body), and pass the path
-  with `--source-file` or `--body-file`. If the file already exists from an earlier assessment
-  in this session, Read it first, then overwrite it.
-- The current session's id is `${CLAUDE_SESSION_ID}`. If that still reads as an unfilled
-  placeholder, ask the user for the session id before building the file name; never invent one.
+  command line and never in a here-document. Write it with the Write tool to a temporary folder
+  outside the repo (such as `<temp-dir>/assess-source-<session-id>.txt` for the input or
+  `<temp-dir>/assess-body-<session-id>.txt` for the body), and pass the path with
+  `--source-file` or `--body-file`. If the file already exists from an earlier assessment in
+  this session, Read it first, then overwrite it.
+- Use the current session id from `SessionStart` or the host environment. If none is set, ask
+  the user for a session id before building the file name; never invent one.
 - Short single-line values (`--summary`, `--fix`, `--expect`, `--metric`, `--guard`, `--target`)
   go in single quotes with `'` written as `'\''`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --source '<link>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess check --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --source-file "${CLAUDE_PLUGIN_DATA}/assess-source-${CLAUDE_SESSION_ID}.txt"
+anomaly assess check --source '<link>'
+anomaly assess check --source-file <temp-dir>/assess-source-<session-id>.txt
 ```
 
 Use the first form for a link and the second for anything else.
 
-- If `python` is not found, try `python3`.
 - If the output has the line `assess: seen before`, show the earlier record in a few plain
   lines (verdict, date, the reason in the body) and stop. Do not read the page again. Go on
   only if the user asks for a fresh assessment; then record it with the same slug and
@@ -100,7 +95,7 @@ an anomaly signature or a target. The script adds each signature's score at asse
 itself. For `--source`, pass the link, or for a text the value of the `key:` line from step 1.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" assess record --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file "${CLAUDE_PLUGIN_DATA}/assess-body-${CLAUDE_SESSION_ID}.txt"
+anomaly assess record --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file <temp-dir>/assess-body-<session-id>.txt
 ```
 
 For `adopt`, add the drafted experiment to the same command:

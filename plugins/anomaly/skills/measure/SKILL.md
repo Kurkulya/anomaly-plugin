@@ -10,16 +10,12 @@ files and counts.
 
 ## Run it
 
-Run this one command with the Bash tool. The plugin fills in the three paths before you see
-this text, so do not change them. Keep the quoting exactly as written: the home value stays in
-single quotes; the script
-then falls back to the default home.
+Run this one command with the Bash tool.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+anomaly measure
 ```
 
-- If `python` is not found, try `python3`.
 - The scan is incremental: only transcripts that changed since the last run are read again.
 - Add `--full` to the command when the user asks for a complete re-read, after the
   `ticket_key` value in the profile has changed (old rows keep the keys they were scanned with),

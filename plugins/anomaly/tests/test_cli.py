@@ -1622,7 +1622,7 @@ class BuildRunnerTest(unittest.TestCase):
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
         calls = [line for line in self.CONDUCT.read_text(encoding='utf-8').splitlines()
-                 if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"') and ' conduct next ' in line]
+                 if line.startswith(f'{constants.CLI_COMMAND} ') and ' conduct next ' in line]
         self.assertEqual(len(calls), 1, 'the CLI calls list has no single `conduct next` line')
         for token in ('<unit>', '--json', '--context <estimate>'):
             with self.subTest(token=token):
@@ -1797,9 +1797,9 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assert_item(items, 'no sentence runs check pre-merge through build\'s Merge step', r'anomaly:build', r'enter at merge', r'check pre-merge')
 
     def test_a_merge_conflict_goes_back_to_that_tickets_runner_by_agent_id(self):
-        """AC-13, D-3, D-40: a step says a conflict is sent to the ticket's runner by SendMessage to its agent ID."""
+        """AC-13, D-3, D-40, ADR-0055 D-5: a step says a conflict is sent back to the ticket's runner by agent ID (with fresh fallback)."""
         self.assert_item(self.items(self.PARALLEL), 'no sentence sends a merge conflict back to the ticket runner by agent ID',
-                         r'conflict', r'sendmessage', r'agent id', r'runner')
+                         r'conflict', r'agent id', r'runner', r'subagent_resume')
 
     def test_build_has_a_stop_before_merge_entry_that_runs_start_to_verify_and_the_ci_check_then_hands_back_the_branch_tip_without_merging(self):
         """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
@@ -2077,7 +2077,7 @@ class DecideSkillTest(unittest.TestCase):
                           'no sentence of decide SKILL.md lists the draft, the stress findings that changed it, the final recommendation and the flip facts as one table')
 
     def test_the_run_ends_with_one_line_by_how_it_started(self):
-        """AC-12, D-9. The command is split at `. ` by rule_sentences, so its two halves are checked as two sentences."""
+        """AC-12, D-9: each ending case is checked in its own bullet or paragraph via rule_sentences."""
         self.one_sentence((r'/anomaly:interview Work unit <unit>',), 'no sentence of decide SKILL.md has the /anomaly:interview Work unit <unit> line')
         self.one_sentence((r'\bIdea: answer Open: <item> from\b',), 'no sentence of decide SKILL.md ends an interview Open: run with Idea: answer Open: <item> from <file>')
         self.one_sentence((r'\bstandalone\b', r'\bhard to reverse\b', r'\bADR\b', r'\binterview\b'),
@@ -2279,7 +2279,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_conduct_runs_measure_quiet_once_then_prints_the_report_of_conduct_next_with_no_conduct_status_call_and_a_nonzero_exit_stops_nothing(self):
         lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
         self.assertEqual(len(lines), 1, lines)
-        self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data "${CLAUDE_PLUGIN_DATA}"' in lines[0], lines)
+        self.assertEqual(lines[0], f'{constants.CLI_COMMAND} measure --quiet', lines)
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
@@ -2309,7 +2309,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
             sentences = self.sentences(part)
             with self.subTest(brief=part):
-                self.one(sentences, [r'also after a resume', r'goes through SubagentHandback'], f'no sentence of {part} routes each answer through SubagentHandback')
+                self.one(sentences, [r'also after a resume', r'host hand-back tool'], f'no sentence of {part} routes each answer through the host hand-back tool')
                 self.one(sentences, [r'follow-ups reach you', r'by agent ID'], f'no sentence of {part} names agents by agent ID')
 
     def test_a_review_blocker_of_spec_or_tickets_stops_the_calling_skill_and_the_rest_goes_in_the_handoff(self):
@@ -2541,7 +2541,7 @@ class SkillAndAgentNeutralityTest(unittest.TestCase):
 
     def test_core_skill_and_agent_cli_calls_invoke_anomaly_without_home_or_data(self):
         """AC-13, D-6: core skill and agent CLI call lines invoke `anomaly <cmd>` with zero `--home` or `--data` flags."""
-        cmd_re = re.compile(r'^anomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMANDS) + r')\b')
+        cmd_re = re.compile(r'^anomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMAND_MODULES) + r')\b')
         legacy_hits, flag_hits, missing_anomaly = [], [], []
         for path in self.core_markdown_files():
             rel = path.relative_to(PLUGIN).as_posix()

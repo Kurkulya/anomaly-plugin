@@ -203,7 +203,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
 SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
     'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default
 }
-CLI_COMMAND = 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"'   # the one way a skill runs the CLI
+CLI_COMMAND = 'anomaly'   # the one way a skill runs the CLI
 CLI_PATTERN = f'Bash({CLI_COMMAND} *)'   # the one entry of a pipeline skill's allowed-tools
 
 # ---------- ports and the repo layer (ADR-0007) ----------

@@ -16,15 +16,13 @@ propose fixes and make the changes they agree to.
 
 ## The commands
 
-Run them with the Bash tool. The plugin fills in the paths before you see this text, so do not
-change them. Keep the quoting as written: the home value stays in single quotes; the
-script then falls back to the default home. If `python` is not found, try `python3`.
+Run them with the Bash tool.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" digest --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --plugin-root "${CLAUDE_PLUGIN_ROOT}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" calibrate <action> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --plugin-root "${CLAUDE_PLUGIN_ROOT}" <options>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
+anomaly measure
+anomaly digest
+anomaly calibrate <action> <options>
+anomaly ports --repo <checkout>
 ```
 
 The `calibrate` actions:

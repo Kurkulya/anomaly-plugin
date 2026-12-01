@@ -1,7 +1,7 @@
 ---
 name: decide
 description: Recommends one option for a choice, stress-tested. When a choice has open options, suggest it in one line; start only after the user's yes. A vendor comparison with a decision matrix and terms or registry proofs is research.
-allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
+allowed-tools: Bash(anomaly *)
 ---
 
 # decide
@@ -13,12 +13,12 @@ all 3 stress lenses. The lens rules are in the `anomaly:stress` agent; this file
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`.
+One plain command each, in this exact form: no chains, inline code, pipes into an interpreter, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> decide --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage decide --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+anomaly worklog start <unit> decide
+anomaly ports --repo <checkout>
+anomaly worklog add --feature <unit> --stage decide --session <session-id> --docs <unit folder>
 ```
 
 **Paths.** `<checkout>` is the root of the repo the choice is for (ask when the session is not in

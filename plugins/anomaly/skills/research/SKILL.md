@@ -1,7 +1,7 @@
 ---
 name: research
 description: Compares options or vendors in a decision matrix, for "research with proofs". When a library, service or vendor choice rests on unverified facts, suggest it in one line; start only after the user's yes. To stress-test a draft, use decide.
-allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
+allowed-tools: Bash(anomaly *)
 ---
 
 # research
@@ -12,15 +12,15 @@ file shape are in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md); this file does not rep
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `...` stands for more packages; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page or `--file <path>` for a local HTML file.
+One plain command each, in this exact form: no chains, inline code, pipes into an interpreter, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`. `...` stands for more packages; `terms-grep` takes comma-separated words or phrases after `--terms` (a space inside one term makes it a phrase) and one URL per page or `--file <path>` for a local HTML file.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> research --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage research --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" terms-grep --terms '<word>,<phrase>' <urls>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" terms-grep --terms '<word>,<phrase>' --file <path>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" pkg-facts <ecosystem>:<name>...
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" pkg-facts --json <ecosystem>:<name>...
+anomaly worklog start <unit> research
+anomaly worklog add --feature <unit> --stage research --session <session-id> --docs <unit folder>
+anomaly terms-grep --terms '<word>,<phrase>' <urls>
+anomaly terms-grep --terms '<word>,<phrase>' --file <path>
+anomaly pkg-facts <ecosystem>:<name>...
+anomaly pkg-facts --json <ecosystem>:<name>...
 ```
 
 **Paths.** `<checkout>` is the root of the repo the decision is for (ask when the session is
@@ -96,9 +96,10 @@ command for the path: in a worktree `.git` is a file.
 
 ## Rules
 
-- **Synthesiser reuse.** Reuse the synthesis agent by `SendMessage` while its context is under
-  about 300k tokens (the task notification reports it); past that, start fresh with "read the
-  current matrix plus the new files".
+- **Synthesiser reuse.** When `host subagent_resume = true` (from `ports`), reuse the synthesis
+  agent via follow-up while its context is under about 300k tokens (the task notification reports
+  it). When `host subagent_resume = false` or past that limit, start fresh with "read the current
+  matrix plus the new files".
 - **Versioned matrices.** A later pass writes `<NN>-decision-matrix-v2.md`, then `-v3`, each at
   the next free `NN`. Earlier versions stay as records; never edit a matrix a decision cites.
   Each new version has a "Pass N changes" table, with corrections to earlier labels.

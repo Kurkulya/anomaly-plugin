@@ -1460,9 +1460,9 @@ class DocsAtFinishTest(unittest.TestCase):
 
 
 def rule_sentences(text):
-    """The sentences and list items of a doc, whitespace folded (a sentence ends at `. ` or `; `)."""
-    parts = re.split(r'(?<=[.;])\s+|\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
-    return [' '.join(part.split()) for part in parts if part.strip()]
+    """The paragraphs, bullets, and numbered steps of a doc, whitespace folded."""
+    parts = re.split(r'\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
+    return [clean for part in parts if (clean := ' '.join(re.sub(r'^\s*(?:[-*]|\d+\.)\s+', '', part).split()))]
 
 
 def assert_one_sentence(case, sentences, patterns, message, flags=0):

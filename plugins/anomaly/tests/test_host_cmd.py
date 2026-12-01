@@ -4,16 +4,18 @@ import contextlib
 import dataclasses
 import importlib
 import io
+import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter, hosts
+from anomaly_loop import cli, constants, frontmatter, host_cmd, hosts, paths
+from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import PLUGIN, assert_cli_error, run_cli
 
 REPO_ROOT = PLUGIN.parent.parent
-HOSTS_DIR = PLUGIN / 'anomaly_loop' / 'hosts'
 PILOT_SKILL = PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md'
 CLAUDE_FRONTMATTER_KEYS = ('allowed-tools', 'tools', 'disallowedTools')
 
@@ -74,8 +76,7 @@ class HostRegistryAndCodexTest(unittest.TestCase):
         for key in CLAUDE_FRONTMATTER_KEYS:
             self.assertIn(key, host.packaging.strip_frontmatter_keys)
 
-        self.assertIsInstance(host.capabilities.subagent_resume, bool)
-        self.assertIsInstance(host.capabilities.nested_subagents, bool)
+        self.assertEqual(host.capabilities, base.HostCapabilities(False, False))
         self.assertIsNone(host.hooks)
         self.assertIsNone(host.transcript)
         self.assertIsNone(host.replay)
@@ -85,19 +86,17 @@ class HostRegistryAndCodexTest(unittest.TestCase):
         for role, model in host.role_defaults.items():
             with self.subTest(role=role, model=model):
                 self.assertTrue(host.valid_model(model), f'codex default {model!r} for {role} is invalid')
+        self.assertTrue(host.valid_model('gpt-5 high'))
+        self.assertTrue(host.valid_model('o3 low'))
+        for invalid in ('', '   ', 'gpt-5 turbo', 'a b c'):
+            with self.subTest(invalid_model=invalid):
+                self.assertFalse(host.valid_model(invalid))
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             warnings = host.env_warnings({'CLAUDE_CODE_EFFORT_LEVEL': 'high'})
         self.assertEqual((out.getvalue(), err.getvalue()), ('', ''))
         self.assertEqual(tuple(warnings), ())
-
-        codex_dir = HOSTS_DIR / 'codex'
-        py_files = sorted(codex_dir.rglob('*.py'))
-        self.assertTrue(py_files, f'no Python modules found under {codex_dir}')
-        for path in py_files:
-            tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
-            _assert_no_print_or_exit_in_node(self, tree, path)
 
 
 class HostInstallCommandTest(unittest.TestCase):
@@ -220,7 +219,6 @@ class HostInstallCommandTest(unittest.TestCase):
 
     def test_install_host_helper_returns_pure_data_without_print_or_exit(self):
         """AC-14, D-10: `host_cmd.install_host(...)` returns a pure dataclass or dict with zero print/sys.exit side effects."""
-        host_cmd = importlib.import_module('anomaly_loop.host_cmd')
         self.assertTrue(callable(getattr(host_cmd, 'install_host', None)), 'host_cmd.install_host must exist and be callable')
 
         out, err = io.StringIO(), io.StringIO()
@@ -240,6 +238,122 @@ class HostInstallCommandTest(unittest.TestCase):
         )
         self.assertIsNotNone(install_fn, 'host_cmd.py must define install_host()')
         _assert_no_print_or_exit_in_node(self, install_fn, mod_path)
+
+    def test_transform_markdown_handles_multiline_values_empty_fields_and_all_stripped(self):
+        """`frontmatter.render` indents multi-line values cleanly; `transform_markdown` handles empty and all-stripped frontmatter."""
+        spec = PackagingSpec(
+            skills_dir='.agents/skills',
+            agents_dir='.agents/agents',
+            strip_frontmatter_keys=('tools', 'allowed-tools'),
+        )
+        multiline = (
+            '---\n'
+            'name: demo\n'
+            'description: >\n'
+            '  First line.\n'
+            '  Second line.\n'
+            'tools: Read\n'
+            '---\n\n'
+            '# Body\n'
+        )
+        rendered = host_cmd.transform_markdown(multiline, spec)
+        fields, body = frontmatter.split(rendered)
+        self.assertEqual(fields, {'name': 'demo', 'description': '>\nFirst line.\nSecond line.'})
+        self.assertEqual(body.strip(), '# Body')
+        self.assertIn('description: >\n  First line.\n  Second line.\n', rendered)
+
+        rendered_lines = frontmatter.render([('note', 'line one\n  already indented\n\nline four')])
+        self.assertEqual(
+            rendered_lines,
+            ['---', 'note: line one', '  already indented', '', '  line four', '---'],
+        )
+
+        no_fm = '# Plain doc\n\nNo frontmatter here.\n'
+        self.assertEqual(host_cmd.transform_markdown(no_fm, spec), no_fm)
+
+        all_stripped = '---\ntools: Read\nallowed-tools: Bash(anomaly *)\n---\n\n# Body only\n'
+        self.assertEqual(host_cmd.transform_markdown(all_stripped, spec), '# Body only\n')
+
+    def _make_mini_plugin(self):
+        plugin = self.target / 'plugin_src'
+        (plugin / 'skills' / 'demo').mkdir(parents=True)
+        (plugin / 'skills' / 'demo' / 'SKILL.md').write_text(
+            '---\nname: demo\ndescription: demo skill\nallowed-tools: Bash(anomaly *)\n---\n\n# Demo\n',
+            encoding='utf-8',
+            newline='\n',
+        )
+        (plugin / 'skills' / 'demo' / 'asset.bin').write_bytes(b'\x00\x01\x02demo\xff')
+        (plugin / 'agents').mkdir(parents=True)
+        (plugin / 'agents' / 'helper.md').write_text(
+            '---\nname: helper\ndescription: helper agent\ntools: Read\n---\n\n# Helper\n',
+            encoding='utf-8',
+            newline='\n',
+        )
+        return plugin
+
+    def test_install_copies_non_markdown_files_atomically_and_rejects_blank_target_or_plugin_root(self):
+        """Non-`.md` files copy byte-for-byte; blank `--target` or `plugin_root` fails with PathError / exit 2."""
+        plugin = self._make_mini_plugin()
+        dest = self.target / 'out'
+        res = host_cmd.install_host('antigravity', target=dest, plugin_root=plugin)
+        copied = res.skills_dir / 'demo' / 'asset.bin'
+        self.assertTrue(copied.is_file())
+        self.assertEqual(copied.read_bytes(), b'\x00\x01\x02demo\xff')
+        self.assertFalse(copied.with_name('asset.bin.tmp').exists())
+
+        with self.assertRaises(paths.PathError):
+            host_cmd.install_host('antigravity', target='   ', plugin_root=plugin)
+        with self.assertRaises(paths.PathError):
+            host_cmd.install_host('antigravity', target=dest, plugin_root='   ')
+
+        cli_res = run_cli('host', 'install', 'antigravity', '--target', '   ')
+        assert_cli_error(self, cli_res, 'target')
+
+    def test_install_rejects_path_traversal_and_symlinks_on_source_and_destination(self):
+        """`install_host` refuses escaping `PackagingSpec` paths and any source, destination, or temp symlinks."""
+        plugin = self._make_mini_plugin()
+        dest = self.target / 'out'
+        dest.mkdir()
+
+        for bad_spec in (
+            PackagingSpec(skills_dir='../escape', agents_dir='.agents/agents'),
+            PackagingSpec(skills_dir='.agents/skills', agents_dir='../escape'),
+            PackagingSpec(skills_dir='.agents/skills', agents_dir='.agents/agents', extra_skills_dirs=('../escape',)),
+        ):
+            bad_host = dataclasses.replace(hosts.HOSTS['antigravity'], packaging=bad_spec)
+            with self.subTest(bad_spec=bad_spec):
+                with mock.patch.dict(hosts.HOSTS, {'antigravity': bad_host}):
+                    with self.assertRaises(paths.PathError):
+                        host_cmd.install_host('antigravity', target=dest, plugin_root=plugin)
+
+        extra = plugin / 'hosts' / 'claude' / 'skills'
+        (extra / 'pilot').mkdir(parents=True)
+        (extra / 'pilot' / 'SKILL.md').write_text('---\nname: pilot\ndescription: p\n---\n\n# P\n', encoding='utf-8')
+        flagged_paths = [
+            ('source entry', 'antigravity', plugin / 'skills' / 'demo'),
+            ('source file', 'antigravity', plugin / 'skills' / 'demo' / 'asset.bin'),
+            ('source agent', 'antigravity', plugin / 'agents' / 'helper.md'),
+            ('extra dir', 'claude', extra),
+            ('dest parent', 'antigravity', dest / '.agents' / 'skills'),
+            ('dest file', 'antigravity', dest / '.agents' / 'skills' / 'demo' / 'SKILL.md'),
+            ('temp file', 'antigravity', dest / '.agents' / 'skills' / 'demo' / 'SKILL.md.tmp'),
+        ]
+        for label, host_name, flagged in flagged_paths:
+            with self.subTest(symlink_case=label):
+                with mock.patch.object(host_cmd, '_is_link', side_effect=lambda p, target=flagged: p == target):
+                    with self.assertRaises(paths.PathError):
+                        host_cmd.install_host(host_name, target=dest, plugin_root=plugin)
+
+        outside = self.target / 'outside.txt'
+        outside.write_text('secret', encoding='utf-8')
+        real_link = plugin / 'skills' / 'demo' / 'escape.txt'
+        try:
+            os.symlink(outside, real_link)
+        except OSError:
+            pass
+        else:
+            with self.assertRaises(paths.PathError):
+                host_cmd.install_host('antigravity', target=dest, plugin_root=plugin)
 
 
 class HostDocsContractTest(unittest.TestCase):

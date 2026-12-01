@@ -322,10 +322,11 @@ has an empty value. Sections in order: `port` (a per-stack adapter as `port <nam
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
-what the override file sets), then `model`, then `user_stop`, then `budget`. Sources: `core default`, `profile`,
+what the override file sets), then `model`, then `user_stop`, then `host`, then `budget`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
 `override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
-for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
+for the override file `found` or `absent`; for the base `override`, `git` or `core default`; for `host`
+capabilities `[<host>]`. With
 an empty profile, in a repository with no commands:
 
 ```
@@ -1583,7 +1584,7 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
   the `warning:` lines and the finished line of `frontier` are not part of it.
 - `cost` is `worklog.cost_line(worklog.read_report(home, unit))` for the unit. The work-unit key is
   the name of the folder, as in `worklog add`. A unit with no work-unit line returns `"report": null`
-  and `"report_error": "no lines for work unit"` in `conduct next`. Its merged tickets come from the
+  and `"report_error"` set to `conduct.NO_LINES_ERROR` in `conduct next`. Its merged tickets come from the
   `build` lines of the work log, not from `Status:`, so `done` and the merged tickets of the cost
   line can differ.
 - Read the lines by their label, not by position (unfilled `--home` notices go to stderr on `conduct next`).
@@ -3074,15 +3075,16 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   that actor's budget in `SkillFileTest.ACTOR_BUDGETS` in `tests/test_cli.py`, which names the actor,
   the budget, the new sum and the bytes over when one fails.
 - The `allowed-tools` of pipeline skills (`ALLOWED_TOOLS_SKILLS`, plus `hosts/claude/skills/pilot`) is
-  the one CLI pattern, defined once as `CLI_COMMAND = 'anomaly'` and `CLI_PATTERN = 'Bash(anomaly *)'`
-  in `anomaly_loop/constants.py`; every CLI call in core skill and agent text invokes `anomaly <cmd>`
-  without `--home` or `--data`, and is never chained.
+  the one CLI pattern, defined once as `CLI_COMMAND` and `CLI_PATTERN` in
+  `plugins/anomaly/anomaly_loop/constants.py`; every CLI call in core skill and agent text invokes the
+  standalone CLI without `--home` or `--data`, and is never chained.
 - Core skill and agent Markdown bodies hold zero `${CLAUDE_*}`, `${user_config.*}`,
-  `SubagentHandback`, or inline `[AC-xx]`/`[Ixx]` trace tags (`test_pipeline_files.py`); `anomaly host
-  install <host>` strips Claude-only frontmatter (`allowed-tools`, `tools`, `disallowedTools`) when
-  packaging for non-Claude hosts.
-- `rule_sentences` (`tests/test_cli.py`) splits doc text on bullet, numbered-step, and paragraph
-  boundaries (`\n\s*(?:[-*]|\d+\.)\s|\n\n`) so steps use short plain-English sentences.
+  `SubagentHandback`, or inline `[AC-xx]`/`[Ixx]` trace tags (`tests/test_cli.py`,
+  `SkillAndAgentNeutralityTest`); `anomaly host install <host>` strips Claude-only frontmatter
+  (`allowed-tools`, `tools`, `disallowedTools`) when packaging for non-Claude hosts
+  (`tests/test_hosts.py`, `tests/test_host_cmd.py`).
+- `rule_sentences` (`plugins/anomaly/tests/test_cli.py`) splits doc text on bullet, numbered-step, and
+  paragraph boundaries so steps use short plain-English sentences.
 - No pipeline text holds a command shape that a deny rule of your Claude Code settings matches.
   The rules are read when the test runs via `hosts/claude/settings_scan.py` (delegated from
   `scans.py`), from the user settings (`~/.claude/settings.json`, and `settings.local.json` beside

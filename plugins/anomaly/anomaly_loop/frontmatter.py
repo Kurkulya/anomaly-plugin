@@ -80,6 +80,16 @@ def render(fields):
         elif isinstance(value, (list, tuple)):
             lines.append(f'{key}:')
             lines += [f'  - {item}' for item in value]
+        elif isinstance(value, str) and '\n' in value:
+            parts = value.splitlines()
+            lines.append(f'{key}: {parts[0]}'.rstrip())
+            for part in parts[1:]:
+                if not part:
+                    lines.append('')
+                elif part[0] in ' \t':
+                    lines.append(part.rstrip())
+                else:
+                    lines.append(f'  {part}'.rstrip())
         else:
             lines.append(f'{key}: {value}'.rstrip())
     lines.append('---')

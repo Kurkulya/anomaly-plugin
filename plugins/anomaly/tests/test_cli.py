@@ -2405,7 +2405,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         for part in ('skills/conduct/SKILL.md', 'skills/ship/SKILL.md'):
             sentences = self.sentences(part)
             with self.subTest(skill=part):
-                self.one(sentences, [r'outward_confirm', r'first push', r'\bbranch\b', r'commit subjects', r'\byes\b'],
+                self.one(sentences, [r'outward_confirm', r'first push', r'log\.md', r'\bbranch\b', r'commit subjects', r'\byes\b'],
                          f'no sentence of {part} shows the branch and commit subjects before the first push and waits for a yes')
                 self.one(sentences, [r'later push', r'\b(?:not|no|never)\b'], f'no sentence of {part} says later pushes of the unit do not stop')
 
@@ -2414,7 +2414,8 @@ class RuleSentencePinsTest(unittest.TestCase):
         sentences = self.sentences('skills/ship/SKILL.md')
         self.one(sentences, [r'outward_confirm', r'mr put', r'mr ready', r'\btitle\b', r'\bbody\b', r'\bexact\b', r'\byes\b'],
                  'no ship sentence shows the exact MR title and body before mr put and mr ready and waits for a yes')
-        self.one(sentences, [r'outward_confirm', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
+        self.one(sentences, [r'outward_confirm', r'mr put', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
+        self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
 
 
 if __name__ == '__main__':

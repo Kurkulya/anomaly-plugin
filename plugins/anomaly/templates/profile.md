@@ -84,7 +84,7 @@ models:
   browse: <model>
   orchestrate: <model>
   stress: <model>
-# Optional: user stops (`outward_confirm`, core default `ask`, among them) set to `auto` or `ask`, one `name: value` per indented line.
+# Optional: user stops set to `auto` or `ask`, one `name: value` per indented line.
 # Names and core defaults: see User stops in the reference.
 # user_stops:
 #   context_stop: ask

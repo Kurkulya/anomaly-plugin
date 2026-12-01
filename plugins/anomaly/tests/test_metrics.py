@@ -47,9 +47,9 @@ class Base(unittest.TestCase):
         if meta is not None:
             (base / f'{name}.meta.json').write_text(json.dumps(meta), encoding='utf-8')
 
-    def summarize(self, sid=SID):
+    def summarize(self, sid=SID, **kwargs):
         subs = sorted((self.proj / sid / 'subagents').glob('agent-*.jsonl'))
-        return metrics.summarize_session(sid, self.proj.name, self.main_path(sid), subs, TICKET_KEY)
+        return metrics.summarize_session(sid, self.proj.name, self.main_path(sid), subs, TICKET_KEY, **kwargs)
 
     def scan(self, **kwargs):
         defaults = dict(projects=self.projects, out_path=self.out, state_path=self.state,
@@ -798,7 +798,7 @@ class PromptTest(Base):
             user(ts(10), '<command-name>clear</command-name>'),
             user(ts(11), '<system-reminder>\nThe date has changed.\n</system-reminder>'),
         ])
-        row, prompts = self.summarize()
+        row, prompts = self.summarize(prompt_excerpts='on')
         self.assertEqual(row['human_prompts'], 5)
         self.assertEqual(row['slash_commands'], {'/sample-skill': 2, '/clear': 1})
         self.assertEqual([p['text'] for p in prompts], ['first prompt', 'human tagged'])
@@ -817,7 +817,7 @@ class PromptTest(Base):
 
     def test_prompt_text_is_truncated_to_200_chars(self):
         self.session([user(ts(0), 'word ' * 100)])
-        _, prompts = self.summarize()
+        _, prompts = self.summarize(prompt_excerpts='on')
         self.assertEqual(len(prompts[0]['text']), 200)
 
 
@@ -892,7 +892,7 @@ class RedactTest(unittest.TestCase):
             write_jsonl(proj / f'{SID}.jsonl', [user(ts(0), f'login with {PW} hunter2 ok')])
             metrics.scan(projects=root / 'projects', out_path=root / 'm.jsonl', state_path=root / 's.json',
                          cache_path=root / 'c.jsonl', now=datetime(2026, 10, 4, tzinfo=timezone.utc),
-                         ticket_key=TICKET_KEY)
+                         ticket_key=TICKET_KEY, prompt_excerpts='on')
             lines = (root / 'c.jsonl').read_text(encoding='utf-8')
             self.assertNotIn('hunter2', lines)
             self.assertIn('login with', lines)
@@ -987,12 +987,12 @@ class ScanTest(Base):
         keep = {'session_id': 'keep', 'ts': '2026-10-02T00:00:00.000Z', 'text': 'kept'}
         self.cache.parent.mkdir(parents=True)
         self.cache.write_text('\n'.join(json.dumps(x) for x in (stale, keep)) + '\n', encoding='utf-8')
-        self.scan()
+        self.scan(prompt_excerpts='on')
         texts = sorted(r['text'] for r in self.read_cache())
         self.assertEqual(texts, ['kept', 'recent one'])
         with open(self.main_path(), 'a', encoding='utf-8', newline='\n') as f:
             f.write(json.dumps(user(ts(5, day=3), 'newer')) + '\n')
-        self.scan()
+        self.scan(prompt_excerpts='on')
         texts = sorted(r['text'] for r in self.read_cache())
         self.assertEqual(texts, ['kept', 'newer', 'recent one'])
 

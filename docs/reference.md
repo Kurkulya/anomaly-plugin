@@ -102,7 +102,7 @@ after the first run: `measure` prints the metrics file it wrote.
 | Where | What | Location |
 |---|---|---|
 | home | durable: anomalies, ideas, metrics, lens, session-kind and work-unit lines, profile (see Data layout) | `userConfig.home` |
-| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
+| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
 | temp folder | the per-session files the skills write with the Write tool (`<skill>-<purpose>-<session>.<ext>`: `observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`), at the path `scratch` prints; never under the plugins folder, where a guard hook may refuse a Write tool call | `<temp>/anomaly` |
 
 The data folder must not be inside home: throwaway state is never written into `home` (the one
@@ -168,11 +168,12 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
 | `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
+| `prompt_excerpts` | optional: `on` lets `measure` keep a redacted 200-character excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `mr_lines`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `prompt_excerpts`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
 file may set those port keys, `models` and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.

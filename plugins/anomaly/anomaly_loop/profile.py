@@ -18,7 +18,7 @@ PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'com
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
 OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'test_writers', 'conventions', 'reviewers', 'gather', 'ci',
                  'feedback', 'models', 'user_stops', 'key_line', 'adr_folder', 'upstream_tool', 'upstream_repo',
-                 'mr_lines')
+                 'mr_lines', 'prompt_excerpts')
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 
@@ -91,6 +91,13 @@ def load_profile(home):
 def ticket_key_pattern(profile):
     value = profile.values.get('ticket_key')
     return (compile_ticket_key(value) if is_set(value) else None) or re.compile(DEFAULT_TICKET_KEY)
+
+
+def prompt_excerpts(profile):
+    """The profile's `prompt_excerpts` (`on` or `off`), None when it is not set; measure keeps a prompt
+    excerpt only for `on`."""
+    value = profile.values.get('prompt_excerpts')
+    return value.strip() if is_set(value) else None
 
 
 def build_skills(profile):

@@ -830,6 +830,8 @@ class CliTest(unittest.TestCase):
         self.assertNotIn('home:', out)
 
     def test_the_injected_clock_reaches_the_handler(self):
+        self.home.mkdir(exist_ok=True)
+        (self.home / 'profile.md').write_text('---\nprompt_excerpts: on\n---\n', encoding='utf-8', newline='\n')
         self.measure(now=datetime(2026, 10, 4, tzinfo=timezone.utc))
         cache = self.data / 'cache' / 'prompts.jsonl'
         self.assertIn('hello', cache.read_text(encoding='utf-8'))

@@ -1460,9 +1460,9 @@ class DocsAtFinishTest(unittest.TestCase):
 
 
 def rule_sentences(text):
-    """The sentences and list items of a doc, whitespace folded (a sentence ends at `. ` or `; `)."""
-    parts = re.split(r'(?<=[.;])\s+|\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
-    return [' '.join(part.split()) for part in parts if part.strip()]
+    """The paragraphs, bullets, and numbered steps of a doc, whitespace folded."""
+    parts = re.split(r'\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
+    return [clean for part in parts if (clean := ' '.join(re.sub(r'^\s*(?:[-*]|\d+\.)\s+', '', part).split()))]
 
 
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
@@ -2454,6 +2454,40 @@ class RemovedCommandsTest(unittest.TestCase):
             self.assertNotIn('upstream', cli.COMMAND_MODULES)
         with self.subTest('refused'):
             assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
+
+
+class RuleBlocksAndBudgetsTest(unittest.TestCase):
+    """AC-12 (D-8): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
+
+    def test_rule_sentences_splits_on_block_boundaries_without_splitting_periods_or_semicolons(self):
+        """AC-12, D-8: `rule_sentences` splits on bullet (`- `, `* `), numbered-step (`1. `, `2. `), and paragraph
+        (`\\n\\n`) boundaries rather than `. ` and `; `, stripping leading markers from index-0 blocks."""
+        text = (
+            'First paragraph one. First paragraph two; with semicolon.\n\n'
+            'Second paragraph one. Second paragraph two.\n'
+            '- Dash bullet one.\n  Dash bullet two; with semicolon.\n'
+            '* Star bullet one. Star bullet two.\n'
+            '1. Step one first. Step one second; with semicolon.\n'
+            '2. Step two first. Step two second.'
+        )
+        with self.subTest('splits on paragraph, bullet, and numbered-step boundaries only'):
+            self.assertEqual(rule_sentences(text), [
+                'First paragraph one. First paragraph two; with semicolon.',
+                'Second paragraph one. Second paragraph two.',
+                'Dash bullet one. Dash bullet two; with semicolon.',
+                'Star bullet one. Star bullet two.',
+                'Step one first. Step one second; with semicolon.',
+                'Step two first. Step two second.',
+            ])
+        with self.subTest('strips leading bullet or numbered-step marker at index 0'):
+            self.assertEqual(rule_sentences('- First.\n* Second.\n1. Third.'), [
+                'First.',
+                'Second.',
+                'Third.',
+            ])
+            self.assertEqual(rule_sentences('1. Only step. Second sentence.'), [
+                'Only step. Second sentence.',
+            ])
 
 
 if __name__ == '__main__':

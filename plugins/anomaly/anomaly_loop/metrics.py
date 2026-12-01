@@ -2,8 +2,8 @@
 
 Streams Claude Code transcripts (<projects>/<project>/<session>.jsonl, plus
 <session>/subagents/agent-*.jsonl rolled into their parent) and upserts one row per main
-session into the metrics file under home. Human prompts go, redacted and cut to 200 chars,
-into the prompt cache under the data folder (local only, pruned after 30 days).
+session into the metrics file under home. When the profile sets `prompt_excerpts: on`, human prompts go,
+redacted and cut to 200 chars, into the prompt cache under the data folder (local only, pruned after 30 days).
 
 Counting rules: one API call is written as several entries sharing message.id, so usage is
 de-duplicated by (file, message.id) with the MAX of each field. Tools, skills, friction and

@@ -19,7 +19,7 @@ from . import files, flags, gitrepo, paths, ports
 from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS,
                         SKILL_PORT_AGENTS)
 from .files import RecordError
-from .records import SLUG
+from .records import SLUG, load_anomalies
 
 AGENTS = 'agents'          # the addenda files of the agents in home (the plugin's agent files: unit_of)
 NO_ADDENDA = ('measure',)  # skills that take no addenda file
@@ -157,15 +157,44 @@ def not_read(path, error):
     return f'not read ({reason})'
 
 
-def file_block(path, heading):
-    """`heading` and the tagged lines of one addenda file, then one warning when the file holds a line
-    without its tag; [] for a missing or empty file. A file that cannot be read is one warning, not a stop."""
+def recorded_signatures(anomalies):
+    """The signatures of the anomalies that have a recorded experiment."""
+    return {anomaly.signature for anomaly in anomalies if anomaly.experiment is not None}
+
+
+def split_tagged(lines, recorded):
+    """(shown, hidden) of the tagged lines of one addenda file: shown are the first ADDENDA_MAX_LINES lines whose
+    signature is in `recorded`; hidden are (line, why) for each other tagged line, in file order."""
+    shown, hidden = [], []
+    for match in filter(None, map(TAGGED.fullmatch, lines)):
+        if match['signature'] not in recorded:
+            hidden.append((match[0], 'no recorded experiment'))
+        elif len(shown) >= ADDENDA_MAX_LINES:
+            hidden.append((match[0], f'past the cap of {ADDENDA_MAX_LINES} lines'))
+        else:
+            shown.append(match[0])
+    return shown, hidden
+
+
+def file_block(path, heading, recorded):
+    """`heading` and the tagged lines of one addenda file that print shows (split_tagged over `recorded()`, the
+    signatures with a recorded experiment), then one warning when the file holds a line without its tag; [] for a
+    missing or empty file. A file that cannot be read is one warning, not a stop; so are anomaly records that
+    cannot be read, and then no tagged line of the file is printed."""
     try:
         lines = read_lines(path)
     except (RecordError, OSError) as error:
         return [f'warning: {path}: {not_read(path, error)}']
     tagged = [line for line in lines if TAGGED.fullmatch(line)]
-    block = [heading, *tagged] if tagged else []
+    shown, block = [], []
+    if tagged:
+        try:
+            shown, _ = split_tagged(lines, recorded())
+        except (RecordError, OSError) as error:
+            block.append(f'warning: {path}: the anomaly records cannot be read ({error}), so its tagged lines '
+                         'are not printed')
+    if shown:
+        block = [heading, *shown]
     if len(tagged) < len(lines):
         block.append(f'warning: {path}: lines without an {TAG_SHAPE} tag are not printed '
                      f'({len(lines) - len(tagged)} of {len(lines)})')
@@ -180,7 +209,20 @@ def print_addenda(home, skill):
     skipped. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
-    out = file_block(addendum_path(home, skill), HEADER.format(skill=skill))
+    loaded = []
+
+    def recorded():
+        """Read once, and only for a file with tagged lines; unreadable records raise for the first such file
+        (its one warning), and later files get no recorded signature."""
+        if not loaded:
+            try:
+                loaded.append(recorded_signatures(load_anomalies(home)))
+            except (RecordError, OSError):
+                loaded.append(set())
+                raise
+        return loaded[0]
+
+    out = file_block(addendum_path(home, skill), HEADER.format(skill=skill), recorded)
     agents = list(SKILL_AGENTS.get(skill, ()))
     if skill in SKILL_PORT_AGENTS:
         try:
@@ -192,7 +234,7 @@ def print_addenda(home, skill):
             agents += [agent for name, agent in SKILL_PORT_AGENTS[skill].items()
                        if ports.is_core_default(resolution, name)]
     for agent in agents:
-        out += file_block(addendum_path(home, agent, agent=True), HAND_OVER.format(agent=agent))
+        out += file_block(addendum_path(home, agent, agent=True), HAND_OVER.format(agent=agent), recorded)
     if out:
         print('\n'.join(out))
 
@@ -231,7 +273,8 @@ def scan_rechecks(home, plugin_root):
 
 def recheck_section(context):
     """The addenda lines to re-check (scan_rechecks), each with `calibrate drop` once its experiment has a verdict
-    (has_verdict), else with its check date; a line whose signature names no anomaly says so."""
+    (has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
+    that print hides (split_tagged), with why."""
     anomalies = {anomaly.signature: anomaly for anomaly in context.anomalies}
     lines = []
     for recheck in context.rechecks:
@@ -246,6 +289,15 @@ def recheck_section(context):
             else:
                 then = f'no verdict yet, check by {(experiment.check_by if experiment else "") or "?"}'
             lines.append(f'  - {line[0]} · {then}')
+    recorded = recorded_signatures(context.anomalies)
+    for path, _, _ in addenda_files(context.home):
+        try:
+            _, hidden = split_tagged(read_lines(path), recorded)
+        except (RecordError, OSError):   # scan_rechecks lists a file that cannot be read
+            continue
+        if hidden:
+            lines.append(f'- {path}: lines hidden from print')
+            lines += [f'  - {line} · {why}' for line, why in hidden]
     return [RECHECK_HEADING] + lines if lines else []
 
 

@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, digest, ideas, index, profile, records, worklog
+from anomaly_loop import addenda, constants, digest, ideas, index, profile, records, worklog
 from tests.fixtures import anomaly_text, context, run_cli, value_in, write_experiment_anomaly, write_text
 
 
@@ -247,6 +247,22 @@ class RecheckSectionTest(DigestCase):
         self.assertIn('the agent gone-agent is gone from the plugin', out)
 
 
+    def test_each_hidden_line_is_named_whether_or_not_its_stamp_is_current(self):
+        """AC-23, D-19: a line without a recorded experiment and a line past the cap of 5, which print hides."""
+        current = addenda.stamp(self.plugin / 'skills' / 'observe')
+        path = addenda.addendum_path(self.home, 'observe')
+        addenda.append_line(path, 'A rule with no record.', 'no-record', current)
+        rules = [f'Rule number {number}.' for number in range(constants.ADDENDA_MAX_LINES + 1)]
+        write_text(addenda.addendum_path(self.home, 'research'),
+                   ''.join(f'{rule} [exp: sig-{number} · {addenda.stamp(self.plugin / "skills" / "research")}]\n'
+                           for number, rule in enumerate(rules)))
+        for number in range(len(rules)):
+            write_experiment_anomaly(self.home, f'sig-{number}')
+        out = '\n'.join(self.section())
+        self.assertIn('A rule with no record.', out)
+        self.assertEqual(sum(rule in out for rule in rules), 1, out)
+
+
 class DigestCommandTest(DigestCase):
     def test_digest_prints_registered_sections_with_the_injected_date(self):
         def dated(context):
@@ -289,6 +305,7 @@ class DigestCommandTest(DigestCase):
 
     def test_the_calibrate_addendum_is_the_last_thing_the_digest_prints(self):
         """AC-13: the output without an addenda file stays as it was, and the addendum follows it."""
+        write_experiment_anomaly(self.home, 'skipped-top')
         _, before, _ = run_cli('digest', '--home', str(self.home))
         addenda.append_line(addenda.addendum_path(self.home, 'calibrate'), 'Read the backlog top down.',
                             'skipped-top', '0a1b2c3d')

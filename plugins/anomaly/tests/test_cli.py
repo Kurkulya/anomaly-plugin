@@ -670,6 +670,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['metrics.jsonl'])
         self.assertTrue((self.data / 'measure-state.json').is_file())
         self.assertTrue((self.data / 'cache' / 'prompts.jsonl').is_file())
+        self.assertNotIn('hello', (self.data / 'cache' / 'prompts.jsonl').read_text(encoding='utf-8'))
 
     def test_summary_shows_rows_date_range_and_weighted_total(self):
         _, out, _ = self.measure()

@@ -91,6 +91,9 @@ models:
 # Optional: the MR size budget in changed lines, a positive whole number. Above it slice
 # proposes a split and conduct marks the MR "over budget". Core default: 1500.
 # mr_lines: 1500
+# Optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the
+# data folder, read by the digest's repeated-prompts section. Core default: off, no excerpt kept.
+# prompt_excerpts: on
 ---
 
 Free text after the closing line is ignored.

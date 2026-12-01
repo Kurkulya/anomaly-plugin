@@ -670,6 +670,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['metrics.jsonl'])
         self.assertTrue((self.data / 'measure-state.json').is_file())
         self.assertTrue((self.data / 'cache' / 'prompts.jsonl').is_file())
+        self.assertNotIn('hello', (self.data / 'cache' / 'prompts.jsonl').read_text(encoding='utf-8'))
 
     def test_summary_shows_rows_date_range_and_weighted_total(self):
         _, out, _ = self.measure()
@@ -830,6 +831,8 @@ class CliTest(unittest.TestCase):
         self.assertNotIn('home:', out)
 
     def test_the_injected_clock_reaches_the_handler(self):
+        self.home.mkdir(exist_ok=True)
+        (self.home / 'profile.md').write_text('---\nprompt_excerpts: on\n---\n', encoding='utf-8', newline='\n')
         self.measure(now=datetime(2026, 10, 4, tzinfo=timezone.utc))
         cache = self.data / 'cache' / 'prompts.jsonl'
         self.assertIn('hello', cache.read_text(encoding='utf-8'))
@@ -2442,6 +2445,19 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no ship sentence shows the exact MR title and body before mr put and mr ready and waits for a yes')
         self.one(sentences, [r'outward_confirm', r'mr put', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
         self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
+
+
+class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
+    """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""
+
+    def test_readme_says_measure_reads_every_projects_transcripts_and_how_to_opt_in_to_prompt_excerpts(self):
+        readme = PLUGIN.parent.parent / 'README.md'
+        self.assertTrue(readme.is_file(), 'README.md is missing')
+        sentences = rule_sentences(readme.read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences, [r'\bmeasure\b', r'\btranscripts\b', r'\b(?:every|all)\b[^.;]{0,30}\bprojects?\b'],
+                            'no README sentence says measure reads the transcripts of every project', re.IGNORECASE)
+        assert_one_sentence(self, sentences, [r'prompt_excerpts', r'\bon\b', r'\bprofile\b'],
+                            'no README sentence says how to opt in to prompt excerpts with prompt_excerpts on', re.IGNORECASE)
 
 
 if __name__ == '__main__':

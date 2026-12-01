@@ -9,7 +9,9 @@ A Claude Code plugin that helps you work better with Claude Code. It has two hal
   ship.
 
 Python standard library only, no install step. The loop reads only your session transcripts and
-its own records, never your product code.
+its own records, never your product code. The `measure` command reads the transcripts of every
+project in the transcript folder, not only the current one. It keeps no prompt excerpt unless you
+opt in with `prompt_excerpts: on` in the profile.
 
 ## Install
 

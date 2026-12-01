@@ -2444,5 +2444,18 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
 
 
+class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
+    """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""
+
+    def test_readme_says_measure_reads_every_projects_transcripts_and_how_to_opt_in_to_prompt_excerpts(self):
+        readme = PLUGIN.parent.parent / 'README.md'
+        self.assertTrue(readme.is_file(), 'README.md is missing')
+        sentences = rule_sentences(readme.read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences, [r'\bmeasure\b', r'\btranscripts\b', r'\b(?:every|all)\b[^.;]{0,30}\bprojects?\b'],
+                            'no README sentence says measure reads the transcripts of every project', re.IGNORECASE)
+        assert_one_sentence(self, sentences, [r'prompt_excerpts', r'\bon\b', r'\bprofile\b'],
+                            'no README sentence says how to opt in to prompt excerpts with prompt_excerpts on', re.IGNORECASE)
+
+
 if __name__ == '__main__':
     unittest.main()

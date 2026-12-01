@@ -821,7 +821,35 @@ class PromptTest(Base):
         self.assertEqual(len(prompts[0]['text']), 200)
 
 
+class PromptExcerptsOptInTest(unittest.TestCase):
+    """AC-19, D-8, D-43: `read_user` keeps a prompt excerpt only when `prompt_excerpts` is `on`. Assumed seam: the
+    keyword `prompt_excerpts` of `read_user` carries the profile value (`None` when the key is unset)."""
+
+    def read(self, **kwargs):
+        prompts = []
+        metrics.read_user(metrics.Accumulator(), user(ts(0), 'fix the login bug'), True, {}, prompts, SID, **kwargs)
+        return prompts
+
+    def test_no_excerpt_when_the_key_is_unset_or_off(self):
+        for case, kwargs in (('unset', {}), ('none', {'prompt_excerpts': None}), ('off', {'prompt_excerpts': 'off'})):
+            with self.subTest(case=case):
+                self.assertEqual(self.read(**kwargs), [])
+
+    def test_excerpt_kept_as_today_when_on(self):
+        self.assertEqual(self.read(prompt_excerpts='on'),
+                         [{'session_id': SID, 'ts': ts(0), 'text': 'fix the login bug'}])
+
+
 class RedactTest(unittest.TestCase):
+    def test_short_key_equals_value_credentials_caught_by_privacy_are_removed(self):
+        """AC-20, D-8: shapes `privacy.CREDENTIAL` refuses that the keyword rule of `redact` misses."""
+        for source, value in (('pw=s3cr3t7', 's3cr3t7'), ('api_key=zx81', 'zx81'), ('passwd: hunter2', 'hunter2')):
+            with self.subTest(source=source):
+                text = metrics.redact(f'deploy with {source} then run tests')
+                self.assertNotIn(value, text)
+                self.assertIn('deploy with', text)
+                self.assertIn('then run tests', text)
+
     def test_long_token_runs_and_emails_removed_and_the_text_around_them_kept(self):
         for case, source, removed, kept in (
                 ('long_token_run', 'key abcDEF0123456789abcdef0123456789 end', '0123456789abcdef', 'end'),

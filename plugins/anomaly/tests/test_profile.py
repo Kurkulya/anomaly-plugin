@@ -115,6 +115,13 @@ class LoadTest(unittest.TestCase):
         self.assertNotIn('build_skills', profile.PROFILE_KEYS)
         self.assertIn('build_skills', profile.OPTIONAL_KEYS)
 
+    def test_optional_prompt_excerpts_is_accepted_and_never_reported_missing(self):
+        """AC-19, D-43."""
+        self.write(FULL)
+        self.assertIn('prompt_excerpts', profile.OPTIONAL_KEYS)
+        self.assertNotIn('prompt_excerpts', profile.PROFILE_KEYS)
+        self.assertNotIn('prompt_excerpts', profile.load_profile(self.home).missing)
+
     def test_optional_upstream_keys_are_never_reported_missing(self):
         self.write(FULL)
         for key in ('upstream_tool', 'upstream_repo'):

@@ -1,7 +1,6 @@
 """Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, and start notes)."""
 from dataclasses import dataclass
 import json
-import re
 from typing import Any
 
 from ..base import HooksSpec
@@ -9,7 +8,6 @@ from ..base import HooksSpec
 SUBAGENT_BASH_EXEMPT = 'anomaly:survey'   # its brief allows shell writes (ADR-0022)
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
-SESSION_ID_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$')
 BUILD_START_NOTES = (
     'host note (claude): every subagent brief and follow-up must route answers through SubagentHandback; '
     'send follow-ups and resumes via SendMessage to the agent ID.',
@@ -65,8 +63,9 @@ def parse_session_id(stdin_text: str) -> str | None:
         return None
     if not isinstance(data, dict):
         return None
+    from ... import privacy
     session_id = data.get('session_id')
-    if not isinstance(session_id, str) or not SESSION_ID_PATTERN.fullmatch(session_id):
+    if not isinstance(session_id, str) or not privacy.is_identifier(session_id):
         return None
     return session_id
 

@@ -560,6 +560,7 @@ class ListTest(ObserveCase):
     def test_the_addendum_of_observe_comes_after_all_the_existing_output(self):
         """AC-12: the output without an addenda file stays as it was, profile line first, and the addendum follows."""
         write_anomaly_text(self.home, 'open-one', 2, 3)
+        write_experiment_anomaly(self.home, 'slow-check')
         _, before, _ = run_cli('observe', 'list', '--home', str(self.home))
         addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'Ask which repo before logging.',
                             'slow-check', '0a1b2c3d')

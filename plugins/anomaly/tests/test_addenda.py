@@ -177,6 +177,14 @@ class PrintTest(AddendaCase):
         out = self.printed('observe')
         self.assertEqual(sum(rule in out for rule in rules), constants.ADDENDA_MAX_LINES, out)
 
+    def test_anomaly_records_that_cannot_be_read_are_one_warning_and_no_tagged_line_is_printed(self):
+        self.add('observe', 'Ask which repo before logging.')
+        folder = self.home / constants.ANOMALIES_DIR
+        (folder / 'bad-record.md').write_bytes(b'---\nsignature: caf\xe9\n---\n')
+        out = self.printed('observe')
+        self.assertNotIn('Ask which repo before logging.', out)
+        self.assertEqual(sum(line.startswith('warning: ') for line in out.splitlines()), 1, out)
+
     def test_a_skill_addendum_is_printed_under_the_core_wins_header(self):
         self.add('observe', 'Ask which repo before logging.')
         lines = self.printed('observe').splitlines()

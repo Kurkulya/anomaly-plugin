@@ -177,16 +177,24 @@ def split_tagged(lines, recorded):
 
 
 def file_block(path, heading, recorded):
-    """`heading` and the tagged lines of one addenda file that print shows (split_tagged), then one warning when
-    the file holds a line without its tag; [] for a missing or empty file. A file that cannot be read is one
-    warning, not a stop."""
+    """`heading` and the tagged lines of one addenda file that print shows (split_tagged over `recorded()`, the
+    signatures with a recorded experiment), then one warning when the file holds a line without its tag; [] for a
+    missing or empty file. A file that cannot be read is one warning, not a stop; so are anomaly records that
+    cannot be read, and then no tagged line of the file is printed."""
     try:
         lines = read_lines(path)
     except (RecordError, OSError) as error:
         return [f'warning: {path}: {not_read(path, error)}']
     tagged = [line for line in lines if TAGGED.fullmatch(line)]
-    shown, _ = split_tagged(lines, recorded)
-    block = [heading, *shown] if shown else []
+    shown, block = [], []
+    if tagged:
+        try:
+            shown, _ = split_tagged(lines, recorded())
+        except (RecordError, OSError) as error:
+            block.append(f'warning: {path}: the anomaly records are {not_read(path, error)}, so its tagged lines '
+                         'are not printed')
+    if shown:
+        block = [heading, *shown]
     if len(tagged) < len(lines):
         block.append(f'warning: {path}: lines without an {TAG_SHAPE} tag are not printed '
                      f'({len(lines) - len(tagged)} of {len(lines)})')
@@ -201,7 +209,7 @@ def print_addenda(home, skill):
     skipped. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
-    recorded = recorded_signatures(load_anomalies(home))
+    recorded = lambda: recorded_signatures(load_anomalies(home))   # read only for a file with tagged lines
     out = file_block(addendum_path(home, skill), HEADER.format(skill=skill), recorded)
     agents = list(SKILL_AGENTS.get(skill, ()))
     if skill in SKILL_PORT_AGENTS:

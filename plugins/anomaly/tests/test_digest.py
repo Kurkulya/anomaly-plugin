@@ -305,6 +305,7 @@ class DigestCommandTest(DigestCase):
 
     def test_the_calibrate_addendum_is_the_last_thing_the_digest_prints(self):
         """AC-13: the output without an addenda file stays as it was, and the addendum follows it."""
+        write_experiment_anomaly(self.home, 'skipped-top')
         _, before, _ = run_cli('digest', '--home', str(self.home))
         addenda.append_line(addenda.addendum_path(self.home, 'calibrate'), 'Read the backlog top down.',
                             'skipped-top', '0a1b2c3d')

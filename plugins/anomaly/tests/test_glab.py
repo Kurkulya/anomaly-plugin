@@ -177,7 +177,10 @@ class MergeRequestTest(unittest.TestCase):
         """AC-17 (D-41): the fifth item of view_mr; a conflict (`has_conflicts` or the status `conflict`) is
         conflicting, the status `mergeable` is mergeable, any other status (still being checked) is unknown."""
         for fields, named in (('"detailed_merge_status": "mergeable", "has_conflicts": false', 'mergeable'),
-                              ('"detailed_merge_status": "conflict", "has_conflicts": true', 'conflicting'),
+                              ('"detailed_merge_status": "conflict", "has_conflicts": false', 'conflicting'),
+                              ('"detailed_merge_status": "draft_status", "has_conflicts": true', 'conflicting'),
+                              ('"detailed_merge_status": "draft_status", "has_conflicts": false', 'mergeable'),
+                              ('"detailed_merge_status": "not_approved", "has_conflicts": false', 'mergeable'),
                               ('"detailed_merge_status": "checking", "has_conflicts": false', 'unknown')):
             with self.subTest(fields=fields):
                 self.answers(done('{"web_url": "u", "state": "opened", "draft": false, "source_branch": "feat/x", '

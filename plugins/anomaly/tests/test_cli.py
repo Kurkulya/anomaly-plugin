@@ -1345,6 +1345,12 @@ class ShipSkillTest(unittest.TestCase):
                             'no sentence says ship fetches and compares with `origin/<base>` before it calls a branch '
                             'merged or unmerged')
 
+    def test_ship_stops_before_mr_ready_when_the_mergeable_state_is_unknown(self):
+        """Plugin-hardening ticket 02, AC-18 (D-41) and its Amended line (2026-12-02), by key tokens in one sentence."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'`unknown`', r'(?i)\bstop\b', re.escape('`mr ready`')],
+                            'no sentence says ship stops before `mr ready` when the mergeable state is `unknown`')
+
 
 class ConductSkillTest(unittest.TestCase):
     """Workflow-conduct ticket 12 (AC-15, AC-59 to AC-61, the conduct SKILL.md and KICKOFF.md half). The other

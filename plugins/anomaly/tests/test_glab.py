@@ -169,5 +169,17 @@ class MergeRequestTest(unittest.TestCase):
             glab.ready_mr('g/p', 7)
 
     def test_view_reads_the_link_state_and_draft_flag(self):
-        self.answers(done('{"web_url": "u", "state": "opened", "draft": true, "source_branch": "feat/x"}'))
-        self.assertEqual(glab.view_mr('g/p', 7), ('u', 'open', True, 'feat/x'))
+        self.answers(done('{"web_url": "u", "state": "opened", "draft": true, "source_branch": "feat/x", '
+                          '"detailed_merge_status": "mergeable", "has_conflicts": false}'))
+        self.assertEqual(glab.view_mr('g/p', 7), ('u', 'open', True, 'feat/x', 'mergeable'))
+
+    def test_view_names_the_mergeable_state_mergeable_conflicting_or_unknown(self):
+        """AC-17 (D-41): the fifth item of view_mr; a conflict (`has_conflicts` or the status `conflict`) is
+        conflicting, the status `mergeable` is mergeable, any other status (still being checked) is unknown."""
+        for fields, named in (('"detailed_merge_status": "mergeable", "has_conflicts": false', 'mergeable'),
+                              ('"detailed_merge_status": "conflict", "has_conflicts": true', 'conflicting'),
+                              ('"detailed_merge_status": "checking", "has_conflicts": false', 'unknown')):
+            with self.subTest(fields=fields):
+                self.answers(done('{"web_url": "u", "state": "opened", "draft": false, "source_branch": "feat/x", '
+                                  + fields + '}'))
+                self.assertEqual(glab.view_mr('g/p', 7)[4], named)

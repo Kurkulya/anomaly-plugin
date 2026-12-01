@@ -2421,8 +2421,8 @@ and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it 
 draft recommendation under one stress lens and replies with its findings, and the main session
 writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It pins
 no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check` port's
-walkthrough: it sets no tools line, so it inherits the host's browser tools, and denies Edit and
-NotebookEdit; it writes only its report files. It pins no model and keeps the same limits. The
+walkthrough: its tools line lists Read, Write, Bash, Skill and the three browser servers, with no
+Edit; it writes only its report files ([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and keeps the same limits. The
 fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low or Nit findings in `build`:
 it makes the fixes its brief names and commits them, with the implementer's tools (fourteen agents
 in all). It pins no model and keeps the same limits.
@@ -2441,7 +2441,7 @@ in all). It pins no model and keeps the same limits.
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
-| `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); no tools line, so the host's browser tools; denies Edit and NotebookEdit and writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
+| `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`

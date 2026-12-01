@@ -191,7 +191,7 @@ def file_block(path, heading, recorded):
         try:
             shown, _ = split_tagged(lines, recorded())
         except (RecordError, OSError) as error:
-            block.append(f'warning: {path}: the anomaly records are {not_read(path, error)}, so its tagged lines '
+            block.append(f'warning: {path}: the anomaly records cannot be read ({error}), so its tagged lines '
                          'are not printed')
     if shown:
         block = [heading, *shown]
@@ -209,7 +209,19 @@ def print_addenda(home, skill):
     skipped. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
-    recorded = lambda: recorded_signatures(load_anomalies(home))   # read only for a file with tagged lines
+    loaded = []
+
+    def recorded():
+        """Read once, and only for a file with tagged lines; unreadable records raise for the first such file
+        (its one warning), and later files get no recorded signature."""
+        if not loaded:
+            try:
+                loaded.append(recorded_signatures(load_anomalies(home)))
+            except (RecordError, OSError):
+                loaded.append(set())
+                raise
+        return loaded[0]
+
     out = file_block(addendum_path(home, skill), HEADER.format(skill=skill), recorded)
     agents = list(SKILL_AGENTS.get(skill, ()))
     if skill in SKILL_PORT_AGENTS:

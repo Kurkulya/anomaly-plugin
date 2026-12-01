@@ -182,7 +182,7 @@ class StartTest(WorklogCase):
         self.assertFalse(self.home.exists())
 
     def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
-        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build."""
+        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build/review."""
         import importlib
         importlib.import_module('anomaly_loop.hosts.claude.hooks')
         worklog_src = Path(worklog.__file__).read_text(encoding='utf-8')

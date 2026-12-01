@@ -188,7 +188,7 @@ def cli_call_hits_in(root, folder):
                 hits.add(f'{relative(root, path)}:{number}')
                 continue
             spans = [span for span in SPAN.findall(line) if CLI_SUBCOMMAND.search(span)]
-            targets = ([line] if CLI_SUBCOMMAND.search(line) else []) if fenced else spans
+            targets = ([line] if CLI_SUBCOMMAND.search(line) else []) if fenced else (spans or ([line] if CLI_SUBCOMMAND.search(line) else []))
             for command in targets:
                 command = LIST_MARKER.sub('', command, count=1).strip()
                 rest = command[len(constants.CLI_COMMAND):]
@@ -522,9 +522,12 @@ class CliCallTest(TempPluginTest):
             'python scripts/anomaly.py ticket gate 01\n'
             f'`{call}`\n'
             f'`{call} 2>&1`\n'
-            f'`{call} >out.txt`\n')})
+            f'`{call} >out.txt`\n'
+            f'{call} && git status\n'
+            f'`env X=1 {call}`\n')})
         self.assertEqual(cli_call_hits(self.root, 'review'), [
             'skills/review/SKILL.md:1', 'skills/review/SKILL.md:10', 'skills/review/SKILL.md:11',
+            'skills/review/SKILL.md:12', 'skills/review/SKILL.md:13',
             'skills/review/SKILL.md:2', 'skills/review/SKILL.md:3',
             'skills/review/SKILL.md:4', 'skills/review/SKILL.md:6', 'skills/review/SKILL.md:8'])
 
@@ -533,9 +536,11 @@ class CliCallTest(TempPluginTest):
         plant(self.root, {
             'skills/review/SKILL.md': skill_text(constants.CLI_PATTERN, body).replace(
                 'description: d', 'description: runs scripts/anomaly.py'),
-            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)')})
+            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)'),
+            'skills/ship/SKILL.md': skill_text('Bash(anomaly ticket *)')})
         self.assertEqual(cli_call_hits(self.root, 'review'), ['skills/review/SKILL.md:2', 'skills/review/SKILL.md:5'])
         self.assertEqual(cli_call_hits(self.root, 'build'), ['skills/build/SKILL.md:3'])
+        self.assertEqual(cli_call_hits(self.root, 'ship'), ['skills/ship/SKILL.md:3'])
 
     def test_extra_docs_of_the_skill_are_checked_too(self):
         plant(self.root, {'skills/build/SKILL.md': 'x\n', 'skills/build/BRIEF.md': 'run anomaly.py now\n'})

@@ -16,6 +16,7 @@ One plain command each, in this exact form: no chains, inline code, pipes into a
 
 ```
 anomaly worklog start <unit> research
+anomaly ports --repo <checkout>
 anomaly worklog add --feature <unit> --stage research --session <session-id> --docs <unit folder>
 anomaly terms-grep --terms '<word>,<phrase>' <urls>
 anomaly terms-grep --terms '<word>,<phrase>' --file <path>
@@ -42,7 +43,7 @@ command for the path: in a worktree `.git` is a file.
 
 1. **Scope with the user, one dialog.** Ask the kind first: library, service or vendor. Then
    the work unit name (`<unit>`), the options under comparison, the markets or environments,
-   the platforms, and the user type. Then run `worklog start`.
+   the platforms, and the user type. Then run `worklog start` and `ports`.
 2. **Write the brief** at `<research>/<NN>-brief.md` from the template, with the kind in its
    header. Give each topic its file number in the brief now (the next free numbers after the
    brief), so parallel agents never pick the same one. Done when every question is answerable

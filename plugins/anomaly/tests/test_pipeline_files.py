@@ -165,23 +165,31 @@ def allowed_tools(skill_text):
     return frontmatter.items(value) or re.findall(r'[A-Za-z_][\w:.-]*(?:\([^)]*\))?', value)
 
 
+CLI_SUBCOMMAND = re.compile(r'\banomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMAND_MODULES) + r')\b')
+
+
 def cli_call_hits_in(root, folder):
-    """Lines of `folder`'s text that name the CLI script without the exact command form, or chain it. In
-    the frontmatter of a Markdown file only the line `allowed-tools: <the CLI pattern>` may name it
-    (AllowedToolsTest pins that line); any other frontmatter line that does is a hit."""
+    """Lines of `folder`'s text that name the legacy CLI script (`anomaly.py`) or invoke `anomaly <cmd>`
+    in a non-exact or chained form. In Markdown frontmatter only `allowed-tools: <the CLI pattern>` may
+    name a `Bash(anomaly ...)` rule; any `anomaly.py` or other `Bash(anomaly ...)` frontmatter line is a hit."""
     allowed_line = f'allowed-tools: {constants.CLI_PATTERN}'   # docs/ is not scanned: its files are read, never run
     hits = set()
     for path in plugin_files(folder):
         text = path.read_text(encoding='utf-8', errors='ignore')
         head = frontmatter_lines(text.splitlines()) if path.suffix == '.md' else 0
         for number, fenced, line in logical_lines(text):
-            if 'anomaly.py' not in line or (number <= head and line == allowed_line):
-                continue
             if number <= head:
+                if line == allowed_line:
+                    continue
+                if 'anomaly.py' in line or 'Bash(anomaly' in line:
+                    hits.add(f'{relative(root, path)}:{number}')
+                continue
+            if 'anomaly.py' in line:
                 hits.add(f'{relative(root, path)}:{number}')
                 continue
-            spans = [span for span in SPAN.findall(line) if 'anomaly.py' in span]
-            for command in ([line] if fenced else spans or [line]):
+            spans = [span for span in SPAN.findall(line) if CLI_SUBCOMMAND.search(span)]
+            targets = ([line] if CLI_SUBCOMMAND.search(line) else []) if fenced else (spans or ([line] if CLI_SUBCOMMAND.search(line) else []))
+            for command in targets:
                 command = LIST_MARKER.sub('', command, count=1).strip()
                 rest = command[len(constants.CLI_COMMAND):]
                 if not command.startswith(constants.CLI_COMMAND + ' ') or CHAINED.search(rest):
@@ -482,9 +490,8 @@ class AllowedToolsTest(TempPluginTest):
         self.assertEqual(allowed_tools('# no frontmatter\n'), [])
 
     def test_the_cli_pattern_is_the_quoted_form_of_the_one_command(self):
-        self.assertEqual(constants.CLI_PATTERN,
-                         'Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)')
-        self.assertEqual(constants.CLI_COMMAND, 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')
+        self.assertEqual(constants.CLI_PATTERN, 'Bash(anomaly *)')
+        self.assertEqual(constants.CLI_COMMAND, 'anomaly')
 
     def test_build_and_review_allow_only_the_cli_pattern_and_exactly_one_entry(self):
         targets = [*(f'skills/{skill}' for skill in ALLOWED_TOOLS_SKILLS), *HOST_ALLOWED_TOOLS_SKILLS]
@@ -515,9 +522,12 @@ class CliCallTest(TempPluginTest):
             'python scripts/anomaly.py ticket gate 01\n'
             f'`{call}`\n'
             f'`{call} 2>&1`\n'
-            f'`{call} >out.txt`\n')})
+            f'`{call} >out.txt`\n'
+            f'{call} && git status\n'
+            f'`env X=1 {call}`\n')})
         self.assertEqual(cli_call_hits(self.root, 'review'), [
             'skills/review/SKILL.md:1', 'skills/review/SKILL.md:10', 'skills/review/SKILL.md:11',
+            'skills/review/SKILL.md:12', 'skills/review/SKILL.md:13',
             'skills/review/SKILL.md:2', 'skills/review/SKILL.md:3',
             'skills/review/SKILL.md:4', 'skills/review/SKILL.md:6', 'skills/review/SKILL.md:8'])
 
@@ -526,9 +536,11 @@ class CliCallTest(TempPluginTest):
         plant(self.root, {
             'skills/review/SKILL.md': skill_text(constants.CLI_PATTERN, body).replace(
                 'description: d', 'description: runs scripts/anomaly.py'),
-            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)')})
+            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)'),
+            'skills/ship/SKILL.md': skill_text('Bash(anomaly ticket *)')})
         self.assertEqual(cli_call_hits(self.root, 'review'), ['skills/review/SKILL.md:2', 'skills/review/SKILL.md:5'])
         self.assertEqual(cli_call_hits(self.root, 'build'), ['skills/build/SKILL.md:3'])
+        self.assertEqual(cli_call_hits(self.root, 'ship'), ['skills/ship/SKILL.md:3'])
 
     def test_extra_docs_of_the_skill_are_checked_too(self):
         plant(self.root, {'skills/build/SKILL.md': 'x\n', 'skills/build/BRIEF.md': 'run anomaly.py now\n'})

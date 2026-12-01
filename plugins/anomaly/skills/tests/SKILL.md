@@ -1,7 +1,7 @@
 ---
 name: tests
 description: Audit a repo's tests, on any stack through a stack profile, and report cuts, each with a cover proven by a break. Read-only. Use for "test audit", "audit the tests", "which tests can we cut", "is our test suite too big".
-allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
+allowed-tools: Bash(anomaly *)
 ---
 
 # tests
@@ -22,11 +22,11 @@ Read before each phase:
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<date>` is the run's `YYYY-MM-DD`; `<unit folder>` is `.anomaly/test-audit-<date>/` in the audited repo.
+One plain command each, in this exact form: no chains, inline code, pipes into an interpreter, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. `<date>` is the run's `YYYY-MM-DD`; `<unit folder>` is `.anomaly/test-audit-<date>/` in the audited repo.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start test-audit-<date> tests --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature test-audit-<date> --stage tests --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
+anomaly worklog start test-audit-<date> tests
+anomaly worklog add --feature test-audit-<date> --stage tests --session <session-id> --docs <unit folder>
 ```
 
 ## Ground rules

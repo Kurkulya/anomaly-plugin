@@ -18,14 +18,12 @@ Pick the mode from the user's words:
 
 ## The commands
 
-Run them with the Bash tool. The plugin fills in the paths before you see this text, so do not
-change them. Keep the quoting exactly as written: the home value stays in single quotes;
-the script then falls back to the default home. If `python` is not found, try `python3`.
+Run them with the Bash tool.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --data "${CLAUDE_PLUGIN_DATA}" --file "${CLAUDE_PLUGIN_DATA}/observe-batch-${CLAUDE_SESSION_ID}.json"
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit folder> --stage observe '<event>'
+anomaly observe list
+anomaly observe apply --file <temp-dir>/observe-batch-<session-id>.json
+anomaly log add <unit folder> --stage observe '<event>'
 ```
 
 **`log add`** writes one line to a work unit's `log.md`; only Auto mode runs it.
@@ -62,8 +60,8 @@ through standard input or a heredoc. Every key is optional:
   matter. The script adds the sighting and keeps the anomaly's own text. For a new one it needs
   `signature`, `kind`, `category`, `scope`, `impact`, `summary`, and `fix` when it is a problem
   (`target` may stay empty). `summary` and `fix` are one line each.
-- The current session's id is `${CLAUDE_SESSION_ID}`. If that still reads as an unfilled
-  placeholder, ask the user for the session id before building the file name; never invent one.
+- Use the current session id from `SessionStart` or the host environment. If none is set, ask
+  the user for a session id before building the file name; never invent one.
 - `repo`, `session` and every `lens` name are single words (letters, digits and `. _ : -`), no
   spaces. `repo` is the name of the repository folder you are working in.
 - The script checks the whole batch before it writes anything. If it prints a line that starts

@@ -1,14 +1,14 @@
 # Routes
 
-Loaded only for a ticket that covers a `look`, `measure` or `docs` AC. A route is the steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. An AC copy's tag is its kind (`- [ ] AC-n [look]:`); an untagged AC is `behaviour`. CLI calls here use the form of SKILL.md's CLI calls.
+Loaded only for a ticket that covers a `look`, `measure`, or `docs` AC. A route is the set of steps a ticket goes through in `build`, chosen by the proof kinds of the ACs it covers. An AC copy's tag is its kind (`- [ ] AC-n [look]:`); an untagged AC is `behaviour`. CLI calls here use the form of SKILL.md's CLI calls.
 
-- A `behaviour` AC: Red first, as in SKILL.md.
-- No `behaviour` AC: no red step, so no test-writer dispatch, no red commit and no `Red:` line. [AC-15]
+- A `behaviour` AC runs Red first, as in SKILL.md.
+- With no `behaviour` AC, skip the red step: no test-writer dispatch, no red commit, and no `Red:` line.
 - `look` and `measure` ACs are proven with `ticket proof`, in Verify, before `check pre-merge`:
-  - `look`: Verify step 4 runs (the `ui_check` port on `anomaly:ui-check`); its report is `.anomaly/<unit>/proof/<NN>-look.md`. Pass the agent that report path and the path of `.anomaly/<unit>/explore.md` when it exists, both absolute in the main checkout. Only when that report has every `look` AC met, `ticket proof <ticket> look .anomaly/<unit>/proof/<NN>-look.md`. The caller (`build`) writes the returned report with the Write tool and copies the verified screenshots beside it (UI-CHECK.md): an exception to SKILL.md's rule that every `.anomaly` edit goes through the CLI.
-  - `look` on a ticket of a parallel wave (`ticket show` has `Proof: look wave <n>`, which conduct writes with `ticket proof <ticket> look --wave <n>`): no `ui_check` of its own and no new proof, after a conflict merge too; conduct's one wave check writes the report path (conduct's WAVES.md).
-  - `measure`: take the measurement the AC names on the ticket tip. Only when the value meets the AC, `ticket proof <ticket> measure '<command>' '<value>'`.
-  - A `look` or `measure` AC not met is a real failure: the ticket's first implementer fixes it, as in SKILL.md's Verify, a delta round, verify again.
+  - `look`: run Verify step 4 (the `ui_check` port on `anomaly:ui-check`); its report is `.anomaly/<unit>/proof/<NN>-look.md`. Pass the agent that absolute report path and the absolute path of `.anomaly/<unit>/explore.md` when it exists, both in the main checkout. Only when that report has every `look` AC met, run `ticket proof <ticket> look .anomaly/<unit>/proof/<NN>-look.md`. The caller (`build`) writes the returned report with the Write tool and copies the verified screenshots beside it (UI-CHECK.md), which is an exception to SKILL.md's rule that every `.anomaly` edit goes through the CLI.
+  - `look` on a ticket of a parallel wave (`ticket show` has `Proof: look wave <n>`, which conduct writes with `ticket proof <ticket> look --wave <n>`): skip its own `ui_check` and write no new proof, even after a conflict merge; conduct's one wave check writes the report path (conduct's WAVES.md).
+  - `measure`: take the measurement the AC names on the ticket tip. Only when the value meets the AC, run `ticket proof <ticket> measure '<command>' '<value>'`.
+  - A `look` or `measure` AC not met is a real failure: the ticket's first implementer fixes it, as in SKILL.md's Verify, then run a delta round and verify again.
   - After a conflict merge (Merge step 3), take the `look` and `measure` proofs again on the new ticket tip.
 - A `docs` AC needs no `Proof:` line; the review checks the doc it names.
-- Review: the mode and the security reviewer follow [review's Modes](../review/SKILL.md). [AC-19]
+- Review mode and the security reviewer follow [review's Modes](../review/SKILL.md).

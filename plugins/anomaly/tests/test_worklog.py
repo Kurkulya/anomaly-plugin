@@ -182,7 +182,7 @@ class StartTest(WorklogCase):
         self.assertFalse(self.home.exists())
 
     def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
-        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build."""
+        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build/review."""
         import importlib
         importlib.import_module('anomaly_loop.hosts.claude.hooks')
         worklog_src = Path(worklog.__file__).read_text(encoding='utf-8')
@@ -797,4 +797,28 @@ class SessionFallbackTest(WorklogCase):
                                          '--data', str(self.data), environ={env_key: SID}, now=EARLIER)
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+
+
+class ReviewStartNotesTest(WorklogCase):
+    """Ticket 08 (Amended 2026-12-01 approved decision): `worklog start <key> review` prints Claude's
+    `SubagentHandback` host note on `--host claude` (`START_NOTES_BY_STAGE['review']`) and omits it on other hosts."""
+
+    def test_worklog_start_review_prints_claude_subagent_handback_note_only_on_claude(self):
+        from anomaly_loop.hosts.claude import hooks
+
+        with self.subTest('START_NOTES_BY_STAGE maps review to BUILD_START_NOTES'):
+            self.assertEqual(hooks.START_NOTES_BY_STAGE.get('review'), hooks.BUILD_START_NOTES)
+
+        with self.subTest(host='claude'):
+            claude_out = '\n'.join(self.start_ok('workflow-build', 'review', extra=('--host', 'claude')))
+            self.assertIn('SubagentHandback', claude_out)
+
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host):
+                lines = self.start_ok('workflow-build', 'review', extra=('--host', host))
+                self.assertEqual(len(lines), 3, lines)
+                joined = '\n'.join(lines)
+                self.assertNotIn('SubagentHandback', joined)
+                self.assertNotIn('waiting:', joined)
+
 

@@ -20,6 +20,7 @@ CONDUCT_START_NOTES = (
 )
 START_NOTES_BY_STAGE = {
     'build': BUILD_START_NOTES,
+    'review': BUILD_START_NOTES,
     'conduct': CONDUCT_START_NOTES,
 }
 
@@ -85,7 +86,7 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
 
 
 def start_notes(stage: str) -> tuple[str, ...]:
-    """Return Claude-specific start notes for `stage` (`build` or `conduct`), or `()` otherwise."""
+    """Return Claude-specific start notes for `stage` (`build`, `review`, or `conduct`), or `()` otherwise."""
     return START_NOTES_BY_STAGE.get(stage, ())
 
 

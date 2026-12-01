@@ -14,7 +14,7 @@ Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessio
 `anomaly_loop.hosts.claude.transcript`.
 """
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import constants, hosts, paths, profile
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
@@ -59,7 +59,6 @@ from .hosts.claude.transcript import (
     normalize_path,
     normalize_shape,
     normalize_word,
-    parse_ts,
     ranked,
     read_call,
     read_results,
@@ -86,15 +85,28 @@ CORE_NUMBER_FIELDS = ('wall_min', 'active_min')
 
 # ---------- row validation and host normalization ----------
 
+def parse_ts(value):
+    """Parse an ISO timestamp string into UTC epoch seconds, or None when invalid."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
 def row_host(row):
-    """Return the host name of a metrics row: legacy rows without `host` read as 'claude';
-    rows with a blank or non-string explicit `host` return None."""
+    """Return the normalized lowercase host name of a metrics row: legacy rows without `host`
+    read as 'claude'; rows with a blank or non-string explicit `host` return None."""
     if not isinstance(row, dict):
         return None
     if 'host' not in row:
         return paths.DEFAULT_HOST
     host = row.get('host')
-    return host.strip() if isinstance(host, str) and host.strip() else None
+    return host.strip().lower() if isinstance(host, str) and host.strip() else None
 
 
 def normalize_row(row):
@@ -282,8 +294,8 @@ def run_measure(args, environ):
         return 0
     if args.quiet:
         return 0
-    totals = summarize_rows(load_lines(out_path))
-    print(f"metrics: processed {result['processed']}, skipped {result['skipped']}, rows {result['rows']}")
+    totals = summarize_rows([r for r in load_lines(out_path) if row_host(r) == host_obj.name])
+    print(f"metrics: processed {result['processed']}, skipped {result['skipped']}, rows {totals['rows']}")
     print(f"range: {day(totals['first_ts'])} to {day(totals['last_ts'])}")
     print(f"weighted tokens: {totals['weighted']:,.0f}")
     if totals['seconds_by_type']:

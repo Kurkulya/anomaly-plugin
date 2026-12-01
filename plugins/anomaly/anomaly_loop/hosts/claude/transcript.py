@@ -17,7 +17,6 @@ never spans two files.
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -60,16 +59,9 @@ def iter_entries(path):
                 yield entry
 
 
-def parse_ts(value):
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.timestamp()
+def _parse_ts(value):
+    from ...metrics import parse_ts
+    return parse_ts(value)
 
 
 def subagent_files(main):
@@ -242,7 +234,7 @@ class Accumulator:
         self.unsplit_write_calls, self.unpriced_calls = 0, Counter()
 
     def add_ts(self, value):
-        epoch = parse_ts(value)
+        epoch = _parse_ts(value)
         if epoch is None:
             return
         self.epochs.append(epoch)
@@ -420,7 +412,7 @@ def scan_file(acc, path, is_main, session_id, prompts):
                 acc.add_context(entry)
             else:
                 agent = agent or entry.get('attributionAgent')
-                epoch = parse_ts(entry.get('timestamp'))
+                epoch = _parse_ts(entry.get('timestamp'))
                 if epoch is not None:
                     timed = True
                     if (previous is not None and entry.get('type') == 'user' and epoch - previous > LATE_RESUME_SECONDS

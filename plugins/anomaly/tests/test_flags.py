@@ -503,6 +503,16 @@ class UnusedSkillsTest(FlagsCase):
         ]
         self.assertEqual(self.unused(rows, host='claude'), ['## Unused plugin skills', self.OLD_LINE])
 
+    def test_unused_skills_with_only_none_skills_invoked_produces_no_removal_flags(self):
+        rows = [
+            metrics_row('g0', '2026-08-01', host='generic', wall_min=20.0, skills_invoked=None, slash_commands=None),
+            metrics_row('g1', '2026-09-21', host='antigravity', wall_min=20.0,
+                        skills_invoked=None, slash_commands=None),
+        ]
+        result = self.unused(rows, host='antigravity')
+        self.assertEqual(result, ['## Unused plugin skills', '- not checked: no measured sessions in the last 56 days'])
+        self.assertFalse(any('propose removal' in line for line in result), result)
+
 
 class RepeatedActionsTest(FlagsCase):
     def rows(self, field, *per_session, start=29):

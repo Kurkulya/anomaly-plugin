@@ -74,7 +74,7 @@ class Context:
 
     @cached_property
     def metrics_rows(self):
-        target = (self.host or paths.DEFAULT_HOST).strip()
+        target = metrics.row_host({'host': self.host or paths.DEFAULT_HOST})
         return tuple(row for row in self.all_metrics_rows if metrics.row_host(row) == target)
 
     @cached_property

@@ -133,10 +133,13 @@ def weighted_without_security(row):
     if 'tokens_by_agent' in row and row['tokens_by_agent'] is None:
         return None
     table = row.get('tokens_by_agent')
-    bucket = table.get(SECURITY_REVIEWER) if isinstance(table, dict) else None
-    if isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None:
-        return None
-    security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
+    if isinstance(table, dict) and SECURITY_REVIEWER in table:
+        bucket = table[SECURITY_REVIEWER]
+        if bucket is None or (isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None):
+            return None
+        security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
+    else:
+        security = None
     return total - (security or 0)
 
 

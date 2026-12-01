@@ -1085,6 +1085,35 @@ class MetricsHostPartitionTest(Base):
                                                '--data', str(data), '--projects', str(missing))
                 self.assertEqual((q_code, q_out, q_err), (0, '', ''))
 
+    def test_scan_on_host_without_transcript_importer_noops_and_preserves_existing_rows(self):
+        existing = self.core_row('keep-me', host='claude', weighted=42.0)
+        write_jsonl(self.out, [existing])
+        before = self.out.read_bytes()
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+
+        result = self.scan(host='antigravity')
+        self.assertEqual(result, {'processed': 0, 'skipped': 0, 'rows': 1})
+        self.assertEqual(self.out.read_bytes(), before)
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.cache.exists())
+
+    def test_measure_summary_counts_only_active_host_rows(self):
+        ag_row = self.core_row('ag-1', host='antigravity', first_ts='2025-01-01T00:00:00.000Z',
+                               last_ts='2025-01-01T01:00:00.000Z', weighted=999_999.0, skipped_entries=7,
+                               subagents={'seconds_by_type': {'Explore': 500}})
+        write_jsonl(self.out, [ag_row])
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+
+        code, out, err = run_cli('measure', '--host', 'claude', '--home', str(self.root / 'home'),
+                                 '--data', str(self.root / 'data'), '--projects', str(self.projects))
+        self.assertEqual((code, err), (0, ''))
+        lines = out.splitlines()
+        self.assertIn('metrics: processed 1, skipped 0, rows 1', lines)
+        self.assertIn('range: 2026-10-01 to 2026-10-01', lines)
+        self.assertIn('weighted tokens: 288', lines)
+        self.assertNotIn('Explore', out)
+        self.assertNotIn('not measured:', out)
+
 
 if __name__ == '__main__':
     unittest.main()

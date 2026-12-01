@@ -60,6 +60,16 @@ class RegistryTest(unittest.TestCase):
         found = verdict.resolve_metric('weighted tokens without security').read(None, None, rows, None)
         self.assertEqual((found.values, found.value), ((700.0, 900.0, 800.0), 800.0))
 
+    def test_weighted_tokens_without_security_treats_none_agent_table_or_bucket_as_unobserved(self):
+        rows = [
+            metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent=None),
+            metrics_row('s2', '2026-10-01', weighted=1000.0, tokens_by_agent={'anomaly:security': None}),
+            metrics_row('s3', '2026-10-01', weighted=1000.0, tokens_by_agent={'anomaly:security': {'weighted': None}}),
+            metrics_row('s4', '2026-10-01', weighted=1000.0, tokens_by_agent={'anomaly:security': {'weighted': 250.0}}),
+        ]
+        found = verdict.resolve_metric('weighted tokens without security').read(None, None, rows, None)
+        self.assertEqual((found.values, found.value), ((750.0,), 750.0))
+
     def test_model_weighted_tokens_per_dispatch_resolves_for_any_agent_name_and_divides_by_its_dispatches(self):
         for agent in ('anomaly:facts', 'Explore'):
             with self.subTest(agent=agent):

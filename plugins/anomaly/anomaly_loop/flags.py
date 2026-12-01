@@ -316,7 +316,9 @@ def unused_skills(context):
     repo, folder = plugin
     since = trends.window_start(context.today, UNUSED_DAYS)
     heading = '## Unused plugin skills'
-    sessions = trends.rows_in_window(context, date.min, rows=context.all_metrics_rows)
+    skill_rows = [row for row in context.all_metrics_rows
+                  if row.get('skills_invoked') is not None or row.get('slash_commands') is not None]
+    sessions = trends.rows_in_window(context, date.min, rows=skill_rows)
     if not any(day >= since for day, _ in sessions):
         return [heading, f'- not checked: no measured sessions in the last {UNUSED_DAYS} days']
     first_day = min(day for day, _ in sessions)

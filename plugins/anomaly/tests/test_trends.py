@@ -656,6 +656,24 @@ class HostPartitionAndUnobservedTest(TrendsCase):
             if matching:
                 self.assertEqual(matching, [f'- {label} - (n=0) vs - (n=0)'])
 
+    def test_mixed_case_host_normalizes_for_filtering(self):
+        build = ['implement']
+        rows = [
+            metrics_row('c1', '2026-10-01', host='Claude', wall_min=20.0, weighted=100_000, active_min=10,
+                        skills=build),
+            metrics_row('a1', '2026-10-01', host='Antigravity', wall_min=40.0, weighted=500_000, active_min=30,
+                        skills=build, by_skill={'ag-case': 500_000}),
+        ]
+        write_metrics_rows(self.home, rows)
+        lines = trends.trends_section(self.ctx(today=TODAY, host=' Antigravity '))
+        self.assertIn('- weighted tokens 500k (n=1) vs - (n=0)', lines)
+        self.assertIn('- active minutes 30 (n=1) vs - (n=0)', lines)
+        code, out, err = run_cli('digest', '--host', 'Antigravity', '--home', str(self.home),
+                                 '--user-config', str(self.root / 'user-config'),
+                                 '--plugin-root', str(self.root / 'plugin'))
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('ag-case', out)
+
 
 if __name__ == '__main__':
     unittest.main()

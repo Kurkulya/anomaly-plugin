@@ -1281,6 +1281,10 @@ class ReplayRefusalTest(ReplayCase):
             self.write_stops(**{name: 'Auto' if name == 'context_stop' else 'auto' for name, _ in constants.USER_STOPS})
             assert_cli_error(self, self.replay(), 'context_stop')
             self.assert_nothing_made()
+        with self.subTest(stop='outward_confirm left out: its core default is ask (AC-14)'):
+            self.write_stops(**{name: 'auto' for name, _ in constants.USER_STOPS if name != 'outward_confirm'})
+            assert_cli_error(self, self.replay(), 'outward_confirm')
+            self.assert_nothing_made()
         with self.subTest(stop='high_cap, no profile'):
             (self.home / 'profile.md').unlink()
             assert_cli_error(self, self.replay(), 'high_cap')

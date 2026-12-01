@@ -33,11 +33,17 @@ def hit_cap(answer: dict[str, Any], timed_out: bool) -> bool:
 
 
 def build_env(home: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Isolate anomaly home and data env vars so operator settings never leak into replay runs."""
+    """Isolate anomaly home, host, session, and data env vars so operator settings never leak into replay runs."""
     env = dict(os.environ if base_env is None else base_env)
     home_text = str(home)
     env[paths.HOME_ENV] = home_text
     env[paths.ANOMALY_HOME_ENV] = home_text
+    env[paths.HOST_ENV] = 'claude'
+    for env_name, host_name in paths.LIVE_HOST_ENVS:
+        if host_name != 'claude':
+            env.pop(env_name, None)
+    for env_name in paths.SESSION_ENVS:
+        env.pop(env_name, None)
     env.pop(paths.ANOMALY_DATA_ENV, None)
     env.pop(paths.DATA_ENV, None)
     return env

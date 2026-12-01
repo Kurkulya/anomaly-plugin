@@ -42,7 +42,8 @@ def deny_rules(files):
     for path in files:
         permissions = settings_data(path).get('permissions')
         found = permissions.get('deny') if isinstance(permissions, dict) else None
-        rules += [rule for rule in found or [] if isinstance(rule, str)]
+        if isinstance(found, list):
+            rules += [rule for rule in found if isinstance(rule, str)]
     return rules
 
 
@@ -54,6 +55,11 @@ def local_allow_rules(repo):
     return [rule for rule in found if isinstance(rule, str)] if isinstance(found, list) else []
 
 
+def _glob_pattern(text):
+    """Collapse repeated `*` before turning a `*`-glob into a regex body."""
+    return '.*'.join(re.escape(part) for part in re.sub(r'\*+', '*', text).split('*'))
+
+
 def allows_mcp_tool(rules, server, tool):
     """True when an allow rule matches the MCP tool `tool` (`<server>__<name>`): the tool name, the server name, or
     a pattern with `*` after the literal prefix `<server>__` that matches the whole tool name, each `*` any text.
@@ -62,7 +68,7 @@ def allows_mcp_tool(rules, server, tool):
     prefix = server + '__'
     return any(rule in (tool, server)
                or (rule.startswith(prefix) and '*' in rule
-                   and re.fullmatch('.*'.join(re.escape(part) for part in rule.split('*')), tool))
+                   and re.fullmatch(_glob_pattern(rule), tool))
                for rule in rules)
 
 
@@ -77,7 +83,7 @@ def deny_regex(rule):
         if pattern.endswith(suffix):
             pattern, tail = pattern[:-2], r'(?:\s.*)?'
             break
-    return re.compile('.*'.join(re.escape(part) for part in pattern.split('*')) + tail, re.S)
+    return re.compile(_glob_pattern(pattern) + tail, re.S)
 
 
 def clear_rule(repo, server=CLEAR_SERVER, tool=CLEAR_TOOL):

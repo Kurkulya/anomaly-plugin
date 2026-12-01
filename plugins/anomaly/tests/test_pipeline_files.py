@@ -379,7 +379,7 @@ class DenyShapeTest(TempPluginTest):
         self.assertEqual(deny_hits(self.root, self.RULES), [])
 
     def test_the_pipeline_files_of_this_plugin_hold_no_shape_the_readable_deny_rules_match(self):
-        files = [f for f in settings_files(os.environ, sys.platform, Path.home()) if f.is_file()]
+        files = [f for f in settings_files(os.environ, sys.platform, Path.home(), host='claude') if f.is_file()]
         rules = deny_rules(files)
         if not rules:
             self.skipTest('no readable settings file holds a deny rule')

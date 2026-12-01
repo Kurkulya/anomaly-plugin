@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -228,6 +229,34 @@ class NudgeCommandTest(NudgeCase):
                 code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
                                          '--host', host, now=NOW)
                 self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_parse_session_id_rejects_invalid_values_and_deep_json(self):
+        from anomaly_loop.hosts.claude import hooks as claude_hooks
+        self.assertEqual(claude_hooks.parse_session_id(json.dumps({'session_id': SID})), SID)
+        self.assertEqual(claude_hooks.parse_session_id(json.dumps({'session_id': 'a._:-9'})), 'a._:-9')
+        for bad in ('', ' ', 'has space', 'line1\nline2', 'trailing\n', '-leading-dash', 'x' * 81, 'bad/char', 'a;b'):
+            with self.subTest(session_id=bad):
+                self.assertIsNone(claude_hooks.parse_session_id(json.dumps({'session_id': bad})))
+        self.assertIsNone(claude_hooks.parse_session_id('[' * 2000 + ']' * 2000))
+
+    def test_read_stdin_handles_idle_pipe_and_piped_session_id_json(self):
+        r_fd, w_fd = os.pipe()
+        try:
+            with os.fdopen(r_fd, 'r', encoding='utf-8') as reader:
+                self.assertEqual(nudge._read_stdin(reader), '')
+        finally:
+            os.close(w_fd)
+
+        r_fd, w_fd = os.pipe()
+        with os.fdopen(w_fd, 'w', encoding='utf-8') as writer:
+            writer.write(json.dumps({'session_id': SID}))
+        with os.fdopen(r_fd, 'r', encoding='utf-8') as reader:
+            with mock.patch('sys.stdin', reader):
+                code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                         '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        payload = json.loads(out)
+        self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
 
 
 class HookFileTest(unittest.TestCase):

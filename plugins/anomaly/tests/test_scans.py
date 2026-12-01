@@ -41,6 +41,24 @@ class ClaudeSettingsScanTest(unittest.TestCase):
         self.assertFalse(settings_scan.allows_mcp_tool(['mcp__*', '*'], CLEAR_SERVER, CLEAR_TOOL))
         self.assertEqual(settings_scan.clear_rule(self.repo), {})
 
+    def test_deny_rules_ignores_non_list_deny_and_collapses_repeated_stars(self):
+        settings_scan = importlib.import_module('anomaly_loop.hosts.claude.settings_scan')
+        bad_str = self.root / 'str-deny.json'
+        bad_dict = self.root / 'dict-deny.json'
+        good = self.root / 'good.json'
+        write_text(bad_str, json.dumps({'permissions': {'deny': 'Bash(rm -rf *)'}}))
+        write_text(bad_dict, json.dumps({'permissions': {'deny': {'Bash(rm)': True}}}))
+        write_text(good, json.dumps({'permissions': {'deny': ['Bash(node *-e*)']}}))
+        self.assertEqual(settings_scan.deny_rules([bad_str, bad_dict, good]), ['Bash(node *-e*)'])
+
+        stars = '*' * 40
+        self.assertTrue(settings_scan.allows_mcp_tool([f'{CLEAR_SERVER}__{stars}session'], CLEAR_SERVER, CLEAR_TOOL))
+        self.assertFalse(settings_scan.allows_mcp_tool([f'{CLEAR_SERVER}__{stars}nope'], CLEAR_SERVER, CLEAR_TOOL))
+        regex = settings_scan.deny_regex(f'Bash(node {stars}-e{stars})')
+        self.assertIsNotNone(regex)
+        self.assertTrue(regex.fullmatch('node --flag -e "x"'))
+        self.assertFalse(regex.fullmatch('node ' + 'a' * 100))
+
     def test_scans_delegates_settings_scanning_through_active_host(self):
         """AC-11: scans.py delegates Claude settings lookup to hosts/claude/settings_scan.py; non-Claude hosts scan none."""
         config_dir = self.root / 'claude-cfg'

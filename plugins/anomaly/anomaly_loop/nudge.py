@@ -1,6 +1,6 @@
 """The weekly nudge: one line for the user, in the first session of an ISO week, when something needs them.
 
-The plugin's SessionStart hook (hooks/hooks.json, startup only) runs `anomaly nudge`. It says
+The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
 experiment is due (trends.experiment_due, the same rule as the digest), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the
@@ -11,9 +11,9 @@ command runs in that ISO week, whether or not it had anything to say, so the que
 once a week. A marker that cannot be read counts as not set. The week is marked before the
 anomalies are read, so a file that cannot be read is reported once a week, not at every startup.
 
-Output: a single JSON object `{"systemMessage": "<line>"}`. For SessionStart, Claude Code adds
-plain stdout to the model's context, which would cost tokens; `systemMessage` is shown to the user
-only.
+Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user only when
+a weekly nudge fires) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
+from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
 """
 import json
 import sys
@@ -80,11 +80,26 @@ def _read_stdin(stream):
             return stream.read()
         if sys.platform == 'win32':
             import ctypes
+            from ctypes import wintypes
             import msvcrt
-            handle = msvcrt.get_osfhandle(fd)
-            if ctypes.windll.kernel32.GetFileType(handle) == 3:
-                avail = ctypes.c_ulong()
-                if ctypes.windll.kernel32.PeekNamedPipe(handle, None, 0, None, ctypes.byref(avail), None) and avail.value == 0:
+            kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            get_file_type = kernel32.GetFileType
+            get_file_type.argtypes = [wintypes.HANDLE]
+            get_file_type.restype = wintypes.DWORD
+            peek_named_pipe = kernel32.PeekNamedPipe
+            peek_named_pipe.argtypes = [
+                wintypes.HANDLE,
+                wintypes.LPVOID,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.POINTER(wintypes.DWORD),
+            ]
+            peek_named_pipe.restype = wintypes.BOOL
+            handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+            if get_file_type(handle) == 3:
+                avail = wintypes.DWORD()
+                if peek_named_pipe(handle, None, 0, None, ctypes.byref(avail), None) and avail.value == 0:
                     return ''
         else:
             import select

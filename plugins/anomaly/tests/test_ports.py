@@ -1198,14 +1198,16 @@ class HostScopedPortsTest(PortsCase):
     def test_mixed_case_host_and_empty_model_keys_normalize_cleanly(self):
         """Mixed-case host names and empty/None inputs normalize to lowercase keys without malformed models.<key>."""
         self.assertEqual(ports.model_keys_for('Antigravity'), ('models.antigravity',))
-        self.assertEqual(ports.model_keys_for('CODEX'), ('models.generic', 'models.codex'))
+        self.assertEqual(ports.model_keys_for('CODEX'), ('models.codex',))
+        self.assertEqual(ports.model_keys_for('CURSOR'), ('models.generic', 'models.cursor'))
         self.assertEqual(ports.model_keys_for(''), ('models.generic',))
         self.assertEqual(ports.model_keys_for(None), ('models.generic',))
 
         self.write_profile(
             'models.antigravity:', '  explore: flash_lite',
             'models.generic:', '  explore: fast', '  implement: base medium',
-            'models.codex:', '  implement: codex-1 high',
+            'models.codex:', '  implement: gpt-5-codex high',
+            'models.cursor:', '  implement: cursor-1 high',
         )
         code, out, err = self.run_ports('--host', 'Antigravity')
         self.assertEqual((code, err), (0, ''), out)
@@ -1213,30 +1215,34 @@ class HostScopedPortsTest(PortsCase):
 
         code, out, err = self.run_ports('--host', 'CODEX')
         self.assertEqual((code, err), (0, ''), out)
-        models = self.section(parse(out), 'model')
-        self.assertEqual(models['explore'], ('fast', 'profile'))
-        self.assertEqual(models['implement'], ('codex-1 high', 'profile'))
+        self.assertEqual(self.section(parse(out), 'model')['implement'], ('gpt-5-codex high', 'profile'))
 
-    def test_fallback_host_merges_host_models_over_models_generic(self):
-        """A fallback host like --host codex merges models.codex: over models.generic: in profile and repo override."""
-        self.write_profile(
-            'models.generic:', '  explore: fast', '  implement: base medium',
-            'models.codex:', '  implement: codex-1 high',
-        )
-        code, out, err = self.run_ports('--host', 'codex')
+        code, out, err = self.run_ports('--host', 'CURSOR')
         self.assertEqual((code, err), (0, ''), out)
         models = self.section(parse(out), 'model')
         self.assertEqual(models['explore'], ('fast', 'profile'))
-        self.assertEqual(models['implement'], ('codex-1 high', 'profile'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
+
+    def test_fallback_host_merges_host_models_over_models_generic(self):
+        """A fallback host like --host cursor merges models.cursor: over models.generic: in profile and repo override."""
+        self.write_profile(
+            'models.generic:', '  explore: fast', '  implement: base medium',
+            'models.cursor:', '  implement: cursor-1 high',
+        )
+        code, out, err = self.run_ports('--host', 'cursor')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('fast', 'profile'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
         self.assertEqual(models['digest'], ('default', 'core default'))
 
-        self.write_override('demo', 'models.codex:', '  explore: codex-mini')
-        code, out, err = self.run_ports('--host', 'codex')
+        self.write_override('demo', 'models.cursor:', '  explore: cursor-mini')
+        code, out, err = self.run_ports('--host', 'cursor')
         self.assertEqual((code, err), (0, ''), out)
         self.assertNotIn('repo unknown', out)
         models = self.section(parse(out), 'model')
-        self.assertEqual(models['explore'], ('codex-mini', 'override'))
-        self.assertEqual(models['implement'], ('codex-1 high', 'profile'))
+        self.assertEqual(models['explore'], ('cursor-mini', 'override'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
 
     def test_antigravity_repo_override_supports_whole_key_and_per_role_none(self):
         """Repo override supports per-role none and whole-key models.antigravity: none resets."""

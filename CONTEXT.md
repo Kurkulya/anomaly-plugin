@@ -33,7 +33,8 @@
 | **log** | A work unit's `log.md`: events only, for people and agents, with no cost numbers. Written only by `anomaly log add`. | journal, digest |
 | **risk area** | A kind of change that makes the security review join a ticket's review: auth; input parsing and execution; secrets or config; dependencies; network calls (core globs in `constants.RISK_AREAS`), plus the extra `risk_patterns` of the repo layer. `risk <range>` names the matched areas and files. | security zone |
 | **port** | A named extension point of the pipeline with one fixed mode (add, extend or replace) and a core default that works with an empty profile. | hook (that is a Claude Code feature) |
-| **adapter** | The environment value or tool the profile, or a repository's override file, injects into a port, such as an environment implementer agent or MR tool. | plugin, integration |
+| **adapter** | The environment value or tool the profile, or a repository's override file, injects into a port, such as an environment implementer agent or MR tool. | plugin, integration, host |
+| **host** | The AI runtime (`claude`, `antigravity`, `codex`, `cursor`, `generic`) that loads skills and runs commands, implemented under `anomaly_loop/hosts/<host>/`. Distinct from an **adapter** (which is a `ports.py` environment value). | adapter, provider (that is a model vendor) |
 | **core default** | What a port does when neither the override file nor the profile names an adapter, or the override file sets `none`, written in the plugin's own words. | fallback |
 | **model role** | A kind of dispatch that the `models` key maps to one model, and optionally an effort. | role (alone), agent model |
 | **base branch** | The branch a work unit's integration branch is cut from: the repo layer's `base` key, else the branch `origin/HEAD` points at, else `main`. `ports` prints it as `repo base`. | a ticket's `Base:` line (that holds the **integration branch**) |
@@ -55,16 +56,13 @@
 | **plan gate** | The `spec` or `tickets` review mode that ends `specify` or `slice`; it stops only on a Blocker. | plan-sanity, claim check (for the whole gate) |
 | **frontier** | The tickets of a work unit whose blockers are all done, that are neither done nor in progress, and that wait for no person; only a `ready-for-agent` ticket counts. | queue, backlog (that is the anomaly list) |
 | **wave** | One round of frontier tickets run together, one after another or in parallel. | batch, round (that is a review round) |
-| **wave report** | The 5-line chat summary `conduct` prints after a wave: done, failed, open, next, cost; from the `report` field of `conduct next`, or `conduct status`. | digest (that is the backlog digest command and an Avoid word for **log**) |
+| **wave report** | The 5-line chat summary `conduct` prints after a wave: done, failed, open, next, cost; from the `report` field of `conduct next`. | digest (that is the backlog digest command and an Avoid word for **log**) |
 | **MR** | The one merge request of a work unit (a pull request on GitHub), opened as a draft and made ready through `ship`. | PR (in plugin text) |
 | **stack profile** | One file per stack (language and test runner) in a skill's `reference/stacks/` that gives the commands and greps the skill runs on that stack; a stack with no file gets a drafted one. | profile (alone; that is the environment mapping) |
 | **lock** | A guard that stops an architecture finding from coming back: an import or lint rule at error level, or a failing test. | guard rail |
 | **cover** | The kept test that a test cut relies on: it must fail on each break of the cut test's behaviour. | replacement |
 | **break** | One deliberate code change, written by hand, that a cut's cover must fail on; one run against one break is a **break probe**. | mutant (unless the repo's mutation tool made it), probe (alone; the reference (`docs/reference.md`) uses "mutation probe" and "probe edit") |
 | **addendum** | One rule line in a user's addenda file in home, tied to one experiment, that adds to or narrows one plugin skill or agent (ADR-0023). | patch, override, local rule |
-| **upstream report** | Opt-in text an installed-copy user sends to the plugin's repository as a GitHub issue or a +1 comment, in one of two lanes (ADR-0024). | report (alone), telemetry, issue (alone) |
-| **defect report** | The upstream report lane for a plugin fault, sent with no experiment. | bug report |
-| **tuning report** | The upstream report lane for a kept addendum, sent with its experiment result. | patch report |
 | **progress** | A work unit's current state in one report: its last ended stage, wave, tickets, MR gate and cost, for a UI to draw. `progress --json` prints it (ADR-0025). | status, dashboard, digest |
 | **finish fix branch** | The one branch `conduct` step 18 cuts off the integration tip for the fixes of the cumulative review, merged back with `--no-ff`. | fix group, fixes branch |
 | **proof kind** | What proves an AC: `behaviour` (an automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc that is the deliverable). App output text is `behaviour`. An AC line carries it as a tag, `- AC-n [look]:`; an untagged AC is `behaviour` (ADR-0029). | claim type, AC type, text kind |
@@ -85,7 +83,7 @@
 | **full mode** | A `decide` run with one research agent per topic and all 3 stress lenses (ADR-0041). | deep mode, complete mode |
 | **plain change** | A speed change that keeps every agent's inputs and steps the same; it is proven by a direct timing or behaviour test and merges with no A/B replay (ADR-0043). | non-lever, mechanical change |
 | **measured lever** | A lever judged by a direct measure declared before it merges and a calendar guard declared at calibrate after it, instead of an A/B replay (ADR-0047); the bundles are one; the fresh fixer is not, it is a cost lever that merges on a declared dispatch metric (ADR-0048). | small lever, plain lever |
-| **late resume** | A SendMessage resume of a subagent that comes more than 5 minutes after its last turn, so a 5-minute prompt cache has expired and the context is written again; `measure` counts it per agent from the spawn's entry timestamps (`LATE_RESUME_SECONDS`). | cold resume, cache miss |
+| **late resume** | A host-gated resume of a subagent (when `host subagent_resume = true`) that comes more than 5 minutes after its last turn, so a 5-minute prompt cache has expired and the context is written again; `measure` counts it per agent from the spawn's entry timestamps (`LATE_RESUME_SECONDS`). | cold resume, cache miss |
 | **side file** | A file in a skill's folder, linked from its SKILL.md and read only when the step that links it runs (for example `skills/conduct/PARALLEL.md`). | sub-skill, include file |
 | **actor budget** | The byte limit on the sum of the plugin files one actor (main window, runner, reviewer, implementer, fix, ui-check, helpers) loads in a run: the summed size plus 10% headroom, in `SkillFileTest.ACTOR_BUDGETS`. Growth past it is a user-approved raise; no equal cut (ADR-0050). | per-file cap, byte plan |
 | **copy check** | The check that each block a ticket copies from `decisions.md` or `stories.md` still matches its source (ADR-0051). | drift check, sync check |

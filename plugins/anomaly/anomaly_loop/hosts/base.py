@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -21,6 +22,8 @@ class PackagingSpec:
     skills_dir: str = ''
     agents_dir: str = ''
     strip_frontmatter_keys: tuple[str, ...] = ()
+    map_frontmatter_keys: Mapping[str, str] = MappingProxyType({})
+    extra_skills_dirs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

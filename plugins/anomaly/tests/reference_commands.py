@@ -6,11 +6,12 @@ import argparse
 import sys
 from pathlib import Path
 
-INTRO = """The skills run these; they are also usable by hand: `python plugins/anomaly/scripts/anomaly.py <command> ...`.
-Every command takes `--home <dir>`, and the ones that keep state take `--data <dir>` (see Configuration
-for the fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
+INTRO = """The skills run these via `anomaly <command> ...` (installed from the root `pyproject.toml`, or
+`python plugins/anomaly/scripts/anomaly.py <command> ...` without an install).
+Every command takes `--home <dir>`, `--data <dir>`, and `--host <host>` (see Configuration for the
+fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
 which a test checks against the names each module registers); `--help` and an unknown command load every
-module, so both still list every command. `anomaly.py <command> --help` lists the options of a command.
+module, so both still list every command. `anomaly <command> --help` lists the options of a command.
 The lines below are the help text of the parser, one line per command, with the actions of a command after
 its name."""
 

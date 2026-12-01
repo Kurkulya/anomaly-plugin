@@ -17,8 +17,8 @@ from .files import RecordError, read_input
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
 OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
-                 'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.generic',
-                 'user_stops', 'key_line', 'adr_folder', 'mr_lines')
+                 'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
+                 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines')
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 

@@ -2400,6 +2400,23 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/review/plan-spec.md'), [r'mechanism', r'librar', r'installed[^.;]*source|source[^.;]*installed|rule sentence', r'\bBlocker\b'],
                  'no plan-spec.md sentence makes a D-n naming a library mechanism cite the installed source, else a Blocker')
 
+    def test_conduct_and_ship_show_the_branch_and_commit_subjects_before_the_first_push_of_a_unit_and_wait_for_a_yes_and_later_pushes_do_not_stop(self):
+        """AC-15, D-4, D-38: the `outward_confirm` stop at the first push of a unit."""
+        for part in ('skills/conduct/SKILL.md', 'skills/ship/SKILL.md'):
+            sentences = self.sentences(part)
+            with self.subTest(skill=part):
+                self.one(sentences, [r'outward_confirm', r'first push', r'log\.md', r'\bbranch\b', r'commit subjects', r'\byes\b'],
+                         f'no sentence of {part} shows the branch and commit subjects before the first push and waits for a yes')
+                self.one(sentences, [r'later push', r'\b(?:not|no|never)\b'], f'no sentence of {part} says later pushes of the unit do not stop')
+
+    def test_ship_shows_the_exact_mr_title_and_body_before_mr_put_and_before_mr_ready_and_waits_for_a_yes_and_auto_skips_the_stops(self):
+        """AC-16, D-4, D-38."""
+        sentences = self.sentences('skills/ship/SKILL.md')
+        self.one(sentences, [r'outward_confirm', r'mr put', r'mr ready', r'\btitle\b', r'\bbody\b', r'\bexact\b', r'\byes\b'],
+                 'no ship sentence shows the exact MR title and body before mr put and mr ready and waits for a yes')
+        self.one(sentences, [r'outward_confirm', r'mr put', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
+        self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
+
 
 if __name__ == '__main__':
     unittest.main()

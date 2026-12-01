@@ -162,7 +162,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
-| `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
+| `user_stops` | optional: seven user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
@@ -406,6 +406,7 @@ user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
+user_stop outward_confirm = ask [core default]
 budget mr_lines = 1500 [core default]
 ```
 
@@ -419,7 +420,7 @@ the tokens that name something else).
 ## User stops
 
 A **user stop** is a place where a skill stops for the user. The `user_stops:` key, in
-`profile.md` or a repository's override file, sets six of them to `auto` or `ask`
+`profile.md` or a repository's override file, sets seven of them to `auto` or `ask`
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)), one `name: value` per indented line,
 with a space after the colon:
 
@@ -437,11 +438,12 @@ user_stops:
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
+| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
 name, a value other than `auto` or `ask`, or a line without a name (`high_cap:ask`, or a value on
-the key line), stops `ports` with one `anomaly:` line that names it, its file, the six names and
+the key line), stops `ports` with one `anomaly:` line that names it, its file, the seven names and
 the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
 with the user; interview, specify, slice and explore keep every stop.

@@ -6,8 +6,9 @@ from typing import Any
 
 from ...constants import (MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, OVERRIDING_ENV,
                           SPAWN_DEPTH_ENV)
-from ..base import HostCapabilities, HooksSpec, PackagingSpec, ReplayRunner, valid_model_with_effort
+from ..base import HostCapabilities, HooksSpec, PackagingSpec, ReplayRunner, TranscriptImporter, valid_model_with_effort
 from . import hooks, replay, settings_scan
+from .transcript import ClaudeTranscriptImporter
 
 ROLE_DEFAULTS = {role: default for role, default in MODEL_ROLES if role not in MODEL_FALLBACKS}
 MODEL_HINT = f'must be a model, or a model and an effort ({", ".join(MODEL_EFFORTS)})'
@@ -28,7 +29,7 @@ class ClaudeHost:
     name: str = 'claude'
     packaging: PackagingSpec = PackagingSpec(skills_dir='.claude/skills', agents_dir='.claude/agents')
     hooks: HooksSpec = hooks.HOOKS
-    transcript: None = None
+    transcript: TranscriptImporter = ClaudeTranscriptImporter()
     capabilities: HostCapabilities = HostCapabilities(subagent_resume=True, nested_subagents=True)
     role_defaults: Mapping[str, str] = MappingProxyType(ROLE_DEFAULTS)
     replay: ReplayRunner = replay.REPLAY

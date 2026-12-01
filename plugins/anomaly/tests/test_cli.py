@@ -2456,5 +2456,44 @@ class RemovedCommandsTest(unittest.TestCase):
             assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
 
 
+class RuleBlocksAndBudgetsTest(unittest.TestCase):
+    """AC-12 (D-8): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
+
+    def test_rule_sentences_splits_on_block_boundaries_without_splitting_periods_or_semicolons_and_keeps_actor_budgets_enforced(self):
+        """AC-12, D-8: `rule_sentences` splits on bullet (`- `, `* `), numbered-step (`1. `, `2. `), and paragraph
+        (`\\n\\n`) boundaries rather than `. ` and `; `, while `SkillFileTest.ACTOR_BUDGETS` remains non-empty and
+        enforced."""
+        text = (
+            'First paragraph one. First paragraph two; with semicolon.\n\n'
+            'Second paragraph one. Second paragraph two.\n'
+            '- Dash bullet one.\n  Dash bullet two; with semicolon.\n'
+            '* Star bullet one. Star bullet two.\n'
+            '1. Step one first. Step one second; with semicolon.\n'
+            '2. Step two first. Step two second.'
+        )
+        with self.subTest('splits on paragraph, bullet, and numbered-step boundaries only'):
+            self.assertEqual(rule_sentences(text), [
+                'First paragraph one. First paragraph two; with semicolon.',
+                'Second paragraph one. Second paragraph two.',
+                'Dash bullet one. Dash bullet two; with semicolon.',
+                'Star bullet one. Star bullet two.',
+                'Step one first. Step one second; with semicolon.',
+                'Step two first. Step two second.',
+            ])
+        with self.subTest('SkillFileTest.ACTOR_BUDGETS remains non-empty and enforced'):
+            self.assertTrue(SkillFileTest.ACTOR_BUDGETS)
+            for actor, entry in SkillFileTest.ACTOR_BUDGETS.items():
+                self.assertIsInstance(entry['budget'], int, actor)
+                self.assertGreater(entry['budget'], 0, actor)
+                self.assertTrue(entry['files'], actor)
+            passing = unittest.TestResult()
+            SkillFileTest('test_every_actor_stays_within_its_budget').run(passing)
+            self.assertTrue(passing.wasSuccessful(), passing.failures or passing.errors)
+            over_budget = unittest.TestResult()
+            with mock.patch.dict(SkillFileTest.ACTOR_BUDGETS, {'main': {**SkillFileTest.ACTOR_BUDGETS['main'], 'budget': 0}}):
+                SkillFileTest('test_every_actor_stays_within_its_budget').run(over_budget)
+            self.assertFalse(over_budget.wasSuccessful(), 'ACTOR_BUDGETS check did not fail when budget was exceeded')
+
+
 if __name__ == '__main__':
     unittest.main()

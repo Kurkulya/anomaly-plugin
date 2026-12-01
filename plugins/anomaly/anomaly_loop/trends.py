@@ -117,11 +117,12 @@ def window_start(today, length):
     return today - timedelta(days=length - 1)
 
 
-def rows_in_window(context, since):
+def rows_in_window(context, since, rows=None):
     """(day, row) for the metrics rows whose session started from `since` to context.today, the
     day in the clock of context.now (session_day). Sessions without a usable start time, or
-    after today, are in no window."""
-    days = ((session_day(row, context.now.tzinfo), row) for row in context.metrics_rows)
+    after today, are in no window. Defaults to `context.metrics_rows` (filtered to `context.host`)."""
+    source = context.metrics_rows if rows is None else rows
+    days = ((session_day(row, context.now.tzinfo), row) for row in source)
     return [(day, row) for day, row in days if day is not None and since <= day <= context.today]
 
 

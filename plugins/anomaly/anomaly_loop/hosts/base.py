@@ -1,6 +1,8 @@
 """Pure-data 5-plug Host protocol for AI runtime integrations (ADR-0055, D-10)."""
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+import re
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -30,10 +32,19 @@ class HooksSpec:
 
 @runtime_checkable
 class TranscriptImporter(Protocol):
-    """Plug 3: optional host transcript importer (populated in Phase 2)."""
+    """Plug 3: optional host transcript importer."""
 
-    def summarize(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        """Return pure summary rows without I/O side effects."""
+    def list_sessions(self, root: Path) -> Iterable[tuple[str, Path, list[Path]]]:
+        """Yield `(project_dir, main_path, subagent_paths)` descriptors under `root`."""
+        ...
+
+    def session_stamp(self, main: Path, subs: Sequence[Path]) -> dict[str, list[int]]:
+        """Return a comparable file-modification stamp for one session without side effects."""
+        ...
+
+    def summarize(self, session_id: str, project_dir: str, main: Path, subs: Sequence[Path],
+                  ticket_key: re.Pattern[str]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        """Return `(row, prompts)` for one session without writing files or stdout."""
         ...
 
 

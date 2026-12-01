@@ -125,12 +125,22 @@ def row_metric(measure):
 def weighted_without_security(row):
     """A row's weighted tokens less the security reviewer's entry in `tokens_by_agent` (keyed by the
     transcript's attributionAgent); a row without that entry, or without the table, keeps its whole
-    weighted tokens: measure writes the table on every row, so no entry means no security tokens."""
+    weighted tokens: measure writes the table on every row, so no entry means no security tokens.
+    An explicit `None` capability value stays unobserved (None)."""
     total = trends.weighted_tokens(row)
+    if total is None:
+        return None
+    if 'tokens_by_agent' in row and row['tokens_by_agent'] is None:
+        return None
     table = row.get('tokens_by_agent')
-    bucket = table.get(SECURITY_REVIEWER) if isinstance(table, dict) else None
-    security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
-    return None if total is None else total - (security or 0)
+    if isinstance(table, dict) and SECURITY_REVIEWER in table:
+        bucket = table[SECURITY_REVIEWER]
+        if bucket is None or (isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None):
+            return None
+        security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
+    else:
+        security = None
+    return total - (security or 0)
 
 
 def merged_by_session(home):

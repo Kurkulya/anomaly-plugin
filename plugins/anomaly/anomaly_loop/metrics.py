@@ -624,7 +624,7 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
         processed += 1
     ordered = sort_rows(rows.values())
     write_lines(out_path, [dump(r) for r in ordered])
-    cache = prune_prompts(load_lines(cache_path), replaced, now) + prune_prompts(new_prompts, set(), now)
+    cache = prune_prompts(load_lines(cache_path), replaced, now) + prune_prompts(new_prompts, set(), now) if prompt_excerpts == 'on' else []
     write_lines(cache_path, [dump(p) for p in cache])
     write_lines(state_path, [dump(new_state)])
     return {'processed': processed, 'skipped': skipped, 'rows': len(ordered)}

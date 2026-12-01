@@ -842,7 +842,7 @@ class PromptExcerptsOptInTest(unittest.TestCase):
 
 class RedactTest(unittest.TestCase):
     def test_short_key_equals_value_credentials_caught_by_privacy_are_removed(self):
-        """AC-20, D-8: shapes `privacy.CREDENTIAL` refuses that the keyword rule of `redact` misses."""
+        """AC-20, D-8: shapes `metrics.CREDENTIAL` refuses that the keyword rule of `redact` misses."""
         for source, value in (('pw=s3cr3t7', 's3cr3t7'), ('api_key=zx81', 'zx81'), ('passwd: hunter2', 'hunter2')):
             with self.subTest(source=source):
                 text = metrics.redact(f'deploy with {source} then run tests')
@@ -995,6 +995,15 @@ class ScanTest(Base):
         self.scan(prompt_excerpts='on')
         texts = sorted(r['text'] for r in self.read_cache())
         self.assertEqual(texts, ['kept', 'newer', 'recent one'])
+
+    def test_scan_with_excerpts_off_empties_a_prompt_cache_filled_before(self):
+        """D-43 (Amended 2026-12-02): excerpts kept before the change or before a switch to off go at the next run."""
+        self.session([user(ts(0, day=3), 'recent one'), assistant(ts(1, day=3), 'm1')])
+        keep = {'session_id': 'keep', 'ts': '2026-10-02T00:00:00.000Z', 'text': 'kept'}
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text(json.dumps(keep) + '\n', encoding='utf-8')
+        self.scan()
+        self.assertEqual(self.read_cache(), [])
 
     def test_cli_rejects_missing_command(self):
         code, _, err = run_cli()

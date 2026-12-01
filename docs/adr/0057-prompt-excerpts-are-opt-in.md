@@ -14,6 +14,7 @@ At commit `52982409`, the start hook runs `measure --quiet` (`plugins/anomaly/ho
 
 - New optional profile key `prompt_excerpts` (`on` | `off`, default `off`), in `OPTIONAL_KEYS` (`plugins/anomaly/anomaly_loop/profile.py:19`).
 - Off: no excerpt is written. On: excerpts as today, with the `privacy.py` credential shapes removed too.
+- With excerpts off, `measure` empties the prompt cache, so excerpts kept earlier go at the next run.
 - The README names the all-project scan and the opt-in key.
 
 ## Why

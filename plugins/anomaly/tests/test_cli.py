@@ -113,25 +113,21 @@ class SkillFileTest(unittest.TestCase):
                  **dict.fromkeys(['implement', 'test-writer', 'fix'], build_tools),
                  'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
                  'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
-                 'ui-check': None}   # AC-13, D-22: no tools line, so it inherits the host's browser tools; the denials are in the test below
+                 'ui-check': ['Read', 'Write', 'Bash', 'Skill', 'mcp__Claude_Browser__*', 'mcp__playwright__*', 'mcp__claude-in-chrome__*']}   # AC-24, D-40, D-52: named browser tools, no Edit
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
             fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
             with self.subTest(agent=path.stem):
                 self.assertEqual(fields.get('name'), path.stem)
-                if tools[path.stem] is None:
-                    self.assertNotIn('tools', fields)
-                else:
-                    self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
+                self.assertEqual([tool.strip() for tool in fields.get('tools', '').split(',')], tools[path.stem])
                 self.assertNotIn('model', fields)
 
-    def test_the_ui_check_agent_denies_edit_and_notebook_edit(self):
-        """AC-13, D-22, Amended 2026-10-27: agents/ui-check.md sets no `tools` line (checked in the agents test above) and
-        denies Edit and NotebookEdit through `disallowedTools`, Write stays allowed (the walkthrough writes its report)."""
+    def test_the_ui_check_agent_lists_its_tools_and_has_no_disallowed_tools_line(self):
+        """AC-24, D-40, D-52: agents/ui-check.md names its tools (checked in the agents test above) and sets no `disallowedTools` line."""
         path = PLUGIN / 'agents' / 'ui-check.md'
         self.assertTrue(path.is_file(), 'agents/ui-check.md is missing')
         fields = frontmatter.split(path.read_text(encoding='utf-8'))[0]
-        self.assertEqual({tool.strip() for tool in fields.get('disallowedTools', '').split(',')}, {'Edit', 'NotebookEdit'})
+        self.assertNotIn('disallowedTools', fields)
 
     def test_the_stress_agent_file_holds_each_of_the_three_lenses(self):
         """AC-9, D-7, D-17: one sentence of the agent body (not the frontmatter description) states each lens."""

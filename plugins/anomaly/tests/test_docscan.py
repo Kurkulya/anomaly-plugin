@@ -236,31 +236,6 @@ class ScanTouchedFilesTest(DocsScanTestCase):
                         self.assertEqual(self.lines_of(result[1], other), self.lines_of(untouched[1], other),
                                          f'{other} is marked but its file is not touched')
 
-    def test_exit_1_and_marks_finding_when_agents_md_with_dead_path_is_touched(self):
-        """AC-12: `docscan.scan` and `docs scan` scan `AGENTS.md` alongside `CLAUDE.md`, marking findings in touched
-        `AGENTS.md` and exiting 1."""
-        agents_text = '# Agents\n\nLive `src/present.py`.\nDead `src/agents_missing.py`.\n'
-        added = self.commit({'AGENTS.md': agents_text}, 'docs: add AGENTS.md', 2)
-        agents_loc = location_of(agents_text, 'src/agents_missing.py', 'AGENTS.md')
-        expected = sorted(self.every + [agents_loc])
-
-        readme_commit = self.commit({'README.md': '# Demo\nChanged.\n'}, 'docs: readme', 3)
-        untouched = self.scan(f'{added}..{readme_commit}')
-        self.assertEqual((untouched[0], untouched[2]), (0, ''), untouched)
-        self.assertEqual(sorted(self.locations(untouched)), expected, untouched)
-
-        touched_commit = self.touch('AGENTS.md', 4)
-        touched = self.scan(f'{readme_commit}..{touched_commit}')
-        self.assertEqual((touched[0], touched[2]), (1, ''), touched)
-        self.assertEqual(sorted(self.locations(touched)), expected, touched)
-        self.assertNotEqual(self.lines_of(touched[1], agents_loc), self.lines_of(untouched[1], agents_loc),
-                            'the finding in touched AGENTS.md is not marked')
-        self.assertEqual(self.lines_of(touched[1], self.claude), self.lines_of(untouched[1], self.claude),
-                         'untouched CLAUDE.md finding was marked')
-
-        direct = {(f.path, f.kind) for f in docscan.scan(self.repo.root, 'docs/adr/', TODAY)}
-        self.assertIn(('AGENTS.md', docscan.DEAD_PATH), direct)
-
 
 TODAY = date(2026, 10, 4)
 

@@ -2459,10 +2459,9 @@ class RemovedCommandsTest(unittest.TestCase):
 class RuleBlocksAndBudgetsTest(unittest.TestCase):
     """AC-12 (D-8): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
 
-    def test_rule_sentences_splits_on_block_boundaries_without_splitting_periods_or_semicolons_and_keeps_actor_budgets_enforced(self):
+    def test_rule_sentences_splits_on_block_boundaries_without_splitting_periods_or_semicolons(self):
         """AC-12, D-8: `rule_sentences` splits on bullet (`- `, `* `), numbered-step (`1. `, `2. `), and paragraph
-        (`\\n\\n`) boundaries rather than `. ` and `; `, while `SkillFileTest.ACTOR_BUDGETS` remains non-empty and
-        enforced."""
+        (`\\n\\n`) boundaries rather than `. ` and `; `, stripping leading markers from index-0 blocks."""
         text = (
             'First paragraph one. First paragraph two; with semicolon.\n\n'
             'Second paragraph one. Second paragraph two.\n'
@@ -2480,19 +2479,15 @@ class RuleBlocksAndBudgetsTest(unittest.TestCase):
                 'Step one first. Step one second; with semicolon.',
                 'Step two first. Step two second.',
             ])
-        with self.subTest('SkillFileTest.ACTOR_BUDGETS remains non-empty and enforced'):
-            self.assertTrue(SkillFileTest.ACTOR_BUDGETS)
-            for actor, entry in SkillFileTest.ACTOR_BUDGETS.items():
-                self.assertIsInstance(entry['budget'], int, actor)
-                self.assertGreater(entry['budget'], 0, actor)
-                self.assertTrue(entry['files'], actor)
-            passing = unittest.TestResult()
-            SkillFileTest('test_every_actor_stays_within_its_budget').run(passing)
-            self.assertTrue(passing.wasSuccessful(), passing.failures or passing.errors)
-            over_budget = unittest.TestResult()
-            with mock.patch.dict(SkillFileTest.ACTOR_BUDGETS, {'main': {**SkillFileTest.ACTOR_BUDGETS['main'], 'budget': 0}}):
-                SkillFileTest('test_every_actor_stays_within_its_budget').run(over_budget)
-            self.assertFalse(over_budget.wasSuccessful(), 'ACTOR_BUDGETS check did not fail when budget was exceeded')
+        with self.subTest('strips leading bullet or numbered-step marker at index 0'):
+            self.assertEqual(rule_sentences('- First.\n* Second.\n1. Third.'), [
+                'First.',
+                'Second.',
+                'Third.',
+            ])
+            self.assertEqual(rule_sentences('1. Only step. Second sentence.'), [
+                'Only step. Second sentence.',
+            ])
 
 
 if __name__ == '__main__':

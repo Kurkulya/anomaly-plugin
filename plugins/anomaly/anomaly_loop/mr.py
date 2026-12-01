@@ -454,7 +454,7 @@ def check_same_mr(tool, project, number, link, repo, environ):
     """Refuse (before a change) an MR line that is not this repository's MR of the current branch: the MR the
     origin project answers for `number` must have the link of the MR line, and its source branch must be the
     current branch. A link of another project, or a stale or hand-written one, never changes another MR."""
-    shown, _, _, source = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
+    shown, _, _, source, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
     if shown.rstrip('/').lower() != link.rstrip('/').lower():
         raise RecordError(f'the MR line names {link}, but merge request {number} of the origin project is {shown}; '
                           'it is not an MR of this repository')
@@ -561,8 +561,8 @@ def run_ready(args, environ):
 
 def run_show(args, environ):
     tool, project, number, *_ = existing_mr(args, environ)
-    link, state, draft, _ = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
-    print(f'{link}\nstate: {state}{", draft" if draft else ""}')
+    link, state, draft, _, mergeable = ports.call_tool(ADAPTER_ERRORS, tool.view_mr, project, number, environ=environ)
+    print(f'{link}\nstate: {state}{", draft" if draft else ""}\nmergeable: {mergeable}')
     return 0
 
 
@@ -602,8 +602,8 @@ def cleanup_one(args, environ, repo, target):
     if MR_LABEL not in lines:
         return 0, f'{name}: no MR line in {found.state}; nothing deleted'
     number = mr_number(lines[MR_LABEL], found.state)
-    _, state, _, source = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
-                                          environ=environ)
+    _, state, _, source, _ = ports.call_tool(ADAPTER_ERRORS, ADAPTERS[tool_name].view_mr, project, number,
+                                             environ=environ)
     if state != 'merged':
         return 0, f'{name}: the MR is {state}; nothing deleted'
     if source != branch:

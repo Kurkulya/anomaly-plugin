@@ -1325,6 +1325,32 @@ class ShipSkillTest(unittest.TestCase):
         calls = [line for line in self.text().splitlines() if line.startswith(constants.CLI_COMMAND + ' mr cleanup')]
         self.assertEqual(len(calls), 1, 'the CLI block has no single `mr cleanup` line')
 
+    def test_ship_fetches_and_reads_the_mergeable_state_before_the_ready_stop_and_names_a_conflict(self):
+        """Plugin-hardening ticket 02, AC-18 (D-41) and its Amended line (2026-12-01), by key tokens in one sentence
+        each: the fetch comes first, then the mergeable state, all before the `outward_confirm` stop for `mr ready`;
+        a second sentence names the conflict when the MR is not mergeable."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'(?i)\bbefore\b', re.escape('`mr ready`'),
+                             r'(?is)\bfetch.*\bmergeable\b.*\boutward_confirm\b'],
+                            'no sentence says ship fetches and reads the mergeable state before the `outward_confirm` '
+                            'stop for `mr ready`')
+        assert_one_sentence(self, self.sentences(), [r'(?i)\bconflicts?\b', r'(?i)\bnot mergeable\b', r'(?i)\bnam'],
+                            'no sentence says ship names the conflict when the MR is not mergeable')
+
+    def test_ship_fetches_and_compares_with_origin_base_before_it_calls_a_branch_merged_or_unmerged(self):
+        """Plugin-hardening ticket 02, AC-51 (D-12 row 27), by key tokens in one sentence."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'(?i)\bfetch', re.escape('origin/<base>'), r'(?i)\bbefore\b', r'(?i)\bunmerged\b',
+                             r'(?i)\bmerged\b'],
+                            'no sentence says ship fetches and compares with `origin/<base>` before it calls a branch '
+                            'merged or unmerged')
+
+    def test_ship_stops_before_mr_ready_when_the_mergeable_state_is_unknown(self):
+        """Plugin-hardening ticket 02, AC-18 (D-41) and its Amended line (2026-12-02), by key tokens in one sentence."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'`unknown`', r'(?i)\bstop\b', re.escape('`mr ready`')],
+                            'no sentence says ship stops before `mr ready` when the mergeable state is `unknown`')
+
 
 class ConductSkillTest(unittest.TestCase):
     """Workflow-conduct ticket 12 (AC-15, AC-59 to AC-61, the conduct SKILL.md and KICKOFF.md half). The other

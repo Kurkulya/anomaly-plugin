@@ -2083,7 +2083,7 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
-  is glab's), with `, draft` when it is a draft.
+  is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`.
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,
   in this order (`Merged:` is written by `cleanup` alone, with the value of the `Ready:` line).

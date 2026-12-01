@@ -172,14 +172,38 @@ class StartTest(WorklogCase):
               "name a better way when one exists; a fact request needs none.")
 
     def test_start_prints_the_start_line_then_the_asking_line_and_writes_only_in_the_data_folder(self):
-        """AC-32, AC-7: asking is right after `start:`, followed by fallback `session:` when no session env var is set."""
+        """AC-32, AC-7, AC-11: asking is right after `start:`, followed by fallback `session:` when no session env var is set, plus Claude start notes on default host."""
         out = self.start_ok('workflow-build', 'build')
         self.assertEqual(out[:2], ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
-        self.assertEqual(len(out), 3, out)
         self.assertRegex(out[2], r'^session: \S+$')
         privacy.check_file_token('worklog', 'session', out[2].split(' ', 1)[1])
+        self.assertTrue(any('SubagentHandback' in line for line in out[3:]), out)
         self.assertTrue(any(path.is_file() for path in self.records))
         self.assertFalse(self.home.exists())
+
+    def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
+        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build."""
+        import importlib
+        importlib.import_module('anomaly_loop.hosts.claude.hooks')
+        worklog_src = Path(worklog.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('SubagentHandback', worklog_src)
+
+        build_out = '\n'.join(self.start_ok('workflow-build', 'build', extra=('--host', 'claude')))
+        self.assertIn('SubagentHandback', build_out)
+        conduct_out = '\n'.join(self.start_ok('workflow-build', 'conduct', extra=('--host', 'claude')))
+        self.assertIn('waiting:', conduct_out)
+        observe_out = '\n'.join(self.start_ok('workflow-build', 'observe', extra=('--host', 'claude')))
+        self.assertNotIn('SubagentHandback', observe_out)
+        self.assertNotIn('waiting:', observe_out)
+
+        for host in ('antigravity', 'generic'):
+            for stage in ('build', 'conduct'):
+                with self.subTest(host=host, stage=stage):
+                    lines = self.start_ok('workflow-build', stage, extra=('--host', host))
+                    self.assertEqual(len(lines), 3, lines)
+                    joined = '\n'.join(lines)
+                    self.assertNotIn('SubagentHandback', joined)
+                    self.assertNotIn('waiting:', joined)
 
     def test_start_prints_the_addendum_of_the_skill_the_stage_names_after_its_start_line(self):
         """AC-11: the stage is the skill name; the header and the agent block are in test_addenda.py."""

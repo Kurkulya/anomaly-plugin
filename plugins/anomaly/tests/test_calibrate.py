@@ -30,7 +30,7 @@ def spread(centre, n):
 
 def no_managed_settings(test):
     """run_cli runs in-process, so no managed settings file of the host may add a deny rule to the test."""
-    patch = mock.patch.dict('anomaly_loop.scans.MANAGED_DIRS', {}, clear=True)
+    patch = mock.patch.dict('anomaly_loop.hosts.claude.settings_scan.MANAGED_DIRS', {}, clear=True)
     patch.start()
     test.addCleanup(patch.stop)
 

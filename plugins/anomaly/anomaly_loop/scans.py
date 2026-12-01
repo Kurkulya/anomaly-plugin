@@ -1,86 +1,64 @@
-"""Scans of the environment that tests and runtime checks share: the deny-shape matcher, the allow rules of a repo's
-local settings and their MCP tool match, the profile's environment markers, the same markers from the repo override
-files and their match rule."""
-import json
+"""Scans of the environment that tests and runtime checks share: host-delegated settings scanning,
+the profile's environment markers, the same markers from the repo override files and their match rule."""
 import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import flags, frontmatter, repolayer
+from . import flags, frontmatter, hosts, paths, repolayer
 from .constants import OVERRIDE_KEYS, REPOS_DIR
+from .hosts.claude import settings_scan as claude_settings_scan
 
-MANAGED_DIRS = {   # as the Claude Code documentation on managed settings gives them
-    'win32': Path('C:/Program Files/ClaudeCode'),            # documented, and read on this machine
-    'darwin': Path('/Library/Application Support/ClaudeCode'),   # documented, unverified (not tried)
-    'linux': Path('/etc/claude-code'),                       # documented (also WSL), unverified (not tried)
-}   # any other platform has no managed folder here: only the user files are read
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)+')
-LOCAL_SETTINGS = Path('.claude') / 'settings.local.json'   # a repo's local settings file, under its root
 
 
-def settings_files(environ, platform, user_home):
-    """The user settings files and the managed settings files (with the `managed-settings.d` drop-ins).
-    `user_home` is the OS user folder, not the anomaly home."""
-    config = Path(environ.get('CLAUDE_CONFIG_DIR') or user_home / '.claude')
-    managed = MANAGED_DIRS.get('linux' if platform.startswith('linux') else platform)
-    files = [config / 'settings.json', config / LOCAL_SETTINGS.name]
-    if managed is not None:
-        files += [managed / 'managed-settings.json', *sorted((managed / 'managed-settings.d').glob('*.json'))]
-    return files
+def _active_scanner(environ, host=None):
+    """Return the settings scanner for the active host, or None when the host does not scan settings."""
+    active = hosts.get_host(paths.resolve_host(host, environ))
+    return getattr(active, 'settings_scan', None)
+
+
+def settings_files(environ, platform, user_home, host=None):
+    """Settings files for the active host; non-Claude hosts scan none."""
+    scanner = _active_scanner(environ, host=host)
+    if scanner is None:
+        return []
+    return scanner.settings_files(environ, platform, user_home)
 
 
 def settings_data(path):
-    """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON (nested
-    too deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except (OSError, ValueError, RecursionError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    """The JSON object of one settings file; delegated to the Claude settings scanner."""
+    return claude_settings_scan.settings_data(path)
 
 
 def deny_rules(files):
-    """The deny rules of the readable settings files (settings_data); a missing or unreadable file adds none."""
-    rules = []
-    for path in files:
-        permissions = settings_data(path).get('permissions')
-        found = permissions.get('deny') if isinstance(permissions, dict) else None
-        rules += [rule for rule in found or [] if isinstance(rule, str)]
-    return rules
+    """The deny rules of the readable settings files; a missing or unreadable file adds none."""
+    return claude_settings_scan.deny_rules(files)
 
 
-def local_allow_rules(repo):
-    """The allow rules of the repo's local settings file (LOCAL_SETTINGS, read by settings_data); none when the
-    file is missing, unreadable or not JSON, or its permissions hold no allow list. Deny rules are not read."""
-    permissions = settings_data(Path(repo) / LOCAL_SETTINGS).get('permissions')
-    found = permissions.get('allow') if isinstance(permissions, dict) else None
-    return [rule for rule in found if isinstance(rule, str)] if isinstance(found, list) else []
+def local_allow_rules(repo, host=None, environ=None):
+    """The allow rules of the repo's local settings file for the active host."""
+    scanner = _active_scanner({} if environ is None else environ, host=host)
+    if scanner is None:
+        return []
+    return scanner.local_allow_rules(repo)
 
 
 def allows_mcp_tool(rules, server, tool):
-    """True when an allow rule matches the MCP tool `tool` (`<server>__<name>`): the tool name, the server name, or
-    a pattern with `*` after the literal prefix `<server>__` that matches the whole tool name, each `*` any text.
-    A glob with no literal server prefix, such as `mcp__*` or `*`, matches nothing: Claude Code skips such an
-    allow rule (D-12)."""
-    prefix = server + '__'
-    return any(rule in (tool, server)
-               or (rule.startswith(prefix) and '*' in rule
-                   and re.fullmatch('.*'.join(re.escape(part) for part in rule.split('*')), tool))
-               for rule in rules)
+    """True when an allow rule matches the MCP tool `tool` (`<server>__<name>`)."""
+    return claude_settings_scan.allows_mcp_tool(rules, server, tool)
 
 
 def deny_regex(rule):
-    """A `Bash(...)` deny rule as a regex over a whole command; None for any other rule. `*` matches any
-    text; a trailing ` *` or the older `:*` also matches the bare command."""
-    found = re.fullmatch(r'Bash\((.+)\)', rule)
-    if not found or not found.group(1).strip('*'):
-        return None
-    pattern, tail = found.group(1), ''
-    for suffix in (':*', ' *'):
-        if pattern.endswith(suffix):
-            pattern, tail = pattern[:-2], r'(?:\s.*)?'
-            break
-    return re.compile('.*'.join(re.escape(part) for part in pattern.split('*')) + tail, re.S)
+    """A `Bash(...)` deny rule as a regex over a whole command; None for any other rule."""
+    return claude_settings_scan.deny_regex(rule)
+
+
+def clear_rule(repo, host=None, environ=None):
+    """Host-delegated `clear_rule` status for `conduct next`; non-Claude hosts return `{}`."""
+    scanner = _active_scanner({} if environ is None else environ, host=host)
+    if scanner is None:
+        return {}
+    return scanner.clear_rule(repo)
 
 
 def stack_values(value):

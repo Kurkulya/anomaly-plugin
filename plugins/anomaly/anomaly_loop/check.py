@@ -53,8 +53,8 @@ from . import files, gitrepo, log, paths, ports, profile, ticket
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
+from .hosts.claude.hooks import subagent_bash
 from .records import is_date
-from .shell import subagent_bash
 
 
 def fix_suffix(fix):

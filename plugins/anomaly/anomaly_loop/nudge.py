@@ -1,6 +1,6 @@
 """The weekly nudge: one line for the user, in the first session of an ISO week, when something needs them.
 
-The plugin's SessionStart hook (hooks/hooks.json, startup only) runs `anomaly nudge`. It says
+The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
 experiment is due (trends.experiment_due, the same rule as the digest), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the
@@ -11,13 +11,14 @@ command runs in that ISO week, whether or not it had anything to say, so the que
 once a week. A marker that cannot be read counts as not set. The week is marked before the
 anomalies are read, so a file that cannot be read is reported once a week, not at every startup.
 
-Output: a single JSON object `{"systemMessage": "<line>"}`. For SessionStart, Claude Code adds
-plain stdout to the model's context, which would cost tokens; `systemMessage` is shown to the user
-only.
+Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user only when
+a weekly nudge fires) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
+from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
 """
 import json
+import sys
 
-from . import digest, paths, records, trends
+from . import digest, hosts, paths, profile, records, trends
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -68,10 +69,59 @@ def register(commands, common):
     command.set_defaults(handler=run_nudge)
 
 
+def _read_stdin(stream):
+    """Read optional hook JSON from `stream` without blocking on TTYs or open idle pipes."""
+    try:
+        if stream is None or stream.isatty():
+            return ''
+        try:
+            fd = stream.fileno()
+        except (AttributeError, OSError, ValueError):
+            return stream.read()
+        if sys.platform == 'win32':
+            import ctypes
+            from ctypes import wintypes
+            import msvcrt
+            kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            get_file_type = kernel32.GetFileType
+            get_file_type.argtypes = [wintypes.HANDLE]
+            get_file_type.restype = wintypes.DWORD
+            peek_named_pipe = kernel32.PeekNamedPipe
+            peek_named_pipe.argtypes = [
+                wintypes.HANDLE,
+                wintypes.LPVOID,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.POINTER(wintypes.DWORD),
+            ]
+            peek_named_pipe.restype = wintypes.BOOL
+            handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+            if get_file_type(handle) == 3:
+                avail = wintypes.DWORD()
+                if peek_named_pipe(handle, None, 0, None, ctypes.byref(avail), None) and avail.value == 0:
+                    return ''
+        else:
+            import select
+            ready, _, _ = select.select([fd], [], [], 0)
+            if not ready:
+                return ''
+        return stream.read()
+    except Exception:
+        return ''
+
+
 def run_nudge(args, environ):
     home = paths.resolve_home(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
-    line = nudge_line(digest.context_from_args(args, environ, data=data), data / NUDGE_MARKER_FILE)
-    if line:
+    context = digest.context_from_args(args, environ, data=data)
+    line = nudge_line(context, data / NUDGE_MARKER_FILE)
+    host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
+    host = hosts.get_host(host_name)
+    if host.hooks is not None:
+        payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
+        if payload:
+            print(json.dumps(payload))
+    elif line:
         print(json.dumps({'systemMessage': line}))
     return 0

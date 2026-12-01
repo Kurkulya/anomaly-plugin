@@ -40,6 +40,7 @@ SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
 SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to read them, never writes them or prints an allow rule (ADR-0023): the whole file
+                   'anomaly_loop/hosts/claude/settings_scan.py': None,   # owns Claude settings file scanning (ADR-0055)
                    'hosts/claude/skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
@@ -378,7 +379,7 @@ class DenyShapeTest(TempPluginTest):
         self.assertEqual(deny_hits(self.root, self.RULES), [])
 
     def test_the_pipeline_files_of_this_plugin_hold_no_shape_the_readable_deny_rules_match(self):
-        files = [f for f in settings_files(os.environ, sys.platform, Path.home()) if f.is_file()]
+        files = [f for f in settings_files(os.environ, sys.platform, Path.home(), host='claude') if f.is_file()]
         rules = deny_rules(files)
         if not rules:
             self.skipTest('no readable settings file holds a deny rule')

@@ -48,6 +48,7 @@ class SkillFileTest(unittest.TestCase):
     # ADR-0050: one byte budget per actor, the summed size of the files it loads plus 10% headroom; a file loaded by two actors counts in both.
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
+    # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
     ACTOR_BUDGETS = {
         'main': {'budget': 164131, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -64,10 +65,10 @@ class SkillFileTest(unittest.TestCase):
         'reviewer': {'budget': 47902, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
-        'implementer': {'budget': 11707, 'files': [PLUGIN / name for name in (
+        'implementer': {'budget': 12307, 'files': [PLUGIN / name for name in (
             'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
             'skills/conduct/DOCS-PASS.md')]},
-        'fix': {'budget': 6086, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
+        'fix': {'budget': 6886, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
         'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
         'helpers': {'budget': 8385, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md')]},
     }
@@ -2061,6 +2062,37 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
                 self.assert_sentence(self.sentences(path), (r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b', r'\bnot written\b|\bnever write\b|\bdo not write\b',
                                                            r'\breport', r'\bopen question'),
                                      f'no sentence of {name} says a behaviour no AC, D-n or Amended line states is not written but reported as an open question')
+
+    def test_the_build_brief_forbids_shell_edits_by_name_even_to_a_scratch_file(self):
+        """Plugin-hardening ticket 11, AC-30 (D-12 row 5): the Edit or Write line names `sed -i`, a heredoc and redirection, not even to a scratch file."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bEdit or Write\b', r'\bsed -i\b', r'\bheredoc\b', r'\bredirection\b', r'\bscratch file\b'),
+                             'no sentence of BRIEFS.md forbids sed -i, a heredoc and redirection, even to a scratch file')
+
+    def test_the_build_brief_tells_its_filler_a_settled_case_names_each_action_and_the_rules_direction(self):
+        """Plugin-hardening ticket 11, AC-31 (D-12 row 7): a settled case in the brief names each action and the rule's direction."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bsettled case\b', r'\beach action\b', r'\bdirection\b'),
+                             'no sentence of BRIEFS.md says a settled case names each action and the rule\'s direction')
+
+    def test_the_build_brief_makes_a_fix_brief_name_the_test_for_each_new_branch_check_or_clause(self):
+        """Plugin-hardening ticket 11, AC-32 (D-12 row 8): a fix brief names the test that covers each new branch, check or clause."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bfix brief\b', r'\bnames? the test\b', r'\bnew branch\b', r'\bcheck\b', r'\bclause\b'),
+                             'no sentence of BRIEFS.md says a fix brief names the test for each new branch, check or clause')
+
+    def test_the_build_brief_puts_the_partial_staging_recipe_in_every_fix_brief_inside_a_worktree_or_not(self):
+        """Plugin-hardening ticket 11, AC-40 (D-12 row 16): every fix brief carries the partial-staging recipe (patch file, `git apply --cached`, `git diff --cached`)."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']),
+                             (r'\bevery fix brief\b', r'\bpartial-staging\b', r'\bworktree or not\b', r'\bpatch file\b', r'\bWrite tool\b', r'\bgit apply --cached\b', r'\bgit diff --cached\b'),
+                             'no sentence of BRIEFS.md puts the partial-staging recipe (patch file, git apply --cached, git diff --cached) in every fix brief, in a worktree or not')
+
+    def test_the_build_brief_forbids_debug_leftovers_in_the_final_diff(self):
+        """Plugin-hardening ticket 11, AC-41 (D-12 row 17): no debug leftovers in the final diff."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bdebug leftovers\b', r'\bfinal diff\b'),
+                             'no sentence of BRIEFS.md forbids debug leftovers in the final diff')
+
+    def test_the_build_brief_has_the_implementer_ask_mirror_or_improve_on_a_bad_existing_pattern(self):
+        """Plugin-hardening ticket 11, AC-50 (D-12 row 26): on a bad existing pattern the implementer asks "mirror or improve?" as an open question instead of copying it."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bbad existing pattern\b', r'\bmirror or improve\b', r'\bopen question\b', r'\bcopy|\bcopying\b'),
+                             'no sentence of BRIEFS.md has the implementer ask "mirror or improve?" on a bad existing pattern instead of copying it')
 
     def test_the_runner_sends_each_agent_one_follow_up_per_round_with_every_fix_known_never_one_per_line(self):
         """AC-4, D-4: in the runner's `waiting:` hand-back text, each agent gets at most one follow-up per round that carries

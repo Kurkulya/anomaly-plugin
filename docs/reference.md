@@ -916,7 +916,7 @@ only the commit count: 3 or more open or reopened problems always flag the targe
 **Repeated actions.** A normalized prompt, a command shape, a tool trigram or a slash command
 seen 3 or more times in 2 or more sessions in the last 14 days. Prompts come from the prompt
 cache in the data folder (without a data folder they are skipped, and when the section has other
-lines it says so), the rest from the metrics rows. Command shapes are ranked by the number of
+lines it says so), the rest from the metrics rows. The prompt cache stays empty unless the profile sets `prompt_excerpts: on`, and `measure` empties it when the key is off ([ADR-0057](adr/0057-prompt-excerpts-are-opt-in.md); see the `prompt_excerpts` row of the profile keys). Command shapes are ranked by the number of
 sessions they appear in, and shapes that only read (`sed -n`, `grep`, `cat`, `head`, `tail`, `ls`,
 `git log`, `git show`, `git diff`, `git status`) or only set a shell variable (`S=<str>`) are
 skipped. Prompts that start with `<` (harness or command markup) are skipped too; `measure` no

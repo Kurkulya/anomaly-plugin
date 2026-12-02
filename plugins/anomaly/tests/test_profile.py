@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import constants, ports, profile
+from anomaly_loop import constants, frontmatter, ports, profile
+from tests.fixtures import run_cli
 
 FULL = r"""---
 # comment lines are ignored
@@ -84,6 +85,7 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(message.startswith('profile: '))
         self.assertIn('glossary_file, ticket_key', message)
         self.assertNotIn('tracker,', message)
+        self.assertIn('/anomaly:setup', message)   # AC-9, D-27
 
     def test_a_required_key_that_only_an_override_file_sets_is_still_named_missing(self):
         """AC-22 (D-8): the override value is read by `ports.resolve`, but never satisfies the profile's check."""
@@ -239,6 +241,106 @@ class IsSetTest(unittest.TestCase):
         for value in ('agent-one', 'do <this> now', 'stack-a: <agent id>\nstack-b: real-agent'):
             with self.subTest(value=value):
                 self.assertTrue(profile.is_set(value))
+
+
+class ProfileSetTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+        self.path = self.home / 'profile.md'
+
+    def set(self, key, value):
+        return run_cli('profile', 'set', key, value, '--home', str(self.home))
+
+    def test_set_writes_one_key_creating_the_file_from_the_template_and_keeping_its_comments(self):
+        """AC-7, D-29."""
+        template = (Path(__file__).resolve().parent.parent / 'templates' / 'profile.md').read_text(encoding='utf-8')
+        code, _, err = self.set('tracker', 'a board in the tool')
+        self.assertEqual((code, err), (0, ''))
+        loaded = profile.load_profile(self.home)
+        self.assertEqual(loaded.values['tracker'], 'a board in the tool')
+        self.assertEqual(loaded.values['glossary_file'], 'CONTEXT.md')   # the other keys stay as the template has them
+        text = self.path.read_text(encoding='utf-8')
+        for comment in (line for line in template.splitlines() if line.startswith('#')):
+            self.assertIn(comment, text)
+        code, _, _ = self.set('mr_tool', 'gh')
+        self.assertEqual(code, 0)
+        loaded = profile.load_profile(self.home)
+        self.assertEqual((loaded.values['tracker'], loaded.values['mr_tool']), ('a board in the tool', 'gh'))
+        self.assertIn('# How branches are named.', self.path.read_text(encoding='utf-8'))
+
+    def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
+        """AC-8, D-44."""
+        self.assertEqual(self.set('tracker', 'a board')[0], 0)   # a valid call works, so a refusal below is the check
+        before = self.path.read_bytes()
+        for key, value in (('no_such_key', 'x'), ('tracker', ''), ('tracker', '   '), ('mr_tool', '<glab or gh>'),
+                           ('ticket_key', '[unclosed'), ('prompt_excerpts', 'yes'), ('prompt_excerpts', 'ON')):
+            with self.subTest(key=key, value=value):
+                code, out, err = self.set(key, value)
+                self.assertEqual((code, out), (2, ''))
+                self.assertTrue(err.strip(), 'a reason is printed')
+                self.assertEqual(self.path.read_bytes(), before)
+        for key, value in (('prompt_excerpts', 'on'), ('prompt_excerpts', 'off')):
+            with self.subTest(key=key, value=value):
+                self.assertEqual(self.set(key, value)[0], 0)
+                self.assertEqual(profile.load_profile(self.home).values[key], value)
+
+
+class ProfileSetRefusalsTest(unittest.TestCase):
+    def test_set_refuses_what_the_ports_checks_and_a_marker_line_refuse_and_writes_nothing(self):
+        """Ticket 05 review round 1: the ports resolve checks and a `---` or `#` value line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.assertEqual(run_cli('profile', 'set', 'tracker', 'a board', '--home', tmp)[0], 0)
+            before = (home / 'profile.md').read_bytes()
+            for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
+                               ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):
+                with self.subTest(key=key, value=value):
+                    code, out, err = run_cli('profile', 'set', key, value, '--home', tmp)
+                    self.assertEqual((code, out), (2, ''))
+                    self.assertTrue(err.strip(), 'a reason is printed')
+                    self.assertEqual((home / 'profile.md').read_bytes(), before)
+            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'), ('user_stops', 'context_stop: ask')):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(run_cli('profile', 'set', key, value, '--home', tmp)[0], 0)
+
+
+class WithKeyTest(unittest.TestCase):
+    BLOCK = '---\n# top\nimplementers:\n  web: a\n  # note\n\n  mobile: b\ntracker: t\n---\nbody\n'
+
+    def test_a_blank_line_inside_the_block_does_not_leave_old_lines_and_a_comment_stays(self):
+        text = profile.with_key(self.BLOCK, 'implementers', 'web: c')
+        self.assertEqual(text, '---\n# top\nimplementers: web: c\n  # note\n\ntracker: t\n---\nbody\n')
+        self.assertEqual(profile.parse_profile(text)['implementers'], 'web: c')
+
+    def test_a_multi_line_value_replaces_a_multi_line_block(self):
+        text = profile.with_key(self.BLOCK, 'implementers', 'web: c\nios: d')
+        self.assertEqual(profile.parse_profile(text)['implementers'], 'web: c\nios: d')
+        self.assertEqual(profile.parse_profile(text)['tracker'], 't')
+
+    def test_a_stray_non_key_line_does_not_end_the_old_block(self):
+        text = profile.with_key('---\nimplementers:\n  web: a\nfoo bar\n  mobile: b\ntracker: t\n---\n',
+                                'implementers', 'web: c')
+        self.assertEqual(frontmatter.split(text)[0]['implementers'], 'web: c')
+        self.assertEqual(frontmatter.split(text)[0]['tracker'], 't')
+
+    def test_the_last_of_a_repeated_key_is_the_one_replaced(self):
+        text = profile.with_key('---\ntracker: one\nmr_tool: x\ntracker: two\n---\n', 'tracker', 'three')
+        self.assertEqual(text, '---\ntracker: one\nmr_tool: x\ntracker: three\n---\n')
+
+    def test_an_absent_key_is_added_before_the_closing_line(self):
+        self.assertEqual(profile.with_key('---\ntracker: t\n---\nbody\n', 'mr_tool', 'gh'),
+                         '---\ntracker: t\nmr_tool: gh\n---\nbody\n')
+
+    def test_a_text_without_a_frontmatter_block_is_refused(self):
+        for text in ('', 'tracker: t\n', '---\ntracker: t\n'):
+            with self.subTest(text=text), self.assertRaises(profile.RecordError):
+                profile.with_key(text, 'tracker', 'x')
+
+    def test_a_byte_order_mark_and_crlf_endings_stay(self):
+        text = '﻿---\r\ntracker: t\r\n# c\r\n---\r\nbody\r\n'
+        self.assertEqual(profile.with_key(text, 'tracker', 'u'), '﻿---\r\ntracker: u\r\n# c\r\n---\r\nbody\r\n')
 
 
 class ListNamesTest(unittest.TestCase):

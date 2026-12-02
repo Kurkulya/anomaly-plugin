@@ -121,4 +121,56 @@ def missing_message(profile):
         parts.append('missing keys: ' + ', '.join(profile.missing))
     if profile.invalid:
         parts.append('ticket_key is not a valid pattern, the default is used')
+    parts.append('run /anomaly:setup')
     return '; '.join(parts)
+
+
+# ---------- what profile set checks and writes ----------
+
+def check_setting(key, value):
+    """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
+    outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
+    a regular expression, or a `prompt_excerpts` other than `on` or `off`."""
+    if key not in PROFILE_KEYS + OPTIONAL_KEYS:
+        raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
+    value = value.strip()
+    if not is_set(value):
+        raise RecordError(f'profile set: {key} needs a value that is not blank or a <placeholder>')
+    if key == 'ticket_key' and compile_ticket_key(value) is None:
+        raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
+    if key == 'prompt_excerpts' and value not in ('on', 'off'):
+        raise RecordError('profile set: prompt_excerpts is on or off')
+    if any(line.strip() == '---' or line.strip().startswith('#') for line in value.splitlines()):
+        raise RecordError('profile set: a value line may not be --- or start with #')
+    return value
+
+
+def with_key(text, key, value):
+    """The profile text with `key` set to `value`: the last `key:` line of the frontmatter block and its indented
+    lines are replaced (a value of several lines is `key:` and one indented line each), or the key is added
+    before the closing `---`. The old block ends where frontmatter.split ends it: blank and `#` lines are
+    skipped and an indented line after them is still its value. Blank and `#` lines, a byte order mark and
+    the line ending of the file stay."""
+    bom = '﻿' if text.startswith('﻿') else ''
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = text.removeprefix(bom).splitlines()
+    close = next((number for number, line in enumerate(lines) if number and line.strip() == '---'), None)
+    if not lines or lines[0].strip() != '---' or close is None:
+        raise RecordError('profile set: the profile has no frontmatter block (a line `---` at the top and one below)')
+    parts = [line.strip() for line in value.splitlines() if line.strip()]
+    new = [f'{key}: {parts[0]}'] if len(parts) == 1 else [f'{key}:'] + [f'  {line}' for line in parts]
+    starts = [number for number in range(1, close) if lines[number][:1] not in (' ', '\t', '#')
+              and (found := frontmatter.KEY_LINE.match(lines[number])) and found.group(1) == key]
+    if not starts:
+        lines[close:close] = new
+    else:
+        dropped = []
+        for number in range(starts[-1] + 1, close):   # the block ends where frontmatter.split ends it
+            line = lines[number]
+            if line[:1] in (' ', '\t') and line.strip() and not line.lstrip().startswith('#'):
+                dropped.append(number)
+            elif frontmatter.KEY_LINE.match(line):
+                break
+        lines = [row for number, line in enumerate(lines) if number not in dropped
+                 for row in (new if number == starts[-1] else [line])]
+    return bom + eol.join(lines) + eol

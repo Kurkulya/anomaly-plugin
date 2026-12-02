@@ -85,7 +85,9 @@ claude plugin update anomaly@anomaly-local
 ```
 
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
-`Version` of `anomaly@anomaly-local`.
+`Version` of `anomaly@anomaly-local`. To install a signed release tag instead of the latest commit,
+see Install in the [README](../README.md). A guide for a new user, from install to the first run,
+is [setup.md](setup.md).
 
 ## Configuration
 
@@ -136,7 +138,11 @@ Environment facts live in `<home>/profile.md`, outside the plugin, so the plugin
 generic. A template is in [`plugins/anomaly/templates/profile.md`](../plugins/anomaly/templates/profile.md).
 Without a profile the skills still run and say once which keys are missing. A profile that is
 not UTF-8 text is read as empty, and that line says so. Copy the template to
-`<home>/profile.md` and replace the placeholder values.
+`<home>/profile.md` and replace the placeholder values, or let `anomaly:setup` fill it (see The
+setup skill). `profile set <key> '<value>'` writes one key, made from the template on first use; it
+prints nothing on success and refuses a bad key or value with exit 2. The checks are `check_setting`
+in `plugins/anomaly/anomaly_loop/profile.py` and `refuse_ports_problems` in
+`plugins/anomaly/anomaly_loop/profile_set.py`.
 
 Format: a block between two `---` lines, one `key: value` per line; an indented line
 continues the previous value; a line that starts with `#` is a comment. A key that is
@@ -447,7 +453,9 @@ name, a value other than `auto` or `ask`, or a line without a name (`high_cap:as
 the key line), stops `ports` with one `anomaly:` line that names it, its file, the seven names and
 the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
-with the user; interview, specify, slice and explore keep every stop.
+with the user; interview, specify, slice and explore keep every stop. A conduct run that
+`anomaly:pilot` drives waits for your answer at each `outward_confirm` stop too; set it to `auto`
+to skip them.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
 `user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
@@ -588,7 +596,9 @@ one rule per line, at most 5 lines, and each line is one experiment:
 ```
 
 - `calibrate fix --addendum '<rule>'` writes the line, with the anomaly's signature in the tag
-  (see calibrate). A line without its tag is never printed.
+  (see calibrate). A line without its tag is never printed. A tagged line is printed only when its
+  signature matches an anomaly with a recorded experiment, and at most 5 lines of a file are
+  printed (`split_tagged` in `plugins/anomaly/anomaly_loop/addenda.py`).
 - The stamp is 8 hex characters of sha256 over the target as it was when the line was written:
   every file of the skill folder (its relative path and bytes), or the one agent file. It changes
   only when that skill or agent changes.
@@ -605,7 +615,8 @@ prints the lines of each only while its port, read for the current folder's repo
 core default for every stack; a port the profile or the override file replaces, even for one stack,
 prints none. With no addenda file nothing is printed, not even an empty line. A file that holds a
 line without its tag adds one `warning:` line that counts them, and a file that cannot be read, or
-ports that cannot be read, is one `warning:` line, not a stop.
+ports that cannot be read, is one `warning:` line, not a stop. So are anomaly records that cannot
+be read: then no tagged line is printed.
 
 ## The loop
 
@@ -943,7 +954,8 @@ skill or agent changed since its lines were written (their stamp differs from th
 now; only those lines are listed) or is gone from the plugin (every tagged line is listed). Each
 line ends with what to do: `calibrate drop <signature> --reason '<text>'` once its experiment has
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
-says so. A file or target that cannot be read is listed with why.
+says so. After them, each line that a skill's print hides (see Addenda files) is listed under its
+file, with why. A file or target that cannot be read is listed with why.
 
 **Backlog.** The digest's backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
 closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
@@ -2084,7 +2096,9 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
-  is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`.
+  is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
+  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`
+  (`view_mr` in `plugins/anomaly/anomaly_loop/gh.py` and `plugins/anomaly/anomaly_loop/glab.py`).
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,
   in this order (`Merged:` is written by `cleanup` alone, with the value of the `Ready:` line).
@@ -3126,7 +3140,8 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 ## The diagnose skill
 
 `anomaly:diagnose` finds the root cause of a reported bug and changes no source; it hands
-`anomaly:build` a light-path ticket. The rules are in
+`anomaly:build` a light-path ticket. It asks "build it here?" and starts `anomaly:build` only on your
+yes; on a no it prints the build command. The rules are in
 [SKILL.md](../plugins/anomaly/skills/diagnose/SKILL.md).
 
 ## The ship skill
@@ -3169,7 +3184,8 @@ and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKI
 `anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
 current value, a suggestion read from the repo), then the optional keys you pick, and calls
 `profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
-The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md).
+The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
+[setup.md](setup.md).
 
 ## Development
 

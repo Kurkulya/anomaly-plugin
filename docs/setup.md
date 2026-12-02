@@ -12,7 +12,7 @@ claude plugin marketplace add Kurkulya/anomaly-plugin
 claude plugin install anomaly@anomaly-local
 ```
 
-Then run `/reload-plugins` in a session, or start a new session. The skill list shows the `anomaly:*` skills.
+Then run `/reload-plugins` in a session, or start a new session. The skill list shows the `anomaly:*` skills, except explore, specify and slice: you start those by typing them.
 
 ## Python
 
@@ -20,13 +20,19 @@ The hooks and skills call the CLI as `python`, so Python 3.13 must be on the PAT
 
 ## The sandbox and the home folder
 
-The `home` folder holds your durable data: anomalies, metrics and the profile. It defaults to `~/.claude/anomaly`.
+The `home` folder holds your durable data: anomalies, metrics and the profile. The default is in the `home` bullet of the README's [Configuration](../README.md#configuration) section.
 
-On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so a write to the home folder can fail with `EPERM`; `worklog add` shows it first.
+On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so the first write to the home folder fails with `EPERM`, for example `profile set` during `/anomaly:setup` or `worklog add`.
 
-Fix it by adding the home folder to the `sandbox.filesystem.allowWrite` setting, which grants sandboxed Bash commands write access to paths outside the working directory.
+Fix it by adding the home folder to the `sandbox.filesystem.allowWrite` setting in your user settings file `~/.claude/settings.json`, which grants sandboxed Bash commands write access to paths outside the working directory. The project files `.claude/settings.json` and `.claude/settings.local.json` also work.
 
-Arrays from several settings scopes are merged, so you can add the entry in any scope.
+```json
+{"sandbox": {"filesystem": {"allowWrite": ["<home>"]}}}
+```
+
+Each entry is a string in an array. An absolute path is used as it is, and a path that starts with `~` is relative to your home directory. On Linux and WSL2, an entry for a path that does not exist yet has no effect, so create the folder first.
+
+Arrays from several settings scopes are merged: Claude Code combines the paths instead of replacing one scope's array with another's.
 
 On native Windows, Claude Code runs commands unsandboxed, so this block does not show there.
 
@@ -36,7 +42,7 @@ The profile is `<home>/profile.md`. It holds the facts about your environment: t
 
 Run `/anomaly:setup` to fill it. The skill walks the nine required keys one at a time: it says what each key does, shows its current value, suggests one read from the repo, and asks you to accept or change it. Then it lists the optional keys and lets you pick which to set.
 
-`/anomaly:setup` reads the home folder from the `--home` value, or from the `home: placeholder unfilled, using ...` line when that value is unfilled.
+`/anomaly:setup` reads the home folder from the `--home` value, or from the `home: placeholder unfilled, using <home>` notice when that value is unfilled.
 
 At the end it prints suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md itself.
 

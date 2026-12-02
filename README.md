@@ -18,7 +18,7 @@ pip install -e <path-to-this-repo>
 anomaly host install <claude|antigravity|codex> [--target <dir>]
 ```
 
-`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)).
+`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)). Non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), so agents that read untrusted input (`survey`, `ui-check`) rely on host tool sandboxing.
 
 ### Claude Code local plugin marketplace
 

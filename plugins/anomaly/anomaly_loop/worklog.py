@@ -55,7 +55,7 @@ from datetime import datetime
 from typing import NamedTuple
 import uuid
 
-from . import addenda, files, flags, hosts, observe, paths, privacy, profile, records, trends
+from . import addenda, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
                         WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -177,7 +177,7 @@ def run_add(args, environ):
     check_ticket(args.stage, args.ticket)
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)
-    data = paths.resolve_optional_data(args.data, environ, home)
+    data = paths.resolve_data(args.data, environ, home)
     start_path = None if data is None else data / WORKLOG_START_FILE
     key = unit_key(args.feature, args.stage, args.ticket)
     started = None if start_path is None else started_at(files.load_lines(start_path), key)
@@ -271,7 +271,7 @@ def merged_tickets(rows, adhoc):
             if row.get('stage') == WORKLOG_BUILD_STAGE and (adhoc or row.get('ticket') is not None)}
 
 
-def read_report(home, unit):
+def read_report(home, unit, host=None):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
     everything = records.load_work_units(home)
@@ -280,7 +280,15 @@ def read_report(home, unit):
         units = sorted({row['feature'] for row in everything if isinstance(row.get('feature'), str)})
         raise NoUnitLines(f"{LABEL}: no lines for work unit {unit}; the units that exist: "
                           f"{', '.join(units) or 'none'}")
-    measured = {row.get('session_id'): row for row in files.load_lines(home / METRICS_FILE)}
+    target_host = None if host is None else metrics.row_host({'host': host})
+    measured = {}
+    for row in files.load_lines(home / METRICS_FILE):
+        row_host = metrics.row_host(row)
+        if row_host is None:
+            continue
+        if host is not None and row_host != target_host:
+            continue
+        measured[row.get('session_id')] = row
     return unit_report(unit, rows, measured)
 
 

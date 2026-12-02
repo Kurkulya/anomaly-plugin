@@ -822,3 +822,83 @@ class ReviewStartNotesTest(WorklogCase):
                 self.assertNotIn('waiting:', joined)
 
 
+class ReportHostIsolationTest(ReportCase):
+    """Fix 1: `read_report` drops invalid-host rows and isolates `session_id` across hosts; callers pass active host."""
+
+    def test_invalid_host_rows_are_always_dropped_by_read_report(self):
+        lines = [self.line('build', 'sess-alpha', '10:40', started='10:10', ticket='01')]
+        write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
+        valid = metrics_row('sess-alpha', self.DAY, weighted=500.0, cost_usd={'total': 2.0})
+        bad_blank = {**valid, 'host': '', 'weighted': 9000.0, 'cost_usd': {'total': 90.0}}
+        bad_spaces = {**valid, 'host': '   ', 'weighted': 9000.0}
+        bad_type = {**valid, 'host': 123, 'weighted': 9000.0}
+        bad_none = {**valid, 'host': None, 'weighted': 9000.0}
+
+        # Invalid-host rows placed after valid row must never overwrite or load when host=None or host='claude'.
+        write_metrics_rows(self.home, [valid, bad_blank, bad_spaces, bad_type, bad_none])
+        for host in (None, 'claude'):
+            with self.subTest(host=host):
+                report = worklog.read_report(self.home, self.UNIT, host=host)
+                self.assertEqual(report.weighted, 500.0)
+                self.assertEqual(report.dollars, 2.0)
+                self.assertEqual(report.unmeasured, [])
+
+        # If only invalid-host rows exist for the session, it counts as unmeasured even when host=None.
+        write_metrics_rows(self.home, [bad_blank, bad_spaces, bad_type, bad_none])
+        report = worklog.read_report(self.home, self.UNIT, host=None)
+        self.assertEqual(report.weighted, 0.0)
+        self.assertEqual(report.unmeasured, ['sess-alpha'])
+
+    def test_cross_host_session_id_collision_is_isolated_by_read_report_and_callers(self):
+        from anomaly_loop import conduct, progress
+        from tests.test_check import slice_ticket
+
+        lines = [self.line('build', 'shared-sess', '10:40', started='10:10', ticket='01')]
+        write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
+        claude_row = metrics_row('shared-sess', self.DAY, host='claude', weighted=111.0, cost_usd={'total': 1.0})
+        ag_row = metrics_row('shared-sess', self.DAY, host='antigravity', weighted=222.0, cost_usd={'total': 4.0})
+        write_metrics_rows(self.home, [claude_row, ag_row])
+
+        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='claude').weighted, 111.0)
+        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='antigravity').weighted, 222.0)
+        codex_report = worklog.read_report(self.home, self.UNIT, host='codex')
+        self.assertEqual(codex_report.weighted, 0.0)
+        self.assertEqual(codex_report.unmeasured, ['shared-sess'])
+
+        repo = GitFixture(self.root / 'repo')
+        unit_dir = repo.root / '.anomaly' / self.UNIT
+        write_text(unit_dir / 'stories.md', '# Stories\n\n- AC-1: a\n')
+        write_text(unit_dir / 'tickets' / '01-alpha.md', slice_ticket('01'))
+
+        # Caller checks: --host, ANOMALY_HOST, live env, and profile.default_host
+        cases = (
+            ('cli_flag_antigravity', ('--host', 'antigravity'), {}, None, 222.0),
+            ('env_anomaly_host', (), {'ANOMALY_HOST': 'antigravity'}, None, 222.0),
+            ('live_env_antigravity', (), {'ANTIGRAVITY_AGENT': '1'}, None, 222.0),
+            ('profile_default_host', (), {}, 'antigravity', 222.0),
+            ('cli_flag_overrides_profile', ('--host', 'claude'), {}, 'antigravity', 111.0),
+        )
+        for label, extra, environ, default_host, expected in cases:
+            with self.subTest(case=label):
+                if default_host is None:
+                    (self.home / 'profile.md').unlink(missing_ok=True)
+                else:
+                    write_text(self.home / 'profile.md', f'---\ndefault_host: {default_host}\n---\n')
+                code, out, err = run_cli('conduct', 'next', str(unit_dir), '--json', '--home', str(self.home),
+                                         *extra, environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                cost_line = json.loads(out)['report'][-1]
+                self.assertTrue(value_in(cost_line, str(int(expected))), (label, cost_line))
+
+                code, out, err = run_cli('progress', '--json', '--unit', self.UNIT, '--repo', str(repo.root),
+                                         '--home', str(self.home), *extra, environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(json.loads(out)['cost']['weighted_tokens'], expected)
+
+        # Direct helper calls honor host/environ too
+        (self.home / 'profile.md').unlink(missing_ok=True)
+        self.assertEqual(progress.located_report(str(repo.root), self.UNIT, self.home,
+                                                 host='antigravity')['cost']['weighted_tokens'], 222.0)
+        self.assertTrue(value_in(conduct.wave_lines(unit_dir, self.home, host='antigravity')[-1], '222'))
+
+

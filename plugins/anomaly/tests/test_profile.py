@@ -153,6 +153,15 @@ class LoadTest(unittest.TestCase):
     def test_nine_required_keys(self):
         self.assertEqual(len(profile.PROFILE_KEYS), 9)
 
+    def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
+        host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
+        for key in host_keys:
+            self.assertIn(key, profile.OPTIONAL_KEYS)
+            self.assertNotIn(key, profile.PROFILE_KEYS)
+        template_text = (Path(__file__).resolve().parent.parent / 'templates' / 'profile.md').read_text(encoding='utf-8')
+        for host in ('claude', 'antigravity', 'codex', 'cursor', 'generic'):
+            self.assertIn(host, template_text)
+
 
 class TicketKeyTest(unittest.TestCase):
     def pattern(self, text):

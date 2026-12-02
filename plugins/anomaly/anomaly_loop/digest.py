@@ -117,15 +117,15 @@ def folder_options():
 
 def context_from_args(args, environ, data=None, strict=False):
     """The Context for a command's arguments (home, folder_options, the injected clock). `data` is a
-    data folder the command already resolved; without it the data folder is optional
-    (paths.resolve_optional_data). `strict` makes an invalid anomaly record an error."""
+    data folder the command already resolved; without it the data folder comes from
+    paths.resolve_data. `strict` makes an invalid anomaly record an error."""
     home = paths.resolve_home(args.home, environ)
     loaded_profile = profile.load_profile(home)
     host = paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded_profile))
     return Context(home=home, today=args.today, now=args.now,
                    user_config=paths.resolve_user_config(args.user_config, environ),
                    plugin_root=paths.resolve_plugin_root(args.plugin_root, environ),
-                   data=data if data is not None else paths.resolve_optional_data(args.data, environ, home),
+                   data=data if data is not None else paths.resolve_data(args.data, environ, home),
                    strict=strict, host=host)
 
 

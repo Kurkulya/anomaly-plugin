@@ -5,8 +5,8 @@ home   durable data (metrics.jsonl, profile.md): option --home, env ANOMALY_HOME
 data   throwaway state (scan state, prompt cache): option --data, env ANOMALY_DATA,
        env CLAUDE_PLUGIN_DATA, then an OS cache folder outside home (%LOCALAPPDATA%/anomaly/data
        on Windows, ${XDG_CACHE_HOME:-~/.cache}/anomaly on POSIX). A data folder inside home is an
-       error: throwaway state must never land in home. resolve_optional_data delegates to
-       resolve_data so readers and writers share the same default OS cache folder.
+       error: throwaway state must never land in home. Readers and writers share resolve_data
+       and its default OS cache folder.
 host   active AI runtime: option --host, env ANOMALY_HOST, live AI env vars, profile default_host,
        then claude.
 session   active session id: option --session, env ANOMALY_SESSION_ID,
@@ -108,11 +108,6 @@ def resolve_data(option, environ, home):
         raise PathError(f'data folder {data} is inside home {home}: '
                         'throwaway state must stay outside home')
     return data
-
-
-def resolve_optional_data(option, environ, home):
-    """The data folder like resolve_data, falling back to the OS cache outside home when unset."""
-    return resolve_data(option, environ, home)
 
 
 def resolve_projects(option, environ):

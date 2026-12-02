@@ -14,7 +14,7 @@ import re
 from collections import namedtuple
 from pathlib import Path
 
-from . import files, flags, gitrepo, paths, ports
+from . import files, flags, gitrepo, hosts, paths, ports
 from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS,
                         SKILL_PORT_AGENTS)
 from .files import RecordError
@@ -41,10 +41,19 @@ def addendum_path(home, name, agent=False):
 
 
 def unit_of(plugin_root, name, agent):
-    """The skill folder (`<plugin_root>/skills/<name>`) or agent file (`<plugin_root>/agents/<name>.md`) that
-    `name` would be in the plugin, whether or not it exists."""
+    """The skill folder (`<plugin_root>/skills/<name>` or a host `extra_skills_dirs` `<name>`) or
+    agent file (`<plugin_root>/agents/<name>.md`) that `name` would be in the plugin, whether or not it exists."""
     root = Path(plugin_root)
-    return root / PLUGIN_AGENTS_DIR / f'{name}.md' if agent else root / 'skills' / name
+    if agent:
+        return root / PLUGIN_AGENTS_DIR / f'{name}.md'
+    primary = root / 'skills' / name
+    if (primary / flags.SKILL_FILE).is_file():
+        return primary
+    for extra in hosts.extra_skill_dirs(root):
+        candidate = extra / name
+        if (candidate / flags.SKILL_FILE).is_file():
+            return candidate
+    return primary
 
 
 def stamp(target):
@@ -283,8 +292,11 @@ def plugin_part(context, target, plugin):
         if base is None:
             return None
         parts = found.resolve().relative_to(base.resolve()).parts
-        if len(parts) >= 2 and parts[0] == 'skills' and (base / 'skills' / parts[1] / flags.SKILL_FILE).is_file():
-            return PluginPart(parts[1], False, base / 'skills' / parts[1])
+        for skill_root in (base / 'skills', *hosts.extra_skill_dirs(base)):
+            if found.resolve().is_relative_to(skill_root.resolve()):
+                rel_parts = found.resolve().relative_to(skill_root.resolve()).parts
+                if len(rel_parts) >= 1 and (skill_root / rel_parts[0] / flags.SKILL_FILE).is_file():
+                    return PluginPart(rel_parts[0], False, skill_root / rel_parts[0])
         if len(parts) == 2 and parts[0] == PLUGIN_AGENTS_DIR and found.suffix == '.md' and found.is_file():
             return PluginPart(found.stem, True, found)
         return PluginPart(None, False, None)

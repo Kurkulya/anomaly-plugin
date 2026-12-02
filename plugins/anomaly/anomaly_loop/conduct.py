@@ -75,11 +75,13 @@ def wave_counts(tickets, entries):
             'next': following}
 
 
-def wave_lines(folder, home):
+def wave_lines(folder, home, host=None, environ=None):
     """The five lines of the wave report for the unit folder; an error raises RecordError."""
     folder = Path(folder)
     counts = wave_counts(*frontier.read(folder))
-    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name))
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
+    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name, host=host_name))
     return [f'{LABELS[0]}: {counts["done"]}',
             f'{LABELS[1]}: {counted(counts["failed"])}',
             f'{LABELS[2]}: {counted(counts["open"])}',
@@ -248,15 +250,15 @@ def next_step(folder, home, context, host=None, environ=None):
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
-    step = step_object(folder, repo, home, context, host=host, environ=environ)
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
+    step = step_object(folder, repo, home, context, host=host_name, environ=env)
     try:
-        report = {'report': wave_lines(folder, home)}
+        report = {'report': wave_lines(folder, home, host=host_name, environ=env)}
     except worklog.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
     except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a home file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}
-    env = {} if environ is None else environ
-    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     return {**step, **report, **clear_rule(repo, host=host_name, environ=env)}
 
 

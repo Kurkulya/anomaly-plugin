@@ -2,6 +2,7 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+import tempfile
 
 from . import files, frontmatter, hosts, paths
 from .files import RecordError
@@ -84,23 +85,33 @@ def _reject_symlinks_under(path: Path, base: Path, label: str) -> None:
 
 
 def _write_atomic_bytes(dst_file: Path, data: bytes, target_root: Path, target_resolved: Path) -> None:
-    """Verify destination confinement and symlinks, then write `data` atomically via a temp file."""
+    """Verify destination confinement and symlinks, then write `data` atomically via an unpredictable temp file."""
     _ensure_within(dst_file, target_resolved, 'destination file')
     _reject_symlinks_under(dst_file, target_root, 'destination path')
     dst_file.parent.mkdir(parents=True, exist_ok=True)
     _ensure_within(dst_file.parent, target_resolved, 'destination folder')
     _reject_symlinks_under(dst_file.parent, target_root, 'destination folder')
-    tmp = dst_file.with_name(dst_file.name + '.tmp')
-    if _is_link(tmp):
-        raise paths.PathError(f'temporary file {tmp} must not be a symlink')
-    tmp.write_bytes(data)
-    if _is_link(dst_file):
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise paths.PathError(f'destination file {dst_file} must not be a symlink')
-    os.replace(tmp, dst_file)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode='wb',
+            dir=dst_file.parent,
+            prefix=f'.{dst_file.name}.',
+            suffix='.tmp',
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(data)
+        if _is_link(dst_file):
+            raise paths.PathError(f'destination file {dst_file} must not be a symlink')
+        os.replace(tmp_path, dst_file)
+    except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def _install_skill_dir(
@@ -229,7 +240,7 @@ def install_host(
 
 
 def register(commands, common):
-    """Register `anomaly host install <host> [--target <dir>]`."""
+    """Register `anomaly host install <host> [--target <dir>] [--plugin-root <dir>]`."""
     command = commands.add_parser('host', help='install host-ready skills and agents for an AI runtime host')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     install = actions.add_parser(
@@ -239,12 +250,14 @@ def register(commands, common):
     )
     install.add_argument('host_name', metavar='host', help=f'target AI runtime host ({_installable_hosts()})')
     install.add_argument('--target', help='destination base folder (default: user home directory)')
+    install.add_argument('--plugin-root', dest='plugin_root',
+                         help=f'the plugin folder (default: env {paths.PLUGIN_ROOT_ENV}, then the installed plugin folder)')
     install.set_defaults(handler=run_install)
 
 
 def run_install(args, environ):
     """CLI handler for `anomaly host install`."""
-    plugin_root = paths.resolve_plugin_root(None, environ)
+    plugin_root = paths.resolve_plugin_root(args.plugin_root, environ)
     result = install_host(args.host_name, target=args.target, plugin_root=plugin_root)
     print(f'installed {result.host}: {len(result.skills)} skills -> {result.skills_dir}, '
           f'{len(result.agents)} agents -> {result.agents_dir}')

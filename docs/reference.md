@@ -955,7 +955,8 @@ now; only those lines are listed) or is gone from the plugin (every tagged line 
 line ends with what to do: `calibrate drop <signature> --reason '<text>'` once its experiment has
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
 says so. After them, each line that a skill's print hides (see Addenda files) is listed under its
-file, with why. A file or target that cannot be read is listed with why.
+file, with why, unless it is already listed above as stale: a line both stale and hidden is listed once, under stale.
+A file or target that cannot be read is listed with why.
 
 **Backlog.** The digest's backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
 closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same

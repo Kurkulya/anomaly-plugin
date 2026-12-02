@@ -262,6 +262,14 @@ class RecheckSectionTest(DigestCase):
         self.assertIn('A rule with no record.', out)
         self.assertEqual(sum(rule in out for rule in rules), 1, out)
 
+    def test_a_line_both_stale_and_hidden_is_listed_once_under_stale_only(self):
+        """D-19 Amended: a stale line with no recorded experiment is also hidden from print."""
+        addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'A stale rule with no record.',
+                            'no-record', self.STALE)
+        out = '\n'.join(self.section())
+        self.assertEqual(out.count('A stale rule with no record.'), 1, out)
+        self.assertNotIn('lines hidden from print', out)
+
 
 class DigestCommandTest(DigestCase):
     def test_digest_prints_registered_sections_with_the_injected_date(self):

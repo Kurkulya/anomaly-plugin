@@ -3164,6 +3164,13 @@ template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
 `anomaly:tests` audits one repo's tests through a stack profile and changes no source. Its rules
 and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKILL.md).
 
+## The setup skill
+
+`anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
+current value, a suggestion read from the repo), then the optional keys you pick, and calls
+`profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
+The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md).
+
 ## Development
 
 Run the tests from the plugin folder:

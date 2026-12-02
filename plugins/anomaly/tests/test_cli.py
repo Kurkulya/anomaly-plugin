@@ -56,7 +56,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
-            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
+            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
         'runner': {'budget': 44371, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -2587,6 +2587,88 @@ class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
                             'no README sentence says measure reads the transcripts of every project', re.IGNORECASE)
         assert_one_sentence(self, sentences, [r'prompt_excerpts', r'\bon\b', r'\bprofile\b'],
                             'no README sentence says how to opt in to prompt excerpts with prompt_excerpts on', re.IGNORECASE)
+
+
+class SetupSkillTest(unittest.TestCase):
+    """Plugin-hardening ticket 06 (AC-10, AC-11; D-10: one `rule_sentences` test per rule, key tokens inside one sentence).
+    The all-skills checks (250-character description, folder set, actor budget coverage) cover the folder through
+    ALLOWED_TOOLS_SKILLS and SkillFileTest.ACTOR_BUDGETS."""
+    SKILL = PLUGIN / 'skills' / 'setup' / 'SKILL.md'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/setup/SKILL.md is missing')
+        return self.SKILL.read_text(encoding='utf-8')
+
+    def sentences(self):
+        return rule_sentences(self.text().split('\n## Rules', 1)[1].replace('`', ''))
+
+    def test_the_setup_skill_is_model_invocable_and_limited_to_the_cli(self):
+        """D-27."""
+        fields = frontmatter.split(self.text())[0]
+        self.assertEqual(fields.get('name'), 'setup')
+        self.assertNotEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
+
+    def test_a_rule_starts_with_worklog_start_so_the_asking_line_is_in_context(self):
+        """AC-10, D-51."""
+        assert_one_sentence(self, self.sentences(), [r'\bworklog start\b', r'\basking line\b'],
+                            'no setup rule starts with worklog start for the asking line', re.IGNORECASE)
+
+    def test_a_rule_walks_the_nine_required_keys_one_at_a_time(self):
+        """AC-10, D-28."""
+        keys = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style', 'implementers', 'mr_tool',
+                'verify_ui', 'issue_source')
+        assert_one_sentence(self, self.sentences(), [r'\bone at a time\b', *(rf'\b{key}\b' for key in keys)],
+                            'no setup rule walks the nine required keys one at a time')
+
+    def test_a_rule_shows_the_meaning_the_current_value_and_a_suggestion_from_the_repo_for_each_key(self):
+        """AC-10, D-28."""
+        assert_one_sentence(self, self.sentences(), [r'\bwhat it does\b', r'\bcurrent value\b', r'\bsuggestion read from the repo\b'],
+                            'no setup rule shows the meaning, the current value and a suggestion read from the repo')
+
+    def test_a_rule_lets_the_user_pick_the_optional_keys(self):
+        """AC-10, D-28."""
+        assert_one_sentence(self, self.sentences(), [r'\boptional keys\b', r'\bpick\b'],
+                            'no setup rule lets the user pick the optional keys')
+
+    def test_a_rule_calls_profile_set_once_per_answer(self):
+        """AC-10."""
+        assert_one_sentence(self, self.sentences(), [r'\bprofile set\b', r'\bonce per answer\b'],
+                            'no setup rule calls profile set once per answer')
+
+    def test_a_rule_says_profile_set_prints_nothing_on_success(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\bprofile set\b', r'\bprints nothing\b', r'\bsuccess\b'],
+                            'no setup rule says profile set prints nothing on success')
+
+    def test_a_rule_shows_the_refusal_line_of_profile_set_that_exits_2(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\brefusal\b', r'\bexits 2\b', r'anomaly: profile set:', r'\bunchanged\b'],
+                            'no setup rule shows the anomaly: profile set: refusal line unchanged')
+
+    def test_a_rule_passes_every_role_or_stack_of_a_multi_line_key_in_one_call(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\bseveral lines\b', r'\breplaces the whole block\b', r'\bevery role or stack\b', r'\bone call\b'],
+                            'no setup rule passes every role or stack of a multi-line key in one call')
+
+    def test_a_rule_limits_prompt_excerpts_to_on_or_off(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\bprompt_excerpts\b', r'\bonly\b', r'\bon\b', r'\boff\b'],
+                            'no setup rule limits prompt_excerpts to on or off')
+
+    def test_a_rule_names_the_value_lines_profile_set_refuses(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\bvalue line\b', r'---', r'starts with #', r'\brefused\b'],
+                            'no setup rule says a value line that is --- or starts with # is refused')
+
+    def test_the_end_prints_suggested_claude_md_lines_and_never_writes_claude_md(self):
+        """AC-11, D-31."""
+        end = self.text().split('\n## At the end', 1)[1]
+        sentences = rule_sentences(end.replace('`', ''))
+        assert_one_sentence(self, sentences, [r'\bsuggested CLAUDE\.md lines\b', r'\bdefault way of working\b'],
+                            'no end sentence prints suggested CLAUDE.md lines that make the pipeline the default way of working')
+        assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md\b'],
+                            'no end sentence says never to write CLAUDE.md')
 
 
 if __name__ == '__main__':

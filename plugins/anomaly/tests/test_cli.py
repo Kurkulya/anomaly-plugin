@@ -1980,6 +1980,16 @@ class AmendedFactLinesTest(unittest.TestCase):
         self.assertTrue(AmendedFactLinesTest.AMENDED.is_file(), 'skills/review/AMENDED.md is missing')
         return ' '.join(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').split())
 
+    def test_a_proposed_line_has_each_behaviour_claim_checked_against_the_code_at_its_cites_before_the_yes(self):
+        """AC-37, D-12 row 13: one AMENDED.md sentence checks the claims against the code, not only the cites, and fixes a wrong clause."""
+        assert_one_sentence(self, rule_sentences(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').replace('`', '')),
+                            [r'(?i)\bbefore\b[^.;]*\bshown or written\b', r'(?i)\beach behaviour claim\b', r'(?i)\bagainst the code\b',
+                             r'(?i)\bnot only the cites\b'],
+                            'no AMENDED.md sentence checks each behaviour claim of a proposed line against the code, not only the cites')
+        assert_one_sentence(self, rule_sentences(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8')),
+                            [r'(?i)\breword or drop a wrong clause\b', r'(?i)\bbefore the user.s yes\b'],
+                            'no AMENDED.md sentence rewords or drops a wrong clause before the yes')
+
     def test_the_main_window_section_of_briefs_md_points_to_amended_md(self):
         """Ticket 07's review (2026-10-23): BRIEFS.md keeps a pointer; the rules load only at the review's end."""
         self.amended_text()

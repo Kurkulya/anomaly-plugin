@@ -8,3 +8,4 @@ For the main window, at the end of the review only. Keep the lines of all rounds
    - Under conduct (a runner, or conduct's own window for an inline build): the `decision` lines are handed back, unasked; conduct asks them at its next real stop.
    - Otherwise (a review the user started, or a build the user started): show one list of the lines not yet written and ask one yes at the end of the review; a yes writes each (step 4), a no writes none.
 4. Write a line with `ticket amend <file> --after <AC-n|D-n|T-n> '<text>'`; a line with no AC-n, D-n or T-n gets `ticket amend <file> '<text>'`, without `--after`; list them in the handoff.
+5. Before a line is shown or written, check each behaviour claim in it (what raises, reads, returns) against the code at its cites, not only the cites themselves; reword or drop a wrong clause before the user's yes.

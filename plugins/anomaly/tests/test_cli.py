@@ -2500,6 +2500,17 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'lens tally sum', r'observe apply'], 'no build sentence sums and applies after the close')
         self.one(sentences, [r'only if', r'called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
 
+    def test_a_follow_up_build_resumes_the_same_test_writer_implementer_and_reviewer_by_sendmessage_with_a_full_new_brief(self):
+        """AC-45, D-12 row 21: one build sentence names the follow-up build, the three agents, SendMessage and the full new brief."""
+        sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences,
+                            [r'follow-up build', r'same session', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
+                             r'full new brief', r'not fresh dispatches'],
+                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a follow-up build',
+                            re.IGNORECASE)
+        assert_one_sentence(self, sentences, [r'test writer still never implements'], 'no build sentence says the test writer still never implements',
+                            re.IGNORECASE)
+
     def test_every_brief_a_runner_sends_routes_each_answer_through_subagent_handback_and_names_agents_by_agent_id(self):
         for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
             sentences = self.sentences(part)

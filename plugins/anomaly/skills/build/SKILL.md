@@ -54,7 +54,7 @@ Untagged docs-only: no red step; `ticket red --changed '<why>'`. A later test-fi
 
 ## Implement [I10-I14]
 
-Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled, `implement_wide` role if `Model:` says so, else `implement`, and effort. In a worktree, follow and pass on [WORKTREE.md](WORKTREE.md). Follow-ups and resumes at once: SendMessage to the same agent. An "interim" notice: check the branch now. [N3]
+Dispatch the `implementer` port for the stack with [BRIEFS.md](BRIEFS.md) filled, `implement_wide` role if `Model:` says so, else `implement`, and effort. In a worktree, follow and pass on [WORKTREE.md](WORKTREE.md). Follow-ups and resumes at once: SendMessage to the same agent. A follow-up build in the same session (for example a fix of a ticket's open findings) resumes the same test writer, implementer and reviewer by SendMessage with a full new brief, not fresh dispatches; the test writer still never implements. An "interim" notice: check the branch now. [N3]
 
 ## Shared close
 

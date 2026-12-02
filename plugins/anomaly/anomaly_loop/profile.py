@@ -10,9 +10,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import frontmatter, paths
+from . import frontmatter
 from .constants import BUILD_SKILLS, DEFAULT_TICKET_KEY, PROFILE_FILE
-from .files import RecordError, read_input, write_text
+from .files import RecordError, read_input
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
@@ -127,9 +127,6 @@ def missing_message(profile):
 
 # ---------- the profile subcommand ----------
 
-TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
-
-
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
@@ -177,40 +174,3 @@ def with_key(text, key, value):
         lines = [row for number, line in enumerate(lines) if number not in dropped
                  for row in (new if number == starts[-1] else [line])]
     return bom + eol.join(lines) + eol
-
-
-def refuse_ports_problems(key, text):
-    """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_models or
-    resolve_user_stops) reports a problem on the values of `text`; `ports` imports this module, so it is imported here."""
-    from . import ports
-    values = parse_profile(text.removeprefix('﻿'))
-    checks = {'mr_lines': ports.resolve_mr_lines, 'models': ports.resolve_models,
-              'user_stops': ports.resolve_user_stops}
-    if key in checks:
-        problems = checks[key](values)[1]
-        if problems:
-            raise RecordError('profile set: ' + '; '.join(problems))
-
-
-def register(commands, common):
-    command = commands.add_parser('profile', parents=[common],
-                                  help='write the profile, one key at a time')
-    actions = command.add_subparsers(dest='action', required=True, metavar='action')
-    set_parser = actions.add_parser('set', parents=[common],
-                                    help='write one key of <home>/profile.md, made from the template on first use')
-    set_parser.add_argument('key', help='a profile key')
-    set_parser.add_argument('value', help='its value; a blank or <placeholder> value is refused')
-    set_parser.set_defaults(handler=run_set)
-
-
-def run_set(args, environ):
-    value = check_setting(args.key, args.value)
-    path = paths.resolve_home(args.home, environ) / PROFILE_FILE
-    try:
-        text = read_input(path, keep_bom=True)
-    except FileNotFoundError:
-        text = read_input(TEMPLATE)
-    text = with_key(text, args.key, value)
-    refuse_ports_problems(args.key, text)
-    write_text(path, text)
-    return 0

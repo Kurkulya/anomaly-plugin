@@ -2733,6 +2733,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'outward_confirm', r'mr put', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
         self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
 
+    def test_ship_adds_confirmed_to_mr_put_and_mr_ready_after_the_yes_and_adds_none_at_auto(self):
+        """D-4 Amended 2026-12-02: the CLI refuses `mr put` and `mr ready` at `ask` without the flag."""
+        self.one(self.sentences('skills/ship/SKILL.md'), [r'--confirmed', r'mr put', r'mr ready', r'\byes\b', r'\bauto\b', r'\bnone\b'],
+                 'no ship sentence adds --confirmed to mr put and mr ready after the yes and none at auto')
+
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
     """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""

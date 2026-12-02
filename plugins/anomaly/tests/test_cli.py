@@ -1190,6 +1190,11 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'decisions\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
                           'no sentence of specify SKILL.md looks a missing decisions.md up in work-units.jsonl and other repos before calling it missing')
 
+    def test_the_6_kb_warning_puts_a_split_proposal_to_the_user_before_the_review(self):
+        """Loop-skill rules ticket 13, AC-39, D-12 row 15."""
+        self.one_sentence([r'6 KB warning', r'split proposal', r'\bto the user\b', r'\bbefore the review\b'],
+                          'no sentence of specify SKILL.md puts a split proposal to the user at the 6 KB warning before the review')
+
     def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-19."""
         fields = frontmatter.split(self.text())[0]

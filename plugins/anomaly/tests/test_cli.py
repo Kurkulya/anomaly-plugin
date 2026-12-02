@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -1624,6 +1624,8 @@ def assert_explains_before_a_decision(case, text):
     assert_one_sentence(case, rule_sentences(text.replace('`', '')),
                         [r'\bbefore a decision\b', r'\bfrom zero\b', r"\bwhy the user's call is needed\b", r'\breason for your pick\b'],
                         'no sentence says: before a decision, explain it from zero and give the reason for the pick', re.IGNORECASE)
+    for phrase in ('before a decision', 'from zero', "why the user's call is needed", 'reason for your pick'):
+        case.assertIn(phrase, worklog.ASKING_LINE.lower(), f'worklog.ASKING_LINE lacks the phrase {phrase!r}')
 
 
 def assert_start_runs_mr_cleanup(case, text):

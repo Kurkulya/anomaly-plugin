@@ -2875,12 +2875,12 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no setup.md sentence says to paste the suggested CLAUDE.md lines')
         self.assertIn('(docs/setup.md)', (self.ROOT / 'README.md').read_text(encoding='utf-8'), 'the README does not link docs/setup.md')
 
-    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_are_signed_tags(self):
+    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_will_be_signed_tags_with_a_pinned_commit_until_the_first(self):
         sentences = self.sentences('README.md')
         assert_one_sentence(self, sentences, [r'\btagged release\b', r'marketplace add [\w./-]+@<tag>'],
                             'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
-        assert_one_sentence(self, sentences, [r'\bReleases are signed\b', r'\btags?\b'],
-                            'no README sentence says releases are signed tags')
+        assert_one_sentence(self, sentences, [r'\bReleases will be signed\b', r'\btags?\b', r'\buntil the first one\b', r'\bpin a commit\b'],
+                            'no README sentence says releases will be signed tags and to pin a commit until the first one')
 
 
 if __name__ == '__main__':

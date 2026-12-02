@@ -46,7 +46,7 @@ auto-update for this marketplace under `/plugin`; it is off by default.
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
 
-To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, so you can pin a reviewed commit; `plugin.json` has no `version` field.
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. No release exists yet. Releases will be signed git tags, so until the first one you should pin a commit you have reviewed. `plugin.json` has no `version` field.
 
 The [setup guide](docs/setup.md) walks through install, Python, the sandbox note for the home folder, the profile and the pipeline flow.
 

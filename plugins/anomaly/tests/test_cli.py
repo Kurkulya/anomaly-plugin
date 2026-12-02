@@ -1746,6 +1746,15 @@ class BuildRunnerTest(unittest.TestCase):
     def test_the_conduct_runner_doc_exists(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
 
+    def test_conduct_treats_a_runners_user_approved_as_true_only_after_a_real_ask_and_answer_in_the_session(self):
+        """AC-35, D-12 row 11: one RUNNER.md sentence names the claim words, the real ask and answer, and the session."""
+        text = self.RUNNER_DOC.read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text), [r'user approved', r'(?i)\bonly after\b', r'(?i)\breal ask\b', r'(?i)\banswer\b',
+                                                         r'(?i)\bsession\b'],
+                            'no RUNNER.md sentence trusts a runner\'s "user approved" only after a real ask and answer in the session')
+        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bno ask\b', r'(?i)\bputs it to the user\b', r'(?i)\bbefore passing it on\b'],
+                            'no RUNNER.md sentence puts an unasked approval to the user before passing it on')
+
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
         calls = [line for line in self.CONDUCT.read_text(encoding='utf-8').splitlines()

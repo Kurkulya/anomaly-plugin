@@ -1760,8 +1760,8 @@ class BuildRunnerTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(text), [r'user approved', r'(?i)\bonly after\b', r'(?i)\breal ask\b', r'(?i)\banswer\b',
                                                          r'(?i)\bsession\b'],
                             'no RUNNER.md sentence trusts a runner\'s "user approved" only after a real ask and answer in the session')
-        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bno ask\b', r'(?i)\bputs it to the user\b', r'(?i)\bbefore passing it on\b'],
-                            'no RUNNER.md sentence puts an unasked approval to the user before passing it on')
+        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bno ask\b', r'(?i)\bputs it to the user\b', r'(?i)\bbefore it passes the change on to a reviewer or the ticket\b'],
+                            'no RUNNER.md sentence puts an unasked approval to the user before it passes the change on to a reviewer or the ticket')
 
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
@@ -2409,9 +2409,9 @@ class FreshFixerRoutingTest(unittest.TestCase):
     def test_at_the_ticket_close_build_fixes_the_cheap_low_and_nit_findings_in_the_same_change_and_asks_only_about_decisions(self):
         """AC-29, D-12 row 4: one sentence names the ticket close, the cheap Low and Nit findings, the same change and the ask."""
         assert_one_sentence(self, self.review_sentences(),
-                            [r'(?i)\bticket close\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bsame change\b',
-                             r'(?i)\bask only\b', r'(?i)\bdecision\b'],
-                            'no Review sentence fixes the cheap Low and Nit findings at the ticket close in the same change and asks only about decisions')
+                            [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
+                             r'delta-rounds', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
+                            'no Review sentence fixes the cheap Low and Nit findings before the merge, except those delta-rounds sends to Open, and asks only about decisions')
 
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
         """AC-17: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
@@ -2504,7 +2504,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         """AC-45, D-12 row 21: one build sentence names the follow-up build, the three agents, SendMessage and the full new brief."""
         sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text(encoding='utf-8').replace('`', ''))
         assert_one_sentence(self, sentences,
-                            [r'follow-up build', r'same session', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
+                            [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
                              r'full new brief', r'not fresh dispatches'],
                             'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a follow-up build',
                             re.IGNORECASE)

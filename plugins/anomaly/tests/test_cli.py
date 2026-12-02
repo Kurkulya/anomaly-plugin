@@ -1188,7 +1188,7 @@ class SpecifySkillTest(unittest.TestCase):
         return self.SKILL.read_text(encoding='utf-8')
 
     def one_sentence(self, patterns, message):
-        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+        assert_one_sentence_of_text(self, self.text(), patterns, message)
 
     def test_a_missing_decisions_md_is_looked_up_across_work_units_and_repos_before_calling_it_missing(self):
         """Loop-skill rules ticket 13, AC-36, D-37 (slice and specify only)."""
@@ -1277,7 +1277,7 @@ class SliceSkillTest(unittest.TestCase):
                             'no sentence of slice SKILL.md looks a missing stories.md up in work-units.jsonl and other repos before calling it missing')
 
     def one_sentence(self, patterns, message):
-        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+        assert_one_sentence_of_text(self, self.text(), patterns, message)
 
     def test_a_stories_md_unit_found_in_another_repo_gets_its_folder_path_and_a_slice_run_there_then_stops(self):
         """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
@@ -1683,6 +1683,11 @@ def rule_sentences(text):
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
     """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
     case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
+def assert_one_sentence_of_text(case, text, patterns, message):
+    """assert_one_sentence over the rule_sentences of `text` with its backticks removed, ignoring case."""
+    assert_one_sentence(case, rule_sentences(text.replace('`', '')), patterns, message, re.IGNORECASE)
 
 
 def assert_explains_before_a_decision(case, text):
@@ -2266,7 +2271,7 @@ class DecideSkillTest(unittest.TestCase):
         return self.SKILL.read_text(encoding='utf-8')
 
     def one_sentence(self, patterns, message):
-        assert_one_sentence(self, rule_sentences(frontmatter.split(self.text())[1].replace('`', '')), patterns, message, re.IGNORECASE)
+        assert_one_sentence_of_text(self, frontmatter.split(self.text())[1], patterns, message)
 
     def test_the_skill_is_limited_to_the_cli_and_runs_worklog_start_and_add_with_stage_decide(self):
         """AC-13, D-5 (the folder set, the CLI-call parse and the all-skills checks run over the folder once it exists)."""

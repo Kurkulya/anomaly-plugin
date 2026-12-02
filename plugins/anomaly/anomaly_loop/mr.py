@@ -129,7 +129,10 @@ OUTWARD_STOP = 'outward_confirm'         # the user stop `put` and `ready` enfor
 if OUTWARD_STOP not in dict(constants.USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup
     raise RuntimeError(f'mr put and mr ready enforce the user stop {OUTWARD_STOP}; '
                        'constants.USER_STOPS no longer names it')
-_, ASK = constants.USER_STOP_VALUES      # unpacked, so the words keep one owner (constants.py)
+ASK = 'ask'
+if ASK not in constants.USER_STOP_VALUES:   # a rename in constants.USER_STOP_VALUES fails here, not at a comparison
+    raise RuntimeError(f'mr put and mr ready compare the user stop value {ASK}; '
+                       'constants.USER_STOP_VALUES no longer names it')
 
 
 def register(commands, common):

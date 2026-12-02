@@ -445,7 +445,7 @@ user_stops:
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
-| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
+| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; on the light path the one push, draft or ready, is the first, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
@@ -916,7 +916,10 @@ only the commit count: 3 or more open or reopened problems always flag the targe
 **Repeated actions.** A normalized prompt, a command shape, a tool trigram or a slash command
 seen 3 or more times in 2 or more sessions in the last 14 days. Prompts come from the prompt
 cache in the data folder (without a data folder they are skipped, and when the section has other
-lines it says so), the rest from the metrics rows. The prompt cache stays empty unless the profile sets `prompt_excerpts: on`, and `measure` empties it when the key is off ([ADR-0057](adr/0057-prompt-excerpts-are-opt-in.md); see the `prompt_excerpts` row of the profile keys). Command shapes are ranked by the number of
+lines it says so), the rest from the metrics rows. The prompt cache stays empty unless the profile
+sets `prompt_excerpts: on`, and `measure` empties it when the key is off
+([ADR-0057](adr/0057-prompt-excerpts-are-opt-in.md); see the `prompt_excerpts` row of the profile
+keys). Command shapes are ranked by the number of
 sessions they appear in, and shapes that only read (`sed -n`, `grep`, `cat`, `head`, `tail`, `ls`,
 `git log`, `git show`, `git diff`, `git status`) or only set a shell variable (`S=<str>`) are
 skipped. Prompts that start with `<` (harness or command markup) are skipped too; `measure` no
@@ -955,7 +958,8 @@ now; only those lines are listed) or is gone from the plugin (every tagged line 
 line ends with what to do: `calibrate drop <signature> --reason '<text>'` once its experiment has
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
 says so. After them, each line that a skill's print hides (see Addenda files) is listed under its
-file, with why. A file or target that cannot be read is listed with why.
+file, with why, unless it is already listed above as stale: a line both stale and hidden is listed once, under stale.
+A file or target that cannot be read is listed with why.
 
 **Backlog.** The digest's backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
 closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
@@ -2102,7 +2106,8 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
-  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`
+  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`, as does a glab
+  answer with no `detailed_merge_status` (an older server)
   (`view_mr` in `plugins/anomaly/anomaly_loop/gh.py` and `plugins/anomaly/anomaly_loop/glab.py`).
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,

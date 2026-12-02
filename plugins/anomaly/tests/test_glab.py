@@ -175,8 +175,8 @@ class MergeRequestTest(unittest.TestCase):
 
     def test_view_names_the_mergeable_state_mergeable_conflicting_or_unknown(self):
         """AC-17 (D-41): the fifth item of view_mr; a conflict (`has_conflicts` or the status `conflict`) is
-        conflicting, `unchecked`, `checking`, `preparing` or `approvals_syncing` is unknown, every other status
-        (also a missing one) is mergeable."""
+        conflicting, `unchecked`, `checking`, `preparing`, `approvals_syncing` or a missing status (an older
+        server) is unknown, every other status is mergeable."""
         for fields, named in (('"detailed_merge_status": "mergeable", "has_conflicts": false', 'mergeable'),
                               ('"detailed_merge_status": "conflict", "has_conflicts": false', 'conflicting'),
                               ('"detailed_merge_status": "draft_status", "has_conflicts": true', 'conflicting'),
@@ -184,7 +184,8 @@ class MergeRequestTest(unittest.TestCase):
                               ('"detailed_merge_status": "not_approved", "has_conflicts": false', 'mergeable'),
                               ('"detailed_merge_status": "checking", "has_conflicts": false', 'unknown'),
                               ('"detailed_merge_status": "unchecked", "has_conflicts": false', 'unknown'),
-                              ('"has_conflicts": false', 'mergeable')):
+                              ('"has_conflicts": false', 'unknown'),
+                              ('"has_conflicts": true', 'conflicting')):
             with self.subTest(fields=fields):
                 self.answers(done('{"web_url": "u", "state": "opened", "draft": false, "source_branch": "feat/x", '
                                   + fields + '}'))

@@ -274,12 +274,15 @@ def scan_rechecks(home, plugin_root):
 def recheck_section(context):
     """The addenda lines to re-check (scan_rechecks), each with `calibrate drop` once its experiment has a verdict
     (has_verdict), else with its check date; a line whose signature names no anomaly says so. Then each line
-    that print hides (split_tagged), with why."""
+    that print hides (split_tagged), with why, unless it is already listed above: a line both stale and hidden
+    is listed once, under stale."""
     anomalies = {anomaly.signature: anomaly for anomaly in context.anomalies}
     lines = []
+    listed = set()
     for recheck in context.rechecks:
         lines.append(f'- {recheck.path}: {recheck.note}')
         for line in recheck.lines:
+            listed.add((recheck.path, line[0]))
             signature, anomaly = line['signature'], anomalies.get(line['signature'])
             experiment = anomaly.experiment if anomaly is not None else None
             if anomaly is None:
@@ -295,6 +298,7 @@ def recheck_section(context):
             _, hidden = split_tagged(read_lines(path), recorded)
         except (RecordError, OSError):   # scan_rechecks lists a file that cannot be read
             continue
+        hidden = [(line, why) for line, why in hidden if (path, line) not in listed]
         if hidden:
             lines.append(f'- {path}: lines hidden from print')
             lines += [f'  - {line} · {why}' for line, why in hidden]

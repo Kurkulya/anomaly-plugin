@@ -174,13 +174,13 @@ def ready_mr(project, number, environ=None):
 def view_mr(project, number, environ=None):
     """(link, state, is_draft, source branch, mergeable) of merge request `number`; the state is `open`, `closed`,
     `merged` or `locked`; mergeable is `conflicting` (the status `conflict` or `has_conflicts`), `unknown` (the
-    status is `unchecked`, `checking`, `preparing` or `approvals_syncing`) or `mergeable` (any other status, such
-    as `draft_status` or `ci_must_pass`, and a missing one: only a conflict blocks)."""
+    status is `unchecked`, `checking`, `preparing` or `approvals_syncing`, or the answer has none, as from an older
+    server) or `mergeable` (any other status, such as `draft_status` or `ci_must_pass`: only a conflict blocks)."""
     answer = api(mr_path(project, number), environ)
     try:
         status = answer.get('detailed_merge_status')
         mergeable = ('conflicting' if status == 'conflict' or answer.get('has_conflicts') else
-                     'unknown' if status in ('unchecked', 'checking', 'preparing', 'approvals_syncing') else
+                     'unknown' if status in (None, 'unchecked', 'checking', 'preparing', 'approvals_syncing') else
                      'mergeable')
         return (answer['web_url'], {'opened': 'open'}.get(answer['state'], answer['state']), bool(answer['draft']),
                 answer['source_branch'], mergeable)

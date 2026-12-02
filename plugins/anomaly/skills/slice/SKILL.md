@@ -62,5 +62,6 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 
 1. `log add`, stage `slice`: one line per gate result (the `check slice` result, the review verdict). `log.md` lines carry no cost numbers. [G17]
 2. `worklog add`, stage `slice`. [N9]
-3. Run `ticket gate` on the tickets in order. Offer `/anomaly:build <work unit> <NN>` for the first ticket with no open blocker that the gate passes: exit 1 means blocked or waiting for a person (`ready-for-human`, `needs-info`, `wontfix`, any status but `ready-for-agent`), so skip it. One ticket per session. [C6]
-4. Offer `/clear` once, as boundaries.md says; never run it.
+3. Run `ticket gate` on the tickets in order and count each ticket with no open blocker that the gate passes: exit 1 means blocked or waiting for a person (`ready-for-human`, `needs-info`, `wontfix`, any status but `ready-for-agent`), so skip it. [C6]
+4. Name the next step by that count: `/anomaly:conduct <work unit>` for 2 or more, `/anomaly:build <work unit> <NN>` for exactly 1 (its ticket number), no command for none. [AC-4, D-18]
+5. If the host can start a session, propose a new session that runs that command and start it only on the user's yes. Otherwise offer `/clear` once, as boundaries.md says, then the command; never run `/clear`. [AC-5, D-33]

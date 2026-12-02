@@ -904,6 +904,26 @@ class PlanningDocsTest(unittest.TestCase):
                 self.assertIn(f'{label}:', section)
         self.assertIn('mr finish', section)
 
+    def context_sentences(self):
+        text = self.doc_text(self.BOUNDARIES)
+        return rule_sentences(text.split('\n## Context', 1)[1])
+
+    def test_boundaries_offers_a_new_session_after_slice_and_still_never_clears_between_planning_stages(self):
+        """AC-6, D-34."""
+        sentences = self.context_sentences()
+        assert_one_sentence(self, sentences, [r'(?i)new session', r'(?i)\bafter `slice`'],
+                            'no Context sentence offers a new session after slice')
+        assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
+                            'no Context sentence never offers `/clear` between the planning stages')
+
+    def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
+        """AC-42, D-36."""
+        sentences = self.context_sentences()
+        assert_one_sentence(self, sentences, [r'(?i)\bcommands\b', r'(?i)final message', r'(?i)not before a dialog'],
+                            'no Context sentence puts commands in the final message, not before a dialog')
+        assert_one_sentence(self, sentences, [r'(?i)\bgit\b', r'`git --no-pager`'],
+                            'no Context sentence starts handed git commands with `git --no-pager`')
+
     def test_the_reference_has_a_planning_formats_section_naming_both_docs(self):
         if not self.REFERENCE.is_file():
             self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
@@ -1253,6 +1273,28 @@ class SliceSkillTest(unittest.TestCase):
                                               re.escape('`seams.md`'), r'(?i)seam row|row\W+(?:→|->)\W*ticket table'],
                             'no slice sentence gives `Model:` implement_wide for `Restates:` or a seam named in `Touches:`')
         assert_one_sentence(self, sentences, [r'(?i)\belse\b', r'`implement`(?!_)'], 'no slice sentence gives `Model:` implement otherwise')
+
+    def after_gate_sentences(self):
+        section = self.text().split('\n## After the gate', 1)[1].split('\n## ', 1)[0]
+        return rule_sentences(section)
+
+    def test_the_end_names_conduct_for_two_or_more_build_for_one_and_no_command_for_none(self):
+        """AC-4, D-18: one sentence holds the three cases and their commands."""
+        assert_one_sentence(self, self.after_gate_sentences(),
+                            [re.escape('`/anomaly:conduct <work unit>`'), r'2 or more', re.escape('`/anomaly:build <work unit> <NN>`'),
+                             r'exactly 1', r'no command for none'],
+                            'no After the gate sentence gives conduct for 2 or more, build for exactly 1 and no command for none')
+
+    def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
+        """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The end
+        section names no host tool (no `mcp__` tool name)."""
+        sentences = self.after_gate_sentences()
+        assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
+                                              r'(?i)only on the user.s yes'],
+                            'no After the gate sentence proposes a new session that runs the command, started only on the user\'s yes')
+        assert_one_sentence(self, sentences, [r'(?i)\botherwise\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
+                            'no After the gate sentence offers `/clear`, then the command, otherwise')
+        self.assertFalse(any(re.search(r'mcp__', sentence) for sentence in sentences), 'the end section names a host tool')
 
 
 class DiagnoseSkillTest(unittest.TestCase):

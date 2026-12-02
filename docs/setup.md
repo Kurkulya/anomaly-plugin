@@ -1,0 +1,55 @@
+# Setup guide
+
+This guide takes a new user from install to the first pipeline run. The README has the short
+version; [docs/reference.md](reference.md) has the full reference.
+
+## Install
+
+Add the marketplace and install the plugin:
+
+```
+claude plugin marketplace add Kurkulya/anomaly-plugin
+claude plugin install anomaly@anomaly-local
+```
+
+Then run `/reload-plugins` in a session, or start a new session. The skill list shows the `anomaly:*` skills.
+
+## Python
+
+The hooks and skills call the CLI as `python`, so Python 3.13 must be on the PATH under that name. The plugin uses only the standard library, so there is nothing to install. It also needs git 2.31 or later.
+
+## The sandbox and the home folder
+
+The `home` folder holds your durable data: anomalies, metrics and the profile. It defaults to `~/.claude/anomaly`.
+
+On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so a write to the home folder can fail with `EPERM`; `worklog add` shows it first.
+
+Fix it by adding the home folder to the `sandbox.filesystem.allowWrite` setting, which grants sandboxed Bash commands write access to paths outside the working directory.
+
+Arrays from several settings scopes are merged, so you can add the entry in any scope.
+
+On native Windows, Claude Code runs commands unsandboxed, so this block does not show there.
+
+## The profile and `/anomaly:setup`
+
+The profile is `<home>/profile.md`. It holds the facts about your environment: tracker, ticket key, branch pattern, merge request tool and models. [The template](../plugins/anomaly/templates/profile.md) explains each key.
+
+Run `/anomaly:setup` to fill it. The skill walks the nine required keys one at a time: it says what each key does, shows its current value, suggests one read from the repo, and asks you to accept or change it. Then it lists the optional keys and lets you pick which to set.
+
+`/anomaly:setup` reads the home folder from the `--home` value, or from the `home: placeholder unfilled, using ...` line when that value is unfilled.
+
+At the end it prints suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md itself.
+
+Without a profile every skill still runs and says which keys are missing.
+
+## The pipeline flow
+
+Feature work goes through these skills in order: `/anomaly:interview`, `/anomaly:specify`, `/anomaly:slice`, `anomaly:conduct`, `anomaly:ship`. Add `/anomaly:explore` after the interview when the answer is found by trying.
+
+Bugs go to `anomaly:diagnose` first, then to `anomaly:build`.
+
+## Suggested CLAUDE.md lines
+
+`/anomaly:setup` prints a short block of lines that make the pipeline the default way of working. Paste them into your CLAUDE.md.
+
+A user who skips the paste keeps a plugin that Claude does not reach for.

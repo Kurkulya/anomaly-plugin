@@ -130,7 +130,8 @@ def missing_message(profile):
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
-    a regular expression, or a `prompt_excerpts` other than `on` or `off`."""
+    a regular expression, a `prompt_excerpts` other than `on` or `off`, or a value line that is `---` or starts
+    with `#`."""
     if key not in PROFILE_KEYS + OPTIONAL_KEYS:
         raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
     value = value.strip()

@@ -1027,10 +1027,69 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertEqual(fields.get('name'), 'interview')
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
 
-    def test_the_interview_skill_is_slash_only(self):
-        """AC-16: `disable-model-invocation: true`; the 250-character limit is the all-skills check above."""
+    REFERENCE = ROOT / 'docs' / 'reference.md'
+
+    def sentences(self):
+        return rule_sentences(self.text().replace('`', '').replace('*', ''))
+
+    def assert_sentence(self, message, *patterns):
+        assert_one_sentence(self, self.sentences(), patterns, message, re.IGNORECASE)
+
+    def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
+        """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
         fields = frontmatter.split(self.text())[0]
-        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertNotIn('disable-model-invocation', fields)
+        self.assertRegex(fields.get('description', ''), r'(?i)use when\b.*\bplan\b.*\binterview\b.*\bthink through\b.*\b(?:feature|idea)\b')
+
+    def test_the_user_or_the_model_starts_the_interview_and_the_model_starts_it_directly_without_suggesting_it(self):
+        """AC-2 (D-16, D-46): one sentence in the skill and one in the reference; neither calls it slash-only."""
+        patterns = [r'\buser\b', r'\bmodel\b', r'\bstart', r'\bdirectly\b', r'without suggesting|instead of suggesting']
+        with self.subTest('skill'):
+            self.assert_sentence('no sentence of the interview skill says the user or the model starts it, the model directly without suggesting it', *patterns)
+            self.assertNotRegex(self.text(), r'(?i)slash-only')
+        if not self.REFERENCE.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        reference = self.REFERENCE.read_text(encoding='utf-8').replace('`', '').replace('*', '')
+        with self.subTest('reference'):
+            section = reference.split('## The interview skill', 1)[1].split('\n## ', 1)[0]
+            assert_one_sentence(self, rule_sentences(section), patterns,
+                                'no sentence of the reference interview section says the user or the model starts it, the model directly without suggesting it', re.IGNORECASE)
+            calls_it_slash_only = [s for s in rule_sentences(reference) if re.search(r'interview', s, re.IGNORECASE) and re.search(r'slash-only', s, re.IGNORECASE)]
+            self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls the interview slash-only')
+
+    def test_the_round_template_ends_with_recommend_why_risk_and_conflicts_each_on_its_own_line(self):
+        """AC-3 (D-17 and its Amended lines): template structure, four paragraphs with a blank line between."""
+        block = self.text().split('## A round', 1)[1].split('```')[1].splitlines()
+        start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 **Recommend:**')), None)
+        self.assertIsNotNone(start, 'the round template has no Recommend line')
+        paragraphs = block[start:start + 7]
+        self.assertRegex(paragraphs[0], r'^\U0001F449 \*\*Recommend:\*\* \*\*<option>\)\*\*\. <answer>\.$')
+        self.assertEqual(paragraphs[1:2], [''])
+        self.assertEqual(paragraphs[2:3], ['\U0001F9E0 **Why:** <one sentence>'])
+        self.assertEqual(paragraphs[3:4], [''])
+        self.assertRegex(paragraphs[4] if len(paragraphs) > 4 else '', r'^⚠️? \*\*Risk:\*\* <one line>$')
+        self.assertEqual(paragraphs[5:6], [''])
+        self.assertRegex(paragraphs[6] if len(paragraphs) > 6 else '', r'^\U0001F517 \*\*Conflicts:\*\* ')
+
+    def test_a_plugin_term_is_explained_the_first_time_a_question_uses_it(self):
+        """AC-27 (D-12 row 2)."""
+        self.assert_sentence('no sentence says to explain a plugin term (Amended line, seam, frontier) the first time a question uses it',
+                             r'Amended line', r'\bseam\b', r'\bfrontier\b', r'first (?:time|use)', r'explain')
+
+    def test_a_display_choice_shows_the_exact_line_of_every_case(self):
+        """AC-28 (D-12 row 3)."""
+        self.assert_sentence('no sentence says a display choice shows the exact line of every case it touches',
+                             r'display choice', r'\bexact\b', r'every (?:case|code path)')
+
+    def test_an_earlier_discussion_becomes_a_numbered_intake_confirmed_before_round_1(self):
+        """AC-33 (D-12 row 9)."""
+        self.assert_sentence('no sentence turns ideas of an earlier discussion into a numbered intake confirmed before round 1',
+                             r'earlier (?:discussion|conversation)|discussion', r'\bnumbered\b', r'\bintake\b', r'\bconfirm', r'round 1')
+
+    def test_a_default_never_replaces_a_settled_row_without_showing_the_clash(self):
+        """AC-34 (D-12 row 10)."""
+        self.assert_sentence('no sentence says a default never replaces a settled row or line without showing the clash',
+                             r'\bdefaults?\b', r'\bsettled\b', r'\b(?:row|line)s?\b', r'\bclash', r'silently|without showing')
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()

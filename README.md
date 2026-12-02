@@ -88,7 +88,7 @@ agents (code, feature, security, plan) and returns their findings. `anomaly:diag
 bug's root cause and leaves a ready ticket for `build`. The read-only `anomaly:stress` agent
 argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
-You start the first four stages by typing them; they are not in the skill list. `build`,
+You start explore, specify and slice by typing them; they are not in the skill list. Interview is in the list, and you or the model can start it. `build`,
 `conduct`, `pilot` and `ship` act only when you ask for them.
 
 ### Audits

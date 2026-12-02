@@ -2772,5 +2772,34 @@ class SetupSkillTest(unittest.TestCase):
                             'no end sentence runs worklog add once after the CLAUDE.md lines')
 
 
+class SetupGuideDocTest(unittest.TestCase):
+    """Plugin-hardening ticket 10 (AC-12, AC-25; D-20, D-22, D-6): docs/setup.md and the README, key tokens inside one rule sentence."""
+    ROOT = PLUGIN.parent.parent
+
+    def sentences(self, name):
+        path = self.ROOT / name
+        self.assertTrue(path.is_file(), f'{name} is missing')
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', ''))
+
+    def test_the_setup_guide_covers_the_sandbox_note_the_setup_skill_and_the_claude_md_lines(self):
+        sentences = self.sentences('docs/setup.md')
+        assert_one_sentence(self, sentences, [r'sandbox\.filesystem\.allowWrite', r'\bhome folder\b', r'settings\.json'],
+                            'no setup.md sentence says to add the home folder to sandbox.filesystem.allowWrite in settings.json')
+        assert_one_sentence(self, sentences, [r'\bnative Windows\b', r'\bunsandboxed\b'],
+                            'no setup.md sentence says native Windows runs unsandboxed')
+        assert_one_sentence(self, sentences, [r'/anomaly:setup', r'\bhome\b', r'--home', r'unfilled'],
+                            'no setup.md sentence says /anomaly:setup reads the home from --home or the unfilled notice')
+        assert_one_sentence(self, sentences, [r'\bCLAUDE\.md lines\b', r'\bpaste\b'],
+                            'no setup.md sentence says to paste the suggested CLAUDE.md lines')
+        self.assertIn('(docs/setup.md)', (self.ROOT / 'README.md').read_text(encoding='utf-8'), 'the README does not link docs/setup.md')
+
+    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_are_signed_tags(self):
+        sentences = self.sentences('README.md')
+        assert_one_sentence(self, sentences, [r'\btagged release\b', r'marketplace add [\w./-]+@<tag>'],
+                            'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
+        assert_one_sentence(self, sentences, [r'\bReleases are signed\b', r'\btags?\b'],
+                            'no README sentence says releases are signed tags')
+
+
 if __name__ == '__main__':
     unittest.main()

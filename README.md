@@ -46,6 +46,10 @@ auto-update for this marketplace under `/plugin`; it is off by default.
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
 
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, so you can pin a reviewed commit; `plugin.json` has no `version` field.
+
+The [setup guide](docs/setup.md) walks through install, Python, the sandbox note for the home folder, the profile and the pipeline flow.
+
 ## What's inside
 
 ### Feedback loop
@@ -56,6 +60,7 @@ Then start a new session and confirm the installed commit: `claude plugin list` 
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
 | `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
+| `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
 Three hooks run without a model. The **weekly nudge** tells you in the first session of the week
 when the backlog needs you. The **measure run** refreshes the metrics in the background at the
@@ -138,6 +143,7 @@ profile and the repo override files.
 
 ## Documentation
 
+- [docs/setup.md](docs/setup.md): the setup guide for a new user.
 - [docs/reference.md](docs/reference.md): the full reference of commands, file
   formats and rules; it summarises each skill and links its SKILL.md.
 - [CONTEXT.md](CONTEXT.md): the glossary.

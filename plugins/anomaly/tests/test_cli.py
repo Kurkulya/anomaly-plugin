@@ -1195,6 +1195,11 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'6 KB warning', r'split proposal', r'\bto the user\b', r'\bbefore the review\b'],
                           'no sentence of specify SKILL.md puts a split proposal to the user at the 6 KB warning before the review')
 
+    def test_a_tool_claim_quotes_the_rule_sentence_that_states_how_the_tool_works(self):
+        """Loop-skill rules ticket 13, AC-43, D-12 row 19."""
+        self.one_sentence([r'\bclaim about a tool\b', r'\bquote the rule sentence\b', r'\bhow the tool works\b'],
+                          'no sentence of specify SKILL.md quotes the rule sentence that states how a tool works before a claim about it')
+
     def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-19."""
         fields = frontmatter.split(self.text())[0]

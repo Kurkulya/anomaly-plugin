@@ -67,6 +67,7 @@ Amended 2026-03-09: a second request replaces the first — one request per memb
 Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in formats.md). [C6, C7, TS11]
 
 - Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR or a probe, and says what it enforces.
+- Before a claim about a tool, quote the rule sentence that states how the tool works. [AC-43]
 - `Test seam: …` names the seam (existing, highest, fewest) and a prior-art path. [TS4]
 - `Risk: …` and, for each changed rule, the places that repeat it. Find them with the `Restates:` rule in [slice's SKILL.md](../slice/SKILL.md); do not copy its method here. [N11, D-14]
 - Every count in a `D-n` comes from a command run in this session, and its `Source:` names that command, or `user, <date>` when the user gave the number. [D-15]

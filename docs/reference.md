@@ -445,7 +445,7 @@ user_stops:
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
-| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; on the light path the one push, draft or ready, is the first, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
+| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
@@ -2106,8 +2106,8 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
-  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`, as does a glab
-  answer with no `detailed_merge_status` (an older server)
+  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`; a glab
+  answer with no `detailed_merge_status` (an older server) prints `mergeable: unknown (no detailed_merge_status)`
   (`view_mr` in `plugins/anomaly/anomaly_loop/gh.py` and `plugins/anomaly/anomaly_loop/glab.py`).
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,

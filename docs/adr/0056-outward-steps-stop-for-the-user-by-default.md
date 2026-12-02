@@ -32,7 +32,7 @@ The default meets the strictest common rule out of the box; a user who does not 
 
 - [ ] A pilot-driven conduct run pauses up to 3 times per unit until the user sets `auto` — owner: VK, revisit 2027-03-01
 - [ ] Later pushes of a unit add commits with no new yes — owner: VK, revisit 2027-03-01
-- [ ] The first branch upload of a unit is guarded by skill text only: it sends only the branch, is reversible and private until an MR exists, and `mr put` and `mr ready` are CLI-gated with `--confirmed` — owner: VK, revisit 2027-03-01
+- [ ] The first branch upload of a unit is guarded by skill text only: it sends only the branch, but the pushed branch is visible to repo readers and can start CI on the pushed code, and deleting the branch does not undo that; `mr put` and `mr ready` are CLI-gated with `--confirmed` — owner: VK, revisit 2027-03-01
 
 ## Revisit
 

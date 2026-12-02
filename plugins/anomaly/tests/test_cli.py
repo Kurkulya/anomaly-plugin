@@ -2748,6 +2748,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/ship/SKILL.md'), [r'--confirmed', r'mr put', r'mr ready', r'\byes\b', r'\bauto\b', r'\bnone\b'],
                  'no ship sentence adds --confirmed to mr put and mr ready after the yes and none at auto')
 
+    def test_ship_tells_the_user_to_check_the_mr_in_gitlab_and_mark_it_ready_by_hand_when_the_merge_status_is_missing(self):
+        """D-41 Amended 2026-12-02: the `mergeable:` line names no detailed_merge_status."""
+        self.one(self.sentences('skills/ship/SKILL.md'), [r'mergeable|line says', r'no detailed_merge_status', r'check the MR in GitLab', r'ready by hand'],
+                 'no ship sentence tells the user to check the MR in GitLab and mark it ready by hand when detailed_merge_status is missing')
+
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
     """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""

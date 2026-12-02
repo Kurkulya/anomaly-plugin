@@ -1076,6 +1076,14 @@ class GhPutTest(PutTests, PutSetup, MrCase):
 class GlabPutTest(PutTests, PutSetup, MrCase):
     ADAPTER = 'glab'
 
+    def test_show_names_the_missing_detailed_merge_status_in_the_mergeable_line(self):
+        """D-41 Amended: an answer with no `detailed_merge_status` prints the reason after `unknown`."""
+        folder = self.unit(link=self.link)
+        self.glab.merge_status = None
+        code, out, err = self.run_mr('show', folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn('mergeable: unknown (no detailed_merge_status)', out.splitlines())
+
 
 class CleanupTest(PutSetup, MrCase):
     """`mr cleanup [<target>]` (ticket 05, D-25, D-26): the MR state is the view the fake answers, the branches and

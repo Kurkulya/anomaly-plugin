@@ -5,6 +5,7 @@ import importlib
 import inspect
 import io
 import json
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -52,7 +53,7 @@ class PricesDataTest(unittest.TestCase):
 
 class HostContractTest(unittest.TestCase):
     def test_base_defines_five_plug_host_protocol_and_host_modules_conform(self):
-        """AC-8, D-5, D-10: hosts/base.py defines the 5-plug Host protocol; claude, antigravity, and generic conform."""
+        """AC-8, D-5, D-10: hosts/base.py defines the 5-plug Host protocol; claude, antigravity, codex, and generic conform."""
         base = importlib.import_module('anomaly_loop.hosts.base')
         hosts = importlib.import_module('anomaly_loop.hosts')
 
@@ -66,7 +67,7 @@ class HostContractTest(unittest.TestCase):
                 f'Host protocol missing plug attribute {attr!r}',
             )
 
-        for name in ('claude', 'antigravity', 'generic'):
+        for name in ('claude', 'antigravity', 'codex', 'generic'):
             with self.subTest(host=name):
                 mod = importlib.import_module(f'anomaly_loop.hosts.{name}')
                 host = hosts.get_host(name)
@@ -76,8 +77,8 @@ class HostContractTest(unittest.TestCase):
                 self.assertIsInstance(host.capabilities.subagent_resume, bool)
                 self.assertIsInstance(host.capabilities.nested_subagents, bool)
 
-        # Unknown runtime hosts (e.g. codex, cursor before dedicated modules) fall back to generic
-        self.assertEqual(hosts.get_host('codex').name, 'generic')
+        # Unknown runtime hosts (e.g. cursor before a dedicated module) fall back to generic
+        self.assertEqual(hosts.get_host('cursor').name, 'generic')
 
     def test_host_model_defaults_validation_capabilities_and_env_warnings(self):
         """AC-8, D-4, D-5: each host owns its role defaults, valid_model(), capabilities, and env warnings."""
@@ -180,6 +181,35 @@ class HostContractTest(unittest.TestCase):
                 if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
                     if isinstance(node.exc.func, ast.Name) and node.exc.func.id == 'SystemExit':
                         self.fail(f'{path}:{node.lineno}: forbidden SystemExit in hosts/')
+
+    def test_packaging_spec_maps_frontmatter_and_install_host_defaults_target_to_home(self):
+        """AC-14: PackagingSpec supports key mapping/stripping; install_host defaults target to Path.home() and refuses generic."""
+        from types import MappingProxyType
+        from unittest import mock
+        from anomaly_loop import files, host_cmd
+        from anomaly_loop.hosts.base import PackagingSpec
+
+        spec = PackagingSpec(
+            skills_dir='.x/skills',
+            agents_dir='.x/agents',
+            strip_frontmatter_keys=('allowed-tools', 'tools'),
+            map_frontmatter_keys=MappingProxyType({'tools': 'custom-tools'}),
+        )
+        src = '---\nname: demo\ntools: Read\nallowed-tools: Bash(anomaly *)\ndescription: d\n---\n\n# body\n'
+        rendered = host_cmd.transform_markdown(src, spec)
+        self.assertIn('custom-tools: Read', rendered)
+        self.assertNotIn('allowed-tools', rendered)
+        self.assertNotIn('\r\n', rendered)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            with mock.patch.object(Path, 'home', return_value=home):
+                res = host_cmd.install_host('antigravity')
+            self.assertEqual(res.target, home)
+            self.assertTrue((home / '.agents' / 'skills' / 'build' / 'SKILL.md').is_file())
+            self.assertFalse((home / '.agents' / 'skills' / 'pilot').exists())
+            with self.assertRaises(files.RecordError):
+                host_cmd.install_host('generic', target=home)
 
 
 if __name__ == '__main__':

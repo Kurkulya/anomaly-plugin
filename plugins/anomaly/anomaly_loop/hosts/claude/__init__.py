@@ -27,7 +27,11 @@ class ClaudeHost:
     """Claude Code host specification and model/environment rules."""
 
     name: str = 'claude'
-    packaging: PackagingSpec = PackagingSpec(skills_dir='.claude/skills', agents_dir='.claude/agents')
+    packaging: PackagingSpec = PackagingSpec(
+        skills_dir='.claude/skills',
+        agents_dir='.claude/agents',
+        extra_skills_dirs=('hosts/claude/skills',),
+    )
     hooks: HooksSpec = hooks.HOOKS
     transcript: TranscriptImporter = ClaudeTranscriptImporter()
     capabilities: HostCapabilities = HostCapabilities(subagent_resume=True, nested_subagents=True)

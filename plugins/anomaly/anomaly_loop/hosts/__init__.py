@@ -1,9 +1,10 @@
 """Registry of AI runtime host integrations."""
-from . import antigravity, base, claude, generic
+from . import antigravity, base, claude, codex, generic
 
 HOSTS = {
     claude.HOST.name: claude.HOST,
     antigravity.HOST.name: antigravity.HOST,
+    codex.HOST.name: codex.HOST,
     generic.HOST.name: generic.HOST,
 }
 

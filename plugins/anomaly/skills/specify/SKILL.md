@@ -24,7 +24,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (none: step 4 runs the `gather` port for every fact) and any `explore.md`. [G27]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (none: look the unit up in `work-units.jsonl` in home and in other repos' `.anomaly/` before calling it missing; step 4 runs the `gather` port for every fact) and any `explore.md`. [G27]
 2. Any `Open:` item in `decisions.md`: stop before it writes anything. Name each item, send the user back to `/anomaly:interview`, and write no `stories.md`, no `log.md` line, no ADR, and run no review. No open question reaches the gate.
 3. `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. [C20, C21] Make sure `.anomaly/` is in `.git/info/exclude`. [C17]
 4. A fact a story needs and `decisions.md` lacks: run the `gather` port (repo code and docs; adapters add tracker and backend lookups). A failed lookup is reported, never guessed. [JC2] Tracker lookups happen here only, none after. [C11] A long source page is summarized with a link; source ACs are kept verbatim or marked `not specified`. [JC4, JC5]

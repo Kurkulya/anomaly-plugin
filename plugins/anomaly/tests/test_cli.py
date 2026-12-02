@@ -1182,6 +1182,14 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertTrue(self.SKILL.is_file(), 'skills/specify/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
 
+    def one_sentence(self, patterns, message):
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+
+    def test_a_missing_decisions_md_is_looked_up_across_work_units_and_repos_before_calling_it_missing(self):
+        """Loop-skill rules ticket 13, AC-36, D-37 (slice and specify only)."""
+        self.one_sentence([r'decisions\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
+                          'no sentence of specify SKILL.md looks a missing decisions.md up in work-units.jsonl and other repos before calling it missing')
+
     def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-19."""
         fields = frontmatter.split(self.text())[0]
@@ -1226,6 +1234,12 @@ class SliceSkillTest(unittest.TestCase):
     def text(self):
         self.assertTrue(self.SKILL.is_file(), 'skills/slice/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
+
+    def test_a_missing_stories_md_is_looked_up_across_work_units_and_repos_before_the_stop(self):
+        """Loop-skill rules ticket 13, AC-36, D-37 (slice and specify only)."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')),
+                            [r'No stories\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
+                            'no sentence of slice SKILL.md looks a missing stories.md up in work-units.jsonl and other repos before calling it missing')
 
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-22."""

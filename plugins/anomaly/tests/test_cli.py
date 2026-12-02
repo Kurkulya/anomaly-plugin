@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -1534,6 +1534,19 @@ class PilotSkillTest(unittest.TestCase):
         """Time-levers finish, D-31: the next start retries a failed cleanup."""
         assert_start_shows_mr_cleanup_lines(self, self.SKILL.read_text(encoding='utf-8'))
 
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        """Loop-skill rules ticket 14, AC-26, D-35."""
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+
+
+class MeasureSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14 (AC-26, D-35 and its Amended line): measure carries the explain-before-a-decision
+    rule as a plain rule. Key words inside one sentence of `rule_sentences`."""
+    SKILL = PLUGIN / 'skills' / 'measure' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+
 
 class ModelPickSkillTest(unittest.TestCase):
     """Model-roles ticket 07 (AC-17, AC-18, with their Amended lines): the skill text that adds the `model_pick`
@@ -1603,6 +1616,16 @@ def rule_sentences(text):
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
     """Fails `case` with `message` unless one sentence of `sentences` matches every pattern (`re.search` with `flags`)."""
     case.assertTrue(any(all(re.search(pattern, sentence, flags) for pattern in patterns) for sentence in sentences), message)
+
+
+def assert_explains_before_a_decision(case, text):
+    """Fails `case` unless one sentence of `text` says: before a decision, explain it from zero, say why the user's
+    call is needed and give the reason for the pick (loop-skill rules ticket 14, AC-26, D-35)."""
+    assert_one_sentence(case, rule_sentences(text.replace('`', '')),
+                        [r'\bbefore a decision\b', r'\bfrom zero\b', r"\bwhy the user's call is needed\b", r'\breason for your pick\b'],
+                        'no sentence says: before a decision, explain it from zero and give the reason for the pick', re.IGNORECASE)
+    for phrase in ('before a decision', 'from zero', "why the user's call is needed", 'reason for your pick'):
+        case.assertIn(phrase, worklog.ASKING_LINE.lower(), f'worklog.ASKING_LINE lacks the phrase {phrase!r}')
 
 
 def assert_start_runs_mr_cleanup(case, text):
@@ -2143,6 +2166,10 @@ class CalibrateUsageSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(section), (r'\bcalibrate usage\b', r'\bask\b', r'/usage\b', r'\bpercent'),
                             'no sentence of calibrate SKILL.md section 1 runs calibrate usage and asks the user for the /usage percentage',
                             re.IGNORECASE)
+
+    def test_the_housekeeping_explains_a_decision_from_zero_and_gives_the_reason_for_the_pick(self):
+        """Loop-skill rules ticket 14, AC-26, D-35."""
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
 
 
 class CalibrateAlarmSkillTest(unittest.TestCase):

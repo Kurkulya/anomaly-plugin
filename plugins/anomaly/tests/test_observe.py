@@ -625,5 +625,14 @@ class SaveAnomaliesTest(unittest.TestCase):
         self.assertFalse((self.home / 'INDEX.md').exists())
 
 
+class ObserveSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14, AC-26, D-35: the observe skill text, key words inside one sentence of `rule_sentences`."""
+    SKILL = Path(__file__).resolve().parent.parent / 'skills' / 'observe' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        from tests.test_cli import assert_explains_before_a_decision
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+
+
 if __name__ == '__main__':
     unittest.main()

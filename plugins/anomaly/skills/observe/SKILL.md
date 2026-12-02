@@ -146,7 +146,7 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
    `(memory) <short name>`, with `-` in the other cells and `memory only` in the last. Under the
    table add one line for the lens stats (see below) when there are any; they are recorded with
    the answer unless the user declines them, even when the user records no anomaly. Then ask
-   once which to record (all, some by number, or none).
+   once which to record (all, some by number, or none). Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick.
    **Nothing is written before the answer**: no anomaly, no memory, no lens line.
 10. After the answer, write the batch (the chosen anomalies and, unless declined, the lens stats)
     and run `apply`.

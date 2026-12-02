@@ -71,7 +71,7 @@ Run `calibrate plan`. If its output has a line that starts with exactly `profile
 `profile file:` line, which only gives the path), repeat that line once as it is and carry on; the
 review works without a profile, it only cannot name every fix home.
 
-Work through the `## Housekeeping` part, one kind at a time, and ask before each write:
+Work through the `## Housekeeping` part, one kind at a time, and ask before each write. Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick:
 
 - **Experiments due**: run `verify` once per experiment. The digest lists each anomaly of a batch,
   but they share one verdict: one `verify` with any of their signatures judges the batch and writes

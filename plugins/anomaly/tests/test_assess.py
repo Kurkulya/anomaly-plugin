@@ -695,5 +695,22 @@ class IdeaQuoteRuleTest(unittest.TestCase):
         self.assertEqual(ideas.validate_idea(self.idea('A "loop", a "guard" and a "log of tries".')), [])
 
 
+class AssessSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14: the assess skill text, key words inside one sentence of `rule_sentences`."""
+    SKILL = Path(__file__).resolve().parent.parent / 'skills' / 'assess' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        """AC-26, D-35."""
+        from tests.test_cli import assert_explains_before_a_decision
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+
+    def test_the_user_is_told_when_only_a_digest_of_a_link_was_read(self):
+        """AC-49, D-12 row 25."""
+        from tests.test_cli import assert_one_sentence, rule_sentences
+        assert_one_sentence(self, rule_sentences(self.SKILL.read_text(encoding='utf-8').replace('`', '')),
+                            [r'\btell the user\b', r'\bonly a digest\b', r'\bnot the full page\b'],
+                            'no sentence of assess SKILL.md tells the user it read only a digest of the link, not the full page')
+
+
 if __name__ == '__main__':
     unittest.main()

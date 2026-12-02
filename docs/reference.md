@@ -46,11 +46,10 @@ anomaly host install <claude|antigravity|codex> [--target <dir>]
 
 Without installing the package, `python plugins/anomaly/scripts/anomaly.py <command> ...` runs the same CLI directly.
 
-`anomaly host install <host> [--target <dir>]` installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~`):
+`anomaly host install <host> [--target <dir>]` (`plugins/anomaly/anomaly_loop/host_cmd.py`) installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~`), following each host's `PackagingSpec` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py`:
 
-- **`claude`** → `.claude/skills/` and `.claude/agents/`: includes all core skills plus the Claude-only `pilot` skill (`plugins/anomaly/hosts/claude/skills/pilot/`) and preserves `allowed-tools`, `tools`, and `disallowedTools` frontmatter.
-- **`antigravity`** → `.agents/skills/` and `.agents/agents/`: installs core skills and agents, excludes `pilot`, and strips `allowed-tools`, `tools`, and `disallowedTools` frontmatter.
-- **`codex`** → `.agents/skills/` and `.agents/agents/`: installs core skills and agents, excludes `pilot`, and strips `allowed-tools`, `tools`, and `disallowedTools` frontmatter.
+- **`claude`** (`hosts/claude/__init__.py`): installs into `.claude/skills/` and `.claude/agents/`, adds `pilot` via `extra_skills_dirs` (`plugins/anomaly/hosts/claude/skills/pilot/`), and preserves all frontmatter keys.
+- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, exclude `pilot`, and strip Claude-only keys named in `strip_frontmatter_keys`.
 
 Unknown hosts or hosts without packaging directories (`generic`) exit 2 with an `anomaly:` error line.
 
@@ -150,7 +149,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `default_host` | optional: default AI runtime host when no `--host`, `ANOMALY_HOST`, or live AI env var is set (`claude`, `antigravity`, `codex`, `generic`; core default `claude`) |
-| `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles: `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles and efforts are owned by `MODEL_ROLES` (`deep_analysis` may also be written `deep analysis` or `deep-analysis`) and `MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, validated by each host's `valid_model()` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -205,7 +204,7 @@ two or more, `ports` stops with one `anomaly:` line naming the key and its file,
 override file (other commands use the first line). An extend port lists every such line after the repo's own docs. The `models` and
 `ui_check:` blocks follow the same `name: value` rule.
 
-**Model roles and host capabilities.** `models.<host>:` (with bare `models:` aliasing `models.claude:`, and fallback hosts merging `models.<host>:` over `models.generic:`) maps each role to a host-valid model string. On `claude`, `codex`, and `generic`, a role value is `<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max` (`review: opus high`); on `antigravity`, valid values are `inherit`, `pro`, `flash`, or `flash_lite`. Any value rejected by `host.valid_model()` stops `ports` with one `anomaly:` line naming the file, key, role, and hint. Without the key, Claude defaults are `explore` sonnet, `implement` sonnet medium, `implement_wide` sonnet, `digest` sonnet, `survey` sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner) opus, `stress` (the stress agent) opus (Antigravity defaults use `inherit`/`pro`/`flash`/`flash_lite`; Codex and Generic default to `default`). A repository's override file may set `models` or `models.<host>:` too: a role it sets wins over the profile's role and prints `[override]`, the others keep the profile's (see the override file below). `review_code`, `review_feature` and `review_security` are optional per-lens roles: one left out takes the value of `review` and prints the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`, the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code` instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench, [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
+**Model roles and host capabilities.** `models.<host>:` (with bare `models:` aliasing `models.claude:`, and fallback hosts merging `models.<host>:` over `models.generic:`) maps each role to a host-valid model string. On `claude`, `codex`, and `generic`, a role value is `<model>` or `<model> <effort>` (`MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, e.g. `review: opus high`); on `antigravity`, valid values are `VALID_MODELS` in `plugins/anomaly/anomaly_loop/hosts/antigravity/__init__.py`. Any value rejected by `host.valid_model()` stops `ports` with one `anomaly:` line naming the file, key, role, and hint. Without the key, defaults come from each host's `ROLE_DEFAULTS` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` (Claude derives them from `MODEL_ROLES` in `plugins/anomaly/anomaly_loop/constants.py`; Antigravity uses its tier names; Codex and Generic default to `default`). A repository's override file may set `models` or `models.<host>:` too: a role it sets wins over the profile's role and prints `[override]`, the others keep the profile's (see the override file below). `review_code`, `review_feature` and `review_security` are optional per-lens roles: one left out takes the value of `review` and prints the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`, the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code` instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench, [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
 On `claude`, `ports` warns (`host.env_warnings`) when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which dispatches subagents of its own, so conduct builds each ticket inline (non-Claude hosts emit no Claude env warnings).
 `ports` also prints two host capability lines (`host subagent_resume = true|false [<host>]` and `host nested_subagents = true|false [<host>]`), which orchestration skills (`build`, `review`, `conduct`) read to gate warm subagent resume and `runner` dispatch.
 A dispatch passes the model string (or `<model>` + `<effort>`) to the active host's subagent API.
@@ -646,9 +645,10 @@ row's `tokens_by_skill`.
 
 A row also holds `model_weighted_by_agent`: per agent (the key of `tokens_by_agent`), the weighted
 tokens of each API call times the factor of the call's model, found by the family word in the
-model id: haiku 0.05, or 0.25 when the call's prompt (input plus cache writes plus cache reads) is
-over 100,000 tokens; sonnet 1; opus 2; fable 5. They are the API list prices relative to sonnet,
-kept as one dated constant with its pricing URL (`MODEL_FACTORS` in `constants.py`). A call on a
+model id (and the long-prompt tier when input plus cache writes plus cache reads exceeds
+`LONG_PROMPT_TOKENS`). The factors and threshold live in
+`plugins/anomaly/anomaly_loop/data/prices.json` (API list prices relative to sonnet, loaded as
+`MODEL_FACTORS`, `LONG_PROMPT_TOKENS`, and `LONG_PROMPT_FACTORS` in `anomaly_loop/constants.py`). A call on a
 model with no factor adds 0 and is counted in `unknown_model_by_agent` (per agent, `{}` when none),
 never guessed. `skipped_entries` counts assistant entries without `message.model` (or with one that
 is not a string) or `message.usage` (a `<synthetic>` entry is not counted) and `skipped_spawns` the spawn files without
@@ -656,7 +656,8 @@ a `.meta.json`. Rows scanned before these fields existed lack them; `measure --f
 but only for transcripts still on disk.
 
 A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
-and subagents), from the dated `PRICES` table in `constants.py` (USD per million tokens). `total`
+and subagents), from `plugins/anomaly/anomaly_loop/data/prices.json` (USD per million tokens, loaded
+as `PRICES` and `LONG_PROMPT_PRICES` in `anomaly_loop/constants.py`). `total`
 is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`; a call with no agent,
 the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_agent` has no `main`),
 `by_model` per model id as written, and `by_part` per price part: `input`, `cache_write_5m`,
@@ -2381,9 +2382,9 @@ unverified and ranked Medium at most. The test rules belong to `anomaly:code`: a
 is Medium, a deleted test with no cover is a Blocker, a behaviour change with no test is Medium.
 A disputed cover is settled by a mutation probe that the agent proposes and `review` runs on a
 scratchpad copy after you say yes. Security problem text starts with the two-digit label (`A03 Injection: ...`),
-and a found secret value is never printed. Most rules in an agent file carry their ledger id in
-brackets (`[C1]`, `[T2]`) for the rule trace; a rule whose verdict is still open says "pending
-verdict". The rules-mode and plan-mode docs sit beside the `review` skill, not under `agents/`,
+and a found secret value is never printed. Core skill and agent files carry no inline trace tags
+([ADR-0055](adr/0055-ai-independent-core-and-hosts.md), guarded by `SkillAndAgentNeutralityTest` in
+`tests/test_cli.py`); a rule whose verdict is still open says "pending verdict". The rules-mode and plan-mode docs sit beside the `review` skill, not under `agents/`,
 because hosts load every Markdown file under `agents/` as an agent (`anomaly host install <host>` transforms frontmatter per host).
 
 Pass bars, set by the workflow-build spec in the local work folder: the median of three hand
@@ -2435,7 +2436,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:130). An error (a missing ticket, a
+  command, which takes no `--repo` (check.py:132). An error (a missing ticket, a
   head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
@@ -3044,6 +3045,14 @@ and changes no source. Its rules and its `reference/` files are in
 `anomaly:research` ends in a decision matrix whose every claim carries a source and one label. A
 draft to stress-test goes to `anomaly:decide` (see The decide skill). The rules and the brief
 template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
+
+`anomaly terms-grep --terms '<word>,<phrase>' [<url>...] [--file <path>]... [--context N] [--word]`
+(`plugins/anomaly/anomaly_loop/terms_grep.py`) checks terms pages as evidence for an `Absent` label.
+Positional URLs accept only `SCHEMES` (`http`/`https`; `file:` URLs exit 2 before any fetch), and
+local files are read only through repeatable `--file <path>` for extensions in `LOCAL_TEXT_SUFFIXES`.
+Requests and HTTP redirects whose resolved host matches `is_blocked_ip` (loopback, link-local,
+private, unspecified, multicast, reserved, or non-global IPs; `resolve_public_ips`) fail with
+`FETCH FAILED` and exit 1 ([ADR-0055](adr/0055-ai-independent-core-and-hosts.md)).
 
 ## The tests skill
 

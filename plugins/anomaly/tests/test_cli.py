@@ -2406,8 +2406,8 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
-    def test_at_the_ticket_close_build_fixes_the_cheap_low_and_nit_findings_in_the_same_change_and_asks_only_about_decisions(self):
-        """AC-29, D-12 row 4: one sentence names the ticket close, the cheap Low and Nit findings, the same change and the ask."""
+    def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
+        """AC-29, D-12 row 4: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, the delta-round exception and the ask."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
                              r'delta-rounds', r'(?i)\bask only\b', r'(?i)\bdecision\b'],

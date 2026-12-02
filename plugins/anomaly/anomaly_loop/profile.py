@@ -127,6 +127,9 @@ def missing_message(profile):
 
 # ---------- what profile set checks and writes ----------
 
+BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
+
+
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
@@ -152,7 +155,7 @@ def with_key(text, key, value):
     before the closing `---`. The old block ends where frontmatter.split ends it: blank and `#` lines are
     skipped and an indented line after them is still its value. Blank and `#` lines, a byte order mark and
     the line ending of the file stay."""
-    bom = '﻿' if text.startswith('﻿') else ''
+    bom = BOM if text.startswith(BOM) else ''
     eol = '\r\n' if '\r\n' in text else '\n'
     lines = text.removeprefix(bom).splitlines()
     close = next((number for number, line in enumerate(lines) if number and line.strip() == '---'), None)

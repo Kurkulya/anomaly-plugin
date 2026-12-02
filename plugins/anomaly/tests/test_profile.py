@@ -339,8 +339,8 @@ class WithKeyTest(unittest.TestCase):
                 profile.with_key(text, 'tracker', 'x')
 
     def test_a_byte_order_mark_and_crlf_endings_stay(self):
-        text = '﻿---\r\ntracker: t\r\n# c\r\n---\r\nbody\r\n'
-        self.assertEqual(profile.with_key(text, 'tracker', 'u'), '﻿---\r\ntracker: u\r\n# c\r\n---\r\nbody\r\n')
+        text = profile.BOM + '---\r\ntracker: t\r\n# c\r\n---\r\nbody\r\n'
+        self.assertEqual(profile.with_key(text, 'tracker', 'u'), profile.BOM + '---\r\ntracker: u\r\n# c\r\n---\r\nbody\r\n')
 
 
 class ListNamesTest(unittest.TestCase):

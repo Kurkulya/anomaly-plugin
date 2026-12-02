@@ -30,7 +30,7 @@ An allowlist closes the connector reach that a page could use, which is the hole
 
 - [ ] A page the agent reads can still steer Bash and Write, as ADR-0048 accepted — owner: VK, revisit 2027-03-01
 - [ ] A user whose browser runs under another MCP server name gets no browser tools until the list or a host mapping adds it — owner: VK, revisit 2027-03-01
-- [ ] Unchecked: whether an explicit `tools:` list still gives the agent the harness hand-back tool; build checks it with a real dispatch — owner: VK, revisit 2027-01-15
+- [x] Checked 2026-12-02 at commit `4151a757`: a headless dispatch of the agent with the explicit `tools:` list still had the hand-back tool; its tools were Read, Write, Bash, Skill, playwright and SubagentHandback, with no connectors — owner: VK
 - [ ] The merge with `feat/ai-independent-core` conflicts on this file and must keep this list — owner: VK, revisit 2027-03-01
 
 ## Revisit

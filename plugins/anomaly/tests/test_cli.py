@@ -1353,6 +1353,14 @@ class SliceSkillTest(unittest.TestCase):
                              r'exactly 1', r'no command for none'],
                             'no After the gate sentence gives conduct for 2 or more, build for exactly 1 and no command for none')
 
+    def test_the_count_takes_ready_for_agent_tickets_whatever_their_blockers(self):
+        """AC-4: a chain of tickets counts in full, since conduct builds it in order; build waits for the gate."""
+        sentences = self.after_gate_sentences()
+        assert_one_sentence(self, sentences, [r'(?i)\bcount\b', re.escape('`ready-for-agent`'), r'(?i)whatever their blockers'],
+                            'no After the gate sentence counts the ready-for-agent tickets whatever their blockers')
+        assert_one_sentence(self, sentences, [r'exactly 1', re.escape('`ticket gate`'), r'(?i)\bno command\b.*\bgate holds\b'],
+                            'no After the gate sentence gives build for exactly 1 only when the gate passes, else no command')
+
     def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
         """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The
         skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""

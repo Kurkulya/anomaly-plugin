@@ -191,8 +191,8 @@ def file_block(path, heading, recorded):
         try:
             shown, _ = split_tagged(lines, recorded())
         except (RecordError, OSError) as error:
-            block.append(f'warning: {path}: the anomaly records cannot be read ({error}), so its tagged lines '
-                         'are not printed')
+            block.append(f'warning: {path}: the anomaly records cannot be read ({error}), so no tagged '
+                         'addenda line is printed')
     if shown:
         block = [heading, *shown]
     if len(tagged) < len(lines):

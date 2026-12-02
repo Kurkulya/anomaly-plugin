@@ -14,8 +14,8 @@ Session ids (UUIDs) and git commit ids (40 or 64 hex characters, or a 7 to 12 ch
 id) are identifiers that are allowed; any other long hex string is opaque. A long run of only
 letters, or only digits, passes.
 TODO(VK, revisit 2026-12-01): decide whether long single-class runs need a rule — see ADR-0003
-The URL and email patterns of the prompt redaction (metrics.py) are reused as they are; this
-module adds the rules a refusal needs.
+The URL, email and credential patterns of the prompt redaction (metrics.py) are reused as they
+are; this module adds the rules a refusal needs.
 
 `is_identifier` is the shape of a value that goes into a line of its own, such as a repository
 name, a session id or a lens name: one token, no spaces or line breaks, no sighting separator.
@@ -29,8 +29,6 @@ from . import metrics
 from .constants import IDENTIFIER_MAX_CHARS, SIGHTING_SEPARATOR
 from .files import RecordError
 
-CREDENTIAL = re.compile(r'(?<![A-Za-z])(?:password|passwd|pw|token|secret|api[_-]?key)\s*[:=]\s*\S+', re.I)
-BEARER = re.compile(r'(?<![A-Za-z])bearer\s+(?=\S*[\d._~+/=-])\S{8,}', re.I)
 COMMIT_ID = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{7,12}')
 UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 RUN = re.compile(r'[A-Za-z0-9+/=_.-]{20,}')
@@ -76,7 +74,7 @@ def privacy_problems(text):
     checks = (
         ('a URL with a query string', metrics.URL_QUERY.search(text)),
         ('an email address', metrics.EMAIL.search(text)),
-        ('a credential', CREDENTIAL.search(text) or BEARER.search(text)),
+        ('a credential', metrics.CREDENTIAL.search(text) or metrics.BEARER.search(text)),
         ('pasted program output', any(shape.search(text) for shape in OUTPUT_SHAPES)),
         ('a long opaque identifier', any(is_opaque(run) for run in RUN.findall(text))),
     )

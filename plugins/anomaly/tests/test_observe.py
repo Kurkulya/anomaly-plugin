@@ -560,6 +560,7 @@ class ListTest(ObserveCase):
     def test_the_addendum_of_observe_comes_after_all_the_existing_output(self):
         """AC-12: the output without an addenda file stays as it was, profile line first, and the addendum follows."""
         write_anomaly_text(self.home, 'open-one', 2, 3)
+        write_experiment_anomaly(self.home, 'slow-check')
         _, before, _ = run_cli('observe', 'list', '--home', str(self.home))
         addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'Ask which repo before logging.',
                             'slow-check', '0a1b2c3d')
@@ -622,6 +623,15 @@ class SaveAnomaliesTest(unittest.TestCase):
             observe.save_anomalies(self.home, NOW.date(), anomalies, ['older', 'other'], 'chore(anomaly): test')
         self.assertEqual(records.read_anomaly(self.home / 'anomalies' / 'older.md').effort, '')
         self.assertFalse((self.home / 'INDEX.md').exists())
+
+
+class ObserveSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14, AC-26, D-35: the observe skill text, key words inside one sentence of `rule_sentences`."""
+    SKILL = Path(__file__).resolve().parent.parent / 'skills' / 'observe' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        from tests.test_cli import assert_explains_before_a_decision
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

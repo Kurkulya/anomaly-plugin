@@ -14,7 +14,7 @@ from pathlib import Path
 
 from anomaly_loop import addenda, cli
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
-                            write_metrics_rows, write_text)
+                            write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date().isoformat()
 LATER = NOW.replace(day=9)
@@ -172,6 +172,7 @@ class StartTest(WorklogCase):
         """AC-11: the stage is the skill name; the header and the agent block are in test_addenda.py."""
         addenda.append_line(addenda.addendum_path(self.home, 'build'), 'Run the unit tests first.', 'slow-run',
                             '0a1b2c3d')
+        write_experiment_anomaly(self.home, 'slow-run')
         out = self.start_ok('workflow-build', 'build')
         self.assertEqual(out[0], 'start: workflow-build build 2026-10-04 09:30')
         self.assertTrue(any('Run the unit tests first.' in line for line in out[1:]), out)

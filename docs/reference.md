@@ -69,7 +69,7 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them. `/anomaly:interview`, `/anomaly:explore`, `/anomaly:specify` and
+`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
@@ -85,7 +85,9 @@ claude plugin update anomaly@anomaly-local
 ```
 
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
-`Version` of `anomaly@anomaly-local`.
+`Version` of `anomaly@anomaly-local`. To install a signed release tag instead of the latest commit,
+see Install in the [README](../README.md). A guide for a new user, from install to the first run,
+is [setup.md](setup.md).
 
 ## Configuration
 
@@ -102,7 +104,7 @@ after the first run: `measure` prints the metrics file it wrote.
 | Where | What | Location |
 |---|---|---|
 | home | durable: anomalies, ideas, metrics, lens, session-kind and work-unit lines, profile (see Data layout) | `userConfig.home` |
-| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
+| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
 | temp folder | the per-session files the skills write with the Write tool (`<skill>-<purpose>-<session>.<ext>`: `observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`), at the path `scratch` prints; never under the plugins folder, where a guard hook may refuse a Write tool call | `<temp>/anomaly` |
 
 The data folder must not be inside home: throwaway state is never written into `home` (the one
@@ -136,7 +138,11 @@ Environment facts live in `<home>/profile.md`, outside the plugin, so the plugin
 generic. A template is in [`plugins/anomaly/templates/profile.md`](../plugins/anomaly/templates/profile.md).
 Without a profile the skills still run and say once which keys are missing. A profile that is
 not UTF-8 text is read as empty, and that line says so. Copy the template to
-`<home>/profile.md` and replace the placeholder values.
+`<home>/profile.md` and replace the placeholder values, or let `anomaly:setup` fill it (see The
+setup skill). `profile set <key> '<value>'` writes one key, made from the template on first use; it
+prints nothing on success and refuses a bad key or value with exit 2. The checks are `check_setting`
+in `plugins/anomaly/anomaly_loop/profile.py` and `refuse_ports_problems` in
+`plugins/anomaly/anomaly_loop/profile_set.py`.
 
 Format: a block between two `---` lines, one `key: value` per line; an indented line
 continues the previous value; a line that starts with `#` is a comment. A key that is
@@ -162,17 +168,18 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
-| `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
+| `user_stops` | optional: seven user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
 | `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
+| `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `mr_lines`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `prompt_excerpts`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
 file may set those port keys, `models` and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
@@ -406,6 +413,7 @@ user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
+user_stop outward_confirm = ask [core default]
 budget mr_lines = 1500 [core default]
 ```
 
@@ -419,7 +427,7 @@ the tokens that name something else).
 ## User stops
 
 A **user stop** is a place where a skill stops for the user. The `user_stops:` key, in
-`profile.md` or a repository's override file, sets six of them to `auto` or `ask`
+`profile.md` or a repository's override file, sets seven of them to `auto` or `ask`
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)), one `name: value` per indented line,
 with a space after the colon:
 
@@ -437,14 +445,17 @@ user_stops:
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
+| `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
 name, a value other than `auto` or `ask`, or a line without a name (`high_cap:ask`, or a value on
-the key line), stops `ports` with one `anomaly:` line that names it, its file, the six names and
+the key line), stops `ports` with one `anomaly:` line that names it, its file, the seven names and
 the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
-with the user; interview, specify, slice and explore keep every stop.
+with the user; interview, specify, slice and explore keep every stop. A conduct run that
+`anomaly:pilot` drives waits for your answer at each `outward_confirm` stop too; set it to `auto`
+to skip them.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
 `user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
@@ -585,7 +596,9 @@ one rule per line, at most 5 lines, and each line is one experiment:
 ```
 
 - `calibrate fix --addendum '<rule>'` writes the line, with the anomaly's signature in the tag
-  (see calibrate). A line without its tag is never printed.
+  (see calibrate). A line without its tag is never printed. A tagged line is printed only when its
+  signature matches an anomaly with a recorded experiment, and at most 5 lines of a file are
+  printed (`split_tagged` in `plugins/anomaly/anomaly_loop/addenda.py`).
 - The stamp is 8 hex characters of sha256 over the target as it was when the line was written:
   every file of the skill folder (its relative path and bytes), or the one agent file. It changes
   only when that skill or agent changes.
@@ -602,7 +615,8 @@ prints the lines of each only while its port, read for the current folder's repo
 core default for every stack; a port the profile or the override file replaces, even for one stack,
 prints none. With no addenda file nothing is printed, not even an empty line. A file that holds a
 line without its tag adds one `warning:` line that counts them, and a file that cannot be read, or
-ports that cannot be read, is one `warning:` line, not a stop.
+ports that cannot be read, is one `warning:` line, not a stop. So are anomaly records that cannot
+be read: then no tagged line is printed.
 
 ## The loop
 
@@ -902,7 +916,10 @@ only the commit count: 3 or more open or reopened problems always flag the targe
 **Repeated actions.** A normalized prompt, a command shape, a tool trigram or a slash command
 seen 3 or more times in 2 or more sessions in the last 14 days. Prompts come from the prompt
 cache in the data folder (without a data folder they are skipped, and when the section has other
-lines it says so), the rest from the metrics rows. Command shapes are ranked by the number of
+lines it says so), the rest from the metrics rows. The prompt cache stays empty unless the profile
+sets `prompt_excerpts: on`, and `measure` empties it when the key is off
+([ADR-0057](adr/0057-prompt-excerpts-are-opt-in.md); see the `prompt_excerpts` row of the profile
+keys). Command shapes are ranked by the number of
 sessions they appear in, and shapes that only read (`sed -n`, `grep`, `cat`, `head`, `tail`, `ls`,
 `git log`, `git show`, `git diff`, `git status`) or only set a shell variable (`S=<str>`) are
 skipped. Prompts that start with `<` (harness or command markup) are skipped too; `measure` no
@@ -940,7 +957,9 @@ skill or agent changed since its lines were written (their stamp differs from th
 now; only those lines are listed) or is gone from the plugin (every tagged line is listed). Each
 line ends with what to do: `calibrate drop <signature> --reason '<text>'` once its experiment has
 a verdict, else `no verdict yet, check by <date>`; a line whose signature names no anomaly in home
-says so. A file or target that cannot be read is listed with why.
+says so. After them, each line that a skill's print hides (see Addenda files) is listed under its
+file, with why, unless it is already listed above as stale: a line both stale and hidden is listed once, under stale.
+A file or target that cannot be read is listed with why.
 
 **Backlog.** The digest's backlog section belongs to the index: the counts (`N open · M closed`, plus ` (K stale)` when K of the
 closed are stale, `backlog_summary` in `anomaly_loop/index.py`; `observe list` prints the same
@@ -2039,8 +2058,8 @@ the gate lines; `mr finish` appends the finish results to `finish.md` in the wor
 `finish.md` that is a symlink or a hard link is refused.
 
 ```
-python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
@@ -2078,10 +2097,18 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   line; it refuses a detached head, which names no branch, and the repo base branch (the `base`
   line of `ports`), which is never the integration branch. `ready` for an ad-hoc ticket and `show`
   are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
+- **`--confirmed`.** When a `put` or a `ready` would call the MR tool and the `outward_confirm` user stop is
+  `ask`, the command refuses without the flag (exit 2, one `anomaly:` line that names `--confirmed`) and
+  calls nothing. Ship passes the flag only after the user's yes; at `auto` no flag is needed. The core
+  default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
+  does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
-  is glab's), with `, draft` when it is a draft.
+  is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
+  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`; a glab
+  answer with no `detailed_merge_status` (an older server) prints `mergeable: unknown (no detailed_merge_status)`
+  (`view_mr` in `plugins/anomaly/anomaly_loop/gh.py` and `plugins/anomaly/anomaly_loop/glab.py`).
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,
   in this order (`Merged:` is written by `cleanup` alone, with the value of the `Ready:` line).
@@ -2418,8 +2445,8 @@ and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it 
 draft recommendation under one stress lens and replies with its findings, and the main session
 writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It pins
 no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check` port's
-walkthrough: it sets no tools line, so it inherits the host's browser tools, and denies Edit and
-NotebookEdit; it writes only its report files. It pins no model and keeps the same limits. The
+walkthrough: its tools line lists Read, Write, Bash, Skill and the three browser servers, with no
+Edit; it writes only its report files ([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and keeps the same limits. The
 fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low or Nit findings in `build`:
 it makes the fixes its brief names and commits them, with the implementer's tools (fourteen agents
 in all). It pins no model and keeps the same limits.
@@ -2438,7 +2465,7 @@ in all). It pins no model and keeps the same limits.
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
 | `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
-| `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); no tools line, so the host's browser tools; denies Edit and NotebookEdit and writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
+| `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
@@ -3003,6 +3030,7 @@ its name.
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `profile set`: write the profile, one key at a time
 - `bench score|facts|replay`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot
 - `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
 - `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
@@ -3095,7 +3123,7 @@ is in `plugins/anomaly/docs/boundaries.md`.
 
 ## The interview skill
 
-`/anomaly:interview` is slash-only: the model never starts it. It turns an idea into settled
+The user starts `/anomaly:interview`, or the model starts it directly, without suggesting it first. It turns an idea into settled
 decisions and terms by asking the user in rounds. The rules are in
 [SKILL.md](../plugins/anomaly/skills/interview/SKILL.md).
 
@@ -3122,7 +3150,8 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 ## The diagnose skill
 
 `anomaly:diagnose` finds the root cause of a reported bug and changes no source; it hands
-`anomaly:build` a light-path ticket. The rules are in
+`anomaly:build` a light-path ticket. It asks "build it here?" and starts `anomaly:build` only on your
+yes; on a no it prints the build command. The rules are in
 [SKILL.md](../plugins/anomaly/skills/diagnose/SKILL.md).
 
 ## The ship skill
@@ -3159,6 +3188,14 @@ template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
 
 `anomaly:tests` audits one repo's tests through a stack profile and changes no source. Its rules
 and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKILL.md).
+
+## The setup skill
+
+`anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
+current value, a suggestion read from the repo), then the optional keys you pick, and calls
+`profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
+The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
+[setup.md](setup.md).
 
 ## Development
 

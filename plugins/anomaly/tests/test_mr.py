@@ -765,6 +765,7 @@ class FakeGh:
         self.source = None   # the source branch of the MR a view answers (`headRefName`); PutSetup sets the current branch
         # `sources` maps an MR number to its own source branch
         self.state = 'OPEN'   # the state a view answers; `states` maps an MR number to its own state
+        self.mergeable = 'MERGEABLE'   # the `mergeable` field a view answers
 
     def run(self, *args, environ=None, **kwargs):
         self.records.append(record(args, kwargs))
@@ -776,6 +777,7 @@ class FakeGh:
         stdout = {'create': LINKS['gh'] + '\n', 'update': LINKS['gh'] + '\n', 'ready': '',
                   'show': json.dumps({'url': LINKS['gh'], 'number': 7, 'isDraft': True,
                                       'state': self.states.get(number, self.state),
+                                      'mergeable': self.mergeable,
                                       'headRefName': self.sources.get(number, self.source)})}[kind]
         return finished('gh', args, stdout)
 
@@ -789,6 +791,7 @@ class FakeMrGlab(FakeGlab):
         self.records, self.failure = [], None
         self.source = None   # the source branch of the MR a view answers (`source_branch`); PutSetup sets the current branch
         self.ready_answer = json.dumps({'data': {'mergeRequestSetDraft': {'errors': []}}})   # the GraphQL answer
+        self.merge_status, self.has_conflicts = 'mergeable', False   # `detailed_merge_status` and `has_conflicts` of a view
 
     def run(self, *args, environ=None, **kwargs):
         self.calls.append(args)
@@ -801,7 +804,9 @@ class FakeMrGlab(FakeGlab):
             return finished('glab', args, self.ready_answer)
         if args[:1] == ('api',) or kind == 'show':
             return finished('glab', args, json.dumps({'web_url': LINKS['glab'], 'iid': 7, 'state': 'opened',
-                                                      'draft': True, 'source_branch': self.source}))
+                                                      'draft': True, 'source_branch': self.source,
+                                                      'detailed_merge_status': self.merge_status,
+                                                      'has_conflicts': self.has_conflicts}))
         return finished('glab', args, LINKS['glab'] + '\n' if kind in ('create', 'update') else '')
 
 
@@ -835,8 +840,10 @@ class PutSetup:
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def set_port(self, adapter):
-        write_text(self.home / 'profile.md', f'---\nmr_tool: {adapter}\n---\n')
+    def set_port(self, adapter, outward_confirm='auto'):
+        """The profile with the `mr` port and the `outward_confirm` stop (auto, so no call needs `--confirmed`)."""
+        write_text(self.home / 'profile.md',
+                   f'---\nmr_tool: {adapter}\nuser_stops:\n  outward_confirm: {outward_confirm}\n---\n')
 
     def point_origin(self, url):
         self.repo.git('remote', 'set-url' if self.has_origin else 'add', 'origin', url)
@@ -950,6 +957,26 @@ class PutTests:
         self.assertTrue(self.fake.records)
         self.assertEqual([call for call in self.fake.records if call.kind != 'show'], [])
 
+    def test_show_prints_the_mergeable_state_of_the_mr_as_its_own_line(self):
+        """AC-17 (D-41): the line is `mergeable: mergeable`, `mergeable: conflicting` or `mergeable: unknown`."""
+        folder = self.unit(link=self.link)
+        for set_fake, named in ((lambda: None, 'mergeable'),
+                                (self.make_conflicting, 'conflicting'),
+                                (self.make_unknown, 'unknown')):
+            set_fake()
+            with self.subTest(named=named):
+                code, out, err = self.run_mr('show', folder)
+                self.assertEqual(code, 0, (out, err))
+                self.assertIn(f'mergeable: {named}', out.splitlines())
+
+    def make_conflicting(self):
+        self.gh.mergeable = 'CONFLICTING'
+        self.glab.merge_status, self.glab.has_conflicts = 'conflict', True
+
+    def make_unknown(self):
+        self.gh.mergeable = 'UNKNOWN'
+        self.glab.merge_status, self.glab.has_conflicts = 'checking', False
+
     def test_a_failed_adapter_call_prints_the_tool_message_and_exits_non_zero(self):
         """AC-45: put (no mr.md yet, so a create), ready and show; a failed put writes no mr.md."""
         self.fake.failure = TOOL_FAILURE
@@ -1048,6 +1075,14 @@ class GhPutTest(PutTests, PutSetup, MrCase):
 
 class GlabPutTest(PutTests, PutSetup, MrCase):
     ADAPTER = 'glab'
+
+    def test_show_names_the_missing_detailed_merge_status_in_the_mergeable_line(self):
+        """D-41 Amended: an answer with no `detailed_merge_status` prints the reason after `unknown`."""
+        folder = self.unit(link=self.link)
+        self.glab.merge_status = None
+        code, out, err = self.run_mr('show', folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn('mergeable: unknown (no detailed_merge_status)', out.splitlines())
 
 
 class CleanupTest(PutSetup, MrCase):

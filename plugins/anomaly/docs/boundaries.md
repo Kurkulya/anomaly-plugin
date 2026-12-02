@@ -20,7 +20,10 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 - Never offer `/clear` between `interview`, `specify` and `slice`. The next stage needs what the
   last one found, so all three run in one window.
 - Never offer `/clear` between `interview`, `explore` and `specify` either, for the same reason.
-- Offer `/clear` once, after `slice`, because the tickets are self-contained. The model never runs it;
-  only the user does.
+- After `slice`, if the host can start a session, offer a new session that runs the next command and
+  start it only on the user's yes. Otherwise offer `/clear` once, because the tickets are
+  self-contained; the model never runs it, only the user does.
 - Plan in one window up to about 150k tokens of context. Past that zone, finish the stage at hand,
   write its files and tell the user a fresh window is the safer place for the next one.
+- Put commands for the user in the final message, not before a dialog. Start each git command handed
+  to the user with `git --no-pager`.

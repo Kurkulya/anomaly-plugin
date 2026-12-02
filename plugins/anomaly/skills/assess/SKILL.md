@@ -54,7 +54,7 @@ Use the first form for a link and the second for anything else.
 
 - A link: do not fetch it into this window. Send the link straight to one
   `anomaly:digest` agent on the `digest` model role (model, then effort if set) and ask for a
-  digest of at most 300 words in its own words: what the thing claims, what it changes, what it costs, what evidence it gives. Work from the digest.
+  digest of at most 300 words in its own words: what the thing claims, what it changes, what it costs, what evidence it gives. Work from the digest, and tell the user you read only a digest of the link, not the full page.
 - A text or an opinion: use it as given.
 
 Never keep long passages of the source. You will write about it in your own words.
@@ -93,7 +93,7 @@ related. Answer these four points, briefly and with evidence:
 
 Show the user the assessment in about ten lines: the four points, the verdict, and for `park`
 the date. Ask whether the verdict stands. Write nothing before the user answers; they may
-change the verdict.
+change the verdict. Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick.
 
 Then record it. The body is the assessment in your own words, short: write it to the body
 file (see step 1) and pass `--body-file`. Related items go in as `--related`, once per item:

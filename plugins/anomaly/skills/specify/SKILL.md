@@ -24,7 +24,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (none: step 4 runs the `gather` port for every fact) and any `explore.md`. [G27]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` and any `explore.md`. No `decisions.md`: look the unit up in `work-units.jsonl` in `${user_config.home}` (unfilled: the default home) and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:specify` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: go on, step 4 runs the `gather` port for every fact. [G27]
 2. Any `Open:` item in `decisions.md`: stop before it writes anything. Name each item, send the user back to `/anomaly:interview`, and write no `stories.md`, no `log.md` line, no ADR, and run no review. No open question reaches the gate.
 3. `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. [C20, C21] Make sure `.anomaly/` is in `.git/info/exclude`. [C17]
 4. A fact a story needs and `decisions.md` lacks: run the `gather` port (repo code and docs; adapters add tracker and backend lookups). A failed lookup is reported, never guessed. [JC2] Tracker lookups happen here only, none after. [C11] A long source page is summarized with a link; source ACs are kept verbatim or marked `not specified`. [JC4, JC5]
@@ -40,7 +40,7 @@ Write `.anomaly/<work unit>/stories.md` in the shape of [formats.md](../../docs/
 - Source criteria first and verbatim; the skill's own ACs after them, one testable sentence each, no Given/When/Then, real error paths and not only the happy path. [C4, US13-17]
 - A changed or withdrawn AC follows the amend rule in formats.md. [N8]
 - Every Out of scope line names an owner after `— owner:` that holds the item: another unit, ticket or ADR, never a `D-n` (a bracketed `(D-n)` citation after the owner is allowed). The owner must exist in the checkout (a unit folder, `ticket NN`, `ADR-NNNN`) or carry `TODO(<owner>, revisit YYYY-MM-DD)`; a person or a skill needs the key. Never write a placeholder owner. If none is known, ask the user who owns it; if the user has none, offer the TODO key with an owner and a date, else keep the line with an empty owner, run `check stories` (it fails on that line) and stop before the gate. [N5]
-- On the 6 KB warning, suggest a split. [US19]
+- On the 6 KB warning, put a split proposal to the user before the review. [US19, AC-39]
 
 Example, in a made-up domain:
 
@@ -66,10 +66,11 @@ Amended 2026-03-09: a second request replaces the first — one request per memb
 
 Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in formats.md). [C6, C7, TS11]
 
-- Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR or a probe, and says what it enforces.
+- Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR or a probe, says what it enforces, and comes after you quote the rule sentence that states how the tool works. [AC-43]
 - `Test seam: …` names the seam (existing, highest, fewest) and a prior-art path. [TS4]
 - `Risk: …` and, for each changed rule, the places that repeat it. Find them with the `Restates:` rule in [slice's SKILL.md](../slice/SKILL.md); do not copy its method here. [N11, D-14]
 - Every count in a `D-n` comes from a command run in this session, and its `Source:` names that command, or `user, <date>` when the user gave the number. [D-15]
+- Every number in a correction or total line comes from a fresh count command. [AC-46]
 - After an `Amended` line on a `D-n`, grep the unit's files for that `D-n` id and re-read each hit. [D-17]
 - A prototype snippet that encodes a decision goes in its `D-n`. [TS13]
 - A defect found in code is not written as `Open:`. The digest names it with its `file:line`; the user's answer becomes a plain `D-n` with `Source: user, <date>`. [FC12]

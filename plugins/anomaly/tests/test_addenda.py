@@ -21,7 +21,7 @@ from pathlib import Path
 
 from anomaly_loop import addenda, constants, ports, records
 from anomaly_loop.files import RecordError
-from tests.fixtures import PLUGIN, write_text
+from tests.fixtures import PLUGIN, write_experiment_anomaly, write_text
 
 
 class AddendaCase(unittest.TestCase):
@@ -154,7 +154,38 @@ class PrintTest(AddendaCase):
         return out.getvalue()
 
     def add(self, name, rule, agent=False):
+        """A line in the addenda file of `name`, with the experiment its tag names on record (D-19, D-48)."""
         addenda.append_line(addenda.addendum_path(self.home, name, agent=agent), rule, f'sig-{name}', '0a1b2c3d')
+        write_experiment_anomaly(self.home, f'sig-{name}')
+
+    def test_a_line_whose_experiment_is_not_recorded_is_not_printed_and_a_recorded_one_is(self):
+        """AC-22, D-19."""
+        self.add('observe', 'Ask which repo before logging.')
+        addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'A rule with no record.', 'no-record',
+                            '0a1b2c3d')
+        out = self.printed('observe')
+        self.assertIn('Ask which repo before logging.', out)
+        self.assertNotIn('A rule with no record.', out)
+
+    def test_at_most_5_lines_of_one_file_are_printed(self):
+        """AC-22, D-19: the cap of 5 applies on read too, for a file written past it by hand."""
+        rules = [f'Rule number {number}.' for number in range(constants.ADDENDA_MAX_LINES + 1)]
+        write_text(addenda.addendum_path(self.home, 'observe'),
+                   ''.join(f'{rule} [exp: sig-{number} · 0a1b2c3d]\n' for number, rule in enumerate(rules)))
+        for number in range(len(rules)):
+            write_experiment_anomaly(self.home, f'sig-{number}')
+        out = self.printed('observe')
+        self.assertEqual(sum(rule in out for rule in rules), constants.ADDENDA_MAX_LINES, out)
+
+    def test_anomaly_records_that_cannot_be_read_are_one_warning_and_no_tagged_line_is_printed(self):
+        self.add('assess', 'Name the source first.')
+        self.add('digest', 'Keep the digest under 100 words.', agent=True)
+        folder = self.home / constants.ANOMALIES_DIR
+        (folder / 'bad-record.md').write_bytes(b'---\nsignature: caf\xe9\n---\n')
+        out = self.printed('assess')
+        self.assertNotIn('Name the source first.', out)
+        self.assertNotIn('Keep the digest under 100 words.', out)
+        self.assertEqual(sum(line.startswith('warning: ') for line in out.splitlines()), 1, out)
 
     def test_a_skill_addendum_is_printed_under_the_core_wins_header(self):
         self.add('observe', 'Ask which repo before logging.')

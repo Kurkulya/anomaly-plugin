@@ -9,7 +9,9 @@ A Claude Code plugin that helps you work better with Claude Code. It has two hal
   ship.
 
 Python standard library only, no install step. The loop reads only your session transcripts and
-its own records, never your product code.
+its own records, never your product code. The `measure` command reads the transcripts of every
+project in the transcript folder, not only the current one. It keeps no prompt excerpt unless you
+opt in with `prompt_excerpts: on` in the profile.
 
 ## Install
 
@@ -44,6 +46,10 @@ auto-update for this marketplace under `/plugin`; it is off by default.
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
 
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. No release exists yet. Releases will be signed git tags, so until the first one you should pin a commit you have reviewed. `plugin.json` has no `version` field.
+
+The [setup guide](docs/setup.md) walks through install, Python, the sandbox note for the home folder, the profile and the pipeline flow.
+
 ## What's inside
 
 ### Feedback loop
@@ -54,6 +60,7 @@ Then start a new session and confirm the installed commit: `claude plugin list` 
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
 | `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
+| `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
 Three hooks run without a model. The **weekly nudge** tells you in the first session of the week
 when the backlog needs you. The **measure run** refreshes the metrics in the background at the
@@ -83,10 +90,10 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer
 agents (code, feature, security, plan) and returns their findings. `anomaly:diagnose` finds a
-bug's root cause and leaves a ready ticket for `build`. The read-only `anomaly:stress` agent
+bug's root cause, leaves a ready ticket for `build` and asks "build it here?". The read-only `anomaly:stress` agent
 argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
-You start the first four stages by typing them; they are not in the skill list. `build`,
+You start explore, specify and slice by typing them; they are not in the skill list. Interview is in the list, and you or the model can start it. `build`,
 `conduct`, `pilot` and `ship` act only when you ask for them.
 
 ### Audits
@@ -112,6 +119,8 @@ You start the first four stages by typing them; they are not in the skill list. 
 1. Type `/anomaly:interview` and describe the idea.
 2. Type the command the interview offers: `/anomaly:explore` when the answer is found by trying,
    else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
+   Slice ends by naming the next step: `/anomaly:conduct` for two or more tickets,
+   `/anomaly:build` for one. It can start that step in a new session when you say yes.
 3. Ask Claude to conduct the work unit. Each ticket gets built and reviewed.
 4. Ask Claude to ship it.
 
@@ -125,7 +134,8 @@ You start the first four stages by typing them; they are not in the skill list. 
   skills still run and say which keys are missing.
 - **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
-  (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
+  (`ask`) and which the pipeline answers for you (`auto`). One of them, `outward_confirm`, asks
+  before the first push of a unit, `mr put` and `mr ready`. The names and their defaults are in
   [User stops](docs/reference.md#user-stops).
 - **MR size budget**: an `mr_lines:` key, in the profile only, sets how many changed lines one
   merge request should hold. Above it slice proposes a split, and conduct's MR size line adds
@@ -136,6 +146,7 @@ profile and the repo override files.
 
 ## Documentation
 
+- [docs/setup.md](docs/setup.md): the setup guide for a new user.
 - [docs/reference.md](docs/reference.md): the full reference of commands, file
   formats and rules; it summarises each skill and links its SKILL.md.
 - [CONTEXT.md](CONTEXT.md): the glossary.

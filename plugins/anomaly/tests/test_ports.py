@@ -27,7 +27,8 @@ OVERRIDING_ENV = ('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', 'CLAUDE_CODE_EFFORT_LEVEL'
 ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` prints it is the implementation's choice
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
 USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
-              ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'))   # (name, core default)
+              ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'),
+              ('outward_confirm', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
@@ -357,12 +358,12 @@ class UserStopsTest(PortsCase):
         return [line for line in out.splitlines() if line.startswith('user_stop ')]
 
     def expected(self, **chosen):
-        """The six printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        """The seven printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
         return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
 
-    def test_no_key_gives_high_cap_ask_and_the_other_five_auto_all_from_the_core_default(self):
+    def test_no_key_gives_high_cap_and_outward_confirm_ask_and_the_other_five_auto_all_from_the_core_default(self):
         self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14
 
     def test_the_profile_key_sets_each_name_it_names_and_leaves_the_others_on_the_core_default(self):
@@ -972,8 +973,8 @@ class ForStageTest(PortsCase):
     }
     VIA_COMMAND = {   # stage -> {port or role: (text its top-level .md files must hold, the reason the command reaches it)}
         'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
-                 'ci': ('ci watch', '`ci watch` (ship/SKILL.md:28) runs the ci tool'),
-                 'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:44) reads the tracker')},
+                 'ci': ('ci watch', '`ci watch` (ship/SKILL.md:29) runs the ci tool'),
+                 'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:46) reads the tracker')},
         'pilot': {'mr': ('mr cleanup', '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool')},
     }
 

@@ -125,7 +125,7 @@ def missing_message(profile):
     return '; '.join(parts)
 
 
-# ---------- the profile subcommand ----------
+# ---------- what profile set checks and writes ----------
 
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key

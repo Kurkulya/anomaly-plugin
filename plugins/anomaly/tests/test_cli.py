@@ -2523,6 +2523,14 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'Spec and tickets', r'Blocker stops the calling skill'], 'no review sentence has a spec or tickets Blocker stop the calling skill')
         self.one(sentences, [r'warnings and nits', r'handoff'], 'no review sentence puts warnings and nits in the handoff')
 
+    def test_the_test_writer_brief_forbids_shell_edits_by_name_even_to_a_scratch_file_and_debug_leftovers(self):
+        """Amended 2026-12-02 (AC-30, AC-41): the TEST-WRITER.md rule matches BRIEFS.md's."""
+        sentences = self.sentences('skills/build/TEST-WRITER.md')
+        self.one(sentences, [r'only with Edit or Write', r'never with a shell edit', r'sed -i', r'heredoc', r'redirection', r'not even to a scratch file'],
+                 'no TEST-WRITER.md sentence forbids a shell edit, sed -i, a heredoc and redirection, even to a scratch file')
+        self.one(sentences, [r'no debug leftovers', r'prints', r'commented-out code', r'in the diff'],
+                 'no TEST-WRITER.md sentence forbids debug leftovers in the diff')
+
     def test_after_its_own_edit_the_review_runs_the_touched_tests_before_ticket_reviewed(self):
         """AC-48, D-12 row 24: one review sentence has the main window run the touched tests after its own edit, before ticket reviewed."""
         self.one(self.sentences('skills/review/SKILL.md'), [r'after an edit', r'main window makes itself', r'run the touched tests', r'before ticket reviewed',

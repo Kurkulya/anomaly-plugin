@@ -13,7 +13,7 @@ At commit `52982409`, no CLI command writes `profile.md` (`plugins/anomaly/anoma
 ## Decision
 
 - `profile set <key> '<value>'`: one key per call, file created from the template on first use, comments kept.
-- Exit 2 with the reason for a key outside `PROFILE_KEYS` and `OPTIONAL_KEYS`, a missing-looking value, or an invalid `ticket_key` regex.
+- Exit 2 with the reason for a key outside `PROFILE_KEYS` and `OPTIONAL_KEYS`, a missing-looking value, an invalid `ticket_key` regex, a `prompt_excerpts` value other than `on` or `off`, a value the `ports` checks refuse (`mr_lines`, `models`, `user_stops`), or a value line that is `---` or starts with `#`.
 - The missing-keys line names `/anomaly:setup`.
 - Setup prints suggested CLAUDE.md lines; it never writes CLAUDE.md.
 

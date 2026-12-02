@@ -287,6 +287,56 @@ class ProfileSetTest(unittest.TestCase):
                 self.assertEqual(profile.load_profile(self.home).values[key], value)
 
 
+class ProfileSetRefusalsTest(unittest.TestCase):
+    def test_set_refuses_what_the_ports_checks_and_a_marker_line_refuse_and_writes_nothing(self):
+        """Ticket 05 review round 1: the ports resolve checks and a `---` or `#` value line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.assertEqual(run_cli('profile', 'set', 'tracker', 'a board', '--home', tmp)[0], 0)
+            before = (home / 'profile.md').read_bytes()
+            for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
+                               ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):
+                with self.subTest(key=key, value=value):
+                    code, out, err = run_cli('profile', 'set', key, value, '--home', tmp)
+                    self.assertEqual((code, out), (2, ''))
+                    self.assertTrue(err.strip(), 'a reason is printed')
+                    self.assertEqual((home / 'profile.md').read_bytes(), before)
+            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'), ('user_stops', 'context_stop: ask')):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(run_cli('profile', 'set', key, value, '--home', tmp)[0], 0)
+
+
+class WithKeyTest(unittest.TestCase):
+    BLOCK = '---\n# top\nimplementers:\n  web: a\n  # note\n\n  mobile: b\ntracker: t\n---\nbody\n'
+
+    def test_a_blank_line_inside_the_block_does_not_leave_old_lines_and_a_comment_stays(self):
+        text = profile.with_key(self.BLOCK, 'implementers', 'web: c')
+        self.assertEqual(text, '---\n# top\nimplementers: web: c\n  # note\n\ntracker: t\n---\nbody\n')
+        self.assertEqual(profile.parse_profile(text)['implementers'], 'web: c')
+
+    def test_a_multi_line_value_replaces_a_multi_line_block(self):
+        text = profile.with_key(self.BLOCK, 'implementers', 'web: c\nios: d')
+        self.assertEqual(profile.parse_profile(text)['implementers'], 'web: c\nios: d')
+        self.assertEqual(profile.parse_profile(text)['tracker'], 't')
+
+    def test_the_last_of_a_repeated_key_is_the_one_replaced(self):
+        text = profile.with_key('---\ntracker: one\nmr_tool: x\ntracker: two\n---\n', 'tracker', 'three')
+        self.assertEqual(text, '---\ntracker: one\nmr_tool: x\ntracker: three\n---\n')
+
+    def test_an_absent_key_is_added_before_the_closing_line(self):
+        self.assertEqual(profile.with_key('---\ntracker: t\n---\nbody\n', 'mr_tool', 'gh'),
+                         '---\ntracker: t\nmr_tool: gh\n---\nbody\n')
+
+    def test_a_text_without_a_frontmatter_block_is_refused(self):
+        for text in ('', 'tracker: t\n', '---\ntracker: t\n'):
+            with self.subTest(text=text), self.assertRaises(profile.RecordError):
+                profile.with_key(text, 'tracker', 'x')
+
+    def test_a_byte_order_mark_and_crlf_endings_stay(self):
+        text = '﻿---\r\ntracker: t\r\n# c\r\n---\r\nbody\r\n'
+        self.assertEqual(profile.with_key(text, 'tracker', 'u'), '﻿---\r\ntracker: u\r\n# c\r\n---\r\nbody\r\n')
+
+
 class ListNamesTest(unittest.TestCase):
     def test_names_separated_by_commas_or_lines_with_or_without_dashes(self):
         self.assertEqual(profile.list_names('alpha, beta ,gamma'), ('alpha', 'beta', 'gamma'))

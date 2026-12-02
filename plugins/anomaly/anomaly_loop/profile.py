@@ -143,14 +143,20 @@ def check_setting(key, value):
         raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
     if key == 'prompt_excerpts' and value not in ('on', 'off'):
         raise RecordError('profile set: prompt_excerpts is on or off')
+    if any(line.strip() == '---' or line.strip().startswith('#') for line in value.splitlines()):
+        raise RecordError('profile set: a value line may not be --- or start with #')
     return value
 
 
 def with_key(text, key, value):
     """The profile text with `key` set to `value`: the last `key:` line of the frontmatter block and its indented
     lines are replaced (a value of several lines is `key:` and one indented line each), or the key is added
-    before the closing `---`; every other line, comments included, stays."""
-    lines = text.splitlines()
+    before the closing `---`. The old block ends where frontmatter.split ends it: blank and `#` lines are
+    skipped and an indented line after them is still its value. Blank and `#` lines, a byte order mark and
+    the line ending of the file stay."""
+    bom = '﻿' if text.startswith('﻿') else ''
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = text.removeprefix(bom).splitlines()
     close = next((number for number, line in enumerate(lines) if number and line.strip() == '---'), None)
     if not lines or lines[0].strip() != '---' or close is None:
         raise RecordError('profile set: the profile has no frontmatter block (a line `---` at the top and one below)')
@@ -160,12 +166,30 @@ def with_key(text, key, value):
               and (found := frontmatter.KEY_LINE.match(lines[number])) and found.group(1) == key]
     if not starts:
         lines[close:close] = new
-        return '\n'.join(lines) + '\n'
-    end = starts[-1] + 1
-    while end < close and lines[end][:1] in (' ', '\t'):
-        end += 1
-    lines[starts[-1]:end] = new
-    return '\n'.join(lines) + '\n'
+    else:
+        dropped = []
+        for number in range(starts[-1] + 1, close):   # the block ends where frontmatter.split ends it
+            line = lines[number]
+            if line[:1] in (' ', '\t') and line.strip() and not line.lstrip().startswith('#'):
+                dropped.append(number)
+            elif line.strip() and not line.lstrip().startswith('#'):
+                break
+        lines = [row for number, line in enumerate(lines) if number not in dropped
+                 for row in (new if number == starts[-1] else [line])]
+    return bom + eol.join(lines) + eol
+
+
+def refuse_ports_problems(key, text):
+    """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_models or
+    resolve_user_stops) reports a problem on the values of `text`; `ports` imports this module, so it is imported here."""
+    from . import ports
+    values = parse_profile(text.removeprefix('﻿'))
+    checks = {'mr_lines': ports.resolve_mr_lines, 'models': ports.resolve_models,
+              'user_stops': ports.resolve_user_stops}
+    if key in checks:
+        problems = checks[key](values)[1]
+        if problems:
+            raise RecordError('profile set: ' + '; '.join(problems))
 
 
 def register(commands, common):
@@ -183,8 +207,10 @@ def run_set(args, environ):
     value = check_setting(args.key, args.value)
     path = paths.resolve_home(args.home, environ) / PROFILE_FILE
     try:
-        text = read_input(path)
+        text = read_input(path, keep_bom=True)
     except FileNotFoundError:
         text = read_input(TEMPLATE)
-    write_text(path, with_key(text, args.key, value))
+    text = with_key(text, args.key, value)
+    refuse_ports_problems(args.key, text)
+    write_text(path, text)
     return 0

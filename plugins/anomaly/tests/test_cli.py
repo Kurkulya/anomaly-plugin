@@ -2626,6 +2626,11 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [r'\bwhat it does\b', r'\bcurrent value\b', r'\bsuggestion read from the repo\b'],
                             'no setup rule shows the meaning, the current value and a suggestion read from the repo')
 
+    def test_a_rule_names_the_home_folder_that_holds_the_current_value(self):
+        """AC-10 Amended."""
+        assert_one_sentence(self, self.sentences(), [r'\bcurrent value\b', r'--home', r'home: placeholder unfilled'],
+                            'no setup rule names the --home value or the home: placeholder unfilled folder as the home of the current value')
+
     def test_a_rule_lets_the_user_pick_the_optional_keys(self):
         """AC-10, D-28."""
         assert_one_sentence(self, self.sentences(), [r'\boptional keys\b', r'\bpick\b'],

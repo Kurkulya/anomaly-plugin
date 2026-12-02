@@ -840,8 +840,10 @@ class PutSetup:
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def set_port(self, adapter):
-        write_text(self.home / 'profile.md', f'---\nmr_tool: {adapter}\n---\n')
+    def set_port(self, adapter, outward_confirm='auto'):
+        """The profile with the `mr` port and the `outward_confirm` stop (auto, so no call needs `--confirmed`)."""
+        write_text(self.home / 'profile.md',
+                   f'---\nmr_tool: {adapter}\nuser_stops:\n  outward_confirm: {outward_confirm}\n---\n')
 
     def point_origin(self, url):
         self.repo.git('remote', 'set-url' if self.has_origin else 'add', 'origin', url)

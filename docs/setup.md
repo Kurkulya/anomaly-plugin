@@ -56,6 +56,13 @@ Bugs go to `anomaly:diagnose` first, then to `anomaly:build`.
 
 ## Suggested CLAUDE.md lines
 
-`/anomaly:setup` prints a short block of lines that make the pipeline the default way of working. Paste them into your CLAUDE.md.
+`/anomaly:setup` prints a short block of lines that make the pipeline the default way of working. Paste them into your CLAUDE.md. They say two things:
+
+```
+Feature work goes interview, specify, slice, conduct, ship.
+Bugs go diagnose, then build.
+```
+
+The wording is the skill's: [skills/setup/SKILL.md](../plugins/anomaly/skills/setup/SKILL.md) owns the lines, so what it prints can differ from this block.
 
 A user who skips the paste keeps a plugin that Claude does not reach for.

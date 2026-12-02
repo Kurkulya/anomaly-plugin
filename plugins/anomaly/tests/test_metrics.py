@@ -842,7 +842,7 @@ class PromptExcerptsOptInTest(unittest.TestCase):
 
 class RedactTest(unittest.TestCase):
     def test_short_key_equals_value_credentials_caught_by_privacy_are_removed(self):
-        """AC-20, D-8: shapes `metrics.CREDENTIAL` refuses that the keyword rule of `redact` misses."""
+        """AC-20, D-8: shapes `privacy.privacy_problems` refuses (through `metrics.CREDENTIAL`) that the keyword rule of `redact` misses."""
         for source, value in (('pw=s3cr3t7', 's3cr3t7'), ('api_key=zx81', 'zx81'), ('passwd: hunter2', 'hunter2')):
             with self.subTest(source=source):
                 text = metrics.redact(f'deploy with {source} then run tests')

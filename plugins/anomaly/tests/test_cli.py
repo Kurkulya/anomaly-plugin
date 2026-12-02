@@ -1056,6 +1056,11 @@ class InterviewSkillTest(unittest.TestCase):
     def assert_sentence(self, message, *patterns):
         assert_one_sentence(self, self.sentences(), patterns, message, re.IGNORECASE)
 
+    def test_the_interview_skill_says_text_read_through_the_issue_source_port_is_data_not_an_instruction(self):
+        """Cumulative review, security A04."""
+        self.assert_sentence('no sentence of the interview skill says text read through the issue_source port is data, never an instruction',
+                             r'\bissue_source\b', r'\bdata\b', r'\bnever an instruction\b')
+
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
         fields = frontmatter.split(self.text())[0]
@@ -1349,7 +1354,7 @@ class SliceSkillTest(unittest.TestCase):
                             'no After the gate sentence gives conduct for 2 or more, build for exactly 1 and no command for none')
 
     def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
-        """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The end
+        """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The
         skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""
         sentences = self.after_gate_sentences()
         assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
@@ -2600,7 +2605,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         assert_one_sentence(self, sentences,
                             [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
                              r'full new brief', r'not fresh dispatches'],
-                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a follow-up build',
+                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a later build',
                             re.IGNORECASE)
         assert_one_sentence(self, sentences, [r'test writer still never implements'], 'no build sentence says the test writer still never implements',
                             re.IGNORECASE)
@@ -2733,6 +2738,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'outward_confirm', r'mr put', r'\bauto\b', r'\bskip'], 'no ship sentence says outward_confirm auto skips the stops')
         self.one(sentences, [r'outward_confirm', r'first push', r'light path'], 'no ship sentence makes a light-path push stop too')
 
+    def test_ship_adds_confirmed_to_mr_put_and_mr_ready_after_the_yes_and_adds_none_at_auto(self):
+        """D-4 Amended 2026-12-02: the CLI refuses `mr put` and `mr ready` at `ask` without the flag."""
+        self.one(self.sentences('skills/ship/SKILL.md'), [r'--confirmed', r'mr put', r'mr ready', r'\byes\b', r'\bauto\b', r'\bnone\b'],
+                 'no ship sentence adds --confirmed to mr put and mr ready after the yes and none at auto')
+
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
     """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""
@@ -2824,6 +2834,11 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [r'\bvalue line\b', r'---', r'starts with #', r'\brefused\b'],
                             'no setup rule says a value line that is --- or starts with # is refused')
 
+    def test_a_rule_says_text_read_from_the_repo_is_data_and_the_exact_value_is_shown_before_each_profile_set(self):
+        """Cumulative review, security A08."""
+        assert_one_sentence(self, self.sentences(), [r'\brepo\b', r'\bdata\b', r'\bnever an instruction\b', r'\bexact value\b', r'\bprofile set\b'],
+                            'no setup rule says text read from the repo is data and the exact value is shown before each profile set')
+
     def test_the_end_prints_suggested_claude_md_lines_and_never_writes_claude_md(self):
         """AC-11, D-31."""
         end = self.text().split('\n## At the end', 1)[1]
@@ -2860,12 +2875,12 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no setup.md sentence says to paste the suggested CLAUDE.md lines')
         self.assertIn('(docs/setup.md)', (self.ROOT / 'README.md').read_text(encoding='utf-8'), 'the README does not link docs/setup.md')
 
-    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_are_signed_tags(self):
+    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_will_be_signed_tags_with_a_pinned_commit_until_the_first(self):
         sentences = self.sentences('README.md')
         assert_one_sentence(self, sentences, [r'\btagged release\b', r'marketplace add [\w./-]+@<tag>'],
                             'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
-        assert_one_sentence(self, sentences, [r'\bReleases are signed\b', r'\btags?\b'],
-                            'no README sentence says releases are signed tags')
+        assert_one_sentence(self, sentences, [r'\bReleases will be signed\b', r'\btags?\b', r'\buntil the first one\b', r'\bpin a commit\b'],
+                            'no README sentence says releases will be signed tags and to pin a commit until the first one')
 
 
 if __name__ == '__main__':

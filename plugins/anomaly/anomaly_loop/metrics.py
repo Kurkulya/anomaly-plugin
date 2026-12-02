@@ -123,7 +123,6 @@ def scrub_runs(text, placeholder):
 def redact(text):
     text = SECRET_KEYWORD.sub(lambda m: m.group(1) + ' <redacted>', text)
     text = CREDENTIAL.sub('<redacted>', text)
-    text = BEARER.sub('<redacted>', text)
     text = URL_QUERY.sub(r'\1?<query>', text)
     text = EMAIL.sub('<email>', text)
     return scrub_runs(text, '<redacted>')

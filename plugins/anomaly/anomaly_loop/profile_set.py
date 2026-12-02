@@ -6,7 +6,7 @@ from pathlib import Path
 from . import paths, ports
 from .constants import PROFILE_FILE
 from .files import RecordError, read_input, write_text
-from .profile import check_setting, parse_profile, with_key
+from .profile import BOM, check_setting, parse_profile, with_key
 
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
 
@@ -14,7 +14,7 @@ TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
 def refuse_ports_problems(key, text):
     """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_models or
     resolve_user_stops) reports a problem on the values of `text`."""
-    values = parse_profile(text.removeprefix('﻿'))
+    values = parse_profile(text.removeprefix(BOM))
     checks = {'mr_lines': ports.resolve_mr_lines, 'models': ports.resolve_models,
               'user_stops': ports.resolve_user_stops}
     if key in checks:

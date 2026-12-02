@@ -32,8 +32,8 @@ A body holds no commit id, no table row and no attribution line (`plain`). A bod
 problem (`privacy.privacy_problems`) is an error that names its section (`check_privacy`); no file is written.
 A `finish.md` that is a symlink or a hard link is refused.
 
-  mr put <work unit folder | ad-hoc ticket> [--repo <dir>]
-  mr ready <work unit folder | ad-hoc ticket> [--repo <dir>]
+  mr put <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>]
+  mr ready <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>]
   mr show <work unit folder | ad-hoc ticket> [--repo <dir>]
   mr reviewed <work unit folder> <ref> [--repo <dir>]
   mr verified <work unit folder> <ref> [--repo <dir>]
@@ -52,6 +52,10 @@ With the port on its core default, or a repository with no `origin`, `put` only 
 nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alone, calls nothing and says so in one
 line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
 run `mr put` first.
+
+When a call would reach the MR tool, `put` and `ready` refuse (exit 2, one error line that names `--confirmed`) while
+the `outward_confirm` user stop is `ask`, unless the call carries `--confirmed`, which ship passes after the user's yes
+(ADR-0056); at `auto` no flag is needed.
 
 The MR file holds the lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and
 `Merged: <sha> <branch>`, in this order, and is written only here: `put` sets the first, `reviewed` and `verified` set
@@ -121,6 +125,11 @@ NO_OPEN = re.compile(r'none\.?', re.I)
 WHY_KEY = 'Why'
 WHAT_TO_BUILD_KEY = 'What to build'
 HOW_TO_REVIEW_LINE = 'Review the commits one at a time, in order:'
+OUTWARD_STOP = 'outward_confirm'         # the user stop `put` and `ready` enforce (ports owns it)
+if OUTWARD_STOP not in dict(constants.USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup
+    raise RuntimeError(f'mr put and mr ready enforce the user stop {OUTWARD_STOP}; '
+                       'constants.USER_STOPS no longer names it')
+_, ASK = constants.USER_STOP_VALUES      # unpacked, so the words keep one owner (constants.py)
 
 
 def register(commands, common):
@@ -144,6 +153,9 @@ def register(commands, common):
         action = actions.add_parser(name, parents=[common], help=help_text)
         action.add_argument('target', help='a work-unit folder (mr-body.md and mr.md in it) or an ad-hoc ticket file '
                                            '(<name>.mr-body.md and <name>.mr.md beside it)')
+        if name != 'show':
+            action.add_argument('--confirmed', action='store_true',
+                                help=f'the user said yes to this step; needed while the {OUTWARD_STOP} stop is ask')
         action.add_argument('--repo', help=gitrepo.REPO_HELP)
         action.set_defaults(handler=handler)
     for label, handler in ((REVIEWED_LABEL, run_reviewed), (VERIFIED_LABEL, run_verified)):
@@ -464,6 +476,14 @@ def check_same_mr(tool, project, number, link, repo, environ):
                           f'"{branch or "(detached head)"}"; check out the branch of the MR')
 
 
+def require_confirmed(args, resolution, action):
+    """Refuse a `put` or `ready` that would reach the MR tool while the `outward_confirm` stop is `ask`, unless the
+    call carries `--confirmed` (ship passes it after the user's yes, ADR-0056)."""
+    if resolution.user_stops[OUTWARD_STOP].value == ASK and not args.confirmed:
+        raise RecordError(f'mr {action}: the {OUTWARD_STOP} stop is {ASK}; ask the user, then run it again with '
+                          '--confirmed')
+
+
 def run_put(args, environ):
     home = paths.resolve_home(args.home, environ)
     found = locate(args.target)
@@ -475,6 +495,7 @@ def run_put(args, environ):
     if project is None:
         print_only(title, body, no_mr_reason(name))
         return 0
+    require_confirmed(args, resolution, 'put')
     tool = ADAPTERS[name]
     state = read_state(found.state)
     if MR_LABEL in state:
@@ -548,6 +569,7 @@ def run_ready(args, environ):
         print(f'{READY_LABEL}: {state[READY_LABEL]} (no MR to mark ready: {no_mr_reason(name)})')
         return 0
     tool, project, number, link, repo, found = existing_mr(args, environ)
+    require_confirmed(args, resolution, 'ready')
     check_same_mr(tool, project, number, link, repo, environ)   # the current branch is the MR's source branch
     ready = f'{gitrepo.require_commit(repo, "HEAD")} {current_branch(repo)}' if found.unit else None
     ports.call_tool(ADAPTER_ERRORS, tool.ready_mr, project, number, environ=environ)

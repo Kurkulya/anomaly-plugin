@@ -916,7 +916,7 @@ only the commit count: 3 or more open or reopened problems always flag the targe
 **Repeated actions.** A normalized prompt, a command shape, a tool trigram or a slash command
 seen 3 or more times in 2 or more sessions in the last 14 days. Prompts come from the prompt
 cache in the data folder (without a data folder they are skipped, and when the section has other
-lines it says so), the rest from the metrics rows. Command shapes are ranked by the number of
+lines it says so), the rest from the metrics rows. The prompt cache stays empty unless the profile sets `prompt_excerpts: on`, and `measure` empties it when the key is off ([ADR-0057](adr/0057-prompt-excerpts-are-opt-in.md); see the `prompt_excerpts` row of the profile keys). Command shapes are ranked by the number of
 sessions they appear in, and shapes that only read (`sed -n`, `grep`, `cat`, `head`, `tail`, `ls`,
 `git log`, `git show`, `git diff`, `git status`) or only set a shell variable (`S=<str>`) are
 skipped. Prompts that start with `<` (harness or command markup) are skipped too; `measure` no
@@ -2054,8 +2054,8 @@ the gate lines; `mr finish` appends the finish results to `finish.md` in the wor
 `finish.md` that is a symlink or a hard link is refused.
 
 ```
-python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
+python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
 python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
@@ -2093,6 +2093,11 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   line; it refuses a detached head, which names no branch, and the repo base branch (the `base`
   line of `ports`), which is never the integration branch. `ready` for an ad-hoc ticket and `show`
   are errors then, since there is no tool to call (`mr.tool_and_project` decides this for all three).
+- **`--confirmed`.** When a `put` or a `ready` would call the MR tool and the `outward_confirm` user stop is
+  `ask`, the command refuses without the flag (exit 2, one `anomaly:` line that names `--confirmed`) and
+  calls nothing. Ship passes the flag only after the user's yes; at `auto` no flag is needed. The core
+  default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
+  does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`

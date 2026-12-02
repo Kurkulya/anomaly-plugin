@@ -2102,7 +2102,8 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
-  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`
+  conflict gives `conflicting`, and a state the host has not computed yet gives `unknown`, as does a glab
+  answer with no `detailed_merge_status` (an older server)
   (`view_mr` in `plugins/anomaly/anomaly_loop/gh.py` and `plugins/anomaly/anomaly_loop/glab.py`).
 - **The MR file.** `mr.md` in a work unit folder, or `<name>.mr.md` beside an ad-hoc ticket, holds the
   lines `MR: <link>`, `Reviewed: <sha>`, `Verified: <sha>`, `Ready: <sha> <branch>` and `Merged: <sha> <branch>`,

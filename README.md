@@ -90,7 +90,7 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer
 agents (code, feature, security, plan) and returns their findings. `anomaly:diagnose` finds a
-bug's root cause and leaves a ready ticket for `build`. The read-only `anomaly:stress` agent
+bug's root cause, leaves a ready ticket for `build` and asks "build it here?". The read-only `anomaly:stress` agent
 argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
 You start explore, specify and slice by typing them; they are not in the skill list. Interview is in the list, and you or the model can start it. `build`,
@@ -119,6 +119,8 @@ You start explore, specify and slice by typing them; they are not in the skill l
 1. Type `/anomaly:interview` and describe the idea.
 2. Type the command the interview offers: `/anomaly:explore` when the answer is found by trying,
    else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
+   Slice ends by naming the next step: `/anomaly:conduct` for two or more tickets,
+   `/anomaly:build` for one. It can start that step in a new session when you say yes.
 3. Ask Claude to conduct the work unit. Each ticket gets built and reviewed.
 4. Ask Claude to ship it.
 
@@ -132,7 +134,8 @@ You start explore, specify and slice by typing them; they are not in the skill l
   skills still run and say which keys are missing.
 - **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
-  (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
+  (`ask`) and which the pipeline answers for you (`auto`). One of them, `outward_confirm`, asks
+  before the first push of a unit, `mr put` and `mr ready`. The names and their defaults are in
   [User stops](docs/reference.md#user-stops).
 - **MR size budget**: an `mr_lines:` key, in the profile only, sets how many changed lines one
   merge request should hold. Above it slice proposes a split, and conduct's MR size line adds

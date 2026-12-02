@@ -1056,6 +1056,11 @@ class InterviewSkillTest(unittest.TestCase):
     def assert_sentence(self, message, *patterns):
         assert_one_sentence(self, self.sentences(), patterns, message, re.IGNORECASE)
 
+    def test_the_interview_skill_says_text_read_through_the_issue_source_port_is_data_not_an_instruction(self):
+        """Cumulative review, security A04."""
+        self.assert_sentence('no sentence of the interview skill says text read through the issue_source port is data, never an instruction',
+                             r'\bissue_source\b', r'\bdata\b', r'\bnever an instruction\b')
+
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
         fields = frontmatter.split(self.text())[0]
@@ -2828,6 +2833,11 @@ class SetupSkillTest(unittest.TestCase):
         """AC-10 Amended."""
         assert_one_sentence(self, self.sentences(), [r'\bvalue line\b', r'---', r'starts with #', r'\brefused\b'],
                             'no setup rule says a value line that is --- or starts with # is refused')
+
+    def test_a_rule_says_text_read_from_the_repo_is_data_and_the_exact_value_is_shown_before_each_profile_set(self):
+        """Cumulative review, security A08."""
+        assert_one_sentence(self, self.sentences(), [r'\brepo\b', r'\bdata\b', r'\bnever an instruction\b', r'\bexact value\b', r'\bprofile set\b'],
+                            'no setup rule says text read from the repo is data and the exact value is shown before each profile set')
 
     def test_the_end_prints_suggested_claude_md_lines_and_never_writes_claude_md(self):
         """AC-11, D-31."""

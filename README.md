@@ -18,7 +18,7 @@ pip install -e <path-to-this-repo>
 anomaly host install <claude|antigravity|codex> [--target <dir>]
 ```
 
-`anomaly host install` copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default), transforming YAML frontmatter for each host (keeping `allowed-tools`/`tools`/`disallowedTools` on `claude`; stripping Claude-only keys on `antigravity` and `codex`).
+`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)).
 
 ### Claude Code local plugin marketplace
 
@@ -109,9 +109,11 @@ You start the first four stages by typing them; they are not in the model-invoca
 
 ## Configuration
 
-- **`home`** (`--home` / `ANOMALY_HOME`): the folder for durable data (anomalies, metrics, your profile). Default: `~/.claude/anomaly`. Put it under git if you want history.
+Runtime path, host, and session discovery live in `plugins/anomaly/anomaly_loop/paths.py` (full precedence and defaults in [Configuration](docs/reference.md#configuration)):
+
+- **`home`** (`--home` / `ANOMALY_HOME`): durable data folder (anomalies, metrics, your profile). Put it under git if you want history.
 - **`data`** (`--data` / `ANOMALY_DATA`): throwaway state folder; defaults to an OS cache folder outside `home`.
-- **`host`** (`--host` / `ANOMALY_HOST`): active AI runtime (`claude`, `antigravity`, `codex`, `cursor`, `generic`), auto-detected from live host env vars or `profile.md` `default_host:` (else `claude`). Note: **host** is the AI runtime; **adapter** is a tool value injected into a `ports.py` port.
+- **`host`** (`--host` / `ANOMALY_HOST`): active AI runtime (`claude`, `antigravity`, `codex`, `cursor`, `generic`), distinct from an **adapter** (a `ports.py` tool value).
 - **`session`** (`--session` / `ANOMALY_SESSION_ID`): current session identifier.
 - **Profile**: `<home>/profile.md` holds the facts about your environment: tracker, ticket key,
   branch pattern, merge request tool, models (`models.<host>:`, with bare `models:` aliasing `models.claude:`). Copy [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the skills still run and say which keys are missing.

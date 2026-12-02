@@ -2523,6 +2523,12 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'Spec and tickets', r'Blocker stops the calling skill'], 'no review sentence has a spec or tickets Blocker stop the calling skill')
         self.one(sentences, [r'warnings and nits', r'handoff'], 'no review sentence puts warnings and nits in the handoff')
 
+    def test_after_its_own_edit_the_review_runs_the_touched_tests_before_ticket_reviewed(self):
+        """AC-48, D-12 row 24: one review sentence has the main window run the touched tests after its own edit, before ticket reviewed."""
+        self.one(self.sentences('skills/review/SKILL.md'), [r'after an edit', r'main window makes itself', r'run the touched tests', r'before ticket reviewed',
+                                                            r'not only the later full verify'],
+                 'no review sentence runs the touched tests after the main window\'s own edit, before ticket reviewed')
+
     def test_a_review_finding_two_axes_report_is_marked_also_axis_and_counted_once(self):
         self.one(self.sentences('skills/review/SKILL.md'), [r'also <axis>', r'\bcount\b', r'\bonce\b'],
                  'no review sentence marks the later axis also <axis> and counts the finding once')

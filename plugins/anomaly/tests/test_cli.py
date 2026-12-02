@@ -2239,6 +2239,11 @@ class DecideSkillTest(unittest.TestCase):
         self.assertRegex(text, r'worklog start <unit> decide\b')
         self.assertRegex(text, r'worklog add\b[^\n]*--stage decide\b')
 
+    def test_it_reads_the_adrs_before_it_advises_where_code_lives(self):
+        """Loop-skill rules ticket 13, AC-47, D-12 row 23."""
+        self.one_sentence((r'\bbefore\b[^.;]*\badvises where code lives\b', r'\breads the ADRs\b'),
+                          'no sentence of decide SKILL.md reads the ADRs before it advises where code lives')
+
     def test_the_scope_dialog_asks_the_real_limit_first_and_before_any_dispatch(self):
         """AC-2, D-2."""
         self.one_sentence((r'\breal limit\b', r'\bfirst\b', r'\btime\b', r'\bmoney\b', r'\bteam\b', r'\breversible\b', r'\bone-way\b'),

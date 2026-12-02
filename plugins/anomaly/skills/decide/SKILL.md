@@ -41,6 +41,7 @@ command for the path: in a worktree `.git` is a file.
    The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N and write only `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` (the path the brief names for topic N), then reply in 8 lines.
    In full mode the main session may run `anomaly:research` for a vendor-shaped topic instead of a survey agent, with one line to the user that says so. Done when every topic file the brief named exists, or, for a topic handed to research, its decision matrix.
 4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files and the latest `research/NN-decision-matrix*.md` for a topic handed to research, before any stress dispatch.
+   Before it advises where code lives, it reads the ADRs. [AC-47]
 5. **Stress.** Dispatch `anomaly:stress` (`stress` role: model, effort if set) with one lens each, and pass the lens, the path of `decide/NN-draft.md`, `<checkout>` and a word limit.
    In light mode run only `redteam`.
    In full mode run `redteam`, `premortem` and `blindspots` in parallel, in one message.

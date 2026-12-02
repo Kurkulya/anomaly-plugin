@@ -1190,6 +1190,21 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'decisions\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
                           'no sentence of specify SKILL.md looks a missing decisions.md up in work-units.jsonl and other repos before calling it missing')
 
+    def test_a_decisions_md_unit_found_in_another_repo_gets_its_folder_path_and_a_specify_run_there_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound in another repo\b', r'\bunit folder path\b', r'/anomaly:specify there', r'\bstop\b'],
+                          'no sentence of specify SKILL.md says a unit found in another repo gets its folder path and a specify run there, then stops')
+
+    def test_a_decisions_md_unit_found_only_in_work_units_jsonl_gets_its_stages_and_dates_and_the_folder_question_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound only in work-units\.jsonl\b', r'\bstages and dates\b', r'\bask where the folder is\b', r'\bstop\b'],
+                          'no sentence of specify SKILL.md says a unit found only in work-units.jsonl gets its stages and dates and the folder question, then stops')
+
+    def test_a_decisions_md_unit_found_nowhere_goes_on_and_step_4_gathers_every_fact(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound nowhere\b', r'\bgo on\b', r'\bstep 4\b', r'\bgather port\b'],
+                          'no sentence of specify SKILL.md says a unit found nowhere goes on and step 4 runs the gather port')
+
     def test_the_6_kb_warning_puts_a_split_proposal_to_the_user_before_the_review(self):
         """Loop-skill rules ticket 13, AC-39, D-12 row 15."""
         self.one_sentence([r'6 KB warning', r'split proposal', r'\bto the user\b', r'\bbefore the review\b'],
@@ -1255,6 +1270,24 @@ class SliceSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.text().replace('`', '')),
                             [r'No stories\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
                             'no sentence of slice SKILL.md looks a missing stories.md up in work-units.jsonl and other repos before calling it missing')
+
+    def one_sentence(self, patterns, message):
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+
+    def test_a_stories_md_unit_found_in_another_repo_gets_its_folder_path_and_a_slice_run_there_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound in another repo\b', r'\bunit folder path\b', r'/anomaly:slice there', r'\bstop\b'],
+                          'no sentence of slice SKILL.md says a unit found in another repo gets its folder path and a slice run there, then stops')
+
+    def test_a_stories_md_unit_found_only_in_work_units_jsonl_gets_its_stages_and_dates_and_the_folder_question_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound only in work-units\.jsonl\b', r'\bstages and dates\b', r'\bask where the folder is\b', r'\bstop\b'],
+                          'no sentence of slice SKILL.md says a unit found only in work-units.jsonl gets its stages and dates and the folder question, then stops')
+
+    def test_a_stories_md_unit_found_nowhere_stops_and_offers_specify(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound nowhere\b', r'\bstop\b', r'\boffer /anomaly:specify\b'],
+                          'no sentence of slice SKILL.md says a unit found nowhere stops and offers /anomaly:specify')
 
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-22."""

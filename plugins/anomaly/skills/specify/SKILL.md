@@ -24,7 +24,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (none: look the unit up in `work-units.jsonl` in home and in other repos' `.anomaly/` before calling it missing; step 4 runs the `gather` port for every fact) and any `explore.md`. [G27]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` and any `explore.md`. No `decisions.md`: look the unit up in `work-units.jsonl` in `${user_config.home}` and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:specify` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: go on, step 4 runs the `gather` port for every fact. [G27]
 2. Any `Open:` item in `decisions.md`: stop before it writes anything. Name each item, send the user back to `/anomaly:interview`, and write no `stories.md`, no `log.md` line, no ADR, and run no review. No open question reaches the gate.
 3. `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. [C20, C21] Make sure `.anomaly/` is in `.git/info/exclude`. [C17]
 4. A fact a story needs and `decisions.md` lacks: run the `gather` port (repo code and docs; adapters add tracker and backend lookups). A failed lookup is reported, never guessed. [JC2] Tracker lookups happen here only, none after. [C11] A long source page is summarized with a link; source ACs are kept verbatim or marked `not specified`. [JC4, JC5]
@@ -66,8 +66,7 @@ Amended 2026-03-09: a second request replaces the first — one request per memb
 
 Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in formats.md). [C6, C7, TS11]
 
-- Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR or a probe, and says what it enforces.
-- Before a claim about a tool, quote the rule sentence that states how the tool works. [AC-43]
+- Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR or a probe, says what it enforces, and comes after you quote the rule sentence that states how the tool works. [AC-43]
 - `Test seam: …` names the seam (existing, highest, fewest) and a prior-art path. [TS4]
 - `Risk: …` and, for each changed rule, the places that repeat it. Find them with the `Restates:` rule in [slice's SKILL.md](../slice/SKILL.md); do not copy its method here. [N11, D-14]
 - Every count in a `D-n` comes from a command run in this session, and its `Source:` names that command, or `user, <date>` when the user gave the number. [D-15]

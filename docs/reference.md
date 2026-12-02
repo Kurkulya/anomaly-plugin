@@ -69,7 +69,7 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview` too. `/anomaly:explore`, `/anomaly:specify` and
+`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
@@ -3163,6 +3163,13 @@ template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
 
 `anomaly:tests` audits one repo's tests through a stack profile and changes no source. Its rules
 and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKILL.md).
+
+## The setup skill
+
+`anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
+current value, a suggestion read from the repo), then the optional keys you pick, and calls
+`profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
+The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md).
 
 ## Development
 

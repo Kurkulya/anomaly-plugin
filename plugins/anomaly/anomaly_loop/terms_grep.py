@@ -22,9 +22,11 @@ from dataclasses import dataclass
 import html
 import http.client
 import ipaddress
+import os
 from pathlib import Path
 import re
 import socket
+import stat
 import urllib.parse
 import urllib.request
 
@@ -76,13 +78,23 @@ class PageResult:
     error: str = ''
 
 
+NAT64_WELL_KNOWN = ipaddress.IPv6Network('64:ff9b::/96')
+NAT64_LOCAL = ipaddress.IPv6Network('64:ff9b:1::/48')
+
+
 def is_blocked_ip(raw_ip):
     """True when `raw_ip` is loopback, link-local, private, unspecified, multicast, reserved or non-global
-    (unwrapping IPv4-mapped IPv6 addresses first)."""
+    (unwrapping IPv4-mapped IPv6, 6to4, Teredo, and NAT64 addresses)."""
     ip = ipaddress.ip_address(raw_ip.split('%', 1)[0])
     mapped = getattr(ip, 'ipv4_mapped', None)
     if mapped is not None:
         ip = mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip in NAT64_LOCAL:
+            return True
+        if ip in NAT64_WELL_KNOWN:
+            embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+            return is_blocked_ip(str(embedded))
     if (ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_unspecified
             or ip.is_multicast or ip.is_reserved or not ip.is_global):
         return True
@@ -258,16 +270,38 @@ def fetch(url):
 
 
 def read_local(path):
-    """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it; reject unknown file types."""
-    suffix = Path(path).suffix.lower()
+    """Read a local HTML/text file safely up to MAX_RESPONSE_BYTES and decode it; reject symlinks,
+    non-regular files, and unknown file types."""
+    local = Path(path)
+    if local.is_symlink():
+        raise FetchError(f'refused symlink {path}')
+    suffix = local.suffix.lower()
     content_type = LOCAL_TEXT_SUFFIXES.get(suffix)
     if not content_type:
         raise FetchError(f'content type {suffix or "unknown"}, not HTML')
     try:
-        with open(path, 'rb') as f:
+        resolved_suffix = local.resolve().suffix.lower()
+    except OSError as e:
+        raise FetchError(str(e)) from e
+    if resolved_suffix not in LOCAL_TEXT_SUFFIXES:
+        raise FetchError(f'content type {resolved_suffix or "unknown"}, not HTML')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    fd = None
+    try:
+        fd = os.open(path, flags)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise FetchError(f'refused non-regular file {path}')
+        with os.fdopen(fd, 'rb') as f:
+            fd = None
             body = f.read(pkg_facts.MAX_RESPONSE_BYTES)
     except OSError as e:
         raise FetchError(str(e)) from e
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     return decode_page(body, content_type)
 
 

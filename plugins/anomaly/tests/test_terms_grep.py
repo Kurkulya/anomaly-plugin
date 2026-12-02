@@ -4,8 +4,10 @@ The command is driven through the CLI entry (`run_cli`) with `--file` on a tempo
 in-memory socket/DNS fakes, so no test reaches the network.
 """
 import io
+import os
 import socket
 import ssl
+import stat
 import tempfile
 import unittest
 import urllib.parse
@@ -404,6 +406,50 @@ class TermsGrepTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('https://example.com/a?b', out)
         self.assertNotIn('\x1b', out)
+
+    def test_nat64_embedded_blocked_ipv4_and_local_use_nat64_are_refused(self):
+        """Fix 11: NAT64 well-known prefix unwraps embedded IPv4 and local-use 64:ff9b:1::/48 is blocked."""
+        for blocked in ('64:ff9b::127.0.0.1', '64:ff9b::169.254.169.254', '64:ff9b::10.0.0.1',
+                        '64:ff9b:1::1', '64:ff9b:1::93.184.216.34'):
+            with self.subTest(ip=blocked):
+                self.assertTrue(terms_grep.is_blocked_ip(blocked))
+        self.assertFalse(terms_grep.is_blocked_ip('64:ff9b::93.184.216.34'))
+
+    def test_read_local_rejects_symlinks_non_regular_files_and_resolved_suffix_mismatch(self):
+        """Fix 12: `--file` rejects symlinks, non-regular files (closing fd), and mismatched resolved suffixes."""
+        path = self._local_html('needle', name='terms.html')
+
+        with mock.patch.object(Path, 'is_symlink', return_value=True):
+            code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+            self.assertEqual(code, 1)
+            self.assertIn('FETCH FAILED', out)
+            self.assertNotIn("'needle':", out)
+
+        with mock.patch.object(Path, 'resolve', return_value=Path(path).with_suffix('.pem')):
+            code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+            self.assertEqual(code, 1)
+            self.assertIn('FETCH FAILED', out)
+
+        fake_stat = os.stat_result((stat.S_IFIFO | 0o600, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        with (mock.patch.object(os, 'open', return_value=42),
+              mock.patch.object(os, 'fstat', return_value=fake_stat),
+              mock.patch.object(os, 'close') as mock_close):
+            code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(path))
+            self.assertEqual(code, 1)
+            self.assertIn('FETCH FAILED', out)
+            mock_close.assert_called_once_with(42)
+
+        outside = self._local_html('secret needle', name='outside.html')
+        link_path = Path(path).with_name('link.html')
+        try:
+            os.symlink(outside, link_path)
+        except OSError:
+            pass
+        else:
+            code, out, _ = run_cli('terms-grep', '--terms', 'needle', '--file', str(link_path))
+            self.assertEqual(code, 1)
+            self.assertIn('FETCH FAILED', out)
+            self.assertNotIn("'needle':", out)
 
 
 if __name__ == '__main__':

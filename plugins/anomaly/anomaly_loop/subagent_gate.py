@@ -2,8 +2,6 @@
 details to `hosts/claude/hooks.py`."""
 from .hosts.claude import hooks as claude_hooks
 
-SUBAGENT_BASH_EXEMPT = claude_hooks.SUBAGENT_BASH_EXEMPT
-
 
 def reads(data):
     """True when the subagent Bash check reads this parsed hook input."""

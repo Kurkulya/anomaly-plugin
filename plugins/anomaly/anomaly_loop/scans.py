@@ -6,20 +6,25 @@ from types import SimpleNamespace
 
 from . import flags, frontmatter, hosts, paths, repolayer
 from .constants import OVERRIDE_KEYS, REPOS_DIR
-from .hosts.claude import settings_scan as claude_settings_scan
 
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)+')
 
 
-def _active_scanner(environ, host=None):
+def _claude_scanner():
+    """Return the Claude settings scanner lazily so `scans` has no eager host-module import."""
+    from .hosts.claude import settings_scan
+    return settings_scan
+
+
+def _active_scanner(environ, host=None, default_host=None):
     """Return the settings scanner for the active host, or None when the host does not scan settings."""
-    active = hosts.get_host(paths.resolve_host(host, environ))
+    active = hosts.get_host(paths.resolve_host(host, environ, default_host=default_host))
     return getattr(active, 'settings_scan', None)
 
 
-def settings_files(environ, platform, user_home, host=None):
+def settings_files(environ, platform, user_home, host=None, default_host=None):
     """Settings files for the active host; non-Claude hosts scan none."""
-    scanner = _active_scanner(environ, host=host)
+    scanner = _active_scanner(environ, host=host, default_host=default_host)
     if scanner is None:
         return []
     return scanner.settings_files(environ, platform, user_home)
@@ -27,17 +32,17 @@ def settings_files(environ, platform, user_home, host=None):
 
 def settings_data(path):
     """The JSON object of one settings file; delegated to the Claude settings scanner."""
-    return claude_settings_scan.settings_data(path)
+    return _claude_scanner().settings_data(path)
 
 
 def deny_rules(files):
     """The deny rules of the readable settings files; a missing or unreadable file adds none."""
-    return claude_settings_scan.deny_rules(files)
+    return _claude_scanner().deny_rules(files)
 
 
-def local_allow_rules(repo, host=None, environ=None):
+def local_allow_rules(repo, host=None, environ=None, default_host=None):
     """The allow rules of the repo's local settings file for the active host."""
-    scanner = _active_scanner({} if environ is None else environ, host=host)
+    scanner = _active_scanner({} if environ is None else environ, host=host, default_host=default_host)
     if scanner is None:
         return []
     return scanner.local_allow_rules(repo)
@@ -45,17 +50,17 @@ def local_allow_rules(repo, host=None, environ=None):
 
 def allows_mcp_tool(rules, server, tool):
     """True when an allow rule matches the MCP tool `tool` (`<server>__<name>`)."""
-    return claude_settings_scan.allows_mcp_tool(rules, server, tool)
+    return _claude_scanner().allows_mcp_tool(rules, server, tool)
 
 
 def deny_regex(rule):
     """A `Bash(...)` deny rule as a regex over a whole command; None for any other rule."""
-    return claude_settings_scan.deny_regex(rule)
+    return _claude_scanner().deny_regex(rule)
 
 
-def clear_rule(repo, host=None, environ=None):
+def clear_rule(repo, host=None, environ=None, default_host=None):
     """Host-delegated `clear_rule` status for `conduct next`; non-Claude hosts return `{}`."""
-    scanner = _active_scanner({} if environ is None else environ, host=host)
+    scanner = _active_scanner({} if environ is None else environ, host=host, default_host=default_host)
     if scanner is None:
         return {}
     return scanner.clear_rule(repo)

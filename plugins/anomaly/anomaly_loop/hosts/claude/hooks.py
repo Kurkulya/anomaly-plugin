@@ -5,7 +5,6 @@ from typing import Any
 
 from ..base import HooksSpec
 
-SUBAGENT_BASH_EXEMPT = 'anomaly:survey'   # its brief allows shell writes (ADR-0022)
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 BUILD_START_NOTES = (
@@ -27,7 +26,7 @@ START_NOTES_BY_STAGE = {
 
 def reads_subagent_bash(data: Any) -> bool:
     """True when Claude's PreToolUse subagent-bash check reads this parsed hook input."""
-    return isinstance(data, dict) and bool(data.get('agent_id')) and data.get('agent_type') != SUBAGENT_BASH_EXEMPT
+    return isinstance(data, dict) and bool(data.get('agent_id'))
 
 
 def hook_text(stream: Any) -> str | None:

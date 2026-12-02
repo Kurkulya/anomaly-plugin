@@ -1,4 +1,5 @@
 """Tests for Claude settings scanning under `hosts/claude/settings_scan.py` and host delegation in `scans.py` (AC-11)."""
+import ast
 import importlib
 import json
 import tempfile
@@ -74,6 +75,28 @@ class ClaudeSettingsScanTest(unittest.TestCase):
         scans_src = Path(scans.__file__).read_text(encoding='utf-8')
         self.assertNotIn('MANAGED_DIRS', scans_src)
         self.assertNotIn('settings.local.json', scans_src)
+
+    def test_scans_has_no_top_level_claude_settings_scan_import_and_forwards_default_host(self):
+        """Fix 3: no top-level settings_scan import in scans.py, and _active_scanner forwards default_host."""
+        scans_src = Path(scans.__file__).read_text(encoding='utf-8')
+        tree = ast.parse(scans_src)
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ImportFrom):
+                self.assertNotIn('settings_scan', stmt.module or '')
+                self.assertNotIn('settings_scan', [alias.name for alias in stmt.names])
+            elif isinstance(stmt, ast.Import):
+                for alias in stmt.names:
+                    self.assertNotIn('settings_scan', alias.name)
+
+        config_dir = self.root / 'claude-cfg'
+        write_text(config_dir / 'settings.json', json.dumps({'permissions': {'deny': ['Bash(rm -rf *)']}}))
+        env = {'CLAUDE_CONFIG_DIR': str(config_dir)}
+        self.assertEqual(scans.settings_files(env, 'linux', self.user_home, default_host='antigravity'), [])
+        self.assertEqual(scans.clear_rule(self.repo, environ={}, default_host='antigravity'), {})
+        self.assertIn(config_dir / 'settings.json',
+                      scans.settings_files({**env, 'ANOMALY_HOST': 'claude'}, 'linux', self.user_home,
+                                           default_host='antigravity'))
+        self.assertIsNone(scans._active_scanner({}, default_host='codex'))
 
 
 if __name__ == '__main__':

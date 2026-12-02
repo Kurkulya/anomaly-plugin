@@ -1,5 +1,5 @@
 ---
-description: Refresh the per-session metrics file (tokens, active time, friction, tools) from Claude Code transcripts, at no model cost. Use when the user asks for metrics or fresh numbers on their sessions, or before old transcripts are deleted.
+description: Refresh per-session metrics (tokens, active time, friction, tools) from session transcripts (on hosts with a transcript importer), at no model cost. Use when the user asks for metrics or fresh session numbers, or before old transcripts are deleted.
 ---
 
 # measure
@@ -36,8 +36,8 @@ If the output has a line that starts with `profile:`, it names the profile keys 
 missing. Repeat that line once, as it is, and say that the measurement itself was not affected.
 Do not ask the user to fix it now.
 
-If the command prints an error that starts with `anomaly:`, show it unchanged and stop. The
-usual cause is a missing data folder; never work around it by choosing a folder yourself.
+If the command prints an error that starts with `anomaly:`, show it unchanged and stop; never
+work around it yourself.
 
 ## Rules
 

@@ -56,7 +56,7 @@ Markdown: bold labels, one blank line between blocks, options as a list. Ask the
 💡 **Better way:** <a better approach outside the options>
 ```
 
-- Under each question title the block gives `🧒 What this is about:` and `Why I need you:` lines, plus a `💡 Better way:` line only when a better approach exists, each part its own paragraph with a blank line between parts, and for an AskUserQuestion dialog the block goes in the text before the dialog.
+- Under each question title the block gives `🧒 What this is about:` and `Why I need you:` lines, plus a `💡 Better way:` line only when a better approach exists, each part its own paragraph with a blank line between parts, and for a host question dialog (when available; else plain text) the block goes in the text before the dialog.
 - Every question has `Assumes:` with its source and `Recommend:` with a real flaw in `Risk:`. A tool or library limit says whether a documented way around exists.
 - Low-risk items with an obvious answer go in the one defaults block, not as questions.
 - Facts are the skill's job: dispatch `anomaly:facts` on the `explore` model role (model, then effort if set), never ask the user what a lookup can find. A recommendation or default that rests on how a value is computed, recorded, or called (a metric input, a field, a call order) cites the facts answer that checked it in `Assumes:`; without one it says `unchecked` there.
@@ -79,7 +79,7 @@ Write the settled items to `.anomaly/<work unit>/decisions.md`; no other file ch
 Done when the frontier is empty and nothing is assumed silently.
 
 1. Show a table, no icons, one line per `D-n` and `T-n`, with the counts of recommendations accepted, rejected, and revised, shown here only.
-2. Ask one confirm question, no icons, with AskUserQuestion, the only use of it; use plain text everywhere else. Act on nothing before the yes.
+2. Ask one confirm question, no icons, using the host's question tool if available (else plain text), the only use of it; use plain text everywhere else. Act on nothing before the yes.
 3. On "stop", keep an `Open:` list of the unanswered items only in `decisions.md`.
 4. Run `worklog add`, stage `interview`; leave out `--docs` when the work unit folder does not exist.
-5. After the yes, ask one routing question in plain text, not with AskUserQuestion: is the answer known, or found by trying? If found by trying, the next-step line is `/anomaly:explore <work unit>`; if known, `/anomaly:specify <work unit>`. On stop, offer `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md).
+5. After the yes, ask one routing question in plain text, not the question tool: is the answer known, or found by trying? If found by trying, the next-step line is `/anomaly:explore <work unit>`; if known, `/anomaly:specify <work unit>`. On stop, offer `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md).

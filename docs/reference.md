@@ -1,6 +1,6 @@
 # anomaly reference
 
-An AI-independent feedback loop and development pipeline CLI (`anomaly`) with thin **host** integrations (`claude`, `antigravity`, `codex`, `cursor`, `generic`) under `plugins/anomaly/anomaly_loop/hosts/<host>/`. A **host** is the AI runtime that loads skills and runs commands, distinct from an **adapter** (a `ports.py` environment tool value injected through `profile.md` or a repo override). A **feedback loop** measures (on hosts with a transcript importer), observes and calibrates how you work: the agent's environment, the workflow, cost and speed, and the loop itself. A **pipeline** takes a piece of work from an idea to a reviewed, ready merge request. The vocabulary is in [CONTEXT.md](../CONTEXT.md).
+An AI-independent feedback loop and development pipeline CLI (`anomaly`) with thin **host** integrations (`claude`, `antigravity`, `codex`, `generic`) under `plugins/anomaly/anomaly_loop/hosts/<host>/` (`cursor` falls back to `generic`). A **host** is the AI runtime that loads skills and runs commands, distinct from an **adapter** (a `ports.py` environment tool value injected through `profile.md` or a repo override). A **feedback loop** measures (on hosts with a transcript importer), observes and calibrates how you work: the agent's environment, the workflow, cost and speed, and the loop itself. A **pipeline** takes a piece of work from an idea to a reviewed, ready merge request. The vocabulary is in [CONTEXT.md](../CONTEXT.md).
 
 The loop keeps one backlog of **anomalies** (things that went wrong, and wins worth keeping) and runs over it:
 
@@ -41,15 +41,15 @@ Install the standalone `anomaly` package from the repository root (`pyproject.to
 
 ```
 pip install -e <path-to-this-repo>
-anomaly host install <claude|antigravity|codex> [--target <dir>]
+anomaly host install <claude|antigravity|codex> [--target <dir>] [--plugin-root <dir>]
 ```
 
 Without installing the package, `python plugins/anomaly/scripts/anomaly.py <command> ...` runs the same CLI directly.
 
-`anomaly host install <host> [--target <dir>]` (`plugins/anomaly/anomaly_loop/host_cmd.py`) installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~`), following each host's `PackagingSpec` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py`:
+`anomaly host install <host> [--target <dir>] [--plugin-root <dir>]` (`plugins/anomaly/anomaly_loop/host_cmd.py`) installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~` and `--plugin-root` to `CLAUDE_PLUGIN_ROOT` or the package root), following each host's `PackagingSpec` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py`:
 
 - **`claude`** (`hosts/claude/__init__.py`): installs into `.claude/skills/` and `.claude/agents/`, adds `pilot` via `extra_skills_dirs` (`plugins/anomaly/hosts/claude/skills/pilot/`), and preserves all frontmatter keys.
-- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, exclude `pilot`, and strip Claude-only keys named in `strip_frontmatter_keys`.
+- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, exclude `pilot`, and strip Claude-only keys named in `strip_frontmatter_keys`. Because non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), untrusted-read agents (`survey`, `ui-check`) rely on host tool sandboxing.
 
 Unknown hosts or hosts without packaging directories (`generic`) exit 2 with an `anomaly:` error line.
 
@@ -91,7 +91,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | Where / Flag | Precedence | Default |
 |---|---|---|
 | `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | `~/.claude/anomaly` |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` (`%LOCALAPPDATA%/anomaly/data` on Windows, `${XDG_CACHE_HOME:-~/.cache}/anomaly` on POSIX) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L92)) |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
 | `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` | `~/.claude/projects` |
@@ -103,7 +103,7 @@ The `data` folder holds throwaway state: the scan state (`measure-state.json`), 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
 run and a skill run share; [ADR-0026](adr/0026-measure-runs-on-a-start-hook-under-a-lock.md)), and a
-command stops with an error (`PathError`) if the data folder resolves inside `home`. Both `resolve_data` and `resolve_optional_data` fall back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
+command stops with an error (`PathError`) if the data folder resolves inside `home`. `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
 
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
@@ -148,8 +148,8 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `default_host` | optional: default AI runtime host when no `--host`, `ANOMALY_HOST`, or live AI env var is set (`claude`, `antigravity`, `codex`, `generic`; core default `claude`) |
-| `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles and efforts are owned by `MODEL_ROLES` (`deep_analysis` may also be written `deep analysis` or `deep-analysis`) and `MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, validated by each host's `valid_model()` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` |
+| `default_host` | optional: default AI runtime host when no `--host`, `ANOMALY_HOST`, or live AI env var is set (`claude`, `antigravity`, `codex`, `cursor`, `generic`; core default `claude`) |
+| `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.cursor:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles and efforts are owned by `MODEL_ROLES` (`deep_analysis` may also be written `deep analysis` or `deep-analysis`) and `MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, validated by each host's `valid_model()` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` |
 | `user_stops` | optional: six user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
@@ -589,8 +589,7 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 `last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
-On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` is a clean
-no-op (`measure: skipped, host <host> has no transcript importer`, nothing printed with `--quiet`).
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:278`](../plugins/anomaly/anomaly_loop/metrics.py#L278)).
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -958,8 +957,7 @@ anomaly check subagent-bash < <hook JSON>
 
 The third hook in `plugins/anomaly/hooks/hooks.json` is a `PreToolUse` hook on `Bash` that runs this
 check on every Bash call, with the same `python` command and no shell as the nudge. It reads the hook
-JSON on standard input and, for a subagent that is not the exempt agent (`SUBAGENT_BASH_EXEMPT` in
-`anomaly_loop/hosts/claude/hooks.py`, re-exported by `anomaly_loop/subagent_gate.py`), denies a command that writes
+JSON on standard input and, for any subagent (the input has `agent_id`), denies a command that writes
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
@@ -1258,7 +1256,7 @@ its N is 0.
 
 When the experiment has a `commit` and there is a plugin checkout, `verify` prints one more line just
 before the result: `- plugin changes since the declare (<short sha>): N commits to skills/ and
-anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
+hosts/ and anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
 out, that touch the plugin's `PLUGIN_CODE` folders (`anomaly_loop/constants.py`). The line never
 changes the result or the exit code. When the commit is not an ancestor of HEAD (`git merge-base
 --is-ancestor`; for example a declare on a branch that was not merged), nothing is counted and the
@@ -2165,7 +2163,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-(`bench replay is not supported for host <host>: no headless replay driver`, exit 2).
+([`bench.py:990`](../plugins/anomaly/anomaly_loop/bench.py#L990), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2528,8 +2526,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   a `critical path:` line (the longest `Blocked by:` chain, a tie to the lower numbers), then
   `slice check passed for <folder>`. With an error it prints neither. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
-  input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
-  the exempt agent (`SUBAGENT_BASH_EXEMPT` in `anomaly_loop/hosts/claude/hooks.py`, re-exported by `anomaly_loop/subagent_gate.py`), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  input has `agent_id` (a subagent or an in-process teammate), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`
   that holds, outside quotes: a heredoc `<<` or `<<-` (whatever it feeds, `python3 - <<'EOF'`
   included), `sed -i`, `tee`, a `>`, `>>`, `>|`, `&>`, `&>>` or `>&file` redirection to anything
@@ -2541,7 +2538,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   checked as a command), inline code with `-c` or `-e`, pipes and chains. The check returns before it
   reads the command when `agent_id` is absent (the main window, also a session started with
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
-  allow with no output. Input with no `agent_id`, from the exempt agent or that is not JSON is
+  allow with no output. Input with no `agent_id` or that is not JSON is
   allowed by `scripts/anomaly.py:10` importing `anomaly_loop.hosts.claude.hooks` before any command module loads (`reads_subagent_bash` and `hook_text` in
   `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, re-exported by `anomaly_loop/subagent_gate.py`); other input is read once and
   passed on to the check. An unclosed quote ends the scan of the command, but a write before it still

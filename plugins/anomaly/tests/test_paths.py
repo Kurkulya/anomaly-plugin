@@ -181,7 +181,7 @@ class OptionalDataTest(PathsBase):
                 ('  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
                 ('${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
             ):
-                self.assertEqual(paths.resolve_optional_data(option, env, self.home),
+                self.assertEqual(paths.resolve_data(option, env, self.home),
                                  local_app_data / 'anomaly' / 'data')
         xdg_cache = self.root / 'xdg'
         with mock.patch.object(sys, 'platform', 'linux'):
@@ -190,18 +190,19 @@ class OptionalDataTest(PathsBase):
                 ('  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'XDG_CACHE_HOME': str(xdg_cache)}),
                 ('${CLAUDE_PLUGIN_DATA}', {'XDG_CACHE_HOME': str(xdg_cache)}),
             ):
-                self.assertEqual(paths.resolve_optional_data(option, env, self.home), xdg_cache / 'anomaly')
+                self.assertEqual(paths.resolve_data(option, env, self.home), xdg_cache / 'anomaly')
 
     def test_a_given_folder_resolves_like_the_required_one(self):
         env = {'ANOMALY_DATA': str(self.root / 'from-anomaly'), 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_optional_data(None, env, self.home), self.root / 'from-anomaly')
-        self.assertEqual(paths.resolve_optional_data(None, {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}, self.home),
+        self.assertEqual(paths.resolve_data(None, env, self.home), self.root / 'from-anomaly')
+        self.assertEqual(paths.resolve_data(None, {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}, self.home),
                          self.root / 'from-env')
-        self.assertEqual(paths.resolve_optional_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
+        self.assertEqual(paths.resolve_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
 
     def test_a_given_folder_inside_home_is_still_an_error(self):
+        self.assertFalse(hasattr(paths, 'resolve_optional_data'))
         with self.assertRaises(paths.PathError):
-            paths.resolve_optional_data(str(self.home / 'state'), {}, self.home)
+            paths.resolve_data(str(self.home / 'state'), {}, self.home)
 
 
 class NoticeTest(PathsBase):

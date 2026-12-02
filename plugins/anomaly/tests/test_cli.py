@@ -1044,8 +1044,8 @@ class InterviewSkillTest(unittest.TestCase):
     def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
         """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement in one sentence."""
         assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')),
-                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'AskUserQuestion', r'\bbefore\b'],
-                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before an AskUserQuestion dialog',
+                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'question dialog', r'\bbefore\b'],
+                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before a host question dialog',
                             re.IGNORECASE)
 
 
@@ -2617,6 +2617,11 @@ class SkillAndAgentNeutralityTest(unittest.TestCase):
         docs_sentences = self.sentences('agents/docs.md')
         assert_one_sentence(self, docs_sentences, [r'\bdocs scan\b', r'\bCLAUDE\.md\b', r'\bAGENTS\.md\b'],
                             'agents/docs.md does not name both CLAUDE.md and AGENTS.md for `docs scan`')
+
+    def test_cli_parser_description_is_ai_independent(self):
+        """Fix 7: root CLI parser description is host-neutral."""
+        self.assertEqual(cli.build_parser([]).description,
+                         'AI-independent feedback loop and development pipeline CLI.')
 
 
 if __name__ == '__main__':

@@ -18,6 +18,7 @@ class CodexHost:
     packaging: PackagingSpec = PackagingSpec(
         skills_dir='.agents/skills',
         agents_dir='.agents/agents',
+        # Non-Claude hosts ignore Claude frontmatter tool lists; untrusted-read agents (`survey`, `ui-check`) rely on host tool sandboxing.
         strip_frontmatter_keys=('allowed-tools', 'tools', 'disallowedTools'),
     )
     hooks: None = None

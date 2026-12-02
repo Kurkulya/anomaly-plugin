@@ -9,7 +9,7 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     leaves the new coverage out (ADR-0013). Registered here only, not a digest trend;
   - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
     tickets of the work-unit `build` lines the session wrote (a build line is written after the
-    merge), by the rule of `worklog report` (worklog.merged_tickets): a repeated build of a ticket
+    merge), by the rule of `worklog.merged_tickets`: a repeated build of a ticket
     counts once, and a light-path build in a unit with no ticket number counts as one. By the
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;

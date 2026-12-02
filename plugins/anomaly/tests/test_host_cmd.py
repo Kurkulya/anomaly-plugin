@@ -268,6 +268,11 @@ class HostInstallCommandTest(unittest.TestCase):
             ['---', 'note: line one', '  already indented', '', '  line four', '---'],
         )
 
+        list_lines = frontmatter.render([('allowed-tools', '- Read\n- Grep')])
+        self.assertEqual(list_lines, ['---', 'allowed-tools:', '  - Read', '  - Grep', '---'])
+        parsed_list, _ = frontmatter.split('\n'.join(list_lines) + '\n')
+        self.assertEqual(frontmatter.items(parsed_list['allowed-tools']), ['Read', 'Grep'])
+
         no_fm = '# Plain doc\n\nNo frontmatter here.\n'
         self.assertEqual(host_cmd.transform_markdown(no_fm, spec), no_fm)
 
@@ -309,6 +314,54 @@ class HostInstallCommandTest(unittest.TestCase):
         cli_res = run_cli('host', 'install', 'antigravity', '--target', '   ')
         assert_cli_error(self, cli_res, 'target')
 
+    def test_install_cli_honors_plugin_root_option_and_env_fallback(self):
+        """Fix 5: `anomaly host install` accepts `--plugin-root` overriding `CLAUDE_PLUGIN_ROOT` and falls back to env."""
+        plugin = self._make_mini_plugin()
+        other = self.target / 'other_plugin'
+        (other / 'skills' / 'other').mkdir(parents=True)
+        (other / 'skills' / 'other' / 'SKILL.md').write_text('---\nname: other\ndescription: o\n---\n\n# O\n',
+                                                              encoding='utf-8', newline='\n')
+        (other / 'agents').mkdir(parents=True)
+
+        dest_opt = self.target / 'out_opt'
+        code, _, err = run_cli('host', 'install', 'antigravity', '--target', str(dest_opt),
+                               '--plugin-root', str(plugin), environ={'CLAUDE_PLUGIN_ROOT': str(other)})
+        self.assertEqual((code, err), (0, ''), err)
+        self.assertTrue((dest_opt / '.agents' / 'skills' / 'demo' / 'SKILL.md').is_file())
+        self.assertFalse((dest_opt / '.agents' / 'skills' / 'other').exists())
+
+        dest_env = self.target / 'out_env'
+        code, _, err = run_cli('host', 'install', 'antigravity', '--target', str(dest_env),
+                               environ={'CLAUDE_PLUGIN_ROOT': str(other)})
+        self.assertEqual((code, err), (0, ''), err)
+        self.assertTrue((dest_env / '.agents' / 'skills' / 'other' / 'SKILL.md').is_file())
+
+    def test_install_uses_unpredictable_atomic_temp_files_and_cleans_up_on_error(self):
+        """Fix 13: `_write_atomic_bytes` uses unpredictable NamedTemporaryFile and unlinks temp file on failure."""
+        plugin = self._make_mini_plugin()
+        dest = self.target / 'out'
+        asset_dst = dest / '.agents' / 'skills' / 'demo' / 'asset.bin'
+        asset_dst.parent.mkdir(parents=True)
+        # Pre-existing predictable `.tmp` must be untouched (not used or overwritten).
+        stale_tmp = asset_dst.with_name('asset.bin.tmp')
+        stale_tmp.write_bytes(b'untouched')
+
+        res = host_cmd.install_host('antigravity', target=dest, plugin_root=plugin)
+        self.assertTrue((res.skills_dir / 'demo' / 'asset.bin').is_file())
+        self.assertEqual(stale_tmp.read_bytes(), b'untouched')
+        self.assertEqual(list(asset_dst.parent.glob('.asset.bin.*.tmp')), [])
+
+        # Unlinks temp file when os.replace raises OSError or destination becomes a symlink.
+        with mock.patch.object(os, 'replace', side_effect=OSError('replace failed')):
+            with self.assertRaises(OSError):
+                host_cmd._write_atomic_bytes(asset_dst, b'new', dest, dest.resolve())
+        self.assertEqual(list(asset_dst.parent.glob('.asset.bin.*.tmp')), [])
+
+        with mock.patch.object(host_cmd, '_is_link', side_effect=lambda p: p == asset_dst):
+            with self.assertRaises(paths.PathError):
+                host_cmd._write_atomic_bytes(asset_dst, b'new', dest, dest.resolve())
+        self.assertEqual(list(asset_dst.parent.glob('.asset.bin.*.tmp')), [])
+
     def test_install_rejects_path_traversal_and_symlinks_on_source_and_destination(self):
         """`install_host` refuses escaping `PackagingSpec` paths and any source, destination, or temp symlinks."""
         plugin = self._make_mini_plugin()
@@ -336,7 +389,6 @@ class HostInstallCommandTest(unittest.TestCase):
             ('extra dir', 'claude', extra),
             ('dest parent', 'antigravity', dest / '.agents' / 'skills'),
             ('dest file', 'antigravity', dest / '.agents' / 'skills' / 'demo' / 'SKILL.md'),
-            ('temp file', 'antigravity', dest / '.agents' / 'skills' / 'demo' / 'SKILL.md.tmp'),
         ]
         for label, host_name, flagged in flagged_paths:
             with self.subTest(symlink_case=label):

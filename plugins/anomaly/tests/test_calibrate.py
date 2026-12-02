@@ -1054,6 +1054,16 @@ class FixCommandTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('slow-check').status, 'fixed')
 
+    def test_a_commit_that_grows_a_host_extra_skill_requires_a_budget(self):
+        self.declared('pilot-grow')
+        commit = self.plugin_commit('hosts/claude/skills/pilot/SKILL.md', *self.GROWS)
+        with self.assertRaises(records.RecordError) as refused:
+            self.call('fix', '--signature', 'pilot-grow', '--ref', commit)
+        self.assertIn('budget', str(refused.exception).lower())
+        code, _, err = self.cli('fix', '--signature', 'pilot-grow', '--ref', commit,
+                                '--budget', 'merges the old retry rule into the new one')
+        self.assertEqual((code, err), (0, ''))
+
 
 class FixAddendumTest(CalibrateCase):
     """`calibrate fix --addendum`: with no plugin checkout the change is a line in an addenda file in home.
@@ -1169,6 +1179,18 @@ class FixAddendumTest(CalibrateCase):
         code, _, err = self.fix_addendum('slow-check', 'Never run rm -rf build before the check.')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(len(path.read_text(encoding='utf-8').splitlines()), 2)
+
+    def test_non_claude_host_skips_claude_settings_deny_check_on_fix_addendum(self):
+        write_text(self.settings / 'settings.json', json.dumps({'permissions': {'deny': ['Bash(rm -rf *)']}}))
+        self.experiment_on('slow-check', 'anomaly:observe')
+        code, _, err = self.fix_addendum('slow-check', 'rm -rf build', '--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), err)
+
+        write_experiment_anomaly(self.home, 'other-check', target='anomaly:observe', metric='active minutes',
+                                 guard='rework sightings', fixed_by='', check_by='2026-10-25', declared_on='2026-10-01')
+        write_text(self.home / 'profile.md', '---\ndefault_host: antigravity\n---\n')
+        code, _, err = self.fix_addendum('other-check', 'rm -rf build')
+        self.assertEqual((code, err), (0, ''), err)
 
 
 class AddendumRemovalTest(CalibrateCase):
@@ -1751,6 +1773,7 @@ class VerifyCommitCountTest(CalibrateCase):
             self.repo.commit([path], f'feat: {relative}', FIX_DAY)
         self.repo.git('branch', 'side')
         change('anomaly_loop/calibrate.py', '# code\n')
+        change('hosts/claude/skills/pilot/SKILL.md', '# pilot\n')
         change('docs/reference.md', '# docs\n')
         self.repo.git('checkout', '-q', 'side')
         change('skills/calibrate/SKILL.md', 'c\n')
@@ -1761,7 +1784,7 @@ class VerifyCommitCountTest(CalibrateCase):
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))
         [count] = [line for line in out.splitlines() if re.search(self.COUNT, line)]
-        self.assertRegex(count, r'\b2 commits\b')
+        self.assertRegex(count, r'\b3 commits\b')
         self.assertIn('result: keep', out)
         for commit in (None, '0' * 40):   # no commit field, and a sha that names no commit in the checkout
             with self.subTest(commit=commit):

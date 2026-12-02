@@ -60,7 +60,7 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends,
+from . import (addenda, alarm, digest, files, flags, gitrepo, hosts, observe, privacy, profile, records, scans, trends,
                verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
@@ -270,7 +270,7 @@ def checked_addendum(context, anomaly, label, line, environ):
         raise RecordError(f'{label}: the addendum holds a character that is not printable (a control character or '
                           'a line or paragraph separator); write the rule as one plain line')
     line = line.strip()
-    for rule in scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home())):
+    for rule in scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home(), host=context.host)):
         regex = scans.deny_regex(rule)
         if regex is not None and regex.fullmatch(line):
             raise RecordError(f'{label}: the addendum is a whole command that the deny rule {rule} denies; '
@@ -564,11 +564,12 @@ def check_skill_budget(context, label, ref, budget):
     if commit is None:
         return BUDGET_SKIPPED
     repo, folder = plugin
-    skills = PurePosixPath(gitrepo.relative_specs(repo, [folder])[0]) / 'skills'
+    skill_dirs = [folder / 'skills', *hosts.extra_skill_dirs(folder)]
+    skill_roots = {PurePosixPath(spec) for spec in gitrepo.relative_specs(repo, skill_dirs)}
     changes = gitrepo.line_changes(repo, gitrepo.merge_range(commit))
     grown = [f'{path} (+{added - deleted})' for added, deleted, path in changes
              if added > deleted and PurePosixPath(path).name == flags.SKILL_FILE
-             and PurePosixPath(path).parent.parent == skills]
+             and PurePosixPath(path).parent.parent in skill_roots]
     if grown and not budget:
         raise RecordError(f'{label}: {gitrepo.short(commit)} adds more lines than it removes in {", ".join(grown)}; '
                           "pass --budget '<the line removed or merged, or why none can go>'")

@@ -513,6 +513,26 @@ class UnusedSkillsTest(FlagsCase):
         self.assertEqual(result, ['## Unused plugin skills', '- not checked: no measured sessions in the last 56 days'])
         self.assertFalse(any('propose removal' in line for line in result), result)
 
+    def test_host_extra_skills_such_as_pilot_are_found_in_plugin_skills_needs_rework_and_unused_skills(self):
+        """Fix 4: skills in host `extra_skills_dirs` are discovered without hardcoding `claude` in flags.py."""
+        self.assertIn('pilot', flags.plugin_skills(self.plugin) if (self.plugin / 'hosts').exists() else ['pilot'])
+        pilot_rel = 'plugins/demo/hosts/claude/skills/pilot'
+        for number, day in enumerate(days(LONG_AGO, '2026-09-12', '2026-09-20', '2026-10-01')):
+            self.checkout.write(f'{pilot_rel}/SKILL.md', f'# pilot {number}\n')
+            self.checkout.commit([pilot_rel], f'pilot change {number}', day)
+
+        self.assertIn('pilot', flags.plugin_skills(self.plugin))
+        ctx = self.make(plugin_root=self.plugin)
+        repo = gitrepo.plugin_repo(ctx.plugin_root, ctx.profile)
+        expected = (repo[0], repo[1] / 'hosts' / 'claude' / 'skills' / 'pilot')
+        self.assertEqual(flags.resolve_target(ctx, 'demo:pilot', repo), expected)
+        self.assertEqual(flags.resolve_target(ctx, 'pilot', repo), expected)
+
+        write_anomaly_with(self.home, 'p-a', target='demo:pilot')
+        self.assertIn('- demo:pilot: 3 commits in 28 days', flags.needs_rework(ctx))
+        unused = self.unused()
+        self.assertIn('- demo:pilot: no use in 56 days (in the plugin since 2026-07-01); propose removal', unused)
+
 
 class RepeatedActionsTest(FlagsCase):
     def rows(self, field, *per_session, start=29):

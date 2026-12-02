@@ -25,7 +25,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md`, `decisions.md` and any `explore.md` in full; a proof-kind tag in `stories.md` or an `explore.md`: load [KINDS.md](KINDS.md). No `stories.md`: stop and offer `/anomaly:specify <work unit>`. [T3] `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`. [C8]
+1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md`, `decisions.md` and any `explore.md` in full; a proof-kind tag in `stories.md` or an `explore.md`: load [KINDS.md](KINDS.md). No `stories.md`: look the unit up in `work-units.jsonl` in `${user_config.home}` and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:slice` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: stop and offer `/anomaly:specify <work unit>`. [T3] `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`. [C8]
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. [T4] Read the code through the `gather` port; one search per ticket shows whether it is already built. [Q6]
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, one owning ticket per row. [N5]
 4. Draft the slices.

@@ -1182,6 +1182,44 @@ class SpecifySkillTest(unittest.TestCase):
         self.assertTrue(self.SKILL.is_file(), 'skills/specify/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
 
+    def one_sentence(self, patterns, message):
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+
+    def test_a_missing_decisions_md_is_looked_up_across_work_units_and_repos_before_calling_it_missing(self):
+        """Loop-skill rules ticket 13, AC-36, D-37 (slice and specify only)."""
+        self.one_sentence([r'decisions\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
+                          'no sentence of specify SKILL.md looks a missing decisions.md up in work-units.jsonl and other repos before calling it missing')
+
+    def test_a_decisions_md_unit_found_in_another_repo_gets_its_folder_path_and_a_specify_run_there_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound in another repo\b', r'\bunit folder path\b', r'/anomaly:specify there', r'\bstop\b'],
+                          'no sentence of specify SKILL.md says a unit found in another repo gets its folder path and a specify run there, then stops')
+
+    def test_a_decisions_md_unit_found_only_in_work_units_jsonl_gets_its_stages_and_dates_and_the_folder_question_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound only in work-units\.jsonl\b', r'\bstages and dates\b', r'\bask where the folder is\b', r'\bstop\b'],
+                          'no sentence of specify SKILL.md says a unit found only in work-units.jsonl gets its stages and dates and the folder question, then stops')
+
+    def test_a_decisions_md_unit_found_nowhere_goes_on_and_step_4_gathers_every_fact(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound nowhere\b', r'\bgo on\b', r'\bstep 4\b', r'\bgather port\b'],
+                          'no sentence of specify SKILL.md says a unit found nowhere goes on and step 4 runs the gather port')
+
+    def test_the_6_kb_warning_puts_a_split_proposal_to_the_user_before_the_review(self):
+        """Loop-skill rules ticket 13, AC-39, D-12 row 15."""
+        self.one_sentence([r'6 KB warning', r'split proposal', r'\bto the user\b', r'\bbefore the review\b'],
+                          'no sentence of specify SKILL.md puts a split proposal to the user at the 6 KB warning before the review')
+
+    def test_a_tool_claim_quotes_the_rule_sentence_that_states_how_the_tool_works(self):
+        """Loop-skill rules ticket 13, AC-43, D-12 row 19."""
+        self.one_sentence([r'\bclaim about a tool\b', r'\bquote the rule sentence\b', r'\bhow the tool works\b'],
+                          'no sentence of specify SKILL.md quotes the rule sentence that states how a tool works before a claim about it')
+
+    def test_a_number_in_a_correction_or_total_line_comes_from_a_fresh_count_command(self):
+        """Loop-skill rules ticket 13, AC-46, D-12 row 22."""
+        self.one_sentence([r'\bevery number\b', r'\bcorrection or total line\b', r'\bfresh count command\b'],
+                          'no sentence of specify SKILL.md says every number in a correction or total line comes from a fresh count command')
+
     def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-19."""
         fields = frontmatter.split(self.text())[0]
@@ -1226,6 +1264,30 @@ class SliceSkillTest(unittest.TestCase):
     def text(self):
         self.assertTrue(self.SKILL.is_file(), 'skills/slice/SKILL.md is missing')
         return self.SKILL.read_text(encoding='utf-8')
+
+    def test_a_missing_stories_md_is_looked_up_across_work_units_and_repos_before_the_stop(self):
+        """Loop-skill rules ticket 13, AC-36, D-37 (slice and specify only)."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')),
+                            [r'No stories\.md', r'work-units\.jsonl', r'other repos', r'\bbefore\b[^.;]*\bmissing\b'],
+                            'no sentence of slice SKILL.md looks a missing stories.md up in work-units.jsonl and other repos before calling it missing')
+
+    def one_sentence(self, patterns, message):
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')), patterns, message, re.IGNORECASE)
+
+    def test_a_stories_md_unit_found_in_another_repo_gets_its_folder_path_and_a_slice_run_there_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound in another repo\b', r'\bunit folder path\b', r'/anomaly:slice there', r'\bstop\b'],
+                          'no sentence of slice SKILL.md says a unit found in another repo gets its folder path and a slice run there, then stops')
+
+    def test_a_stories_md_unit_found_only_in_work_units_jsonl_gets_its_stages_and_dates_and_the_folder_question_then_stops(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound only in work-units\.jsonl\b', r'\bstages and dates\b', r'\bask where the folder is\b', r'\bstop\b'],
+                          'no sentence of slice SKILL.md says a unit found only in work-units.jsonl gets its stages and dates and the folder question, then stops')
+
+    def test_a_stories_md_unit_found_nowhere_stops_and_offers_specify(self):
+        """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
+        self.one_sentence([r'\bfound nowhere\b', r'\bstop\b', r'\boffer /anomaly:specify\b'],
+                          'no sentence of slice SKILL.md says a unit found nowhere stops and offers /anomaly:specify')
 
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-22."""
@@ -2209,6 +2271,11 @@ class DecideSkillTest(unittest.TestCase):
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertRegex(text, r'worklog start <unit> decide\b')
         self.assertRegex(text, r'worklog add\b[^\n]*--stage decide\b')
+
+    def test_it_reads_the_adrs_before_it_advises_where_code_lives(self):
+        """Loop-skill rules ticket 13, AC-47, D-12 row 23."""
+        self.one_sentence((r'\bbefore\b[^.;]*\badvises where code lives\b', r'\breads the ADRs\b'),
+                          'no sentence of decide SKILL.md reads the ADRs before it advises where code lives')
 
     def test_the_scope_dialog_asks_the_real_limit_first_and_before_any_dispatch(self):
         """AC-2, D-2."""

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import constants, ports, profile
+from anomaly_loop import constants, frontmatter, ports, profile
 from tests.fixtures import run_cli
 
 FULL = r"""---
@@ -318,6 +318,12 @@ class WithKeyTest(unittest.TestCase):
         text = profile.with_key(self.BLOCK, 'implementers', 'web: c\nios: d')
         self.assertEqual(profile.parse_profile(text)['implementers'], 'web: c\nios: d')
         self.assertEqual(profile.parse_profile(text)['tracker'], 't')
+
+    def test_a_stray_non_key_line_does_not_end_the_old_block(self):
+        text = profile.with_key('---\nimplementers:\n  web: a\nfoo bar\n  mobile: b\ntracker: t\n---\n',
+                                'implementers', 'web: c')
+        self.assertEqual(frontmatter.split(text)[0]['implementers'], 'web: c')
+        self.assertEqual(frontmatter.split(text)[0]['tracker'], 't')
 
     def test_the_last_of_a_repeated_key_is_the_one_replaced(self):
         text = profile.with_key('---\ntracker: one\nmr_tool: x\ntracker: two\n---\n', 'tracker', 'three')

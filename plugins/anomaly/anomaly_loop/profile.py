@@ -172,7 +172,7 @@ def with_key(text, key, value):
             line = lines[number]
             if line[:1] in (' ', '\t') and line.strip() and not line.lstrip().startswith('#'):
                 dropped.append(number)
-            elif line.strip() and not line.lstrip().startswith('#'):
+            elif frontmatter.KEY_LINE.match(line):
                 break
         lines = [row for number, line in enumerate(lines) if number not in dropped
                  for row in (new if number == starts[-1] else [line])]

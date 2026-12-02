@@ -1287,14 +1287,14 @@ class SliceSkillTest(unittest.TestCase):
 
     def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
         """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The end
-        section names no host tool (no `mcp__` tool name)."""
+        skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""
         sentences = self.after_gate_sentences()
         assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
-                                              r'(?i)only on the user.s yes'],
+                                              r'(?i)only on the user.s yes', r'(?i)when step 4 names a command'],
                             'no After the gate sentence proposes a new session that runs the command, started only on the user\'s yes')
         assert_one_sentence(self, sentences, [r'(?i)\botherwise\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
                             'no After the gate sentence offers `/clear`, then the command, otherwise')
-        self.assertFalse(any(re.search(r'mcp__', sentence) for sentence in sentences), 'the end section names a host tool')
+        self.assertFalse(re.search(r'mcp__|\b\w+_session\b|wake_when_done|get_window_layout', self.text()), 'the skill names a host tool')
 
 
 class DiagnoseSkillTest(unittest.TestCase):

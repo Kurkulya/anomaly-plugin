@@ -10,9 +10,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import frontmatter
+from . import frontmatter, paths
 from .constants import BUILD_SKILLS, DEFAULT_TICKET_KEY, PROFILE_FILE
-from .files import RecordError, read_input
+from .files import RecordError, read_input, write_text
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
@@ -121,4 +121,70 @@ def missing_message(profile):
         parts.append('missing keys: ' + ', '.join(profile.missing))
     if profile.invalid:
         parts.append('ticket_key is not a valid pattern, the default is used')
+    parts.append('run /anomaly:setup')
     return '; '.join(parts)
+
+
+# ---------- the profile subcommand ----------
+
+TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
+
+
+def check_setting(key, value):
+    """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
+    outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
+    a regular expression, or a `prompt_excerpts` other than `on` or `off`."""
+    if key not in PROFILE_KEYS + OPTIONAL_KEYS:
+        raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
+    value = value.strip()
+    if not is_set(value):
+        raise RecordError(f'profile set: {key} needs a value that is not blank or a <placeholder>')
+    if key == 'ticket_key' and compile_ticket_key(value) is None:
+        raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
+    if key == 'prompt_excerpts' and value not in ('on', 'off'):
+        raise RecordError('profile set: prompt_excerpts is on or off')
+    return value
+
+
+def with_key(text, key, value):
+    """The profile text with `key` set to `value`: the last `key:` line of the frontmatter block and its indented
+    lines are replaced (a value of several lines is `key:` and one indented line each), or the key is added
+    before the closing `---`; every other line, comments included, stays."""
+    lines = text.splitlines()
+    close = next((number for number, line in enumerate(lines) if number and line.strip() == '---'), None)
+    if not lines or lines[0].strip() != '---' or close is None:
+        raise RecordError('profile set: the profile has no frontmatter block (a line `---` at the top and one below)')
+    parts = [line.strip() for line in value.splitlines() if line.strip()]
+    new = [f'{key}: {parts[0]}'] if len(parts) == 1 else [f'{key}:'] + [f'  {line}' for line in parts]
+    starts = [number for number in range(1, close) if lines[number][:1] not in (' ', '\t', '#')
+              and (found := frontmatter.KEY_LINE.match(lines[number])) and found.group(1) == key]
+    if not starts:
+        lines[close:close] = new
+        return '\n'.join(lines) + '\n'
+    end = starts[-1] + 1
+    while end < close and lines[end][:1] in (' ', '\t'):
+        end += 1
+    lines[starts[-1]:end] = new
+    return '\n'.join(lines) + '\n'
+
+
+def register(commands, common):
+    command = commands.add_parser('profile', parents=[common],
+                                  help='write the profile, one key at a time')
+    actions = command.add_subparsers(dest='action', required=True, metavar='action')
+    set_parser = actions.add_parser('set', parents=[common],
+                                    help='write one key of <home>/profile.md, made from the template on first use')
+    set_parser.add_argument('key', help='a profile key')
+    set_parser.add_argument('value', help='its value; a blank or <placeholder> value is refused')
+    set_parser.set_defaults(handler=run_set)
+
+
+def run_set(args, environ):
+    value = check_setting(args.key, args.value)
+    path = paths.resolve_home(args.home, environ) / PROFILE_FILE
+    try:
+        text = read_input(path)
+    except FileNotFoundError:
+        text = read_input(TEMPLATE)
+    write_text(path, with_key(text, args.key, value))
+    return 0

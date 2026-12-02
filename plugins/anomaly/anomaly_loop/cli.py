@@ -36,6 +36,7 @@ COMMAND_MODULES = {
     'calibrate': 'calibrate',
     'ticket': 'ticket',
     'ports': 'ports',
+    'profile': 'profile',
     'bench': 'bench',
     'check': 'check',
     'seams': 'seams',

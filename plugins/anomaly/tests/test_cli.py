@@ -1043,7 +1043,7 @@ class InterviewSkillTest(unittest.TestCase):
 
     def test_the_user_or_the_model_starts_the_interview_and_the_model_starts_it_directly_without_suggesting_it(self):
         """AC-2 (D-16, D-46): one sentence in the skill and one in the reference; neither calls it slash-only."""
-        patterns = [r'\buser\b', r'\bmodel\b', r'\bstart', r'\bdirectly\b|without suggesting|instead of suggesting']
+        patterns = [r'\buser\b', r'\bmodel\b', r'\bstart', r'\bdirectly\b', r'without suggesting|instead of suggesting']
         with self.subTest('skill'):
             self.assert_sentence('no sentence of the interview skill says the user or the model starts it, the model directly without suggesting it', *patterns)
             self.assertNotRegex(self.text(), r'(?i)slash-only')
@@ -1089,7 +1089,7 @@ class InterviewSkillTest(unittest.TestCase):
     def test_a_default_never_replaces_a_settled_row_without_showing_the_clash(self):
         """AC-34 (D-12 row 10)."""
         self.assert_sentence('no sentence says a default never replaces a settled row or line without showing the clash',
-                             r'\bdefaults?\b', r'\bsettled\b', r'\b(?:row|line)s?\b', r'\bclash', r'silently|without showing|never')
+                             r'\bdefaults?\b', r'\bsettled\b', r'\b(?:row|line)s?\b', r'\bclash', r'silently|without showing')
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()

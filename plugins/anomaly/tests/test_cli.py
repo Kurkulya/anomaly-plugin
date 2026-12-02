@@ -2091,7 +2091,7 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
 
     def test_the_build_brief_has_the_implementer_ask_mirror_or_improve_on_a_bad_existing_pattern(self):
         """Plugin-hardening ticket 11, AC-50 (D-12 row 26): on a bad existing pattern the implementer asks "mirror or improve?" as an open question instead of copying it."""
-        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bbad existing pattern\b', r'\bmirror or improve\b', r'\bopen question\b', r'\bcopy|\bcopying\b'),
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']), (r'\bbad existing pattern\b', r'\bmirror or improve\b', r'\bopen question\b', r'\bcopy'),
                              'no sentence of BRIEFS.md has the implementer ask "mirror or improve?" on a bad existing pattern instead of copying it')
 
     def test_the_runner_sends_each_agent_one_follow_up_per_round_with_every_fix_known_never_one_per_line(self):

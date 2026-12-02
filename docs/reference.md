@@ -69,7 +69,7 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview` too. `/anomaly:explore`, `/anomaly:specify` and
+`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run

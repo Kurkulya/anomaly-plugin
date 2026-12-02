@@ -2670,6 +2670,11 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md\b'],
                             'no end sentence says never to write CLAUDE.md')
 
+    def test_the_end_runs_worklog_add_once_after_the_claude_md_lines(self):
+        end = self.text().split('\n## At the end', 1)[1]
+        assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the CLAUDE\.md lines\b'],
+                            'no end sentence runs worklog add once after the CLAUDE.md lines')
+
 
 if __name__ == '__main__':
     unittest.main()

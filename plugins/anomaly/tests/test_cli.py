@@ -1323,6 +1323,14 @@ class DiagnoseSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.text()), [r'env(?:ironment)? vars', r'never in the script'],
                             'no diagnose sentence reads credentials from env vars, never in the script', re.IGNORECASE)
 
+    def test_the_handoff_asks_build_it_here_and_starts_build_on_a_yes_and_prints_the_command_on_a_no(self):
+        """AC-44, D-14: one sentence asks "build it here?", starts anomaly:build on a yes and prints the command on a no."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')),
+                            [r'build it here\?', r'\bon a yes\b', r'start anomaly:build', r'\bon a no\b', r'print /anomaly:build'],
+                            'no diagnose sentence asks "build it here?", starts anomaly:build on a yes and prints the command on a no', re.IGNORECASE)
+        assert_one_sentence(self, rule_sentences(self.text()), [r'nothing starts without the yes'],
+                            'no diagnose sentence says nothing starts without the yes', re.IGNORECASE)
+
     def test_it_links_the_formats_doc_one_level_deep_and_does_not_restate_the_ticket_template(self):
         """The Amended line of the ticket."""
         text = self.text()
@@ -1746,6 +1754,15 @@ class BuildRunnerTest(unittest.TestCase):
     def test_the_conduct_runner_doc_exists(self):
         self.assertTrue(self.RUNNER_DOC.is_file(), 'skills/conduct/RUNNER.md is missing')
 
+    def test_conduct_treats_a_runners_user_approved_as_true_only_after_a_real_ask_and_answer_in_the_session(self):
+        """AC-35, D-12 row 11: one RUNNER.md sentence names the claim words, the real ask and answer, and the session."""
+        text = self.RUNNER_DOC.read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text), [r'user approved', r'(?i)\bonly after\b', r'(?i)\breal ask\b', r'(?i)\banswer\b',
+                                                         r'(?i)\bsession\b'],
+                            'no RUNNER.md sentence trusts a runner\'s "user approved" only after a real ask and answer in the session')
+        assert_one_sentence(self, rule_sentences(text), [r'(?i)\bno ask\b', r'(?i)\bputs it to the user\b', r'(?i)\bbefore it passes the change on to a reviewer or the ticket\b'],
+                            'no RUNNER.md sentence puts an unasked approval to the user before it passes the change on to a reviewer or the ticket')
+
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
         calls = [line for line in self.CONDUCT.read_text(encoding='utf-8').splitlines()
@@ -1970,6 +1987,16 @@ class AmendedFactLinesTest(unittest.TestCase):
         """Review's AMENDED.md, whitespace folded, backticks kept; fails while it is missing."""
         self.assertTrue(AmendedFactLinesTest.AMENDED.is_file(), 'skills/review/AMENDED.md is missing')
         return ' '.join(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').split())
+
+    def test_a_proposed_line_has_each_behaviour_claim_checked_against_the_code_at_its_cites_before_the_yes(self):
+        """AC-37, D-12 row 13: one AMENDED.md sentence checks the claims against the code, not only the cites, and fixes a wrong clause."""
+        assert_one_sentence(self, rule_sentences(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8').replace('`', '')),
+                            [r'(?i)\bbefore\b[^.;]*\bshown or written\b', r'(?i)\beach behaviour claim\b', r'(?i)\bagainst the code\b',
+                             r'(?i)\bnot only the cites\b'],
+                            'no AMENDED.md sentence checks each behaviour claim of a proposed line against the code, not only the cites')
+        assert_one_sentence(self, rule_sentences(AmendedFactLinesTest.AMENDED.read_text(encoding='utf-8')),
+                            [r'(?i)\breword or drop a wrong clause\b', r'(?i)\bbefore the user.s yes\b'],
+                            'no AMENDED.md sentence rewords or drops a wrong clause before the yes')
 
     def test_the_main_window_section_of_briefs_md_points_to_amended_md(self):
         """Ticket 07's review (2026-10-23): BRIEFS.md keeps a pointer; the rules load only at the review's end."""
@@ -2379,6 +2406,13 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
+    def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
+        """AC-29, D-12 row 4: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, the delta-round exception and the ask."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
+                             r'delta-rounds', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
+                            'no Review sentence fixes the cheap Low and Nit findings before the merge, except those delta-rounds sends to Open, and asks only about decisions')
+
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
         """AC-17: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
         text = (PLUGIN / 'skills' / 'build' / 'BRIEFS.md').read_text(encoding='utf-8').replace('`', '')
@@ -2466,6 +2500,17 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'lens tally sum', r'observe apply'], 'no build sentence sums and applies after the close')
         self.one(sentences, [r'only if', r'called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
 
+    def test_a_follow_up_build_resumes_the_same_test_writer_implementer_and_reviewer_by_sendmessage_with_a_full_new_brief(self):
+        """AC-45, D-12 row 21: one build sentence names the follow-up build, the three agents, SendMessage and the full new brief."""
+        sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences,
+                            [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
+                             r'full new brief', r'not fresh dispatches'],
+                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a follow-up build',
+                            re.IGNORECASE)
+        assert_one_sentence(self, sentences, [r'test writer still never implements'], 'no build sentence says the test writer still never implements',
+                            re.IGNORECASE)
+
     def test_every_brief_a_runner_sends_routes_each_answer_through_subagent_handback_and_names_agents_by_agent_id(self):
         for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
             sentences = self.sentences(part)
@@ -2477,6 +2522,20 @@ class RuleSentencePinsTest(unittest.TestCase):
         sentences = self.sentences('skills/review/SKILL.md')
         self.one(sentences, [r'Spec and tickets', r'Blocker stops the calling skill'], 'no review sentence has a spec or tickets Blocker stop the calling skill')
         self.one(sentences, [r'warnings and nits', r'handoff'], 'no review sentence puts warnings and nits in the handoff')
+
+    def test_the_test_writer_brief_forbids_shell_edits_by_name_even_to_a_scratch_file_and_debug_leftovers(self):
+        """Amended 2026-12-02 (AC-30, AC-41): the TEST-WRITER.md rule matches BRIEFS.md's."""
+        sentences = self.sentences('skills/build/TEST-WRITER.md')
+        self.one(sentences, [r'only with Edit or Write', r'never with a shell edit', r'sed -i', r'heredoc', r'redirection', r'not even to a scratch file'],
+                 'no TEST-WRITER.md sentence forbids a shell edit, sed -i, a heredoc and redirection, even to a scratch file')
+        self.one(sentences, [r'no debug leftovers', r'prints', r'commented-out code', r'in the diff'],
+                 'no TEST-WRITER.md sentence forbids debug leftovers in the diff')
+
+    def test_after_its_own_edit_the_review_runs_the_touched_tests_before_ticket_reviewed(self):
+        """AC-48, D-12 row 24: one review sentence has the main window run the touched tests after its own edit, before ticket reviewed."""
+        self.one(self.sentences('skills/review/SKILL.md'), [r'after an edit', r'main window makes itself', r'run the touched tests', r'before ticket reviewed',
+                                                            r'not only the later full verify'],
+                 'no review sentence runs the touched tests after the main window\'s own edit, before ticket reviewed')
 
     def test_a_review_finding_two_axes_report_is_marked_also_axis_and_counted_once(self):
         self.one(self.sentences('skills/review/SKILL.md'), [r'also <axis>', r'\bcount\b', r'\bonce\b'],
@@ -2490,6 +2549,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         sentences = self.sentences('skills/review/delta-rounds.md')
         self.one(sentences, [r'Every delta', r'conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
         self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
+
+    def test_the_finish_passes_no_item_a_ticket_open_line_already_holds_to_mr_finish_open(self):
+        """AC-38, D-12 row 14: one FINISH.md sentence passes no ticket Open: item to --open, since the MR body lists them."""
+        self.one(self.sentences('skills/conduct/FINISH.md'), [r'pass no item', r"ticket's Open: line", r'already holds', r'to --open'],
+                 'no FINISH.md sentence passes no item a ticket Open: line already holds to --open')
 
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/FINISH.md')

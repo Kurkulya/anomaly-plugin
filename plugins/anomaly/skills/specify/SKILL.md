@@ -71,6 +71,7 @@ Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in format
 - `Test seam: …` names the seam (existing, highest, fewest) and a prior-art path. [TS4]
 - `Risk: …` and, for each changed rule, the places that repeat it. Find them with the `Restates:` rule in [slice's SKILL.md](../slice/SKILL.md); do not copy its method here. [N11, D-14]
 - Every count in a `D-n` comes from a command run in this session, and its `Source:` names that command, or `user, <date>` when the user gave the number. [D-15]
+- Every number in a correction or total line comes from a fresh count command. [AC-46]
 - After an `Amended` line on a `D-n`, grep the unit's files for that `D-n` id and re-read each hit. [D-17]
 - A prototype snippet that encodes a decision goes in its `D-n`. [TS13]
 - A defect found in code is not written as `Open:`. The digest names it with its `file:line`; the user's answer becomes a plain `D-n` with `Source: user, <date>`. [FC12]

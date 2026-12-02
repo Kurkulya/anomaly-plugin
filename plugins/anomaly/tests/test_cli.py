@@ -1200,6 +1200,11 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'\bclaim about a tool\b', r'\bquote the rule sentence\b', r'\bhow the tool works\b'],
                           'no sentence of specify SKILL.md quotes the rule sentence that states how a tool works before a claim about it')
 
+    def test_a_number_in_a_correction_or_total_line_comes_from_a_fresh_count_command(self):
+        """Loop-skill rules ticket 13, AC-46, D-12 row 22."""
+        self.one_sentence([r'\bevery number\b', r'\bcorrection or total line\b', r'\bfresh count command\b'],
+                          'no sentence of specify SKILL.md says every number in a correction or total line comes from a fresh count command')
+
     def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-19."""
         fields = frontmatter.split(self.text())[0]

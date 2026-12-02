@@ -34,4 +34,4 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --
    - `ticket adhoc --from` with the draft. Fix each named problem and rerun. [N1] It prints the path; `ticket show` it.
    - `worklog add`, stage `diagnose`, on every outcome, also when stopped. [N3]
    - Reply with 5 lines: symptom, repro, root cause `file:line`, fix and scope, next step. [N10]
-   - Offer `/anomaly:build <adhoc ticket path>`; never start it. [N10]
+   - Ask "build it here?": on a yes, start `anomaly:build` on the adhoc ticket, on a no, print `/anomaly:build <adhoc ticket path>`. Nothing starts without the yes. [N10]

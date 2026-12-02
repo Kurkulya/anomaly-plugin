@@ -1323,6 +1323,14 @@ class DiagnoseSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(self.text()), [r'env(?:ironment)? vars', r'never in the script'],
                             'no diagnose sentence reads credentials from env vars, never in the script', re.IGNORECASE)
 
+    def test_the_handoff_asks_build_it_here_and_starts_build_on_a_yes_and_prints_the_command_on_a_no(self):
+        """AC-44, D-14: one sentence asks "build it here?", starts anomaly:build on a yes and prints the command on a no."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '')),
+                            [r'build it here\?', r'\bon a yes\b', r'start anomaly:build', r'\bon a no\b', r'print /anomaly:build'],
+                            'no diagnose sentence asks "build it here?", starts anomaly:build on a yes and prints the command on a no', re.IGNORECASE)
+        assert_one_sentence(self, rule_sentences(self.text()), [r'nothing starts without the yes'],
+                            'no diagnose sentence says nothing starts without the yes', re.IGNORECASE)
+
     def test_it_links_the_formats_doc_one_level_deep_and_does_not_restate_the_ticket_template(self):
         """The Amended line of the ticket."""
         text = self.text()

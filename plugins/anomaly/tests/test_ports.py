@@ -973,8 +973,8 @@ class ForStageTest(PortsCase):
     }
     VIA_COMMAND = {   # stage -> {port or role: (text its top-level .md files must hold, the reason the command reaches it)}
         'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
-                 'ci': ('ci watch', '`ci watch` (ship/SKILL.md:28) runs the ci tool'),
-                 'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:44) reads the tracker')},
+                 'ci': ('ci watch', '`ci watch` (ship/SKILL.md:29) runs the ci tool'),
+                 'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:46) reads the tracker')},
         'pilot': {'mr': ('mr cleanup', '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool')},
     }
 

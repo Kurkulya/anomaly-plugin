@@ -24,9 +24,11 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" docs scan <base>...<head> --re
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr body <target> --draft --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr body <target> --docs-gate '<result>' --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr put <target> --repo <checkout> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr put <target> --confirmed --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket amend <ticket> '<waiver>'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ci watch <head> --home '${user_config.home}' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr ready <target> --repo <checkout> --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr ready <target> --confirmed --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr show <target> --repo <checkout> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" mr cleanup <target> --repo <main> --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <key> --stage ship --session ${CLAUDE_SESSION_ID} --docs <work unit folder> --home '${user_config.home}'

@@ -1354,7 +1354,7 @@ class SliceSkillTest(unittest.TestCase):
                             'no After the gate sentence gives conduct for 2 or more, build for exactly 1 and no command for none')
 
     def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
-        """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The end
+        """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The
         skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""
         sentences = self.after_gate_sentences()
         assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
@@ -2605,7 +2605,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         assert_one_sentence(self, sentences,
                             [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
                              r'full new brief', r'not fresh dispatches'],
-                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a follow-up build',
+                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a later build',
                             re.IGNORECASE)
         assert_one_sentence(self, sentences, [r'test writer still never implements'], 'no build sentence says the test writer still never implements',
                             re.IGNORECASE)

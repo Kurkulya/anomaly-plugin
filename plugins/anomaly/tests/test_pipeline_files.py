@@ -19,7 +19,8 @@ from anomaly_loop import cli, constants, frontmatter
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
-ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'pilot', 'research', 'review', 'setup', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'research', 'review', 'setup', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+HOST_ALLOWED_TOOLS_SKILLS = ('hosts/claude/skills/pilot',)   # host-specific skills quarantined outside core skills/
 PLACEHOLDER_FREE_SKILLS = ALLOWED_TOOLS_SKILLS   # the skills whose docs other than SKILL.md hold no `${…}`
 
 LIST_MARKER = re.compile(r'^(?:>\s*|(?:[-*+]|\d+[.)]|\$)\s+)+')   # quote and list markers in front of a call
@@ -39,7 +40,8 @@ SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
 SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to read them, never writes them or prints an allow rule (ADR-0023): the whole file
-                   'skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
+                   'anomaly_loop/hosts/claude/settings_scan.py': None,   # owns Claude settings file scanning (ADR-0055)
+                   'hosts/claude/skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0]}   # placeholders whose option type refuses 1
@@ -49,10 +51,10 @@ FREE_TEXT_OPTION = re.compile(r"(?:\bticket adhoc|\bticket amend\s+\S+(?:\s+--af
 
 
 def pipeline_files(root):
-    """The pipeline's own files: every file of a skill folder that is not a loop skill, the agents and docs/."""
+    """The pipeline's own files: every file of a skill folder that is not a loop skill, host skills, the agents and docs/."""
     skills = root / 'skills'
     return ([f for f in plugin_files(skills) if f.relative_to(skills).parts[0] not in constants.LOOP_SKILLS]
-            + plugin_files(root / 'agents') + plugin_files(root / 'docs'))
+            + plugin_files(root / 'hosts') + plugin_files(root / 'agents') + plugin_files(root / 'docs'))
 
 
 def logical_lines(text):
@@ -163,28 +165,40 @@ def allowed_tools(skill_text):
     return frontmatter.items(value) or re.findall(r'[A-Za-z_][\w:.-]*(?:\([^)]*\))?', value)
 
 
-def cli_call_hits(root, skill):
-    """Lines of the skill's text that name the CLI script without the exact command form, or chain it. In
-    the frontmatter of a Markdown file only the line `allowed-tools: <the CLI pattern>` may name it
-    (AllowedToolsTest pins that line); any other frontmatter line that does is a hit."""
+CLI_SUBCOMMAND = re.compile(r'\banomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMAND_MODULES) + r')\b')
+
+
+def cli_call_hits_in(root, folder):
+    """Lines of `folder`'s text that name the legacy CLI script (`anomaly.py`) or invoke `anomaly <cmd>`
+    in a non-exact or chained form. In Markdown frontmatter only `allowed-tools: <the CLI pattern>` may
+    name a `Bash(anomaly ...)` rule; any `anomaly.py` or other `Bash(anomaly ...)` frontmatter line is a hit."""
     allowed_line = f'allowed-tools: {constants.CLI_PATTERN}'   # docs/ is not scanned: its files are read, never run
     hits = set()
-    for path in plugin_files(root / 'skills' / skill):
+    for path in plugin_files(folder):
         text = path.read_text(encoding='utf-8', errors='ignore')
         head = frontmatter_lines(text.splitlines()) if path.suffix == '.md' else 0
         for number, fenced, line in logical_lines(text):
-            if 'anomaly.py' not in line or (number <= head and line == allowed_line):
-                continue
             if number <= head:
+                if line == allowed_line:
+                    continue
+                if 'anomaly.py' in line or 'Bash(anomaly' in line:
+                    hits.add(f'{relative(root, path)}:{number}')
+                continue
+            if 'anomaly.py' in line:
                 hits.add(f'{relative(root, path)}:{number}')
                 continue
-            spans = [span for span in SPAN.findall(line) if 'anomaly.py' in span]
-            for command in ([line] if fenced else spans or [line]):
+            spans = [span for span in SPAN.findall(line) if CLI_SUBCOMMAND.search(span)]
+            targets = ([line] if CLI_SUBCOMMAND.search(line) else []) if fenced else (spans or ([line] if CLI_SUBCOMMAND.search(line) else []))
+            for command in targets:
                 command = LIST_MARKER.sub('', command, count=1).strip()
                 rest = command[len(constants.CLI_COMMAND):]
                 if not command.startswith(constants.CLI_COMMAND + ' ') or CHAINED.search(rest):
                     hits.add(f'{relative(root, path)}:{number}')
     return sorted(hits)
+
+
+def cli_call_hits(root, skill):
+    return cli_call_hits_in(root, root / 'skills' / skill)
 
 
 def placeholder_hits(root):
@@ -207,7 +221,7 @@ def home_fallback_hits(root):
     fallback (`falls back to the default home`, searched with its whitespace normalised, so a line wrap does not
     hide it): Claude Code leaves the quoted value unfilled (ADR-0001) and the text must say what the script does."""
     hits = []
-    for path in sorted((root / 'skills').glob('*/SKILL.md')):
+    for path in sorted((root / 'skills').glob('*/SKILL.md')) + sorted((root / 'hosts').glob('*/skills/*/SKILL.md')):
         text = ' '.join(path.read_text(encoding='utf-8', errors='ignore').split())
         if HOME_OPTION in text and HOME_FALLBACK not in text:
             hits.append(relative(root, path))
@@ -373,7 +387,7 @@ class DenyShapeTest(TempPluginTest):
         self.assertEqual(deny_hits(self.root, self.RULES), [])
 
     def test_the_pipeline_files_of_this_plugin_hold_no_shape_the_readable_deny_rules_match(self):
-        files = [f for f in settings_files(os.environ, sys.platform, Path.home()) if f.is_file()]
+        files = [f for f in settings_files(os.environ, sys.platform, Path.home(), host='claude') if f.is_file()]
         rules = deny_rules(files)
         if not rules:
             self.skipTest('no readable settings file holds a deny rule')
@@ -476,17 +490,17 @@ class AllowedToolsTest(TempPluginTest):
         self.assertEqual(allowed_tools('# no frontmatter\n'), [])
 
     def test_the_cli_pattern_is_the_quoted_form_of_the_one_command(self):
-        self.assertEqual(constants.CLI_PATTERN,
-                         'Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)')
-        self.assertEqual(constants.CLI_COMMAND, 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')
+        self.assertEqual(constants.CLI_PATTERN, 'Bash(anomaly *)')
+        self.assertEqual(constants.CLI_COMMAND, 'anomaly')
 
     def test_build_and_review_allow_only_the_cli_pattern_and_exactly_one_entry(self):
-        for skill in ALLOWED_TOOLS_SKILLS:
-            path = PLUGIN / 'skills' / skill / 'SKILL.md'
+        targets = [*(f'skills/{skill}' for skill in ALLOWED_TOOLS_SKILLS), *HOST_ALLOWED_TOOLS_SKILLS]
+        for folder in targets:
+            path = PLUGIN / folder / 'SKILL.md'
             if not path.is_file():
                 continue
             entries = allowed_tools(path.read_text(encoding='utf-8'))
-            with self.subTest(skill=skill):
+            with self.subTest(skill=folder):
                 self.assertEqual([e for e in entries if e != constants.CLI_PATTERN], [])   # AC-26
                 self.assertEqual(entries, [constants.CLI_PATTERN])                          # AC-63
 
@@ -508,9 +522,12 @@ class CliCallTest(TempPluginTest):
             'python scripts/anomaly.py ticket gate 01\n'
             f'`{call}`\n'
             f'`{call} 2>&1`\n'
-            f'`{call} >out.txt`\n')})
+            f'`{call} >out.txt`\n'
+            f'{call} && git status\n'
+            f'`env X=1 {call}`\n')})
         self.assertEqual(cli_call_hits(self.root, 'review'), [
             'skills/review/SKILL.md:1', 'skills/review/SKILL.md:10', 'skills/review/SKILL.md:11',
+            'skills/review/SKILL.md:12', 'skills/review/SKILL.md:13',
             'skills/review/SKILL.md:2', 'skills/review/SKILL.md:3',
             'skills/review/SKILL.md:4', 'skills/review/SKILL.md:6', 'skills/review/SKILL.md:8'])
 
@@ -519,9 +536,11 @@ class CliCallTest(TempPluginTest):
         plant(self.root, {
             'skills/review/SKILL.md': skill_text(constants.CLI_PATTERN, body).replace(
                 'description: d', 'description: runs scripts/anomaly.py'),
-            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)')})
+            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)'),
+            'skills/ship/SKILL.md': skill_text('Bash(anomaly ticket *)')})
         self.assertEqual(cli_call_hits(self.root, 'review'), ['skills/review/SKILL.md:2', 'skills/review/SKILL.md:5'])
         self.assertEqual(cli_call_hits(self.root, 'build'), ['skills/build/SKILL.md:3'])
+        self.assertEqual(cli_call_hits(self.root, 'ship'), ['skills/ship/SKILL.md:3'])
 
     def test_extra_docs_of_the_skill_are_checked_too(self):
         plant(self.root, {'skills/build/SKILL.md': 'x\n', 'skills/build/BRIEF.md': 'run anomaly.py now\n'})
@@ -531,6 +550,9 @@ class CliCallTest(TempPluginTest):
         for skill in ALLOWED_TOOLS_SKILLS:
             with self.subTest(skill=skill):
                 self.assertEqual(cli_call_hits(PLUGIN, skill), [])
+        for folder in HOST_ALLOWED_TOOLS_SKILLS:
+            with self.subTest(skill=folder):
+                self.assertEqual(cli_call_hits_in(PLUGIN, PLUGIN / folder), [])
 
     def test_a_call_the_cli_parser_refuses_is_reported_and_a_filled_template_passes(self):
         call = constants.CLI_COMMAND
@@ -590,11 +612,11 @@ class NoSettingsEditTest(TempPluginTest):
             'skills/review/SKILL.md:5: settings file or allow rule'])
 
     def test_the_pilot_skill_may_name_only_the_local_settings_file_literal_and_not_print_an_allow_rule(self):
-        plant(self.root, {'skills/pilot/SKILL.md': skill_text(
+        plant(self.root, {'hosts/claude/skills/pilot/SKILL.md': skill_text(
             constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n'
                                    'Or add it to `settings.json`.\n')})
-        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule',
-                                                         'skills/pilot/SKILL.md:7: settings file or allow rule'])
+        self.assertEqual(settings_edit_hits(self.root), ['hosts/claude/skills/pilot/SKILL.md:6: settings file or allow rule',
+                                                         'hosts/claude/skills/pilot/SKILL.md:7: settings file or allow rule'])
 
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})
@@ -649,7 +671,7 @@ class PilotSkillTextTest(unittest.TestCase):
         """The rule sentences of the pilot skill (or of the part from the `start` heading to the `end` heading), lower
         case, backticks folded away. `rule_sentences` is imported inside the method: test_cli imports this module."""
         from tests.test_cli import rule_sentences
-        text = (PLUGIN / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
+        text = (PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
         if start:
             text = text[text.index(start):]
         if end:

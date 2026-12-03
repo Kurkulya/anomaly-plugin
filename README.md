@@ -1,17 +1,11 @@
 # anomaly
 
-A Claude Code plugin that helps you work better with Claude Code. It has two halves:
+An AI-independent feedback loop and development pipeline for AI coding runtimes (`claude`, `antigravity`, `codex`, `cursor`, `generic`). It has two halves:
 
-- **Feedback loop.** It measures your sessions, records what went wrong and what went well, and
-  runs a weekly review. Every fix is an experiment, checked against the numbers later.
-- **Pipeline.** It takes one piece of work from an idea to a reviewed merge request that is
-  ready to merge: interview, explore (when the answer is found by trying), specify, slice, build,
-  ship.
+- **Feedback loop.** It measures your sessions (when the active host provides a transcript importer), records what went wrong and what went well, and runs a weekly review. Every fix is an experiment, checked against the numbers later.
+- **Pipeline.** It takes one piece of work from an idea to a reviewed merge request that is ready to merge: interview, explore (when the answer is found by trying), specify, slice, build, ship.
 
-Python standard library only, no install step. The loop reads only your session transcripts and
-its own records, never your product code. The `measure` command reads the transcripts of every
-project in the transcript folder, not only the current one. It keeps no prompt excerpt unless you
-opt in with `prompt_excerpts: on` in the profile.
+Python standard library only (`pyproject.toml` exposes the standalone `anomaly` CLI with zero external dependencies). The loop reads only your session transcripts/CLI records and its own files, never your product code. On hosts with a transcript importer, `measure` reads the transcripts of every project in the transcript folder, not only the current one. It keeps no prompt excerpt unless you opt in with `prompt_excerpts: on` in the profile.
 
 ## Install
 
@@ -19,6 +13,17 @@ Requirements: Python 3.13 on the PATH as `python` (the hooks call it by that nam
 later.
 
 From GitHub, with no clone:
+
+### Standalone CLI + any host (`claude`, `antigravity`, `codex`)
+
+```
+pip install -e <path-to-this-repo>
+anomaly host install <claude|antigravity|codex> [--target <dir>]
+```
+
+`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)). Non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), so agents that read untrusted input (`survey`, `ui-check`) rely on host tool sandboxing.
+
+### Claude Code local plugin marketplace
 
 ```
 claude plugin marketplace add Kurkulya/anomaly-plugin
@@ -56,16 +61,13 @@ The [setup guide](docs/setup.md) walks through install, Python, the sandbox note
 
 | Skill | What it does |
 |---|---|
-| `anomaly:measure` | Turns your session transcripts into numbers: tokens, active time, friction, tools. No model cost. |
+| `anomaly:measure` | Turns session transcripts into numbers (tokens, active time, friction, tools) on hosts with a transcript importer (`claude`), at no model cost. |
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
 | `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
 | `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
-Three hooks run without a model. The **weekly nudge** tells you in the first session of the week
-when the backlog needs you. The **measure run** refreshes the metrics in the background at the
-start of each new session. The **subagent Bash check** stops a subagent from writing files
-through the shell.
+On Claude Code, three hooks (`plugins/anomaly/hooks/hooks.json`) run without a model. The **weekly nudge** tells you when the backlog needs you (and injects `anomaly session: <uuid>` on `startup|resume`). The **measure run** refreshes the metrics in the background at session start. The **subagent Bash check** stops a subagent from writing files through the shell.
 
 An experiment can name the metric **active minutes per merged ticket**: a session's active minutes
 divided by the distinct merged tickets of the work-unit build lines that the session wrote. A
@@ -83,8 +85,8 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | 2 | `/anomaly:explore` | Only when the answer is found by trying: you and one implementer loop on a throwaway branch until you say "settled". |
 | 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
-| 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. Each ticket is built by a **build runner**, a subagent of its own, so the conduct window holds only short summaries (and a late hand-back it relays to a runner). After ship it runs `observe` by itself, unless you set `observe_offer` to `ask`. |
-| 5 | `anomaly:pilot` | Drives conduct for you in the desktop app. It starts a conduct session, and when conduct needs a fresh session it clears that session and starts conduct there again. It waits while you answer conduct's questions in that session, and ends when the MR is ready. |
+| 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. When `host nested_subagents = true`, each ticket is built by a **build runner** (`anomaly:runner`), so the conduct window holds only short summaries; otherwise `conduct` builds tickets inline. After ship it runs `observe` by itself, unless you set `observe_offer` to `ask`. |
+| 5 | `anomaly:pilot` | Claude-only (`hosts/claude/skills/pilot/`): drives conduct for you in the Claude desktop app. It starts a conduct session, clears and re-starts it when fresh context is needed, waits while you answer conduct's questions, and ends when the MR is ready. |
 | 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise; a docs AC is checked by review) to a reviewed, verified merge. |
 | 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
@@ -110,7 +112,7 @@ You start explore, specify and slice by typing them; they are not in the skill l
 **Feedback loop**
 
 1. Work as usual for a few sessions.
-2. Say "measure" to get fresh numbers.
+2. Run `anomaly measure` (or say "measure" on hosts with a transcript importer) to get fresh numbers.
 3. At the end of a session, say "retro". `observe` records the anomalies.
 4. Once a week, say "calibrate". The nudge reminds you.
 
@@ -121,17 +123,19 @@ You start explore, specify and slice by typing them; they are not in the skill l
    else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
    Slice ends by naming the next step: `/anomaly:conduct` for two or more tickets,
    `/anomaly:build` for one. It can start that step in a new session when you say yes.
-3. Ask Claude to conduct the work unit. Each ticket gets built and reviewed.
-4. Ask Claude to ship it.
+3. Ask your AI host to conduct the work unit. Each ticket gets built and reviewed.
+4. Ask your AI host to ship it.
 
 ## Configuration
 
-- **`home`**: the folder for durable data (anomalies, metrics, your profile). It is the plugin's
-  only setting. Default: `~/.claude/anomaly`. Put it under git if you want history.
+Runtime path, host, and session discovery live in `plugins/anomaly/anomaly_loop/paths.py` (full precedence and defaults in [Configuration](docs/reference.md#configuration)):
+
+- **`home`** (`--home` / `ANOMALY_HOME`): durable data folder (anomalies, metrics, your profile). Put it under git if you want history.
+- **`data`** (`--data` / `ANOMALY_DATA`): throwaway state folder; defaults to an OS cache folder outside `home`.
+- **`host`** (`--host` / `ANOMALY_HOST`): active AI runtime (`claude`, `antigravity`, `codex`, `cursor`, `generic`), distinct from an **adapter** (a `ports.py` tool value).
+- **`session`** (`--session` / `ANOMALY_SESSION_ID`): current session identifier.
 - **Profile**: `<home>/profile.md` holds the facts about your environment: tracker, ticket key,
-  branch pattern, merge request tool, models. Copy
-  [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the
-  skills still run and say which keys are missing.
+  branch pattern, merge request tool, models (`models.<host>:`, with bare `models:` aliasing `models.claude:`). Copy [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the skills still run and say which keys are missing.
 - **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
   (`ask`) and which the pipeline answers for you (`auto`). One of them, `outward_confirm`, asks
@@ -141,7 +145,7 @@ You start explore, specify and slice by typing them; they are not in the skill l
   merge request should hold. Above it slice proposes a split, and conduct's MR size line adds
   `over budget`. See MR size budget in [Ports and the repo layer](docs/reference.md#ports-and-the-repo-layer).
 
-The plugin itself holds no environment facts. Your own tools and names come in only through the
+The core plugin holds no environment facts. Your own tools and names come in only through the
 profile and the repo override files.
 
 ## Documentation

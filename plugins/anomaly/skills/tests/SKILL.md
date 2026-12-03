@@ -1,7 +1,7 @@
 ---
 name: tests
 description: Audit a repo's tests, on any stack through a stack profile, and report cuts, each with a cover proven by a break. Read-only. Use for "test audit", "audit the tests", "which tests can we cut", "is our test suite too big".
-allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
+allowed-tools: Bash(anomaly *)
 ---
 
 # tests
@@ -22,11 +22,11 @@ Read before each phase:
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<date>` is the run's `YYYY-MM-DD`; `<unit folder>` is `.anomaly/test-audit-<date>/` in the audited repo.
+One plain command each, in this exact form: no chains, inline code, pipes into an interpreter, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. `<date>` is the run's `YYYY-MM-DD`; `<unit folder>` is `.anomaly/test-audit-<date>/` in the audited repo.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start test-audit-<date> tests --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature test-audit-<date> --stage tests --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}'
+anomaly worklog start test-audit-<date> tests
+anomaly worklog add --feature test-audit-<date> --stage tests --session <session-id> --docs <unit folder>
 ```
 
 ## Ground rules
@@ -81,28 +81,27 @@ Size by the test-file count (the stack profile's "Find tests"):
 | Test files | Who audits |
 |---|---|
 | under 60 | the main session alone, no agents |
-| 60–300 | 2 value agents; the main session does the runtime scope after them |
-| over 300 | 3–5 value scopes of about 80–150 files, plus one runtime scope |
+| 60–300 | 2 read-only value agents; the main session writes their files and runs the runtime scope after them |
+| over 300 | 3–5 read-only value scopes of about 80–150 files; the main session writes their files and runs the runtime scope |
 
 Write `scopes`; the split rules are in `agent-briefs.md`.
 
 ## Phase 2 — audit agents
 
-When agents run: all value agents first, in one message. The runtime agent goes alone,
-after every value agent has returned.
-
-Each agent is `anomaly:survey` (`survey` role: model, effort if set), with its brief from
-`agent-briefs.md` and the tip sha; the brief holds its exact output path and word limit. A
-value agent writes `audit-<scope>` and returns a digest of at most 400 words. The runtime
-agent writes `timings`, with the load next to every number.
+When agents run: all value agents first, in one message. Each value agent is `anomaly:survey`
+(`survey` role: model, effort if set), read-only (no Bash or Write), with its brief from
+`agent-briefs.md` and the tip sha; the brief holds its target output path and word limit. Each
+returns its `audit-<scope>` table and a digest of at most 400 words; the main session writes
+`audit-<scope>`. The main session runs the runtime scope alone after every value agent returns
+(it needs Bash for tests and timings), writing `timings` with the load next to every number.
 
 ## Phase 3 — cover check
 
 Dispatch one fresh `anomaly:survey` agent (`survey` role: model, effort if set) with the
-cover-check brief, which holds its exact output path and word limit (under 60 files, the
-main session does it). It re-reads every cover and writes `covers-check` only. Then the
-main window edits the `audit-<scope>` tables: each failed row gets a `keep` or `rewrite` verdict,
-with a correction line (`outputs.md`).
+cover-check brief, which holds its target output path and word limit (under 60 files, the
+main session does it). It is read-only: it re-reads every cover and returns the `covers-check`
+table for the main session to write. Then the main window edits the `audit-<scope>` tables:
+each failed row gets a `keep` or `rewrite` verdict, with a correction line (`outputs.md`).
 
 ## Phase 4 — break probes
 

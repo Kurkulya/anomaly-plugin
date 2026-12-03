@@ -42,9 +42,9 @@ The profile is `<home>/profile.md`. It holds the facts about your environment: t
 
 Run `/anomaly:setup` to fill it. The skill walks the nine required keys one at a time: it says what each key does, shows its current value, suggests one read from the repo, and asks you to accept or change it. Then it lists the optional keys and lets you pick which to set.
 
-`/anomaly:setup` reads the home folder from the `--home` value, or from the `home: placeholder unfilled, using <home>` notice when that value is unfilled.
+`/anomaly:setup` reads the home folder from `ANOMALY_HOME`, `CLAUDE_PLUGIN_OPTION_HOME`, or `~/.claude/anomaly` (or `--home` / the `home: placeholder unfilled, using <home>` notice when `--home` is passed).
 
-At the end it prints suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md itself.
+At the end it prints suggested CLAUDE.md lines (or AGENTS.md lines) for you to paste. It never writes CLAUDE.md or AGENTS.md itself.
 
 Without a profile every skill still runs and says which keys are missing.
 

@@ -1,5 +1,5 @@
 ---
-description: Refresh the per-session metrics file (tokens, active time, friction, tools) from Claude Code transcripts, at no model cost. Use when the user asks for metrics or fresh numbers on their sessions, or before old transcripts are deleted.
+description: Refresh per-session metrics (tokens, active time, friction, tools) from session transcripts (on hosts with a transcript importer), at no model cost. Use when the user asks for metrics or fresh session numbers, or before old transcripts are deleted.
 ---
 
 # measure
@@ -10,16 +10,12 @@ files and counts.
 
 ## Run it
 
-Run this one command with the Bash tool. The plugin fills in the three paths before you see
-this text, so do not change them. Keep the quoting exactly as written: the home value stays in
-single quotes; the script
-then falls back to the default home.
+Run this one command with the Bash tool.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" measure --home '${user_config.home}'
+anomaly measure
 ```
 
-- If `python` is not found, try `python3`.
 - The scan is incremental: only transcripts that changed since the last run are read again.
 - Add `--full` to the command when the user asks for a complete re-read, after the
   `ticket_key` value in the profile has changed (old rows keep the keys they were scanned with),
@@ -40,8 +36,8 @@ If the output has a line that starts with `profile:`, it names the profile keys 
 missing. Repeat that line once, as it is, and say that the measurement itself was not affected.
 Do not ask the user to fix it now.
 
-If the command prints an error that starts with `anomaly:`, show it unchanged and stop. The
-usual cause is a missing data folder; never work around it by choosing a folder yourself.
+If the command prints an error that starts with `anomaly:`, show it unchanged and stop; never
+work around it yourself.
 
 ## Rules
 

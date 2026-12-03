@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from . import frontmatter
+from . import frontmatter, paths
 from .constants import (ACTIVE_STATUSES, ANOMALIES_DIR, CATEGORIES, EFFORTS, EXPERIMENT_RESULTS,
                         FIXED_BY_SEPARATOR, IMPACT_RANGE, KINDS, LENSES_FILE, REVIEW_MODES, SESSION_KINDS,
                         SESSION_KINDS_FILE, SIGHTING_SEPARATOR, STATUSES, TICKET_NUMBER_DIGITS, TICKET_TIME_FORMAT,
@@ -147,6 +147,15 @@ def require_one_line(name, value):
     if not value or has_line_break(value):
         raise RecordError(f'{name} must be one non-empty line')
     return value
+
+
+def require_session(label, option, environ):
+    """Resolve --session via paths.resolve_session, raising RecordError when missing or unfilled with no env."""
+    session = paths.resolve_session(option, environ)
+    if session is None:
+        raise RecordError(f'{label}: --session is required when no session environment variable '
+                          f'({", ".join(paths.SESSION_ENVS)}) is set')
+    return session
 
 
 def is_whole(value):

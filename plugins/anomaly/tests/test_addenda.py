@@ -19,9 +19,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anomaly_loop import addenda, constants, ports, records
+from anomaly_loop import addenda, constants, hosts, ports, records
 from anomaly_loop.files import RecordError
-from tests.fixtures import PLUGIN, write_experiment_anomaly, write_text
+from tests.fixtures import PLUGIN, context, write_experiment_anomaly, write_text
 
 
 class AddendaCase(unittest.TestCase):
@@ -281,6 +281,35 @@ class PrintTest(AddendaCase):
         """D-25 Amended: `worklog start <key> measure` must not print a measure.md."""
         self.add('measure', 'A rule for measure.')
         self.assertEqual(self.printed('measure'), '')
+
+
+class ExtraSkillDirsTest(AddendaCase):
+    """Fix 4: host `extra_skills_dirs` (e.g. `hosts/claude/skills/pilot`) resolve via `hosts.extra_skill_dirs`."""
+
+    def test_extra_skill_dirs_and_pilot_lookup_in_unit_of_plugin_part_and_rechecks(self):
+        plugin = self.root / 'plugin'
+        pilot_dir = plugin / 'hosts' / 'claude' / 'skills' / 'pilot'
+        write_text(pilot_dir / 'SKILL.md', '# pilot\n')
+
+        self.assertEqual(hosts.extra_skill_dirs(plugin), (plugin / 'hosts' / 'claude' / 'skills',))
+        self.assertEqual(addenda.unit_of(plugin, 'pilot', False), pilot_dir)
+        self.assertEqual(addenda.unit_of(plugin, 'missing-skill', False), plugin / 'skills' / 'missing-skill')
+
+        ctx = context(self.home, plugin_root=plugin)
+        by_name = addenda.plugin_part(ctx, 'plugin:pilot', None)
+        self.assertEqual(by_name, addenda.PluginPart('pilot', False, pilot_dir))
+        by_path = addenda.plugin_part(ctx, 'hosts/claude/skills/pilot/SKILL.md', None)
+        self.assertEqual(by_path, addenda.PluginPart('pilot', False, pilot_dir))
+        by_abs = addenda.plugin_part(ctx, str(pilot_dir / 'SKILL.md'), None)
+        self.assertEqual(by_abs, addenda.PluginPart('pilot', False, pilot_dir))
+
+        stamp_before = addenda.stamp(pilot_dir)
+        addenda.append_line(addenda.addendum_path(self.home, 'pilot'), 'Check window layout.', 'pilot-sig', stamp_before)
+        self.assertEqual(addenda.scan_rechecks(self.home, plugin), ())
+        write_text(pilot_dir / 'SKILL.md', '# pilot\nupdated\n')
+        rechecks = addenda.scan_rechecks(self.home, plugin)
+        self.assertEqual(len(rechecks), 1)
+        self.assertIn('changed', rechecks[0].note)
 
 
 if __name__ == '__main__':

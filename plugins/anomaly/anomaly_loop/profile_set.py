@@ -3,7 +3,7 @@ rewrite of the file text, are profile.check_setting and profile.with_key; a libr
 profile, so the command lives here and a call of `ports` loads no command module of another command."""
 from pathlib import Path
 
-from . import paths, ports
+from . import hosts, paths, ports
 from .constants import PROFILE_FILE
 from .files import RecordError, read_input, write_text
 from .profile import BOM, check_setting, parse_profile, with_key
@@ -15,8 +15,17 @@ def refuse_ports_problems(key, text):
     """RecordError with the reason when the `ports` check of `key` (resolve_mr_lines, resolve_models or
     resolve_user_stops) reports a problem on the values of `text`."""
     values = parse_profile(text.removeprefix(BOM))
-    checks = {'mr_lines': ports.resolve_mr_lines, 'models': ports.resolve_models,
-              'user_stops': ports.resolve_user_stops}
+    if key == 'models' or key.startswith('models.'):
+        target_host = paths.DEFAULT_HOST if key == 'models' else key.split('.', 1)[1]
+        problems = ports.resolve_models(
+            {ports.MODELS_KEY: values.get(key, '')},
+            {'_model_role_keys': {ports.role_name(role): key for role, _ in ports.MODEL_ROLES}},
+            host=hosts.get_host(target_host),
+        )[1]
+        if problems:
+            raise RecordError('profile set: ' + '; '.join(problems))
+        return
+    checks = {'mr_lines': ports.resolve_mr_lines, 'user_stops': ports.resolve_user_stops}
     if key in checks:
         problems = checks[key](values)[1]
         if problems:

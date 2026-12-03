@@ -53,8 +53,8 @@ from . import files, gitrepo, log, paths, ports, profile, ticket
 from .constants import (GLOSSARY_FILE_CORE, KEY_LINE_CORE, PROOF_KINDS, TICKET_ADHOC_DIR, TICKET_FIELD_SEPARATOR, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_STATUS_HUMAN, TICKET_STATUS_IN_PROGRESS, TICKET_STATUS_NEEDS_INFO,
                         TICKET_STATUS_READY, TICKET_STATUS_WONTFIX)
+from .hosts.claude.hooks import subagent_bash
 from .records import is_date
-from .shell import subagent_bash
 
 
 def fix_suffix(fix):
@@ -885,8 +885,8 @@ def register(commands, common):
     actions.add_parser(
         'subagent-bash', parents=[common], formatter_class=argparse.RawDescriptionHelpFormatter,
         help='the PreToolUse hook: deny a subagent\'s Bash command that writes a file (reads the hook JSON on stdin)',
-        description=('Read the PreToolUse hook JSON on standard input. For a subagent (the input has agent_id) other\n'
-                     'than anomaly:survey, print a deny that names Write and Edit when tool_input.command holds a\n'
+        description=('Read the PreToolUse hook JSON on standard input. For a subagent (the input has agent_id),\n'
+                     'print a deny that names Write and Edit when tool_input.command holds a\n'
                      'heredoc, sed -i, tee, a >, >>, >| or &> redirect to a file, curl -o or wget -O; 2>&1,\n'
                      '>/dev/null, a stream copy such as >&2, a here-string, quoted text, inline code, pipes, and\n'
                      'curl -o or wget -O with the target - or /dev/null are allowed. Anything else prints nothing.\n'

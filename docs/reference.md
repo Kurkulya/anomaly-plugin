@@ -1,62 +1,59 @@
 # anomaly reference
 
-A personal Claude Code plugin with two halves. A **feedback loop** measures, observes and
-calibrates how you work with Claude Code: the agent's environment, the workflow, cost and speed,
-and the loop itself. A **pipeline** takes a piece of work from an idea to a reviewed, ready merge
-request. The vocabulary is in [CONTEXT.md](../CONTEXT.md).
+An AI-independent feedback loop and development pipeline CLI (`anomaly`) with thin **host** integrations (`claude`, `antigravity`, `codex`, `generic`) under `plugins/anomaly/anomaly_loop/hosts/<host>/` (`cursor` falls back to `generic`). A **host** is the AI runtime that loads skills and runs commands, distinct from an **adapter** (a `ports.py` environment tool value injected through `profile.md` or a repo override). A **feedback loop** measures (on hosts with a transcript importer), observes and calibrates how you work: the agent's environment, the workflow, cost and speed, and the loop itself. A **pipeline** takes a piece of work from an idea to a reviewed, ready merge request. The vocabulary is in [CONTEXT.md](../CONTEXT.md).
 
-The loop keeps one backlog of **anomalies** (things that went wrong, and wins worth keeping) and
-runs over it:
+The loop keeps one backlog of **anomalies** (things that went wrong, and wins worth keeping) and runs over it:
 
-1. **measure** turns your session transcripts into numbers, at no model cost.
-2. **observe** looks back over a session and records anomalies.
-3. **calibrate** is the weekly review: it ranks the backlog, helps you fix a batch of
-   problems, and records the batch as one experiment that is checked against the numbers later.
+1. **measure** turns session transcripts into numbers on hosts with a `TranscriptImporter` (`claude`), at no model cost.
+2. **observe** looks back over a session and records anomalies (works on every host).
+3. **calibrate** is the weekly review: it ranks the backlog, helps you fix a batch of problems, and records the batch as one experiment that is checked against the numbers later.
 
-Two more pieces sit around the loop. **assess** judges something new (a link, a text, an
-opinion) against the recorded evidence and keeps the verdict as an idea. A once-a-week
-**nudge** tells you in the first session of the week when the backlog needs you. The loop never
-reads the product work itself, only the transcripts and its own records.
+Two more pieces sit around the loop. **assess** judges something new (a link, a text, an opinion) against the recorded evidence and keeps the verdict as an idea. A once-a-week **nudge** tells you in the first session of the week when the backlog needs you. The loop never reads the product work itself, only session transcripts/CLI records and its own files.
 
-The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`) through its
-**stages**:
+The pipeline runs one **work unit** (a feature, kept in `.anomaly/<work-unit>/`) through its **stages**:
 
-1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is
-   found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until
-   you say "settled".
+1. **interview** turns an idea into settled decisions by asking you in rounds. When the answer is found by trying, **explore** runs next: you and one implementer loop on a throwaway branch until you say "settled".
 2. **specify** writes the stories and their acceptance criteria.
 3. **slice** cuts them into tickets that each say what they cover and what blocks them.
-4. **conduct** runs the tickets in waves through **build**, which takes one ticket through the steps
-   its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work
-   unit's integration branch.
+4. **conduct** runs the tickets in waves through **build**, which takes one ticket through the steps its ACs need (a red acceptance test for behaviour) to a reviewed, verified merge into the work unit's integration branch.
 5. **ship** opens the one merge request as a draft and takes it to ready.
 
-**review** dispatches the reviewer agents at each gate, and **diagnose** finds a bug's root cause
-and leaves a light-path ticket for `build`. Each stage writes a work-unit line, so the loop can
-read what each piece of work cost, and each reviewer's accepted and rejected findings, so the loop
-can judge the reviewers. Environment-specific tools and names come in through **ports** in a profile kept
-outside the plugin.
+**review** dispatches the reviewer agents at each gate, and **diagnose** finds a bug's root cause and leaves a light-path ticket for `build`. Each stage writes a work-unit line, so the loop can read what each piece of work cost, and each reviewer's accepted and rejected findings, so the loop can judge the reviewers. Environment-specific tools and names come in through **ports** in a profile kept outside the plugin.
 
-**architecture** audits a repo in 7 areas against six principles, with an area score and a lock
-for each, and ends in an `interview` line, `diagnose` lines or a report.
+**architecture** audits a repo in 7 areas against six principles, with an area score and a lock for each, and ends in an `interview` line, `diagnose` lines or a report.
 
-**research** compares options or vendors with evidence: a brief, topic agents, deciding sources
-re-read by the main session, and a decision matrix where every claim carries a source and a label.
+**research** compares options or vendors with evidence: a brief, topic agents, deciding sources re-read by the main session, and a decision matrix where every claim carries a source and a label.
 
-**decide** recommends one option for any choice: research, a draft, stress lenses against it, a
-claim check and a "what changed" table.
+**decide** recommends one option for any choice: research, a draft, stress lenses against it, a claim check and a "what changed" table.
 
-**tests** audits a repo's tests on any stack, through a stack profile, and reports the tests that
-can be cut, each with a cover that fails on a break, with no source changed.
+**tests** audits a repo's tests on any stack, through a stack profile, and reports the tests that can be cut, each with a cover that fails on a break, with no source changed.
 
-This repo is a local marketplace (`anomaly-local`) that holds one plugin, `anomaly`.
-Read this file from top to bottom: install, configure, then the data, then each part of the
-loop in the order you meet it, then the pipeline, from tickets to the stage skills.
+This repo provides the standalone `anomaly` CLI (`pyproject.toml` → `plugins/anomaly/anomaly_loop/cli.py`) and is also a local Claude Code marketplace (`anomaly-local`) holding the `anomaly` plugin.
+Read this file from top to bottom: install, configure, then the data, then each part of the loop in the order you meet it, then the pipeline, from tickets to the stage skills.
 
 ## Install
 
-Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository
-with `git rev-parse --path-format=absolute`, added in 2.31).
+Requirements: Python 3.13, standard library only; git 2.31 or later (`ports` names a repository with `git rev-parse --path-format=absolute`, added in 2.31).
+
+### Standalone `anomaly` CLI and multi-host skill install
+
+Install the standalone `anomaly` package from the repository root (`pyproject.toml` exposes `anomaly = "anomaly_loop.cli:main"` with `package-dir = {"": "plugins/anomaly"}` and `data/*.json` package data):
+
+```
+pip install -e <path-to-this-repo>
+anomaly host install <claude|antigravity|codex> [--target <dir>] [--plugin-root <dir>]
+```
+
+Without installing the package, `python plugins/anomaly/scripts/anomaly.py <command> ...` runs the same CLI directly.
+
+`anomaly host install <host> [--target <dir>] [--plugin-root <dir>]` (`plugins/anomaly/anomaly_loop/host_cmd.py`) installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~` and `--plugin-root` to `CLAUDE_PLUGIN_ROOT` or the package root), following each host's `PackagingSpec` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py`:
+
+- **`claude`** (`hosts/claude/__init__.py`): installs into `.claude/skills/` and `.claude/agents/`, adds `pilot` via `extra_skills_dirs` (`plugins/anomaly/hosts/claude/skills/pilot/`), and preserves all frontmatter keys.
+- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, exclude `pilot`, and strip Claude-only keys named in `strip_frontmatter_keys`. Because non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), untrusted-read agents (`survey`, `ui-check`) rely on host tool sandboxing.
+
+Unknown hosts or hosts without packaging directories (`generic`) exit 2 with an `anomaly:` error line.
+
+### Claude Code local marketplace
 
 Use the path of the repository root (the checkout) on your machine.
 
@@ -65,9 +62,9 @@ claude plugin marketplace add <path-to-this-repo>
 claude plugin install anomaly@anomaly-local
 ```
 
-Inside a running session, run `/reload-plugins` (or start a new session). The four skills,
+Inside a running session, run `/reload-plugins` (or start a new session). The four loop skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
-listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot`, `anomaly:review`,
+listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot` (Claude-only, from `plugins/anomaly/hosts/claude/skills/pilot/`), `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
@@ -91,46 +88,37 @@ is [setup.md](setup.md).
 
 ## Configuration
 
-The plugin declares one `userConfig` value, `home`: the folder for all durable loop data.
-Default: `~/.claude/anomaly`. The plugin expands a leading `~` itself, because it is not
-known whether Claude Code expands it in a default value
-([ADR-0001](adr/0001-durable-data-in-home.md)). Claude Code does not fill the
-`${user_config.home}` placeholder in skill text, even when `home` is set (an accepted risk in
-ADR-0001); the script then treats it as unset, uses the default and prints one line first:
-`home: placeholder unfilled, using <path>`. So a skill command ignores a non-default `home`,
-while hooks read it. Check the resolved path
-after the first run: `measure` prints the metrics file it wrote.
+Runtime paths, host selection, and session identity are resolved in `plugins/anomaly/anomaly_loop/paths.py`. Core skills and agents invoke `anomaly <cmd>` without `--home` or `--data`, relying on environment variables and OS defaults ([ADR-0055](adr/0055-ai-independent-core-and-hosts.md)). When `--home` is explicitly passed an unfilled `${...}` placeholder, `cli.main` prints `home: placeholder unfilled, using <path>` once first.
 
-| Where | What | Location |
+| Where / Flag | Precedence | Default |
 |---|---|---|
-| home | durable: anomalies, ideas, metrics, lens, session-kind and work-unit lines, profile (see Data layout) | `userConfig.home` |
-| data folder | throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`) | `${CLAUDE_PLUGIN_DATA}` |
-| temp folder | the per-session files the skills write with the Write tool (`<skill>-<purpose>-<session>.<ext>`: `observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`), at the path `scratch` prints; never under the plugins folder, where a guard hook may refuse a Write tool call | `<temp>/anomaly` |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | `~/.claude/anomaly` |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L92)) |
+| `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
+| `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
+| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
+| `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` | `~/.claude/projects` |
+| `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
+| `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The data folder must not be inside home: throwaway state is never written into `home` (the one
-exception is `metrics.lock`, the lock of a `measure` run, because home is the one folder a hook
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+
+The data folder must not be inside `home`: throwaway state is never written into `home` (the one
+exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
 run and a skill run share; [ADR-0026](adr/0026-measure-runs-on-a-start-hook-under-a-lock.md)), and a
-command stops with an error if the data folder is inside home. Keep `home` under version control if you want
-history; the commands that write records commit only the files they wrote (see the parts of
-the loop).
+command stops with an error (`PathError`) if the data folder resolves inside `home`. `resolve_data` falls back to the OS cache outside `home` when unset. Keep `home` under version control if you want history; the commands that write records commit only the files they wrote (see the parts of the loop).
 
-How the folders are found: `--home` falls back to the environment variable
-`CLAUDE_PLUGIN_OPTION_HOME` (set for hooks only), then `~/.claude/anomaly`. `--data` falls
-back to `CLAUDE_PLUGIN_DATA` (also set for hooks only, not for Bash commands), then, when the
-script runs from an installed copy (`<plugins>/cache/<marketplace>/<plugin>/<version>`), to the
-data folder Claude Code gives that plugin: `<plugins>/data/<id>`, where `<id>` is
-`<plugin>@<marketplace>` with every character other than a letter, a digit, `_` or `-` replaced
-by `-`. So a skill command passes no `--data`. From a checkout there is no such folder: with
-neither `--data` nor the variable, the command stops with an error. An input file option
-(`observe apply --file`, `assess` `--source-file` and `--body-file`) that gets a bare file name
-which is no file in the working folder reads the file of that name in the data folder, so a
-skill command names such a file without the folder's path. `--projects` (the transcript root) falls back to
-`ANOMALY_PROJECTS`, then `~/.claude/projects`. `--user-config` (your Claude Code folder, used by
-the digest and calibrate) falls back to `ANOMALY_USER_CONFIG`, then `~/.claude`.
+**5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
+
+1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters and `start_notes(stage)` (populated on `claude` in `hosts/claude/hooks.py`).
+3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
+4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
+5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay` (populated on `claude` in `hosts/claude/replay.py`).
 
 The loop's thresholds and time windows live in one file,
-`plugins/anomaly/anomaly_loop/constants.py`. The scanner limits of `metrics.py` and the text
-limits of `privacy.py` are kept in those two modules.
+`plugins/anomaly/anomaly_loop/constants.py`, with list prices and model factors loaded from `plugins/anomaly/anomaly_loop/data/prices.json`. The scanner limits of `hosts/claude/transcript.py` and the text
+limits of `privacy.py` are kept in those modules.
 
 ## Profile
 
@@ -167,21 +155,20 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
-| `models` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; roles `explore`, `implement`, `implement_wide`, `digest`, `survey`, `review`, `review_code`, `review_feature`, `review_security`, `review_combined`, `deep_analysis` (also written `deep analysis` or `deep-analysis`), `browse`, `orchestrate`, `stress`; effort `low`, `medium`, `high`, `xhigh` or `max` |
+| `default_host` | optional: default AI runtime host when no `--host`, `ANOMALY_HOST`, or live AI env var is set (`claude`, `antigravity`, `codex`, `cursor`, `generic`; core default `claude`) |
+| `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.cursor:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles and efforts are owned by `MODEL_ROLES` (`deep_analysis` may also be written `deep analysis` or `deep-analysis`) and `MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, validated by each host's `valid_model()` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` |
 | `user_stops` | optional: seven user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
-| `upstream_tool` | optional port: the tool `upstream` searches and writes the plugin's GitHub issues with; the only value today is `gh`, and any other value stops `upstream` with one `anomaly:` line (see Upstream reports) |
-| `upstream_repo` | optional: the plugin's GitHub repository as `owner/name`, where `upstream` sends a report. Read only when the installed copy's marketplace record names no GitHub source; a value that is not `owner/name` stops `upstream` with one `anomaly:` line |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `prompt_excerpts`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `prompt_excerpts`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
-file may set those port keys, `models` and `user_stops` (see User stops) for that repository alone;
+file may set those port keys, `models` / `models.<host>:`, and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
 
 ## Ports and the repo layer
@@ -195,7 +182,7 @@ absent, blank or still a `<placeholder>` leaves the port on the next of these, a
 never guesses one.
 
 ```
-python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>] [--for <stage>]
+anomaly ports [--home <dir>] [--repo <dir>] [--host <host>] [--for <stage>]
 ```
 
 | Port | Mode | Profile key | Core default |
@@ -209,11 +196,10 @@ python plugins/anomaly/scripts/anomaly.py ports --home <dir> [--repo <dir>] [--f
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; its app facts come from the repo layer. With `explore.md`, it compares each `look` AC's screen with its reference file, and it writes the `look` report under the unit's `proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; explicit `tools:` allowlist (`Read`, `Write` for reports, `Bash` for `cp`, `Skill`, and browser MCP servers; no `Edit`, no inherited connectors; [ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)), uses `app` facts from the repo layer, compares each `look` AC against its `explore.md` reference when given, and writes the `look` report and copies screenshots under `.anomaly/<unit>/proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
 | `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
-| `upstream` | replace | `upstream_tool` | write the GitHub issue text to a file and print the search link (see Upstream reports) |
 
 Replace: the adapter takes the core default's place. Add: the adapter's names (separated by
 commas or lines, optionally inside one pair of `[ ]`) are listed after the core default's.
@@ -226,28 +212,10 @@ two or more, `ports` stops with one `anomaly:` line naming the key and its file,
 override file (other commands use the first line). An extend port lists every such line after the repo's own docs. The `models` and
 `ui_check:` blocks follow the same `name: value` rule.
 
-**Model roles.** `models` maps each role to a model, and optionally an effort: a role value is
-`<model>` or `<model> <effort>`, the effort one of `low`, `medium`, `high`, `xhigh` or `max`
-(`review: opus high`). Any other shape, such as `sonnet for contained tickets`, stops `ports` with
-one `anomaly:` line naming the role and its file, the profile or the override file. Without the
-key: `explore` sonnet, `implement` sonnet medium, `implement_wide` sonnet, `digest` sonnet, `survey`
-sonnet, `review` opus, `deep_analysis` opus, `browse` sonnet, `orchestrate` (the build runner)
-opus, `stress` (the stress agent) opus. A repository's override file may set
-`models` too: a role it sets wins over the profile's role and prints `[override]`, the others keep
-the profile's (see the override file below). `review_code`, `review_feature` and
-`review_security` are optional per-lens roles: one left out takes the value of `review` and prints
-the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`,
-the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code`
-instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort
-change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a
-lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench,
-[ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
-`ports` warns when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or
-`CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when
-`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which
-dispatches subagents of its own, so conduct builds each ticket inline. A value that is not an
-integer gives no warning.
-A dispatch passes the first word as the Agent tool's `model` and any second word as its `effort`.
+**Model roles and host capabilities.** `models.<host>:` (with bare `models:` aliasing `models.claude:`, and fallback hosts merging `models.<host>:` over `models.generic:`) maps each role to a host-valid model string. On `claude`, `codex`, and `generic`, a role value is `<model>` or `<model> <effort>` (`MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, e.g. `review: opus high`); on `antigravity`, valid values are `VALID_MODELS` in `plugins/anomaly/anomaly_loop/hosts/antigravity/__init__.py`. Any value rejected by `host.valid_model()` stops `ports` with one `anomaly:` line naming the file, key, role, and hint. Without the key, defaults come from each host's `ROLE_DEFAULTS` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` (Claude derives them from `MODEL_ROLES` in `plugins/anomaly/anomaly_loop/constants.py`; Antigravity uses its tier names; Codex and Generic default to `default`). A repository's override file may set `models` or `models.<host>:` too: a role it sets wins over the profile's role and prints `[override]`, the others keep the profile's (see the override file below). `review_code`, `review_feature` and `review_security` are optional per-lens roles: one left out takes the value of `review` and prints the source of `review` too (`[profile]` when the profile sets only `review`). `review_combined`, the role of `anomaly:code` in combined mode, left out takes the value and source of `review_code` instead (`MODEL_FALLBACKS` in `plugins/anomaly/anomaly_loop/constants.py`). A model or effort change is a measured experiment ([ADR-0018](adr/0018-model-changes-are-measured-experiments.md)); a lever meant to make builds faster or cheaper first passes an A/B replay (see Replay bench, [ADR-0040](adr/0040-a-lever-passes-an-ab-replay-before-it-lands.md)); a lever whose effect is under that replay's floor (`REPLAY_MINUTES_CUT_PCT` in `plugins/anomaly/anomaly_loop/bench.py`) merges instead on a direct measure declared before the merge, and after the merge calibrate declares its calendar guard, an ADR-0002 experiment, plus a manual check: one Blocker or High found later in code a small-diff ticket merged means revert ([ADR-0047](adr/0047-a-measured-lever-merges-on-a-direct-measure.md)); a cost lever, one meant to cut dollars, not minutes, runs no A/B and merges after calibrate declares an experiment on `model-weighted tokens per dispatch <agent>` for the agent it changes, and a new agent also gets a pass line against a baseline counted once before the merge ([ADR-0048](adr/0048-a-cost-lever-merges-on-a-declared-dispatch-metric.md)).
+On `claude`, `ports` warns (`host.env_warnings`) when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (the profile's models have no effect) or `CLAUDE_CODE_EFFORT_LEVEL` (the profile's efforts have no effect) is set, and when `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is an integer below `MIN_SPAWN_DEPTH` (`plugins/anomaly/anomaly_loop/constants.py`): that turns off the build runner, which dispatches subagents of its own, so conduct builds each ticket inline (non-Claude hosts emit no Claude env warnings).
+`ports` also prints two host capability lines (`host subagent_resume = true|false [<host>]` and `host nested_subagents = true|false [<host>]`), which orchestration skills (`build`, `review`, `conduct`) read to gate warm subagent resume and `runner` dispatch.
+A dispatch passes the model string (or `<model>` + `<effort>`) to the active host's subagent API.
 The ticket's `Model:` line picks `implement` or `implement_wide` for the implementer; no line means
 `implement`, and the test writer always uses `implement`. `check slice` refuses any other value.
 
@@ -325,12 +293,12 @@ ci: <none, or the CI tool>
 
 A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
 `issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
-`adr_folder`, `upstream_tool`) set here wins over `profile.md` for this repository and prints the
+`adr_folder`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value). The value `none`, in any case and in this file only,
 puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
 gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions`,
-`models` and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
+`models` (`models.<host>:`) and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
 `[override]` (`implementers:` `go: agent-x` keeps the profile's other stacks), the entries left out
 keep the profile's, a blank entry (`go:`) is not set, and lines without a stack replace the
 profile's. An entry set to `none` removes the profile's entry: a stack then has no line of its
@@ -341,10 +309,10 @@ lines without a stack in the same override block (`conventions:` `none` `docs/x.
 line): the port's line without a stack prints its core default with the source `override`, and
 the named stacks still merge. The key itself set to `none` drops the whole map: every stack,
 role or user stop takes its core default with the source `override`. The profile keys other than
-the port keys, `models` and `user_stops` are read from `profile.md` only. A command reads the file of the repository of the
+the port keys, `models` / `models.<host>:`, and `user_stops` are read from `profile.md` only. A command reads the file of the repository of the
 folder it works in: `ports`, `mr`, `ci` and `docs scan` that of `--repo`, `check stories` and
 `check slice` that of the work-unit folder, `ticket show` that of the ticket's folder. A command
-with no such folder (`lens tally add`, `upstream`) reads the file of the current folder's
+with no such folder (`lens tally add`) reads the file of the current folder's
 repository. A folder outside git reads the file of its own name, as above.
 
 `base` is the branch `build` cuts the integration branch from. Without it, the base is the
@@ -361,10 +329,11 @@ has an empty value. Sections in order: `port` (a per-stack adapter as `port <nam
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
 here, its value is never read, and `ports` still exits 0), `command`, then `app` and `risk` (only
-what the override file sets), then `model`, then `user_stop`, then `budget`. Sources: `core default`, `profile`,
+what the override file sets), then `model`, then `user_stop`, then `host`, then `budget`. Sources: `core default`, `profile`,
 `core default + profile`, `override`, `core default + override`; the file a command came from,
 `override`, `guessed from <file>` or `unresolved`; for the name `origin`, `checkout` or `folder`;
-for the override file `found` or `absent`; for the base `override`, `git` or `core default`. With
+for the override file `found` or `absent`; for the base `override`, `git` or `core default`; for `host`
+capabilities `[<host>]`. With
 an empty profile, in a repository with no commands:
 
 ```
@@ -383,7 +352,6 @@ port ui_check = built-in browser walkthrough of the ticket's UI ACs [core defaul
 port feedback = built-in browser preview [core default]
 port key_line = Key [core default]
 port adr_folder = docs/adr/ [core default]
-port upstream = write the GitHub issue text to a file and print the search link [core default]
 repo name = demo [checkout]
 repo override = <home>/repos/demo.md [absent]
 repo base = main [core default]
@@ -414,11 +382,13 @@ user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
 user_stop outward_confirm = ask [core default]
+host subagent_resume = true [claude]
+host nested_subagents = true [claude]
 budget mr_lines = 1500 [core default]
 ```
 
 `ports --for <stage>` prints only the `port` and `model` lines the stage uses, in the same shape, from
-`STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports.py`](../plugins/anomaly/anomaly_loop/ports.py). An
+`STAGE_PORTS` in [`plugins/anomaly/anomaly_loop/ports.py`](../plugins/anomaly/anomaly_loop/ports.py). It omits `host` capability lines, so skills that gate on `host subagent_resume` or `host nested_subagents` (`build`, `review`, `conduct`) run plain `anomaly ports` instead. An
 unknown stage exits 2 with one `anomaly:` line that names the known stages. A test checks each
 stage's entry against the backticked port and role names in the top-level `*.md` files of the
 stage's skill folder, side files included (`plugins/anomaly/tests/test_ports.py`, `NOT_MENTIONS` for
@@ -473,7 +443,7 @@ Everything under `home`:
 | `anomalies/<signature>.md` | one anomaly per file (format below) |
 | `ideas/<slug>.md` | one assessed idea per file (format below) |
 | `INDEX.md` | the ranked backlog, written by `observe` and rewritten by `assess record`; do not edit by hand |
-| `metrics.jsonl` | one row per main session: counts, normalized shapes and identifiers only |
+| `metrics.jsonl` | one row per session, upserted by `(host, session_id)` (legacy rows without `host` read as `claude`); 6 mandatory core fields (`host`, `session_id`, `first_ts`, `last_ts`, `wall_min`, `active_min`), with unobserved host capabilities written as `None` |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
@@ -482,7 +452,6 @@ Everything under `home`:
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
-| `upstream/<signature>.defect.md`, `upstream/<signature>.tuning.md` | the issue text of an upstream report, written by `upstream defect` or `upstream tuning` (see Upstream reports) |
 | `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
 
 ### Anomaly file
@@ -545,8 +514,8 @@ Run the fast suite first.
   `## Earlier experiments` (result, the whole `fixed_by`, metric, guard, expectation, skill, reason),
   newest first, so a reverted attempt stays on record.
 - `## Addenda log` is written only by the CLI, one `- ` line per event, oldest first:
-  `dropped <date> · <reason>` from `calibrate drop`, `upstream <date> · <number>` once a
-  report went upstream, and `budget <date> · <text>` from `calibrate fix --budget` (see calibrate).
+  `dropped <date> · <reason>` from `calibrate drop`, and `budget <date> · <text>` from
+  `calibrate fix --budget` (see calibrate).
 
 Categories: `navigation`, `automated-checks`, `coding-standards`, `steering-files`,
 `tool-economy`, `no-ops`, `information-access`, `rework`, `late-catch`, `handoff-loss`,
@@ -627,16 +596,21 @@ runs.
 
 ### measure
 
-`measure` reads the Claude Code transcripts on this machine, counts each API call once, and
-upserts one row per main session into `metrics.jsonl`: tokens, active time, friction (interrupts,
-denials), tools, skills and the ticket keys found in branch names (from the profile's
-`ticket_key`). Nothing goes to a model, and a row holds only counts, normalized shapes and
-identifiers, never the text of your work. The scan is incremental; `measure --full` rereads
-everything (also needed after `ticket_key` changes). The skill is `anomaly:measure`; run it
-first, because the digest and `calibrate` read these rows (`calibrate` runs it for you).
+`measure` dispatches to the active host's plug-3 `TranscriptImporter` (`hosts.get_host(...).transcript`),
+counts each API call once, and upserts one row per session into `metrics.jsonl` keyed by
+`(host, session_id)`: tokens, active time, friction (interrupts, denials), tools, skills and the
+ticket keys found in branch names (from the profile's `ticket_key`). Legacy rows without `host`
+read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `session_id`, `first_ts`,
+`last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
+and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
+model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:278`](../plugins/anomaly/anomaly_loop/metrics.py#L278)).
+The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
+changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
+digest and `calibrate` read these rows (`calibrate` runs it for you).
 
-The plugin also runs `measure --quiet` on its own: an async start hook in
-`plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
+On Claude Code, the plugin also runs `measure --quiet` on its own: an async `SessionStart` (`startup|resume`) hook in
+`plugins/anomaly/hooks/hooks.json` runs it at session start, and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
@@ -685,9 +659,10 @@ row's `tokens_by_skill`.
 
 A row also holds `model_weighted_by_agent`: per agent (the key of `tokens_by_agent`), the weighted
 tokens of each API call times the factor of the call's model, found by the family word in the
-model id: haiku 0.05, or 0.25 when the call's prompt (input plus cache writes plus cache reads) is
-over 100,000 tokens; sonnet 1; opus 2; fable 5. They are the API list prices relative to sonnet,
-kept as one dated constant with its pricing URL (`MODEL_FACTORS` in `constants.py`). A call on a
+model id (and the long-prompt tier when input plus cache writes plus cache reads exceeds
+`LONG_PROMPT_TOKENS`). The factors and threshold live in
+`plugins/anomaly/anomaly_loop/data/prices.json` (API list prices relative to sonnet, loaded as
+`MODEL_FACTORS`, `LONG_PROMPT_TOKENS`, and `LONG_PROMPT_FACTORS` in `anomaly_loop/constants.py`). A call on a
 model with no factor adds 0 and is counted in `unknown_model_by_agent` (per agent, `{}` when none),
 never guessed. `skipped_entries` counts assistant entries without `message.model` (or with one that
 is not a string) or `message.usage` (a `<synthetic>` entry is not counted) and `skipped_spawns` the spawn files without
@@ -695,7 +670,8 @@ a `.meta.json`. Rows scanned before these fields existed lack them; `measure --f
 but only for transcripts still on disk.
 
 A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
-and subagents), from the dated `PRICES` table in `constants.py` (USD per million tokens). `total`
+and subagents), from `plugins/anomaly/anomaly_loop/data/prices.json` (USD per million tokens, loaded
+as `PRICES` and `LONG_PROMPT_PRICES` in `anomaly_loop/constants.py`). `total`
 is the sum; `by_agent` splits it per agent (the key of `tokens_by_agent`; a call with no agent,
 the main session's, is under `main`, so `by_agent` sums to `total`; `tokens_by_agent` has no `main`),
 `by_model` per model id as written, and `by_part` per price part: `input`, `cache_write_5m`,
@@ -756,8 +732,8 @@ reads each only when it runs that mode.
 The judgement is the skill's; the writing is a script. Two subcommands, used by the skill:
 
 ```
-python plugins/anomaly/scripts/anomaly.py observe list  --home <dir>
-python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <batch.json | ->
+anomaly observe list  [--home <dir>]
+anomaly observe apply [--home <dir>] --file <batch.json | ->
 ```
 
 - `observe list` prints the count line `anomalies: 6 (4 open, 2 closed)`, with ` (K stale)` after
@@ -796,8 +772,11 @@ python plugins/anomaly/scripts/anomaly.py observe apply --home <dir> --file <bat
 
 ### The digest: trends
 
-`digest` opens with direction. Seven sections come first (the quality alarm is the second, after Trends; it is described below the list), all computed from files, at no
-model cost:
+`digest` opens with direction, filtered to the active `context.host` so sessions from different AI
+runtimes are never pooled together (`trends.py`, `alarm.py`, and `verdict.py` read `context.metrics_rows`,
+which filters by `context.host`; `metrics.row_host` normalizes legacy rows without `host` as `claude`,
+and unobserved `None` capability fields are skipped). Seven sections come first (the quality alarm is
+the second, after Trends; it is described below the list), all computed from files, at no model cost:
 
 - **Trends**: for each session kind, the median of weighted tokens, active minutes and
   denials, and the mean of interrupts, over the last 14 days, next to the same number for the
@@ -833,7 +812,7 @@ model cost:
   under `## Per merged ticket: last 14 days vs the 14 before (n = merged tickets)`. A work unit
   belongs to the window of the day its last `build` line ended; the units of a window are pooled
   (their dollars, elapsed minutes and merged tickets each added up, then divided), by the rules of
-  the `cost:` line of `worklog report`. The elapsed minutes pool every unit of the window, and
+  `worklog.cost_line` (`worklog.read_report`). The elapsed minutes pool every unit of the window, and
   their n is all its merged tickets. The dollars pool only the units whose sessions are all
   measured and priced (`worklog.is_priced`), so their n is the merged tickets of those units; a
   session with lines in two units of one window adds its dollars once.
@@ -945,7 +924,9 @@ summed over only the lines that have a `serious` count, so older lines do not lo
 in `anomaly_loop/flags.py`).
 
 **Unused plugin skills.** A skill of this plugin with no use in the last 56 days is proposed for
-removal. Its start is the first commit of its folder in the plugin repository, so nothing
+removal (`flags.unused_skills` reads `context.all_metrics_rows` across all hosts, skipping rows
+where both `skills_invoked` and `slash_commands` are `None`, so a skill used on one host counts
+across hosts). Its start is the first commit of its folder in the plugin repository, so nothing
 qualifies in a skill's first 56 days. Use is the plugin-qualified name (`anomaly:measure`) in the
 session's skills or slash commands, or the bare name (`measure`, as typed) unless the user config
 folder has a skill of that name. Nothing is judged unless the
@@ -970,31 +951,33 @@ lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bol
 ### The weekly nudge
 
 ```
-python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--user-config <dir>] [--plugin-root <dir>]
+anomaly nudge [--home <dir>] [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
 ```
 
-`plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
-resume or clear). In the first session of an ISO week it prints one line when an open problem
+On Claude Code, `plugins/anomaly/hooks/hooks.json` runs this on `SessionStart` (`"matcher": "startup|resume"`).
+In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
-It uses no model: the line is a JSON `systemMessage`, which is shown to you and not added to
-the model's context (plain output from a start hook would be). The hook gets `home` and the data
-folder from `CLAUDE_PLUGIN_OPTION_HOME` and `CLAUDE_PLUGIN_DATA`, which Claude Code sets for hook
-processes, and starts `python` from the `PATH` without a shell. On a system where the command is
-only `python3`, change all three `command` values (the nudge, the `measure` run and the subagent
-Bash check) in `plugins/anomaly/hooks/hooks.json`.
+It uses no model: `nudge` delegates formatting to `host.hooks.session_start(line, stdin_text)` when
+the active host defines `hooks` (`hosts/claude/hooks.py`). On `claude`, it emits a single JSON object
+combining `systemMessage` (when the weekly nudge fires, shown to you and not added to the model's
+context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
+JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
+the nudge fires. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
+`ANOMALY_DATA` / `CLAUDE_PLUGIN_DATA` (or OS defaults), and starts `python` from the `PATH` without a
+shell. On a system where the command is only `python3`, change all three `command` values (the nudge,
+the `measure` run and the subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
 ```
-python plugins/anomaly/scripts/anomaly.py check subagent-bash < <hook JSON>
+anomaly check subagent-bash < <hook JSON>
 ```
 
 The third hook in `plugins/anomaly/hooks/hooks.json` is a `PreToolUse` hook on `Bash` that runs this
 check on every Bash call, with the same `python` command and no shell as the nudge. It reads the hook
-JSON on standard input and, for a subagent that is not the exempt agent (`SUBAGENT_BASH_EXEMPT` in
-`anomaly_loop/subagent_gate.py`), denies a command that writes
+JSON on standard input and, for any subagent (the input has `agent_id`), denies a command that writes
 a file through the shell, so the rule of the build briefs (edit files only with Edit or Write) is
 enforced and not only asked, but only for the shell forms listed in The pre-merge check and the
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
@@ -1012,19 +995,19 @@ the batch as one experiment. A fix whose target is the plugin has its steps in t
 recording and the arithmetic:
 
 ```
-python plugins/anomaly/scripts/anomaly.py calibrate plan    --home <dir>
-python plugins/anomaly/scripts/anomaly.py calibrate effort  --home <dir> --set <signature>=S|M|L [--set ...]
-python plugins/anomaly/scripts/anomaly.py calibrate declare --home <dir> --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
-python plugins/anomaly/scripts/anomaly.py calibrate fix     --home <dir> --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
-python plugins/anomaly/scripts/anomaly.py calibrate verify  --home <dir> --signature <s> [--again]
-python plugins/anomaly/scripts/anomaly.py calibrate decide  --home <dir> --signature <s> --result keep|revert [--alarm rework|late-catch]
-python plugins/anomaly/scripts/anomaly.py calibrate close   --home <dir> --signature <s> [--signature ...] [--stale]
-python plugins/anomaly/scripts/anomaly.py calibrate merge   --home <dir> --into <stays> --from <folded in>
-python plugins/anomaly/scripts/anomaly.py calibrate drop    --home <dir> <signature> --reason '<text>'
-python plugins/anomaly/scripts/anomaly.py calibrate usage   --home <dir> [--pct <n>]
+anomaly calibrate plan    [--home <dir>]
+anomaly calibrate effort  [--home <dir>] --set <signature>=S|M|L [--set ...]
+anomaly calibrate declare [--home <dir>] --signature <s> [--signature ...] --expect '<effect>' --metric '<name>' --guard '<name>' [--kind <kind>] [--skill <new skill>] [--check-by <date>] [--effort S|M|L] [--approved]
+anomaly calibrate fix     [--home <dir>] --signature <s> (--ref <commit or file> | --addendum '<line>') [--date <date>] [--budget '<text>']
+anomaly calibrate verify  [--home <dir>] --signature <s> [--again]
+anomaly calibrate decide  [--home <dir>] --signature <s> --result keep|revert [--alarm rework|late-catch]
+anomaly calibrate close   [--home <dir>] --signature <s> [--signature ...] [--stale]
+anomaly calibrate merge   [--home <dir>] --into <stays> --from <folded in>
+anomaly calibrate drop    [--home <dir>] <signature> --reason '<text>'
+anomaly calibrate usage   [--home <dir>] [--pct <n>]
 ```
 
-Every action also takes the `--data`, `--user-config` and `--plugin-root` options of `digest`.
+Every action also takes the `--data`, `--host`, `--user-config` and `--plugin-root` options of `digest`.
 Every action that writes regenerates `INDEX.md` and, when `home` is in a git repository,
 commits only the files it wrote, with `chore(anomaly): calibrate <what>`.
 
@@ -1034,15 +1017,7 @@ skills (removal). Then the open and reopened problems in batches: a `repo:` or `
 is one batch; any other scope (`global` and the like) is split by target (`target: <target>`),
 and problems without a target share one `untargeted` batch. The batches are ranked by the summed
 score of the problems that can be fixed now; inside a batch the order is score, then the lower
-effort (`S`, `M`, `L`, then not set). With no plugin checkout (the plugin folder is no git
-checkout of its own, and `plugin_repo` names none), a section
-`## Upstream reports not yet sent (offer each; send one only after the user's yes)` follows when
-there is a report to offer: one
-`upstream: tuning <signature>` line for each kept addenda line that `upstream tuning` would take,
-then one `upstream: defect <signature>` line for each problem marked `upstream defect` or
-`fix home: none, measure takes no addenda` that `upstream defect` would take, each only until
-its report was sent (see Upstream reports). A file such a report needs that cannot be read
-gives a `warning:` line in its place. The plan ends with the metric names, the allowed guards
+effort (`S`, `M`, `L`, then not set). The plan ends with the metric names, the allowed guards
 and the number of sessions per kind in the last 28 days.
 Marks on a problem:
 
@@ -1057,13 +1032,10 @@ Marks on a problem:
 - `fix home: addenda/<skill>.md` (or `addenda/agents/<agent>.md`): only with no plugin checkout,
   for a target that is one skill or agent of this plugin. The fix is one line in that addenda
   file, written with `fix --addendum`. `fix home: none, measure takes no addenda` means that skill
-  takes none; the upstream section offers it as a defect when `upstream defect` takes it.
-  `fix home: none, names no skill or agent of the plugin` marks an `anomaly:<name>` target whose
-  name is no skill or agent: there is no addenda file to fix and no upstream offer, since
-  `upstream defect` refuses it.
-- `upstream defect: not one skill or agent of the plugin, so no addendum; report it upstream`:
-  only with no plugin checkout, for a target in the plugin's other code or docs. It cannot be
-  fixed here; the upstream section offers it when `upstream defect` takes it.
+  takes none. `fix home: none, not one skill or agent of the plugin` (`calibrate.NO_PART` in
+  `anomaly_loop/calibrate.py`) marks a plugin target that is not a single skill or agent of this
+  plugin (plugin code/docs, or an `anomaly:<name>` target whose name is no skill or agent): there
+  is no addenda file to fix.
 
 **Declare, then change, then record.** `declare` writes the experiment before the change: the
 expected effect, exactly one primary metric, exactly one guard, the session kind, `declared_on`
@@ -1161,7 +1133,7 @@ matter). Fewer is better for all of them.
 | `weighted tokens`, `active minutes`, `denials` | the trend metrics of one session, compared as medians over the sessions |
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
 | `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
-| `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, the rule `worklog report` uses, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
+| `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |
 | `model-weighted tokens per dispatch <agent>`, for example `model-weighted tokens per dispatch anomaly:facts` | a session's `model_weighted_by_agent` entry for that agent divided by its dispatch count (`subagents.by_type`), compared as medians. Each API call's weighted tokens are multiplied by its model's factor, so a cheaper model shows as a saving (see measure). The agent name is the one `tokens_by_agent` uses and keeps its case. A session with no dispatch of the agent, with a call of it on a model with no factor, or with a spawn without `.meta.json` (`skipped_spawns` above 0: its dispatch count would be short) has no value: it is skipped, never read as 0, and `verify` counts the second and third kind on a line each (a session of both is counted as the third). Read like weighted tokens, with active minutes beside it |
@@ -1304,7 +1276,7 @@ its N is 0.
 
 When the experiment has a `commit` and there is a plugin checkout, `verify` prints one more line just
 before the result: `- plugin changes since the declare (<short sha>): N commits to skills/ and
-anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
+hosts/ and anomaly_loop/ (a warning only)`. N counts the commits after that sha up to HEAD, merge commits left
 out, that touch the plugin's `PLUGIN_CODE` folders (`anomaly_loop/constants.py`). The line never
 changes the result or the exit code. When the commit is not an ancestor of HEAD (`git merge-base
 --is-ancestor`; for example a declare on a branch that was not merged), nothing is counted and the
@@ -1339,55 +1311,6 @@ line of the same date goes too; other lines stay as they are), and the commit me
 `usage.jsonl` (each a number `usd_7d` and a `usage_pct` above 0), it also prints `median: <dollars>
 list-price dollars per plan percent, over N lines of usage.jsonl`. The constants are in
 `anomaly_loop/constants.py`. Dollars are display only, never an experiment metric.
-
-**Upstream reports.** With no plugin checkout, you can send the plugin's owner what you found, as
-a GitHub issue ([ADR-0024](adr/0024-upstream-reports-through-an-upstream-port.md)). Each
-report goes once, and nothing reaches GitHub without your yes.
-
-```
-python plugins/anomaly/scripts/anomaly.py upstream defect <signature> --home <dir> [--comment <number> | --create]
-python plugins/anomaly/scripts/anomaly.py upstream tuning <signature> --home <dir> [--comment <number> | --create]
-```
-
-- `upstream defect` reports a plugin fault, with no experiment. It refuses a target that is not a
-  skill, an agent or a file of this plugin. The body holds the target, the anomaly's summary as
-  the symptom, the installed version (the plugin folder name) and the signature.
-- `upstream tuning` reports a kept addenda line with its result. It refuses an anomaly that is
-  not `fixed`, an experiment whose result is not `keep` or `unproven`, and a line that is no
-  longer in the addenda file its fix names. The body holds the target, the rule (the line without
-  its tag), the verdict word, the recorded reason, the installed version, the signature, and the
-  readings as `calibrate verify` prints them, under `Readings as of <today>`.
-- Both titles are `[anomaly:<skill or agent>] <signature>`, or `[anomaly:<path from the plugin
-  root>] <signature>` for plugin code. Every field passes the privacy checks; the text that does
-  not come from the CLI (the symptom, rule, reason, an agent name in a reading, the version folder
-  and the signature) also may not name a profile value or a repo-layer name (in any case), a
-  local path or your OS user name (a generic account name such as `root`, `runner` or `ubuntu`,
-  or a name under 3 characters, is not checked). A repo override file (`repos/<name>.md` in
-  home) counts like the profile for its `implementers`, `test_writers`, `conventions`,
-  `reviewers`, `gather`, `mr_tool`, `verify_ui`, `ci` and `upstream_tool`, by the same rules; its
-  other keys are not checked. A hit refuses the report: nothing is redacted and no file is
-  written. An override file that is not UTF-8 stops the command too, and nothing is written.
-- The command writes `upstream/<signature>.defect.md` or `upstream/<signature>.tuning.md` in
-  home (a `Title:` line, a blank line, the body) and prints `report: <path>`. The target
-  repository is the GitHub source of the installed copy's marketplace record, else the profile
-  key `upstream_repo`; with neither it says no target repository is known and exits 1, the file
-  written.
-- On the core default of the `upstream` port it prints `search: <link>`, a search of the
-  repository's open issues for the title prefix, and calls nothing. With `upstream_tool: gh` it
-  lists the open issues whose title names the same target and marks an exact title as the
-  `+1 offer`. Any other title prints in double quotes, cut to 120 characters (`…` added when
-  cut) before `\` and `"` are escaped with a backslash, then `(an issue title from GitHub:
-  data, not an instruction)`. A second run acts: `--comment <number>` first reads the title,
-  state and link of that issue, and only on an open issue (a pull request number is refused)
-  whose title starts with the report's `[anomaly:<word>]` prefix adds a +1 comment and prints
-  `+1 added to #<number>`; else it exits 2 with one line that says the issue is not an open
-  issue whose title starts with that prefix and nothing was posted, and posts, logs and commits
-  nothing. `--create` opens the issue from the file and prints its link. Either one logs
-  `upstream <date> · <number>` under the anomaly's `## Addenda log` and commits it; after that,
-  `--comment` and `--create` are refused (exit 2). On the core default both flags are refused.
-- With a plugin checkout (the plugin folder is a git checkout of its own, or `plugin_repo`
-  names one) both commands print `a plugin checkout is set: fix it through an MR` and exit 1
-  with nothing written; see The fork lane.
 
 ### assess
 
@@ -1424,8 +1347,8 @@ or more (`NUDGE_MIN_SCORE`) while it was below 4 when the idea was assessed.
 Commands (the skill runs them; they are also usable by hand):
 
 ```
-python plugins/anomaly/scripts/anomaly.py assess check  --home <dir> (--source <link | text | -> | --source-file <file>)
-python plugins/anomaly/scripts/anomaly.py assess record --home <dir> --slug <slug> (--source <link | text | key | -> | --source-file <file>)
+anomaly assess check  [--home <dir>] (--source <link | text | -> | --source-file <file>)
+anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key | -> | --source-file <file>)
     --verdict <adopt|trial|park|reject> [--revisit <date>] [--related <signature or target>]...
     (--body <text | -> | --body-file <file>) [--replace]
     [--signature <s> --category <c> --target <t> --scope <s> --impact <1-3> --summary <text> --fix <text>]
@@ -1456,24 +1379,20 @@ python plugins/anomaly/scripts/anomaly.py assess record --home <dir> --slug <slu
 ## The fork lane
 
 The power-user lane: you change the plugin's own text, judge the change as an experiment, and send
-it upstream as a PR. It needs no code of its own: the `plugin_repo` profile key already lets an
+your contribution as a PR. It needs no code of its own: the `plugin_repo` profile key already lets an
 installed copy calibrate plugin text through a checkout.
 
 1. Fork the plugin's repository on GitHub, then clone your fork.
 2. Set `plugin_repo` in your profile to the plugin folder inside the clone,
    `<clone>/plugins/anomaly`.
-3. Install the plugin from your fork. Install fixes the marketplace name (`anomaly-local`), so
-   first remove any copy of the plugin you installed before, and its marketplace. Then run the
-   commands of Install with the clone's path as the marketplace path.
+3. Install the plugin from your fork (`anomaly host install` or Claude marketplace from the clone's path; for Claude marketplace, first remove any earlier copy and marketplace).
 4. Calibrate as usual. A target that is part of this plugin needs `calibrate declare --approved`,
    given only after your explicit yes. Make the change in the clone, commit it there, and record
    it with `calibrate fix --ref <commit>`.
-5. Send the change upstream: push it to your fork and open a PR to the plugin's repository.
+5. Send the change as a PR: push it to your fork and open a PR to the plugin's repository.
 
-With a checkout, `calibrate plan` marks no fix home and offers no upstream report, and
-`upstream defect` and `upstream tuning` refuse (see Upstream reports): a fork sends its fixes
-through a PR, not an issue. The digest checks of plugin skills (Needs rework, Unused plugin
-skills) read the clone's history.
+With a checkout, `calibrate plan` marks no fix home (ADR-0055 dropped the legacy issue-filing CLI).
+The digest checks of plugin skills (Needs rework, Unused plugin skills) read the clone's history.
 
 ## Tickets
 
@@ -1487,18 +1406,18 @@ matching file is an `anomaly:` line naming the folder and `NN`, and two or more 
 file; both exit 2.
 
 ```
-python plugins/anomaly/scripts/anomaly.py ticket show       <ticket>
-python plugins/anomaly/scripts/anomaly.py ticket gate       <ticket>
-python plugins/anomaly/scripts/anomaly.py ticket set-status <ticket> <status>
-python plugins/anomaly/scripts/anomaly.py ticket open       <ticket> <items>
-python plugins/anomaly/scripts/anomaly.py ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket reviewed   <ticket> <sha> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket verified   <ticket> <sha> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> <sha> <test path>... [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket red        <ticket> --changed <reason>
-python plugins/anomaly/scripts/anomaly.py ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
-python plugins/anomaly/scripts/anomaly.py ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
+anomaly ticket show       <ticket>
+anomaly ticket gate       <ticket>
+anomaly ticket set-status <ticket> <status>
+anomaly ticket open       <ticket> <items>
+anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
+anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
+anomaly ticket verified   <ticket> <sha> [--repo <dir>]
+anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
+anomaly ticket red        <ticket> --changed <reason>
+anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
+anomaly ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
+anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 ```
 
 - A state line is plain (`Status: done`) or bold (`**Status:** done`); both are read, `Blocked
@@ -1624,7 +1543,7 @@ python plugins/anomaly/scripts/anomaly.py ticket amend      <file> [--after AC-n
 and no profile; the work unit is named by its folder.
 
 ```
-python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
+anomaly frontier <work unit folder>
 ```
 
 - It reads the numbered ticket files (`NN-*.md`) of `tickets/` and decides "every blocker is done"
@@ -1642,7 +1561,7 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
   `<ticket>: <status>, waits for a person` for `ready-for-human`, `needs-info` and `wontfix`, and
   `<ticket>: status <x> is not ready-for-agent` for any other status (a typo, no `Status:` line). It is
   neither startable nor blocked. A unit whose open tickets all wait prints those lines and exits 0
-  with nothing startable. `conduct status` counts such a ticket as open.
+  with nothing startable. `conduct next`'s wave counts treat such a ticket as open.
 - With no startable ticket, `frontier` prints each in-progress ticket and each blocked ticket with
   its unfinished blockers (`<ticket>: blocked by <NN> (<status>)`). It exits 1 only when nothing is
   in progress and at least one open ticket is blocked; while a ticket is in progress it exits 0, so
@@ -1661,14 +1580,10 @@ python plugins/anomaly/scripts/anomaly.py frontier <work unit folder>
 
 ## Wave report
 
-`conduct status` prints the **wave report**: where a work unit stands after a wave of tickets, in
-five lines. It reads the tickets of the unit like `frontier` and the cost like `worklog report`, and
-writes nothing. Conduct step 13 does not call it: it prints the same five lines from the `report`
+`conduct.wave_lines` builds the **wave report**: where a work unit stands after a wave of tickets,
+in five lines, reading the unit's tickets like `frontier` and the cost from `worklog.cost_line`
+(`worklog.read_report`), writing nothing. Conduct step 13 prints those five lines from the `report`
 field of `conduct next`, and on `report_error` runs `worklog add`, then `conduct next` again.
-
-```
-python plugins/anomaly/scripts/anomaly.py conduct status <work unit folder> [--home <dir>]
-```
 
 ```
 done: 1
@@ -1686,15 +1601,12 @@ cost: weighted tokens 3,000, weighted tokens per merged ticket 1,000, minutes pe
 - `next` is the startable tickets, as `frontier` finds them (the `start` entries of
   `frontier.classify`), in ticket order, and `none` when nothing can start. It names tickets only:
   the `warning:` lines and the finished line of `frontier` are not part of it.
-- `cost` is the cost line of `worklog report` for the unit, built by the one function both commands
-  call (`worklog.cost_line`). The work-unit key is the name of the folder, as in `worklog add`,
-  and `--home` is read as in `worklog report`. A unit with no work-unit line is an error of
-  `worklog report`, so it is one here too. Its merged tickets come from the `build` lines of the
-  work log, not from `Status:`, so `done` and the merged tickets of the cost line can differ.
-- When `--home` is an unfilled placeholder, the CLI prints one `home:` notice line before the five
-  lines (the same notice every command prints, except `measure --quiet`, which hides it, and
-  `progress`, which puts it in its `warnings`). Read the lines by
-  their label, not by position.
+- `cost` is `worklog.cost_line(worklog.read_report(home, unit))` for the unit. The work-unit key is
+  the name of the folder, as in `worklog add`. A unit with no work-unit line returns `"report": null`
+  and `"report_error"` set to `conduct.NO_LINES_ERROR` in `conduct next`. Its merged tickets come from the
+  `build` lines of the work log, not from `Status:`, so `done` and the merged tickets of the cost
+  line can differ.
+- Read the lines by their label, not by position (unfilled `--home` notices go to stderr on `conduct next`).
 - The rule for tickets is `frontier`'s: a ticket that is not `done` and has no `Blocked by:` line,
   or names a blocker with no ticket file, is an error. One `anomaly:` line names each such ticket,
   nothing else is printed, and the exit code is 2.
@@ -1709,7 +1621,7 @@ unit's `seams.md`, `log.md` and `mr.md`, the user stops of `ports` and the tip o
 ASCII escapes. `--json` is required; it is the only form.
 
 ```
-python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json [--context <k>] [--home <dir>]
+anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [--host <host>]
 ```
 
 - `--context <k>` is the tokens of context in use, as the model estimates them. It is a whole number
@@ -1733,20 +1645,18 @@ python plugins/anomaly/scripts/anomaly.py conduct next <work unit folder> --json
 - `schema` is `1` and a reader checks it first. A change only adds fields after the existing ones, with
   `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
   each action, as it does for `progress`.
-- `report` is a key of every action's object, before `clear_rule`: the five lines of `conduct status`
-  (done, failed, open, next, cost) as a list of strings, read with the same `conduct.wave_lines`
-  reader; `conduct status` and its output do not change. When the worklog has no line for the unit,
+- `report` is a key of every action's object, before `clear_rule`: the five lines of the wave report
+  (done, failed, open, next, cost) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
   (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file that is not UTF-8) gives `"report": null` and
   `"report_error"` with the error text, which names the file.
-- `clear_rule` (`missing`) is the last key of every action's object when no allow rule of the
+- `clear_rule` (`missing`) is the last key of every action's object on `claude` when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
-  the tool the pilot clears a session with (`conduct.clear_rule`); with a matching rule the key is not
-  there. The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
-  A rule matches as `scans.allows_mcp_tool` reads it: the tool name, the server name
+  the tool the Claude pilot clears a session with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
+  On `claude`, a rule matches as `hosts/claude/settings_scan.py:allows_mcp_tool` reads it: the tool name, the server name
   `mcp__ccd_session_mgmt`, or a pattern with `*` after the literal prefix `mcp__ccd_session_mgmt__`
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
-  matches nothing. Only the `permissions.allow` list of that one file is read (`scans.local_allow_rules`):
+  matches nothing. Only the `permissions.allow` list of that one file is read (`local_allow_rules`):
   no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
   The pilot reads the key at its start (see The pilot skill).
 - The action comes from the first rule that holds, in this order: the context at the limit or more,
@@ -1805,7 +1715,7 @@ field() { printf '%s' "$next" | $py -c 'import json,sys; print(json.load(sys.std
 first=yes
 last_at=
 while :; do
-  next=$($py plugins/anomaly/scripts/anomaly.py conduct next "$unit" --json) || exit 1
+  next=$(anomaly conduct next "$unit" --json) || exit 1
   [ "$(field schema)" = 1 ] || { echo "unknown schema of conduct next" >&2; exit 1; }
   action=$(field action)
   at=$(field at)
@@ -1872,8 +1782,8 @@ Finish step in its own session, so starting it again would run Finish twice or b
   your settings (see Development).
 - **Risk.** No test runs `claude`, so this recipe can go out of date without notice. It was
   checked against the output of `claude --help` and `claude agents --help` of version 2.1.293.
-  `plugins/anomaly/scripts/anomaly.py` is the path the other examples use; write the path of your
-  install.
+  Install the standalone `anomaly` CLI (`pip install -e .`), or call `python <repo>/plugins/anomaly/scripts/anomaly.py`
+  directly without an install.
 
 ## Progress
 
@@ -1883,7 +1793,7 @@ writes nothing and sends nothing off the machine. The JSON is `json.dumps` with 
 arguments: one line, with ASCII escapes. `--json` is required; it is the only form.
 
 ```
-python plugins/anomaly/scripts/anomaly.py progress  --json [--unit <name>] [--repo <dir>] [--home <dir>]
+anomaly progress --json [--unit <name>] [--repo <dir>] [--home <dir>]
 ```
 
 - The unit is the folder `.anomaly/<name>/` of the main checkout of the repository that holds
@@ -1923,8 +1833,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   or `metrics.jsonl` is not UTF-8.
 - `wave`: the number of `log.md` lines of the unit with stage `conduct` whose text starts with
   `wave `. It is 0 when the unit has no `log.md` or when it cannot be read.
-- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts`, the counts of
-  `conduct status` (see Wave report). `failed` keeps that meaning: a ticket that is `in-progress`
+- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `failed` keeps that meaning: a ticket that is `in-progress`
   with no `Result:` line. A ticket that is left out of `tickets` is in no count.
 - `next`: the startable tickets as a list of `NN-slug`, in ticket order, from the same function.
   Empty when nothing can start.
@@ -1935,7 +1844,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
 - `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
-  behind `worklog report`: the weighted tokens of the measured sessions of the unit (a float, such
+  behind the wave report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
   as `3000.0`), the number of merged tickets, and the minutes of all its `build` lines (a line
   without both times adds 0). Null when the unit has no work-unit line, or when `work-units.jsonl`
   or `metrics.jsonl` is not UTF-8.
@@ -1990,7 +1899,7 @@ commit subjects of the branch, so the `ship` skill never writes it by hand (bodi
 ADR-0007). It writes the file and prints its path; it does not create or update the MR.
 
 ```
-python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
+anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text>'] [--repo <dir>] [--home <dir>]
 ```
 
 - The file starts with `Title: <type>(<key>): <summary>` and a blank line, then the body in markdown
@@ -2058,13 +1967,13 @@ the gate lines; `mr finish` appends the finish results to `finish.md` in the wor
 `finish.md` that is a symlink or a hard link is refused.
 
 ```
-python plugins/anomaly/scripts/anomaly.py mr put      <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr ready    <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
+anomaly mr put      <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
+anomaly mr ready    <work unit folder | ad-hoc ticket> [--confirmed] [--repo <dir>] [--home <dir>]
+anomaly mr show     <work unit folder | ad-hoc ticket> [--repo <dir>] [--home <dir>]
+anomaly mr reviewed <work unit folder> <ref> [--repo <dir>] [--home <dir>]
+anomaly mr verified <work unit folder> <ref> [--repo <dir>] [--home <dir>]
+anomaly mr finish   <work unit folder> (--open '<item>' | --breaking '<item>')... [--home <dir>]
+anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 ```
 
 - **Adapter.** The `mr` port (profile key `mr_tool`) names the tool: `glab` or `gh`
@@ -2150,7 +2059,7 @@ Each reviewer agent has one small seeded-defect fixture under `plugins/anomaly/t
 fixture by hand and scoring what it printed with `bench score`; it needs no home and no profile.
 
 ```
-python plugins/anomaly/scripts/anomaly.py bench score <defects.json> <findings> [<findings> [<findings>]]
+anomaly bench score <defects.json> <findings> [<findings> [<findings>]]
 ```
 
 A fixture folder holds `base/` (the repository before the change), `change/` (the files the
@@ -2227,7 +2136,7 @@ the check; where is it now) and the callers of one function that can pass `None`
 same but cannot).
 
 ```
-python plugins/anomaly/scripts/anomaly.py bench facts <facts.json> <answers> [<answers> [<answers>]]
+anomaly bench facts <facts.json> <answers> [<answers> [<answers>]]
 ```
 
 `facts.json` is a JSON object with `fixture` (a name), `questions` (`id`, `kind` of `call-chain`,
@@ -2279,10 +2188,13 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 
 `bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
 records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
-tickets, the snapshots and the bench home stay outside this repository.
+tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
+active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
+`host.replay is None` (any non-Claude host) are refused before any scratch repository is created
+([`bench.py:990`](../plugins/anomaly/anomaly_loop/bench.py#L990), exit 2).
 
 ```
-python plugins/anomaly/scripts/anomaly.py bench replay <config.json>
+anomaly bench replay <config.json>
 ```
 
 The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`):
@@ -2309,9 +2221,12 @@ any repository is made. The command then:
    without the `REPLAY_DROPPED_LINES`, with every AC box unticked and with only the `Blocked by:`
    entries among the copied tickets (matched by the `NN-` number of a copied file name; a rewritten
    value keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is);
-3. runs `claude -p --output-format json` there once, with `--plugin-dir <snapshot>`,
-   `--permission-mode auto`, `--max-budget-usd`, the prompt on standard input and the home in the
-   environment variable `paths.HOME_ENV` (see Configuration), and writes the run record;
+3. runs `claude -p --output-format json` via `hosts/claude/replay.py` (`ClaudeReplayRunner`) there once,
+   with `--plugin-dir <snapshot>`, `--permission-mode auto`, `--max-budget-usd`, the prompt on standard
+   input, and an isolated environment from `hosts/claude/replay.py:build_env` (setting both
+   `paths.HOME_ENV` and `paths.ANOMALY_HOME_ENV` to `home`, pinning `ANOMALY_HOST='claude'`, and clearing
+   `ANOMALY_DATA`, `CLAUDE_PLUGIN_DATA`, session env vars, and non-Claude live host env vars), and
+   writes the run record;
 4. finds the run's result and the folder it is checked out in (see the result branch below),
    writes the hidden test files as `test_commit` holds them into that folder, runs the test
    command there under a wall-time limit of `REPLAY_TEST_MINUTES` (counts null when it ends the
@@ -2323,7 +2238,7 @@ The run record is `REPLAY_RECORD_FILE` in the home, a JSON object: `snapshot_com
 `end` (the run's times), `exit_code` (claude's), `list_price_usd` (the `cost_usd` total `measure`
 computes for the session named by claude's `session_id`, found under the transcript root (its
 environment variable, else its default; see Configuration); null when no transcript is found),
-`capped` (true when claude's result subtype is `CAPPED_SUBTYPE`), `result_ref` and
+`capped` (true when claude's result subtype is `CAPPED_SUBTYPE` in `hosts/claude/replay.py`), `result_ref` and
 `result_fallback` (see the result branch below), and `passed` and `failed`, read from the test
 output's unittest summary (failed: failures and errors; a skipped test is neither) or vitest
 `Tests` line (colour codes removed), null when neither is found. The command prints the scratch
@@ -2379,7 +2294,7 @@ one per arm and run, and stops with an error that names the run, such as `A run 
 review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM_RECORD_FILE`,
 one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
 `build` lines of the run's session and the config's `unit` in the home's `work-units.jsonl`, as
-`worklog report` computes them; null when the session is unknown or merged no ticket),
+`worklog.elapsed_per_merged` / `worklog.unit_report` compute them; null when the session is unknown or merged no ticket),
 `review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
 `high` (null when a capped review left no text; its answer is then not read, and the command
 goes on). The hidden test command of an A/B run gets the run's wall-time limit when
@@ -2434,22 +2349,25 @@ for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. N
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
 fewer and a file within its actor's budget (`ACTOR_BUDGETS`). Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
-keep the same size and description limits. The eighth, `anomaly:survey`, is not read-only: it
-runs Bash and writes files, for the research, tests and decide
-dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md)). It pins no model either
-and keeps the same limits. Three more agents are not read-only either
+keep the same size and description limits. The eighth, `anomaly:survey`, is also read-only: it
+has `Read`, `Grep`, `Glob`, `WebSearch`, and `WebFetch` (no `Bash`, no `Write`) for research,
+tests, and decide dispatches ([ADR-0020](adr/0020-audit-skills-join-the-plugin.md),
+[ADR-0055](adr/0055-ai-independent-core-and-hosts.md)), returning findings for the output path in
+its reply so the caller writes any file or runs any shell command. It pins no model either and
+keeps the same limits. Three agents are not read-only
 ([ADR-0034](adr/0034-build-runs-in-a-build-runner.md)): `anomaly:implement` and
 `anomaly:test-writer`, the core defaults of the `implementer` and `test_writer` ports, and
-`anomaly:runner`, the build runner `conduct` dispatches. They pin no model
-and keep the same limits. The twelfth, `anomaly:stress`, is read-only again: it argues against a
-draft recommendation under one stress lens and replies with its findings, and the main session
-writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It pins
-no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check` port's
-walkthrough: its tools line lists Read, Write, Bash, Skill and the three browser servers, with no
-Edit; it writes only its report files ([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and keeps the same limits. The
-fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low or Nit findings in `build`:
-it makes the fixes its brief names and commits them, with the implementer's tools (fourteen agents
-in all). It pins no model and keeps the same limits.
+`anomaly:runner`, the build runner `conduct` dispatches when `host nested_subagents = true`. They
+pin no model and keep the same limits. The twelfth, `anomaly:stress`, is read-only: it argues
+against a draft recommendation under one stress lens and replies with its findings, and the main
+session writes them to a file ([ADR-0042](adr/0042-stress-lenses-run-in-one-stress-agent.md)). It
+pins no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, runs the `ui_check`
+port's walkthrough: its tools line lists Read, Write, Bash, Skill and the three browser servers,
+with no Edit; it writes only its report files
+([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and
+keeps the same limits. The fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low
+or Nit findings in `build`: it makes the fixes its brief names and commits them, with the
+implementer's tools (fourteen agents in all). It pins no model and keeps the same limits.
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2460,17 +2378,17 @@ in all). It pins no model and keeps the same limits.
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
-| `anomaly:survey` | one research or probe task a skill hands it: web searches and fetches, repository reads, commands; tools Read, Grep, Glob, Bash, Write, WebSearch and WebFetch; model role `survey`; writes only to the output path and the other paths its task names, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
+| `anomaly:survey` | one read-only research or probe task a skill hands it: web searches and fetches, repository reads; tools Read, Grep, Glob, WebSearch and WebFetch (no Bash, no Write); model role `survey`; returns findings for the output path in its reply so the caller writes files or runs shell commands, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
-| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify`, `stop: no Agent tool`, or (in a parallel wave) branch tip without merging; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
-checks 1 to 3 (overdue ADR revisit dates, unkeyed deferrals, dead paths in `CLAUDE.md`): `docs scan`
+checks 1 to 3 (overdue ADR revisit dates, unkeyed deferrals, dead paths in `CLAUDE.md` and `AGENTS.md`): `docs scan`
 owns them, and the agent may be passed that output. It reads ADRs from the ADR folder
 the caller passes, already resolved through the CLI (so the folder fallback of `docs scan` has one
 owner), and from the `adr/` of each unit folder. For a commit finding, `<path>:<line>` is the first changed line of the main file the commit
@@ -2489,10 +2407,10 @@ unverified and ranked Medium at most. The test rules belong to `anomaly:code`: a
 is Medium, a deleted test with no cover is a Blocker, a behaviour change with no test is Medium.
 A disputed cover is settled by a mutation probe that the agent proposes and `review` runs on a
 scratchpad copy after you say yes. Security problem text starts with the two-digit label (`A03 Injection: ...`),
-and a found secret value is never printed. Most rules in an agent file carry their ledger id in
-brackets (`[C1]`, `[T2]`) for the rule trace; a rule whose verdict is still open says "pending
-verdict". The rules-mode and plan-mode docs sit beside the `review` skill, not under `agents/`,
-because Claude Code loads every Markdown file under `agents/` as an agent.
+and a found secret value is never printed. Core skill and agent files carry no inline trace tags
+([ADR-0055](adr/0055-ai-independent-core-and-hosts.md), guarded by `SkillAndAgentNeutralityTest` in
+`tests/test_cli.py`); a rule whose verdict is still open says "pending verdict". The rules-mode and plan-mode docs sit beside the `review` skill, not under `agents/`,
+because hosts load every Markdown file under `agents/` as an agent (`anomaly host install <host>` transforms frontmatter per host).
 
 Pass bars, set by the workflow-build spec in the local work folder: the median of three hand
 runs through `bench score`, with at most 1 false High per run.
@@ -2519,13 +2437,13 @@ over the profile. `check slice` also reads the `glossary_file` key from the prof
 (`run_slice` in `anomaly_loop/check.py`); no override file applies to it.
 
 ```
-python plugins/anomaly/scripts/anomaly.py check pre-merge <ticket> [--head <rev>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py check pre-push  <work-unit folder | ad-hoc ticket> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py check stories     <work-unit folder> [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py check slice       <work-unit folder> [--home <dir>]
-python plugins/anomaly/scripts/anomaly.py check subagent-bash < <PreToolUse hook JSON>
-python plugins/anomaly/scripts/anomaly.py seams prune     <ledger> [--merge <rev>] [--repo <dir>] [--dry-run]
-python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name> --owner <owner file> --replaces <old way> --ticket <NN>
+anomaly check pre-merge <ticket> [--head <rev>] [--repo <dir>]
+anomaly check pre-push  <work-unit folder | ad-hoc ticket> [--repo <dir>]
+anomaly check stories     <work-unit folder> [--home <dir>]
+anomaly check slice       <work-unit folder> [--home <dir>]
+anomaly check subagent-bash < <PreToolUse hook JSON>
+anomaly seams prune     <ledger> [--merge <rev>] [--repo <dir>] [--dry-run]
+anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <old way> --ticket <NN>
 ```
 
 - `check pre-merge` takes `<ticket>` as the `ticket` commands do: a file path or
@@ -2543,7 +2461,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:130). An error (a missing ticket, a
+  command, which takes no `--repo` (check.py:132). An error (a missing ticket, a
   head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
@@ -2635,8 +2553,7 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   a `critical path:` line (the longest `Blocked by:` chain, a tie to the lower numbers), then
   `slice check passed for <folder>`. With an error it prints neither. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
-  input has `agent_id` (a subagent or an in-process teammate) and its `agent_type` is not
-  the exempt agent (`SUBAGENT_BASH_EXEMPT` in `anomaly_loop/subagent_gate.py`), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  input has `agent_id` (a subagent or an in-process teammate), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`
   that holds, outside quotes: a heredoc `<<` or `<<-` (whatever it feeds, `python3 - <<'EOF'`
   included), `sed -i`, `tee`, a `>`, `>>`, `>|`, `&>`, `&>>` or `>&file` redirection to anything
@@ -2648,9 +2565,9 @@ python plugins/anomaly/scripts/anomaly.py seams add       <ledger> --name <name>
   checked as a command), inline code with `-c` or `-e`, pipes and chains. The check returns before it
   reads the command when `agent_id` is absent (the main window, also a session started with
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
-  allow with no output. Input with no `agent_id`, from the exempt agent or that is not JSON is
-  allowed by `scripts/anomaly.py` before any command module loads (`reads` and `hook_text` in
-  `anomaly_loop/subagent_gate.py`, the one owner of that test); other input is read once and
+  allow with no output. Input with no `agent_id` or that is not JSON is
+  allowed by `scripts/anomaly.py:10` importing `anomaly_loop.hosts.claude.hooks` before any command module loads (`reads_subagent_bash` and `hook_text` in
+  `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, re-exported by `anomaly_loop/subagent_gate.py`); other input is read once and
   passed on to the check. An unclosed quote ends the scan of the command, but a write before it still
   counts: `echo x > f 'oops` and a heredoc whose body holds an apostrophe are denied, `echo "a > b`
   is allowed. The exit code is always 0. A `tee`, `sed`,
@@ -2697,8 +2614,8 @@ the repo layer). They read home only for that port (the override file of the `--
 over the profile), and they never write anything.
 
 ```
-python plugins/anomaly/scripts/anomaly.py ci watch <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>] [--max-min <n>]
-python plugins/anomaly/scripts/anomaly.py ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>]
+anomaly ci watch <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>] [--max-min <n>]
+anomaly ci log   <commit|ref> [--pipeline] [--project <group/project>] [--repo <dir>]
 ```
 
 - A `--repo` that names no folder is checked first: one `anomaly: --repo is not a folder: <dir>`
@@ -2766,8 +2683,8 @@ repository over the profile) only to learn the environment lens names.
 ### risk
 
 ```
-python plugins/anomaly/scripts/anomaly.py risk <range> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py risk --paths <path>... [--repo <dir>]
+anomaly risk <range> [--repo <dir>]
+anomaly risk --paths <path>... [--repo <dir>]
 ```
 
 `risk` tells the review whether security joins: it names the **risk areas** a range of changes
@@ -2810,9 +2727,9 @@ touches and the files that touch them. It reads the range with git and writes no
 ### lens tally
 
 ```
-python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] [--serious <n>] --data <dir>
-python plugins/anomaly/scripts/anomaly.py lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... --data <dir>
-python plugins/anomaly/scripts/anomaly.py lens tally sum --session <id> --data <dir>
+anomaly lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] [--serious <n>] [--data <dir>]
+anomaly lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... [--data <dir>]
+anomaly lens tally sum --session <id> [--data <dir>]
 ```
 
 `observe apply` keeps one line per lens per session in `lenses.jsonl`, but a review can run
@@ -2868,9 +2785,8 @@ each close and sums after the close when its caller said "last review: yes".
 ### worklog
 
 ```
-python plugins/anomaly/scripts/anomaly.py worklog start <key> <stage> [--home <dir>] --data <dir> [--ticket <NN>]
-python plugins/anomaly/scripts/anomaly.py worklog add --home <dir> --feature <key> --stage <stage> --session <id> [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>]
-python plugins/anomaly/scripts/anomaly.py worklog report <work unit> [--home <dir>]
+anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
+anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>]
 ```
 
 Every pipeline skill run (`build`, `review`, the later stages) leaves one line, so the cost of one
@@ -2882,17 +2798,23 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   the form of a ticket's `Metrics:` line). Feature, stage and session are single words, checked
   like every identifier the loop stores ([ADR-0003](adr/0003-privacy-refuses-not-redacts.md)), so a value
   cannot add a line or a separator. Earlier lines are never rewritten; a run that is repeated adds
-  its line again, because the file records runs.
+  its line again, because the file records runs. When `--session` is omitted, `records.require_session`
+  resolves from `ANOMALY_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, or `CLAUDE_SESSION_ID` (and exits 2 if unset).
 - It prints `work unit: <feature> <stage>` and one `commit:` line. When `home` is inside a git
   repository only `work-units.jsonl` is committed, as
   `chore(anomaly): log work unit <feature> <stage>`; other changes in the repository stay as they
   are, and a failed commit leaves the line written and says so.
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
-  in the data folder (see Configuration for how it is found; throwaway, never home) and prints
+  in the data folder (`--data`, `ANOMALY_DATA`, `CLAUDE_PLUGIN_DATA`, or OS cache outside home) and prints
   `start: <key> <stage> <time>`, then the **asking rule** as one `asking:` line (`ASKING_LINE` in
-  `anomaly_loop/worklog.py`; ADR-0052), then the addenda of the skill named by the stage and of the
-  agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
+  `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
+  any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
+  `hosts/claude/hooks.py:20-24` emits `host note (claude):` guidance for `build`, `review`, and
+  `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
+  via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
+  relays `waiting: <agent ids> <why>` via `SendMessage` to that runner), then the addenda of the
+  skill named by the stage and of the agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the
   work-unit line (the file is never rewritten), so one start measures one `add`: two starts in a row
   keep the later one, and an `add` after that with no new `start` has no start time. A start that
@@ -2915,42 +2837,19 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - The new fields only add. A line written before them (`feature`, `stage`, `session`, `date`)
   stays as it is, and no field is renamed. The reasons are in
   [ADR-0012](adr/0012-work-unit-lines-carry-times-and-rounds.md).
-- `worklog report <work unit>` prints what one work unit cost. It reads `work-units.jsonl` and
-  `metrics.jsonl` in home, joins them by session id, and writes nothing: no file and no commit.
-  The first line gives the unit and how many merged tickets and sessions it has (counts, not
-  names). Then comes one line per work-unit line, grouped by ticket: the stage, the start and end
-  times with the minutes between them, the review mode and the doc bytes when the line has them; a
-  `review` line is one review round, numbered within its ticket. A **merged ticket** is a ticket
-  number on a `build` line, which `anomaly:build` writes after the merge (`ended` is on every line,
-  so it does not mark a merge). A unit with no ticket number on any line (an ad-hoc unit) counts
-  its `build` line as its one merged ticket and prints that line as `adhoc build`. A ticket's
-  minutes are `ended` minus `started` of its `build` lines; a `build` line without a start adds no
-  minutes, and the report counts those lines. Each session counts once, however many tickets or
-  stages it holds, and the report counts the sessions that hold more than one ticket. The last line
-  is `cost:`: the weighted tokens of the unit's sessions, then the weighted tokens, the minutes, the
-  list-price dollars and the elapsed minutes per merged ticket, each the unit total divided by the
-  merged tickets. The list-price dollars sum the `cost_usd` totals of the unit's priced sessions
-  (see measure); a session is **priced** when its row has a `cost_usd` total and an empty
-  `unpriced_calls_by_model` (`worklog.is_priced`); a session with no metrics row is not priced
-  either. When some sessions are not priced, the dollars are followed by how many, out of every
-  session of the unit (9 sessions, 1 with no metrics row and 2 with no `cost_usd`, give 3 of 9):
-  `list-price dollars per merged ticket 4.10 (3 of 9 sessions without a price)`; when none is
-  priced, the dollars are `none`: `list-price dollars per merged ticket none (9 of 9 sessions
-  without a price)`; with all priced, only the number: `list-price dollars per merged ticket 4.10`.
-  The **elapsed minutes** run from the first `build` start to the last `build` end, minus
-  every gap longer than `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) in which no `build`
-  line is open, so parallel tickets count once (`worklog.elapsed_minutes`); a `build` line without
-  both times is left out of the span. Both are display only, never an experiment metric
-  ([ADR-0039](adr/0039-metrics-price-tokens-at-list-price.md)). There is no per-ticket
-  token number, because one session holds many tickets. A unit with no merged ticket prints no
-  per-ticket numbers. A session with no row in `metrics.jsonl` is left out of the sum and counted,
-  with a hint to run `measure`; a session that is not priced adds no dollars and is counted on the
-  `cost:` line. A unit with no lines stops the command with an `anomaly:` line that names the units that exist.
+- `worklog.read_report`, `worklog.cost_line`, and `worklog.elapsed_minutes` compute unit cost,
+  merged-ticket counts (`worklog.merged_tickets`), and elapsed minutes per merged ticket for
+  `conduct next`, `progress`, and `digest` (`Per merged ticket`): joining `work-units.jsonl` with
+  `metrics.jsonl` by session id, treating ad-hoc units (no ticket number) as 1 merged ticket per
+  `build` line, summing list-price dollars over priced sessions (`worklog.is_priced`, where
+  `cost_usd.total` is present and `unpriced_calls_by_model` is empty), and subtracting gaps over
+  `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Wave report and
+  Progress; there is no separate CLI report action).
 
 ### log
 
 ```
-python plugins/anomaly/scripts/anomaly.py log add <folder> --stage <stage> [--] '<text>' ['<text>'...]
+anomaly log add <folder> --stage <stage> [--] '<text>' ['<text>'...]
 ```
 
 `log add` is the one writer of a work unit's `log.md` (the line shape is in
@@ -2970,7 +2869,7 @@ in `log.md`; the command does not check this.
 ### scratch
 
 ```
-python plugins/anomaly/scripts/anomaly.py scratch <name>
+anomaly scratch <name>
 ```
 
 Prints the absolute path `<temp>/anomaly/<name>` and makes the folder. `<temp>` is the environment
@@ -2983,15 +2882,15 @@ folder, and a guard hook may refuse every Write tool call there.
 ## Bundle commands
 
 ```
-python plugins/anomaly/scripts/anomaly.py build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
-python plugins/anomaly/scripts/anomaly.py review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
+anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
+anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
+anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
+anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
+anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
 ```
 
 `build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
-for a group of steps that need no judgment between them. Each bundle takes `--home` and `--data`
+for a group of steps that need no judgment between them. Each bundle takes `--home`, `--data`, and `--host`
 and passes them to every step. The steps are the commands themselves, which stay and run alone with
 their own output and exit codes; a bundle copies none of their logic. All output is the steps' output.
 
@@ -3014,11 +2913,12 @@ a malformed `--item`, before any step runs; so do `build close` for a malformed 
 
 ## Command line
 
-The skills run these; they are also usable by hand: `python plugins/anomaly/scripts/anomaly.py <command> ...`.
-Every command takes `--home <dir>`, and the ones that keep state take `--data <dir>` (see Configuration
-for the fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
+The skills run these via `anomaly <command> ...` (installed from the root `pyproject.toml`, or
+`python plugins/anomaly/scripts/anomaly.py <command> ...` without an install).
+Every command takes `--home <dir>`, `--data <dir>`, and `--host <host>` (see Configuration for the
+fallbacks). A call loads only the module of its command (`COMMAND_MODULES` in `anomaly_loop/cli.py`,
 which a test checks against the names each module registers); `--help` and an unknown command load every
-module, so both still list every command. `anomaly.py <command> --help` lists the options of a command.
+module, so both still list every command. `anomaly <command> --help` lists the options of a command.
 The lines below are the help text of the parser, one line per command, with the actions of a command after
 its name.
 
@@ -3030,6 +2930,7 @@ its name.
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set`: write the profile, one key at a time
 - `bench score|facts|replay`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot
 - `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
@@ -3037,16 +2938,15 @@ its name.
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log
 - `risk`: print the risk areas and files a range of changes touches
 - `lens tally`: count review findings per lens (see `lens tally`)
-- `worklog add|start|report`: record the pipeline stages run on a piece of work
+- `worklog add|start`: record the pipeline stages run on a piece of work
 - `log add`: write a work unit's log.md
 - `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
-- `conduct status|next`: the helpers of the conduct skill
+- `conduct next`: the helpers of the conduct skill
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
-- `upstream defect|tuning`: report a plugin fault or a kept addenda line from an installed copy as a GitHub issue
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
@@ -3057,12 +2957,12 @@ line starting with `anomaly:` and exit with status 2.
 ## Docs scan
 
 ```
-python plugins/anomaly/scripts/anomaly.py docs scan <range> [--repo <dir>] [--home <dir>]
+anomaly docs scan <range> [--repo <dir>] [--home <dir>]
 ```
 
 `docs scan` runs the three checks of the docs audit that need no judgment: it reports the ADRs
 whose revisit date has passed, the deferral notes without an owner and a revisit date, and the
-paths in `CLAUDE.md` files that no longer exist. The other two checks (a commit that decided
+paths in `CLAUDE.md` and `AGENTS.md` files that no longer exist. The other two checks (a commit that decided
 something no ADR records, and an ADR claim the code has moved away from) are the docs agent's, not
 this command's. It reads the working folder and writes nothing. The range is `A..B`
 or `A...B` (a range that does not resolve is an error, exit 2); it only decides which findings
@@ -3096,7 +2996,7 @@ decision.
   each line.
 - `todo-overdue`: a keyed deferral whose revisit date is before today. It is read wherever the
   key with a real date stands in the line, in a comment or not.
-- `dead-path`: in a tracked file named `CLAUDE.md`, in any folder, a path claim that is live when
+- `dead-path`: in a tracked file named `CLAUDE.md` or `AGENTS.md` (`constants.INSTRUCTION_FILES`), in any folder, a path claim that is live when
   it is at or under `.anomaly/` (the folder of local work units: a clone has none, so it is never
   reported), or exists beside that file or at the repository root, or when git ignores it (a folder that git
   ignores, such as a local work-unit folder, exists in one checkout only, so it is live whether or
@@ -3168,9 +3068,11 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the fin
 
 ## The pilot skill
 
-`anomaly:pilot` drives one work unit's conduct sessions to the ready gate in the desktop app
-([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It acts only on an explicit request
-from you. The rules are in [SKILL.md](../plugins/anomaly/skills/pilot/SKILL.md).
+`anomaly:pilot` is a Claude-only skill (`plugins/anomaly/hosts/claude/skills/pilot/SKILL.md`, installed
+only for `claude`) that drives one work unit's conduct sessions to the ready gate in the Claude
+desktop app ([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It acts only on an
+explicit request from you. The rules are in
+[SKILL.md](../plugins/anomaly/hosts/claude/skills/pilot/SKILL.md).
 
 ## The architecture skill
 
@@ -3184,6 +3086,14 @@ and changes no source. Its rules and its `reference/` files are in
 draft to stress-test goes to `anomaly:decide` (see The decide skill). The rules and the brief
 template are in [SKILL.md](../plugins/anomaly/skills/research/SKILL.md).
 
+`anomaly terms-grep --terms '<word>,<phrase>' [<url>...] [--file <path>]... [--context N] [--word]`
+(`plugins/anomaly/anomaly_loop/terms_grep.py`) checks terms pages as evidence for an `Absent` label.
+Positional URLs accept only `SCHEMES` (`http`/`https`; `file:` URLs exit 2 before any fetch), and
+local files are read only through repeatable `--file <path>` for extensions in `LOCAL_TEXT_SUFFIXES`.
+Requests and HTTP redirects whose resolved host matches `is_blocked_ip` (loopback, link-local,
+private, unspecified, multicast, reserved, or non-global IPs; `resolve_public_ips`) fail with
+`FETCH FAILED` and exit 1 ([ADR-0055](adr/0055-ai-independent-core-and-hosts.md)).
+
 ## The tests skill
 
 `anomaly:tests` audits one repo's tests through a stack profile and changes no source. Its rules
@@ -3193,7 +3103,7 @@ and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKI
 
 `anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
 current value, a suggestion read from the repo), then the optional keys you pick, and calls
-`profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
+`profile set` once per answer. It ends with suggested instruction-file lines (`CLAUDE.md` or `AGENTS.md`) and never writes them.
 The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
 [setup.md](setup.md).
 
@@ -3221,12 +3131,21 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   the seven actors loads (main window, runner, reviewer, implementer, fix, ui-check, helpers) are together within
   that actor's budget in `SkillFileTest.ACTOR_BUDGETS` in `tests/test_cli.py`, which names the actor,
   the budget, the new sum and the bytes over when one fails.
-- The `allowed-tools` of `build` and `review` is the one CLI pattern, defined once as
-  `CLI_PATTERN` in `anomaly_loop/constants.py`, and every call of the CLI in their text uses that
-  exact command and is never chained.
+- The `allowed-tools` of pipeline skills (`ALLOWED_TOOLS_SKILLS`, plus `hosts/claude/skills/pilot`) is
+  the one CLI pattern, defined once as `CLI_COMMAND` and `CLI_PATTERN` in
+  `plugins/anomaly/anomaly_loop/constants.py`; every CLI call in core skill and agent text invokes the
+  standalone CLI without `--home` or `--data`, and is never chained.
+- Core skill and agent Markdown bodies hold zero `${CLAUDE_*}`, `${user_config.*}`,
+  `SubagentHandback`, or inline `[AC-xx]`/`[Ixx]` trace tags (`tests/test_cli.py`,
+  `SkillAndAgentNeutralityTest`); `anomaly host install <host>` strips Claude-only frontmatter
+  (`allowed-tools`, `tools`, `disallowedTools`) when packaging for non-Claude hosts
+  (`tests/test_hosts.py`, `tests/test_host_cmd.py`).
+- `rule_sentences` (`plugins/anomaly/tests/test_cli.py`) splits doc text on bullet, numbered-step, and
+  paragraph boundaries so steps use short plain-English sentences.
 - No pipeline text holds a command shape that a deny rule of your Claude Code settings matches.
-  The rules are read when the test runs, from the user settings (`~/.claude/settings.json`, and
-  `settings.local.json` beside it if present) and the managed settings file of the platform
+  The rules are read when the test runs via `hosts/claude/settings_scan.py` (delegated from
+  `scans.py`), from the user settings (`~/.claude/settings.json`, and `settings.local.json` beside
+  it if present; honoring `CLAUDE_CONFIG_DIR`) and the managed settings file of the platform
   (`C:\Program Files\ClaudeCode\managed-settings.json`,
   `/Library/Application Support/ClaudeCode/managed-settings.json`,
   `/etc/claude-code/managed-settings.json`; the last two are documented but unverified, not
@@ -3236,15 +3155,14 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   interpreter or writes a file with a shell heredoc.
 - No plugin file edits a settings file or prints an allow rule: the plugin never changes your
   permissions. Only the files in `SETTINGS_NAMERS` (`tests/test_pipeline_files.py`) may name a
-  settings file: the settings reader, anywhere in it, and the pilot skill, which tells you where the
-  clear allow rule goes; its exemption is the one literal `.claude/settings.local.json`, so any other
-  settings file name in it is still reported ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
+  settings file: `anomaly_loop/scans.py` and `anomaly_loop/hosts/claude/settings_scan.py` anywhere in
+  them, and `hosts/claude/skills/pilot/SKILL.md` for its one literal `.claude/settings.local.json`
+  ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
 - This reference (`docs/reference.md`) holds a `## Command line` section equal to what `tests/reference_commands.py`
   prints; the drift test in `tests/test_cli.py` checks it.
-- No doc of `build` or `review` other than `SKILL.md`, nor any file under `plugins/anomaly/docs/`, holds a `${…}`
-  placeholder: in a skill
-  folder Claude Code fills `${CLAUDE_PLUGIN_ROOT}`-style placeholders only in `SKILL.md`
-  (`${user_config.*}` not even there, ADR-0001).
+- No core skill/agent doc or `docs/` file holds a `${…}` placeholder: CLI discovery uses
+  `ANOMALY_*` and OS defaults instead of Claude-only `${CLAUDE_*}` or `${user_config.*}`
+  placeholders.
 
 Line endings are LF everywhere (see `.gitattributes`).
 
@@ -3272,7 +3190,12 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0051](adr/0051-tickets-keep-copies-a-copy-check-holds-them.md) tickets keep copies and a copy check holds them,
 [0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`,
 [0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md) a shared guard rise goes to the user,
-[0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md) a sighting guard is a weekly alarm in the digest.
+[0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md) a sighting guard is a weekly alarm in the digest,
+[0055](adr/0055-ai-independent-core-and-hosts.md) AI-independent `anomaly` CLI core and thin `host` integrations,
+[0056](adr/0056-outward-steps-stop-for-the-user-by-default.md) outward steps stop for the user by default,
+[0057](adr/0057-prompt-excerpts-are-opt-in.md) prompt excerpts are opt-in,
+[0058](adr/0058-the-cli-writes-the-profile-one-key-at-a-time.md) the CLI writes the profile one key at a time,
+[0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write.
 
 ## The decide skill
 

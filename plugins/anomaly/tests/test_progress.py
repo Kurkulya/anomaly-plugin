@@ -93,21 +93,13 @@ class ProgressTest(ProgressCase):
         self.assertEqual(list(report['cost']), ['weighted_tokens', 'merged', 'build_minutes'])
         self.assertIsInstance(report['warnings'], list)
 
-    def test_the_counts_and_next_equal_what_conduct_status_prints_for_the_same_unit(self):
-        """AC-3: `conduct status` and `progress` run on the same fixture; done, failed and open are the numbers of its
-        first three lines, next the names of its fourth (`none` is the empty list)."""
+    def test_the_counts_and_next_match_the_units_wave_tickets(self):
+        """AC-3: `progress` reports done, failed and open counts and the startable ticket names in `next`."""
         self.write_files()
         self.unit(self.wave_tickets())
-        code, out, err = run_cli('conduct', 'status', str(self.folder), '--home', str(self.home))
-        self.assertEqual((code, err), (0, ''), out)
-        lines = dict(line.split(': ', 1) for line in out.splitlines())
-        shown = {label: int(lines[label].split(' ')[0]) for label in ('done', 'failed', 'open')}
-        names = [] if lines['next'] == 'none' else lines['next'].split(', ')
         report = self.report()
-        self.assertEqual(report['counts'], shown)
-        self.assertEqual(report['next'], names)
-        self.assertEqual(shown, {'done': 1, 'failed': 1, 'open': 2})   # the fixture has all three counts non-zero
-        self.assertEqual(names, ['03-charlie'])
+        self.assertEqual(report['counts'], {'done': 1, 'failed': 1, 'open': 2})   # the fixture has all three counts non-zero
+        self.assertEqual(report['next'], ['03-charlie'])
 
     def test_each_ticket_has_the_kind_and_the_reason_of_its_frontier_entry(self):
         """AC-4: done has kind `done` and reason null; the others have their frontier kind and the entry text with the

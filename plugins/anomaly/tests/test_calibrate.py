@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, records, trends
-from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
+from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date()
@@ -30,7 +30,7 @@ def spread(centre, n):
 
 def no_managed_settings(test):
     """run_cli runs in-process, so no managed settings file of the host may add a deny rule to the test."""
-    patch = mock.patch.dict('anomaly_loop.scans.MANAGED_DIRS', {}, clear=True)
+    patch = mock.patch.dict('anomaly_loop.hosts.claude.settings_scan.MANAGED_DIRS', {}, clear=True)
     patch.start()
     test.addCleanup(patch.stop)
 
@@ -1054,6 +1054,16 @@ class FixCommandTest(CalibrateCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('slow-check').status, 'fixed')
 
+    def test_a_commit_that_grows_a_host_extra_skill_requires_a_budget(self):
+        self.declared('pilot-grow')
+        commit = self.plugin_commit('hosts/claude/skills/pilot/SKILL.md', *self.GROWS)
+        with self.assertRaises(records.RecordError) as refused:
+            self.call('fix', '--signature', 'pilot-grow', '--ref', commit)
+        self.assertIn('budget', str(refused.exception).lower())
+        code, _, err = self.cli('fix', '--signature', 'pilot-grow', '--ref', commit,
+                                '--budget', 'merges the old retry rule into the new one')
+        self.assertEqual((code, err), (0, ''))
+
 
 class FixAddendumTest(CalibrateCase):
     """`calibrate fix --addendum`: with no plugin checkout the change is a line in an addenda file in home.
@@ -1169,6 +1179,18 @@ class FixAddendumTest(CalibrateCase):
         code, _, err = self.fix_addendum('slow-check', 'Never run rm -rf build before the check.')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(len(path.read_text(encoding='utf-8').splitlines()), 2)
+
+    def test_non_claude_host_skips_claude_settings_deny_check_on_fix_addendum(self):
+        write_text(self.settings / 'settings.json', json.dumps({'permissions': {'deny': ['Bash(rm -rf *)']}}))
+        self.experiment_on('slow-check', 'anomaly:observe')
+        code, _, err = self.fix_addendum('slow-check', 'rm -rf build', '--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), err)
+
+        write_experiment_anomaly(self.home, 'other-check', target='anomaly:observe', metric='active minutes',
+                                 guard='rework sightings', fixed_by='', check_by='2026-10-25', declared_on='2026-10-01')
+        write_text(self.home / 'profile.md', '---\ndefault_host: antigravity\n---\n')
+        code, _, err = self.fix_addendum('other-check', 'rm -rf build')
+        self.assertEqual((code, err), (0, ''), err)
 
 
 class AddendumRemovalTest(CalibrateCase):
@@ -1413,14 +1435,14 @@ class BatchTest(CalibrateCase):
         self.lay_out_plugin()
         write_anomaly_with(self.home, 'slow-measure', target='anomaly:measure', scope='repo:demo')
         self.assertIn('fix home: none, measure takes no addenda', self.plan_line('slow-measure'))
-        self.assertEqual(self.plan_offers(), ['upstream: defect slow-measure'])
 
-    def test_without_a_checkout_plugin_code_and_docs_are_an_upstream_defect_not_an_addenda_fix(self):
+    def test_without_a_checkout_plugin_code_docs_and_unknown_parts_have_no_addenda_fix_home(self):
         self.lay_out_plugin()
-        for signature, target in (('in-code', 'anomaly_loop/calibrate.py'), ('in-docs', 'docs/notes.md')):
+        for signature, target in (('in-code', 'anomaly_loop/calibrate.py'), ('in-docs', 'docs/notes.md'),
+                                  ('no-such-skill', 'anomaly:nosuchskill frontier'), ('escape', 'anomaly:../../x escape')):
             write_anomaly_with(self.home, signature, target=target, scope='repo:demo')
             line = self.plan_line(signature)
-            self.assertIn('upstream defect', line, target)
+            self.assertIn(calibrate.NO_PART, line, target)
             self.assertNotRegex(line, r'addenda[/\\]', target)
 
     def kept_addendum(self, signature, name='observe', result='keep', line=True, **fields):
@@ -1432,126 +1454,6 @@ class BatchTest(CalibrateCase):
         write_experiment_anomaly(self.home, signature, target=f'anomaly:{name}', metric='active minutes',
                                  guard='rework sightings', fixed_by=f'2026-09-20 · addenda/{name}.md',
                                  check_by='2026-10-25', result=result, status='fixed', **fields)
-
-    @staticmethod
-    def offers(out):
-        """The offer lines of the plan output: `upstream: tuning <signature>` and `upstream: defect <signature>`."""
-        return sorted(line.strip() for line in out.splitlines() if 'upstream: ' in line)
-
-    def plan_offers(self):
-        """The plan's offer lines, with `verdict.verdict` failing when called: the offer runs no permutation test
-        (AC-8, D-6)."""
-        with mock.patch('anomaly_loop.verdict.verdict', side_effect=AssertionError('the plan ran verdict.verdict')):
-            code, out, err = self.cli('plan')
-        self.assertEqual((code, err), (0, ''))
-        return self.offers(out)
-
-    def test_without_a_checkout_the_plan_offers_a_tuning_report_for_each_kept_or_unproven_addenda_line_not_yet_sent(self):
-        """AC-29 (D-57, D-11)."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        self.kept_addendum('unproven-one', 'research', 'unproven')
-        self.kept_addendum('reverted-one', result='revert')
-        self.kept_addendum('inconclusive-one', 'research', 'inconclusive')
-        self.kept_addendum('in-flight-one', 'review', '')
-        self.kept_addendum('dropped-one', line=False)   # kept, but its line left the file
-        self.kept_addendum('sent-one', 'review', sections=[(addenda.LOG_HEADING, '- upstream 2026-10-02 · 7')])
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one', 'upstream: tuning unproven-one'])
-
-    def test_without_a_checkout_the_plan_offers_a_defect_report_for_each_target_upstream_defect_accepts_and_keeps_its_mark(self):
-        """AC-29 (D-57): a skill target, a `<plugin>:...` that names no skill and a target outside the plugin get
-        none; the mark of the problem line stays beside the offer (Amended 2026-10-11, conduct wave 6), and a
-        `<plugin>:...` that names no skill is marked as such, not as an upstream defect (Amended 2026-10-11,
-        cumulative review)."""
-        self.lay_out_plugin()
-        for signature, target in (('in-code', 'anomaly_loop/calibrate.py'), ('in-docs', 'docs/notes.md'),
-                                  ('no-such-skill', 'anomaly:nosuchskill frontier'), ('in-skill', 'anomaly:observe'),
-                                  ('escape', 'anomaly:../../x escape'), ('elsewhere', 'deploy-script')):
-            write_anomaly_with(self.home, signature, target=target, scope='repo:demo')
-        write_anomaly_with(self.home, 'sent-code', target='anomaly_loop/calibrate.py', scope='repo:demo',
-                           sections=[(addenda.LOG_HEADING, '- upstream 2026-10-02 · 7')])
-        self.assertEqual(self.plan_offers(), ['upstream: defect in-code', 'upstream: defect in-docs'])
-        self.assertIn(calibrate.UPSTREAM_DEFECT, self.plan_line('in-code'))
-        for signature in ('no-such-skill', 'escape'):
-            line = self.plan_line(signature)
-            self.assertIn('fix home: none, names no skill or agent of the plugin', line)
-            self.assertNotIn('upstream defect', line)
-
-    def test_with_a_checkout_the_plan_prints_no_offer_line(self):
-        """AC-29 (D-35): the same backlog offers both reports without a checkout, none with one."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        write_anomaly_with(self.home, 'in-code', target='anomaly_loop/calibrate.py', scope='repo:demo')
-        self.assertEqual(self.plan_offers(), ['upstream: defect in-code', 'upstream: tuning kept-one'])
-        self.checkout()
-        write_text(self.plugin / 'skills' / 'observe' / 'SKILL.md', '# observe\n')
-        write_text(self.plugin / 'anomaly_loop' / 'calibrate.py', '# code\n')
-        self.assertEqual(self.plan_offers(), [])
-
-    def test_a_kept_line_that_upstream_tuning_would_refuse_gets_no_offer(self):
-        """An offer appears only when upstream tuning would take the report. Reopened (ticket 06 Amended, review): the
-        fix did not hold. Profile marker: its outside-text check is included (`run-tickets` is a build skill of the
-        profile). No fix date (AC-10, D-7) and a metric `resolve_metric` refuses (D-7): the send refuses it before its
-        readings, so the offer does too."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        for case, name, rule, signature, metric, fixed_by, status in (
-                ('reopened', 'observe', 'Rule of reopened-one.', 'reopened-one', 'active minutes',
-                 '2026-09-20 · addenda/observe.md', 'reopened'),
-                ('profile_marker', 'research', 'Run run-tickets first.', 'marked-one', 'active minutes',
-                 '2026-09-20 · addenda/research.md', 'fixed'),
-                ('no_fix_date', 'research', 'Rule of undated-one.', 'undated-one', 'active minutes',
-                 'later · addenda/research.md', 'fixed'),
-                ('unresolved_metric', 'research', 'Rule of unknown-one.', 'unknown-one', 'speed',
-                 '2026-09-20 · addenda/research.md', 'fixed')):
-            with self.subTest(case=case):
-                addenda.append_line(addenda.addendum_path(self.home, name), rule, signature,
-                                    addenda.stamp(self.plugin / 'skills' / name))
-                write_experiment_anomaly(self.home, signature, target=f'anomaly:{name}', metric=metric,
-                                         guard='rework sightings', fixed_by=fixed_by,
-                                         check_by='2026-10-25', result='keep', status=status)
-                try:
-                    self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-                finally:
-                    addenda.remove_line(addenda.addendum_path(self.home, name), signature)
-                    records.anomaly_path(self.home, signature).unlink()
-
-    def test_a_kept_line_whose_reason_or_per_dispatch_agent_name_the_check_refuses_gets_no_offer(self):
-        """AC-9 (D-6): the reason and the agent name of a per-dispatch metric are text the check reads; `run-tickets`
-        is a build skill of the profile."""
-        self.lay_out_plugin()
-        self.kept_addendum('kept-one')
-        for signature, name, metric in (('reason-one', 'observe', 'active minutes'),
-                                        ('agent-one', 'research', 'model-weighted tokens per dispatch run-tickets')):
-            addenda.append_line(addenda.addendum_path(self.home, name), f'Rule of {signature}.', signature,
-                                addenda.stamp(self.plugin / 'skills' / name))
-            write_experiment_anomaly(self.home, signature, target=f'anomaly:{name}', metric=metric,
-                                     guard='rework sightings', fixed_by=f'2026-09-20 · addenda/{name}.md',
-                                     check_by='2026-10-25', result='keep', status='fixed')
-        reasoned = self.anomaly('reason-one')
-        reasoned.experiment.reason = 'Run run-tickets first.'
-        records.write_anomaly(self.home, reasoned)
-        self.assertEqual(self.plan_offers(), ['upstream: tuning kept-one'])
-
-    def test_an_addenda_file_that_cannot_be_read_prints_a_warning_and_no_offer(self):
-        """A folder where the addenda file should be cannot be read: the plan says so and still prints. An error that
-        names no file still names the anomaly's addenda file."""
-        self.lay_out_plugin()
-        folder = addenda.addendum_path(self.home, 'observe')
-        folder.mkdir(parents=True)
-        write_experiment_anomaly(self.home, 'unread-one', target='anomaly:observe', metric='active minutes',
-                                 guard='rework sightings', fixed_by='2026-09-20 · addenda/observe.md',
-                                 check_by='2026-10-25', result='keep', status='fixed')
-        unnamed = mock.patch('anomaly_loop.addenda.read_lines', side_effect=OSError(13, 'Permission denied'))
-        for case, patcher in (('a folder', contextlib.nullcontext()), ('an error that names no file', unnamed)):
-            with self.subTest(case=case), patcher:
-                code, out, err = self.cli('plan')
-                self.assertEqual((code, err), (0, ''))
-                self.assertEqual(self.offers(out), [])
-                warnings = [line for line in out.splitlines() if line.startswith('warning: ') and 'unread-one' in line]
-                self.assertEqual(len(warnings), 1, out)
-                self.assertIn(str(folder), warnings[0])
-                self.assertIn('not read', warnings[0])
 
     def test_with_a_checkout_the_plan_is_what_it_was_before_addenda(self):
         self.checkout()
@@ -1572,13 +1474,28 @@ class BatchTest(CalibrateCase):
             '  - 1 agent-by-name · tool-economy · effort ? · anomaly:facts',
             '  - 1 in-code · tool-economy · effort ? · anomaly_loop/calibrate.py',
             ''])
-        for word in ('fix home', 'addenda', 'upstream defect'):
+        for word in ('fix home', 'addenda'):
             self.assertNotIn(word, out)
 
     def test_an_empty_backlog_has_no_batches(self):
         code, out, _ = self.cli('plan')
         self.assertEqual(code, 0)
         self.assertIn('- no open problems', out)
+
+    def test_without_a_checkout_the_plan_prints_no_upstream_step_and_calibrate_docs_omit_upstream(self):
+        """AC-1 (D-9, Amended 2026-11-30): the `calibrate` upstream step is removed from `calibrate plan` and the skill docs."""
+        self.lay_out_plugin()
+        self.kept_addendum('kept-one')
+        write_anomaly_with(self.home, 'in-code', target='anomaly_loop/calibrate.py', scope='repo:demo')
+        write_anomaly_with(self.home, 'slow-measure', target='anomaly:measure', scope='repo:demo')
+        code, out, err = self.cli('plan')
+        self.assertEqual((code, err), (0, ''))
+        with self.subTest('plan'):
+            self.assertNotIn('upstream', out.lower())
+        for name in ('SKILL.md', 'PLUGIN-FIX.md'):
+            with self.subTest(doc=name):
+                text = (PLUGIN / 'skills' / 'calibrate' / name).read_text(encoding='utf-8')
+                self.assertNotIn('upstream', text.lower())
 
 
 class HousekeepingCommandTest(CalibrateCase):
@@ -1856,6 +1773,7 @@ class VerifyCommitCountTest(CalibrateCase):
             self.repo.commit([path], f'feat: {relative}', FIX_DAY)
         self.repo.git('branch', 'side')
         change('anomaly_loop/calibrate.py', '# code\n')
+        change('hosts/claude/skills/pilot/SKILL.md', '# pilot\n')
         change('docs/reference.md', '# docs\n')
         self.repo.git('checkout', '-q', 'side')
         change('skills/calibrate/SKILL.md', 'c\n')
@@ -1866,7 +1784,7 @@ class VerifyCommitCountTest(CalibrateCase):
         code, out, err = self.cli('verify', '--signature', 'slow-check')
         self.assertEqual((code, err), (0, ''))
         [count] = [line for line in out.splitlines() if re.search(self.COUNT, line)]
-        self.assertRegex(count, r'\b2 commits\b')
+        self.assertRegex(count, r'\b3 commits\b')
         self.assertIn('result: keep', out)
         for commit in (None, '0' * 40):   # no commit field, and a sha that names no commit in the checkout
             with self.subTest(commit=commit):

@@ -5,7 +5,7 @@
 Each area module that offers a subcommand exposes `register(commands, common)` and is named
 in COMMAND_MODULES beside each top-level name it registers (COMMANDS derives from it); it adds its parser (with `parents=[common]`) and sets `handler`. A handler is `handler(args, environ) -> int`:
 0 for success, or 1 for a negative result that is not an error (`ticket gate` with an open or unreadable
-blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read, `upstream defect|tuning` with a plugin checkout or no target repository); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
+blocker, `check pre-merge` with a failed rule, `frontier` with no startable or running ticket and one blocked, `ci` with a red job, `pkg-facts` with a failed fetch or no adapter, `terms-grep` with a page it cannot read); `ci` also returns its own 3 (still running), 4 (the CI tool never answered:
 it prints one `anomaly:` line itself) and 5 (no pipeline yet: a plain message, not an error),
 documented in its help. A bundle (`build`, `review`) exits with the code of the step it stopped at. 2 is only the error below, with one `anomaly:` line;
 errors raise UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError or OSError and are printed as
@@ -36,6 +36,7 @@ COMMAND_MODULES = {
     'calibrate': 'calibrate',
     'ticket': 'ticket',
     'ports': 'ports',
+    'host': 'host_cmd',
     'profile': 'profile_set',
     'bench': 'bench',
     'check': 'check',
@@ -52,7 +53,6 @@ COMMAND_MODULES = {
     'docs': 'docscan',
     'pkg-facts': 'pkg_facts',
     'terms-grep': 'terms_grep',
-    'upstream': 'upstream',
     'build': 'bundle',
     'review': 'bundle',
     'scratch': 'scratch',
@@ -85,10 +85,12 @@ def build_parser(argv=None):
     module_name = COMMAND_MODULES.get(argv[0]) if argv else None
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--home', help='home folder (durable loop data; default: env '
-                                       f'CLAUDE_PLUGIN_OPTION_HOME, then {paths.DEFAULT_HOME})')
-    common.add_argument('--data', help='throwaway state folder (default: env CLAUDE_PLUGIN_DATA, then '
-                                       "the installed plugin's own data folder; else no fallback)")
-    parser = Parser(prog='anomaly', description='Feedback loop helpers for Claude Code.')
+                                       f'{paths.ANOMALY_HOME_ENV}, {paths.HOME_ENV}, then {paths.DEFAULT_HOME})')
+    common.add_argument('--data', help='throwaway state folder (default: env '
+                                       f'{paths.ANOMALY_DATA_ENV}, {paths.DATA_ENV}, then OS cache outside home)')
+    common.add_argument('--host', help='active AI runtime host (default: env '
+                                       f'{paths.HOST_ENV}, live AI env, profile default_host, then {paths.DEFAULT_HOST})')
+    parser = Parser(prog='anomaly', description='AI-independent feedback loop and development pipeline CLI.')
     commands = parser.add_subparsers(dest='command', required=True, metavar='command')
     for module in command_modules((module_name,) if module_name else COMMANDS):
         module.register(commands, common)

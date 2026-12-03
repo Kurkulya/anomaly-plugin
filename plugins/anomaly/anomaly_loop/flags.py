@@ -57,7 +57,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from . import gitrepo, metrics, paths, privacy, records, trends
+from . import gitrepo, hosts, metrics, paths, privacy, records, trends
 from .constants import (CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
                         FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
                         REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, UNUSED_DAYS)
@@ -75,12 +75,31 @@ def plural(number, word):
 
 # ---------- shared by the flag sections ----------
 
+def _skill_roots(plugin_root):
+    """Core `skills/` and registered host `extra_skills_dirs` under `plugin_root`."""
+    root = Path(plugin_root)
+    return (root / 'skills', *hosts.extra_skill_dirs(root))
+
+
+def _skill_dir(plugin_root, name):
+    """Return the plugin skill folder for `name` (core or host extra skill), or None when missing."""
+    for folder in _skill_roots(plugin_root):
+        candidate = folder / name
+        if (candidate / SKILL_FILE).is_file():
+            return candidate
+    return None
+
+
 def plugin_skills(plugin_root):
-    """Names of the plugin's skills: the folders under skills/ that hold a SKILL.md."""
-    folder = Path(plugin_root) / 'skills'
-    if not folder.is_dir():
-        return []
-    return sorted(item.name for item in folder.iterdir() if (item / SKILL_FILE).is_file())
+    """Names of the plugin's skills: folders under skills/ or host extra_skills_dirs that hold a SKILL.md."""
+    names = {
+        item.name
+        for folder in _skill_roots(plugin_root)
+        if folder.is_dir()
+        for item in folder.iterdir()
+        if (item / SKILL_FILE).is_file()
+    }
+    return sorted(names)
 
 
 def plugin_name(plugin_root, plugin_folder):
@@ -143,14 +162,14 @@ def split_target(target):
 
 def resolve_target(context, target, plugin):
     """(repository, path to count) for a target, or None. `plugin` is gitrepo.plugin_repo's answer."""
-    plugin_skill = Path(context.plugin_root) / 'skills'
     user_skill = Path(context.user_config) / 'skills'
     split = split_target(target)
     if split and names_this_plugin(context, split[0], plugin):
         name = split[1]
         if plugin is None or name is None:
             return None
-        return (plugin[0], plugin[1] / 'skills' / name) if (plugin_skill / name / SKILL_FILE).is_file() else None
+        skill = _skill_dir(context.plugin_root, name)
+        return (plugin[0], plugin[1] / skill.relative_to(Path(context.plugin_root))) if skill is not None else None
     if is_path(target):
         path = target_path(context, target, plugin)
         repo = gitrepo.find_repo(path) if path else None
@@ -158,8 +177,9 @@ def resolve_target(context, target, plugin):
     if split:
         return None
     name = target
-    if (plugin_skill / name / SKILL_FILE).is_file():
-        return (plugin[0], plugin[1] / 'skills' / name) if plugin else None
+    skill = _skill_dir(context.plugin_root, name)
+    if skill is not None:
+        return (plugin[0], plugin[1] / skill.relative_to(Path(context.plugin_root))) if plugin else None
     if is_user_skill(context, name):
         repo = gitrepo.find_repo(user_skill / name)
         return (repo, user_skill / name) if repo else None
@@ -316,7 +336,9 @@ def unused_skills(context):
     repo, folder = plugin
     since = trends.window_start(context.today, UNUSED_DAYS)
     heading = '## Unused plugin skills'
-    sessions = trends.rows_in_window(context, date.min)
+    skill_rows = [row for row in context.all_metrics_rows
+                  if row.get('skills_invoked') is not None or row.get('slash_commands') is not None]
+    sessions = trends.rows_in_window(context, date.min, rows=skill_rows)
     if not any(day >= since for day, _ in sessions):
         return [heading, f'- not checked: no measured sessions in the last {UNUSED_DAYS} days']
     first_day = min(day for day, _ in sessions)
@@ -331,7 +353,9 @@ def unused_skills(context):
     lines = []
     for name in names:
         qualified = f'{prefix}:{name}'
-        start = gitrepo.first_commit_date(repo, folder / 'skills' / name)
+        skill = _skill_dir(context.plugin_root, name)
+        rel = skill.relative_to(Path(context.plugin_root)) if skill is not None else Path('skills') / name
+        start = gitrepo.first_commit_date(repo, folder / rel)
         bare_counts = not is_user_skill(context, name)
         if start is None or start > since or qualified in used or (bare_counts and name in used):
             continue

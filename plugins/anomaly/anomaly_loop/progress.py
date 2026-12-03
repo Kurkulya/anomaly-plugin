@@ -16,7 +16,7 @@ object is schema 1; its keys, in this order:
               file); null when no line has one, or `work-units.jsonl` or `metrics.jsonl` is not UTF-8
   wave        the number of `log.md` lines of stage `conduct` whose text starts with `wave `; 0 with no `log.md`
               or one that cannot be read
-  counts      {done, failed, open}: numbers from conduct.wave_counts, the counts of `conduct status`
+  counts      {done, failed, open}: numbers from conduct.wave_counts (shared with `conduct next` and `progress`)
   next        the startable tickets (`NN-slug`), from conduct.wave_counts
   tickets     one object per ticket, in ticket order: slug, title, status, blocked_by (`NN` list), kind (`done`, or
               the frontier kind), reason (the frontier line without its `<NN-slug>: ` prefix; null for done), red,
@@ -45,7 +45,7 @@ import json
 import re
 from pathlib import Path
 
-from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, records, ticket, worklog
+from . import check, conduct, files, frontier, gitrepo, log, mr, paths, ports, profile, records, ticket, worklog
 from .constants import TICKET_ADHOC_DIR, WORKLOG_BUILD_STAGE
 from .files import RecordError
 
@@ -120,11 +120,11 @@ def wave_number(folder, warnings):
         return 0
 
 
-def unit_report(home, unit, warnings):
+def unit_report(home, unit, warnings, host=None):
     """The worklog.read_report of the unit, or None when it has no work-unit line (read_report raises NoUnitLines)
     or a file it reads is not UTF-8 (a text in `warnings` names it; a file it cannot open reads as missing)."""
     try:
-        return worklog.read_report(home, unit)
+        return worklog.read_report(home, unit, host=host)
     except worklog.NoUnitLines:
         return None
     except READ_ERRORS as error:
@@ -145,12 +145,12 @@ def mr_gate(folder, warnings):
             'verified': mr.gate_sha(state, mr.VERIFIED_LABEL)}
 
 
-def build(folder, home, picked_by):
+def build(folder, home, picked_by, host=None):
     """The schema-1 object of the unit folder, picked in the way `picked_by` names."""
     unit = folder.name
     tickets, entries, warnings = frontier.read_tolerant(folder)
     counts = conduct.wave_counts(tickets, entries)
-    report = unit_report(home, unit, warnings)
+    report = unit_report(home, unit, warnings, host=host)
     by_path = {entry.path: entry for entry in entries}
     wave = wave_number(folder, warnings)
     gate = mr_gate(folder, warnings)
@@ -269,7 +269,7 @@ def unit_null(warnings):
     return {'schema': SCHEMA, 'unit': None, 'warnings': warnings}
 
 
-def picked_report(root, branch, home):
+def picked_report(root, branch, home, host=None):
     """The report of the unit pick_unit picks; with none picked, or a `.anomaly/` that cannot be listed, `unit` is
     null and a warning says why."""
     try:
@@ -281,22 +281,22 @@ def picked_report(root, branch, home):
         if not (root / UNITS_DIR).is_dir():
             return unit_null([f'no work unit: {root} has no {UNITS_DIR.as_posix()}/ folder', *warnings])
         return unit_null(['no work unit picked: none matches the current branch and none is unfinished', *warnings])
-    report = build(folder, home, picked_by)
+    report = build(folder, home, picked_by, host=host)
     report['warnings'].extend(warnings)
     return report
 
 
-def named_report(root, unit, home):
+def named_report(root, unit, home, host=None):
     """The report of the unit that `--unit` names, the folder check.unit_folders gives for it; a name it gives none
     for (no such folder, `adhoc`, `..`, an absolute path) gives `unit` null and a warning."""
     folders = check.unit_folders(root, unit)
     if not folders:
         why = f' ({TICKET_ADHOC_DIR.name} is not a unit)' if check.is_adhoc(Path(unit)) else ''
         return unit_null([f'no work unit {unit}: no work-unit folder of that name in {root / UNITS_DIR}{why}'])
-    return build(folders[0], home, PICKED_BY_OPTION)
+    return build(folders[0], home, PICKED_BY_OPTION, host=host)
 
 
-def located_report(repo_option, unit, home):
+def located_report(repo_option, unit, home, host=None, environ=None):
     """The report of the unit `--unit` names or the pick finds, in the repository that holds `--repo`; a `--repo`
     that is not a folder, a working folder that is gone, or a git call that fails, gives `unit` null and a warning
     (D-16)."""
@@ -309,13 +309,21 @@ def located_report(repo_option, unit, home):
         branch = '' if repo is None or unit is not None else mr.current_branch(repo)
     except (gitrepo.GitError, OSError) as error:
         return unit_null([f'no work unit: {error}'])
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
     if unit is None:
-        return picked_report(root, branch, home)
-    return named_report(root, unit, home)
+        return picked_report(root, branch, home, host=host_name)
+    return named_report(root, unit, home, host=host_name)
 
 
 def run_progress(args, environ):
-    report = located_report(args.repo, args.unit, paths.resolve_home(args.home, environ))
+    report = located_report(
+        args.repo,
+        args.unit,
+        paths.resolve_home(args.home, environ),
+        host=getattr(args, 'host', None),
+        environ=environ,
+    )
     if args.home_notice:   # set by cli.main
         report['warnings'].insert(0, args.home_notice)
     print(json.dumps(report))

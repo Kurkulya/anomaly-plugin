@@ -1,29 +1,28 @@
 """conduct: the helpers of the `conduct` skill.
 
-  conduct status <work unit folder>     print the wave report: five lines, read-only
   conduct next <work unit folder> --json [--context <k>]
                                         print the next step as one JSON object, read-only (see next_step)
 
-The wave report is, in this order (the label opens each line):
+The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
   done: <N>                            tickets with `Status: done`
   failed: <N> (<ticket>, ...)          tickets in progress with no `Result:` line: a run that stopped without a merge
   open: <N> (<ticket>, ...)            every other ticket that is not done and not failed: startable, blocked, and
                                        in progress with a `Result:` line; the three counts add up to the tickets
   next: <ticket>, ...                  the startable tickets (the `start` entries of frontier.classify)
-  cost: ...                            the cost line of `worklog report` for the unit (worklog.cost_line)
+  cost: ...                            the unit cost line (worklog.cost_line)
 
 The names and the count of a group are `0` and no names when it is empty; `next` says `none` when nothing can
 start. The ticket rules are the ones `frontier` uses (frontier.read); a ticket that frontier reports as an error
 (no `Blocked by:` line, a blocker with no ticket file) ends the command with exit 2 and prints no line. The work
 unit key of the cost line is the name of the folder, as in `worklog add`; a unit with no work-unit line has no cost
-line, which is an error of `worklog report` too (exit 2).
+line (`worklog.NoUnitLines`).
 """
 import json
 import sys
 from pathlib import Path
 
-from . import files, frontier, gitrepo, log, mr, paths, ports, records, scans, seams, ticket, worklog
+from . import files, frontier, gitrepo, log, mr, paths, ports, profile, records, scans, seams, ticket, worklog
 from .constants import TICKET_STATUS_DONE, USER_STOP_VALUES, USER_STOPS
 
 LABELS = ('done', 'failed', 'open', 'next', 'cost')   # the order of the lines
@@ -41,19 +40,11 @@ IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two st
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
-CLEAR_SERVER = 'mcp__ccd_session_mgmt'   # the MCP server of the session clear tool (D-6)
-CLEAR_TOOL = f'{CLEAR_SERVER}__clear_session'
-CLEAR_FIELD, MISSING = 'clear_rule', 'missing'   # the last field of every object when no allow rule matches it (D-13)
 
 
 def register(commands, common):
     command = commands.add_parser('conduct', help='the helpers of the conduct skill')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
-    status = actions.add_parser('status', parents=[common],
-                                help='print the five-line wave report of a work unit: done, failed, open, next, '
-                                     'cost (writes nothing)')
-    status.add_argument('folder', help='the work-unit folder (holds tickets/)')
-    status.set_defaults(handler=run_status)
     following = actions.add_parser('next', parents=[common],
                                    help='print the next step of a work unit as one JSON object: wave, fresh_session, '
                                         'ask_user, finish or done (writes nothing)')
@@ -84,22 +75,18 @@ def wave_counts(tickets, entries):
             'next': following}
 
 
-def wave_lines(folder, home):
+def wave_lines(folder, home, host=None, environ=None):
     """The five lines of the wave report for the unit folder; an error raises RecordError."""
     folder = Path(folder)
     counts = wave_counts(*frontier.read(folder))
-    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name))
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
+    cost = worklog.cost_line(worklog.read_report(home, folder.resolve().name, host=host_name))
     return [f'{LABELS[0]}: {counts["done"]}',
             f'{LABELS[1]}: {counted(counts["failed"])}',
             f'{LABELS[2]}: {counted(counts["open"])}',
             f'{LABELS[3]}: {", ".join(counts["next"]) or "none"}',
             cost]
-
-
-def run_status(args, environ):
-    for line in wave_lines(args.folder, paths.resolve_home(args.home, environ)):
-        print(line)
-    return 0
 
 
 def ledger_owners(folder):
@@ -197,14 +184,12 @@ def fresh_session_line(folder):
     return None
 
 
-def clear_rule(repo):
-    """`{clear_rule: missing}` when no allow rule of the repo's local settings file matches the session clear tool
-    (scans.local_allow_rules, scans.allows_mcp_tool), else nothing; other settings files are not read (D-8)."""
-    allowed = scans.allows_mcp_tool(scans.local_allow_rules(repo), CLEAR_SERVER, CLEAR_TOOL)
-    return {} if allowed else {CLEAR_FIELD: MISSING}
+def clear_rule(repo, host=None, environ=None):
+    """Host-aware `clear_rule` status for `conduct next`; non-Claude hosts omit it."""
+    return scans.clear_rule(repo, host=host, environ=environ)
 
 
-def step_object(folder, repo, home, context):
+def step_object(folder, repo, home, context, host=None, environ=None):
     """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
     newest log.md line `fresh session` (D-67), then a ticket in progress (`ask_user`), then what the frontier gives;
     every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
@@ -214,7 +199,7 @@ def step_object(folder, repo, home, context):
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
     the unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
     tickets, entries = frontier.read(folder)
-    resolution = ports.checked(ports.resolve(home, repo))
+    resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
     if context is not None and context >= CONTEXT_LIMIT:
         reason = f'the context is {context} tokens, {CONTEXT_LIMIT} or more'
@@ -258,25 +243,28 @@ def step_object(folder, repo, home, context):
 NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
 
 
-def next_step(folder, home, context):
+def next_step(folder, home, context, host=None, environ=None):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
     follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13); `schema` stays 1."""
     from . import progress   # a lazy import: progress.py imports this module at its top
     folder = Path(folder)
     repo = progress.start_folder(folder)
-    step = step_object(folder, repo, home, context)
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
+    step = step_object(folder, repo, home, context, host=host_name, environ=env)
     try:
-        report = {'report': wave_lines(folder, home)}
+        report = {'report': wave_lines(folder, home, host=host_name, environ=env)}
     except worklog.NoUnitLines:
         report = {'report': None, 'report_error': NO_LINES_ERROR}
     except files.RecordError as error:   # NoUnitLines is a RecordError, so it stays above; a home file that is not UTF-8
         report = {'report': None, 'report_error': str(error)}
-    return {**step, **report, **clear_rule(repo)}
+    return {**step, **report, **clear_rule(repo, host=host_name, environ=env)}
 
 
 def run_next(args, environ):
     if args.home_notice:   # set by cli.main; stdout holds only the JSON
         print(args.home_notice, file=sys.stderr)
-    print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context)))
+    print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context,
+                               host=args.host, environ=environ)))
     return 0

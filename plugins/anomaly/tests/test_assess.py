@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,9 @@ class HomeCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {'HOME': self.tmp.name, 'USERPROFILE': self.tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.home = Path(self.tmp.name) / 'home'
 
     def run_assess(self, action, *argv, stdin=None):

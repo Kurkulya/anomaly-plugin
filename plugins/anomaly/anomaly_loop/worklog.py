@@ -3,7 +3,6 @@
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
   worklog add --feature K --stage S --session ID     write the line when the stage ends
               [--docs FOLDER] [--ticket NN] [--mode M]
-  worklog report K                                   print what work unit K cost, from home (read-only)
 
 `add` appends {feature, stage, session, date, ended} to `work-units.jsonl` in home. The feature is
 the work-unit key (the feature folder name, or the ad-hoc ticket's file name without `.md` on the
@@ -42,7 +41,7 @@ start with `--ticket` is read only by an `add` with the same `--ticket`, and a s
 by an `add` without one. So parallel tickets of one feature do not share a start. `start --ticket` takes
 the same stages and the same number check as `add`. A refused `add` writes nothing and keeps the start.
 
-`report` joins the lines of one work unit with the rows of `metrics.jsonl` by session id and writes nothing,
+`read_report` / `unit_report` join the lines of one work unit with the rows of `metrics.jsonl` by session id and write nothing,
 not even a commit. A merged ticket is a ticket number on a `build` line (`anomaly:build` writes it after the
 merge; `ended` is on every line, so it does not mark a merge). A unit with no ticket number on any line
 (an ad-hoc unit) counts a `build` line as its one merged ticket. A ticket's minutes are `ended` minus `started`
@@ -54,8 +53,9 @@ line open; the list-price dollars sum the `cost_usd` totals of the priced sessio
 """
 from datetime import datetime
 from typing import NamedTuple
+import uuid
 
-from . import addenda, files, flags, observe, paths, privacy, records, trends
+from . import addenda, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
                         WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -76,7 +76,7 @@ def register(commands, common):
     add.add_argument('--feature', required=True,
                      help='the work-unit key: a feature folder name or an ad-hoc ticket file name without .md')
     add.add_argument('--stage', required=True, help='the pipeline stage, one word, such as build or review')
-    add.add_argument('--session', required=True, help='the session id (one word)')
+    add.add_argument('--session', help='the session id (one word; defaults to session env var)')
     add.add_argument('--docs', help='a folder: the line gains doc_bytes, the bytes of its .md files '
                                     '(matched by suffix: case-insensitive on Windows), sub-folders included, '
                                     'symbolic links skipped')
@@ -93,11 +93,6 @@ def register(commands, common):
     start.add_argument('--ticket', help=f'stages {TICKET_STAGES}: the ticket number NN; only an `add` with the '
                                         'same --ticket reads this start (parallel tickets of one feature)')
     start.set_defaults(handler=run_start)
-    report = actions.add_parser('report', parents=[common],
-                                help='print what one work unit cost, from work-units.jsonl and metrics.jsonl in home '
-                                     '(writes nothing)')
-    report.add_argument('unit', help='the work-unit key, as --feature of `add`')
-    report.set_defaults(handler=run_report)
 
 
 def now_text(args):
@@ -163,23 +158,31 @@ def run_start(args, environ):
     files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
     print(f'start: {args.key} {args.stage} {started}')
     print(ASKING_LINE)
+    if paths.resolve_session(None, environ) is None:
+        print(f'session: {uuid.uuid4()}')
+    host_name = paths.resolve_host(args.host, environ, profile.default_host(profile.load_profile(home)))
+    host = hosts.get_host(host_name)
+    if host.hooks is not None:
+        for note in host.hooks.start_notes(args.stage):
+            print(note)
     addenda.print_addenda(home, args.stage)
     return 0
 
 
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
-    for key in ('feature', 'stage', 'session'):
-        privacy.check_identifier(LABEL, key, getattr(args, key))
+    session = records.require_session(LABEL, args.session, environ)
+    for key, value in (('feature', args.feature), ('stage', args.stage), ('session', session)):
+        privacy.check_identifier(LABEL, key, value)
     check_ticket(args.stage, args.ticket)
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)
-    data = paths.resolve_optional_data(args.data, environ, home)
+    data = paths.resolve_data(args.data, environ, home)
     start_path = None if data is None else data / WORKLOG_START_FILE
     key = unit_key(args.feature, args.stage, args.ticket)
     started = None if start_path is None else started_at(files.load_lines(start_path), key)
     ended = now_text(args)
-    record = records.work_unit_record(args.feature, args.stage, args.session, args.today.isoformat(),
+    record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode)
     if started is not None:
@@ -229,34 +232,8 @@ def is_priced(row):
     return dollars_of(row) is not None and not row['cost_usd'].get('unpriced_calls_by_model')
 
 
-def stage_lines(rows, adhoc):
-    """One line per work-unit line, grouped by ticket (lines without one first), in file order inside a group.
-    A `review` line is one review round, numbered within its ticket. In an ad-hoc unit a `build` line is
-    printed as `adhoc build`."""
-    lines, rounds = [], {}
-    for row in sorted(rows, key=lambda row: row.get('ticket') or ''):
-        text = f"ticket {row['ticket']} " if row.get('ticket') else ''
-        if adhoc and row.get('stage') == WORKLOG_BUILD_STAGE:
-            text = 'adhoc '
-        text += str(row.get('stage'))
-        if row.get('stage') == WORKLOG_REVIEW_STAGE:
-            rounds[row.get('ticket')] = rounds.get(row.get('ticket'), 0) + 1
-            text += f" round {rounds[row.get('ticket')]}"
-        minutes = minutes_of(row)
-        if minutes is None:
-            text += f": no start time, ended {row.get('ended') or 'unknown'}"
-        else:
-            text += f": {row['started']} to {row['ended']}, {minutes} minutes"
-        if row.get('mode'):
-            text += f", mode {row['mode']}"
-        if 'doc_bytes' in row:
-            text += f", doc bytes {row['doc_bytes']}"
-        lines.append(text)
-    return lines
-
-
 class UnitReport(NamedTuple):
-    """What `worklog report` reads of one work unit: its lines, the sessions they hold (each once, with its
+    """What `read_report` reads of one work unit: its lines, the sessions they hold (each once, with its
     tickets), the merged tickets, the minutes of each `build` line, the sessions with no metrics row, the
     weighted tokens of the measured ones, the elapsed minutes of the `build` lines (elapsed_minutes), the
     list-price dollars of the priced sessions and the count of measured sessions with no price."""
@@ -294,7 +271,7 @@ def merged_tickets(rows, adhoc):
             if row.get('stage') == WORKLOG_BUILD_STAGE and (adhoc or row.get('ticket') is not None)}
 
 
-def read_report(home, unit):
+def read_report(home, unit, host=None):
     """The UnitReport of a work unit from `work-units.jsonl` and `metrics.jsonl` in home; a unit with no
     lines raises NoUnitLines, a file that is not UTF-8 RecordError."""
     everything = records.load_work_units(home)
@@ -303,7 +280,15 @@ def read_report(home, unit):
         units = sorted({row['feature'] for row in everything if isinstance(row.get('feature'), str)})
         raise NoUnitLines(f"{LABEL}: no lines for work unit {unit}; the units that exist: "
                           f"{', '.join(units) or 'none'}")
-    measured = {row.get('session_id'): row for row in files.load_lines(home / METRICS_FILE)}
+    target_host = None if host is None else metrics.row_host({'host': host})
+    measured = {}
+    for row in files.load_lines(home / METRICS_FILE):
+        row_host = metrics.row_host(row)
+        if row_host is None:
+            continue
+        if host is not None and row_host != target_host:
+            continue
+        measured[row.get('session_id')] = row
     return unit_report(unit, rows, measured)
 
 
@@ -332,7 +317,7 @@ def elapsed_per_merged(report):
 
 
 def cost_line(report):
-    """The `cost:` line of a UnitReport; `worklog report` and `conduct status` both print it."""
+    """The `cost:` line of a UnitReport."""
     cost = f'cost: weighted tokens {report.weighted:,.0f}'
     if report.merged:
         without = report.unpriced + len(report.unmeasured)   # a session with no metrics row has no price either
@@ -396,17 +381,3 @@ def dollars_text(totals):
     text = 'none' if value is None and totals['left_out'] else trends.shown(value, '{:,.2f}'.format)
     left_out = f", {flags.plural(totals['left_out'], 'unit')} without a price left out" if totals['left_out'] else ''
     return f"{text} (n={totals['priced']}{left_out})"
-
-
-def run_report(args, environ):
-    report = read_report(paths.resolve_home(args.home, environ), args.unit)
-    print(f'work unit: {report.unit}, merged tickets {report.merged}, sessions {len(report.held)}')
-    for line in stage_lines(report.rows, report.adhoc):
-        print(line)
-    print(f'sessions with more than one ticket: {sum(len(tickets) > 1 for tickets in report.held.values())}')
-    if None in report.spans:
-        print(f'build lines without a start time: {report.spans.count(None)} (they add no minutes)')
-    if report.unmeasured:
-        print(f'sessions without a metrics row: {len(report.unmeasured)} (left out of the cost; run `measure`)')
-    print(cost_line(report))
-    return 0

@@ -48,7 +48,8 @@ from pathlib import Path
 from . import frontmatter, gitrepo, paths, profile
 from .constants import (APP_FACTS, BASE_KEY, BUILD_RUNNER_CODEGEN, DEFAULT_BASE_BRANCH, DEFAULT_PACKAGE_MANAGER,
                         EXPLICIT_SCRIPTS, FROZEN_INSTALLS, GUESSED_SCRIPTS, INSTRUCTION_FILES, LOCKFILES, MAKE_INSTALL_TARGETS,
-                        NO_LOCKFILE_INSTALL, OVERRIDE_KEYS, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY, UI_CHECK_KEY)
+                        MODELS_KEY, NO_LOCKFILE_INSTALL, OVERRIDE_KEYS, REPO_COMMANDS, REPOS_DIR, RISK_PATTERNS_KEY,
+                        UI_CHECK_KEY)
 from .files import RecordError, read_input
 from .profile import one_line
 
@@ -59,6 +60,7 @@ GIT = 'git'
 GIT_CONFIG = 'git config core.hooksPath'
 CORE_DEFAULT = 'core default'
 KNOWN_KEYS = (*REPO_COMMANDS, BASE_KEY, UI_CHECK_KEY, RISK_PATTERNS_KEY, *OVERRIDE_KEYS)   # the override file's keys
+HOST_MODELS_KEY = re.compile(rf'{re.escape(MODELS_KEY)}\.[a-z][a-z0-9_-]*')
 LABEL_LINE = re.compile(r'\s*(?:[-*]\s+)?(?:\*\*)?(verify|e2e|install|codegen|hooks?[ _-]path)(?:\*\*)?\s*:'
                         r'\s*(?:\*\*)?\s*`([^`]+)`', re.IGNORECASE)
 MAKE_RULE = re.compile(r'([A-Za-z0-9][A-Za-z0-9_. -]*?)\s*::?(?!:?=)')
@@ -99,6 +101,16 @@ class RepoLayer:
         return resolve_commands(self.root, self.override)
 
 
+def is_override_key(key):
+    """True when `key` is an override port/model/stop key or host-scoped `models.<host>`."""
+    return key in OVERRIDE_KEYS or HOST_MODELS_KEY.fullmatch(key) is not None
+
+
+def is_known_key(key):
+    """True when `key` is recognized in a repo override file (not reported under `repo unknown`)."""
+    return key in KNOWN_KEYS or HOST_MODELS_KEY.fullmatch(key) is not None
+
+
 def read(folder, home):
     """The repo layer of the repository that holds `folder` (a PathError when it is no folder). Only
     git (to name the override file) and the override file are read here; the base branch waits for
@@ -117,8 +129,8 @@ def read(folder, home):
         app={fact: Setting(one_line(facts[fact]), OVERRIDE) for fact in APP_FACTS if profile.is_set(facts.get(fact))},
         risk_patterns=tuple(item for item in frontmatter.items(override.get(RISK_PATTERNS_KEY, ''))
                             if profile.is_set(item)),
-        override=override, git_root=found, unknown=tuple(key for key in override if key not in KNOWN_KEYS),
-        adapters={key: override[key] for key in OVERRIDE_KEYS if profile.is_set(override.get(key))})
+        override=override, git_root=found, unknown=tuple(key for key in override if not is_known_key(key)),
+        adapters={key: override[key] for key in override if is_override_key(key) and profile.is_set(override.get(key))})
 
 
 def base_branch(found, override):

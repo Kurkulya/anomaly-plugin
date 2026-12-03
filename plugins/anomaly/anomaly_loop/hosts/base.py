@@ -58,7 +58,8 @@ class TranscriptImporter(Protocol):
         ...
 
     def summarize(self, session_id: str, project_dir: str, main: Path, subs: Sequence[Path],
-                  ticket_key: re.Pattern[str]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+                  ticket_key: re.Pattern[str],
+                  prompt_excerpts: str | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return `(row, prompts)` for one session without writing files or stdout."""
         ...
 

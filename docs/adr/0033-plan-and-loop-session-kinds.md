@@ -21,4 +21,4 @@ A kind is worked out at read time, never stored. An earlier unit left a `plan` k
 
 ## Sources
 
-- `plugins/anomaly/anomaly_loop/trends.py:78-91`; `plugins/anomaly/anomaly_loop/constants.py:52-53`, `:161` at a684584.
+- `plugins/anomaly/anomaly_loop/trends.py:78-91`; `plugins/anomaly/anomaly_loop/constants.py:52-53`, `:161` at 6a95e19.

@@ -37,5 +37,5 @@ The body must be true at the ready gate without a hand edit. A file that the CLI
 
 ## Sources
 
-- `51f93bd` (main at the time of writing).
-- `5dd07d9` (`ticket open` keeps a done ticket's open items current).
+- `0c6136c` (main at the time of writing).
+- `847fe48` (`ticket open` keeps a done ticket's open items current).

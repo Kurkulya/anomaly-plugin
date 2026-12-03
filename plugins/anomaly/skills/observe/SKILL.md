@@ -22,7 +22,7 @@ Run them with the Bash tool.
 
 ```
 anomaly observe list
-anomaly observe apply --file <temp-dir>/observe-batch-<session-id>.json
+anomaly observe apply --file '<path printed by scratch>'
 anomaly log add <unit folder> --stage observe '<event>'
 ```
 
@@ -35,8 +35,8 @@ mode. This is how you find out which anomalies exist.
 If its output has a line that starts with `profile:`, the profile lacks some keys. Repeat that
 line once, as it is, and carry on; do not ask the user to fix it now.
 
-**`apply`** records one batch. Write the batch as JSON to the file named in the command (use the
-Write tool), then run it. The file name holds the session id, so parallel sessions never share a
+**`apply`** records one batch. First run `anomaly scratch "observe-batch-<session-id>.json"`; it prints a temp path outside the plugins folder. Write the batch as JSON to that path (use the
+Write tool), then run `apply` with that path in single quotes; never write the batch under the plugins folder. The file name holds the session id, so parallel sessions never share a
 file. The Write tool refuses to overwrite a file it has not read, so when the file already exists
 (an earlier run in this session), Read it first, then write the new batch. Never feed the batch
 through standard input or a heredoc. Every key is optional:
@@ -144,7 +144,7 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
    `(memory) <short name>`, with `-` in the other cells and `memory only` in the last. Under the
    table add one line for the lens stats (see below) when there are any; they are recorded with
    the answer unless the user declines them, even when the user records no anomaly. Then ask
-   once which to record (all, some by number, or none).
+   once which to record (all, some by number, or none). Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick.
    **Nothing is written before the answer**: no anomaly, no memory, no lens line.
 10. After the answer, write the batch (the chosen anomalies and, unless declined, the lens stats)
     and run `apply`.

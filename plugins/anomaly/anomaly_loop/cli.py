@@ -37,6 +37,7 @@ COMMAND_MODULES = {
     'ticket': 'ticket',
     'ports': 'ports',
     'host': 'host_cmd',
+    'profile': 'profile_set',
     'bench': 'bench',
     'check': 'check',
     'seams': 'seams',
@@ -54,6 +55,7 @@ COMMAND_MODULES = {
     'terms-grep': 'terms_grep',
     'build': 'bundle',
     'review': 'bundle',
+    'scratch': 'scratch',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

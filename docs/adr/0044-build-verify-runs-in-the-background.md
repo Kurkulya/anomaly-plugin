@@ -37,4 +37,4 @@ The decision flips if the suite drops well under 600 s, if a background notice s
 
 ## Sources
 
-ADR-0040; ADR-0043. Red tests in c62ee10. Changed files: `plugins/anomaly/skills/build/SKILL.md` (Verify step 2), `plugins/anomaly/agents/runner.md`, `plugins/anomaly/skills/conduct/RUNNER.md` (step 4), `docs/reference.md`. Implementing commits: to be added at this unit's merge.
+ADR-0040; ADR-0043. Red tests in 87b8469. Changed files: `plugins/anomaly/skills/build/SKILL.md` (Verify step 2), `plugins/anomaly/agents/runner.md`, `plugins/anomaly/skills/conduct/RUNNER.md` (step 4), `docs/reference.md`. Implementing commits: to be added at this unit's merge.

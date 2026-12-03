@@ -88,4 +88,4 @@ after it?
 Read-only probes of `trends.real_change` and `verdict.sighting_counts` on the real home on 2026-10-29 (digest days
 2026-10-15, 2026-10-22, 2026-10-29; 7 against 28 and 14 against 14 windows; each session kind and all kinds);
 `verdict.judge`, `verdict.verdict`, `calibrate.run_declare`, `calibrate.run_decide`, `calibrate.write_result`,
-`trends.trends_section` and `nudge` at a296cd3 (merge of ADR-0053).
+`trends.trends_section` and `nudge` at 6609f3a (merge of ADR-0053).

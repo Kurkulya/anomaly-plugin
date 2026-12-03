@@ -200,7 +200,7 @@ class HostInstallCommandTest(unittest.TestCase):
 
         ui_src = frontmatter.split((PLUGIN / 'agents' / 'ui-check.md').read_text(encoding='utf-8'))
         ui_dst = frontmatter.split((agents_dir / 'ui-check.md').read_text(encoding='utf-8'))
-        self.assertEqual(ui_dst[0].get('disallowedTools'), ui_src[0]['disallowedTools'])
+        self.assertEqual(ui_dst[0].get('tools'), ui_src[0]['tools'])
         self.assertEqual(ui_dst[1].strip(), ui_src[1].strip())
 
     def test_install_antigravity_strips_claude_frontmatter_excludes_pilot_and_copies_sibling_docs(self):

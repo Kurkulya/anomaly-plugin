@@ -151,7 +151,7 @@ def show_candidates(anomalies):
 
 def run_check(args, environ):
     home = paths.resolve_home(args.home, environ)
-    key = source_key(option_text(args.source, args.source_file))
+    key = source_key(option_text(args.source, paths.resolve_input(args.source_file, args.data, environ, home)))
     earlier = find_earlier(ideas.load_ideas(home), key)
     if earlier:
         lines = show_idea(earlier, home)
@@ -221,7 +221,7 @@ def check_privacy(args, key, body):
 def run_record(args, environ):
     home = paths.resolve_home(args.home, environ)
     today = args.today
-    body = (option_text(args.body, args.body_file) or '').strip()
+    body = (option_text(args.body, paths.resolve_input(args.body_file, args.data, environ, home)) or '').strip()
     if not body:
         raise RecordError('the idea needs a body in your own words')
     given = [f'--{name}' for name in ADOPT_OPTIONS if getattr(args, name) is not None]
@@ -230,7 +230,7 @@ def run_record(args, environ):
                           + ' belong to the verdict adopt')
     if args.already_applied and given:
         raise RecordError('--already-applied means nothing is left to draft: leave out ' + ', '.join(given))
-    key = source_key(option_text(args.source, args.source_file))
+    key = source_key(option_text(args.source, paths.resolve_input(args.source_file, args.data, environ, home)))
     check_privacy(args, key, body)
     assessed = ideas.load_ideas(home)
     earlier = find_earlier(assessed, key)

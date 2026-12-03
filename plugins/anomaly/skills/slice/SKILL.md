@@ -25,7 +25,7 @@ anomaly worklog add --feature <work unit> --stage slice --session <session-id> -
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md`, `decisions.md`, and any `explore.md` in full. If `stories.md` has a proof-kind tag or `explore.md` exists, load [KINDS.md](KINDS.md). With no `stories.md`, stop and offer `/anomaly:specify <work unit>`. Run `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`.
+1. The argument is the work unit key. Read `.anomaly/<work unit>/stories.md`, `decisions.md`, and any `explore.md` in full. If `stories.md` has a proof-kind tag or `explore.md` exists, load [KINDS.md](KINDS.md). No `stories.md`: look the unit up in `work-units.jsonl` in the home folder and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:slice` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: stop and offer `/anomaly:specify <work unit>`. Run `worklog start`, then `ports`. Make sure `.anomaly/` is in `.git/info/exclude`.
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. Read the code through the `gather` port; run one search per ticket to check whether it is already built.
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, with one owning ticket per row.
 4. Draft the slices.
@@ -62,5 +62,6 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 
 1. Run `log add`, stage `slice`: write one line per gate result (the `check slice` result and the review verdict). `log.md` lines carry no cost numbers.
 2. Run `worklog add`, stage `slice`.
-3. Run `ticket gate` on the tickets in order. Offer `/anomaly:build <work unit> <NN>` for the first ticket with no open blocker that passes the gate. Exit 1 means blocked or waiting for a person (`ready-for-human`, `needs-info`, `wontfix`, any status but `ready-for-agent`), so skip it. One ticket per session.
-4. Offer `/clear` once, as boundaries.md says; never run it.
+3. Count the tickets whose status is `ready-for-agent`, whatever their blockers, because conduct builds a chain in order; skip `ready-for-human`, `needs-info`, `wontfix` and any other status.
+4. Name the next step by that count: `/anomaly:conduct <work unit>` for 2 or more, `/anomaly:build <work unit> <NN>` for exactly 1 when `ticket gate` passes it (its ticket number), no command for none or for a single ticket that the gate holds.
+5. When step 4 names a command, if the host can start a session, propose a new session that runs that command and start it only on the user's yes, as boundaries.md says. Otherwise, with that command, offer `/clear` once, as boundaries.md says, then the command; never run `/clear`.

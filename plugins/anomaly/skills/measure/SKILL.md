@@ -44,3 +44,4 @@ work around it yourself.
 - Do not open transcript files yourself and do not quote anything from them. The script
   already keeps only counts, normalized shapes and identifiers.
 - Do not edit `metrics.jsonl` by hand.
+- Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick.

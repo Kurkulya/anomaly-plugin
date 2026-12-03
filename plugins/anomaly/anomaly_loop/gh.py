@@ -80,11 +80,14 @@ def ready_mr(project, number, environ=None):
 
 
 def view_mr(project, number, environ=None):
-    """(link, state, is_draft, source branch) of pull request `number`; the state is `open`, `closed` or `merged`."""
+    """(link, state, is_draft, source branch, mergeable) of pull request `number`; the state is `open`, `closed` or
+    `merged`; mergeable is `mergeable`, `conflicting` or `unknown`."""
     check_project(project)
-    out = call('pr', 'view', str(number), '--repo', project, '--json', 'url,state,isDraft,headRefName', environ=environ)
+    out = call('pr', 'view', str(number), '--repo', project, '--json', 'url,state,isDraft,headRefName,mergeable',
+               environ=environ)
     try:
         answer = json.loads(out)
-        return answer['url'], answer['state'].lower(), bool(answer['isDraft']), answer['headRefName']
+        mergeable = {'MERGEABLE': 'mergeable', 'CONFLICTING': 'conflicting'}.get(answer.get('mergeable'), 'unknown')
+        return answer['url'], answer['state'].lower(), bool(answer['isDraft']), answer['headRefName'], mergeable
     except (ValueError, KeyError, TypeError, AttributeError):
         raise GhError(f'gh answered pull request {number} in an unknown shape') from None

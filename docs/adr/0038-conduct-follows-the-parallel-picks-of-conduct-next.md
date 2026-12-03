@@ -8,7 +8,7 @@ Revisit: after the next three parallel waves, or 2027-01-24.
 
 ## Context
 
-Conduct step 8 sends every `parallel` wave through the PARALLEL.md checklist (`plugins/anomaly/skills/conduct/SKILL.md:49`). Step 1 of the checklist restated the pick rule of `conduct next`, then added "Move a `par` ticket smaller than medium (ticket size) to `seq`." (`plugins/anomaly/skills/conduct/PARALLEL.md:5`). The rule came in with commit 5216cd7 as "medium or larger (size from the ticket)", but no ticket has a size line: the ticket shape lists none (`plugins/anomaly/docs/formats.md:75-93`), `ticket.py` parses none (`plugins/anomaly/anomaly_loop/ticket.py:229-269`) and `wave_step` says so (`plugins/anomaly/anomaly_loop/conduct.py:155`). ADR-0035:17 kept the rule as "a conduct judgement". In one run `conduct next` printed `mode: parallel` with two `par` tickets, and the main window then built them one after the other because one was "smaller than medium".
+Conduct step 8 sends every `parallel` wave through the PARALLEL.md checklist (`plugins/anomaly/skills/conduct/SKILL.md:49`). Step 1 of the checklist restated the pick rule of `conduct next`, then added "Move a `par` ticket smaller than medium (ticket size) to `seq`." (`plugins/anomaly/skills/conduct/PARALLEL.md:5`). The rule came in with commit 02debdc as "medium or larger (size from the ticket)", but no ticket has a size line: the ticket shape lists none (`plugins/anomaly/docs/formats.md:75-93`), `ticket.py` parses none (`plugins/anomaly/anomaly_loop/ticket.py:229-269`) and `wave_step` says so (`plugins/anomaly/anomaly_loop/conduct.py:155`). ADR-0035:17 kept the rule as "a conduct judgement". In one run `conduct next` printed `mode: parallel` with two `par` tickets, and the main window then built them one after the other because one was "smaller than medium".
 
 ## Decision
 
@@ -32,5 +32,5 @@ A choice that code already made should not be made again in skill prose from a v
 
 ## Sources
 
-- Commit 5216cd7 (the size rule came in with the conduct parallel path) and commit 4397ed2 (the red test for PARALLEL.md step 1).
-- `plugins/anomaly/skills/conduct/PARALLEL.md:5`, `plugins/anomaly/skills/conduct/SKILL.md:49`, `plugins/anomaly/docs/formats.md:75-93`, `plugins/anomaly/anomaly_loop/ticket.py:229-269`, `plugins/anomaly/anomaly_loop/conduct.py:155` and `docs/adr/0035-user-stops-decided-by-conduct-next.md:17` at 4397ed2.
+- Commit 02debdc (the size rule came in with the conduct parallel path) and commit fa18f2a (the red test for PARALLEL.md step 1).
+- `plugins/anomaly/skills/conduct/PARALLEL.md:5`, `plugins/anomaly/skills/conduct/SKILL.md:49`, `plugins/anomaly/docs/formats.md:75-93`, `plugins/anomaly/anomaly_loop/ticket.py:229-269`, `plugins/anomaly/anomaly_loop/conduct.py:155` and `docs/adr/0035-user-stops-decided-by-conduct-next.md:17` at fa18f2a.

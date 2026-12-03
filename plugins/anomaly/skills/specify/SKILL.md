@@ -24,7 +24,7 @@ anomaly worklog add --feature <work unit> --stage specify --session <session-id>
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` (if none, step 4 runs the `gather` port for every fact) and any `explore.md`.
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` and any `explore.md`. No `decisions.md`: look the unit up in `work-units.jsonl` in the home folder and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:specify` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: go on, step 4 runs the `gather` port for every fact.
 2. If any `Open:` item remains in `decisions.md`, stop before writing anything. Name each item, send the user back to `/anomaly:interview`, write no `stories.md`, no `log.md` line, and no ADR, and run no review. No open question reaches the gate.
 3. Run `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. Make sure `.anomaly/` is in `.git/info/exclude`.
 4. For any fact a story needs that `decisions.md` lacks, run the `gather` port (repo code and docs; adapters add tracker and backend lookups). Report a failed lookup and never guess. Tracker lookups happen here only, never after. Summarize a long source page with a link; keep source ACs verbatim or mark them `not specified`.
@@ -40,7 +40,7 @@ Write `.anomaly/<work unit>/stories.md` in the shape of [formats.md](../../docs/
 - Put source criteria first and verbatim, then the skill's own ACs: one testable sentence each, no Given/When/Then, covering real error paths and not only the happy path.
 - A changed or withdrawn AC follows the amend rule in formats.md.
 - Every Out of scope line names an owner after `— owner:` that holds the item: another unit, ticket, or ADR, never a `D-n` (a bracketed `(D-n)` citation after the owner is allowed). The owner must exist in the checkout (a unit folder, `ticket NN`, `ADR-NNNN`) or carry `TODO(<owner>, revisit YYYY-MM-DD)`; a person or a skill needs the key. Never write a placeholder owner. If none is known, ask the user who owns it; if the user has none, offer the TODO key with an owner and a date, else keep the line with an empty owner, run `check stories` (it fails on that line), and stop before the gate.
-- On the 6 KB warning, suggest a split.
+- On the 6 KB warning, put a split proposal to the user before the review.
 
 Example, in a made-up domain:
 
@@ -66,10 +66,11 @@ Amended 2026-03-09: a second request replaces the first — one request per memb
 
 Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in formats.md).
 
-- Every code claim cites `file:line` or `git show --stat`. Every claim about a tool cites its source, an ADR, or a probe, and says what it enforces.
+- Every code claim cites `file:line` or `git show --stat`; every claim about a tool cites its source, an ADR, or a probe, says what it enforces, and comes after you quote the rule sentence that states how the tool works.
 - `Test seam: …` names the seam (existing, highest, fewest) and a prior-art path.
 - `Risk: …` lists risk areas and, for each changed rule, the places that repeat it. Find them with the `Restates:` rule in [slice's SKILL.md](../slice/SKILL.md); do not copy its method here.
 - Every count in a `D-n` comes from a command run in this session, and its `Source:` names that command, or `user, <date>` when the user gave the number.
+- Every number in a correction or total line comes from a fresh count command.
 - After an `Amended` line on a `D-n`, grep the unit's files for that `D-n` id and re-read each hit.
 - A prototype snippet that encodes a decision goes in its `D-n`.
 - A defect found in code is not written as `Open:`. The digest names it with its `file:line`; the user's answer becomes a plain `D-n` with `Source: user, <date>`.

@@ -8,8 +8,8 @@ from unittest import mock
 from datetime import date
 
 from anomaly_loop import addenda, assess, cli, constants, digest, ideas, records
-from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_idea_file,
-                            write_text)
+from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_experiment_anomaly,
+                            write_idea_file, write_text)
 
 FULL_PROFILE = '\n'.join(['---', 'tracker: local files', 'glossary_file: CONTEXT.md', 'ticket_key: [A-Z]+-\\d+',
                           'branch_pattern: <type>/<slug>', 'commit_style: <type>: <summary>',
@@ -145,6 +145,7 @@ class CheckTest(HomeCase):
 
     def test_the_addendum_of_assess_comes_after_all_the_existing_output(self):
         """AC-12: the output without an addenda file stays as it was, profile line first, and the addendum follows."""
+        write_experiment_anomaly(self.home, 'vague-source')
         _, before, _ = self.run_assess('check', '--source', 'an opinion')
         addenda.append_line(addenda.addendum_path(self.home, 'assess'), 'Name the source first.', 'vague-source',
                             '0a1b2c3d')
@@ -264,6 +265,18 @@ class FileOptionsTest(HomeCase):
         _, out, _ = self.run_assess('check', '--source-file', source)
         self.assertIn('assess: seen before', out)
         self.assertIn('idea: from-files', out)
+
+    def test_a_bare_file_name_is_read_from_the_data_folder(self):
+        self.file('data/source.txt', self.TEXT)
+        self.file('data/body.txt', 'A plain note.\n')
+        code, _, err = self.run_assess('record', '--slug', 'from-data', '--source-file', 'source.txt',
+                                       '--body-file', 'body.txt', '--verdict', 'reject',
+                                       '--data', str(Path(self.tmp.name) / 'data'))
+        self.assertEqual((code, err), (0, ''))
+        idea = ideas.load_ideas(self.home)[0]
+        self.assertEqual((idea.source, idea.body), (assess.source_key(self.TEXT), 'A plain note.'))
+        _, out, _ = self.run_assess('check', '--source-file', 'source.txt', '--data', str(Path(self.tmp.name) / 'data'))
+        self.assertIn('idea: from-data', out)
 
     def test_a_file_with_a_link_is_keyed_as_a_link(self):
         _, out, _ = self.run_assess('check', '--source-file', self.file('s.txt', 'https://example.com/a?utm_x=1\n'))
@@ -684,6 +697,23 @@ class IdeaQuoteRuleTest(unittest.TestCase):
         self.assertEqual(ideas.validate_idea(self.idea('It is the author’s view and the team’s view.')), [])
         self.assertEqual(ideas.validate_idea(self.idea('He says “keep each change small” once.')), [])
         self.assertEqual(ideas.validate_idea(self.idea('A "loop", a "guard" and a "log of tries".')), [])
+
+
+class AssessSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14: the assess skill text, key words inside one sentence of `rule_sentences`."""
+    SKILL = Path(__file__).resolve().parent.parent / 'skills' / 'assess' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        """AC-26, D-35."""
+        from tests.test_cli import assert_explains_before_a_decision
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+
+    def test_the_user_is_told_when_only_a_digest_of_a_link_was_read(self):
+        """AC-49, D-12 row 25."""
+        from tests.test_cli import assert_one_sentence, rule_sentences
+        assert_one_sentence(self, rule_sentences(self.SKILL.read_text(encoding='utf-8').replace('`', '')),
+                            [r'\btell the user\b', r'\bonly a digest\b', r'\bnot the full page\b'],
+                            'no sentence of assess SKILL.md tells the user it read only a digest of the link, not the full page')
 
 
 if __name__ == '__main__':

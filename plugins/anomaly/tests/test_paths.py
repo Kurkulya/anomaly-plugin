@@ -205,6 +205,29 @@ class OptionalDataTest(PathsBase):
             paths.resolve_data(str(self.home / 'state'), {}, self.home)
 
 
+class InputFileTest(PathsBase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.root / 'home'
+        self.data = self.root / 'data'
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+
+    def test_a_bare_name_that_is_no_file_here_is_the_file_of_that_name_in_the_data_folder(self):
+        self.assertEqual(paths.resolve_input('batch.json', str(self.data), {}, self.home),
+                         str(self.data / 'batch.json'))
+
+    def test_a_path_a_file_here_and_standard_input_stay_as_given_and_bare_name_uses_default_data(self):
+        (self.root / 'here.json').write_text('{}', encoding='utf-8')
+        nested = str(Path('sub') / 'batch.json')
+        for source, option in ((nested, str(self.data)), ('here.json', str(self.data)), ('-', str(self.data)),
+                               (None, str(self.data))):
+            with self.subTest(source=source, option=option):
+                self.assertEqual(paths.resolve_input(source, option, {}, self.home), source)
+        self.assertEqual(paths.resolve_input('batch.json', None, {}, self.home),
+                         str(paths.resolve_data(None, {}, self.home) / 'batch.json'))
+
+
 class NoticeTest(PathsBase):
     def test_unfilled_home_option_names_the_folder_used_instead(self):
         env = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-env')}

@@ -9,6 +9,6 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - If the ticket has a `Repro:` line, its command is the red check: the committed test must fail for the same reason that command fails.
 - Write no production code. Do not commit: the main window commits the test alone.
 - A behaviour no AC, `D-n`, or `Amended` line states is not written into a test: report it as an open question.
-- Edit files only with Edit or Write, never with a shell edit or a heredoc.
+- Edit files only with Edit or Write, never with a shell edit (`sed -i`), a heredoc or redirection, not even to a scratch file. No debug leftovers (prints, commented-out code) in the diff.
 - On a file at its byte cap, never cut existing rule text to fit; stop and report the file, its cap, and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used. The stop also holds when the raise in the ticket's byte-cap `D-n` from slice is not enough.
 - Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message text; follow-ups reach you by agent ID. Keep your report to at most 150 words: each test with `file:line`, why it fails, and the run count.

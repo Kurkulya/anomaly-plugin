@@ -41,4 +41,4 @@ The script must outlive the diagnose session, stay out of git (`git status` is c
 
 ## Sources
 
-Commits of the durable-repro ticket: merge 61b9a58 (red commit 817f3f4; f792ce3, 5bc6e36, 4fccb1b). Commits of the eval-fixes cumulative-review fix: merge 00c3f9c (red commit 6921f61; 7900f05, d471ee2, 31ed7cb, 6710680). Also ADR-0011; `plugins/anomaly/skills/build/SKILL.md` (N12); `plugins/anomaly/skills/diagnose/SKILL.md` (steps 1, 3 and 8); `plugins/anomaly/anomaly_loop/check.py` (`draft_warnings`).
+Commits of the durable-repro ticket: merge 0e198ac (red commit cfb639b; 640f799, a034d04, 00996ac). Commits of the eval-fixes cumulative-review fix: merge 0948430 (red commit 7e7d22c; 035e5d7, 1d8558a, 5434c05, d353b27). Also ADR-0011; `plugins/anomaly/skills/build/SKILL.md` (N12); `plugins/anomaly/skills/diagnose/SKILL.md` (steps 1, 3 and 8); `plugins/anomaly/anomaly_loop/check.py` (`draft_warnings`).

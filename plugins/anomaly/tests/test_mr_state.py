@@ -26,6 +26,35 @@ class StateLinesTest(PutSetup, MrCase):
                          [f'MR: {self.link}', f'Reviewed: {head}', f'Verified: {self.SHA_B}'])
 
 
+class OutwardConfirmTest(PutSetup, MrCase):
+    """ADR-0056, D-4 Amended 2026-12-02: `put` and `ready` enforce the `outward_confirm` stop."""
+    ADAPTER = 'gh'
+
+    def test_put_and_ready_refuse_at_ask_without_confirmed_and_accept_it_with_the_flag_or_at_auto(self):
+        for action, kind in (('put', 'update'), ('ready', 'ready')):
+            folder = self.unit(link=self.link)
+            with self.subTest(action=action, case='ask, no flag'):
+                self.set_port('gh', 'ask')
+                assert_cli_error(self, self.run_mr(action, folder), '--confirmed')
+                self.assertEqual(self.calls(kind), [])
+            with self.subTest(action=action, case='ask, --confirmed'):
+                code, out, err = self.run_mr(action, folder, '--confirmed')
+                self.assertEqual(code, 0, (out, err))
+                self.assertEqual(len(self.calls(kind)), 1)
+            with self.subTest(action=action, case='auto, no flag'):
+                self.set_port('gh', 'auto')
+                code, out, err = self.run_mr(action, folder)
+                self.assertEqual(code, 0, (out, err))
+                self.assertEqual(len(self.calls(kind)), 2)
+
+    def test_put_on_the_core_default_at_ask_still_prints_the_title_and_body(self):
+        """Nothing leaves the machine there, so there is nothing to confirm."""
+        self.set_port('', 'ask')
+        code, out, err = self.run_mr('put', self.unit())
+        self.assertEqual(code, 0, (out, err))
+        self.assert_no_tool_call()
+
+
 class WhatToRunFirstTest(PutSetup, MrCase):
     ADAPTER = 'gh'
 

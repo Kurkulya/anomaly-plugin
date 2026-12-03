@@ -20,7 +20,9 @@ from . import constants, hosts, paths, profile
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
+    BEARER,
     COMMAND_NAME,
+    CREDENTIAL,
     EMAIL,
     HEX_ID,
     INTERRUPT_PREFIX,
@@ -134,7 +136,8 @@ def prune_prompts(prompts, replaced, now):
     return [p for p in kept if (parse_ts(p.get('ts')) or 0) >= cutoff]
 
 
-def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=False, host=None):
+def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=False, host=None,
+         prompt_excerpts=None):
     host_obj = hosts.get_host(host or paths.DEFAULT_HOST)
     importer = host_obj.transcript
     rows = {}
@@ -161,7 +164,7 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
             new_state[str(main)] = previous
             skipped += 1
             continue
-        row, prompts = importer.summarize(session_id, project_dir, main, subs, ticket_key)
+        row, prompts = importer.summarize(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
         if row:
             normalized = normalize_row({**row, 'host': row.get('host') or host_obj.name})
             if normalized is not None:
@@ -172,7 +175,8 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
         processed += 1
     ordered = sort_rows(rows.values())
     write_lines(out_path, [dump(r) for r in ordered])
-    cache = prune_prompts(load_lines(cache_path), replaced, now) + prune_prompts(new_prompts, set(), now)
+    cache = (prune_prompts(load_lines(cache_path), replaced, now) + prune_prompts(new_prompts, set(), now)
+             if prompt_excerpts == 'on' else [])
     write_lines(cache_path, [dump(p) for p in cache])
     write_lines(state_path, [dump(new_state)])
     return {'processed': processed, 'skipped': skipped, 'rows': len(ordered)}
@@ -287,7 +291,7 @@ def run_measure(args, environ):
             result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
                           cache_path=data / PROMPT_CACHE_FILE, full=args.full,
                           now=args.now, ticket_key=profile.ticket_key_pattern(loaded),
-                          host=host_obj.name)
+                          host=host_obj.name, prompt_excerpts=profile.prompt_excerpts(loaded))
     if not held:
         if not args.quiet:
             print(f'measure: skipped, another run holds {lock_path}')

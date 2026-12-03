@@ -34,4 +34,4 @@ anomaly worklog add --feature <key> --stage diagnose --session <session-id>
    - Run `ticket adhoc --from` with the draft. Fix each named problem and rerun. Run `ticket show` on the path it prints.
    - Run `worklog add`, stage `diagnose`, on every outcome, including when stopped.
    - Reply with 5 lines: symptom, repro, root cause `file:line`, fix and scope, and next step.
-   - Offer `/anomaly:build <adhoc ticket path>`; never start it.
+   - Ask "build it here?": on a yes, start `anomaly:build` on the adhoc ticket, on a no, print `/anomaly:build <adhoc ticket path>`. Nothing starts without the yes.

@@ -40,4 +40,4 @@ The decision flips if ADR-0047's manual check finds a Blocker or High that a sma
 
 ## Sources
 
-ADR-0029; ADR-0040; ADR-0047. Red test in cf26011; merge of ticket 04 in 3b7e927. Changed files: `plugins/anomaly/skills/review/SKILL.md` (Modes), `plugins/anomaly/skills/build/SKILL.md` (Review), `plugins/anomaly/agents/code.md`.
+ADR-0029; ADR-0040; ADR-0047. Red test in aa0b396; merge of ticket 04 in 3aab60d. Changed files: `plugins/anomaly/skills/review/SKILL.md` (Modes), `plugins/anomaly/skills/build/SKILL.md` (Review), `plugins/anomaly/agents/code.md`.

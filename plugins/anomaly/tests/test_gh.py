@@ -49,12 +49,24 @@ class GhTest(unittest.TestCase):
                 gh.update_mr('owner/repo', 7, 'body')
 
     def test_view_reads_the_link_state_and_draft_flag_and_refuses_another_shape(self):
-        answer = '{"url": "%s", "state": "OPEN", "isDraft": true, "headRefName": "feat/x"}' % LINK
+        answer = ('{"url": "%s", "state": "OPEN", "isDraft": true, "headRefName": "feat/x", "mergeable": "MERGEABLE"}'
+                  % LINK)
         with mock.patch('subprocess.run', return_value=done(answer)):
-            self.assertEqual(gh.view_mr('owner/repo', 7), (LINK, 'open', True, 'feat/x'))
+            self.assertEqual(gh.view_mr('owner/repo', 7), (LINK, 'open', True, 'feat/x', 'mergeable'))
         with mock.patch('subprocess.run', return_value=done('[1]')):
             with self.assertRaisesRegex(gh.GhError, 'unknown shape'):
                 gh.view_mr('owner/repo', 7)
+
+    def test_view_asks_for_the_mergeable_field_and_names_its_value_mergeable_conflicting_or_unknown(self):
+        """AC-17 (D-41): the fifth item of view_mr is the mergeable state, from the `mergeable` field of `gh pr view`."""
+        for raw, named in (('MERGEABLE', 'mergeable'), ('CONFLICTING', 'conflicting'), ('UNKNOWN', 'unknown')):
+            answer = ('{"url": "%s", "state": "OPEN", "isDraft": false, "headRefName": "feat/x", "mergeable": "%s"}'
+                      % (LINK, raw))
+            with self.subTest(raw=raw):
+                with mock.patch('subprocess.run', return_value=done(answer)) as run:
+                    self.assertEqual(gh.view_mr('owner/repo', 7)[4], named)
+                command = run.call_args.args[0]
+                self.assertIn('mergeable', command[command.index('--json') + 1].split(','))
 
 
 if __name__ == '__main__':

@@ -47,9 +47,9 @@ class Base(unittest.TestCase):
         if meta is not None:
             (base / f'{name}.meta.json').write_text(json.dumps(meta), encoding='utf-8')
 
-    def summarize(self, sid=SID):
+    def summarize(self, sid=SID, **kwargs):
         subs = sorted((self.proj / sid / 'subagents').glob('agent-*.jsonl'))
-        return metrics.summarize_session(sid, self.proj.name, self.main_path(sid), subs, TICKET_KEY)
+        return metrics.summarize_session(sid, self.proj.name, self.main_path(sid), subs, TICKET_KEY, **kwargs)
 
     def scan(self, **kwargs):
         defaults = dict(projects=self.projects, out_path=self.out, state_path=self.state,
@@ -798,7 +798,7 @@ class PromptTest(Base):
             user(ts(10), '<command-name>clear</command-name>'),
             user(ts(11), '<system-reminder>\nThe date has changed.\n</system-reminder>'),
         ])
-        row, prompts = self.summarize()
+        row, prompts = self.summarize(prompt_excerpts='on')
         self.assertEqual(row['human_prompts'], 5)
         self.assertEqual(row['slash_commands'], {'/sample-skill': 2, '/clear': 1})
         self.assertEqual([p['text'] for p in prompts], ['first prompt', 'human tagged'])
@@ -817,11 +817,39 @@ class PromptTest(Base):
 
     def test_prompt_text_is_truncated_to_200_chars(self):
         self.session([user(ts(0), 'word ' * 100)])
-        _, prompts = self.summarize()
+        _, prompts = self.summarize(prompt_excerpts='on')
         self.assertEqual(len(prompts[0]['text']), 200)
 
 
+class PromptExcerptsOptInTest(unittest.TestCase):
+    """AC-19, D-8, D-43: `read_user` keeps a prompt excerpt only when `prompt_excerpts` is `on`. Assumed seam: the
+    keyword `prompt_excerpts` of `read_user` carries the profile value (`None` when the key is unset)."""
+
+    def read(self, **kwargs):
+        prompts = []
+        metrics.read_user(metrics.Accumulator(), user(ts(0), 'fix the login bug'), True, {}, prompts, SID, **kwargs)
+        return prompts
+
+    def test_no_excerpt_when_the_key_is_unset_or_off(self):
+        for case, kwargs in (('unset', {}), ('none', {'prompt_excerpts': None}), ('off', {'prompt_excerpts': 'off'})):
+            with self.subTest(case=case):
+                self.assertEqual(self.read(**kwargs), [])
+
+    def test_excerpt_kept_as_today_when_on(self):
+        self.assertEqual(self.read(prompt_excerpts='on'),
+                         [{'session_id': SID, 'ts': ts(0), 'text': 'fix the login bug'}])
+
+
 class RedactTest(unittest.TestCase):
+    def test_short_key_equals_value_credentials_caught_by_privacy_are_removed(self):
+        """AC-20, D-8: shapes `privacy.privacy_problems` refuses (through `metrics.CREDENTIAL`) that the keyword rule of `redact` misses."""
+        for source, value in (('pw=s3cr3t7', 's3cr3t7'), ('api_key=zx81', 'zx81'), ('passwd: hunter2', 'hunter2')):
+            with self.subTest(source=source):
+                text = metrics.redact(f'deploy with {source} then run tests')
+                self.assertNotIn(value, text)
+                self.assertIn('deploy with', text)
+                self.assertIn('then run tests', text)
+
     def test_long_token_runs_and_emails_removed_and_the_text_around_them_kept(self):
         for case, source, removed, kept in (
                 ('long_token_run', 'key abcDEF0123456789abcdef0123456789 end', '0123456789abcdef', 'end'),
@@ -864,7 +892,7 @@ class RedactTest(unittest.TestCase):
             write_jsonl(proj / f'{SID}.jsonl', [user(ts(0), f'login with {PW} hunter2 ok')])
             metrics.scan(projects=root / 'projects', out_path=root / 'm.jsonl', state_path=root / 's.json',
                          cache_path=root / 'c.jsonl', now=datetime(2026, 10, 4, tzinfo=timezone.utc),
-                         ticket_key=TICKET_KEY)
+                         ticket_key=TICKET_KEY, prompt_excerpts='on')
             lines = (root / 'c.jsonl').read_text(encoding='utf-8')
             self.assertNotIn('hunter2', lines)
             self.assertIn('login with', lines)
@@ -959,14 +987,23 @@ class ScanTest(Base):
         keep = {'session_id': 'keep', 'ts': '2026-10-02T00:00:00.000Z', 'text': 'kept'}
         self.cache.parent.mkdir(parents=True)
         self.cache.write_text('\n'.join(json.dumps(x) for x in (stale, keep)) + '\n', encoding='utf-8')
-        self.scan()
+        self.scan(prompt_excerpts='on')
         texts = sorted(r['text'] for r in self.read_cache())
         self.assertEqual(texts, ['kept', 'recent one'])
         with open(self.main_path(), 'a', encoding='utf-8', newline='\n') as f:
             f.write(json.dumps(user(ts(5, day=3), 'newer')) + '\n')
-        self.scan()
+        self.scan(prompt_excerpts='on')
         texts = sorted(r['text'] for r in self.read_cache())
         self.assertEqual(texts, ['kept', 'newer', 'recent one'])
+
+    def test_scan_with_excerpts_off_empties_a_prompt_cache_filled_before(self):
+        """D-43 (Amended 2026-12-02): excerpts kept before the change or before a switch to off go at the next run."""
+        self.session([user(ts(0, day=3), 'recent one'), assistant(ts(1, day=3), 'm1')])
+        keep = {'session_id': 'keep', 'ts': '2026-10-02T00:00:00.000Z', 'text': 'kept'}
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text(json.dumps(keep) + '\n', encoding='utf-8')
+        self.scan()
+        self.assertEqual(self.read_cache(), [])
 
     def test_cli_rejects_missing_command(self):
         code, _, err = run_cli()

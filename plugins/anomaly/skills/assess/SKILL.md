@@ -17,10 +17,11 @@ Run this with the Bash tool. How to pass text to the script, so that no quote or
 
 - A link goes after `--source` in single quotes. If it holds a `'`, write that as `'\''`.
 - Any other input (a pasted text, an opinion) and every body goes in a file, never in the
-  command line and never in a here-document. Write it with the Write tool to a temporary folder
-  outside the repo (such as `<temp-dir>/assess-source-<session-id>.txt` for the input or
-  `<temp-dir>/assess-body-<session-id>.txt` for the body), and pass the path with
-  `--source-file` or `--body-file`. If the file already exists from an earlier assessment in
+  command line and never in a here-document. Get its path first: run
+  `anomaly scratch "assess-source-<session-id>.txt"` (the input) or
+  `anomaly scratch "assess-body-<session-id>.txt"` (the body); it prints a temp path outside the plugins folder.
+  Write the file there with the Write tool, never under the plugins folder, and pass that path in single quotes
+  with `--source-file` or `--body-file`. If the file already exists from an earlier assessment in
   this session, Read it first, then overwrite it.
 - Use the current session id from `SessionStart` or the host environment. If none is set, ask
   the user for a session id before building the file name; never invent one.
@@ -29,7 +30,7 @@ Run this with the Bash tool. How to pass text to the script, so that no quote or
 
 ```
 anomaly assess check --source '<link>'
-anomaly assess check --source-file <temp-dir>/assess-source-<session-id>.txt
+anomaly assess check --source-file '<path printed by scratch>'
 ```
 
 Use the first form for a link and the second for anything else.
@@ -48,7 +49,7 @@ Use the first form for a link and the second for anything else.
 
 - A link: do not fetch it into this window. Send the link straight to one
   `anomaly:digest` agent on the `digest` model role (model, then effort if set) and ask for a
-  digest of at most 300 words in its own words: what the thing claims, what it changes, what it costs, what evidence it gives. Work from the digest.
+  digest of at most 300 words in its own words: what the thing claims, what it changes, what it costs, what evidence it gives. Work from the digest, and tell the user you read only a digest of the link, not the full page.
 - A text or an opinion: use it as given.
 
 Never keep long passages of the source. You will write about it in your own words.
@@ -87,7 +88,7 @@ related. Answer these four points, briefly and with evidence:
 
 Show the user the assessment in about ten lines: the four points, the verdict, and for `park`
 the date. Ask whether the verdict stands. Write nothing before the user answers; they may
-change the verdict.
+change the verdict. Before a decision, say what it is about from zero (which part, what it does today, what goes wrong) and why the user's call is needed, and give the reason for your pick.
 
 Then record it. The body is the assessment in your own words, short: write it to the body
 file (see step 1) and pass `--body-file`. Related items go in as `--related`, once per item:
@@ -95,7 +96,7 @@ an anomaly signature or a target. The script adds each signature's score at asse
 itself. For `--source`, pass the link, or for a text the value of the `key:` line from step 1.
 
 ```
-anomaly assess record --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file <temp-dir>/assess-body-<session-id>.txt
+anomaly assess record --slug <lowercase-words> --source '<link, or the key value for a text>' --verdict <adopt|trial|park|reject> [--revisit YYYY-MM-DD] [--related '<signature or target>'] --body-file '<path printed by scratch>'
 ```
 
 For `adopt`, add the drafted experiment to the same command:

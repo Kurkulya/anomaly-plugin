@@ -395,6 +395,23 @@ class BatchShapeTest(ObserveCase):
         self.assertEqual(code, 2)
         self.assertTrue(err.startswith('anomaly: '))
 
+    def test_a_bare_batch_file_name_is_read_from_the_data_folder(self):
+        write_text(self.batch_path, 'not json')
+        code, _, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', self.batch_path.name,
+                               '--data', str(self.batch_path.parent))
+        self.assertEqual(code, 2)
+        self.assertIn('not valid JSON', err)
+
+    def test_a_batch_at_the_scratch_path_is_applied_with_no_data_folder(self):
+        code, out, err = run_cli('scratch', 'observe-batch.json', environ={'TMPDIR': str(self.root / 'temp')})
+        self.assertEqual((code, err), (0, ''))
+        batch = Path(out.strip())
+        self.assertEqual(batch, self.root / 'temp' / 'anomaly' / 'observe-batch.json')
+        write_batch(batch, sightings=[observed()])
+        code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', str(batch), environ={})
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('logged: slow-check (new)', out.splitlines())
+
     def test_an_empty_batch_writes_nothing(self):
         code, out, _ = self.apply()
         self.assertEqual(code, 0)
@@ -543,6 +560,7 @@ class ListTest(ObserveCase):
     def test_the_addendum_of_observe_comes_after_all_the_existing_output(self):
         """AC-12: the output without an addenda file stays as it was, profile line first, and the addendum follows."""
         write_anomaly_text(self.home, 'open-one', 2, 3)
+        write_experiment_anomaly(self.home, 'slow-check')
         _, before, _ = run_cli('observe', 'list', '--home', str(self.home))
         addenda.append_line(addenda.addendum_path(self.home, 'observe'), 'Ask which repo before logging.',
                             'slow-check', '0a1b2c3d')
@@ -605,6 +623,15 @@ class SaveAnomaliesTest(unittest.TestCase):
             observe.save_anomalies(self.home, NOW.date(), anomalies, ['older', 'other'], 'chore(anomaly): test')
         self.assertEqual(records.read_anomaly(self.home / 'anomalies' / 'older.md').effort, '')
         self.assertFalse((self.home / 'INDEX.md').exists())
+
+
+class ObserveSkillTest(unittest.TestCase):
+    """Loop-skill rules ticket 14, AC-26, D-35: the observe skill text, key words inside one sentence of `rule_sentences`."""
+    SKILL = Path(__file__).resolve().parent.parent / 'skills' / 'observe' / 'SKILL.md'
+
+    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
+        from tests.test_cli import assert_explains_before_a_decision
+        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

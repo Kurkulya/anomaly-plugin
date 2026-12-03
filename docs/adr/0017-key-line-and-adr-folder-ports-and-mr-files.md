@@ -43,7 +43,7 @@ When a tracker needs more than a line name, when an org keeps its ADRs outside t
 
 ## Sources
 
-ADR-0001, ADR-0007, ADR-0011; main at 914b3b8 (`plugins/anomaly/anomaly_loop/constants.py` `PORTS`, `ticket.py` `HEADER_KEYS`, `check.py` `ADR_GLOBS`, `docs/formats.md` § Ticket).
+ADR-0001, ADR-0007, ADR-0011; main at 8afc68b (`plugins/anomaly/anomaly_loop/constants.py` `PORTS`, `ticket.py` `HEADER_KEYS`, `check.py` `ADR_GLOBS`, `docs/formats.md` § Ticket).
 
 ## Consequences
 

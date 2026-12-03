@@ -276,6 +276,7 @@ USER_STOPS = (                       # (name, core default), in the order `ports
     ('observe_offer', 'auto'),
     ('amend_facts', 'auto'),
     ('high_cap', 'ask'),
+    ('outward_confirm', 'ask'),
 )
 USER_STOP_VALUES = ('auto', 'ask')
 MR_LINES_KEY = 'mr_lines'            # profile key only (not in OVERRIDE_KEYS): the MR size budget in changed lines

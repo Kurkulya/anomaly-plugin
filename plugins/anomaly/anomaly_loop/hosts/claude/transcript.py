@@ -94,6 +94,8 @@ def load_json(path, default):
 SECRET_KEYWORD = re.compile(r'(?<![A-Za-z])(password|token|secret|bearer)(?![A-Za-z])[^\n]*', re.I)
 URL_QUERY = re.compile(r'(https?://[^\s?#]*)\?\S*')
 EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+CREDENTIAL = re.compile(r'(?<![A-Za-z])(?:password|passwd|pw|token|secret|api[_-]?key)\s*[:=]\s*\S+', re.I)
+BEARER = re.compile(r'(?<![A-Za-z])bearer\s+(?=\S*[\d._~+/=-])\S{8,}', re.I)
 LONG_RUN = re.compile(r'[A-Za-z0-9+/=_-]{20,}')
 WORDY_RUN = re.compile(r'[a-z]+(?:[-/_][a-z]+)+')
 HEX_ID = re.compile(r'(?<![A-Za-z0-9])(?=[0-9a-f]*\d)[0-9a-f]{7,}(?![A-Za-z0-9])')
@@ -111,6 +113,7 @@ def scrub_runs(text, placeholder):
 
 def redact(text):
     text = SECRET_KEYWORD.sub(lambda m: m.group(1) + ' <redacted>', text)
+    text = CREDENTIAL.sub('<redacted>', text)
     text = URL_QUERY.sub(r'\1?<query>', text)
     text = EMAIL.sub('<email>', text)
     return scrub_runs(text, '<redacted>')
@@ -384,7 +387,7 @@ def human_prompt_text(entry, blocks):
     return text
 
 
-def read_user(acc, entry, is_main, tool_names, prompts, session_id):
+def read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts=None):
     blocks = content_blocks(entry.get('message'))
     results = [b for b in blocks if b.get('type') == 'tool_result']
     if any(b.get('type') == 'text' and str(b.get('text', '')).startswith(INTERRUPT_PREFIX) for b in blocks):
@@ -398,11 +401,13 @@ def read_user(acc, entry, is_main, tool_names, prompts, session_id):
     if command:
         acc.slash['/' + command.group(1)] += 1
         return
+    if prompt_excerpts != 'on':
+        return
     prompts.append({'session_id': session_id, 'ts': entry.get('timestamp'),
                     'text': redact(text[:PROMPT_SOURCE_CHARS])[:PROMPT_CHARS]})
 
 
-def scan_file(acc, path, is_main, session_id, prompts):
+def scan_file(acc, path, is_main, session_id, prompts, prompt_excerpts=None):
     calls, tool_names = {}, {}
     agent, previous, timed, late = None, None, False, 0
     try:
@@ -427,7 +432,7 @@ def scan_file(acc, path, is_main, session_id, prompts):
                 acc.skipped_entries += read_call(entry, message, calls)
                 read_tool_uses(acc, message, is_main, tool_names)
             elif kind == 'user':
-                read_user(acc, entry, is_main, tool_names, prompts, session_id)
+                read_user(acc, entry, is_main, tool_names, prompts, session_id, prompt_excerpts)
             elif kind == 'system' and entry.get('subtype') == 'compact_boundary':
                 acc.compactions += 1
     except OSError:
@@ -541,15 +546,15 @@ def build_row(acc, session_id, project_dir, ticket_key):
     }
 
 
-def summarize_session(session_id, project_dir, main, subs, ticket_key):
+def summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_excerpts=None):
     """Return (row, prompts); row is None when the transcript holds no timestamps. A file that breaks
     partway through reading counts the part read."""
     acc, prompts = Accumulator(), []
-    scan_file(acc, main, True, session_id, prompts)
+    scan_file(acc, main, True, session_id, prompts, prompt_excerpts)
     spans, actives = [], []
     for path in subs:
         start = len(acc.epochs)
-        scan_file(acc, path, False, session_id, prompts)
+        scan_file(acc, path, False, session_id, prompts, prompt_excerpts)
         spans.append(span_seconds(acc.epochs[start:]))
         actives.append(round(active_seconds(acc.epochs[start:])))
     acc.subagent_meta = subagent_summary(subs, spans, actives)
@@ -590,6 +595,7 @@ class ClaudeTranscriptImporter:
         return session_stamp(main, subs)
 
     def summarize(self, session_id: str, project_dir: str, main: Path, subs: Sequence[Path],
-                  ticket_key: re.Pattern[str]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+                  ticket_key: re.Pattern[str],
+                  prompt_excerpts: str | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return `(row, prompts)` for one Claude transcript session."""
-        return summarize_session(session_id, project_dir, main, subs, ticket_key)
+        return summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)

@@ -73,4 +73,4 @@ the digest instead?
 
 `calibrate verify` of the 8 experiments on 2026-10-29 and a read-only re-run of `verdict.verdict`
 on the same home; `verdict.judge`, `calibrate.run_verify`, `calibrate.run_decide` and
-`trends.experiment_due` at b9b2c09.
+`trends.experiment_due` at 46b0fe0.

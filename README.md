@@ -5,11 +5,14 @@ An AI-independent feedback loop and development pipeline for AI coding runtimes 
 - **Feedback loop.** It measures your sessions (when the active host provides a transcript importer), records what went wrong and what went well, and runs a weekly review. Every fix is an experiment, checked against the numbers later.
 - **Pipeline.** It takes one piece of work from an idea to a reviewed merge request that is ready to merge: interview, explore (when the answer is found by trying), specify, slice, build, ship.
 
-Python standard library only (`pyproject.toml` exposes the standalone `anomaly` CLI with zero external dependencies). The loop reads only session transcripts/CLI records and its own files, never your product code.
+Python standard library only (`pyproject.toml` exposes the standalone `anomaly` CLI with zero external dependencies). The loop reads only your session transcripts/CLI records and its own files, never your product code. On hosts with a transcript importer, `measure` reads the transcripts of every project in the transcript folder, not only the current one. It keeps no prompt excerpt unless you opt in with `prompt_excerpts: on` in the profile.
 
 ## Install
 
-Requirements: Python 3.13 and git 2.31 or later.
+Requirements: Python 3.13 on the PATH as `python` (the hooks call it by that name) and git 2.31 or
+later.
+
+From GitHub, with no clone:
 
 ### Standalone CLI + any host (`claude`, `antigravity`, `codex`)
 
@@ -23,11 +26,17 @@ anomaly host install <claude|antigravity|codex> [--target <dir>]
 ### Claude Code local plugin marketplace
 
 ```
-claude plugin marketplace add <path-to-this-repo>
+claude plugin marketplace add Kurkulya/anomaly-plugin
 claude plugin install anomaly@anomaly-local
 ```
 
-Then run `/reload-plugins` in a session, or start a new session.
+To work on the plugin itself, clone the repository and add the marketplace from the clone instead:
+`claude plugin marketplace add <path-to-the-clone>`. Skills then load from that folder on
+`/reload-plugins`, so a skill edit needs no new version.
+
+Then run `/reload-plugins` in a session, or start a new session. The skill list shows the
+`anomaly:*` skills. Without a profile (see Configuration) every skill still runs and says once
+which keys are missing.
 
 To update:
 
@@ -36,8 +45,15 @@ claude plugin marketplace update anomaly-local
 claude plugin update anomaly@anomaly-local
 ```
 
+The installed version is the commit, so every new commit on `main` is a new version. Or turn on
+auto-update for this marketplace under `/plugin`; it is off by default.
+
 Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
+
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. No release exists yet. Releases will be signed git tags, so until the first one you should pin a commit you have reviewed. `plugin.json` has no `version` field.
+
+The [setup guide](docs/setup.md) walks through install, Python, the sandbox note for the home folder, the profile and the pipeline flow.
 
 ## What's inside
 
@@ -49,6 +65,7 @@ Then start a new session and confirm the installed commit: `claude plugin list` 
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
 | `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
+| `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
 On Claude Code, three hooks (`plugins/anomaly/hooks/hooks.json`) run without a model. The **weekly nudge** tells you when the backlog needs you (and injects `anomaly session: <uuid>` on `startup|resume`). The **measure run** refreshes the metrics in the background at session start. The **subagent Bash check** stops a subagent from writing files through the shell.
 
@@ -75,10 +92,10 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 
 Two skills help at every stage. `anomaly:review` sends the diff or the plan to the reviewer
 agents (code, feature, security, plan) and returns their findings. `anomaly:diagnose` finds a
-bug's root cause and leaves a ready ticket for `build`. The read-only `anomaly:stress` agent
+bug's root cause, leaves a ready ticket for `build` and asks "build it here?". The read-only `anomaly:stress` agent
 argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
-You start the first four stages by typing them; they are not in the model-invocable list. `build`,
+You start explore, specify and slice by typing them; they are not in the skill list. Interview is in the list, and you or the model can start it. `build`,
 `conduct`, `pilot` and `ship` act only when you ask for them.
 
 ### Audits
@@ -104,6 +121,8 @@ You start the first four stages by typing them; they are not in the model-invoca
 1. Type `/anomaly:interview` and describe the idea.
 2. Type the command the interview offers: `/anomaly:explore` when the answer is found by trying,
    else `/anomaly:specify`. After explore, type `/anomaly:specify`. Then type `/anomaly:slice`.
+   Slice ends by naming the next step: `/anomaly:conduct` for two or more tickets,
+   `/anomaly:build` for one. It can start that step in a new session when you say yes.
 3. Ask your AI host to conduct the work unit. Each ticket gets built and reviewed.
 4. Ask your AI host to ship it.
 
@@ -119,7 +138,8 @@ Runtime path, host, and session discovery live in `plugins/anomaly/anomaly_loop/
   branch pattern, merge request tool, models (`models.<host>:`, with bare `models:` aliasing `models.claude:`). Copy [the template](plugins/anomaly/templates/profile.md) and fill it in. Without a profile the skills still run and say which keys are missing.
 - **Repo override**: `<home>/repos/<repo>.md` sets one repository's commands and adapters (`mr_tool: gh`) over the profile.
 - **User stops**: a `user_stops:` key in the profile or a repo override sets which stops ask you
-  (`ask`) and which the pipeline answers for you (`auto`). The names and their defaults are in
+  (`ask`) and which the pipeline answers for you (`auto`). One of them, `outward_confirm`, asks
+  before the first push of a unit, `mr put` and `mr ready`. The names and their defaults are in
   [User stops](docs/reference.md#user-stops).
 - **MR size budget**: an `mr_lines:` key, in the profile only, sets how many changed lines one
   merge request should hold. Above it slice proposes a split, and conduct's MR size line adds
@@ -130,6 +150,7 @@ profile and the repo override files.
 
 ## Documentation
 
+- [docs/setup.md](docs/setup.md): the setup guide for a new user.
 - [docs/reference.md](docs/reference.md): the full reference of commands, file
   formats and rules; it summarises each skill and links its SKILL.md.
 - [CONTEXT.md](CONTEXT.md): the glossary.

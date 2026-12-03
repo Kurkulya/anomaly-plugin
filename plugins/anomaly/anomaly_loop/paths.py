@@ -54,6 +54,7 @@ PROJECTS_ENV = 'ANOMALY_PROJECTS'
 USER_CONFIG_ENV = 'ANOMALY_USER_CONFIG'
 PLUGIN_ROOT_ENV = 'CLAUDE_PLUGIN_ROOT'
 UNFILLED = re.compile(r'\$\{[^{}]*\}')
+NOT_ID = re.compile(r'[^A-Za-z0-9_-]')
 
 
 class PathError(Exception):
@@ -110,6 +111,14 @@ def resolve_data(option, environ, home):
     return data
 
 
+def resolve_input(source, option, environ, home):
+    """The input file `source` as given, or, for a bare file name that is no file in the working
+    folder, the file of that name in the data folder. So a command line can name a file a skill
+    wrote into the data folder without the folder's path. `-` and None stay."""
+    if source in (None, '-') or Path(source).name != source or Path(source).is_file():
+        return source
+    data = resolve_data(option, environ, home)
+    return str(data / source)
 def resolve_projects(option, environ):
     return expand(first_value(option, environ.get(PROJECTS_ENV), DEFAULT_PROJECTS))
 

@@ -188,7 +188,10 @@ def run_add(args, environ):
         lines.append(line)
         said.append(text)
     data = data_folder(args, environ)
-    files.append_lines(data / LENS_TALLY_FILE, lines)
+    try:
+        files.append_lines(data / LENS_TALLY_FILE, lines)
+    except PermissionError:
+        files.append_lines(paths.ensure_temp_data_dir() / LENS_TALLY_FILE, lines)
     for text in said:
         print(text)
     return 0
@@ -197,11 +200,21 @@ def run_add(args, environ):
 def run_sum(args, environ):
     check_names(args.session)
     data = data_folder(args, environ)
-    lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), args.session)
+    rows = files.load_lines(data / LENS_TALLY_FILE)
+    fallback = paths.existing_temp_data_dir()
+    if fallback is not None and fallback.resolve() != data.resolve():
+        rows += files.load_lines(fallback / LENS_TALLY_FILE)
+    lenses = sum_runs(rows, args.session)
     if not lenses:
         raise RecordError(f'no lens runs for session {args.session} in {data / LENS_TALLY_FILE}: '
                           'run lens tally add after each review run')
-    path = data / LENS_BATCH_FILE.format(session=args.session)
-    files.write_text(path, files.dump({'lenses': lenses}) + '\n')
+    filename = LENS_BATCH_FILE.format(session=args.session)
+    path = data / filename
+    payload = files.dump({'lenses': lenses}) + '\n'
+    try:
+        files.write_text(path, payload)
+    except PermissionError:
+        path = paths.ensure_temp_data_dir() / filename
+        files.write_text(path, payload)
     print(path)
     return 0

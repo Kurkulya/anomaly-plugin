@@ -18,8 +18,11 @@ as unset, because a skill can reach the shell with its placeholders left as lite
 TODO(VK, revisit 2026-11-15): check whether Claude Code expands ~ in a userConfig default; if it
 does, drop the plugin's own expansion — see ADR-0001
 """
+import getpass
 import os
 import re
+import stat
+import tempfile
 from pathlib import Path
 
 DEFAULT_HOME = '~/.claude/anomaly'
@@ -119,3 +122,56 @@ def resolve_user_config(option, environ):
 
 def resolve_plugin_root(option, environ):
     return expand(first_value(option, environ.get(PLUGIN_ROOT_ENV), DEFAULT_PLUGIN_ROOT))
+
+
+def user_id():
+    """Per-user token for temp folders: uid on POSIX, sanitized login name on Windows."""
+    if hasattr(os, 'getuid'):
+        return str(os.getuid())
+    try:
+        name = getpass.getuser()
+    except (OSError, KeyError, ImportError):
+        name = ''
+    return NOT_ID.sub('-', name) or 'user'
+
+
+def temp_data_dir():
+    """Per-user temp folder for throwaway data when the real data folder is not writable."""
+    return Path(tempfile.gettempdir()) / f'anomaly-data-{user_id()}'
+
+
+def ensure_temp_data_dir():
+    """Create and verify the per-user temp data folder (mode 0700 on POSIX; refuses symlinks and wrong owner)."""
+    folder = temp_data_dir()
+    if folder.is_symlink():
+        raise PathError(f'temp data folder {folder} is a symbolic link')
+    folder.mkdir(mode=0o700, exist_ok=True)
+    if folder.is_symlink() or not folder.is_dir():
+        raise PathError(f'temp data folder {folder} is not a real folder')
+    if hasattr(os, 'getuid'):
+        st = folder.lstat()
+        if stat.S_ISLNK(st.st_mode):
+            raise PathError(f'temp data folder {folder} is a symbolic link')
+        if st.st_uid != os.getuid():
+            raise PathError(f'temp data folder {folder} is not owned by this user')
+        if stat.S_IMODE(st.st_mode) != 0o700:
+            os.chmod(folder, 0o700)
+            st = folder.lstat()
+            if stat.S_IMODE(st.st_mode) != 0o700:
+                raise PathError(f'temp data folder {folder} must have mode 0700')
+    return folder
+
+
+def existing_temp_data_dir():
+    """The verified per-user temp data folder when it already exists, else None."""
+    folder = temp_data_dir()
+    if folder.is_symlink() or not folder.is_dir():
+        return None
+    if hasattr(os, 'getuid'):
+        try:
+            st = folder.lstat()
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o077:
+            return None
+    return folder

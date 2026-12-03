@@ -153,6 +153,24 @@ def started_at(rows, key):
     return started
 
 
+def read_start(data, key):
+    """Find the active start time for `key` in `data`, falling back to the per-user temp data folder,
+    returning (started, path_that_supplied_it) or (None, None)."""
+    if data is None:
+        return None, None
+    data_path = data / WORKLOG_START_FILE
+    started = started_at(files.load_lines(data_path), key)
+    if started is not None:
+        return started, data_path
+    fallback = paths.existing_temp_data_dir()
+    if fallback is not None and fallback.resolve() != data.resolve():
+        fallback_path = fallback / WORKLOG_START_FILE
+        started = started_at(files.load_lines(fallback_path), key)
+        if started is not None:
+            return started, fallback_path
+    return None, None
+
+
 def run_start(args, environ):
     home = paths.resolve_home(args.home, environ)
     privacy.check_identifier(LABEL, 'key', args.key)
@@ -160,7 +178,11 @@ def run_start(args, environ):
     check_ticket(args.stage, args.ticket)
     data = paths.resolve_data(args.data, environ, home)
     started = now_text(args)
-    files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
+    record = {**unit_key(args.key, args.stage, args.ticket), 'started': started}
+    try:
+        files.append_line(data / WORKLOG_START_FILE, record)
+    except PermissionError:
+        files.append_line(paths.ensure_temp_data_dir() / WORKLOG_START_FILE, record)
     print(f'start: {args.key} {args.stage} {started}')
     print(ASKING_LINE)
     addenda.print_addenda(home, args.stage)
@@ -175,9 +197,8 @@ def run_add(args, environ):
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)
     data = paths.resolve_optional_data(args.data, environ, home)
-    start_path = None if data is None else data / WORKLOG_START_FILE
     key = unit_key(args.feature, args.stage, args.ticket)
-    started = None if start_path is None else started_at(files.load_lines(start_path), key)
+    started, start_path = read_start(data, key)
     ended = now_text(args)
     record = records.work_unit_record(args.feature, args.stage, args.session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,

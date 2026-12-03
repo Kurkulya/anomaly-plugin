@@ -27,6 +27,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature setup-<d
 - After the required keys, list the optional keys with one line each and let the user pick which to set.
 - Call `profile set` once per answer, with the key and the value the user chose.
 - `profile set` prints nothing on success, so say the key is saved in your own words.
+- When `profile set` exits 0 and prints a `key: value` line instead (cannot write `profile.md`), show that printed line and path to the user and do not say the key is saved.
 - On a refusal `profile set` exits 2 with one `anomaly: profile set:` line: show it unchanged, ask for another value and call again.
 - A value of several lines (`implementers`, `models`, `user_stops`) is one `stack: agent` or `role: model` or `name: value` per line, with a real line break between lines.
 - A call with a value of several lines replaces the whole block of that key, so pass every role or stack in that one call, or the ones left out are lost.

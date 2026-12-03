@@ -12,6 +12,10 @@ def run():
         if text is None:
             return 0
         sys.stdin = io.StringIO(text)   # the input read once, passed on to the check
+    if sys.argv[1:] == ['drain']:   # the hook: exit before cli or any heavy module loads when empty
+        from anomaly_loop import pending
+        if pending.fast_exit():
+            return 0
     from anomaly_loop import cli
     sys.stdout.reconfigure(encoding='utf-8')
     return cli.main()

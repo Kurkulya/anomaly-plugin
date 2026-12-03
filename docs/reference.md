@@ -3050,6 +3050,7 @@ its name.
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
+- `drain`: drain parked sandbox writes into home (for hooks)
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

@@ -325,9 +325,10 @@ def save_anomalies(home, today, anomalies, changed, message):
     return commit_home(home, write_anomalies(home, today, anomalies, changed), message)
 
 
-def apply_batch(home, batch, today):
-    """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
-    A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
+def apply_batch(home, batch, today, *, commit=True):
+    """Record the whole batch, regenerate the index, commit the paths written (unless commit=False);
+    returns the lines to print. A refused record (a lens line with a smaller count among them) raises
+    RecordError before anything is written."""
     if batch.empty:
         return ['nothing to record']
     anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
@@ -351,7 +352,8 @@ def apply_batch(home, batch, today):
     lines += lens_lines + ([kind_line] if kind_line else [])
     lines.append(index.backlog_line(anomalies.values()))
     lines += [f'top: {a.score} {a.signature}' for a in ranked[:DIGEST_TOP]]
-    lines.append(commit_home(home, written, commit_message(counted, changed, lens_written, kind_record)))
+    if commit:
+        lines.append(commit_home(home, written, commit_message(counted, changed, lens_written, kind_record)))
     return lines
 
 

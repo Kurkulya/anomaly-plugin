@@ -3,9 +3,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import constants, frontmatter, ports, profile
-from tests.fixtures import run_cli
+from anomaly_loop import constants, frontmatter, ports, profile, profile_set
+from tests.fixtures import PLUGIN, run_cli
+from tests.test_cli import assert_one_sentence, rule_sentences
 
 FULL = r"""---
 # comment lines are ignored
@@ -285,6 +287,66 @@ class ProfileSetTest(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.set(key, value)[0], 0)
                 self.assertEqual(profile.load_profile(self.home).values[key], value)
+
+
+class ProfileSetFallbackTest(unittest.TestCase):
+    """AC-8, AC-16, D-5: PermissionError in `profile set` exits 0, prints only the validated key: value line
+    with the target path (and template note when missing), writes no parked file, and setup SKILL.md shows it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / 'home'
+        self.addCleanup(self.tmp.cleanup)
+        self.path = self.home / 'profile.md'
+
+    def set(self, key, value):
+        return run_cli('profile', 'set', key, value, '--home', str(self.home))
+
+    def test_permission_error_on_missing_profile_exits_0_prints_validated_line_path_and_template_note(self):
+        with mock.patch.object(profile_set, 'write_text', side_effect=PermissionError('read-only')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(str(self.path), out)
+        self.assertIn('plugins/anomaly/templates/profile.md', out)
+        self.assertIn('tracker: a board', out.splitlines())
+        self.assertNotIn('glossary_file:', out)
+        self.assertFalse(self.home.exists())
+
+    def test_permission_error_on_existing_profile_exits_0_prints_line_and_path_without_template_note(self):
+        self.home.mkdir()
+        self.path.write_text(FULL, encoding='utf-8', newline='\n')
+        before = self.path.read_bytes()
+        with mock.patch.object(profile_set, 'write_text', side_effect=PermissionError('read-only')):
+            code, out, err = self.set('mr_tool', 'gh')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(str(self.path), out)
+        self.assertNotIn('plugins/anomaly/templates/profile.md', out)
+        self.assertIn('mr_tool: gh', out.splitlines())
+        self.assertNotIn('tracker:', out)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.home.iterdir()], ['profile.md'])
+
+    def test_permission_error_still_refuses_invalid_value_with_exit_2(self):
+        with mock.patch.object(profile_set, 'write_text', side_effect=PermissionError('read-only')):
+            code, out, err = self.set('prompt_excerpts', 'yes')
+        self.assertEqual((code, out), (2, ''))
+        self.assertTrue(err.strip())
+
+    def test_permission_error_formats_multiline_value_as_indented_block(self):
+        with mock.patch.object(profile_set, 'write_text', side_effect=PermissionError('read-only')):
+            code, out, err = self.set('implementers', 'web: agent-a\nios: agent-b')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('implementers:\n  web: agent-a\n  ios: agent-b', out)
+
+    def test_setup_skill_rule_shows_printed_line_when_profile_set_cannot_write(self):
+        text = (PLUGIN / 'skills' / 'setup' / 'SKILL.md').read_text(encoding='utf-8')
+        rules = text.split('\n## Rules', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(
+            self, rule_sentences(rules.replace('`', '')),
+            [r'\bprofile set\b', r'\bexits 0\b', r'key: value', r'\bshow\b', r'\bprinted line\b', r'\bsaved\b'],
+            'no setup rule tells the skill to show the printed key: value line and not say saved when profile set cannot write',
+            re.IGNORECASE,
+        )
 
 
 class ProfileSetRefusalsTest(unittest.TestCase):

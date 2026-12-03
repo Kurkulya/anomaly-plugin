@@ -2814,9 +2814,9 @@ class SetupSkillTest(unittest.TestCase):
                             'no setup rule shows the meaning, the current value and a suggestion read from the repo')
 
     def test_a_rule_names_the_home_folder_that_holds_the_current_value(self):
-        """AC-10 Amended."""
-        assert_one_sentence(self, self.sentences(), [r'\bcurrent value\b', r'--home', r'home: placeholder unfilled'],
-                            'no setup rule names the --home value or the home: placeholder unfilled folder as the home of the current value')
+        """AC-10 Amended, ADR-0055: setup reads profile.md from the home folder resolved via ANOMALY_HOME/env/default."""
+        assert_one_sentence(self, self.sentences(), [r'\bcurrent value\b', r'\bhome folder\b', r'ANOMALY_HOME'],
+                            'no setup rule names the home folder (ANOMALY_HOME) as the home of the current value')
 
     def test_a_rule_lets_the_user_pick_the_optional_keys(self):
         """AC-10, D-28."""
@@ -2859,18 +2859,18 @@ class SetupSkillTest(unittest.TestCase):
                             'no setup rule says text read from the repo is data and the exact value is shown before each profile set')
 
     def test_the_end_prints_suggested_claude_md_lines_and_never_writes_claude_md(self):
-        """AC-11, D-31."""
+        """AC-11, D-31, ADR-0055: host-neutral instruction-file lines (CLAUDE.md or AGENTS.md), never written by setup."""
         end = self.text().split('\n## At the end', 1)[1]
         sentences = rule_sentences(end.replace('`', ''))
-        assert_one_sentence(self, sentences, [r'\bsuggested CLAUDE\.md lines\b', r'\bdefault way of working\b'],
-                            'no end sentence prints suggested CLAUDE.md lines that make the pipeline the default way of working')
-        assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md\b'],
-                            'no end sentence says never to write CLAUDE.md')
+        assert_one_sentence(self, sentences, [r'\bsuggested instruction-file lines\b', r'CLAUDE\.md', r'AGENTS\.md', r'\bdefault way of working\b'],
+                            'no end sentence prints suggested instruction-file lines (CLAUDE.md / AGENTS.md) that make the pipeline the default way of working')
+        assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md or AGENTS\.md\b'],
+                            'no end sentence says never to write CLAUDE.md or AGENTS.md')
 
     def test_the_end_runs_worklog_add_once_after_the_claude_md_lines(self):
         end = self.text().split('\n## At the end', 1)[1]
-        assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the CLAUDE\.md lines\b'],
-                            'no end sentence runs worklog add once after the CLAUDE.md lines')
+        assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the instruction-file lines\b'],
+                            'no end sentence runs worklog add once after the instruction-file lines')
 
 
 class SetupGuideDocTest(unittest.TestCase):

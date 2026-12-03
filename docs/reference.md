@@ -196,7 +196,7 @@ anomaly ports [--home <dir>] [--repo <dir>] [--host <host>] [--for <stage>]
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; read-only (no shell, file-write, web, or subagent tools), uses the host's browser tools and `Read` with `app` facts from the repo layer, compares each `look` AC against its `explore.md` reference when given, and returns report text and scratchpad screenshot paths to the caller so the caller writes the `look` report and copies screenshots under `.anomaly/<unit>/proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; explicit `tools:` allowlist (`Read`, `Write` for reports, `Bash` for `cp`, `Skill`, and browser MCP servers; no `Edit`, no inherited connectors; [ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)), uses `app` facts from the repo layer, compares each `look` AC against its `explore.md` reference when given, and writes the `look` report and copies screenshots under `.anomaly/<unit>/proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
 | `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
@@ -2869,7 +2869,7 @@ in `log.md`; the command does not check this.
 ### scratch
 
 ```
-python plugins/anomaly/scripts/anomaly.py scratch <name>
+anomaly scratch <name>
 ```
 
 Prints the absolute path `<temp>/anomaly/<name>` and makes the folder. `<temp>` is the environment
@@ -3103,7 +3103,7 @@ and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKI
 
 `anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
 current value, a suggestion read from the repo), then the optional keys you pick, and calls
-`profile set` once per answer. It ends with suggested CLAUDE.md lines and never writes CLAUDE.md.
+`profile set` once per answer. It ends with suggested instruction-file lines (`CLAUDE.md` or `AGENTS.md`) and never writes them.
 The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
 [setup.md](setup.md).
 
@@ -3191,7 +3191,11 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0052](adr/0052-the-asking-rule-prints-with-worklog-start.md) the asking rule prints with `worklog start`,
 [0053](adr/0053-a-shared-guard-rise-goes-to-the-user.md) a shared guard rise goes to the user,
 [0054](adr/0054-a-sighting-guard-is-a-weekly-alarm-in-the-digest.md) a sighting guard is a weekly alarm in the digest,
-[0055](adr/0055-ai-independent-core-and-hosts.md) AI-independent `anomaly` CLI core and thin `host` integrations.
+[0055](adr/0055-ai-independent-core-and-hosts.md) AI-independent `anomaly` CLI core and thin `host` integrations,
+[0056](adr/0056-outward-steps-stop-for-the-user-by-default.md) outward steps stop for the user by default,
+[0057](adr/0057-prompt-excerpts-are-opt-in.md) prompt excerpts are opt-in,
+[0058](adr/0058-the-cli-writes-the-profile-one-key-at-a-time.md) the CLI writes the profile one key at a time,
+[0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write.
 
 ## The decide skill
 

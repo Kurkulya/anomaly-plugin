@@ -1,6 +1,6 @@
 # ADR-0055: AI-independent `anomaly` CLI core and thin `host` integrations
 
-Status: Accepted; supersedes ADR-0024; partly supersedes ADR-0001 (environment-variable precedence and default throwaway `data` folder), ADR-0020 (`terms-grep` `file:` scheme), ADR-0048 (`survey` and `ui-check` untrusted-read plus write/shell overlap), and ADR-0049 (the single-sentence `. `/`; ` split in `rule_sentences`) · Date: 2026-11-30 · Owner: VK · Revisit-by: 2027-02-28
+Status: Accepted; supersedes ADR-0024; partly supersedes ADR-0001 (environment-variable precedence and default throwaway `data` folder), ADR-0020 (`terms-grep` `file:` scheme), ADR-0048 (`survey` and `ui-check` untrusted-read plus write/shell overlap; the `ui-check` half is partly superseded by ADR-0059), and ADR-0049 (the single-sentence `. `/`; ` split in `rule_sentences`) · Date: 2026-11-30 · Owner: VK · Revisit-by: 2027-02-28
 
 Decision: `anomaly` becomes a standalone stdlib-only CLI installed via a root `pyproject.toml`, keeping `plugins/anomaly/{anomaly_loop,skills,agents}/` flat and single-tree in git with neutral prompt bodies (`anomaly <cmd>`), while isolating AI-runtime specifics behind a 5-plug `Host` interface under `plugins/anomaly/anomaly_loop/hosts/<host>/`. The feedback loop splits into a universal CLI-logged tier (active on every host on day 1) and an optional per-host transcript tier (`measure`, `trends`, token/time `verdict`) that never pools rows across hosts.
 Why: `44` of `50` Python modules in `anomaly_loop/` and all `14` `MODEL_ROLES` already carry little or no Claude coupling, while renaming packages or moving `plugins/anomaly/skills/` would break `64` test imports and reset `gitrepo.py`'s non-`--follow` commit history (`56`-day unused-skill and `14`-day churn-grace clocks). Separating `host` (the AI runtime) from `adapter` (a `ports.py` tool value, `CONTEXT.md`) lets Claude Code, Antigravity, Codex, Cursor, and plain terminals share one codebase and one `<home>` without cross-host metric or model contamination.
@@ -54,7 +54,7 @@ At commit `f2878dc`, `plugins/anomaly/` holds `50` Python modules (`15,680` LOC,
    - Move `skills/pilot/` to `hosts/claude/skills/pilot/`.
    - Delete dead `worklog report` and `conduct status` (`0` callers in skills or agents) and delete `upstream` (`upstream.py`, its `ports` entry, and its `calibrate` step), superseding ADR-0024.
    - Keep `pkg-facts` and `terms-grep` for `research`, replacing `terms_grep.py`'s `file:` URL scheme with an explicit `--file` option and blocking loopback/private-IP HTTP redirects (closing ADR-0020's `2026-10-17` revisit item).
-   - Separate untrusted web/page reads from `Bash` and `Write` in `agents/survey.md` and `agents/ui-check.md` (closing ADR-0048's accepted risk).
+   - Separate untrusted web/page reads from `Bash` and `Write` in `agents/survey.md` and `agents/ui-check.md` (closing ADR-0048's accepted risk; the `ui-check` half is partly superseded by ADR-0059, which replaces `disallowedTools` with an explicit `tools:` allowlist keeping `Bash` and `Write` while dropping inherited connectors).
    - Every function in `hosts/base.py` and every module touched in Phases 1–2 must return plain Python dataclasses or dicts without calling `print()` or `sys.exit()`, keeping untouched modules unchanged until an MCP server or Python wave runner calls them.
 
 ## Why

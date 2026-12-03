@@ -112,6 +112,7 @@ def scrub_runs(text, placeholder):
 
 
 def redact(text):
+    text = BEARER.sub('bearer <redacted>', text)
     text = SECRET_KEYWORD.sub(lambda m: m.group(1) + ' <redacted>', text)
     text = CREDENTIAL.sub('<redacted>', text)
     text = URL_QUERY.sub(r'\1?<query>', text)

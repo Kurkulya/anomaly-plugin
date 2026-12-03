@@ -221,7 +221,7 @@ class InputFileTest(PathsBase):
         (self.root / 'here.json').write_text('{}', encoding='utf-8')
         nested = str(Path('sub') / 'batch.json')
         for source, option in ((nested, str(self.data)), ('here.json', str(self.data)), ('-', str(self.data)),
-                               (None, str(self.data))):
+                               (None, str(self.data)), ('', str(self.data)), ('.', str(self.data)), ('..', str(self.data))):
             with self.subTest(source=source, option=option):
                 self.assertEqual(paths.resolve_input(source, option, {}, self.home), source)
         self.assertEqual(paths.resolve_input('batch.json', None, {}, self.home),

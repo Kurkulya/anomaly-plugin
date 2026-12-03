@@ -135,22 +135,26 @@ def missing_message(profile):
 # ---------- what profile set checks and writes ----------
 
 BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
+DEFAULT_HOST_VALUES = ('claude', 'antigravity', 'codex', 'cursor', 'generic')
 
 
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
-    a regular expression, a `prompt_excerpts` other than `on` or `off`, or a value line that is `---` or starts
-    with `#`."""
+    a regular expression, a `prompt_excerpts` other than `on` or `off`, a `default_host` outside the known host
+    names, or a value line that is `---` or starts with `#`."""
     if key not in PROFILE_KEYS + OPTIONAL_KEYS:
         raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
     value = value.strip()
-    if not is_set(value):
+    unquoted = frontmatter.strip_quotes(value).strip()
+    if not is_set(value) or not is_set(unquoted):
         raise RecordError(f'profile set: {key} needs a value that is not blank or a <placeholder>')
     if key == 'ticket_key' and compile_ticket_key(value) is None:
         raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
     if key == 'prompt_excerpts' and value not in ('on', 'off'):
         raise RecordError('profile set: prompt_excerpts is on or off')
+    if key == DEFAULT_HOST_KEY and value.lower() not in DEFAULT_HOST_VALUES:
+        raise RecordError('profile set: default_host must be one of ' + ', '.join(DEFAULT_HOST_VALUES))
     if any(line.strip() == '---' or line.strip().startswith('#') for line in value.splitlines()):
         raise RecordError('profile set: a value line may not be --- or start with #')
     return value

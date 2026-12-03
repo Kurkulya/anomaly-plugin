@@ -123,6 +123,7 @@ class LoadTest(unittest.TestCase):
         self.assertIn('prompt_excerpts', profile.OPTIONAL_KEYS)
         self.assertNotIn('prompt_excerpts', profile.PROFILE_KEYS)
         self.assertNotIn('prompt_excerpts', profile.load_profile(self.home).missing)
+
     def test_shipped_template_copied_unchanged_is_not_complete(self):
         template = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
         shutil.copy(template, self.home / 'profile.md')
@@ -297,13 +298,17 @@ class ProfileSetRefusalsTest(unittest.TestCase):
             self.assertEqual(run_cli('profile', 'set', 'tracker', 'a board', '--home', tmp)[0], 0)
             before = (home / 'profile.md').read_bytes()
             for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
+                               ('models.antigravity', 'explore: sonnet medium'), ('models.codex', 'explore: bad effort level'),
+                               ('default_host', 'unknown-ai'), ('mr_tool', '""'), ('mr_tool', '"   "'), ('mr_tool', '"<glab or gh>"'),
                                ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):
                 with self.subTest(key=key, value=value):
                     code, out, err = run_cli('profile', 'set', key, value, '--home', tmp)
                     self.assertEqual((code, out), (2, ''))
                     self.assertTrue(err.strip(), 'a reason is printed')
                     self.assertEqual((home / 'profile.md').read_bytes(), before)
-            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'), ('user_stops', 'context_stop: ask')):
+            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'),
+                               ('models.antigravity', 'explore: flash'), ('default_host', 'antigravity'),
+                               ('user_stops', 'context_stop: ask')):
                 with self.subTest(key=key, value=value):
                     self.assertEqual(run_cli('profile', 'set', key, value, '--home', tmp)[0], 0)
 

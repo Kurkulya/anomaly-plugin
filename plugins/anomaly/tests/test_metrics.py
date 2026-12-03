@@ -849,6 +849,7 @@ class RedactTest(unittest.TestCase):
                 self.assertNotIn(value, text)
                 self.assertIn('deploy with', text)
                 self.assertIn('then run tests', text)
+        self.assertNotIn('12345678', metrics.redact('Bearer\n12345678'))
 
     def test_long_token_runs_and_emails_removed_and_the_text_around_them_kept(self):
         for case, source, removed, kept in (

@@ -368,3 +368,11 @@ RISK_GLOB_EXCEPTIONS = {
 }
 
 LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache
+
+# ---------- pending folder and drain hook (ADR-0060) ----------
+
+PENDING_DIR_PREFIX = 'anomaly-pending-'  # per-user temp folder under tempfile.gettempdir()
+PENDING_LOCK_FILE = 'pending.lock'       # held in home while drain writes parked rows
+PENDING_LOCK_WAIT_SECONDS = 5            # drain waits this long for PENDING_LOCK_FILE before leaving rows parked
+PENDING_LOCK_STALE_SECONDS = 60          # a PENDING_LOCK_FILE older than this is taken over
+PENDING_KINDS = ('worklog', 'observe')   # the only kinds a parked row may carry (never addenda, ideas or profile)

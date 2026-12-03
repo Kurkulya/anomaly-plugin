@@ -33,8 +33,28 @@ class RegistryTest(unittest.TestCase):
     def test_every_command_module_resolves_and_registers_its_subcommand(self):
         self.assertEqual(len(cli.COMMANDS), len(set(cli.COMMANDS)))
         parser = cli.build_parser()
-        for name in ('measure', 'digest'):
+        for name in ('measure', 'digest', 'drain'):
             self.assertTrue(callable(parser.parse_args([name]).handler))
+
+    def test_hooks_wire_drain_to_session_start_startup_and_stop_with_10s_timeout(self):
+        """AC-3: SessionStart (startup) and Stop hooks wire `anomaly.py drain` with timeout 10."""
+        config = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text(encoding='utf-8'))
+        startup_hooks = config['hooks']['SessionStart'][0]['hooks']
+        drain_startup = [h for h in startup_hooks if h.get('args') == ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'drain']]
+        self.assertEqual(len(drain_startup), 1)
+        self.assertEqual(drain_startup[0]['command'], 'python')
+        self.assertEqual(drain_startup[0]['timeout'], 10)
+        self.assertNotIn('async', drain_startup[0])
+
+        stop_groups = config['hooks'].get('Stop', [])
+        self.assertEqual(len(stop_groups), 1)
+        stop_hooks = stop_groups[0]['hooks']
+        self.assertEqual(len(stop_hooks), 1)
+        self.assertEqual(stop_hooks[0]['type'], 'command')
+        self.assertEqual(stop_hooks[0]['command'], 'python')
+        self.assertEqual(stop_hooks[0]['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'drain'])
+        self.assertEqual(stop_hooks[0]['timeout'], 10)
+        self.assertNotIn('async', stop_hooks[0])
 
 
 class SkillFileTest(unittest.TestCase):

@@ -29,11 +29,6 @@ USAGE_PCT_RANGE = (1, 100)           # calibrate usage --pct: the /usage plan pe
 USAGE_MEDIAN_MIN_LINES = 4           # calibrate usage: the median dollars per plan percent from this many usage lines on
 METRICS_LOCK_WAIT_SECONDS = 30       # a measure run waits this long for METRICS_LOCK_FILE before it skips
 METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is taken over
-PENDING_DIR_PREFIX = 'anomaly-pending-'  # per-user temp folder under tempfile.gettempdir() (ADR-0060)
-PENDING_LOCK_FILE = 'pending.lock'       # held in home while drain writes parked rows (ADR-0060)
-PENDING_LOCK_WAIT_SECONDS = 5            # drain waits this long for PENDING_LOCK_FILE before leaving rows parked
-PENDING_LOCK_STALE_SECONDS = 60          # a PENDING_LOCK_FILE older than this is taken over
-PENDING_KINDS = ('worklog', 'observe')   # the only kinds a parked row may carry (never addenda, ideas or profile)
 # Price of one weighted token by model family relative to sonnet (= 1), from the API list prices
 # (platform.claude.com/docs/en/about-claude/pricing.md, read 2026-10-10); a call's family is the word
 # found in its model id. Only haiku has a long-prompt tier: a call whose prompt (input + cache writes
@@ -373,3 +368,11 @@ RISK_GLOB_EXCEPTIONS = {
 }
 
 LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache
+
+# ---------- pending folder and drain hook (ADR-0060) ----------
+
+PENDING_DIR_PREFIX = 'anomaly-pending-'  # per-user temp folder under tempfile.gettempdir()
+PENDING_LOCK_FILE = 'pending.lock'       # held in home while drain writes parked rows
+PENDING_LOCK_WAIT_SECONDS = 5            # drain waits this long for PENDING_LOCK_FILE before leaving rows parked
+PENDING_LOCK_STALE_SECONDS = 60          # a PENDING_LOCK_FILE older than this is taken over
+PENDING_KINDS = ('worklog', 'observe')   # the only kinds a parked row may carry (never addenda, ideas or profile)

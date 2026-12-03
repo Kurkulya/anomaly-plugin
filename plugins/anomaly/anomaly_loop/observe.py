@@ -326,9 +326,8 @@ def save_anomalies(home, today, anomalies, changed, message):
 
 
 def apply_batch(home, batch, today, *, commit=True):
-    """Record the whole batch, regenerate the index, commit the paths written (unless commit=False);
-    returns the lines to print. A refused record (a lens line with a smaller count among them) raises
-    RecordError before anything is written."""
+    """Record the whole batch, regenerate the index, commit the paths written (when commit=True); returns the lines to print.
+    A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
     if batch.empty:
         return ['nothing to record']
     anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}

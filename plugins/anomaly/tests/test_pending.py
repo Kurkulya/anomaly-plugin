@@ -225,6 +225,21 @@ class DrainWorklogAndObserveTest(unittest.TestCase):
         ).stdout.strip()
         self.assertEqual(after_commits, before_commits)
 
+    def test_drain_observe_redrain_is_idempotent(self):
+        parked = pending.park('observe', sample_observe_payload(), day='2026-10-04', tempdir=self.temp_root)
+        raw = parked.read_text(encoding='utf-8')
+        pending.drain(self.home, tempdir=self.temp_root, today=NOW.date(), stderr=io.StringIO())
+        # Simulate crash-before-unlink by restoring the same parked file and draining again
+        parked.write_text(raw, encoding='utf-8')
+        err = io.StringIO()
+        pending.drain(self.home, tempdir=self.temp_root, today=NOW.date(), stderr=err)
+        self.assertEqual(err.getvalue(), '')
+        self.assertFalse(parked.exists())
+        anomalies = records.load_anomalies(self.home, strict=True)
+        self.assertEqual(len(anomalies), 1)
+        self.assertEqual(anomalies[0].occurrences, 1)
+        self.assertEqual(len(records.load_lenses(self.home)), 1)
+
     def test_drain_leaves_files_parked_when_lock_is_held(self):
         parked = pending.park('worklog', sample_worklog_payload(), tempdir=self.temp_root)
 
@@ -314,6 +329,13 @@ class RefusalAndSecurityTest(unittest.TestCase):
                 lines = [line for line in err.getvalue().splitlines() if line.strip()]
                 self.assertEqual(len(lines), 1, err.getvalue())
                 self.assertEqual(records.load_work_units(self.home), [])
+
+    def test_ensure_pending_dir_refuses_symlink_without_chmod(self):
+        with mock.patch.object(pending, 'current_uid', return_value=1000), \
+                mock.patch.object(os, 'lstat', return_value=fake_stat(stat.S_IFLNK | 0o777, uid=1000)), \
+                mock.patch.object(os, 'chmod', side_effect=AssertionError('chmod must not follow symlink')):
+            with self.assertRaises(PermissionError):
+                pending.ensure_pending_dir(tempdir=self.temp_root)
 
     def test_refuses_symlinked_parked_file_while_draining_regular_sibling(self):
         symlink_file = self.folder / '001-link.json'

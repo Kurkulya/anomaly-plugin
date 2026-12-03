@@ -21,11 +21,12 @@ import time
 from datetime import date
 from pathlib import Path
 
-PENDING_DIR_PREFIX = 'anomaly-pending-'
-PENDING_KINDS = ('worklog', 'observe')
+from .constants import PENDING_DIR_PREFIX, PENDING_KINDS
+
 SAFE_ID = re.compile(r'^[A-Za-z0-9_-]+$')
 NOT_USER_CHAR = re.compile(r'[^A-Za-z0-9_-]')
-ENVELOPE_KEYS = frozenset(('kind', 'id', 'payload', 'date'))
+WORKLOG_ENVELOPE_KEYS = frozenset(('kind', 'id', 'payload'))
+OBSERVE_ENVELOPE_KEYS = frozenset(('kind', 'id', 'payload', 'date'))
 WORKLOG_KEYS = frozenset(('feature', 'stage', 'session', 'date', 'started', 'ended', 'doc_bytes', 'ticket', 'mode'))
 
 
@@ -70,13 +71,20 @@ def validate_pending_dir(folder, st=None):
 def ensure_pending_dir(tempdir=None):
     """Create the pending folder (mode 0700 on POSIX) if missing, validate it, and return its Path."""
     folder = pending_dir(tempdir)
+    created = False
     try:
         st = os.lstat(folder)
     except FileNotFoundError:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
-        if current_uid() is not None:
-            os.chmod(folder, 0o700)
+        try:
+            os.mkdir(folder, 0o700)
+            created = True
+        except FileExistsError:
+            pass
         st = os.lstat(folder)
+    if created and current_uid() is not None and stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+        if stat.S_IMODE(st.st_mode) != 0o700:
+            os.chmod(folder, 0o700)
+            st = os.lstat(folder)
     problem = validate_pending_dir(folder, st)
     if problem:
         raise PermissionError(f'pending folder {folder} refused: {problem}')
@@ -209,12 +217,13 @@ def drain(home, *, tempdir=None, today=None, stderr=None):
                 data = json.loads(raw.decode('utf-8'))
                 if not isinstance(data, dict):
                     raise ValueError('envelope must be a JSON object')
-                unknown = sorted(set(data) - ENVELOPE_KEYS)
-                if unknown:
-                    raise ValueError(f'envelope has unknown keys: {", ".join(unknown)}')
                 kind = data.get('kind')
                 if kind not in PENDING_KINDS:
                     raise ValueError(f'unsupported kind {kind!r}')
+                allowed_keys = WORKLOG_ENVELOPE_KEYS if kind == 'worklog' else OBSERVE_ENVELOPE_KEYS
+                unknown = sorted(set(data) - allowed_keys)
+                if unknown:
+                    raise ValueError(f'envelope has unknown keys: {", ".join(unknown)}')
                 row_id = data.get('id')
                 if not isinstance(row_id, str) or not SAFE_ID.fullmatch(row_id) or row_id != path.stem:
                     raise ValueError('id must match the file stem')

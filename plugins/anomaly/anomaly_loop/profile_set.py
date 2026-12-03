@@ -9,6 +9,15 @@ from .files import RecordError, read_input, write_text
 from .profile import BOM, check_setting, parse_profile, with_key
 
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
+TEMPLATE_DISPLAY = 'plugins/anomaly/templates/profile.md'
+
+
+def format_setting(key, value):
+    """The single validated key: value line (or indented block for multi-line values)."""
+    parts = [line.strip() for line in value.splitlines() if line.strip()]
+    if len(parts) == 1:
+        return f'{key}: {parts[0]}'
+    return '\n'.join([f'{key}:'] + [f'  {line}' for line in parts])
 
 
 def refuse_ports_problems(key, text):
@@ -37,11 +46,18 @@ def register(commands, common):
 def run_set(args, environ):
     value = check_setting(args.key, args.value)
     path = paths.resolve_home(args.home, environ) / PROFILE_FILE
+    missing = False
     try:
         text = read_input(path, keep_bom=True)
     except FileNotFoundError:
+        missing = True
         text = read_input(TEMPLATE)
     text = with_key(text, args.key, value)
     refuse_ports_problems(args.key, text)
-    write_text(path, text)
+    try:
+        write_text(path, text)
+    except PermissionError:
+        note = f' (copy {TEMPLATE_DISPLAY} first)' if missing else ''
+        print(f'profile: could not write {path}{note}; add this to {path}:')
+        print(format_setting(args.key, value))
     return 0

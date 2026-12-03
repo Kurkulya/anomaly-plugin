@@ -8,11 +8,13 @@ import io
 import json
 import os
 import re
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import addenda, cli
+from anomaly_loop import addenda, cli, files, paths
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -778,3 +780,86 @@ class CommitTest(WorklogCase):
         self.assertEqual(len(self.lines()), 1)
         failed = [line for line in out if line.startswith('commit: failed')]
         self.assertEqual(len(failed), 1, out)
+
+
+class DataFallbackTest(WorklogCase):
+    """AC-7, AC-16, D-10: throwaway data falls back to <tempdir>/anomaly-data-<id>/ on PermissionError."""
+
+    def setUp(self):
+        super().setUp()
+        self.tmp_root = self.root / 'tmp'
+        self.tmp_root.mkdir()
+
+    def block_data_writes(self):
+        real_append = files.append_lines
+        real_write = files.write_text
+        blocked = self.data.resolve()
+
+        def is_blocked(path):
+            return Path(path).resolve().is_relative_to(blocked)
+
+        def guarded_append(path, objs):
+            if is_blocked(path):
+                raise PermissionError(f'read-only data folder: {path}')
+            return real_append(path, objs)
+
+        def guarded_write(path, text):
+            if is_blocked(path):
+                raise PermissionError(f'read-only data folder: {path}')
+            return real_write(path, text)
+
+        return (mock.patch.object(files, 'append_lines', side_effect=guarded_append),
+                mock.patch.object(files, 'write_text', side_effect=guarded_write))
+
+    def test_temp_data_dir_uses_uid_on_posix_and_sanitized_user_on_windows(self):
+        with mock.patch('tempfile.gettempdir', return_value=str(self.tmp_root)):
+            if hasattr(os, 'getuid'):
+                self.assertEqual(paths.temp_data_dir(), self.tmp_root / f'anomaly-data-{os.getuid()}')
+                folder = paths.ensure_temp_data_dir()
+                self.assertEqual(stat.S_IMODE(folder.lstat().st_mode), 0o700)
+            with mock.patch.object(paths, 'os', wraps=os) as fake_os:
+                if hasattr(fake_os, 'getuid'):
+                    delattr(fake_os, 'getuid')
+                with mock.patch('getpass.getuser', return_value='Alice.Smith/1'):
+                    self.assertEqual(paths.temp_data_dir(), self.tmp_root / 'anomaly-data-Alice-Smith-1')
+
+    def test_worklog_start_and_add_fall_back_to_temp_data_dir_on_permission_error(self):
+        p_append, p_write = self.block_data_writes()
+        with mock.patch('tempfile.gettempdir', return_value=str(self.tmp_root)), p_append, p_write:
+            out = self.start_ok('workflow-build', 'build', now=EARLIER)
+            self.assertEqual(out[0], 'start: workflow-build build 2026-10-04 09:30')
+            fallback = paths.temp_data_dir()
+            self.assertTrue((fallback / 'worklog-starts.jsonl').is_file())
+            self.assertFalse((self.data / 'worklog-starts.jsonl').exists())
+
+            self.add_ok('workflow-build', 'build', now=NOW, warning=False)
+            self.assertEqual(self.lines()[0]['started'], '2026-10-04 09:30')
+
+            self.add_ok('workflow-build', 'build', now=NOW, warning=True)
+            self.assertNotIn('started', self.lines()[1])
+
+    def test_lens_tally_add_and_sum_fall_back_to_temp_data_dir_on_permission_error(self):
+        p_append, p_write = self.block_data_writes()
+        with mock.patch('tempfile.gettempdir', return_value=str(self.tmp_root)), p_append, p_write:
+            code, out, err = run_cli('lens', 'tally', 'add', '--session', 's1', '--lens', 'code',
+                                     '--accepted', '2', '--rejected', '1',
+                                     '--home', str(self.home), '--data', str(self.data))
+            self.assertEqual((code, err), (0, ''), out)
+            code, out, err = run_cli('lens', 'tally', 'add', '--session', 's1', '--lens', 'code',
+                                     '--accepted', '1', '--rejected', '0',
+                                     '--home', str(self.home), '--data', str(self.data))
+            self.assertEqual((code, err), (0, ''), out)
+            fallback = paths.temp_data_dir()
+            self.assertTrue((fallback / 'lens-tally.jsonl').is_file())
+            self.assertFalse((self.data / 'lens-tally.jsonl').exists())
+
+            code, out, err = run_cli('lens', 'tally', 'sum', '--session', 's1',
+                                     '--home', str(self.home), '--data', str(self.data))
+            self.assertEqual((code, err), (0, ''), out)
+            batch_path = Path(out.strip())
+            self.assertEqual(batch_path, fallback / 'lens-batch-s1.json')
+            self.assertEqual(json.loads(batch_path.read_text(encoding='utf-8')),
+                             {'lenses': [{'session': 's1', 'lens': 'code', 'accepted': 3, 'rejected': 1}]})
+
+    def test_resolve_data_keeps_real_data_folder_for_hooks(self):
+        self.assertEqual(paths.resolve_data(str(self.data), {}, self.home), self.data)

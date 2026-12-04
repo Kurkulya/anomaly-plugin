@@ -978,8 +978,14 @@ resume or clear; a second group, `startup|resume`, runs `measure` and then `back
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
-It uses no model: the line is a JSON `systemMessage`, which is shown to you and not added to
-the model's context (plain output from a start hook would be). The hook gets `home` and the data
+At every start, whatever the week, it first adds a backfill line from the status `backfill` keeps in home
+(the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
+records it could not rebuild — run backfill --status` while one of the failed records is not among those `backfill --status` marked as seen;
+nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
+`backfill: <m> failed records not rebuilt (format?)` (only the failure line, `backfill: last run failed: <reason>`, after a
+failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
+It uses no model: the backfill line, then one space, then the weekly line (when both exist) are one JSON
+`systemMessage`, which is shown to you and not added to the model's context (plain output from a start hook would be). The hook gets `home` and the data
 folder from `CLAUDE_PLUGIN_OPTION_HOME` and `CLAUDE_PLUGIN_DATA`, which Claude Code sets for hook
 processes, and starts `python` from the `PATH` without a shell. On a system where the command is
 only `python3`, change all four `command` values (the nudge, the `measure` and `backfill` runs and the
@@ -3027,7 +3033,7 @@ its name.
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
-- `nudge`: print the once-a-week reminder as a user-only message (for the hook)
+- `nudge`: print the backfill line and the once-a-week reminder as a user-only message (for the hook)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget

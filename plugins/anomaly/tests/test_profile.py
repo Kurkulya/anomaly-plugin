@@ -291,8 +291,8 @@ class ProfileSetTest(unittest.TestCase):
                 self.assertEqual((code, err), (0, ''))
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
                 argv = ['profile', 'set', 'tracker', 'a board', '--home', str(self.home)]
-                parts = [sys.executable, str(denied.ENTRY), *argv]
-                quoted = subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts)
+                quoted = (f'& "{sys.executable}" "{denied.ENTRY}" ' + subprocess.list2cmdline(argv) if os.name == 'nt'
+                          else shlex.join([sys.executable, str(denied.ENTRY), *argv]))
                 self.assertEqual(line, denied.PREFIX + quoted)
 
     def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
@@ -324,6 +324,16 @@ class ProfileSetTest(unittest.TestCase):
                 code, out, err = self.set('tracker', value)
             self.assertEqual((code, err), (0, ''))
             self.assertTrue(any(l.startswith('run in your own terminal: ') for l in out.splitlines()), out)
+
+    def test_on_windows_the_terminal_line_is_a_powershell_call_and_an_interpreter_path_needs_no_allow_list(self):
+        windows = types.SimpleNamespace(name='nt')
+        python = r'C:\Program Files (x86)\Python\python.exe'
+        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith(denied.PREFIX + f'& "{python}" "'), out)
+        self.assertIn(' profile set tracker "a board" --home ', out)
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

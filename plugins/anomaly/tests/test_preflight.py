@@ -198,6 +198,21 @@ class PreflightTest(unittest.TestCase):
                 self.assertEqual([l for l in lines if l.startswith('denied: ')], [])
                 self.assertFalse(self.marker.exists())
 
+    def test_outside_a_git_repo_the_project_probe_uses_the_folder_and_the_repo_checks_say_not_checked(self):
+        plain = self.root / 'plain'
+        plain.mkdir()
+        path = f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
+        environ = {'PATH': path, 'TMPDIR': str(self.temp), 'HOME': str(self.root / 'user')}
+        with mock.patch.dict(os.environ, environ):
+            code, out, err = run_cli('preflight', '--home', str(self.home), '--repo', str(plain), environ=environ)
+        lines = out.splitlines()
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f'writable: project {DASH} yes', lines)
+        self.assertIn('not checked: repo commands', lines)
+        self.assertIn('not checked: worktrees', lines)
+        self.assertEqual([l for l in lines if l.startswith('denied: ')], [])
+        self.assertEqual(listing(plain), [])
+
     def test_no_file_is_left_in_any_probed_folder_and_a_made_worktrees_folder_is_removed(self):
         before = self.snapshots()
         self.assertFalse((self.repo.root / '.git' / 'worktrees').exists())

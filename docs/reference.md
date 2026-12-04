@@ -3024,7 +3024,9 @@ python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <fold
 Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
 write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
 pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
-readable deny rule matches as text. It runs no command of the repo. The lines, the probes, the
+readable deny rule matches as text. It runs no command of the repo. In no git repository it still
+runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
+`not checked:`. The lines, the probes, the
 deny-rule sources and the `not checked:` lines are in the docstring of
 [`preflight.py`](../plugins/anomaly/anomaly_loop/preflight.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `anomaly:conduct` runs it
@@ -3035,13 +3037,17 @@ returns `blocked: <command> — <reason>`, and the runner relays it as its `stop
 
 ### Denied writes
 
-A command that writes home answers a write the sandbox or the file mode denies (an `OSError` of
+A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
 skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of
-a command line that holds a character a person could not paste safely.
+a command line that holds a character a person could not paste safely. On Windows the line is a
+PowerShell call, `& "<python path>" "<script>" <arguments>`: only the arguments meet the strict
+allow-list. A command that writes more than one home file (`assess record` with `adopt`, and each
+`calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
+write probe); when one is denied it writes nothing and prints the line.
 
 ## Bundle commands
 

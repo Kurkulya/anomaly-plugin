@@ -96,6 +96,17 @@ def deny_regex(rule):
     return re.compile('.*'.join(re.escape(part) for part in pattern.split('*')) + tail, re.S)
 
 
+def denying_rules(text, rules):
+    """The `rules` (each once, in order) whose Bash pattern (deny_regex) fully matches the whole `text`; the text is
+    not split, so a compound line (`a && b`) is matched as one."""
+    found = []
+    for rule in dict.fromkeys(rules):
+        pattern = deny_regex(rule)
+        if pattern and pattern.fullmatch(text):
+            found.append(rule)
+    return found
+
+
 def stack_values(value):
     """The values of a per-stack key without their stack names: each stack's value, then each line without a stack."""
     named, other = frontmatter.nested(value)

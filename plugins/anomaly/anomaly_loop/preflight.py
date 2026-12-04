@@ -10,7 +10,9 @@ Each probe file is removed; a `.git/worktrees` folder the probe had to make is r
 `python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
 `verify`, `e2e`, `install` and `codegen` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
 (the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
-own commands are never run. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
+own commands are never run. In no git repository the project probe uses the folder itself (`--repo`, else the
+current one), and the worktrees probe and the repo-command deny check print `not checked: worktrees` and
+`not checked: repo commands`. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
 """
 import os
 import subprocess
@@ -19,7 +21,6 @@ import tempfile
 from pathlib import Path
 
 from . import gitrepo, paths, ports, scans, scratch
-from .constants import OVERRIDE_NONE
 
 DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
@@ -75,8 +76,8 @@ def tool_names(resolution):
     names = list(FIXED_TOOLS)
     for name in TOOL_PORTS:
         found = ports.port(resolution, name)
-        words = found.value.split() if not found.is_default else []
-        if words and words[0].lower() != OVERRIDE_NONE and words[0] not in names:
+        words = found.value.split() if not found.is_default and not ports.is_none(found.value) else []
+        if words and words[0] not in names:
             names.append(words[0])
     return names
 
@@ -105,10 +106,8 @@ def deny_lines(commands, rules):
     command line is compared: a compound line (`a && b`) is not split."""
     lines = []
     for command in commands:
-        for rule in dict.fromkeys(rules):
-            pattern = scans.deny_regex(rule)
-            if pattern and pattern.fullmatch(command):
-                lines.append(f'denied: {command} (rule {rule})')
+        for rule in scans.denying_rules(command, rules):
+            lines.append(f'denied: {command} (rule {rule})')
     return lines
 
 
@@ -121,17 +120,21 @@ def run_preflight(args, environ):
         print('sandbox: none')
         return 0
     home = paths.resolve_home(args.home, environ)
-    repo = gitrepo.repo_for(args.repo)
+    repo = gitrepo.repo_for(args.repo, outside_git=True)
+    in_git = gitrepo.find_repo(repo) is not None
     resolution = ports.checked(ports.resolve(home, repo))
     temp = scratch.scratch_folder(environ).parent
     for name, folder in (('home', home), ('project', repo), ('temp', temp)):
         print(card_line(name, writable(folder)))
-    print(card_line('worktrees', worktrees_writable(repo)))
+    print(card_line('worktrees', worktrees_writable(repo)) if in_git else 'not checked: worktrees')
     for name in tool_names(resolution):
         print(tool_line(name))
     sources = scans.settings_files(environ, sys.platform, Path.home())
-    for line in deny_lines(command_lines(resolution), scans.deny_rules(sources)):
-        print(line)
+    if in_git:
+        for line in deny_lines(command_lines(resolution), scans.deny_rules(sources)):
+            print(line)
+    else:
+        print('not checked: repo commands')
     for source in sources:
         if not scans.is_readable(source):
             print(f'not checked: {source}')

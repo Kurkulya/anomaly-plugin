@@ -762,7 +762,7 @@ class FenceCardHandoffTest(unittest.TestCase):
         """AC-28, D-30 (ticket 07): each skill has one sentence for the deferral line and one for the kept stop."""
         for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
-                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill: <bundle>', r'go on'),
+                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill \(lens tally not rebuilt\): <bundle>', r'go on'),
                                      'no sentence with a denied write, the errno line, print once, the deferral line and go on')
                 self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
                                      'no sentence with any other close failure and stop and ask')

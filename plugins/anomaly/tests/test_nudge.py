@@ -276,6 +276,13 @@ class BackfillLineTest(NudgeCase):
         self.transcript('e/f', 'g/h')
         self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
 
+    def test_a_denied_read_of_the_status_prints_the_weekly_line_alone_or_nothing(self):
+        """AC-30: the read of the status file raises; the nudge still exits 0."""
+        self.add('big', 2, 2)
+        with mock.patch('anomaly_loop.backfill.load_status', side_effect=OSError(13, 'Permission denied')):
+            self.assertEqual(self.message(), f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
+            self.assertIsNone(self.message())
+
     def test_the_backfill_line_comes_first_then_one_space_then_the_weekly_line(self):
         """AC-31 (D-36): the weekly line is once a week, the backfill line stays."""
         self.add('big', 2, 2)

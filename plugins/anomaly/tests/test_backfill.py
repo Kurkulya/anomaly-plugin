@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import backfill, constants, denied as denied_route, records
@@ -511,8 +511,43 @@ class StatusTest(BackfillCase):
         lines = self.status_lines()
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith(self.FAILED + 'transcript folder not found'), lines)
+        self.assertNotIn(self.root.name, lines[0])
         self.run_ok()
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
+    def test_a_denied_write_of_the_failure_does_not_mask_the_error(self):
+        """A write of the failure that is itself denied: the original error is still raised."""
+        with mock.patch('pathlib.Path.write_bytes', side_effect=OSError(30, 'Read-only file system')):
+            code, _, err = run_cli('backfill', '--quiet', '--home', str(self.home),
+                                   '--projects', str(self.root / 'none'), environ={})
+        self.assertEqual(code, 2)
+        self.assertIn('transcript folder not found', err)
+
+    def test_an_os_error_in_the_run_is_kept_with_its_strerror_and_not_its_filename(self):
+        """The failure is stored inside the lock; the reason of an OSError holds no path."""
+        self.session(self.rebuilt_call())
+        secret = str(self.root / 'secret-file')
+        with mock.patch('anomaly_loop.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
+            code, _, err = self.backfill()
+        self.assertEqual(code, 2)
+        lines = self.status_lines()
+        self.assertEqual(lines, [self.FAILED + 'Input/output error'])
+
+    def test_a_not_rebuilt_batch_is_stored_by_its_path_inside_the_projects_folder(self):
+        """The status holds no absolute path, and the key does not change with the projects folder."""
+        self.session(self.denied_apply(batch_text(observed('slow-check', bogus=1))))
+        self.run_ok()
+        stored = (self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8')
+        self.assertIn(f'C--Work-demo/{SID}.jsonl#0', stored)
+        self.assertNotIn(self.root.name, stored)
+
+    def test_the_key_of_a_batch_is_the_forward_slash_path_inside_the_projects_folder_on_both_systems(self):
+        cases = ((PurePosixPath('/home/u/.claude/projects'), PurePosixPath('/home/u/.claude/projects/p-demo/s.jsonl')),
+                 (PureWindowsPath('C:/Users/u/.claude/projects'),
+                  PureWindowsPath('C:/Users/u/.claude/projects/p-demo/s.jsonl')))
+        for projects, path in cases:
+            with self.subTest(type(path).__name__):
+                self.assertEqual(backfill.batch_key(projects, path, 2), 'p-demo/s.jsonl#2')
 
     def test_a_denied_read_of_the_status_takes_the_terminal_route(self):
         """The Amended line on AC-30: the read is in the handler, so it gets the line and exit 0."""

@@ -614,6 +614,29 @@ class StatusTest(BackfillCase):
             code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out.splitlines(), err), (0, [denied_route.line(argv)], ''))
 
+    def test_a_rows_commit_that_failed_is_retried_by_a_run_with_no_new_work_and_the_failure_clears(self):
+        """Each run first commits the work-units file it left uncommitted; the failure clears after that commit."""
+        repo = self.use_repo_home()
+        lock = repo.root / '.git' / 'index.lock'
+        lock.write_text('', encoding='utf-8')
+        self.session(self.rebuilt_call())
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertTrue(self.status_lines()[0].startswith(self.FAILED + 'commit failed'))
+        lock.unlink()
+        self.run_ok()
+        self.assertEqual(repo.status(), [])
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
+    def test_the_failure_stays_while_the_retried_commit_still_fails(self):
+        repo = self.use_repo_home()
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.rebuilt_call())
+        self.assertEqual(self.backfill()[0], 0)
+        code, out, err = self.backfill()
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('commit: failed', err)
+        self.assertTrue(self.status_lines()[0].startswith(self.FAILED + 'commit failed'))
+
     def test_a_status_commit_that_failed_is_retried_by_the_next_run(self):
         """The status file is committed when it is written or still modified: here the second run writes nothing."""
         repo = self.use_repo_home()

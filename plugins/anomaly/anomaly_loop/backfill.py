@@ -429,6 +429,15 @@ def run_backfill(args, environ):
         raise
 
 
+def commit_leftover(home):
+    """Commit the work-units file when an earlier run left it uncommitted (the only path of home that backfill
+    writes outside the status file, ADR-0001); the line of commit_home, or '' when there was nothing to commit."""
+    path = home / WORK_UNITS_FILE
+    if not uncommitted(home, path):
+        return ''
+    return observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): backfill work units')
+
+
 def rebuild(args, environ, home):
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
@@ -440,12 +449,15 @@ def rebuild(args, environ, home):
                 print(f'backfill: skipped, another run holds {lock_path}')
             return 0
         try:
+            leftover = commit_leftover(home)
             rows, rebuilt_ids, failed_ids = rebuilt_rows(projects, records.load_work_units(home))
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
                                         f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
             failures = []
+            if not rows and leftover.startswith('commit: failed'):   # a commit of the rows commits the leftover too
+                line = leftover
             if line and line.startswith('commit: failed'):
                 print(line, file=sys.stderr)
                 failures.append(line)

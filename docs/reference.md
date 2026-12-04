@@ -1000,7 +1000,7 @@ count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 At every start, whatever the week, it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
-records it could not rebuild — run backfill --status` while one of the failed records is not among those `backfill --status` marked as seen;
+records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`) while there are any;
 nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt (format?)` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.

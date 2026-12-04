@@ -500,6 +500,41 @@ class StatusTest(BackfillCase):
             self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
                                                 denied_route.line(argv)])
 
+    def test_a_run_that_raises_is_kept_as_the_last_run_failed_line_and_a_later_good_run_clears_it(self):
+        """AC-17 (D-6): a missing transcript folder; the previous counts stay."""
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        code, _, err = run_cli('backfill', '--quiet', '--home', str(self.home), '--projects', str(self.root / 'none'),
+                               environ={})
+        self.assertEqual(code, 2)
+        self.assertIn('transcript folder not found', err)
+        lines = self.status_lines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith(self.FAILED + 'transcript folder not found'), lines)
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
+    def test_a_denied_read_of_the_status_takes_the_terminal_route(self):
+        """The Amended line on AC-30: the read is in the handler, so it gets the line and exit 0."""
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
+        with mock.patch('pathlib.Path.read_text', side_effect=OSError(13, 'no')):
+            code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
+        self.assertEqual((code, out.splitlines(), err), (0, [denied_route.line(argv)], ''))
+
+    def test_a_status_commit_that_failed_is_retried_by_the_next_run(self):
+        """The status file is committed when it is written or still modified: here the second run writes nothing."""
+        repo = self.use_repo_home()
+        lock = repo.root / '.git' / 'index.lock'
+        lock.write_text('', encoding='utf-8')
+        self.session(self.bad_call())
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertNotEqual(repo.status(), [])
+        lock.unlink()
+        self.run_ok()
+        self.assertEqual(repo.status(), [])
+
 
 if __name__ == '__main__':
     unittest.main()

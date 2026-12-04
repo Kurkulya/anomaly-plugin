@@ -261,6 +261,21 @@ class BackfillLineTest(NudgeCase):
         self.assertTrue(text[len('anomaly: backfill failed: '):].strip())
         self.assertEqual(len(text.splitlines()), 1)
 
+    def test_a_run_that_raises_prints_the_failed_line(self):
+        """AC-17: a missing transcript folder."""
+        code, _, _ = run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.data),
+                             '--projects', str(self.root / 'none'), environ={}, now=NOW)
+        self.assertEqual(code, 2)
+        self.assertTrue(self.message().startswith('anomaly: backfill failed: transcript folder not found'))
+
+    def test_a_new_failure_prints_the_line_again_when_the_count_does_not_rise(self):
+        """D-34: the seen failures are kept by id; the old two are gone and two others fail."""
+        self.transcript('a/b', 'c/d')
+        self.seen()
+        self.assertIsNone(self.message())
+        self.transcript('e/f', 'g/h')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
+
     def test_the_backfill_line_comes_first_then_one_space_then_the_weekly_line(self):
         """AC-31 (D-36): the weekly line is once a week, the backfill line stays."""
         self.add('big', 2, 2)

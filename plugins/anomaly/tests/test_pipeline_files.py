@@ -698,8 +698,9 @@ class PilotSkillTextTest(unittest.TestCase):
 
 
 class FenceCardHandoffTest(unittest.TestCase):
-    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on, read
-    from the real plugin, by key tokens inside one sentence of `rule_sentences`."""
+    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on;
+    AC-28, D-30 (ticket 07): a denied close is deferred to backfill. Read from the real plugin, by key tokens inside
+    one sentence of `rule_sentences`."""
 
     def sentences(self, name):
         """The rule sentences of a plugin file, lower case, backticks folded away. `rule_sentences` is imported inside the
@@ -756,6 +757,15 @@ class FenceCardHandoffTest(unittest.TestCase):
     def test_the_ui_check_brief_is_passed_the_card_text(self):
         self.assert_sentence('skills/build/UI-CHECK.md', (r'\bbuild passes you\b', r'fence card', r'\btext\b', r'never saved'),
                              'no sentence with build passes you, the fence card, text and never saved')
+
+    def test_build_and_review_defer_a_close_stopped_only_by_a_denied_write_and_stop_for_any_other_failure(self):
+        """AC-28, D-30 (ticket 07): each skill has one sentence for the deferral line and one for the kept stop."""
+        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(name=name):
+                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill: <bundle>', r'go on'),
+                                     'no sentence with a denied write, the errno line, print once, the deferral line and go on')
+                self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
+                                     'no sentence with any other close failure and stop and ask')
 
     def test_each_skill_that_dispatches_survey_runs_preflight_once_and_adds_the_card_text_to_its_prompt(self):
         for name in ('research', 'decide', 'tests'):

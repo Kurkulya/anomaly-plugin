@@ -39,6 +39,11 @@ def denied(when, call_id, text=DENIED):
     return result(when, call_id, text, is_error=True)
 
 
+def stopped(bundle, step, text=DENIED):
+    """The result text of a close bundle that a denied write stopped at `step`: the denied line, then the stop line."""
+    return f'{text}\nanomaly: {bundle} stopped at {step} (exit 2)'
+
+
 class BackfillCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -79,10 +84,11 @@ class RebuildTest(BackfillCase):
             denied(ts(2), 'c-add'),
             call(ts(3), 'c-build', 'anomaly build close tickets/05-x.md --feature demo --session '
                  f'{OTHER_SID} --branch feat/x --ticket 05'),
-            denied(ts(4), 'c-build', "anomaly: [Errno 13] Permission denied: '/h/lens-tally.jsonl'"),
+            denied(ts(4), 'c-build', stopped('build close', 'lens tally add',
+                                             "anomaly: [Errno 13] Permission denied: '/h/lens-tally.jsonl'")),
             call(ts(5, hour=23), 'c-review', 'anomaly review close --feature demo --session '
                  f'{OTHER_SID} --mode ticket --ticket 06'),
-            denied(ts(6, hour=23), 'c-review'),
+            denied(ts(6, hour=23), 'c-review', stopped('review close', 'worklog add')),
         ])
         self.run_ok()
         day, _ = local(1)
@@ -136,6 +142,21 @@ class RebuildTest(BackfillCase):
         self.assertEqual(self.rows(), [])
 
 
+    def test_a_denied_close_stopped_at_a_ticket_write_gives_no_row(self):
+        """A close bundle that stopped at `ticket result` or `ticket reviewed` wrote no ticket line: its row would say
+        merged or reviewed with no line in the ticket. Only a stop at `worklog add` or `lens tally add` is rebuilt."""
+        self.session([
+            call(ts(1), 'c-build', f'anomaly build close tickets/05-x.md --feature demo --session {SID} '
+                 '--branch feat/x --ticket 05'),
+            denied(ts(2), 'c-build', stopped('build close', 'ticket result')),
+            call(ts(3), 'c-review', f'anomaly review close --feature demo --session {SID} --ticket 06 '
+                 '--reviewed tickets/06-x.md abc1234'),
+            denied(ts(4), 'c-review', stopped('review close', 'ticket reviewed')),
+        ])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
+
+
 class DedupeTest(BackfillCase):
     def test_denied_bare_adds_of_one_feature_stage_ticket_and_session_yield_one_row(self):
         """AC-3: conduct retries the add on a report error."""
@@ -148,8 +169,8 @@ class DedupeTest(BackfillCase):
     def test_two_denied_review_close_calls_of_one_ticket_in_one_session_yield_two_rows(self):
         """AC-3 (D-31): two review rounds."""
         close = f'anomaly review close --feature demo --session {SID} --mode ticket --ticket 03'
-        self.session([call(ts(1), 'c-1', close), denied(ts(2), 'c-1'),
-                      call(ts(3), 'c-2', close), denied(ts(4), 'c-2')])
+        self.session([call(ts(1), 'c-1', close), denied(ts(2), 'c-1', stopped('review close', 'worklog add')),
+                      call(ts(3), 'c-2', close), denied(ts(4), 'c-2', stopped('review close', 'worklog add'))])
         self.run_ok()
         self.assertEqual(sorted(row['call'] for row in self.rows()), ['c-1', 'c-2'])
 
@@ -166,7 +187,7 @@ class DedupeTest(BackfillCase):
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),
-                      denied(ts(2), 'c-1')])
+                      denied(ts(2), 'c-1', stopped('review close', 'worklog add'))])
         self.run_ok()
         self.run_ok()
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
@@ -310,6 +331,13 @@ class ObserveBatchTest(BackfillCase):
                 self.run_ok()
                 self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
 
+    def test_a_windows_drive_path_is_matched_with_slashes_and_letter_case_ignored(self):
+        """AC-6: `--file C:/w/batch.json` names the Write to `c:\\w\\batch.json`."""
+        self.session([write_call(ts(1), 'w-1', r'c:\w\batch.json', batch_text(observed('slow-check'))),
+                      call(ts(2), 'a-1', apply_call('C:/w/batch.json')), denied(ts(3), 'a-1')])
+        self.run_ok()
+        self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
     def test_a_failed_batch_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
         """D-2: the batch stays written and the failure has an owner."""
         repo = GitFixture(self.root / 'repo')
@@ -355,7 +383,6 @@ class CommitTest(BackfillCase):
         self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD').split()),
                          ['anomaly-home/backfill-status.json'])
         self.assertEqual(sorted(repo.status()), [' M README.md', ' M anomaly-home/anomalies/older.md'])
-
 
     def test_a_failed_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
         """D-2: the rows stay written and the failure has an owner; observe and worklog exit 0 on it too."""

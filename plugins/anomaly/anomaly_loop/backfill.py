@@ -449,17 +449,15 @@ def run_status(args, environ):
     denied one (denied.routed) leaves the lines above it."""
     home = paths.resolve_home(args.home, environ)
     status = load_status(home)
+    for line in status_lines(status):   # before the lock: a read-only home cannot create it
+        print(line)
     if status['failure'] or status['seen'] == status['failed']:   # nothing to write: no lock needed
-        for line in status_lines(status):
-            print(line)
         return 0
     with files.file_lock(home / LOCK_FILE, 0, constants.METRICS_LOCK_STALE_SECONDS) as held:   # no wait: a run may take long
         if not held:
             print(RUNNING_LINE)
             return 0
         status = load_status(home)   # a run may have written since the first read
-        for line in status_lines(status):
-            print(line)
         if not status['failure'] and status['seen'] != status['failed']:
             store_status(home, {**status, 'seen': status['failed']})
     return 0

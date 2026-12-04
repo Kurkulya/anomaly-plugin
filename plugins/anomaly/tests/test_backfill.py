@@ -1,6 +1,7 @@
 """`backfill`: it rebuilds the `work-units.jsonl` rows that a sandboxed `worklog add`, `build close` or
 `review close` could not write, from the session transcripts (ADR-0061)."""
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime
@@ -567,6 +568,24 @@ class StatusTest(BackfillCase):
             self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
                                                 denied_route.line(argv)])
 
+    def test_a_denied_lock_file_still_prints_the_status_lines_before_the_terminal_line(self):
+        """A read-only home: the lock cannot be created, and the lines of the first read are not lost."""
+        self.session([*self.rebuilt_call(), *self.bad_call()])
+        self.run_ok()
+        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
+        real_open = os.open
+
+        def deny_lock(path, *args, **kwargs):
+            if str(path).endswith(backfill.LOCK_FILE):
+                raise OSError(30, 'Read-only file system')
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch('os.open', side_effect=deny_lock):
+            code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
+                                            denied_route.line(argv)])
+
     def test_a_run_that_raises_is_kept_as_the_last_run_failed_line_and_a_later_good_run_clears_it(self):
         """AC-17 (D-6): a missing transcript folder; the previous counts stay."""
         self.session(self.rebuilt_call())
@@ -608,13 +627,14 @@ class StatusTest(BackfillCase):
         self.assertEqual(code, 2)
         self.assertEqual(self.status_lines(), [self.FAILED + 'Input/output error'])
 
-    def test_a_status_call_that_finds_the_lock_held_prints_one_line_and_writes_nothing(self):
-        """The seen mark is a read-modify-write, so it takes the lock of a run: held, it prints one line and exits 0."""
+    def test_a_status_call_that_finds_the_lock_held_prints_the_lines_and_the_running_line_and_writes_nothing(self):
+        """The seen mark is a read-modify-write, so it takes the lock of a run: held, it prints the status lines,
+        then the running line, and exits 0."""
         self.session(self.bad_call())
         self.run_ok()
         stored = (self.home / constants.BACKFILL_STATUS_FILE).read_bytes()
         (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
-        self.assertEqual(self.status(), (0, 'backfill: a backfill is running\n', ''))
+        self.assertEqual(self.status(), (0, self.NOT_REBUILT.format(1) + '\nbackfill: a backfill is running\n', ''))
         self.assertEqual((self.home / constants.BACKFILL_STATUS_FILE).read_bytes(), stored)
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), [constants.BACKFILL_STATUS_FILE, 'backfill.lock'])
 

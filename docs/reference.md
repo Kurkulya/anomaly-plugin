@@ -3051,7 +3051,7 @@ its name.
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
-- `preflight`: print the fence card: write probes and tool versions, saving no file
+- `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

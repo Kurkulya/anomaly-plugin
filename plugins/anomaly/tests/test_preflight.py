@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from anomaly_loop import scans
 from tests.fixtures import GitFixture, run_cli, write_text
 
 DASH = '—'
@@ -43,9 +44,9 @@ class PreflightTest(unittest.TestCase):
         write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
 
     def preflight(self, home=None):
-        """Run `preflight`; PATH has the stub folder first, TMPDIR is the temp folder."""
+        """Run `preflight`; PATH has the stub folder first, TMPDIR is the temp folder, HOME is `user`."""
         path = f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
-        environ = {'PATH': path, 'TMPDIR': str(self.temp)}
+        environ = {'PATH': path, 'TMPDIR': str(self.temp), 'HOME': str(self.root / 'user')}
         with mock.patch.dict(os.environ, environ):
             code, out, err = run_cli('preflight', '--home', str(home or self.home), '--repo', str(self.repo.root),
                                      environ=environ)
@@ -153,6 +154,49 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('sandbox: none', lines)
         self.assertEqual([l for l in lines if l.startswith(('writable:', 'tool:'))], [])
+
+    def deny_setup(self, cache):
+        """A verify command that would make a marker file if run, and the console cache text (None: no cache)."""
+        managed = {platform: self.root / 'managed' / platform for platform in scans.MANAGED_DIRS}
+        patcher = mock.patch.dict(scans.MANAGED_DIRS, managed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.marker = self.root / 'ran'
+        write_text(self.home / 'repos' / 'demo.md', f'---\nverify: touch {self.marker}\n---\n')
+        if cache is not None:
+            write_text(self.root / 'user' / '.claude' / 'remote-settings.json', cache)
+
+    def test_a_deny_rule_of_the_console_cache_that_matches_a_command_prints_denied_and_runs_nothing(self):
+        self.deny_setup('{"permissions": {"deny": ["Bash(touch *)"]}}')
+        code, lines, err = self.preflight()
+        self.assertEqual((code, err), (0, ''))
+        denied = [l for l in lines if l.startswith('denied: ')]
+        self.assertEqual(len(denied), 1)
+        self.assertTrue(denied[0].endswith(' (rule Bash(touch *))'), denied[0])
+        self.assertFalse(any('remote-settings.json' in l for l in lines if l.startswith('not checked: ')))
+        self.assertFalse(self.marker.exists())
+
+    def test_a_rule_in_two_sources_prints_one_denied_line(self):
+        self.deny_setup('{"permissions": {"deny": ["Bash(touch *)"]}}')
+        write_text(self.root / 'user' / '.claude' / 'settings.json', '{"permissions": {"deny": ["Bash(touch *)"]}}')
+        _, lines, _ = self.preflight()
+        self.assertEqual(len([l for l in lines if l.startswith('denied: ')]), 1)
+
+    def test_a_console_cache_with_no_matching_rule_prints_no_denied_line(self):
+        self.deny_setup('{"permissions": {"deny": ["Bash(rm *)"]}}')
+        _, lines, _ = self.preflight()
+        self.assertEqual([l for l in lines if l.startswith('denied: ')], [])
+        self.assertFalse(any('remote-settings.json' in l for l in lines if l.startswith('not checked: ')))
+        self.assertFalse(self.marker.exists())
+
+    def test_a_missing_or_unparsable_console_cache_prints_not_checked_and_runs_nothing(self):
+        for cache in (None, '{not json', '[]'):
+            with self.subTest(cache=cache):
+                self.deny_setup(cache)
+                _, lines, _ = self.preflight()
+                self.assertTrue(any('remote-settings.json' in l for l in lines if l.startswith('not checked: ')), lines)
+                self.assertEqual([l for l in lines if l.startswith('denied: ')], [])
+                self.assertFalse(self.marker.exists())
 
     def test_no_file_is_left_in_any_probed_folder_and_a_made_worktrees_folder_is_removed(self):
         before = self.snapshots()

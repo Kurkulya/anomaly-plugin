@@ -16,27 +16,40 @@ MANAGED_DIRS = {   # as the Claude Code documentation on managed settings gives 
 }   # any other platform has no managed folder here: only the user files are read
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)+')
 LOCAL_SETTINGS = Path('.claude') / 'settings.local.json'   # a repo's local settings file, under its root
+CONSOLE_CACHE = 'remote-settings.json'   # the console-delivered policy, cached in the user folder
 
 
 def settings_files(environ, platform, user_home):
-    """The user settings files and the managed settings files (with the `managed-settings.d` drop-ins).
-    `user_home` is the OS user folder, not the anomaly home."""
+    """The user settings files, the console cache (CONSOLE_CACHE; an undocumented shape, so a hint) and the managed
+    settings files (with the `managed-settings.d` drop-ins). `user_home` is the OS user folder, not the anomaly home."""
     config = Path(environ.get('CLAUDE_CONFIG_DIR') or user_home / '.claude')
     managed = MANAGED_DIRS.get('linux' if platform.startswith('linux') else platform)
     files = [config / 'settings.json', config / LOCAL_SETTINGS.name]
     if managed is not None:
         files += [managed / 'managed-settings.json', *sorted((managed / 'managed-settings.d').glob('*.json'))]
-    return files
+    return files + [config / CONSOLE_CACHE]
+
+
+def _settings_object(path):
+    """The JSON object of one settings file, or None when the file is missing, unreadable, not JSON (nested too
+    deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
+    try:
+        data = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def settings_data(path):
     """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON (nested
-    too deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except (OSError, ValueError, RecursionError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    too deep counts) or not an object."""
+    data = _settings_object(path)
+    return {} if data is None else data
+
+
+def is_readable(path):
+    """True when `path` holds a JSON object (read as settings_data reads it); false for a missing or unreadable file."""
+    return _settings_object(path) is not None
 
 
 def deny_rules(files):

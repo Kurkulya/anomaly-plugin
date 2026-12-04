@@ -1,4 +1,5 @@
 import contextlib
+import errno
 import io
 import json
 import re
@@ -1614,6 +1615,25 @@ class HousekeepingCommandTest(CalibrateCase):
         code, out, err = self.cli('close', '--signature', 'old-one', '--stale')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('old-one').status, 'stale')
+
+    def test_a_denied_home_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        write_anomaly_with(self.home, 'lonely')
+        path = records.anomaly_path(self.home, 'lonely')
+        before = path.read_bytes()
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.cli('close', '--signature', 'lonely')
+            self.assertEqual(path.read_bytes(), before)
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('calibrate', 'close', 'lonely'):
+                    self.assertIn(token, line)
 
     def test_merge_moves_the_sightings_and_closes_the_other_record(self):
         write_anomaly_with(self.home, 'keep-me', occurrences=2, impact=1,

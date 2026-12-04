@@ -1,3 +1,4 @@
+import errno
 import io
 import tempfile
 import unittest
@@ -199,6 +200,23 @@ class RecordIdeaTest(HomeCase):
             self.assertEqual((code, out), (2, ''), extra)
             self.assertTrue(err.startswith('anomaly: '))
         self.assertFalse((self.home / 'ideas').exists())
+
+    def test_a_denied_home_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        argv = ('--slug', 'skill-stack', '--source', 'an opinion', '--verdict', 'reject', '--body', 'No.')
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.record(*argv)
+            self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('assess', 'record', 'skill-stack'):
+                    self.assertIn(token, line)
 
     def test_an_empty_body_is_refused(self):
         code, _, err = self.record('--slug', 'x', '--source', 'an opinion', '--verdict', 'reject', '--body', ' ')

@@ -1,8 +1,10 @@
+import errno
 import re
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import constants, frontmatter, ports, profile
 from tests.fixtures import run_cli
@@ -269,6 +271,22 @@ class ProfileSetTest(unittest.TestCase):
         loaded = profile.load_profile(self.home)
         self.assertEqual((loaded.values['tracker'], loaded.values['mr_tool']), ('a board in the tool', 'gh'))
         self.assertIn('# How branches are named.', self.path.read_text(encoding='utf-8'))
+
+    def test_a_denied_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertFalse(self.path.exists())
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('profile', 'set', 'tracker', 'a board'):
+                    self.assertIn(token, line)
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

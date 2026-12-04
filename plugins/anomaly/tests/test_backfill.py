@@ -141,7 +141,6 @@ class RebuildTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.rows(), [])
 
-
     def test_a_denied_close_stopped_at_a_ticket_write_gives_no_row(self):
         """A close bundle that stopped at `ticket result` or `ticket reviewed` wrote no ticket line: its row would say
         merged or reviewed with no line in the ticket. Only a stop at `worklog add` or `lens tally add` is rebuilt."""

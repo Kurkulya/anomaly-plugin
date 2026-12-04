@@ -763,8 +763,8 @@ class FenceCardHandoffTest(unittest.TestCase):
                                      'no sentence with preflight, once, the card, survey and never saved')
 
     def test_setup_runs_preflight_once_to_show_the_card(self):
-        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b'),
-                             'no sentence with preflight, once, show and the card')
+        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b', r'\bwith no repo\b', r'\bskip it\b', r'\bsay so\b'),
+                             'no sentence with preflight, once, show, the card and the no-repo skip')
 
     def test_the_reviewers_get_no_card(self):
         for name in ('code', 'docs', 'feature', 'plan', 'security'):

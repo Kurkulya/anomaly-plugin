@@ -16,6 +16,7 @@ A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and comm
 """
 import re
 import shlex
+import sys
 from datetime import datetime
 
 from . import constants, denied, files, metrics, observe, paths, privacy, records
@@ -27,7 +28,7 @@ CLI_NAMES = ('anomaly', 'anomaly.py')   # `anomaly <cmd>` and `python "<root>/sc
 BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
 OPERATOR_CHARS = set(';&|()<>')   # shlex's default punctuation_chars: a word made of these ends a simple command
-KEY_FIELDS =('feature', 'stage', 'ticket', 'session')
+KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 
 
 def register(commands, common):
@@ -198,6 +199,9 @@ def run_backfill(args, environ):
             records.append_work_unit(home, row)
         line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
                                     f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
+    if line and line.startswith('commit: failed'):
+        print(line, file=sys.stderr)
+        line = None
     if not args.quiet:
         print(f'backfill: {len(rows)} work units rebuilt')
         if line:

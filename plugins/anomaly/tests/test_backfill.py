@@ -153,6 +153,16 @@ class DedupeTest(BackfillCase):
         self.run_ok()
         self.assertEqual(sorted(row['call'] for row in self.rows()), ['c-1', 'c-2'])
 
+    def test_a_denied_bare_add_matching_a_home_row_without_a_call_field_adds_no_row(self):
+        """AC-3 (D-10): the dedupe runs against the rows already in home, not only within one run."""
+        self.home.mkdir(parents=True)
+        (self.home / constants.WORK_UNITS_FILE).write_text(json.dumps(
+            {'feature': 'demo', 'stage': 'build', 'session': SID, 'date': local(1)[0], 'ended': local(1)[1],
+             'ticket': '03'}) + '\n', encoding='utf-8')
+        self.session([call(ts(1), 'c-1', worklog_add(ticket='03')), denied(ts(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual([row.get('call') for row in self.rows()], [None])
+
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),
@@ -191,6 +201,20 @@ class CommitTest(BackfillCase):
         self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD').split()),
                          ['anomaly-home/work-units.jsonl'])
         self.assertEqual(sorted(repo.status()), [' M README.md', ' M anomaly-home/anomalies/older.md'])
+
+
+    def test_a_failed_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
+        """D-2: the rows stay written and the failure has an owner; observe and worklog exit 0 on it too."""
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1')])
+        code, out, err = self.backfill()
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('commit: failed', err)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
 
 
 class LockTest(BackfillCase):

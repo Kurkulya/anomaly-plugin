@@ -694,3 +694,59 @@ class PilotSkillTextTest(unittest.TestCase):
         with self.subTest('a repeated at is one seen at Start or already cleared once'):
             self.assert_sentence(sentences, (r'\brepeated at\b', r'\bstart\b', r'\bcleared once\b'),
                                  'no sentence that makes a repeated at one seen at Start or already cleared once')
+
+
+class FenceCardHandoffTest(unittest.TestCase):
+    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on, read
+    from the real plugin, by key tokens inside one sentence of `rule_sentences`."""
+
+    def sentences(self, name):
+        """The rule sentences of a plugin file, lower case, backticks folded away. `rule_sentences` is imported inside the
+        method: test_cli imports this module."""
+        from tests.test_cli import rule_sentences
+        return rule_sentences((PLUGIN / name).read_text(encoding='utf-8').lower().replace('`', ''))
+
+    def assert_sentence(self, name, patterns, message):
+        from tests.test_cli import assert_one_sentence
+        assert_one_sentence(self, self.sentences(name), patterns, f'{name}: {message}')
+
+    def test_conduct_runs_preflight_once_at_start_and_puts_the_card_text_in_each_runner_brief_unsaved(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bcard\b', r'each runner brief', r'never saved'),
+                             'no sentence with preflight, once, the card, each runner brief and never saved')
+
+    def test_the_runner_passes_the_card_into_the_implement_fix_test_writer_survey_and_ui_check_briefs(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'\brunner\b', r'\bcard\b', r'\bimplement\b', r'\bfix\b', r'test-writer',
+                                                          r'\bsurvey\b', r'ui-check', r'never saved'),
+                             'no sentence with the runner, the card, the five briefs and never saved')
+
+    def test_a_standalone_build_runs_preflight_at_its_start(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'\bstandalone\b', r'\bpreflight\b', r'\bstart\b', r'\bcard\b'),
+                             'no sentence with standalone, preflight, start and the card')
+
+    def test_the_implement_and_fix_brief_carries_the_card_as_text(self):
+        self.assert_sentence('skills/build/BRIEFS.md', (r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with the fence card, text and never saved')
+
+    def test_the_test_writer_brief_carries_the_card_as_text(self):
+        self.assert_sentence('skills/build/TEST-WRITER.md', (r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with the fence card, text and never saved')
+
+    def test_the_ui_check_brief_is_passed_the_card_text(self):
+        self.assert_sentence('skills/build/UI-CHECK.md', (r'\bbuild passes you\b', r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with build passes you, the fence card, text and never saved')
+
+    def test_each_skill_that_dispatches_survey_runs_preflight_once_and_adds_the_card_text_to_its_prompt(self):
+        for name in ('research', 'decide', 'tests'):
+            with self.subTest(skill=name):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bcard\b', r'\bsurvey\b', r'never saved'),
+                                     'no sentence with preflight, once, the card, survey and never saved')
+
+    def test_setup_runs_preflight_once_to_show_the_card(self):
+        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b'),
+                             'no sentence with preflight, once, show and the card')
+
+    def test_the_reviewers_get_no_card(self):
+        for name in ('code', 'docs', 'feature', 'plan', 'security'):
+            with self.subTest(agent=name):
+                self.assertNotIn('fence card', (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').lower())
+        self.assertNotIn('fence card', (PLUGIN / 'skills' / 'review' / 'BRIEFS.md').read_text(encoding='utf-8').lower())

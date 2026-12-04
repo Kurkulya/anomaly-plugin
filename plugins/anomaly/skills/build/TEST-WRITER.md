@@ -5,6 +5,7 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - Ticket: <ticket path>. Write the acceptance test from its ACs: <AC ids>. Its dated `Amended` lines are later decisions.
 - Seam ledger: <seams.md path>. Call its test helpers before you write one of your own. [I11]
 - Extend an existing test of the behaviour first. Add a new test only when none exists, at the cheapest layer that proves it. An e2e test needs a stated reason. [AC-32]
+- Fence card: <the card text>, passed as text and never saved to a file. [AC-22, D-18]
 - The test must fail now for the right reason: a missing feature, not an import, syntax or fixture error. Run only the test files you touched; say how many times you ran them. Then run the repo's own type-check, lint and format check (the scripts its instruction file or manifest names) on what you touched, fix what they report, and list each command with its result.
 - If the ticket has a `Repro:` line, its command is the red check: the committed test must fail for the same reason that command fails.
 - Write no production code. Do not commit: the main window commits the test alone.

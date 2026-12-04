@@ -15,6 +15,7 @@ One plain command each, exactly in this form: no chains, inline code, pipe into 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" build start <unit folder>/NN --feature <work-unit key> --ticket <NN> --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <a repo checkout>
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" preflight --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket adhoc '<task>' --repo <checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" frontier <work-unit folder>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ticket set-status <unit folder>/NN in-progress
@@ -33,7 +34,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 ## Start
 
 1. Pass "build 01" as `<unit folder>/NN` (`.anomaly/<work unit>/01`), or a path. Work-unit key = that folder's name. `build start`: `worklog start` to `ticket gate`. [I1]
-2. Its `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess.
+2. Its `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess. A standalone `build` (no `conduct` runner above it) runs `preflight` at its start and puts the card text into its briefs. [AC-22, D-18]
 3. `ticket gate`: exit 1 blocked, 2 error: stop (on the changed-main-line `error:` also ask the user). Run each `fix:` command it prints, then gate again, with no stop. Already `Status: done`: stop. Resume: `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`: skip to the Close with that sha, after Merge step 5 if the branch exists. Skip a step whose ticket line exists (`Red:`; `Reviewed:`, `Verified:` only if it names the current ticket tip). [I5, I6]
 4. Under-specified ticket: stop and ask; never widen scope. [I37] Stack and size come from the ticket, else ask. [K2]
 5. `ticket set-status in-progress`. [I7]

@@ -166,6 +166,14 @@ def build_row(call_id, stage, options, entry):
         return None
 
 
+def path_key(path):
+    """The key of a Write path in `writes`: a Windows drive path (`C:` and a slash) is normalised, so `C:/w/b.json`
+    and `c:\\w\\b.json` match; any other path is kept as written."""
+    if isinstance(path, str) and re.match(r'[A-Za-z]:[\\/]', path):
+        return ntpath.normcase(ntpath.normpath(path))
+    return path
+
+
 def denied_events(path):
     """(call id, command, call entry, writes, result text) of each denied Bash call in the transcript `path`, in file
     order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
@@ -181,7 +189,7 @@ def denied_events(path):
                     if block.get('name') == 'Bash' and isinstance(block.get('id'), str):
                         pending[block['id']] = (tool_input.get('command'), entry)
                     elif block.get('name') == 'Write' and isinstance(tool_input.get('content'), str):
-                        writes[tool_input.get('file_path')] = tool_input['content']
+                        writes[path_key(tool_input.get('file_path'))] = tool_input['content']
             elif entry.get('type') == 'user':
                 for block in blocks:
                     call_id = block.get('tool_use_id')
@@ -217,7 +225,7 @@ def denied_batches(path):
             if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
                 flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
                 file_path = flavor.normpath(flavor.join(cwd, file_path))
-            yield writes.get(file_path)
+            yield writes.get(path_key(file_path))
 
 
 # ---------- the command ----------

@@ -331,6 +331,13 @@ class ObserveBatchTest(BackfillCase):
                 self.run_ok()
                 self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
 
+    def test_a_windows_drive_path_is_matched_with_slashes_and_letter_case_ignored(self):
+        """AC-6: `--file C:/w/batch.json` names the Write to `c:\\w\\batch.json`."""
+        self.session([write_call(ts(1), 'w-1', r'c:\w\batch.json', batch_text(observed('slow-check'))),
+                      call(ts(2), 'a-1', apply_call('C:/w/batch.json')), denied(ts(3), 'a-1')])
+        self.run_ok()
+        self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
     def test_a_failed_batch_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
         """D-2: the batch stays written and the failure has an owner."""
         repo = GitFixture(self.root / 'repo')

@@ -3043,7 +3043,11 @@ line, `run in your own terminal: <the exact command line>`, writes nothing more 
 skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of
-a command line that holds a character a person could not paste safely.
+a command line that holds a character a person could not paste safely. On Windows the line is a
+PowerShell call, `& "<python path>" "<script>" <arguments>`: only the arguments meet the strict
+allow-list. A command that writes more than one home file (`assess record` with `adopt`, and each
+`calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
+write probe); when one is denied it writes nothing and prints the line.
 
 ## Bundle commands
 

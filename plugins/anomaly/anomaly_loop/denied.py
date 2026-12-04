@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import preflight
+
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
@@ -15,6 +17,15 @@ PREFIX = 'run in your own terminal: '
 
 def is_denied(error):
     return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
+
+
+def require_writable(targets):
+    """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
+    command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
+    command that writes several files writes none of them."""
+    for target in targets:
+        if not preflight.writable(Path(target).parent):
+            raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 
 def pasteable(argv):

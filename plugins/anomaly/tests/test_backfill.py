@@ -377,7 +377,6 @@ class CommitTest(BackfillCase):
                          ['anomaly-home/backfill-status.json'])
         self.assertEqual(sorted(repo.status()), [' M README.md', ' M anomaly-home/anomalies/older.md'])
 
-
     def test_a_failed_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
         """D-2: the rows stay written and the failure has an owner; observe and worklog exit 0 on it too."""
         repo = GitFixture(self.root / 'repo')

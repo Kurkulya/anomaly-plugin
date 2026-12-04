@@ -383,8 +383,14 @@ def run_report(args, environ, action):
         print('\n'.join(search_lines(repo, issues, title, prefix)))
         return 0
     addenda.log_line(anomaly, f'{LOG_WORD}{args.today.isoformat()} · {number}')
-    print(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
-                                 COMMIT_PREFIX + f'#{number} for {anomaly.signature}'))
+    try:
+        print(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
+                                     COMMIT_PREFIX + f'#{number} for {anomaly.signature}'))
+    except OSError as error:
+        if denied.is_denied(error):   # the issue is out: a pasted command would send it a second time
+            raise RecordError(f'{label}: issue #{number} of {repo} was already sent, but its log line could not be '
+                              f'written ({error}); do not send it again') from error
+        raise
     return 0
 
 

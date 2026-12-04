@@ -209,6 +209,17 @@ class DeniedWriteTest(UpstreamCase):
                 for token in ('upstream', 'defect', SIGNATURE):
                     self.assertIn(token, line)
 
+    def test_a_denied_write_after_the_issue_was_created_is_an_error_naming_the_issue_and_prints_no_terminal_line(self):
+        """F1 (D-17): the issue is already open, so pasting the command would open a second one."""
+        self.use_gh()
+        with mock.patch('anomaly_loop.observe.save_anomalies', side_effect=OSError(errno.EROFS, 'no')):
+            code, out, err = self.run_defect('--create')
+        self.assertEqual(len(self.gh.calls('create')), 1, self.gh.records)
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn(f'#{ISSUE_NUMBER}', err)
+        self.assertNotIn('run in your own terminal:', out)
+
 
 class CoreDefaultTest(UpstreamCase):
     def test_the_core_default_prints_the_search_link_of_the_target_repository_and_calls_nothing(self):

@@ -127,6 +127,7 @@ def run_step(args, environ, step_argv):
     try:
         parsed = cli.build_parser(step_argv).parse_args(step_argv)
         parsed.now, parsed.today, parsed.home_notice = args.now, args.today, args.home_notice
+        parsed.argv = step_argv
         return parsed.handler(parsed, environ)
     except cli.HANDLED_ERRORS as error:
         print(f'anomaly: {error}', file=sys.stderr)

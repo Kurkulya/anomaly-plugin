@@ -9,7 +9,7 @@ blocker, `check pre-merge` with a failed rule, `frontier` with no startable or r
 it prints one `anomaly:` line itself) and 5 (no pipeline yet: a plain message, not an error),
 documented in its help. A bundle (`build`, `review`) exits with the code of the step it stopped at. 2 is only the error below, with one `anomaly:` line;
 errors raise UsageError, paths.PathError, records.RecordError, gitrepo.GitError, glab.CiError or OSError and are printed as
-`anomaly: <message>` with exit 2; `progress` turns its read and git errors into JSON warnings with exit 0
+`anomaly: <message>` with exit 2, except that a command wrapped by denied.routed answers an OSError of errno 1, 13 or 30 with the terminal line and exit 0; `progress` turns its read and git errors into JSON warnings with exit 0
 (ADR-0025), except that a `work-units.jsonl` or `metrics.jsonl` that cannot be opened reads as missing, with no
 warning. A usage error (an unknown command, a missing or bad option) is
 printed the same way: Parser replaces argparse's usage block and its own exit.

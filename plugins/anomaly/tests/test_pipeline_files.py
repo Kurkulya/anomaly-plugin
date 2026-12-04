@@ -698,8 +698,9 @@ class PilotSkillTextTest(unittest.TestCase):
 
 
 class FenceCardHandoffTest(unittest.TestCase):
-    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on, read
-    from the real plugin, by key tokens inside one sentence of `rule_sentences`."""
+    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on;
+    AC-28, D-30 (ticket 07): a denied close is deferred to backfill. Read from the real plugin, by key tokens inside
+    one sentence of `rule_sentences`."""
 
     def sentences(self, name):
         """The rule sentences of a plugin file, lower case, backticks folded away. `rule_sentences` is imported inside the

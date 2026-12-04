@@ -296,6 +296,19 @@ class ObserveBatchTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
 
+    def test_a_windows_file_path_is_matched_as_written_or_taken_from_a_windows_cwd(self):
+        """AC-6: an absolute `C:\\` path is not joined to the cwd; a relative one joins a `C:\\` cwd."""
+        windows = r'C:\w\batch.json'
+        cases = {'absolute': (f'"{windows}"', '/w'), 'relative': ('batch.json', r'C:\w')}
+        for name, (file_arg, cwd) in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([write_call(ts(1), 'w-1', windows, batch_text(observed('slow-check'))),
+                              call(ts(2), 'a-1', apply_call(file_arg), cwd=cwd), denied(ts(3), 'a-1')])
+                self.run_ok()
+                self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
     def test_a_failed_batch_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
         """D-2: the batch stays written and the failure has an owner."""
         repo = GitFixture(self.root / 'repo')

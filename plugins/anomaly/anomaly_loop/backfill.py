@@ -21,6 +21,7 @@ recorded for its session is skipped). A refused batch, or one with no earlier Wr
 as not rebuilt (D-11).
 """
 import json
+import ntpath
 import posixpath
 import re
 import shlex
@@ -195,8 +196,9 @@ def denied_batches(path):
         file_path = match_apply(command)
         if file_path:
             cwd = call_entry.get('cwd')
-            if not posixpath.isabs(file_path) and isinstance(cwd, str):
-                file_path = posixpath.normpath(posixpath.join(cwd, file_path))
+            if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
+                flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
+                file_path = flavor.normpath(flavor.join(cwd, file_path))
             yield writes.get(file_path)
 
 

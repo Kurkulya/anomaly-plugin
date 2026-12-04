@@ -34,7 +34,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_c
 ## Start
 
 1. Pass "build 01" as `<unit folder>/NN` (`.anomaly/<work unit>/01`), or a path. Work-unit key = that folder's name. `build start`: `worklog start` to `ticket gate`. [I1]
-2. Its `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess. A standalone `build` (no `conduct` runner above it) runs `preflight` at its start and puts the card text into its briefs. [AC-22, D-18]
+2. Its `ports`. If its `commit` or `branch` value holds `<key>`, use the ticket key (key line of `ticket show`); no key line: the port's no-ticket fallback, else stop and ask; a placeholder: stop. [I2] Unresolved `command verify`: stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess. A standalone `build` (no `conduct` runner above it) runs `preflight` at its start and puts the card text into its briefs. Under a runner the card is the text of the runner brief, passed as text into the `implement`, `fix`, `test-writer` and `ui-check` briefs. [AC-22, D-18]
 3. `ticket gate`: exit 1 blocked, 2 error: stop (on the changed-main-line `error:` also ask the user). Run each `fix:` command it prints, then gate again, with no stop. Already `Status: done`: stop. Resume: `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`: skip to the Close with that sha, after Merge step 5 if the branch exists. Skip a step whose ticket line exists (`Red:`; `Reviewed:`, `Verified:` only if it names the current ticket tip). [I5, I6]
 4. Under-specified ticket: stop and ask; never widen scope. [I37] Stack and size come from the ticket, else ask. [K2]
 5. `ticket set-status in-progress`. [I7]
@@ -67,7 +67,7 @@ Review → verify → CI check → merge → close. "Stop before Merge" (a runne
 1. The agent's touched tests.
 2. One full verify: `command verify` with `run_in_background`, no changed-only selection, even after agent green, and wait for its notice before `ticket verified`; the ticket tip does not move while it runs; behaviour ticket with UI ACs: step 4's `ui_check` runs at the same time, `ticket verified` after both pass; `look` ACs: ROUTES.md (wave check only in a wave). [I16, I18]
 3. `Tests:` says e2e: `command e2e` on the area specs plus `--only-changed`; full e2e only in CI. [I17]
-4. `Tests:` says UI: the `ui_check` port, `anomaly:ui-check` on the `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. Behaviour ticket with UI ACs: with step 2. [N16, I27]
+4. `Tests:` says UI: the `ui_check` port, `anomaly:ui-check` on the `browse` model role and effort; core default brief: [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports` and the fence card text. Behaviour ticket with UI ACs: with step 2. [N16, I27]
 5. The ticket asks: one real-data probe on a copy. [N2]
 
 No `Tests:` line: 1-2, 3 if the area has e2e specs, 4 for a UI ticket. [N10] Failure only in untouched files: re-run them alone once; green = a flake for `--open`, red = real (pending verdict, I19). A real failure: the ticket's first implementer fixes it, a delta round, verify again. Then `build verify`.

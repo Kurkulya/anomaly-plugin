@@ -719,6 +719,27 @@ class FenceCardHandoffTest(unittest.TestCase):
                                                           r'\bsurvey\b', r'ui-check', r'never saved'),
                              'no sentence with the runner, the card, the five briefs and never saved')
 
+    def test_the_runner_reads_in_build_that_the_card_is_its_brief_text_passed_into_the_working_briefs(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'under a runner', r'\bcard\b', r'runner brief', r'\bimplement\b', r'\bfix\b',
+                                                       r'test-writer', r'ui-check'),
+                             'no sentence with under a runner, the card, the runner brief and the briefs it goes into')
+
+    def test_conduct_names_the_card_in_the_runner_brief_list_of_step_9(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'anomaly:runner', r'absolute path', r'last review', r'fence card'),
+                             'no sentence with the runner dispatch, its list and the fence card')
+
+    def test_build_passes_the_card_text_to_the_ui_check_agent_with_the_app_lines(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'pass it', r'\bapp\b lines', r'fence card text'),
+                             'no sentence with pass it, the app lines and the fence card text')
+
+    def test_the_tests_skill_says_the_preflight_probe_files_are_removed_at_once(self):
+        self.assert_sentence('skills/tests/SKILL.md', (r'probe files', r'removed at once'),
+                             'no sentence with the probe files removed at once')
+
+    def test_setup_runs_preflight_in_a_repo_checkout(self):
+        text = (PLUGIN / 'skills' / 'setup' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertRegex(text, r'anomaly\.py" preflight --home \'\$\{user_config\.home\}\' --repo <a repo checkout>')
+
     def test_a_standalone_build_runs_preflight_at_its_start(self):
         self.assert_sentence('skills/build/SKILL.md', (r'\bstandalone\b', r'\bpreflight\b', r'\bstart\b', r'\bcard\b'),
                              'no sentence with standalone, preflight, start and the card')

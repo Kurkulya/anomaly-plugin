@@ -14,7 +14,7 @@ One plain command each, exactly in this form: no chains, inline code, pipe into 
 
 ```
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start setup-<date> setup --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" preflight --home '${user_config.home}'
+python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" preflight --home '${user_config.home}' --repo <a repo checkout>
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" profile set <key> '<value>' --home '${user_config.home}'
 python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature setup-<date> --stage setup --session ${CLAUDE_SESSION_ID} --home '${user_config.home}'
 ```

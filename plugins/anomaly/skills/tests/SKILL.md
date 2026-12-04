@@ -95,7 +95,7 @@ after every value agent has returned.
 Each agent is `anomaly:survey` (`survey` role: model, effort if set), with its brief from
 `agent-briefs.md` and the tip sha; the brief holds its exact output path and word limit. A
 value agent writes `audit-<scope>` and returns a digest of at most 400 words. The runtime
-agent writes `timings`, with the load next to every number. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. [AC-22, D-18]
+agent writes `timings`, with the load next to every number. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file; its probe files are removed at once. [AC-22, D-18]
 
 ## Phase 3 — cover check
 

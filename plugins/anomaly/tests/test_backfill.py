@@ -571,6 +571,24 @@ class StatusTest(BackfillCase):
         lines = self.status_lines()
         self.assertEqual(lines, [self.FAILED + 'Input/output error'])
 
+    def test_an_os_error_while_taking_the_lock_is_kept_with_its_strerror_and_not_its_filename(self):
+        self.session(self.rebuilt_call())
+        secret = str(self.root / 'secret-file')
+        with mock.patch('anomaly_loop.files.file_lock', side_effect=OSError(5, 'Input/output error', secret)):
+            code, _, _ = self.backfill()
+        self.assertEqual(code, 2)
+        self.assertEqual(self.status_lines(), [self.FAILED + 'Input/output error'])
+
+    def test_a_status_call_that_finds_the_lock_held_prints_one_line_and_writes_nothing(self):
+        """The seen mark is a read-modify-write, so it takes the lock of a run: held, it prints one line and exits 0."""
+        self.session(self.bad_call())
+        self.run_ok()
+        stored = (self.home / constants.BACKFILL_STATUS_FILE).read_bytes()
+        (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
+        self.assertEqual(self.status(), (0, 'backfill: a backfill is running\n', ''))
+        self.assertEqual((self.home / constants.BACKFILL_STATUS_FILE).read_bytes(), stored)
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), [constants.BACKFILL_STATUS_FILE, 'backfill.lock'])
+
     def test_a_not_rebuilt_batch_is_stored_by_its_path_inside_the_projects_folder(self):
         """The status holds no absolute path, and the key does not change with the projects folder."""
         self.session(self.denied_apply(batch_text(observed('slow-check', bogus=1))))

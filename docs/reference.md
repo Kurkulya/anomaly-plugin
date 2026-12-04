@@ -974,7 +974,7 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 ```
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
-resume or clear). In the first session of an ISO week it prints one line when an open problem
+resume or clear; a second group, `startup|resume`, runs `measure` and then `backfill`). In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
@@ -982,8 +982,8 @@ It uses no model: the line is a JSON `systemMessage`, which is shown to you and 
 the model's context (plain output from a start hook would be). The hook gets `home` and the data
 folder from `CLAUDE_PLUGIN_OPTION_HOME` and `CLAUDE_PLUGIN_DATA`, which Claude Code sets for hook
 processes, and starts `python` from the `PATH` without a shell. On a system where the command is
-only `python3`, change all three `command` values (the nudge, the `measure` run and the subagent
-Bash check) in `plugins/anomaly/hooks/hooks.json`.
+only `python3`, change all four `command` values (the nudge, the `measure` and `backfill` runs and the
+subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 

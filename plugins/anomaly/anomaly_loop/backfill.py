@@ -16,6 +16,10 @@ on feature + stage + ticket + session, also against the rows already in home (co
 A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits the work-units file it wrote in one commit.
 It keeps its counts, its failed records, its last failure and the seen mark of `backfill --status` in
 constants.BACKFILL_STATUS_FILE in home, rewritten and committed only when they change; the nudge reads it.
+The status also keeps the size and mtime of each transcript at the last good run; a run reads only the
+transcripts that differ, and a failed run leaves the saved state of the transcripts it did not finish.
+Each run first commits the work-units file when an earlier run left it uncommitted; a stored commit failure
+clears only after that commit succeeds.
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
@@ -235,25 +239,58 @@ def key_of(row):
     return tuple(row.get(name) for name in KEY_FIELDS)
 
 
-def rebuilt_rows(projects, home_rows):
+def transcript_paths(projects):
+    """The main transcript and the subagent files of every session under `projects`, in file order."""
+    return [path for _, main, subs in metrics.list_sessions(projects) for path in (main, *subs)]
+
+
+def transcript_key(projects, path):
+    """The key of the transcript `path` in the status: its path inside `projects`, in forward-slash form."""
+    return path.relative_to(projects).as_posix()
+
+
+def stamp_of(path):
+    """{size, mtime} of the transcript `path` (mtime in nanoseconds), or None when it cannot be read."""
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return {'size': found.st_size, 'mtime': found.st_mtime_ns}
+
+
+def entry_of(per, projects, path):
+    """The entry {rebuilt, failed} of the transcript `path` in `per` (key: transcript_key), made when missing."""
+    return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': []})
+
+
+def rebuilt_rows(projects, home_rows, only=None, per=None):
     """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
-    `projects`. No row for a call id in `home_rows`, and a bare `worklog add` row only when no row of home (or of
-    this run) has its feature, stage, ticket and session; both kinds still count as rebuilt."""
+    `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
+    row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
+    count as rebuilt. The dict `per` gets, for each transcript read, its entry {rebuilt: count, failed: ids}; a
+    call id found in two transcripts belongs to the first."""
     known_ids = {row.get('call') for row in home_rows}
     known_keys = {key_of(row) for row in home_rows}
     found, rebuilt, not_rebuilt = [], set(), set()
-    for _, main, subs in metrics.list_sessions(projects):
-        for path in (main, *subs):
-            for call_id, row, bundle in denied_calls(path):
-                if row is None:
-                    not_rebuilt.add(call_id)
-                    continue
-                rebuilt.add(call_id)
-                if call_id in known_ids or (not bundle and key_of(row) in known_keys):
-                    continue
-                known_ids.add(call_id)
-                known_keys.add(key_of(row))
-                found.append(row)
+    per = {} if per is None else per
+    for path in transcript_paths(projects):
+        if only is not None and path not in only:
+            continue
+        entry = entry_of(per, projects, path)
+        for call_id, row, bundle in denied_calls(path):
+            if row is None:
+                if call_id not in not_rebuilt:
+                    entry['failed'].append(call_id)
+                not_rebuilt.add(call_id)
+                continue
+            if call_id not in rebuilt:
+                entry['rebuilt'] += 1
+            rebuilt.add(call_id)
+            if call_id in known_ids or (not bundle and key_of(row) in known_keys):
+                continue
+            known_ids.add(call_id)
+            known_keys.add(key_of(row))
+            found.append(row)
     return found, rebuilt, not_rebuilt
 
 
@@ -264,32 +301,39 @@ def records_something(home, batch, today):
     return bool(changed or lens_records or lens_replaced or kind_record)
 
 
-def rebuilt_batches(projects, home, today, failures=None, failed=None):
+def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
     Each failed commit line is printed to stderr and added to the list `failures`; the key (batch_key) of each
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
+    Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
+    each, as for rebuilt_rows.
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
-    for _, main, subs in metrics.list_sessions(projects):
-        for path in (main, *subs):
-            for number, text in enumerate(denied_batches(path)):
-                try:
-                    if text is None:
-                        raise RecordError('no earlier Write to the batch file')
-                    batch = observe.parse_batch(json.loads(text), today)
-                    lines = observe.apply_batch(home, batch, today) if records_something(home, batch, today) else []
-                    applied += 1
-                    for line in lines:
-                        if line.startswith('commit: failed'):
-                            print(line, file=sys.stderr)
-                            if failures is not None:
-                                failures.append(line)
-                except (RecordError, ValueError):
-                    not_rebuilt += 1
-                    if failed is not None:
-                        failed.append(batch_key(projects, path, number))
+    per = {} if per is None else per
+    for path in transcript_paths(projects):
+        if only is not None and path not in only:
+            continue
+        entry = entry_of(per, projects, path)
+        for number, text in enumerate(denied_batches(path)):
+            try:
+                if text is None:
+                    raise RecordError('no earlier Write to the batch file')
+                batch = observe.parse_batch(json.loads(text), today)
+                lines = observe.apply_batch(home, batch, today) if records_something(home, batch, today) else []
+                applied += 1
+                entry['rebuilt'] += 1
+                for line in lines:
+                    if line.startswith('commit: failed'):
+                        print(line, file=sys.stderr)
+                        if failures is not None:
+                            failures.append(line)
+            except (RecordError, ValueError):
+                not_rebuilt += 1
+                entry['failed'].append(batch_key(projects, path, number))
+                if failed is not None:
+                    failed.append(batch_key(projects, path, number))
     return applied, not_rebuilt
 
 
@@ -302,10 +346,13 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure}, `failed` and `seen` being sorted ids (a call id, or
-    `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
-    a missing or damaged file is all zero. Any other OSError (a denied read) is raised."""
-    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': ''}
+    """The status of home: {rebuilt, failed, seen, failure, transcripts}, `failed` and `seen` being sorted ids (a call
+    id, or `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
+    `transcripts` maps each transcript's path inside the projects folder to {size, mtime, rebuilt, failed}, its
+    state at the last good run (a run reads only a transcript whose size or mtime differs); `rebuilt` and
+    `failed` above are the sums over it. A missing or damaged file is all zero. Any other OSError (a denied
+    read) is raised."""
+    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'transcripts': {}}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -429,6 +476,13 @@ def run_backfill(args, environ):
         raise
 
 
+def unchanged(entry, stamp):
+    """True when the stored `entry` of a transcript (see load_status) has the size and mtime of `stamp`."""
+    return (stamp is not None and isinstance(entry, dict) and entry.get('size') == stamp['size']
+            and entry.get('mtime') == stamp['mtime'] and type(entry.get('rebuilt')) is int
+            and isinstance(entry.get('failed'), list))
+
+
 def commit_leftover(home):
     """Commit the work-units file when an earlier run left it uncommitted (the only path of home that backfill
     writes outside the status file, ADR-0001); the line of commit_home, or '' when there was nothing to commit."""
@@ -450,7 +504,12 @@ def rebuild(args, environ, home):
             return 0
         try:
             leftover = commit_leftover(home)
-            rows, rebuilt_ids, failed_ids = rebuilt_rows(projects, records.load_work_units(home))
+            stored = load_status(home)['transcripts']
+            stamps = {path: stamp_of(path) for path in transcript_paths(projects)}
+            changed = {path for path, stamp in stamps.items()
+                       if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
+            per = {}
+            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per)
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
@@ -462,13 +521,19 @@ def rebuild(args, environ, home):
                 print(line, file=sys.stderr)
                 failures.append(line)
                 line = None
-            failed_batches = []
-            batches, _ = rebuilt_batches(projects, home, args.today, failures, failed_batches)
-            failed = sorted({*failed_ids, *failed_batches})
+            rebuilt_batches(projects, home, args.today, failures, only=changed, per=per)
+            transcripts = {}
+            for path, stamp in stamps.items():
+                key = transcript_key(projects, path)
+                entry = per[key] if path in changed else stored[key]
+                transcripts[key] = {**(stamp or {}), 'rebuilt': entry['rebuilt'],
+                                    'failed': sorted({item for item in entry['failed'] if isinstance(item, str)})}
+            failed = sorted({item for entry in transcripts.values() for item in entry['failed']})
             reason = commit_failure_reason(failures[0]) if failures else ''
-            store_status(home, {'rebuilt': len(rebuilt_ids) + batches, 'failed': failed,
+            store_status(home, {'rebuilt': sum(entry['rebuilt'] for entry in transcripts.values()),
+                                'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
-                                'failure': reason})
+                                'failure': reason, 'transcripts': transcripts})
         except (RecordError, OSError) as error:
             keep_failure(home, error)
             raise

@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import backfill, constants, denied as denied_route, records
+from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
 from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
@@ -457,6 +457,35 @@ class StatusTest(BackfillCase):
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2)])
         self.run_ok()
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2)])
+
+    def count_reads(self):
+        """Run backfill and return how many transcript reads it made."""
+        with mock.patch('anomaly_loop.metrics.iter_entries', wraps=metrics.iter_entries) as reads:
+            self.run_ok()
+        return reads.call_count
+
+    def test_a_transcript_unchanged_since_the_last_good_run_is_not_read_and_a_grown_one_is(self):
+        """Size and mtime per transcript are kept in the status; the counts of a skipped transcript are kept."""
+        self.session(self.rebuilt_call())
+        self.session(self.bad_call(), sid=OTHER_SID)
+        self.assertGreater(self.count_reads(), 0)
+        self.assertEqual(self.count_reads(), 0)
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1)])
+        self.session([*self.rebuilt_call(), *self.rebuilt_call('c-two', minute=5, ticket='02')])
+        self.assertGreater(self.count_reads(), 0)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2), self.NOT_REBUILT.format(1)])
+
+    def test_a_failed_run_does_not_advance_the_saved_position_of_a_transcript_it_did_not_finish(self):
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        good = (self.home / constants.WORK_UNITS_FILE).read_bytes()
+        self.session([*self.rebuilt_call(), *self.rebuilt_call('c-two', minute=5, ticket='02')])
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(b'\xff\xfe\n')
+        self.assertEqual(self.backfill()[0], 2)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(good)
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
 
     def test_a_batch_that_records_nothing_new_still_counts_as_rebuilt(self):
         """Amended on AC-16 (ticket 03 feature review): the batch of a second run is already recorded."""

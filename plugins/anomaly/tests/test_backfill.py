@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import backfill, constants, records
+from anomaly_loop import backfill, constants, denied as denied_route, records
 from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
@@ -379,6 +379,123 @@ class LockTest(BackfillCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.rows(), [])
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['backfill.lock'])
+
+
+class StatusTest(BackfillCase):
+    """AC-12, AC-14 to AC-17, AC-29, AC-30: the status `backfill` keeps in home and `backfill --status` prints
+    (D-33, D-38). The tests read it through the CLI output, not through the file."""
+    BACKFILLED = 'backfilled: {} rows from sandboxed sessions'
+    NOT_REBUILT = 'backfill: {} failed records not rebuilt (format?)'
+    FAILED = 'backfill: last run failed: '
+    denied_apply = ObserveBatchTest.denied_apply
+
+    def status(self, *extra):
+        return run_cli('backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data'), *extra,
+                       environ={'ANOMALY_PROJECTS': str(self.projects)})
+
+    def status_lines(self):
+        code, out, err = self.status()
+        self.assertEqual((code, err), (0, ''))
+        return out.splitlines()
+
+    def rebuilt_call(self, call_id='c-ok', minute=1, ticket='01'):
+        """A denied `worklog add` that is rebuilt."""
+        return [call(ts(minute), call_id, worklog_add(ticket=ticket)), denied(ts(minute, second=30), call_id)]
+
+    def bad_call(self, call_id='c-bad', minute=3):
+        """A denied `worklog add` whose --session value is not an identifier: it cannot be rebuilt."""
+        return [call(ts(minute), call_id, worklog_add(session='a/b')), denied(ts(minute, second=30), call_id)]
+
+    def use_repo_home(self):
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        return repo
+
+    def test_with_nothing_failed_the_status_prints_nothing(self):
+        """AC-14."""
+        self.session([call(ts(1), 'c-1', worklog_add()), result(ts(2), 'c-1', 'work unit: demo build')])
+        self.run_ok()
+        self.assertEqual(self.status(), (0, '', ''))
+
+    def test_rebuilt_rows_and_batches_are_the_n_of_the_backfilled_line_over_every_transcript_on_disk(self):
+        """AC-15, AC-14: a row and a batch make n = 2, in two transcripts; a second run, which skips the row
+        already in home, keeps n = 2."""
+        self.session(self.rebuilt_call())
+        self.session(self.denied_apply(batch_text(observed('slow-check'))), sid=OTHER_SID)
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2)])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2)])
+
+    def test_a_batch_that_records_nothing_new_still_counts_as_rebuilt(self):
+        """Amended on AC-16 (ticket 03 feature review): the batch of a second run is already recorded."""
+        self.session(self.denied_apply(batch_text(observed('slow-check'))))
+        self.run_ok()
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
+    def test_records_that_could_not_be_rebuilt_are_the_m_of_the_not_rebuilt_line(self):
+        """AC-16: a call with a bad --session value and a refused batch make m = 2, and stay 2 on a second run."""
+        self.session([*self.bad_call(), *self.denied_apply(batch_text(observed('slow-check', bogus=1)))])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.NOT_REBUILT.format(2)])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.NOT_REBUILT.format(2)])
+
+    def test_with_n_rebuilt_and_m_not_the_backfilled_line_comes_first(self):
+        """AC-29."""
+        self.session([*self.rebuilt_call(), *self.bad_call()])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1)])
+
+    def test_a_failed_commit_makes_the_status_one_last_run_failed_line_with_a_one_line_reason(self):
+        """AC-17: the work-units commit, and the commit of a batch."""
+        cases = {'work units': self.rebuilt_call(),
+                 'batch': self.denied_apply(batch_text(observed('slow-check')))}
+        for name, entries in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                repo = self.use_repo_home()
+                (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+                self.session(entries)
+                self.assertEqual(self.backfill()[0], 0)
+                lines = self.status_lines()
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith(self.FAILED), lines)
+                self.assertTrue(lines[0][len(self.FAILED):].strip(), lines)
+
+    def test_a_second_run_over_the_same_transcripts_writes_no_record_no_status_change_and_no_commit(self):
+        """AC-12: a row, a batch and a not rebuilt call; the second run is on a later day, when
+        an applied batch would rewrite INDEX.md with that day's date."""
+        repo = self.use_repo_home()
+        self.session([*self.rebuilt_call(), *self.bad_call(), *self.denied_apply(batch_text(observed('slow-check')))])
+        first = datetime(2026, 12, 4, 12).astimezone()
+        later = datetime(2026, 12, 6, 12).astimezone()
+        environ = {'ANOMALY_PROJECTS': str(self.projects)}
+        extra = ('--home', str(self.home), '--data', str(self.root / 'data'))
+        self.assertEqual(run_cli('backfill', '--quiet', *extra, environ=environ, now=first), (0, '', ''))
+        self.assertEqual(repo.status(), [])
+        head = repo.git('rev-parse', 'HEAD')
+        files = {p: p.read_bytes() for p in self.home.rglob('*') if p.is_file()}
+        self.assertEqual(run_cli('backfill', '--quiet', *extra, environ=environ, now=later), (0, '', ''))
+        self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
+        self.assertEqual(repo.status(), [])
+        self.assertEqual({p: p.read_bytes() for p in self.home.rglob('*') if p.is_file()}, files)
+
+    def test_a_denied_seen_mark_write_prints_the_status_then_the_terminal_line_and_exits_0(self):
+        """AC-30 (D-34, D-38): the status lines come first; the line repeats the command as it was typed."""
+        self.session([*self.rebuilt_call(), *self.bad_call()])
+        self.run_ok()
+        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
+            self.assertEqual((code, err), (0, ''))
+            self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
+                                                denied_route.line(argv)])
 
 
 if __name__ == '__main__':

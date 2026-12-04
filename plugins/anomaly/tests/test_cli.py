@@ -2901,5 +2901,25 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no README sentence says releases will be signed tags and to pin a commit until the first one')
 
 
+class OwnTerminalLineSkillTest(unittest.TestCase):
+    """Sandbox-fence-design ticket 02 (D-17): a `run in your own terminal:` line is a denied write that the skill shows
+    unchanged and then continues. Key words inside one sentence of `rule_sentences`, backticks removed."""
+    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b', r'\bcontinue\b')
+
+    def check(self, skill, extra):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
+                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged and continues')
+
+    def test_calibrate_shows_a_denied_write_line_unchanged_and_continues(self):
+        self.check('calibrate', (r'\bsandbox denied\b',))
+
+    def test_assess_shows_the_own_terminal_line_unchanged_and_continues(self):
+        self.check('assess', (r'\bstarts with\b',))
+
+    def test_setup_shows_a_denied_write_line_unchanged_and_continues(self):
+        self.check('setup', (r'\bsandbox denied\b',))
+
+
 if __name__ == '__main__':
     unittest.main()

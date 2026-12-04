@@ -54,7 +54,8 @@ from importlib import import_module
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import addenda, digest, files, flags, gh, gitrepo, observe, ports, privacy, profile, records, scans, verdict
+from . import (addenda, denied, digest, files, flags, gh, gitrepo, observe, ports, privacy, profile, records, scans,
+               verdict)
 from .constants import COMMIT_SCOPE, UPSTREAM_ADAPTERS
 from .files import RecordError
 
@@ -411,4 +412,4 @@ def register(commands, common):
                               "open issue and its title starts with the report's [anomaly:<word>] prefix")
         act.add_argument('--create', action='store_true',
                          help="only after the user's yes: open the issue from the report file")
-        action.set_defaults(handler=handler)
+        action.set_defaults(handler=denied.routed(handler))

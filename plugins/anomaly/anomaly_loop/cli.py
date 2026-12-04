@@ -103,6 +103,7 @@ def main(argv=None, environ=None, now=None):
     except UsageError as error:
         print(f'anomaly: {error}', file=sys.stderr)
         return 2
+    args.argv = argv   # denied.routed prints it as the command to run in a terminal
     args.now = now or datetime.now().astimezone()
     args.today = args.now.date()
     try:

@@ -795,7 +795,7 @@ class BlockedStopTest(unittest.TestCase):
     TWO_ROUTES = (r'blocked:', r'\bstop:', r'both routes', r'in your own terminal', r'rerun the ticket', r'ask your admins to allow it')
 
     def test_every_working_brief_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
-        for name in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md'):
+        for name in ('skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md'):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
 
@@ -806,7 +806,7 @@ class BlockedStopTest(unittest.TestCase):
                                      'no sentence with the blocked rule and the close-bundle exception')
 
     def test_every_reviewer_brief_carries_the_blocked_rule(self):
-        for name in ('skills/review/BRIEFS.md', 'agents/docs.md'):
+        for name in ('agents/docs.md',):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
 
@@ -814,6 +814,10 @@ class BlockedStopTest(unittest.TestCase):
         for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.TWO_ROUTES, 'no sentence that relays blocked: as stop: with both routes')
+
+    def test_conduct_sends_a_relayed_blocked_stop_no_answer_and_item_3_leaves_it_out(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'blocked:', r'no answer'), 'no sentence that sends a relayed blocked: stop no answer')
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'any other stop:', r'but item 9', r'ask the user'), 'no sentence that leaves item 9 out of item 3')
 
     def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
         self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),

@@ -979,12 +979,12 @@ def register(commands, common):
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     folders = digest.folder_options()
 
-    def action(name, handler, help_text):
+    def action(name, handler, help_text, routed=True):
         parser = actions.add_parser(name, parents=[common, folders], help=help_text)
-        parser.set_defaults(handler=handler if name == 'plan' else denied.routed(handler))   # plan only reads
+        parser.set_defaults(handler=denied.routed(handler) if routed else handler)
         return parser
 
-    action('plan', run_plan, 'housekeeping and the open problems grouped by scope')
+    action('plan', run_plan, 'housekeeping and the open problems grouped by scope', routed=False)   # plan only reads
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')

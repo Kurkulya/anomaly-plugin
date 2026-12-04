@@ -1,12 +1,16 @@
 import errno
+import os
 import re
+import shlex
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, frontmatter, ports, profile
+from anomaly_loop import constants, denied, frontmatter, ports, profile
 from tests.fixtures import run_cli
 
 FULL = r"""---
@@ -285,8 +289,18 @@ class ProfileSetTest(unittest.TestCase):
             else:
                 self.assertEqual((code, err), (0, ''))
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
-                for token in ('profile', 'set', 'tracker', 'a board'):
-                    self.assertIn(token, line)
+                argv = ['profile', 'set', 'tracker', 'a board', '--home', str(self.home)]
+                parts = [sys.executable, str(denied.ENTRY), *argv]
+                quoted = subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts)
+                self.assertEqual(line, denied.PREFIX + quoted)
+
+    def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
+        """F4 (AC-26): an ESC or a carriage return could hide part of the line a person pastes."""
+        with mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board\x1b[2K')
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('run in your own terminal:', out)
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

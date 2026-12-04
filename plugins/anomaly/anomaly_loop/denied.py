@@ -2,7 +2,10 @@
 exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
 Any other OSError keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
 import errno
+import os
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
@@ -14,10 +17,19 @@ def is_denied(error):
     return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
 
 
+def pasteable(argv):
+    """True when no argument holds a character that is not printable, other than a newline or a tab: such a
+    character (ESC, a carriage return) could hide part of the line a person pastes."""
+    return all(char.isprintable() or char in '\n\t' for argument in argv for char in argument)
+
+
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
-    `python3 <path of scripts/anomaly.py> <arguments>`."""
-    return PREFIX + shlex.join(['python3', str(ENTRY), *argv])
+    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS (cmd rules on
+    Windows, POSIX rules elsewhere). It repeats argv as given: a `--body -` value that was read from stdin and an
+    unfilled `--home` placeholder are printed as they were passed."""
+    parts = [sys.executable, str(ENTRY), *argv]
+    return PREFIX + (subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts))
 
 
 def routed(handler):
@@ -27,7 +39,7 @@ def routed(handler):
         try:
             return handler(args, environ)
         except OSError as error:
-            if not is_denied(error):
+            if not is_denied(error) or not pasteable(args.argv):
                 raise
             print(line(args.argv))
             return 0

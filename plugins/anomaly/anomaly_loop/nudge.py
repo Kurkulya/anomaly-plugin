@@ -1,4 +1,6 @@
 """The weekly nudge: one line for the user, in the first session of an ISO week, when something needs them.
+At every start, before that line, it adds the backfill line from the status in home (backfill.nudge_text),
+joined by one space in the one message; a status that cannot be read adds nothing.
 
 The plugin's SessionStart hook (hooks/hooks.json, startup only) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
@@ -64,7 +66,7 @@ def nudge_line(context, marker):
 
 def register(commands, common):
     command = commands.add_parser('nudge', parents=[common, digest.folder_options()],
-                                  help='print the once-a-week reminder as a user-only message (for the hook)')
+                                  help='print the backfill line and the once-a-week reminder as a user-only message (for the hook)')
     command.set_defaults(handler=run_nudge)
 
 
@@ -72,7 +74,11 @@ def run_nudge(args, environ):
     home = paths.resolve_home(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
     weekly = nudge_line(digest.context_from_args(args, environ, data=data), data / NUDGE_MARKER_FILE)
-    line = ' '.join(filter(None, (backfill.nudge_text(backfill.load_status(home)), weekly)))
+    try:
+        failed_line = backfill.nudge_text(backfill.load_status(home))
+    except OSError:
+        failed_line = None
+    line = ' '.join(filter(None, (failed_line, weekly)))
     if line:
         print(json.dumps({'systemMessage': line}))
     return 0

@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import backfill, constants, denied as denied_route, records
+from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
 from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
@@ -458,6 +458,35 @@ class StatusTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2)])
 
+    def count_reads(self):
+        """Run backfill and return how many transcript reads it made."""
+        with mock.patch('anomaly_loop.metrics.iter_entries', wraps=metrics.iter_entries) as reads:
+            self.run_ok()
+        return reads.call_count
+
+    def test_a_transcript_unchanged_since_the_last_good_run_is_not_read_and_a_grown_one_is(self):
+        """Size and mtime per transcript are kept in the status; the counts of a skipped transcript are kept."""
+        self.session(self.rebuilt_call())
+        self.session(self.bad_call(), sid=OTHER_SID)
+        self.assertGreater(self.count_reads(), 0)
+        self.assertEqual(self.count_reads(), 0)
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1)])
+        self.session([*self.rebuilt_call(), *self.rebuilt_call('c-two', minute=5, ticket='02')])
+        self.assertGreater(self.count_reads(), 0)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2), self.NOT_REBUILT.format(1)])
+
+    def test_a_failed_run_does_not_advance_the_saved_position_of_a_transcript_it_did_not_finish(self):
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        good = (self.home / constants.WORK_UNITS_FILE).read_bytes()
+        self.session([*self.rebuilt_call(), *self.rebuilt_call('c-two', minute=5, ticket='02')])
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(b'\xff\xfe\n')
+        self.assertEqual(self.backfill()[0], 2)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(good)
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
+
     def test_a_batch_that_records_nothing_new_still_counts_as_rebuilt(self):
         """Amended on AC-16 (ticket 03 feature review): the batch of a second run is already recorded."""
         self.session(self.denied_apply(batch_text(observed('slow-check'))))
@@ -613,6 +642,29 @@ class StatusTest(BackfillCase):
         with mock.patch('pathlib.Path.read_text', side_effect=OSError(13, 'no')):
             code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out.splitlines(), err), (0, [denied_route.line(argv)], ''))
+
+    def test_a_rows_commit_that_failed_is_retried_by_a_run_with_no_new_work_and_the_failure_clears(self):
+        """Each run first commits the work-units file it left uncommitted; the failure clears after that commit."""
+        repo = self.use_repo_home()
+        lock = repo.root / '.git' / 'index.lock'
+        lock.write_text('', encoding='utf-8')
+        self.session(self.rebuilt_call())
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertTrue(self.status_lines()[0].startswith(self.FAILED + 'commit failed'))
+        lock.unlink()
+        self.run_ok()
+        self.assertEqual(repo.status(), [])
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
+    def test_the_failure_stays_while_the_retried_commit_still_fails(self):
+        repo = self.use_repo_home()
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.rebuilt_call())
+        self.assertEqual(self.backfill()[0], 0)
+        code, out, err = self.backfill()
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('commit: failed', err)
+        self.assertTrue(self.status_lines()[0].startswith(self.FAILED + 'commit failed'))
 
     def test_a_status_commit_that_failed_is_retried_by_the_next_run(self):
         """The status file is committed when it is written or still modified: here the second run writes nothing."""

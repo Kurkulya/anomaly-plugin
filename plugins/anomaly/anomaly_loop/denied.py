@@ -29,12 +29,15 @@ def pasteable(argv):
 
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
-    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS (the C-runtime
-    argv rules of subprocess.list2cmdline on Windows, which `pasteable` backs by refusing the characters cmd and
-    PowerShell read as syntax; POSIX rules elsewhere). It repeats argv as given: a `--body -` value that was read from stdin and an
+    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS. On Windows it is
+    a PowerShell call, `& "<interpreter>" "<script>" <arguments>`: the two paths are always in double quotes (so a
+    space, `(` or `~` in them is safe) and only the arguments follow the C-runtime argv rules of
+    subprocess.list2cmdline, which `pasteable` backs by refusing the characters cmd and PowerShell read as syntax;
+    POSIX rules elsewhere. It repeats argv as given: a `--body -` value that was read from stdin and an
     unfilled `--home` placeholder are printed as they were passed."""
-    parts = [sys.executable, str(ENTRY), *argv]
-    return PREFIX + (subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts))
+    if os.name == 'nt':
+        return PREFIX + f'& "{sys.executable}" "{ENTRY}"' + ''.join(' ' + subprocess.list2cmdline([part]) for part in argv)
+    return PREFIX + shlex.join([sys.executable, str(ENTRY), *argv])
 
 
 def routed(handler):

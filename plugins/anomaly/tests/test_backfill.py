@@ -7,8 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants
-from tests.fixtures import SID, GitFixture, assistant, result, run_cli, ts, write_jsonl
+from anomaly_loop import backfill, constants, records
+from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -170,6 +170,157 @@ class DedupeTest(BackfillCase):
         self.run_ok()
         self.run_ok()
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
+
+
+BATCH_PATH = '/scratch/batch.json'
+
+
+def write_call(when, call_id, path, content):
+    """An assistant entry that runs the Write tool."""
+    return assistant(when, 'm-' + call_id, tools=[(call_id, 'Write', {'file_path': path, 'content': content})],
+                     sessionId=SID)
+
+
+def batch_text(*sightings, **batch):
+    return json.dumps({'sightings': list(sightings), **batch})
+
+
+def apply_call(path=BATCH_PATH, form='anomaly'):
+    prefix = 'anomaly' if form == 'anomaly' else 'python "/p/scripts/anomaly.py"'
+    return f'{prefix} observe apply --file {path}'
+
+
+class ObserveBatchTest(BackfillCase):
+    def denied_apply(self, content, path=BATCH_PATH, form='anomaly'):
+        """A Write of `content` to `path`, then a denied `observe apply --file path`."""
+        return [write_call(ts(1), 'w-1', path, content), result(ts(1, second=30), 'w-1', 'written'),
+                call(ts(2), 'a-1', apply_call(path, form)), denied(ts(3), 'a-1')]
+
+    def anomaly(self, signature='slow-check'):
+        return records.read_anomaly(records.anomaly_path(self.home, signature))
+
+    def home_files(self):
+        if not self.home.exists():
+            return []
+        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob('*') if p.is_file())
+
+    def test_the_content_of_the_last_write_before_a_denied_observe_apply_is_recorded_in_both_call_forms(self):
+        """AC-6, D-11, D-24: the earlier Write, and a Write to another path, are not the batch."""
+        for form in ('anomaly', 'python'):
+            with self.subTest(form=form):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([
+                    write_call(ts(0), 'w-0', BATCH_PATH, batch_text(observed('first-draft'))),
+                    write_call(ts(0, second=10), 'w-x', '/scratch/other.json', batch_text(observed('other-file'))),
+                    *self.denied_apply(batch_text(observed('slow-check')), form=form)])
+                code, _, _ = self.backfill()
+                self.assertEqual(code, 0)
+                self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+                self.assertEqual(sorted(p.stem for p in (self.home / constants.ANOMALIES_DIR).glob('*.md')),
+                                 ['slow-check'])
+
+    def test_a_write_after_the_denied_call_is_not_the_batch(self):
+        """AC-6: only a Write before the call counts."""
+        self.session([*self.denied_apply(batch_text(observed('slow-check'))),
+                      write_call(ts(4), 'w-2', BATCH_PATH, batch_text(observed('late-draft')))])
+        self.backfill()
+        self.assertEqual(sorted(p.stem for p in (self.home / constants.ANOMALIES_DIR).glob('*.md')),
+                         ['slow-check'])
+
+    def test_a_batch_the_checks_refuse_writes_nothing(self):
+        """AC-7: an unknown key (parse_batch), a new problem without a fix, and a lens line with a smaller
+        count than the stored one next to a valid sighting."""
+        stored = records.lens_record(SID, '2026-10-01', 'security', 3, 1)
+        cases = {
+            'unknown key': (batch_text(observed('slow-check', bogus=1)), None),
+            'no fix': (batch_text(observed('slow-check', fix='')), None),
+            'smaller lens': (batch_text(observed('slow-check'), lenses=[
+                {'session': SID, 'lens': 'security', 'accepted': 1, 'rejected': 0}]), stored),
+        }
+        for name, (content, seeded) in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                if seeded:
+                    records.append_lens(self.home, seeded)
+                before = self.home_files()
+                lens_before = (self.home / constants.LENSES_FILE).read_bytes() if seeded else None
+                self.session(self.denied_apply(content))
+                code, _, _ = self.backfill()
+                self.assertEqual(code, 0)
+                self.assertEqual(self.home_files(), before)
+                if seeded:
+                    self.assertEqual((self.home / constants.LENSES_FILE).read_bytes(), lens_before)
+
+    def test_a_denied_observe_apply_with_no_earlier_write_to_its_file_path_writes_nothing(self):
+        """AC-8: no Write at all, and a Write only to another path."""
+        cases = {'no write': [],
+                 'other path': [write_call(ts(0), 'w-0', '/scratch/other.json', batch_text(observed()))]}
+        for name, before in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([*before, call(ts(2), 'a-1', apply_call()), denied(ts(3), 'a-1')])
+                code, _, _ = self.backfill()
+                self.assertEqual(code, 0)
+                self.assertEqual(self.home_files(), [])
+
+    def test_a_batch_whose_sighting_is_already_recorded_for_its_session_records_none_twice(self):
+        """AC-9: once recorded by the real `observe apply`, once by an earlier backfill run."""
+        content = batch_text(observed('slow-check'))
+        data = self.root / 'batch.json'
+        data.write_text(content, encoding='utf-8')
+        code, _, _ = run_cli('observe', 'apply', '--home', str(self.home), '--file', str(data))
+        self.assertEqual(code, 0)
+        self.session(self.denied_apply(content))
+        self.run_ok()
+        self.run_ok()
+        found = self.anomaly()
+        self.assertEqual((found.occurrences, len(found.sightings)), (1, 1))
+
+    def test_rebuilt_batches_counts_a_refused_batch_and_a_missing_write_as_not_rebuilt(self):
+        """AC-7, AC-8: (applied, not rebuilt)."""
+        self.session([
+            write_call(ts(0), 'w-1', '/scratch/good.json', batch_text(observed('slow-check'))),
+            call(ts(1), 'a-1', apply_call('/scratch/good.json')), denied(ts(2), 'a-1'),
+            write_call(ts(3), 'w-2', '/scratch/bad.json', batch_text(observed('other-check', bogus=1))),
+            call(ts(4), 'a-2', apply_call('/scratch/bad.json')), denied(ts(5), 'a-2'),
+            call(ts(6), 'a-3', apply_call('/scratch/none.json')), denied(ts(7), 'a-3')])
+        self.assertEqual(backfill.rebuilt_batches(self.projects, self.home, datetime(2026, 12, 4).date()), (1, 2))
+
+    def test_a_relative_file_path_is_taken_from_the_cwd_of_the_call(self):
+        """AC-6: `--file batch.json` names the Write to `<cwd>/batch.json`."""
+        self.session([write_call(ts(1), 'w-1', '/w/batch.json', batch_text(observed('slow-check'))),
+                      call(ts(2), 'a-1', apply_call('batch.json'), cwd='/w'), denied(ts(3), 'a-1')])
+        self.run_ok()
+        self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
+    def test_a_windows_file_path_is_matched_as_written_or_taken_from_a_windows_cwd(self):
+        """AC-6: an absolute `C:\\` path is not joined to the cwd; a relative one joins a `C:\\` cwd."""
+        windows = r'C:\w\batch.json'
+        cases = {'absolute': (f'"{windows}"', '/w'), 'relative': ('batch.json', r'C:\w')}
+        for name, (file_arg, cwd) in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([write_call(ts(1), 'w-1', windows, batch_text(observed('slow-check'))),
+                              call(ts(2), 'a-1', apply_call(file_arg), cwd=cwd), denied(ts(3), 'a-1')])
+                self.run_ok()
+                self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
+    def test_a_failed_batch_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
+        """D-2: the batch stays written and the failure has an owner."""
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.denied_apply(batch_text(observed('slow-check'))))
+        code, out, err = self.backfill()
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('commit: failed', err)
+        self.assertEqual(self.anomaly().occurrences, 1)
 
 
 class SubagentTest(BackfillCase):

@@ -782,3 +782,39 @@ class FenceCardHandoffTest(unittest.TestCase):
             with self.subTest(agent=name):
                 self.assertNotIn('fence card', (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').lower())
         self.assertNotIn('fence card', (PLUGIN / 'skills' / 'review' / 'BRIEFS.md').read_text(encoding='utf-8').lower())
+
+
+class BlockedStopTest(unittest.TestCase):
+    """AC-23, AC-24, AC-25, D-4, D-30 (sandbox-fence-design ticket 09): the `blocked:` line of the working agents and the
+    reviewers, the close-bundle exception and the runner's relay, read from the real plugin, by key tokens inside one
+    sentence of `rule_sentences`."""
+
+    sentences = FenceCardHandoffTest.sentences
+    assert_sentence = FenceCardHandoffTest.assert_sentence
+    BLOCKED = (r'blocked by the sandbox, a hook or a permission rule', r'blocked: <command> — <reason>', r'work state', r'no other route')
+    TWO_ROUTES = (r'blocked:', r'\bstop:', r'both routes', r'in your own terminal', r'rerun the ticket', r'ask your admins to allow it')
+
+    def test_every_working_brief_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
+        for name in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
+    def test_a_close_bundle_stopped_only_by_a_denied_write_is_no_stop(self):
+        for name in ('skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (*self.BLOCKED, r'except a close bundle stopped only by a denied write', r'no stop'),
+                                     'no sentence with the blocked rule and the close-bundle exception')
+
+    def test_every_reviewer_brief_carries_the_blocked_rule(self):
+        for name in ('skills/review/BRIEFS.md', 'agents/docs.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
+    def test_the_runner_relays_a_blocked_line_as_its_stop_line_naming_both_routes(self):
+        for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.TWO_ROUTES, 'no sentence that relays blocked: as stop: with both routes')
+
+    def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
+                             'no sentence that sends a relayed blocked: stop to RUNNER.md item 9')

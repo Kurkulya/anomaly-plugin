@@ -10,3 +10,4 @@ Read at SKILL.md step 9, before a wave's first `anomaly:runner` dispatch. CLI ca
 6. A close summary or Branch tip: one `log add` with one text per observe candidate, `candidate: <line>`.
 7. A runner's "user approved", "user said" or "settled" is true only after a real ask and answer in this session; a change only listed as planned in a stop is not approved. With no ask, conduct puts it to the user before it passes the change on to a reviewer or the ticket.
 8. The runner passes the fence card of its brief, as text, into the implement, fix, test-writer, survey and ui-check briefs, never saved to a file. [AC-22, D-5, D-18]
+9. The runner relays an agent's `blocked:` line as its `stop:` line, naming both routes: run the command in your own terminal and rerun the ticket, or ask your admins to allow it. The ticket stops, with no resume loop. [AC-24, D-4]

@@ -249,7 +249,7 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
-    Each failed commit line is printed to stderr and added to the list `failures`; the key `<path>#<n>` of each
+    Each failed commit line is printed to stderr and added to the list `failures`; the key (batch_key) of each
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
@@ -270,15 +270,21 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None):
                 except (RecordError, ValueError):
                     not_rebuilt += 1
                     if failed is not None:
-                        failed.append(f'{path}#{number}')
+                        failed.append(batch_key(projects, path, number))
     return applied, not_rebuilt
+
+
+def batch_key(projects, path, number):
+    """The key of the `number`-th denied batch of the transcript `path`: its path inside `projects`, in
+    forward-slash form, so the status holds no absolute path and the key is the same on POSIX and Windows."""
+    return f'{path.relative_to(projects).as_posix()}#{number}'
 
 
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
     """The status of home: {rebuilt, failed, seen, failure}, `failed` and `seen` being sorted ids (a call id, or
-    `<transcript path>#<n>` for the n-th denied batch of a transcript, the path as the transcript list gives it);
+    `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
     a missing or damaged file is all zero. Any other OSError (a denied read) is raised."""
     status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': ''}
     try:
@@ -342,10 +348,20 @@ def store_status(home, status):
             print(line, file=sys.stderr)
 
 
+def failure_reason(error):
+    """The reason stored for `error`, with no absolute path: an OSError gives its strerror (not its filename), a
+    PathError its message up to the first `: ` (the path follows it)."""
+    if isinstance(error, OSError):
+        return error.strerror or type(error).__name__
+    if isinstance(error, paths.PathError):
+        return str(error).partition(': ')[0]
+    return str(error)
+
+
 def keep_failure(home, error):
     """Store `error` as the last run's failure, keeping the other fields; a denied write does not mask it."""
     try:
-        store_status(home, {**load_status(home), 'failure': ' '.join(str(error).split())})
+        store_status(home, {**load_status(home), 'failure': ' '.join(failure_reason(error).split())})
     except OSError:
         pass
 
@@ -368,7 +384,7 @@ def run_backfill(args, environ):
     home = paths.resolve_home(args.home, environ)
     try:
         return rebuild(args, environ, home)
-    except (RecordError, OSError, paths.PathError) as error:
+    except paths.PathError as error:
         keep_failure(home, error)
         raise
 
@@ -383,23 +399,27 @@ def rebuild(args, environ, home):
             if not args.quiet:
                 print(f'backfill: skipped, another run holds {lock_path}')
             return 0
-        rows, rebuilt_ids, failed_ids = rebuilt_rows(projects, records.load_work_units(home))
-        for row in rows:
-            records.append_work_unit(home, row)
-        line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
-                                    f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
-        failures = []
-        if line and line.startswith('commit: failed'):
-            print(line, file=sys.stderr)
-            failures.append(line)
-            line = None
-        failed_batches = []
-        batches, _ = rebuilt_batches(projects, home, args.today, failures, failed_batches)
-        failed = sorted({*failed_ids, *failed_batches})
-        reason = ' '.join(failures[0].replace('commit: failed', 'commit failed', 1).split()) if failures else ''
-        store_status(home, {'rebuilt': len(rebuilt_ids) + batches, 'failed': failed,
-                            'seen': [item for item in failed if item in load_status(home)['seen']],
-                            'failure': reason})
+        try:
+            rows, rebuilt_ids, failed_ids = rebuilt_rows(projects, records.load_work_units(home))
+            for row in rows:
+                records.append_work_unit(home, row)
+            line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
+                                        f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
+            failures = []
+            if line and line.startswith('commit: failed'):
+                print(line, file=sys.stderr)
+                failures.append(line)
+                line = None
+            failed_batches = []
+            batches, _ = rebuilt_batches(projects, home, args.today, failures, failed_batches)
+            failed = sorted({*failed_ids, *failed_batches})
+            reason = ' '.join(failures[0].replace('commit: failed', 'commit failed', 1).split()) if failures else ''
+            store_status(home, {'rebuilt': len(rebuilt_ids) + batches, 'failed': failed,
+                                'seen': [item for item in failed if item in load_status(home)['seen']],
+                                'failure': reason})
+        except (RecordError, OSError) as error:
+            keep_failure(home, error)
+            raise
     if not args.quiet:
         print(f'backfill: {len(rows)} work units rebuilt')
         if line:

@@ -260,10 +260,7 @@ def rebuilt_rows(projects, home_rows):
 def records_something(home, batch, today):
     """True when applying `batch` would write a record: a sighting not yet counted for its session, a lens line
     with larger totals, or a session kind that differs. It writes nothing; a refused batch raises as in apply_batch."""
-    anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
-    _, changed, _ = observe.record_sightings(anomalies, batch.sightings, today.isoformat())
-    lens_records, lens_replaced, _ = observe.record_lenses(home, batch.lenses)
-    kind_record = observe.record_kind(home, batch.kind)[0] if batch.kind else None
+    _, (_, changed, _), (lens_records, lens_replaced, _), (kind_record, _) = observe.check_batch(home, batch, today)
     return bool(changed or lens_records or lens_replaced or kind_record)
 
 

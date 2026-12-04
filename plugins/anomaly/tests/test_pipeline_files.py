@@ -843,4 +843,4 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_an_existing_integration_worktree_is_reused_wherever_it_sits(self):
         self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits', r'that path is <wt>'),
-                             'no sentence that reuses the listed worktree wherever it sits')
+                             'no sentence that reuses the listed worktree wherever it sits and names it <wt>')

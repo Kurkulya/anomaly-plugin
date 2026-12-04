@@ -1,0 +1,50 @@
+"""The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
+exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
+Any other OSError keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
+import errno
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
+ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
+PREFIX = 'run in your own terminal: '
+
+
+def is_denied(error):
+    return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
+
+
+def pasteable(argv):
+    """True when no argument holds a character that is not printable, other than a newline or a tab: such a
+    character (ESC, a carriage return) could hide part of the line a person pastes. On Windows a newline and
+    any of & | < > ^ % ; " ` are refused too: list2cmdline does not make them safe for cmd or PowerShell."""
+    allowed, refused = ('\t', '\n&|<>^%;"`') if os.name == 'nt' else ('\n\t', '')
+    return all((char.isprintable() or char in allowed) and char not in refused
+               for argument in argv for char in argument)
+
+
+def line(argv):
+    """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
+    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS (the C-runtime
+    argv rules of subprocess.list2cmdline on Windows, which `pasteable` backs by refusing the characters cmd and
+    PowerShell read as syntax; POSIX rules elsewhere). It repeats argv as given: a `--body -` value that was read from stdin and an
+    unfilled `--home` placeholder are printed as they were passed."""
+    parts = [sys.executable, str(ENTRY), *argv]
+    return PREFIX + (subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts))
+
+
+def routed(handler):
+    """`handler` (args, environ -> exit code) with a denied write answered by the line and exit 0; args.argv is
+    the command line cli.main parsed. Any other error goes on to cli.main."""
+    def run(args, environ):
+        try:
+            return handler(args, environ)
+        except OSError as error:
+            if not is_denied(error) or not pasteable(args.argv):
+                raise
+            print(line(args.argv))
+            return 0
+    return run

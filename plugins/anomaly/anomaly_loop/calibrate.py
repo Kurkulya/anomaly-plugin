@@ -62,8 +62,8 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends,
-               upstream, verdict, worklog)
+from . import (addenda, alarm, denied, digest, files, flags, gitrepo, observe, privacy, profile, records, scans,
+               trends, upstream, verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
                         QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
@@ -979,12 +979,12 @@ def register(commands, common):
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     folders = digest.folder_options()
 
-    def action(name, handler, help_text):
+    def action(name, handler, help_text, routed=True):
         parser = actions.add_parser(name, parents=[common, folders], help=help_text)
-        parser.set_defaults(handler=handler)
+        parser.set_defaults(handler=denied.routed(handler) if routed else handler)
         return parser
 
-    action('plan', run_plan, 'housekeeping and the open problems grouped by scope')
+    action('plan', run_plan, 'housekeeping and the open problems grouped by scope', routed=False)   # plan only reads
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')

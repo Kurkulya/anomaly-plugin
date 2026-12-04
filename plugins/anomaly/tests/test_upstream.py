@@ -11,6 +11,7 @@ the tests read the printed path, then look for those facts in the file text, and
 Names this file chooses where the ticket leaves them open: the options `--plugin-root` and `--user-config` of the
 shared folder_options (as `digest` and `calibrate plan` take them), and `gh issue list` answering JSON with
 `number` and `title`. The wrapper calls are tested in test_gh.py; the order of the lines printed is not pinned."""
+import errno
 import json
 import tempfile
 import unittest
@@ -189,6 +190,35 @@ class ReportFileTest(UpstreamCase):
                 text = self.report(self.run_ok(), title)
                 for fact in (title, SUMMARY, VERSION, SIGNATURE):
                     self.assertIn(fact, text)
+
+
+class DeniedWriteTest(UpstreamCase):
+    def test_a_denied_report_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17, D-22): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.run_defect()
+            self.assertEqual([p for p in (self.home / 'upstream').rglob('*') if p.is_file()], [])
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('upstream', 'defect', SIGNATURE):
+                    self.assertIn(token, line)
+
+    def test_a_denied_write_after_the_issue_was_created_is_an_error_naming_the_issue_and_prints_no_terminal_line(self):
+        """F1 (D-17): the issue is already open, so pasting the command would open a second one."""
+        self.use_gh()
+        with mock.patch('anomaly_loop.observe.save_anomalies', side_effect=OSError(errno.EROFS, 'no')):
+            code, out, err = self.run_defect('--create')
+        self.assertEqual(len(self.gh.calls('create')), 1, self.gh.records)
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn(f'#{ISSUE_NUMBER}', err)
+        self.assertNotIn('run in your own terminal:', out)
 
 
 class CoreDefaultTest(UpstreamCase):

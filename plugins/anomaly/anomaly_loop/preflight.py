@@ -15,8 +15,10 @@ import tempfile
 from pathlib import Path
 
 from . import gitrepo, paths, ports, scratch
+from .constants import OVERRIDE_NONE
 
 DASH = '—'
+VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
 FIXED_TOOLS = ('git', 'python3')
 TOOL_PORTS = ('mr', 'ci')
 
@@ -29,7 +31,11 @@ def register(commands, common):
 
 
 def writable(folder):
-    """True when a file can be made in `folder` and removed again."""
+    """True when a file can be made in `folder` and removed again; a folder that does not exist is probed as its
+    nearest existing parent."""
+    folder = Path(folder)
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
     try:
         handle, name = tempfile.mkstemp(prefix='anomaly-probe-', dir=folder)
     except OSError:
@@ -44,8 +50,7 @@ def writable(folder):
 
 def worktrees_writable(repo):
     """True when a file can be made in the shared `.git/worktrees` folder; a folder made for the probe is removed."""
-    common = gitrepo.run(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
-    folder = Path(common) / 'worktrees'
+    folder = gitrepo.common_dir(repo) / 'worktrees'
     made = not folder.exists()
     try:
         folder.mkdir(exist_ok=True)
@@ -66,22 +71,23 @@ def tool_names(resolution):
     for name in TOOL_PORTS:
         found = ports.port(resolution, name)
         words = found.value.split() if not found.is_default else []
-        if words and words[0] not in names:
+        if words and words[0].lower() != OVERRIDE_NONE and words[0] not in names:
             names.append(words[0])
     return names
 
 
 def tool_line(name):
     try:
-        done = subprocess.run([name, '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        done = subprocess.run([name, '--version'], capture_output=True, text=True, encoding='utf-8', errors='replace',
+                              stdin=subprocess.DEVNULL, timeout=VERSION_TIMEOUT)
     except FileNotFoundError:
         return f'tool: {name} {DASH} not found'
-    except PermissionError:
+    except (OSError, subprocess.TimeoutExpired):
         return f'tool: {name} {DASH} denied'
-    except OSError:
-        return f'tool: {name} {DASH} not found'
     lines = (done.stdout + done.stderr).strip().splitlines()
-    return f'tool: {name} {lines[0].strip()}' if lines else f'tool: {name}'
+    if done.returncode != 0 or not lines:
+        return f'tool: {name} {DASH} denied'
+    return f'tool: {name} {lines[0].strip()}'
 
 
 def card_line(name, ok):

@@ -42,12 +42,12 @@ class PreflightTest(unittest.TestCase):
     def profile(self, *lines):
         write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
 
-    def preflight(self):
+    def preflight(self, home=None):
         """Run `preflight`; PATH has the stub folder first, TMPDIR is the temp folder."""
         path = f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
         environ = {'PATH': path, 'TMPDIR': str(self.temp)}
         with mock.patch.dict(os.environ, environ):
-            code, out, err = run_cli('preflight', '--home', str(self.home), '--repo', str(self.repo.root),
+            code, out, err = run_cli('preflight', '--home', str(home or self.home), '--repo', str(self.repo.root),
                                      environ=environ)
         return code, out.splitlines(), err
 
@@ -61,7 +61,6 @@ class PreflightTest(unittest.TestCase):
         self.addCleanup(folder.chmod, 0o755)
 
     def test_writable_folders_say_yes_and_tools_print_version_not_found_or_denied(self):
-        self.profile('mr_tool: fake-mr --flag', 'ci: denied-ci')
         code, lines, err = self.preflight()
         self.assertEqual((code, err), (0, ''))
         for name in ('home', 'project', 'temp', 'worktrees'):
@@ -92,6 +91,61 @@ class PreflightTest(unittest.TestCase):
         self.make_read_only(worktrees)
         _, lines, _ = self.preflight()
         self.assertIn(f'writable: worktrees {DASH} no', lines)
+
+    def script(self, name, body, mode=0o755):
+        path = self.stubs / name
+        write_text(path, body)
+        path.chmod(mode)
+
+    def test_a_tool_that_hangs_past_the_timeout_is_denied(self):
+        self.script('slow-mr', '#!/bin/sh\nexec sleep 5\n')
+        self.profile('mr_tool: slow-mr', 'ci: denied-ci')
+        with mock.patch('anomaly_loop.preflight.VERSION_TIMEOUT', 0.3):
+            _, lines, _ = self.preflight()
+        self.assertIn(f'tool: slow-mr {DASH} denied', lines)
+
+    def test_a_tool_that_exits_non_zero_is_denied(self):
+        self.script('failing-mr', '#!/bin/sh\necho oops >&2\nexit 1\n')
+        self.profile('mr_tool: failing-mr', 'ci: denied-ci')
+        _, lines, _ = self.preflight()
+        self.assertIn(f'tool: failing-mr {DASH} denied', lines)
+
+    def test_a_tool_that_exits_zero_with_no_output_is_denied(self):
+        self.script('silent-mr', '#!/bin/sh\nexit 0\n')
+        self.profile('mr_tool: silent-mr', 'ci: denied-ci')
+        _, lines, _ = self.preflight()
+        self.assertIn(f'tool: silent-mr {DASH} denied', lines)
+
+    def test_an_executable_file_the_system_cannot_run_is_denied_not_not_found(self):
+        self.script('headerless-mr', 'not a script, no header\n')
+        self.profile('mr_tool: headerless-mr', 'ci: denied-ci')
+        _, lines, _ = self.preflight()
+        self.assertIn(f'tool: headerless-mr {DASH} denied', lines)
+
+    def test_a_missing_home_folder_probes_its_nearest_existing_parent_and_leaves_nothing(self):
+        home = self.root / 'absent' / 'home'
+        before = listing(self.root)
+        _, lines, _ = self.preflight(home)
+        self.assertIn(f'writable: home {DASH} yes', lines)
+        self.assertEqual(listing(self.root), before)
+
+    def test_a_missing_home_folder_under_a_read_only_parent_says_no(self):
+        parent = self.root / 'locked'
+        parent.mkdir()
+        self.make_read_only(parent)
+        _, lines, _ = self.preflight(parent / 'home')
+        self.assertIn(f'writable: home {DASH} no', lines)
+
+    def test_a_ci_port_set_to_none_names_no_tool(self):
+        self.profile('mr_tool: fake-mr', 'ci: None')
+        _, lines, _ = self.preflight()
+        self.assertEqual([l for l in lines if l.startswith('tool: none') or l.startswith('tool: None')], [])
+
+    def test_a_default_port_names_no_tool_and_a_repeated_tool_prints_once(self):
+        self.profile('mr_tool: git')
+        _, lines, _ = self.preflight()
+        self.assertEqual(len([l for l in lines if l.startswith('tool: git ')]), 1)
+        self.assertEqual([l for l in lines if l.startswith('tool: no')], [])
 
     def test_on_native_windows_it_prints_sandbox_none_and_no_card(self):
         with mock.patch.object(sys, 'platform', 'win32'):

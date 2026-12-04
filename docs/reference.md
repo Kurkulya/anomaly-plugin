@@ -140,7 +140,7 @@ Without a profile the skills still run and say once which keys are missing. A pr
 not UTF-8 text is read as empty, and that line says so. Copy the template to
 `<home>/profile.md` and replace the placeholder values, or let `anomaly:setup` fill it (see The
 setup skill). `profile set <key> '<value>'` writes one key, made from the template on first use; it
-prints nothing on success and refuses a bad key or value with exit 2; a write the sandbox denies prints the `run in your own terminal:` line instead (see Denied writes under Command line). The checks are `check_setting`
+prints nothing on success and refuses a bad key or value with exit 2; a write the sandbox denies prints the `run in your own terminal:` line instead (see Denied writes). The checks are `check_setting`
 in `plugins/anomaly/anomaly_loop/profile.py` and `refuse_ports_problems` in
 `plugins/anomaly/anomaly_loop/profile_set.py`.
 
@@ -1054,7 +1054,7 @@ Every action also takes the `--data`, `--user-config` and `--plugin-root` option
 Every action that writes regenerates `INDEX.md` and, when `home` is in a git repository,
 commits only the files it wrote, with `chore(anomaly): calibrate <what>`. Every action but
 `plan`, which only reads, answers a write the sandbox denies with the `run in your own terminal:`
-line (see Denied writes under Command line).
+line (see Denied writes).
 
 **Plan.** First the housekeeping, each list from the digest section that owns it:
 near-duplicates (merge), stale anomalies (`close --stale`), experiments due (verify) and unused plugin
@@ -1413,8 +1413,8 @@ python plugins/anomaly/scripts/anomaly.py upstream tuning <signature> --home <di
   nothing. `--create` opens the issue from the file and prints its link. Either one logs
   `upstream <date> · <number>` under the anomaly's `## Addenda log` and commits it; after that,
   `--comment` and `--create` are refused (exit 2). On the core default both flags are refused.
-- A write the sandbox denies prints the `run in your own terminal:` line (see Denied writes under
-  Command line). The one exception: when the log line cannot be written after `--comment` or
+- A write the sandbox denies prints the `run in your own terminal:` line (see Denied writes).
+  The one exception: when the log line cannot be written after `--comment` or
   `--create` sent the report, the command exits 2 with a line that says the issue was already sent,
   because the pasted command would send it a second time.
 - With a plugin checkout (the plugin folder is a git checkout of its own, or `plugin_repo`
@@ -1469,7 +1469,7 @@ python plugins/anomaly/scripts/anomaly.py assess record --home <dir> --slug <slu
   missing-profile line first, and last the addenda of assess and of `anomaly:digest` (see
   Addenda files).
 - `record` answers a write the sandbox denies with the `run in your own terminal:` line (see
-  Denied writes under Command line).
+  Denied writes).
 - Text options have a `-file` twin that reads a UTF-8 file (the skill uses it so that quotes in
   the text cannot break the command line); give one of the two. `-` reads standard input.
 - `record` refuses an input whose key is already used by an idea with another slug, and refuses
@@ -3032,6 +3032,16 @@ of its working agents, a standalone `anomaly:build` runs it at its start, and `a
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
 returns `blocked: <command> — <reason>`, and the runner relays it as its `stop:` line.
 
+### Denied writes
+
+A command that writes home answers a write the sandbox or the file mode denies (an `OSError` of
+the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
+line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
+skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`
+action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
+the `anomaly:` line and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of
+a command line that holds a character a person could not paste safely.
+
 ## Bundle commands
 
 ```
@@ -3107,15 +3117,6 @@ its name.
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.
-
-**Denied writes.** A command that writes home answers a write the sandbox or the file mode
-denies (an `OSError` of the set `DENIED_ERRNOS` in
-[`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one line, `run in your own
-terminal: <the exact command line>`, writes nothing more and exits 0; the skills show the line
-unchanged and go on. The commands are `profile set`, every `calibrate` action but `plan`,
-`assess record` and `upstream` (a bundle step too). Any other `OSError` keeps the `anomaly:` line
-and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of a command line that
-holds a character a person could not paste safely.
 
 ## Docs scan
 

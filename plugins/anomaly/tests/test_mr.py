@@ -225,6 +225,16 @@ class BodyTest(UnitCase):
         self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
         self.assertIn('no CI ran', body)
 
+    def test_an_ac_covered_only_by_a_wontfix_ticket_is_withdrawn_not_missing(self):
+        """AC-4 is covered only by a wontfix ticket: out of `n of m`, named as withdrawn; AC-5 has no ticket: missing."""
+        folder = self.unit()
+        self.ticket('03', 'charlie', 'AC-4', ('AC-4',), status='wontfix')
+        with open(folder / 'stories.md', 'a', encoding='utf-8', newline='\n') as stories:
+            stories.write('- AC-5: criterion AC-5\n')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['acceptance criteria'],
+                         ['3 of 4 covered; withdrawn with wontfix tickets: AC-4; missing: AC-5'], body)
+
     def test_how_to_review_lists_a_merge_of_main_and_not_a_merge_of_a_second_parent(self):
         """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
         merge of its own; the second-parent merge is not listed."""

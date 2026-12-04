@@ -27,9 +27,10 @@ import re
 import shlex
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from . import constants, denied, files, metrics, observe, paths, privacy, records
-from .constants import COMMIT_SCOPE, TICKET_TIME_FORMAT, WORK_UNITS_FILE
+from .constants import BACKFILL_STATUS_FILE, COMMIT_SCOPE, TICKET_TIME_FORMAT, WORK_UNITS_FILE
 from .files import RecordError
 
 LOCK_FILE = 'backfill.lock'
@@ -48,6 +49,8 @@ def register(commands, common):
                                             f'then {paths.DEFAULT_PROJECTS})')
     command.add_argument('--quiet', action='store_true',
                          help='print nothing on success; errors still go to stderr')
+    command.add_argument('--status', action='store_true',
+                         help='print the status of the last runs and mark its failed records as seen')
     command.set_defaults(handler=run_backfill)
 
 
@@ -180,12 +183,12 @@ def denied_events(path):
 
 
 def denied_calls(path):
-    """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once."""
+    """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once; `row` is
+    None when build_row drops the call."""
     for call_id, command, call_entry, _ in denied_events(path):
         matched = match_call(command)
-        row = build_row(call_id, *matched[:2], call_entry) if matched else None
-        if row:
-            yield call_id, row, matched[2]
+        if matched:
+            yield call_id, build_row(call_id, *matched[:2], call_entry), matched[2]
 
 
 def denied_batches(path):
@@ -209,26 +212,43 @@ def key_of(row):
 
 
 def rebuilt_rows(projects, home_rows):
-    """The rows to add, from every transcript under `projects`: none whose call id is in `home_rows`, and a
-    bare `worklog add` row only when no row of home (or of this run) has its feature, stage, ticket and session."""
+    """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
+    `projects`. No row for a call id in `home_rows`, and a bare `worklog add` row only when no row of home (or of
+    this run) has its feature, stage, ticket and session; both kinds still count as rebuilt."""
     known_ids = {row.get('call') for row in home_rows}
     known_keys = {key_of(row) for row in home_rows}
-    found = []
+    found, rebuilt, not_rebuilt = [], set(), set()
     for _, main, subs in metrics.list_sessions(projects):
         for path in (main, *subs):
             for call_id, row, bundle in denied_calls(path):
+                if row is None:
+                    not_rebuilt.add(call_id)
+                    continue
+                rebuilt.add(call_id)
                 if call_id in known_ids or (not bundle and key_of(row) in known_keys):
                     continue
                 known_ids.add(call_id)
                 known_keys.add(key_of(row))
                 found.append(row)
-    return found
+    return found, rebuilt, not_rebuilt
 
 
-def rebuilt_batches(projects, home, today):
+def records_something(home, batch, today):
+    """True when applying `batch` would write a record: a sighting not yet counted for its session, a lens line
+    with larger totals, or a session kind that differs. It writes nothing; a refused batch raises as in apply_batch."""
+    anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
+    _, changed, _ = observe.record_sightings(anomalies, batch.sightings, today.isoformat())
+    lens_records, lens_replaced, _ = observe.record_lenses(home, batch.lenses)
+    kind_record = observe.record_kind(home, batch.kind)[0] if batch.kind else None
+    return bool(changed or lens_records or lens_replaced or kind_record)
+
+
+def rebuilt_batches(projects, home, today, failures=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
-    and observe.apply_batch (each makes its own commit); a sighting already recorded for its session is skipped
-    there. Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
+    and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
+    counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
+    Each failed commit line is printed to stderr and added to the list `failures`.
+    Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     for _, main, subs in metrics.list_sessions(projects):
         for path in (main, *subs):
@@ -236,17 +256,86 @@ def rebuilt_batches(projects, home, today):
                 try:
                     if text is None:
                         raise RecordError('no earlier Write to the batch file')
-                    lines = observe.apply_batch(home, observe.parse_batch(json.loads(text), today), today)
+                    batch = observe.parse_batch(json.loads(text), today)
+                    lines = observe.apply_batch(home, batch, today) if records_something(home, batch, today) else []
                     applied += 1
                     for line in lines:
                         if line.startswith('commit: failed'):
                             print(line, file=sys.stderr)
+                            if failures is not None:
+                                failures.append(line)
                 except (RecordError, ValueError):
                     not_rebuilt += 1
     return applied, not_rebuilt
 
 
+# ---------- the status in home (D-33, D-38) ----------
+
+def load_status(home):
+    """The status of home: {rebuilt, not_rebuilt, seen, failure}; a missing or unreadable file is all zero."""
+    status = {'rebuilt': 0, 'not_rebuilt': 0, 'seen': 0, 'failure': ''}
+    try:
+        stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return status
+    if isinstance(stored, dict):
+        for name, value in stored.items():
+            if name in status and type(value) is type(status[name]):
+                status[name] = value
+    return status
+
+
+def status_lines(status):
+    """The lines of `backfill --status`: only the failure when the last run failed, else the `backfilled:` line
+    and the not rebuilt line, each when its count is not 0."""
+    if status['failure']:
+        return [f'backfill: last run failed: {status["failure"]}']
+    lines = []
+    if status['rebuilt']:
+        lines.append(f'backfilled: {status["rebuilt"]} rows from sandboxed sessions')
+    if status['not_rebuilt']:
+        lines.append(f'backfill: {status["not_rebuilt"]} failed records not rebuilt (format?)')
+    return lines
+
+
+def nudge_text(status):
+    """The nudge line of the status, or None: the failure while the last run failed, else the not rebuilt
+    count while it is above the seen mark (D-34)."""
+    if status['failure']:
+        return f'anomaly: backfill failed: {status["failure"]}'
+    if status['not_rebuilt'] > status['seen']:
+        return (f'anomaly: backfill found {status["not_rebuilt"]} failed records it could not rebuild '
+                '— run backfill --status')
+    return None
+
+
+def store_status(home, status):
+    """Write the status when it differs from the stored one, then commit it (a no-op when nothing changed on
+    disk); a commit failure goes to stderr."""
+    path = Path(home) / BACKFILL_STATUS_FILE
+    if status != load_status(home):
+        files.write_lines(path, [files.dump(status)])
+    if path.exists():
+        line = observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): backfill status')
+        if line.startswith('commit: failed'):
+            print(line, file=sys.stderr)
+
+
+def run_status(args, environ):
+    """Print the status lines, then mark the current failed records as seen (D-34): the write comes last, so a
+    denied one (denied.routed) leaves the lines above it."""
+    home = paths.resolve_home(args.home, environ)
+    status = load_status(home)
+    for line in status_lines(status):
+        print(line)
+    if not status['failure'] and status['seen'] != status['not_rebuilt']:
+        store_status(home, {**status, 'seen': status['not_rebuilt']})
+    return 0
+
+
 def run_backfill(args, environ):
+    if args.status:
+        return denied.routed(run_status)(args, environ)
     home = paths.resolve_home(args.home, environ)
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
@@ -257,15 +346,21 @@ def run_backfill(args, environ):
             if not args.quiet:
                 print(f'backfill: skipped, another run holds {lock_path}')
             return 0
-        rows = rebuilt_rows(projects, records.load_work_units(home))
+        rows, rebuilt_ids, failed_ids = rebuilt_rows(projects, records.load_work_units(home))
         for row in rows:
             records.append_work_unit(home, row)
         line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
                                     f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
-        batches, not_rebuilt = rebuilt_batches(projects, home, args.today)
-    if line and line.startswith('commit: failed'):
-        print(line, file=sys.stderr)
-        line = None
+        failures = []
+        if line and line.startswith('commit: failed'):
+            print(line, file=sys.stderr)
+            failures.append(line)
+            line = None
+        batches, not_rebuilt = rebuilt_batches(projects, home, args.today, failures)
+        not_rebuilt_count = len(failed_ids) + not_rebuilt
+        reason = ' '.join(failures[0].replace('commit: failed', 'commit failed', 1).split()) if failures else ''
+        store_status(home, {'rebuilt': len(rebuilt_ids) + batches, 'not_rebuilt': not_rebuilt_count,
+                            'seen': min(load_status(home)['seen'], not_rebuilt_count), 'failure': reason})
     if not args.quiet:
         print(f'backfill: {len(rows)} work units rebuilt')
         if line:

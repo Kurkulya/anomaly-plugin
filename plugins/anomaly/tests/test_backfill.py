@@ -202,7 +202,8 @@ class ObserveBatchTest(BackfillCase):
     def home_files(self):
         if not self.home.exists():
             return []
-        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob('*') if p.is_file())
+        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob('*')
+                      if p.is_file() and p.name != constants.BACKFILL_STATUS_FILE)
 
     def test_the_content_of_the_last_write_before_a_denied_observe_apply_is_recorded_in_both_call_forms(self):
         """AC-6, D-11, D-24: the earlier Write, and a Write to another path, are not the batch."""
@@ -349,8 +350,10 @@ class CommitTest(BackfillCase):
         self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1')])
         self.assertEqual(self.backfill()[0], 0)
         self.assertNotEqual(repo.git('rev-parse', 'HEAD').strip(), before)
-        self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD').split()),
+        self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD~1').split()),
                          ['anomaly-home/work-units.jsonl'])
+        self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD').split()),
+                         ['anomaly-home/backfill-status.json'])
         self.assertEqual(sorted(repo.status()), [' M README.md', ' M anomaly-home/anomalies/older.md'])
 
 

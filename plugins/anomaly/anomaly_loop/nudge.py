@@ -17,7 +17,7 @@ only.
 """
 import json
 
-from . import digest, paths, records, trends
+from . import backfill, digest, paths, records, trends
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -71,7 +71,8 @@ def register(commands, common):
 def run_nudge(args, environ):
     home = paths.resolve_home(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
-    line = nudge_line(digest.context_from_args(args, environ, data=data), data / NUDGE_MARKER_FILE)
+    weekly = nudge_line(digest.context_from_args(args, environ, data=data), data / NUDGE_MARKER_FILE)
+    line = ' '.join(filter(None, (backfill.nudge_text(backfill.load_status(home)), weekly)))
     if line:
         print(json.dumps({'systemMessage': line}))
     return 0

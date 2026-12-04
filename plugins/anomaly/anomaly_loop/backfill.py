@@ -13,7 +13,13 @@ denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main tran
 No `started` and no `doc_bytes`. Each denied bundle call is its own row; bare `worklog add` calls collapse
 on feature + stage + ticket + session, also against the rows already in home (conduct retries the add).
 A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits only the file it wrote.
+
+A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
+observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
+recorded for its session is skipped). A refused batch, or one with no earlier Write, writes nothing and counts
+as not rebuilt (D-11).
 """
+import json
 import re
 import shlex
 import sys
@@ -78,19 +84,30 @@ def options_of(words):
     return found
 
 
+def cli_calls(command):
+    """((command, subcommand), options) of each CLI call in the shell command `command`, in both forms (D-24)."""
+    for words in command_words(command) if isinstance(command, str) else []:
+        for index, word in enumerate(words):
+            if word.rsplit('/', 1)[-1] in CLI_NAMES and index + 2 < len(words):
+                yield (words[index + 1], words[index + 2]), options_of(words[index + 3:])
+
+
 def match_call(command):
     """(stage, options, bundle) of the first `worklog add`, `build close` or `review close` in the shell
     command `command`, or None. `bundle` is True for `build close` and `review close`."""
-    for words in command_words(command) if isinstance(command, str) else []:
-        for index, word in enumerate(words):
-            if word.rsplit('/', 1)[-1] not in CLI_NAMES or index + 2 >= len(words):
-                continue
-            pair = (words[index + 1], words[index + 2])
-            rest = options_of(words[index + 3:])
-            if pair == ('worklog', 'add'):
-                return rest.get('stage'), rest, False
-            if pair in BUNDLE_STAGES:
-                return BUNDLE_STAGES[pair], rest, True
+    for pair, rest in cli_calls(command):
+        if pair == ('worklog', 'add'):
+            return rest.get('stage'), rest, False
+        if pair in BUNDLE_STAGES:
+            return BUNDLE_STAGES[pair], rest, True
+    return None
+
+
+def match_apply(command):
+    """The `--file` path of the first `observe apply` in the shell command `command`, or None."""
+    for pair, rest in cli_calls(command):
+        if pair == ('observe', 'apply'):
+            return text_option(rest, 'file')
     return None
 
 
@@ -131,20 +148,22 @@ def build_row(call_id, stage, options, entry):
         return None
 
 
-def denied_calls(path):
-    """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once."""
-    pending, seen = {}, set()
+def denied_events(path):
+    """(call id, command, call entry, writes) of each denied Bash call in the transcript `path`, in file order,
+    each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
+    pending, writes, seen = {}, {}, set()
     try:
         for entry in metrics.iter_entries(path):
-            message = entry.get('message')
-            blocks = metrics.content_blocks(message)
+            blocks = metrics.content_blocks(entry.get('message'))
             if entry.get('type') == 'assistant':
                 for block in blocks:
                     tool_input = block.get('input')
-                    if block.get('type') == 'tool_use' and block.get('name') == 'Bash' and isinstance(tool_input, dict):
-                        matched = match_call(tool_input.get('command'))
-                        if matched and isinstance(block.get('id'), str):
-                            pending[block['id']] = (matched, entry)
+                    if block.get('type') != 'tool_use' or not isinstance(tool_input, dict):
+                        continue
+                    if block.get('name') == 'Bash' and isinstance(block.get('id'), str):
+                        pending[block['id']] = (tool_input.get('command'), entry)
+                    elif block.get('name') == 'Write' and isinstance(tool_input.get('content'), str):
+                        writes[tool_input.get('file_path')] = tool_input['content']
             elif entry.get('type') == 'user':
                 for block in blocks:
                     call_id = block.get('tool_use_id')
@@ -152,12 +171,27 @@ def denied_calls(path):
                             or call_id not in pending or not is_denied_result(metrics.result_text(block))):
                         continue
                     seen.add(call_id)
-                    (stage, options, bundle), call_entry = pending[call_id]
-                    row = build_row(call_id, stage, options, call_entry)
-                    if row:
-                        yield call_id, row, bundle
+                    yield call_id, *pending[call_id], writes
     except OSError:
         return
+
+
+def denied_calls(path):
+    """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once."""
+    for call_id, command, call_entry, _ in denied_events(path):
+        matched = match_call(command)
+        row = build_row(call_id, *matched[:2], call_entry) if matched else None
+        if row:
+            yield call_id, row, matched[2]
+
+
+def denied_batches(path):
+    """The batch text of each denied `observe apply` in the transcript `path`: the `content` of the last Write
+    to the call's `--file` path before it, or None when there is none (D-11)."""
+    for _, command, _, writes in denied_events(path):
+        file_path = match_apply(command)
+        if file_path:
+            yield writes.get(file_path)
 
 
 # ---------- the command ----------
@@ -183,6 +217,24 @@ def rebuilt_rows(projects, home_rows):
     return found
 
 
+def rebuilt_batches(projects, home, today):
+    """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
+    and observe.apply_batch (each makes its own commit); a sighting already recorded for its session is skipped
+    there. Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
+    applied = not_rebuilt = 0
+    for _, main, subs in metrics.list_sessions(projects):
+        for path in (main, *subs):
+            for text in denied_batches(path):
+                try:
+                    if text is None:
+                        raise RecordError('no earlier Write to the batch file')
+                    observe.apply_batch(home, observe.parse_batch(json.loads(text), today), today)
+                    applied += 1
+                except (RecordError, ValueError):
+                    not_rebuilt += 1
+    return applied, not_rebuilt
+
+
 def run_backfill(args, environ):
     home = paths.resolve_home(args.home, environ)
     projects = paths.resolve_projects(args.projects, environ)
@@ -199,6 +251,7 @@ def run_backfill(args, environ):
             records.append_work_unit(home, row)
         line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
                                     f'chore({COMMIT_SCOPE}): backfill {len(rows)} work units') if rows else None)
+        batches, not_rebuilt = rebuilt_batches(projects, home, args.today)
     if line and line.startswith('commit: failed'):
         print(line, file=sys.stderr)
         line = None

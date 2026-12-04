@@ -158,6 +158,11 @@ def origin_default_branch(repo):
     return branch if branch and branch != ref else None
 
 
+def common_dir(repo):
+    """The resolved git folder every worktree of `repo` shares."""
+    return Path(run(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()).resolve()
+
+
 def main_checkout(repo):
     """The working folder of the main checkout of the repository that holds `repo`.
 
@@ -167,7 +172,7 @@ def main_checkout(repo):
     git folder elsewhere with `--separate-git-dir`) git does not record the main checkout, and the
     worktree's own top folder is returned."""
     git_dir = Path(run(repo, 'rev-parse', '--absolute-git-dir').stdout.strip()).resolve()
-    common = Path(run(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()).resolve()
+    common = common_dir(repo)
     if git_dir != common and common.name == '.git':
         return common.parent
     return Path(run(repo, 'rev-parse', '--show-toplevel').stdout.strip()).resolve()

@@ -1,0 +1,210 @@
+"""`backfill`: it rebuilds the `work-units.jsonl` rows that a sandboxed `worklog add`, `build close` or
+`review close` could not write, from the session transcripts (ADR-0061)."""
+import json
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+from anomaly_loop import constants
+from tests.fixtures import SID, GitFixture, assistant, result, run_cli, ts, write_jsonl
+
+DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
+OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
+LOCAL_FORMAT = '%Y-%m-%d %H:%M'
+
+
+def local(minute, hour=10, day=1):
+    """The local `date` and `ended` text of the transcript time ts(minute, hour=hour, day=day)."""
+    when = datetime.fromisoformat(ts(minute, hour=hour, day=day).replace('Z', '+00:00')).astimezone()
+    return when.strftime('%Y-%m-%d'), when.strftime(LOCAL_FORMAT)
+
+
+def call(when, call_id, command, **extra):
+    """An assistant entry that runs one Bash command."""
+    return assistant(when, 'm-' + call_id, tools=[(call_id, 'Bash', {'command': command})], sessionId=SID, **extra)
+
+
+def worklog_add(feature='demo', stage='build', session=SID, ticket=None):
+    parts = ['anomaly worklog add', f'--feature {feature}', f'--stage {stage}']
+    if session:
+        parts.append(f'--session {session}')
+    if ticket:
+        parts.append(f'--ticket {ticket}')
+    return ' '.join(parts)
+
+
+def denied(when, call_id, text=DENIED):
+    return result(when, call_id, text, is_error=True)
+
+
+class BackfillCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.projects = self.root / 'projects'
+        self.proj = self.projects / 'C--Work-demo'
+        self.home = self.root / 'home'
+
+    def session(self, entries, sid=SID):
+        write_jsonl(self.proj / f'{sid}.jsonl', entries)
+
+    def subagent(self, name, entries, sid=SID):
+        write_jsonl(self.proj / sid / 'subagents' / f'{name}.jsonl', entries)
+
+    def backfill(self, *extra):
+        return run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.root / 'data'),
+                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)})
+
+    def run_ok(self, *extra):
+        code, out, err = self.backfill(*extra)
+        self.assertEqual((code, out, err), (0, '', ''))
+
+    def rows(self):
+        path = self.home / constants.WORK_UNITS_FILE
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+
+
+class RebuildTest(BackfillCase):
+    def test_a_denied_call_of_each_kind_is_rebuilt_as_one_row_with_its_call_id(self):
+        """AC-1: feature, ticket, mode, stage, session, local date and ended, and `call`; no started and no
+        doc_bytes. The `python "<root>/scripts/anomaly.py"` form is matched like `anomaly` (D-24)."""
+        self.session([
+            call(ts(1), 'c-add', 'python "/p/scripts/anomaly.py" worklog add --feature demo --stage review '
+                 f'--session {OTHER_SID} --ticket 04 --mode delta'),
+            denied(ts(2), 'c-add'),
+            call(ts(3), 'c-build', 'anomaly build close tickets/05-x.md --feature demo --session '
+                 f'{OTHER_SID} --branch feat/x --ticket 05'),
+            denied(ts(4), 'c-build', "anomaly: [Errno 13] Permission denied: '/h/lens-tally.jsonl'"),
+            call(ts(5, hour=23), 'c-review', 'anomaly review close --feature demo --session '
+                 f'{OTHER_SID} --mode ticket --ticket 06'),
+            denied(ts(6, hour=23), 'c-review'),
+        ])
+        self.run_ok()
+        day, _ = local(1)
+        build_day, build_ended = local(3)
+        review_day, review_ended = local(5, hour=23)
+        by_call = {row['call']: row for row in self.rows()}
+        self.assertEqual(sorted(by_call), ['c-add', 'c-build', 'c-review'])
+        self.assertEqual(by_call['c-add'], {'feature': 'demo', 'stage': 'review', 'session': OTHER_SID, 'date': day,
+                                            'ended': local(1)[1], 'ticket': '04', 'mode': 'delta',
+                                            'call': 'c-add'})
+        self.assertEqual(by_call['c-build'], {'feature': 'demo', 'stage': 'build', 'session': OTHER_SID,
+                                              'date': build_day, 'ended': build_ended, 'ticket': '05',
+                                              'call': 'c-build'})
+        self.assertEqual(by_call['c-review'], {'feature': 'demo', 'stage': 'review', 'session': OTHER_SID,
+                                               'date': review_day, 'ended': review_ended, 'ticket': '06',
+                                               'mode': 'ticket', 'call': 'c-review'})
+
+    def test_the_session_is_the_entrys_session_id_when_the_call_has_no_session_option(self):
+        """AC-1."""
+        self.session([call(ts(1), 'c-1', worklog_add(session=None)), denied(ts(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual([row['session'] for row in self.rows()], [SID])
+
+    def test_each_denied_errno_of_the_set_1_13_30_is_rebuilt(self):
+        """D-10 Amended."""
+        entries = []
+        for number, (errno, tail) in enumerate(((1, 'Operation not permitted'), (13, 'Permission denied'),
+                                                (30, 'Read-only file system')), start=1):
+            entries += [call(ts(number), f'c-{errno}', worklog_add(ticket=f'0{number}')),
+                        denied(ts(number, second=30), f'c-{errno}',
+                               f"anomaly: [Errno {errno}] {tail}: '/h/work-units.jsonl'")]
+        self.session(entries)
+        self.run_ok()
+        self.assertEqual(sorted(row['call'] for row in self.rows()), ['c-1', 'c-13', 'c-30'])
+
+    def test_a_call_result_with_a_work_unit_line_is_not_rebuilt(self):
+        """AC-2."""
+        self.session([call(ts(1), 'c-1', worklog_add()), result(ts(2), 'c-1', 'work unit: demo build'),
+                      call(ts(3), 'c-2', worklog_add(ticket='02')),
+                      result(ts(4), 'c-2', f'work unit: demo build\n{DENIED}', is_error=True)])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
+
+    def test_a_failed_call_that_is_not_a_denied_write_is_not_rebuilt_and_not_counted(self):
+        """AC-5: a usage error, and an errno outside 1, 13, 30."""
+        self.session([call(ts(1), 'c-1', worklog_add()),
+                      denied(ts(2), 'c-1', 'anomaly: worklog add: --ticket is for stages build, review'),
+                      call(ts(3), 'c-2', worklog_add(ticket='02')),
+                      denied(ts(4), 'c-2', "anomaly: [Errno 2] No such file or directory: '/h/work-units.jsonl'")])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
+
+
+class DedupeTest(BackfillCase):
+    def test_denied_bare_adds_of_one_feature_stage_ticket_and_session_yield_one_row(self):
+        """AC-3: conduct retries the add on a report error."""
+        self.session([call(ts(1), 'c-1', worklog_add(ticket='03')), denied(ts(2), 'c-1'),
+                      call(ts(3), 'c-2', worklog_add(ticket='03')), denied(ts(4), 'c-2'),
+                      call(ts(5), 'c-3', worklog_add(ticket='04')), denied(ts(6), 'c-3')])
+        self.run_ok()
+        self.assertEqual(sorted(row['ticket'] for row in self.rows()), ['03', '04'])
+
+    def test_two_denied_review_close_calls_of_one_ticket_in_one_session_yield_two_rows(self):
+        """AC-3 (D-31): two review rounds."""
+        close = f'anomaly review close --feature demo --session {SID} --mode ticket --ticket 03'
+        self.session([call(ts(1), 'c-1', close), denied(ts(2), 'c-1'),
+                      call(ts(3), 'c-2', close), denied(ts(4), 'c-2')])
+        self.run_ok()
+        self.assertEqual(sorted(row['call'] for row in self.rows()), ['c-1', 'c-2'])
+
+    def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
+        """D-31: a later run skips every id already in home."""
+        self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),
+                      denied(ts(2), 'c-1')])
+        self.run_ok()
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
+
+
+class SubagentTest(BackfillCase):
+    def test_a_denied_call_in_a_subagent_file_is_rebuilt_and_a_result_written_twice_yields_one_row(self):
+        """AC-4."""
+        self.session([assistant(ts(0), 'm0')])
+        entries = [call(ts(1), 'c-sub', worklog_add(ticket='07')), denied(ts(2), 'c-sub'),
+                   denied(ts(2), 'c-sub')]
+        self.subagent('agent-a1', entries)
+        self.run_ok()
+        self.assertEqual([(row['call'], row['ticket'], row['session']) for row in self.rows()],
+                         [('c-sub', '07', SID)])
+
+
+class CommitTest(BackfillCase):
+    def test_only_the_work_units_file_is_committed_when_home_is_a_git_repository(self):
+        """AC-11 (D-2): foreign edits in the repository stay out of the commit."""
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.write('anomaly-home/anomalies/older.md', 'an older anomaly\n')
+        repo.commit(['README.md', 'anomaly-home/anomalies/older.md'], 'chore: start', datetime(2026, 10, 1).date())
+        repo.write('README.md', 'edited elsewhere\n')
+        repo.write('anomaly-home/anomalies/older.md', 'edited in home\n')
+        before = repo.git('rev-parse', 'HEAD').strip()
+        self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1')])
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertNotEqual(repo.git('rev-parse', 'HEAD').strip(), before)
+        self.assertEqual(sorted(repo.git('show', '--name-only', '--format=', 'HEAD').split()),
+                         ['anomaly-home/work-units.jsonl'])
+        self.assertEqual(sorted(repo.status()), [' M README.md', ' M anomaly-home/anomalies/older.md'])
+
+
+class LockTest(BackfillCase):
+    def test_a_run_that_finds_the_lock_held_exits_0_and_writes_nothing(self):
+        """AC-13: the lock is `backfill.lock` in home, by the pattern of `metrics.lock`; the wait is patched small."""
+        self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1')])
+        self.home.mkdir(parents=True)
+        (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, _, _ = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['backfill.lock'])
+
+
+if __name__ == '__main__':
+    unittest.main()

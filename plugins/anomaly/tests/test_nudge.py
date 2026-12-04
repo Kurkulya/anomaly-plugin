@@ -185,17 +185,18 @@ class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
-    def test_the_nudge_and_the_measure_run_at_startup_only_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
-        """AC-20: the nudge handler is unchanged; the startup group adds the measure run (AC-1, AC-3); the
-        other group is the subagent Bash check. AC-2: no SessionEnd key."""
+    def test_the_nudge_runs_at_startup_the_measure_and_backfill_runs_at_startup_and_resume_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
+        """AC-20: the nudge handler is unchanged and alone in the startup group; the second group, matcher
+        `startup|resume`, runs measure then backfill (AC-1, AC-3, AC-10, D-9 Amended); the PreToolUse group
+        is the subagent Bash check. AC-2: no SessionEnd key."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart'])
         self.assertIn('measure', self.config['description'])
-        self.assertEqual(len(groups), 1)
-        self.assertEqual(groups[0]['matcher'], 'startup')
+        self.assertEqual([group['matcher'] for group in groups], ['startup', 'startup|resume'])
         handlers = groups[0]['hooks']
-        self.assertEqual(len(handlers), 2)
+        self.assertEqual(len(handlers), 1)
         self.assertEqual(handlers[0]['type'], 'command')
+        self.assertEqual(len(groups[1]['hooks']), 2)
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)
         self.assertEqual(checks[0]['matcher'], 'Bash')
@@ -208,11 +209,13 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'nudge'])
         self.assertLessEqual(handler['timeout'], 30)
         self.assertNotIn('async', handler)
-        measure = self.config['hooks']['SessionStart'][0]['hooks'][1]
-        self.assertEqual(measure['type'], 'command')
-        self.assertEqual(measure['command'], 'python')
-        self.assertEqual(measure['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'measure', '--quiet'])
-        self.assertIs(measure['async'], True)
+        self.assertEqual(len(self.config['hooks']['SessionStart']), 2)
+        measure, backfill = self.config['hooks']['SessionStart'][1]['hooks']
+        for handler, command in ((measure, 'measure'), (backfill, 'backfill')):
+            self.assertEqual(handler['type'], 'command')
+            self.assertEqual(handler['command'], 'python')
+            self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', command, '--quiet'])
+            self.assertIs(handler['async'], True)
         check = self.config['hooks']['PreToolUse'][0]['hooks'][0]
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])

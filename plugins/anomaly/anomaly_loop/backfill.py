@@ -333,12 +333,13 @@ def status_lines(status):
 
 
 def nudge_text(status):
-    """The nudge line of the status, or None: the failure while the last run failed, else the count of failed
-    records while any of them is not in the seen ids (D-34)."""
+    """The nudge line of the status, or None: the failure while the last run failed, else the count of the
+    failed records that are not in the seen ids, while there are any (D-34)."""
     if status['failure']:
         return f'anomaly: backfill failed: {status["failure"]}'
-    if set(status['failed']) - set(status['seen']):
-        return (f'anomaly: backfill found {len(status["failed"])} failed records it could not rebuild '
+    new = set(status['failed']) - set(status['seen'])
+    if new:
+        return (f'anomaly: backfill found {len(new)} failed records it could not rebuild '
                 '— run backfill --status')
     return None
 

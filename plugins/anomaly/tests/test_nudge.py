@@ -193,8 +193,9 @@ class BackfillLineTest(NudgeCase):
         self.projects = self.root / 'projects'
         self.calls = 0
 
-    def transcript(self, *sessions):
-        """Write one denied `worklog add` per entry of `sessions` (its --session value) and run `backfill`."""
+    def transcript(self, *sessions, name=SID):
+        """Write one denied `worklog add` per entry of `sessions` (its --session value) to the transcript file
+        `name` and run `backfill`."""
         entries = []
         for session in sessions:
             self.calls += 1
@@ -204,7 +205,7 @@ class BackfillLineTest(NudgeCase):
                                   sessionId=SID),
                         result(ts(minute, second=30), call_id, "anomaly: [Errno 30] Read-only file system: '/h/w'",
                                is_error=True)]
-        write_jsonl(self.projects / 'C--Work-demo' / f'{SID}.jsonl', entries)
+        write_jsonl(self.projects / 'C--Work-demo' / f'{name}.jsonl', entries)
         self.assertEqual(self.backfill()[0], 0)
 
     def backfill(self, *extra):
@@ -239,6 +240,14 @@ class BackfillLineTest(NudgeCase):
         self.assertIsNone(self.message())
         self.transcript('a/b', 'c/d', 'e/f')
         self.assertTrue(self.message().startswith('anomaly: backfill found '), 'a new failure prints again')
+
+    def test_after_the_seen_mark_the_line_counts_only_the_new_failures(self):
+        """The nudge count is the failures not yet seen; `backfill --status` still prints the full count."""
+        self.transcript('a/b', 'c/d')
+        self.seen()
+        self.transcript('e/f', name='other')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
+        self.assertIn('backfill: 3 failed records not rebuilt (format?)', self.seen())
 
     def test_a_denied_seen_mark_write_leaves_the_line_printing(self):
         """AC-30: the status command exits 0 and the nudge keeps printing."""

@@ -477,7 +477,7 @@ Everything under `home`:
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
-| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
+| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
@@ -635,8 +635,8 @@ identifiers, never the text of your work. The scan is incremental; `measure --fu
 everything (also needed after `ticket_key` changes). The skill is `anomaly:measure`; run it
 first, because the digest and `calibrate` read these rows (`calibrate` runs it for you).
 
-The plugin also runs `measure --quiet` on its own: an async start hook in
-`plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
+The plugin also runs `measure --quiet` on its own: an async hook in
+`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, then runs `backfill`, and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its

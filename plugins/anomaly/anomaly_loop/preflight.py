@@ -1,11 +1,15 @@
-"""preflight: the fence card, learned by write probes and tool versions (T-2, T-3).
+"""preflight: the fence card, learned by write probes, tool versions and deny rules (T-2, T-3, D-35).
 
   preflight [--repo FOLDER]   print one line per result, never saved to a file:
                                 writable: <home|project|temp|worktrees> — yes|no
                                 tool: <name> <version> | tool: <name> — not found|denied
+                                denied: <command> (rule <rule>)
+                                not checked: <source>
 
 Each probe file is removed; a `.git/worktrees` folder the probe had to make is removed too. The tools are `git`,
-`python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The repo's
+`python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
+`verify`, `e2e`, `install` and `codegen` lines are compared as text with the deny rules of `scans.settings_files`
+(the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
 own commands are never run. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
 """
 import os
@@ -14,13 +18,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import gitrepo, paths, ports, scratch
+from . import gitrepo, paths, ports, scans, scratch
 from .constants import OVERRIDE_NONE
 
 DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
 FIXED_TOOLS = ('git', 'python3')
 TOOL_PORTS = ('mr', 'ci')
+DENY_COMMANDS = ('verify', 'e2e', 'install', 'codegen')
 
 
 def register(commands, common):
@@ -90,6 +95,22 @@ def tool_line(name):
     return f'tool: {name} {lines[0].strip()}'
 
 
+def command_lines(resolution):
+    """The resolved lines of the repo commands in DENY_COMMANDS; an unresolved command has nothing to compare."""
+    return [value for value in (ports.command(resolution, name).value for name in DENY_COMMANDS) if value]
+
+
+def deny_lines(commands, rules):
+    """One `denied:` line per command and deny rule that match as text (scans.deny_regex); nothing is run."""
+    lines = []
+    for command in commands:
+        for rule in dict.fromkeys(rules):
+            pattern = scans.deny_regex(rule)
+            if pattern and pattern.fullmatch(command):
+                lines.append(f'denied: {command} (rule {rule})')
+    return lines
+
+
 def card_line(name, ok):
     return f'writable: {name} {DASH} {"yes" if ok else "no"}'
 
@@ -107,4 +128,10 @@ def run_preflight(args, environ):
     print(card_line('worktrees', worktrees_writable(repo)))
     for name in tool_names(resolution):
         print(tool_line(name))
+    sources = scans.settings_files(environ, sys.platform, Path.home())
+    for line in deny_lines(command_lines(resolution), scans.deny_rules(sources)):
+        print(line)
+    for source in sources:
+        if not scans.is_readable(source):
+            print(f'not checked: {source}')
     return 0

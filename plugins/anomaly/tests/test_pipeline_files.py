@@ -278,7 +278,8 @@ class SettingsFilesTest(TempPluginTest):
         for platform in ('cygwin', 'msys', 'freebsd14'):
             with self.subTest(platform=platform):
                 self.assertEqual(settings_files({}, platform, home),
-                                 [home / '.claude' / 'settings.json', home / '.claude' / 'settings.local.json'])
+                                 [home / '.claude' / 'settings.json', home / '.claude' / 'settings.local.json',
+                                  home / '.claude' / 'remote-settings.json'])
 
     def test_the_user_folder_follows_the_config_dir_variable(self):
         files = settings_files({'CLAUDE_CONFIG_DIR': str(self.root / 'cfg')}, 'linux', self.root)

@@ -8,7 +8,7 @@
 
 Each probe file is removed; a `.git/worktrees` folder the probe had to make is removed too. The tools are `git`,
 `python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
-`verify`, `e2e`, `install` and `codegen` lines are compared as text with the deny rules of `scans.settings_files`
+`verify`, `e2e`, `install` and `codegen` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
 (the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
 own commands are never run. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
 """
@@ -30,7 +30,7 @@ DENY_COMMANDS = ('verify', 'e2e', 'install', 'codegen')
 
 def register(commands, common):
     command = commands.add_parser('preflight', parents=[common],
-                                  help='print the fence card: write probes and tool versions, saving no file')
+                                  help='print the fence card: write probes, tool versions and deny rules, saving no file')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
     command.set_defaults(handler=run_preflight)
 
@@ -101,7 +101,8 @@ def command_lines(resolution):
 
 
 def deny_lines(commands, rules):
-    """One `denied:` line per command and deny rule that match as text (scans.deny_regex); nothing is run."""
+    """One `denied:` line per command and deny rule that match as text (scans.deny_regex); nothing is run. Each whole
+    command line is compared: a compound line (`a && b`) is not split."""
     lines = []
     for command in commands:
         for rule in dict.fromkeys(rules):

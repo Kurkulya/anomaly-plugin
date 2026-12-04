@@ -30,22 +30,26 @@ def settings_files(environ, platform, user_home):
     return files + [config / CONSOLE_CACHE]
 
 
-def settings_data(path):
-    """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON (nested
-    too deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
+def _settings_object(path):
+    """The JSON object of one settings file, or None when the file is missing, unreadable, not JSON (nested too
+    deep counts) or not an object. The managed file starts with a byte order mark, so files are read as utf-8-sig."""
     try:
         data = json.loads(path.read_text(encoding='utf-8-sig'))
     except (OSError, ValueError, RecursionError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def settings_data(path):
+    """The JSON object of one settings file; an empty one when the file is missing, unreadable, not JSON (nested
+    too deep counts) or not an object."""
+    data = _settings_object(path)
+    return {} if data is None else data
 
 
 def is_readable(path):
     """True when `path` holds a JSON object (read as settings_data reads it); false for a missing or unreadable file."""
-    try:
-        return isinstance(json.loads(path.read_text(encoding='utf-8-sig')), dict)
-    except (OSError, ValueError, RecursionError):
-        return False
+    return _settings_object(path) is not None
 
 
 def deny_rules(files):

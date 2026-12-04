@@ -105,10 +105,8 @@ def deny_lines(commands, rules):
     command line is compared: a compound line (`a && b`) is not split."""
     lines = []
     for command in commands:
-        for rule in dict.fromkeys(rules):
-            pattern = scans.deny_regex(rule)
-            if pattern and pattern.fullmatch(command):
-                lines.append(f'denied: {command} (rule {rule})')
+        for rule in scans.denying_rules(command, rules):
+            lines.append(f'denied: {command} (rule {rule})')
     return lines
 
 

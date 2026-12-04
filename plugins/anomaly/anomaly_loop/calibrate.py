@@ -316,11 +316,10 @@ def checked_addendum(context, anomaly, label, line, environ):
         raise RecordError(f'{label}: the addendum holds a character that is not printable (a control character or '
                           'a line or paragraph separator); write the rule as one plain line')
     line = line.strip()
-    for rule in scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home())):
-        regex = scans.deny_regex(rule)
-        if regex is not None and regex.fullmatch(line):
-            raise RecordError(f'{label}: the addendum is a whole command that the deny rule {rule} denies; '
-                              'write the rule in words')
+    rules = scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home()))
+    for rule in scans.denying_rules(line, rules)[:1]:
+        raise RecordError(f'{label}: the addendum is a whole command that the deny rule {rule} denies; '
+                          'write the rule in words')
     return Addendum(addenda.addendum_path(context.home, part.name, part.agent), part.unit, line)
 
 

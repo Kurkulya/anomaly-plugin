@@ -842,5 +842,5 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                              'no sentence that excludes .worktrees/ once before the first git worktree add')
 
     def test_an_existing_integration_worktree_is_reused_wherever_it_sits(self):
-        self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits'),
+        self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits', r'that path is <wt>'),
                              'no sentence that reuses the listed worktree wherever it sits')

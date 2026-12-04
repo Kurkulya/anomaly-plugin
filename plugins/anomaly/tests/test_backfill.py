@@ -469,6 +469,18 @@ class StatusTest(BackfillCase):
                 self.assertEqual(len(lines), 1, lines)
                 self.assertTrue(lines[0].startswith(self.FAILED), lines)
                 self.assertTrue(lines[0][len(self.FAILED):].strip(), lines)
+                self.assertTrue(lines[0].startswith(self.FAILED + 'commit failed'), lines)
+                self.assertNotIn(self.root.name, lines[0])
+
+    def test_a_record_error_naming_a_file_is_kept_without_the_path(self):
+        """The status is committed in home and holds no absolute path: a work-units file that is not UTF-8."""
+        self.session(self.rebuilt_call())
+        self.home.mkdir(parents=True)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(b'\xff\xfe\n')
+        code, _, _ = self.backfill()
+        self.assertEqual(code, 2)
+        lines = self.status_lines()
+        self.assertEqual(lines, [self.FAILED + 'not UTF-8 text'])
 
     def test_a_second_run_over_the_same_transcripts_writes_no_record_no_status_change_and_no_commit(self):
         """AC-12: a row, a batch and a not rebuilt call; the second run is on a later day, when

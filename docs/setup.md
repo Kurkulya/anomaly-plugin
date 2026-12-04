@@ -34,6 +34,8 @@ Each entry is a string in an array. An absolute path is used as it is, and a pat
 
 Arrays from several settings scopes are merged: Claude Code combines the paths instead of replacing one scope's array with another's.
 
+Without that entry the plugin still works. A write to home that the sandbox denies prints one line, `run in your own terminal: <command>`: run that command yourself once. The work-unit rows and observe batches that a sandboxed call could not write are rebuilt from the session transcripts by `backfill` at the next session start (see [backfill](reference.md#backfill)). `/anomaly:setup` and `/anomaly:conduct` also run `preflight`, which prints what the sandbox allows in the repo (see [preflight](reference.md#preflight)).
+
 On native Windows, Claude Code runs commands unsandboxed, so this block does not show there.
 
 ## The profile and `/anomaly:setup`

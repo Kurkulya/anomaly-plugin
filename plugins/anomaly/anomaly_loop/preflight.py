@@ -19,7 +19,6 @@ import tempfile
 from pathlib import Path
 
 from . import gitrepo, paths, ports, scans, scratch
-from .constants import OVERRIDE_NONE
 
 DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
@@ -75,8 +74,8 @@ def tool_names(resolution):
     names = list(FIXED_TOOLS)
     for name in TOOL_PORTS:
         found = ports.port(resolution, name)
-        words = found.value.split() if not found.is_default else []
-        if words and words[0].lower() != OVERRIDE_NONE and words[0] not in names:
+        words = found.value.split() if not found.is_default and not ports.is_none(found.value) else []
+        if words and words[0] not in names:
             names.append(words[0])
     return names
 

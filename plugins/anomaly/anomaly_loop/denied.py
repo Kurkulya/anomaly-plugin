@@ -19,11 +19,12 @@ def is_denied(error):
 
 def pasteable(argv):
     """True when no argument holds a character that is not printable, other than a newline or a tab: such a
-    character (ESC, a carriage return) could hide part of the line a person pastes. On Windows a newline and
-    any of & | < > ^ % ; " ` are refused too: list2cmdline does not make them safe for cmd or PowerShell."""
-    allowed, refused = ('\t', '\n&|<>^%;"`') if os.name == 'nt' else ('\n\t', '')
-    return all((char.isprintable() or char in allowed) and char not in refused
-               for argument in argv for char in argument)
+    character (ESC, a carriage return) could hide part of the line a person pastes. On Windows only letters,
+    digits, a space and - _ . : / \\ = , + are allowed: list2cmdline does not make any other character safe for cmd
+    or PowerShell (a newline, & | < > ^ % ; " ` $ ' @ { } ( ) and more)."""
+    if os.name == 'nt':
+        return all(char.isalnum() or char in ' -_.:/\\=,+' for argument in argv for char in argument)
+    return all(char.isprintable() or char in '\n\t' for argument in argv for char in argument)
 
 
 def line(argv):

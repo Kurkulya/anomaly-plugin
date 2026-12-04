@@ -307,7 +307,7 @@ class ProfileSetTest(unittest.TestCase):
     def test_on_windows_a_denied_write_with_a_shell_special_character_is_an_error_and_prints_no_terminal_line(self):
         """Ticket 02 line 18 (AC-26): list2cmdline does not make cmd or PowerShell metacharacters or a newline safe."""
         windows = types.SimpleNamespace(name='nt')
-        for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b'):
+        for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b', '$(x)', "a'b"):
             with self.subTest(value=value), mock.patch.object(denied, 'os', windows), \
                     mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
                 code, out, err = self.set('tracker', value)

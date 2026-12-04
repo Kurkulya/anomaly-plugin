@@ -38,6 +38,8 @@ from .files import RecordError
 LOCK_FILE = 'backfill.lock'
 CLI_NAMES = ('anomaly', 'anomaly.py')   # `anomaly <cmd>` and `python "<root>/scripts/anomaly.py" <cmd>` (D-24)
 BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
+ROW_STEPS = ('worklog add', 'lens tally add')   # the steps of a close bundle that stand for its row (the rest write ticket lines)
+DENIED_EXIT = 2   # bundle.run_step gives an OSError the exit 2
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
 OPERATOR_CHARS = set(';&|()<>')   # shlex's default punctuation_chars: a word made of these ends a simple command
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
@@ -102,13 +104,21 @@ def cli_calls(command):
 
 def match_call(command):
     """(stage, options, bundle) of the first `worklog add`, `build close` or `review close` in the shell
-    command `command`, or None. `bundle` is True for `build close` and `review close`."""
+    command `command`, or None. `bundle` is `build close` or `review close` for a bundle, else None."""
     for pair, rest in cli_calls(command):
         if pair == ('worklog', 'add'):
-            return rest.get('stage'), rest, False
+            return rest.get('stage'), rest, None
         if pair in BUNDLE_STAGES:
-            return BUNDLE_STAGES[pair], rest, True
+            return BUNDLE_STAGES[pair], rest, ' '.join(pair)
     return None
+
+
+def stopped_at_a_row_step(bundle, text):
+    """True when the result `text` of a denied close bundle holds the stop line of the step that writes its
+    row (`worklog add` or `lens tally add`). A stop at a ticket write (`ticket result`, `ticket reviewed`) wrote
+    no ticket line, so a row would say merged or reviewed with no line in the ticket."""
+    lines = text.splitlines()
+    return any(constants.BUNDLE_STOP.format(bundle=bundle, step=step, code=DENIED_EXIT) in lines for step in ROW_STEPS)
 
 
 def match_apply(command):
@@ -157,8 +167,8 @@ def build_row(call_id, stage, options, entry):
 
 
 def denied_events(path):
-    """(call id, command, call entry, writes) of each denied Bash call in the transcript `path`, in file order,
-    each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
+    """(call id, command, call entry, writes, result text) of each denied Bash call in the transcript `path`, in file
+    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
     pending, writes, seen = {}, {}, set()
     try:
         for entry in metrics.iter_entries(path):
@@ -175,29 +185,32 @@ def denied_events(path):
             elif entry.get('type') == 'user':
                 for block in blocks:
                     call_id = block.get('tool_use_id')
+                    text = metrics.result_text(block) if block.get('type') == 'tool_result' else ''
                     if (block.get('type') != 'tool_result' or not block.get('is_error') or call_id in seen
-                            or call_id not in pending or not is_denied_result(metrics.result_text(block))):
+                            or call_id not in pending or not is_denied_result(text)):
                         continue
                     seen.add(call_id)
-                    yield call_id, *pending[call_id], writes
+                    yield call_id, *pending[call_id], writes, text
     except OSError:
         return
 
 
 def denied_calls(path):
     """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once; `row` is
-    None when build_row drops the call."""
-    for call_id, command, call_entry, _ in denied_events(path):
+    None when build_row drops the call or a close bundle stopped at a step that is not a row step."""
+    for call_id, command, call_entry, _, text in denied_events(path):
         matched = match_call(command)
         if matched:
-            yield call_id, build_row(call_id, *matched[:2], call_entry), matched[2]
+            bundle = matched[2]
+            keep = not bundle or stopped_at_a_row_step(bundle, text)
+            yield call_id, build_row(call_id, *matched[:2], call_entry) if keep else None, bundle
 
 
 def denied_batches(path):
     """The batch text of each denied `observe apply` in the transcript `path`: the `content` of the last Write
     to the call's `--file` path before it (a relative path is taken from the call entry's `cwd`), or None when
     there is none (D-11)."""
-    for _, command, call_entry, writes in denied_events(path):
+    for _, command, call_entry, writes, _ in denied_events(path):
         file_path = match_apply(command)
         if file_path:
             cwd = call_entry.get('cwd')

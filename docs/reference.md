@@ -477,7 +477,7 @@ Everything under `home`:
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
-| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
+| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
@@ -635,8 +635,8 @@ identifiers, never the text of your work. The scan is incremental; `measure --fu
 everything (also needed after `ticket_key` changes). The skill is `anomaly:measure`; run it
 first, because the digest and `calibrate` read these rows (`calibrate` runs it for you).
 
-The plugin also runs `measure --quiet` on its own: an async start hook in
-`plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
+The plugin also runs `measure --quiet` on its own: an async hook in
+`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, then runs `backfill`, and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
@@ -974,7 +974,7 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 ```
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
-resume or clear). In the first session of an ISO week it prints one line when an open problem
+resume or clear; a second group, `startup|resume`, runs `measure` and then `backfill`). In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
@@ -982,8 +982,8 @@ It uses no model: the line is a JSON `systemMessage`, which is shown to you and 
 the model's context (plain output from a start hook would be). The hook gets `home` and the data
 folder from `CLAUDE_PLUGIN_OPTION_HOME` and `CLAUDE_PLUGIN_DATA`, which Claude Code sets for hook
 processes, and starts `python` from the `PATH` without a shell. On a system where the command is
-only `python3`, change all three `command` values (the nudge, the `measure` run and the subagent
-Bash check) in `plugins/anomaly/hooks/hooks.json`.
+only `python3`, change all four `command` values (the nudge, the `measure` and `backfill` runs and the
+subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -3023,6 +3023,7 @@ The lines below are the help text of the parser, one line per command, with the 
 its name.
 
 - `measure`: scan transcripts into per-session metrics under home
+- `backfill`: rebuild work-unit rows that a sandboxed call could not write, from the session transcripts
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea

@@ -10,7 +10,9 @@ Each probe file is removed; a `.git/worktrees` folder the probe had to make is r
 `python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
 `verify`, `e2e`, `install` and `codegen` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
 (the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
-own commands are never run. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
+own commands are never run. In no git repository the project probe uses the folder itself (`--repo`, else the
+current one), and the worktrees probe and the repo-command deny check print `not checked: worktrees` and
+`not checked: repo commands`. On native Windows the sandbox does not run: it prints `sandbox: none` and no card.
 """
 import os
 import subprocess
@@ -118,17 +120,21 @@ def run_preflight(args, environ):
         print('sandbox: none')
         return 0
     home = paths.resolve_home(args.home, environ)
-    repo = gitrepo.repo_for(args.repo)
+    repo = gitrepo.repo_for(args.repo, outside_git=True)
+    in_git = gitrepo.find_repo(repo) is not None
     resolution = ports.checked(ports.resolve(home, repo))
     temp = scratch.scratch_folder(environ).parent
     for name, folder in (('home', home), ('project', repo), ('temp', temp)):
         print(card_line(name, writable(folder)))
-    print(card_line('worktrees', worktrees_writable(repo)))
+    print(card_line('worktrees', worktrees_writable(repo)) if in_git else 'not checked: worktrees')
     for name in tool_names(resolution):
         print(tool_line(name))
     sources = scans.settings_files(environ, sys.platform, Path.home())
-    for line in deny_lines(command_lines(resolution), scans.deny_rules(sources)):
-        print(line)
+    if in_git:
+        for line in deny_lines(command_lines(resolution), scans.deny_rules(sources)):
+            print(line)
+    else:
+        print('not checked: repo commands')
     for source in sources:
         if not scans.is_readable(source):
             print(f'not checked: {source}')

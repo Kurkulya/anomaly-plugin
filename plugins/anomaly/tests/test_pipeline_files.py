@@ -822,3 +822,25 @@ class BlockedStopTest(unittest.TestCase):
     def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
         self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
                              'no sentence that sends a relayed blocked: stop to RUNNER.md item 9')
+
+
+class ConductWorktreePlaceTest(unittest.TestCase):
+    """AC-48, AC-49, D-63 (sandbox-fence-design ticket 14): where conduct's worktrees sit and when `.worktrees/` is
+    excluded, by key tokens inside one sentence of `rule_sentences`."""
+
+    sentences = FenceCardHandoffTest.sentences
+    assert_sentence = FenceCardHandoffTest.assert_sentence
+
+    def test_the_integration_and_parallel_worktrees_sit_under_main_worktrees_and_never_beside_main(self):
+        for name, token in (('skills/conduct/SKILL.md', r'<repo name>-<key>'), ('skills/conduct/PARALLEL.md', r'<repo name>-<nn-slug>')):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'<main>/\.worktrees/', re.escape(token), r'never beside <main>'),
+                                     'no sentence that puts the worktree under <main>/.worktrees/ and never beside <main>')
+
+    def test_worktrees_goes_into_the_git_exclude_once_before_the_first_worktree_add(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'\.worktrees/', r'\.git/info/exclude', r'\bonce\b', r'before the first git worktree add'),
+                             'no sentence that excludes .worktrees/ once before the first git worktree add')
+
+    def test_an_existing_integration_worktree_is_reused_wherever_it_sits(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits', r'that path is <wt>'),
+                             'no sentence that reuses the listed worktree wherever it sits')

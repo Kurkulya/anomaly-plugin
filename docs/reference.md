@@ -3037,7 +3037,7 @@ returns `blocked: <command> — <reason>`, and the runner relays it as its `stop
 
 ### Denied writes
 
-A command that writes home answers a write the sandbox or the file mode denies (an `OSError` of
+A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
 skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`

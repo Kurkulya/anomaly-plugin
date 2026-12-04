@@ -19,14 +19,18 @@ def is_denied(error):
 
 def pasteable(argv):
     """True when no argument holds a character that is not printable, other than a newline or a tab: such a
-    character (ESC, a carriage return) could hide part of the line a person pastes."""
-    return all(char.isprintable() or char in '\n\t' for argument in argv for char in argument)
+    character (ESC, a carriage return) could hide part of the line a person pastes. On Windows a newline and
+    any of & | < > ^ % ; " ` are refused too: list2cmdline does not make them safe for cmd or PowerShell."""
+    allowed, refused = ('\t', '\n&|<>^%;"`') if os.name == 'nt' else ('\n\t', '')
+    return all((char.isprintable() or char in allowed) and char not in refused
+               for argument in argv for char in argument)
 
 
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
-    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS (cmd rules on
-    Windows, POSIX rules elsewhere). It repeats argv as given: a `--body -` value that was read from stdin and an
+    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS (the C-runtime
+    argv rules of subprocess.list2cmdline on Windows, which `pasteable` backs by refusing the characters cmd and
+    PowerShell read as syntax; POSIX rules elsewhere). It repeats argv as given: a `--body -` value that was read from stdin and an
     unfilled `--home` placeholder are printed as they were passed."""
     parts = [sys.executable, str(ENTRY), *argv]
     return PREFIX + (subprocess.list2cmdline(parts) if os.name == 'nt' else shlex.join(parts))

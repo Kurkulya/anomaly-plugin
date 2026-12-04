@@ -1,5 +1,6 @@
 """backfill: rebuild the `work-units.jsonl` rows that a sandboxed `worklog add`, `build close` or
-`review close` could not write, from the session transcripts (ADR-0061).
+`review close` could not write, and the batches of a sandboxed `observe apply`, from the session transcripts
+(ADR-0061).
 
 A denied call is a tool result with `is_error: true`, a line `anomaly: [Errno N]` with N in
 denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main transcript and every
@@ -12,7 +13,7 @@ denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main tran
 
 No `started` and no `doc_bytes`. Each denied bundle call is its own row; bare `worklog add` calls collapse
 on feature + stage + ticket + session, also against the rows already in home (conduct retries the add).
-A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits only the file it wrote.
+A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits the work-units file it wrote in one commit.
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
@@ -20,6 +21,7 @@ recorded for its session is skipped). A refused batch, or one with no earlier Wr
 as not rebuilt (D-11).
 """
 import json
+import posixpath
 import re
 import shlex
 import sys
@@ -39,8 +41,8 @@ KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 
 def register(commands, common):
     command = commands.add_parser('backfill', parents=[common],
-                                  help='rebuild work-unit rows that a sandboxed call could not write, '
-                                       'from the session transcripts')
+                                  help='rebuild work-unit rows and observe batches that a sandboxed call could '
+                                       'not write, from the session transcripts')
     command.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then {paths.DEFAULT_PROJECTS})')
     command.add_argument('--quiet', action='store_true',
@@ -187,10 +189,14 @@ def denied_calls(path):
 
 def denied_batches(path):
     """The batch text of each denied `observe apply` in the transcript `path`: the `content` of the last Write
-    to the call's `--file` path before it, or None when there is none (D-11)."""
-    for _, command, _, writes in denied_events(path):
+    to the call's `--file` path before it (a relative path is taken from the call entry's `cwd`), or None when
+    there is none (D-11)."""
+    for _, command, call_entry, writes in denied_events(path):
         file_path = match_apply(command)
         if file_path:
+            cwd = call_entry.get('cwd')
+            if not posixpath.isabs(file_path) and isinstance(cwd, str):
+                file_path = posixpath.normpath(posixpath.join(cwd, file_path))
             yield writes.get(file_path)
 
 
@@ -228,8 +234,11 @@ def rebuilt_batches(projects, home, today):
                 try:
                     if text is None:
                         raise RecordError('no earlier Write to the batch file')
-                    observe.apply_batch(home, observe.parse_batch(json.loads(text), today), today)
+                    lines = observe.apply_batch(home, observe.parse_batch(json.loads(text), today), today)
                     applied += 1
+                    for line in lines:
+                        if line.startswith('commit: failed'):
+                            print(line, file=sys.stderr)
                 except (RecordError, ValueError):
                     not_rebuilt += 1
     return applied, not_rebuilt

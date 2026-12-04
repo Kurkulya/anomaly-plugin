@@ -3023,7 +3023,7 @@ The lines below are the help text of the parser, one line per command, with the 
 its name.
 
 - `measure`: scan transcripts into per-session metrics under home
-- `backfill`: rebuild work-unit rows that a sandboxed call could not write, from the session transcripts
+- `backfill`: rebuild work-unit rows and observe batches that a sandboxed call could not write, from the session transcripts
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea

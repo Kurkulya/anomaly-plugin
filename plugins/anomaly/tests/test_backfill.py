@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, records
+from anomaly_loop import backfill, constants, records
 from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
@@ -278,6 +278,36 @@ class ObserveBatchTest(BackfillCase):
         self.run_ok()
         found = self.anomaly()
         self.assertEqual((found.occurrences, len(found.sightings)), (1, 1))
+
+    def test_rebuilt_batches_counts_a_refused_batch_and_a_missing_write_as_not_rebuilt(self):
+        """AC-7, AC-8: (applied, not rebuilt)."""
+        self.session([
+            write_call(ts(0), 'w-1', '/scratch/good.json', batch_text(observed('slow-check'))),
+            call(ts(1), 'a-1', apply_call('/scratch/good.json')), denied(ts(2), 'a-1'),
+            write_call(ts(3), 'w-2', '/scratch/bad.json', batch_text(observed('other-check', bogus=1))),
+            call(ts(4), 'a-2', apply_call('/scratch/bad.json')), denied(ts(5), 'a-2'),
+            call(ts(6), 'a-3', apply_call('/scratch/none.json')), denied(ts(7), 'a-3')])
+        self.assertEqual(backfill.rebuilt_batches(self.projects, self.home, datetime(2026, 12, 4).date()), (1, 2))
+
+    def test_a_relative_file_path_is_taken_from_the_cwd_of_the_call(self):
+        """AC-6: `--file batch.json` names the Write to `<cwd>/batch.json`."""
+        self.session([write_call(ts(1), 'w-1', '/w/batch.json', batch_text(observed('slow-check'))),
+                      call(ts(2), 'a-1', apply_call('batch.json'), cwd='/w'), denied(ts(3), 'a-1')])
+        self.run_ok()
+        self.assertEqual(self.anomaly().sightings[0].split(' · ')[2], SID)
+
+    def test_a_failed_batch_commit_is_named_on_stderr_under_quiet_and_the_exit_stays_0(self):
+        """D-2: the batch stays written and the failure has an owner."""
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.denied_apply(batch_text(observed('slow-check'))))
+        code, out, err = self.backfill()
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('commit: failed', err)
+        self.assertEqual(self.anomaly().occurrences, 1)
 
 
 class SubagentTest(BackfillCase):

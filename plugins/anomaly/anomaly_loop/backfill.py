@@ -348,13 +348,24 @@ def store_status(home, status):
             print(line, file=sys.stderr)
 
 
+def commit_failure_reason(line):
+    """The reason stored for a failed commit `line`, with no git detail (it holds the repository path):
+    `commit failed (git <subcommand>)`, or `commit failed` when the line names no subcommand."""
+    found = re.search(r'\(git (\S+) failed in ', line)
+    return f'commit failed (git {found.group(1)})' if found else 'commit failed'
+
+
 def failure_reason(error):
     """The reason stored for `error`, with no absolute path: an OSError gives its strerror (not its filename), a
-    PathError its message up to the first `: ` (the path follows it)."""
+    PathError its message up to the first `: ` (the path follows it), a RecordError `not UTF-8 text` when it
+    names a file that is not UTF-8 (files.load_lines puts the path first); the other RecordError messages
+    hold no path."""
     if isinstance(error, OSError):
         return error.strerror or type(error).__name__
     if isinstance(error, paths.PathError):
         return str(error).partition(': ')[0]
+    if isinstance(error, RecordError) and str(error).endswith(': not UTF-8 text'):
+        return 'not UTF-8 text'
     return str(error)
 
 
@@ -413,7 +424,7 @@ def rebuild(args, environ, home):
             failed_batches = []
             batches, _ = rebuilt_batches(projects, home, args.today, failures, failed_batches)
             failed = sorted({*failed_ids, *failed_batches})
-            reason = ' '.join(failures[0].replace('commit: failed', 'commit failed', 1).split()) if failures else ''
+            reason = commit_failure_reason(failures[0]) if failures else ''
             store_status(home, {'rebuilt': len(rebuilt_ids) + batches, 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason})

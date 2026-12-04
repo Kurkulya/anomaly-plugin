@@ -6,6 +6,7 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]
+- Fence card: <the card text>, passed as text and never saved to a file. [AC-22, D-18]
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change. No debug leftovers (prints, commented-out code) in the final diff.
 - A behaviour no AC, `D-n` or `Amended` line states is not written: report it as an open question. [D-3] On a bad existing pattern, do not copy it: ask "mirror or improve?" as an open question.
 - Run only the tests you touched or added; never the full suite or e2e: the main window runs them once. Do not pre-run what the commit hook runs. Report how many times you ran tests and type-checks. [I12]

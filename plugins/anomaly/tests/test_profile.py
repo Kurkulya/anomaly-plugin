@@ -307,13 +307,23 @@ class ProfileSetTest(unittest.TestCase):
     def test_on_windows_a_denied_write_with_a_shell_special_character_is_an_error_and_prints_no_terminal_line(self):
         """Ticket 02 line 18 (AC-26): list2cmdline does not make cmd or PowerShell metacharacters or a newline safe."""
         windows = types.SimpleNamespace(name='nt')
-        for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b', '$(x)', "a'b"):
+        for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b', '$(x)', "a'b", 'a,b'):
             with self.subTest(value=value), mock.patch.object(denied, 'os', windows), \
                     mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
                 code, out, err = self.set('tracker', value)
             self.assertEqual(code, 2)
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_windows_a_denied_write_with_an_allowed_value_prints_the_terminal_line(self):
+        """Ticket 02 line 18 (AC-26): letters, digits, a space and - _ . : / \\ = + are the allowed set."""
+        windows = types.SimpleNamespace(name='nt')
+        for value in (r'C:\h\x', 'feat/a-b=1+2'):
+            with self.subTest(value=value), mock.patch.object(denied, 'os', windows), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', value)
+            self.assertEqual((code, err), (0, ''))
+            self.assertTrue(any(l.startswith('run in your own terminal: ') for l in out.splitlines()), out)
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

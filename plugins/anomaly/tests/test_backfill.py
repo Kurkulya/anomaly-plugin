@@ -704,6 +704,24 @@ class StatusTest(BackfillCase):
         self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
         self.assertNotIn('size', (self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
 
+    def test_a_transcript_that_vanishes_between_the_two_listings_does_not_stop_the_run_and_the_status_is_written(self):
+        """The stamps come from the first listing; the readers list again, so a transcript deleted in between has no entry."""
+        self.session(self.rebuilt_call())
+        self.session(self.rebuilt_call('c-two', minute=5, ticket='02'), sid=OTHER_SID)
+        listing = backfill.transcript_paths
+        listings = []
+
+        def vanishing(projects):
+            paths = listing(projects)
+            listings.append(paths)
+            return paths if len(listings) == 1 else [path for path in paths if OTHER_SID not in path.name]
+
+        with mock.patch.object(backfill, 'transcript_paths', vanishing):
+            self.run_ok()
+        self.assertGreater(len(listings), 1)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok'])
+        self.assertTrue((self.home / constants.BACKFILL_STATUS_FILE).exists())
+
     def test_a_failed_run_does_not_advance_the_saved_position_of_a_transcript_it_did_not_finish(self):
         self.session(self.rebuilt_call())
         self.run_ok()

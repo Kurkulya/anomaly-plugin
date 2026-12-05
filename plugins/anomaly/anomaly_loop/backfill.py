@@ -760,7 +760,8 @@ def rebuild(args, environ, home):
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)
-                entry = per[key] if path in changed else stored[key]
+                entry = (per.get(key, {'rebuilt': 0, 'failed': [], 'calls': []})   # a transcript deleted since the stamps
+                         if path in changed else stored[key])
                 transcripts[key] = {**(stamp or {}), 'rebuilt': entry['rebuilt'],
                                     'failed': sorted({item for item in entry['failed'] if isinstance(item, str)}),
                                     'calls': sorted({item for item in entry['calls'] if isinstance(item, str)})}

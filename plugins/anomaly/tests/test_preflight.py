@@ -103,7 +103,7 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(len(left), 5, lines)   # the fourth probe file leaves the `.git/worktrees` folder it made non-empty
         for kind, line in zip(('home', 'project', 'temp', 'worktrees'), left):
             self.assertRegex(line, rf'^probe left behind: {kind} anomaly-probe-\S+ {DASH} delete it$')
-        self.assertRegex(left[4], rf'^probe left behind: worktrees \S+worktrees {DASH} delete it$')
+        self.assertEqual(left[4], f'probe left behind: worktrees .git/worktrees {DASH} delete it')
         self.assertIn(f'writable: home {DASH} no', lines)
 
     def test_a_worktrees_folder_the_probe_made_and_cannot_remove_is_named(self):
@@ -113,7 +113,7 @@ class PreflightTest(unittest.TestCase):
         out = io.StringIO()
         with mock.patch('pathlib.Path.rmdir', side_effect=OSError('no')), contextlib.redirect_stdout(out):
             self.assertTrue(preflight.worktrees_writable(self.repo.root))
-        self.assertEqual(out.getvalue().splitlines(), [f'probe left behind: worktrees {folder} {DASH} delete it'])
+        self.assertEqual(out.getvalue().splitlines(), [f'probe left behind: worktrees .git/worktrees {DASH} delete it'])
 
     def test_a_read_only_worktrees_folder_says_no(self):
         if sys.platform == 'win32':

@@ -26,9 +26,11 @@ in `uncommitted`; a stored commit failure clears only after that commit succeeds
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it, so
 not without one): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
 `lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
-`lens tally add`; a stop at `worklog add` means its tally was written), through lens.tally_runs, with the same
-`call: <tool_use_id>` field; a rerun skips every id already in the tally file. A call whose lens `lens tally add`
-refuses writes no tally and counts as not rebuilt (key `<id>#lens`).
+`lens tally add`, without a pick whose `tally:` line its result holds), through lens.tally_runs, with the same
+`call: <tool_use_id>` field; a rerun skips every id already in the tally file. A review close stopped at `lens
+tally add` is read although its result holds `work unit:`. Each such session is then summed (lens.sum_runs) and
+recorded in home like an `observe apply` batch of lenses. A call whose lens `lens tally add` refuses writes no
+tally and counts as not rebuilt (key `<id>#lens`).
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
@@ -149,17 +151,20 @@ def stopped_step(bundle, text):
     return None
 
 
-def tally_of(bundle, options, step, entry):
+def tally_of(bundle, options, step, entry, text=''):
     """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs), `runs`
     being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
     parse); None when it had no tally to write or had written it. `review close` runs `lens tally add` after
-    `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did."""
+    `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did, and not
+    for a pick whose `tally: <lens> ` line the result `text` holds (that step succeeded)."""
     if bundle == 'review close' and step in ROW_STEPS:
         items, make = [item for item in options.repeated.get('item', []) if isinstance(item, str)], lens.item_option
     elif bundle == 'build close' and step == 'lens tally add':
         picks = [(name, text_option(options, f'{dest}-accepted'), text_option(options, f'{dest}-rejected'))
                  for name, dest in ((lens.MODEL_PICK_LENS, 'model-pick'), (lens.MODEL_PICK_WIDE_LENS, 'model-pick-wide'))]
-        items, make = [pick for pick in picks if pick[1] is not None and pick[2] is not None], pick_run
+        written = [line for line in text.splitlines() if line.startswith('tally: ')]
+        items, make = [pick for pick in picks if pick[1] is not None and pick[2] is not None
+                       and not any(line.startswith(f'tally: {pick[0]} ') for line in written)], pick_run
     else:
         return None
     if not items:
@@ -185,10 +190,16 @@ def match_apply(command):
     return None
 
 
+def has_work_unit(text):
+    """True when the result `text` has a line `work unit:` (a `worklog add` wrote its row)."""
+    return any(line.startswith('work unit:') for line in text.splitlines())
+
+
 def is_denied_result(text):
     """True when a failed call's result text has a line `anomaly: [Errno N]` of a denied write (N in
-    denied.DENIED_ERRNOS) and no `work unit:` line."""
-    if any(line.startswith('work unit:') for line in text.splitlines()):
+    denied.DENIED_ERRNOS) and no `work unit:` line, unless a `review close` stopped at `lens tally add` (its
+    `worklog add` ran first and printed that line)."""
+    if has_work_unit(text) and stopped_step('review close', text) != 'lens tally add':
         return False
     return any(denied.is_denied(OSError(int(number), '')) for number in DENIED_LINE.findall(text))
 
@@ -262,7 +273,8 @@ def denied_events(path):
 def scan_transcript(path):
     """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle, tally) of
     each denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
-    stopped at a step that is not a row step; `tally` is tally_of's answer. `batches` holds the batch text of each denied `observe apply`: the
+    stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
+    `lens tally add`); `tally` is tally_of's answer. `batches` holds the batch text of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
@@ -272,8 +284,8 @@ def scan_transcript(path):
             stage, options, bundle = matched
             step = stopped_step(bundle, text) if bundle else None
             keep = not bundle or step
-            calls.append((call_id, build_row(call_id, stage, options, call_entry) if keep else None, bundle,
-                          tally_of(bundle, options, step, call_entry) if keep else None))
+            row = False if keep and has_work_unit(text) else build_row(call_id, stage, options, call_entry) if keep else None
+            calls.append((call_id, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
         file_path = match_apply(command)
         if file_path:
             cwd = call_entry.get('cwd')
@@ -338,6 +350,8 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
             continue
         entry = entry_of(per, projects, path)
         for call_id, row, bundle, _ in scanned_transcript(scanned, path)[0]:
+            if row is False:   # its row was written by the worklog add that ran before the stop
+                continue
             if row is None:
                 if call_id not in entry['failed']:
                     entry['failed'].append(call_id)
@@ -355,25 +369,30 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
     return found, rebuilt, not_rebuilt
 
 
-def rebuilt_tallies(projects, home, data, only=None, per=None, scanned=None):
+def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=None, failures=None,
+                    uncommitted_paths=None):
     """Write to LENS_TALLY_FILE in the data folder `data` the tally lines of each denied close bundle (tally_of),
     as `lens tally add` stores them (lens.tally_runs) plus `call: <tool_use_id>`, skipping each id already in the
-    file. A call whose arguments `lens tally add` refuses writes nothing and its key `<call id>#lens` goes to the
-    `failed` of its transcript's entry in `per`. Nothing is written without a data folder (None). Only the
-    transcripts in the set `only` are read (all when it is None). Returns the number of lines written."""
+    file. Then, for each session with such a call, sum its runs in the file (lens.sum_runs, as `lens tally sum`)
+    and record the lens lines in home like a batch of `observe apply` (apply_new: larger totals replace the
+    session's line, the same totals write nothing). A call whose arguments `lens tally add` refuses writes
+    nothing and its key `<call id>#lens` goes to the `failed` of its transcript's entry in `per`; a session whose
+    sum home refuses (a smaller count) fails as `<session>#lens`. `failures` and `uncommitted_paths` are as for
+    rebuilt_batches. Nothing is written without a data folder (None). Only the transcripts in the set `only` are
+    read (all when it is None). Returns the number of lines written."""
     if data is None:
         return 0
     path = Path(data) / LENS_TALLY_FILE
     done = {line.get('call') for line in files.load_lines(path)}
     per = {} if per is None else per
     scanned = {} if scanned is None else scanned
-    written = 0
+    written, sessions = 0, {}
     for transcript in transcript_paths(projects):
         if only is not None and transcript not in only:
             continue
         entry = entry_of(per, projects, transcript)
         for call_id, row, _, tally in scanned_transcript(scanned, transcript)[0]:
-            if tally is None or call_id in done:
+            if tally is None:
                 continue
             try:
                 session, runs = tally
@@ -384,10 +403,35 @@ def rebuilt_tallies(projects, home, data, only=None, per=None, scanned=None):
                 if f'{call_id}#lens' not in entry['failed']:
                     entry['failed'].append(f'{call_id}#lens')
                 continue
-            files.append_lines(path, [{**line, 'call': call_id} for line in lines])
-            done.add(call_id)
-            written += len(lines)
+            sessions.setdefault(session, entry)
+            if call_id not in done:
+                files.append_lines(path, [{**line, 'call': call_id} for line in lines])
+                done.add(call_id)
+                written += len(lines)
+    for session, entry in sessions.items():
+        batch = observe.parse_batch({'lenses': lens.sum_runs(files.load_lines(path), session)}, today)
+        try:
+            apply_new(home, batch, today, failures, uncommitted_paths)
+        except RecordError:
+            if f'{session}#lens' not in entry['failed']:
+                entry['failed'].append(f'{session}#lens')
     return written
+
+
+def apply_new(home, batch, today, failures=None, uncommitted_paths=None):
+    """Apply `batch` through observe.apply_batch (it makes its own commit) when it would record something new; a
+    failed commit line goes to stderr and the list `failures`, its paths (relative to home) to `uncommitted_paths`.
+    A refused batch raises RecordError as in apply_batch."""
+    checked = observe.check_batch(home, batch, today)
+    if not records_something(checked):
+        return
+    for line in observe.apply_batch(home, batch, today):
+        if line.startswith('commit: failed'):
+            print(line, file=sys.stderr)
+            if failures is not None:
+                failures.append(line)
+            if uncommitted_paths is not None:
+                uncommitted_paths += [path.relative_to(home).as_posix() for path in observe.batch_paths(home, checked)]
 
 
 def records_something(checked):
@@ -420,18 +464,9 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')
                 batch = observe.parse_batch(json.loads(text), today)
-                checked = observe.check_batch(home, batch, today)
-                lines = observe.apply_batch(home, batch, today) if records_something(checked) else []
+                apply_new(home, batch, today, failures, uncommitted_paths)
                 applied += 1
                 entry['rebuilt'] += 1
-                for line in lines:
-                    if line.startswith('commit: failed'):
-                        print(line, file=sys.stderr)
-                        if failures is not None:
-                            failures.append(line)
-                        if uncommitted_paths is not None:
-                            uncommitted_paths += [path.relative_to(home).as_posix()
-                                                  for path in observe.batch_paths(home, checked)]
             except (RecordError, ValueError):
                 not_rebuilt += 1
                 entry['failed'].append(batch_key(projects, path, number))
@@ -621,8 +656,12 @@ def total_rebuilt(transcripts):
 def leftover_path(home, name):
     """The path in home of `name`, one of the files observe writes for a batch (observe.batch_paths: an anomaly
     file, the index, the lens file, the session kinds file), or None for any other name."""
+    if '\\' in name:   # a Windows separator would pass the checks below and climb out of the folder
+        return None
+    parts = name.split('/')
     if name in (INDEX_FILE, LENSES_FILE, SESSION_KINDS_FILE) or (
-            posixpath.dirname(name) == ANOMALIES_DIR and name.endswith('.md')):
+            len(parts) == 2 and parts[0] == ANOMALIES_DIR and parts[1] not in ('', '.', '..')
+            and parts[1].endswith('.md')):
         return Path(home) / name
     return None
 
@@ -670,10 +709,10 @@ def rebuild(args, environ, home):
                 print(line, file=sys.stderr)
                 failures.append(line)
                 line = None
-            rebuilt_tallies(projects, home, data, changed, per, scanned)
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
                             uncommitted_paths=pending)
+            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending)
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)

@@ -203,6 +203,13 @@ class DedupeTest(BackfillCase):
         self.run_ok()
         self.assertEqual(sorted(row['ticket'] for row in self.rows()), ['03', '04'])
 
+    def test_a_comment_at_the_end_of_a_line_does_not_merge_the_next_line_into_its_command(self):
+        """AC-13 (D-7): a `# comment` ends at the newline, which still splits the commands."""
+        self.session([call(later(1), 'c-1', worklog_add(ticket='03') + '  # first\n' + worklog_add(ticket='04')),
+                      denied(later(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual(sorted(row['ticket'] for row in self.rows()), ['03', '04'])
+
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),

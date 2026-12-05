@@ -87,15 +87,22 @@ def command_words(command):
     lexer = shlex.shlex(command, posix=True, punctuation_chars=''.join(sorted(OPERATOR_CHARS)))
     lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
+    lexer.commenters = ''   # shlex would eat the newline that ends a comment line
     try:
         words = list(lexer)
     except ValueError:
         return []
-    segments, current = [], []
+    segments, current, commented = [], [], False
     for word in words:
-        if set(word) <= OPERATOR_CHARS:
+        operator = set(word) <= OPERATOR_CHARS
+        if commented and not (operator and '\n' in word):
+            continue
+        commented = False
+        if operator:
             segments.append(current)
             current = []
+        elif word.startswith('#'):   # a `#` inside a word is no comment
+            commented = True
         else:
             current.append(word)
     return segments + [current]

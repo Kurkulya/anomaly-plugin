@@ -216,6 +216,12 @@ class DedupeTest(BackfillCase):
         self.run_ok()
         self.assertEqual([row.get('ticket') for row in self.rows()], ['03'])
 
+    def test_a_value_with_an_escaped_quote_that_only_the_posix_pass_reads_keeps_its_call(self):
+        """AC-13 (D-7): the second, quote-keeping pass does not read a backslash escape; the call is still rebuilt."""
+        self.session([call(later(1), 'c-1', worklog_add() + ' --note "a \\"" --ticket 03'), denied(later(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual([row.get('ticket') for row in self.rows()], ['03'])
+
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),

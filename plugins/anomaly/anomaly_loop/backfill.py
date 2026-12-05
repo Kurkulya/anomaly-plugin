@@ -91,9 +91,13 @@ def command_words(command):
         lexer.commenters = ''   # shlex would eat the newline that ends a comment line
         return list(lexer)
     try:
-        words, quoted = tokens(True), tokens(False)   # the second pass keeps the quotes of a word
+        words = tokens(True)
     except ValueError:
         return []
+    try:
+        quoted = tokens(False)   # the second pass keeps the quotes of a word
+    except ValueError:   # it reads no backslash escape
+        quoted = []
     if len(quoted) != len(words):   # the passes do not line up: no word is taken as a comment
         quoted = [''] * len(words)
     segments, current, commented = [], [], False

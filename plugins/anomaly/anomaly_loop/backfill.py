@@ -16,8 +16,9 @@ on feature + stage + ticket + session, also against the rows already in home (co
 A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and commits the work-units file it wrote in one commit.
 It keeps its counts, its failed records, its last failure and the seen mark of `backfill --status` in
 constants.BACKFILL_STATUS_FILE in home, rewritten and committed only when they change; the nudge reads it.
-The status also keeps the size and mtime of each transcript at the last good run; a run reads only the
-transcripts that differ, and a failed run leaves the saved state of the transcripts it did not finish.
+The data folder keeps, in constants.BACKFILL_STAMPS_FILE and never committed, the size, mtime and counts of each
+transcript at the last good run; a run reads only the transcripts that differ (every one without a data
+folder), and a failed run leaves the saved state of the transcripts it did not finish.
 Each run first commits the work-units file when an earlier run left it uncommitted; a stored commit failure
 clears only after that commit succeeds.
 
@@ -36,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import constants, denied, files, gitrepo, metrics, observe, paths, privacy, records
-from .constants import BACKFILL_STATUS_FILE, COMMIT_SCOPE, TICKET_TIME_FORMAT, WORK_UNITS_FILE
+from .constants import BACKFILL_STAMPS_FILE, BACKFILL_STATUS_FILE, COMMIT_SCOPE, TICKET_TIME_FORMAT, WORK_UNITS_FILE
 from .files import RecordError
 
 LOCK_FILE = 'backfill.lock'
@@ -346,13 +347,11 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure, transcripts}, `failed` and `seen` being sorted ids (a call
+    """The status of home: {rebuilt, failed, seen, failure}, `failed` and `seen` being sorted ids (a call
     id, or `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
-    `transcripts` maps each transcript's path inside the projects folder to {size, mtime, rebuilt, failed}, its
-    state at the last good run (a run reads only a transcript whose size or mtime differs); `rebuilt` and
-    `failed` above are the sums over it. A missing or damaged file is all zero. Any other OSError (a denied
-    read) is raised."""
-    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'transcripts': {}}
+    `rebuilt` and `failed` are the sums over the per-transcript state of load_stamps. A missing or damaged
+    file is all zero. Any other OSError (a denied read) is raised."""
+    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': ''}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -474,8 +473,31 @@ def run_backfill(args, environ):
         raise
 
 
+def load_stamps(data):
+    """The per-transcript state of the last good run, {transcript key: {size, mtime, rebuilt, failed}}, from
+    BACKFILL_STAMPS_FILE in the data folder; {} without a data folder or with a missing or damaged file."""
+    if data is None:
+        return {}
+    try:
+        stored = json.loads((Path(data) / BACKFILL_STAMPS_FILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def store_stamps(data, transcripts):
+    """Write the per-transcript state when it differs from the stored one. It is throwaway state (ADR-0001): never
+    committed, and a data folder that cannot be written only means the next run reads every transcript."""
+    if data is None or transcripts == load_stamps(data):
+        return
+    try:
+        files.write_lines(Path(data) / BACKFILL_STAMPS_FILE, [files.dump(transcripts)])
+    except OSError:
+        pass
+
+
 def unchanged(entry, stamp):
-    """True when the stored `entry` of a transcript (see load_status) has the size and mtime of `stamp`."""
+    """True when the stored `entry` of a transcript (see load_stamps) has the size and mtime of `stamp`."""
     return (stamp is not None and isinstance(entry, dict) and entry.get('size') == stamp['size']
             and entry.get('mtime') == stamp['mtime'] and type(entry.get('rebuilt')) is int
             and isinstance(entry.get('failed'), list))
@@ -494,6 +516,7 @@ def rebuild(args, environ, home):
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
         raise paths.PathError(f'transcript folder not found: {projects}')
+    data = paths.resolve_optional_data(args.data, environ, home)
     lock_path = home / LOCK_FILE
     with files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS, constants.METRICS_LOCK_STALE_SECONDS) as held:
         if not held:
@@ -502,7 +525,7 @@ def rebuild(args, environ, home):
             return 0
         try:
             leftover = commit_leftover(home)
-            stored = load_status(home)['transcripts']
+            stored = load_stamps(data)
             stamps = {path: stamp_of(path) for path in transcript_paths(projects)}
             changed = {path for path, stamp in stamps.items()
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
@@ -531,7 +554,8 @@ def rebuild(args, environ, home):
             store_status(home, {'rebuilt': sum(entry['rebuilt'] for entry in transcripts.values()),
                                 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
-                                'failure': reason, 'transcripts': transcripts})
+                                'failure': reason})
+            store_stamps(data, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error)
             raise

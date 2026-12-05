@@ -477,6 +477,17 @@ class StatusTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2), self.NOT_REBUILT.format(1)])
 
+    def test_a_grown_transcript_with_nothing_new_makes_no_commit_in_home(self):
+        """The stamps live in the data folder, not in the committed status file."""
+        repo = self.use_repo_home()
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        head = repo.git('rev-parse', 'HEAD')
+        self.session([*self.rebuilt_call(), assistant(ts(9), 'm-extra')])
+        self.run_ok()
+        self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
+        self.assertNotIn('size', (self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+
     def test_a_failed_run_does_not_advance_the_saved_position_of_a_transcript_it_did_not_finish(self):
         self.session(self.rebuilt_call())
         self.run_ok()

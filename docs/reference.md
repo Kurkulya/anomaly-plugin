@@ -734,11 +734,11 @@ Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `rev
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
 `call` id) and each denied observe batch. The plugin runs it after `measure` at session start and
 resume (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
-row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run are in the docstring of
+row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
 [`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
-last runs' counts and marks the failed records as seen; its output and the nudge line that reads
+last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a close that was denied is not
 rebuilt.
 

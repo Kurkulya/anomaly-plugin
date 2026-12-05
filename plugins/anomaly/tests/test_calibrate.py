@@ -11,7 +11,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, preflight, records, trends
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
-                            write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
+                            posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date()
 FIX = '2026-09-20 · abc1234'
@@ -81,8 +81,8 @@ class CalibrateCase(unittest.TestCase):
             write_text(path, text.replace('\n  guard: ', f'\n  batch: {batch}\n  guard: ', 1))
 
     def cli(self, *argv, environ=None):
-        return run_cli('calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
-                       '--user-config', str(self.user_config), '--plugin-root', str(self.plugin), *argv[1:],
+        return run_cli('calibrate', *argv[:1], '--home', self.home.as_posix(), '--data', self.data.as_posix(),
+                       '--user-config', self.user_config.as_posix(), '--plugin-root', self.plugin.as_posix(), *argv[1:],
                        environ=environ)
 
     def call(self, *argv):
@@ -1622,7 +1622,8 @@ class HousekeepingCommandTest(CalibrateCase):
         path = records.anomaly_path(self.home, 'lonely')
         before = path.read_bytes()
         for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
-            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = self.cli('close', '--signature', 'lonely')
             self.assertEqual(path.read_bytes(), before)
             if number == errno.ENOSPC:
@@ -1643,7 +1644,7 @@ class HousekeepingCommandTest(CalibrateCase):
         index_path = self.home / constants.INDEX_FILE
         index_before = index_path.read_bytes() if index_path.exists() else None
         only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'
-        with mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+        with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
             code, out, err = self.cli('close', '--signature', 'lonely')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(path.read_bytes(), before)

@@ -9,7 +9,7 @@ from datetime import date
 
 from anomaly_loop import addenda, assess, cli, constants, digest, ideas, preflight, records
 from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_experiment_anomaly,
-                            write_idea_file, write_text)
+                            posix_terminal, write_idea_file, write_text)
 
 FULL_PROFILE = '\n'.join(['---', 'tracker: local files', 'glossary_file: CONTEXT.md', 'ticket_key: [A-Z]+-\\d+',
                           'branch_pattern: <type>/<slug>', 'commit_style: <type>: <summary>',
@@ -28,7 +28,7 @@ class HomeCase(unittest.TestCase):
     def run_assess(self, action, *argv, stdin=None):
         stream = mock.MagicMock(buffer=io.BytesIO(stdin.encode('utf-8'))) if stdin is not None else None
         with mock.patch('sys.stdin', stream):
-            return run_cli('assess', action, '--home', str(self.home), *argv)
+            return run_cli('assess', action, '--home', self.home.as_posix(), *argv)
 
     def idea_text(self, slug):
         return (self.home / 'ideas' / f'{slug}.md').read_text(encoding='utf-8')
@@ -205,7 +205,8 @@ class RecordIdeaTest(HomeCase):
         """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
         argv = ('--slug', 'skill-stack', '--source', 'an opinion', '--verdict', 'reject', '--body', 'No.')
         for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
-            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = self.record(*argv)
             self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])
             if number == errno.ENOSPC:
@@ -324,7 +325,7 @@ class AdoptTest(HomeCase):
 
     def test_an_adopt_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
         only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
-        with mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+        with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
             code, out, err = self.adopt(*self.NEW, '--impact', '2', *EXPERIMENT)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])

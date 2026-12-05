@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import constants, nudge, records
-from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, result, run_cli, ts,
-                            write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
+from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
+                            ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
 HOOKS_FILE = Path(__file__).resolve().parents[1] / 'hooks' / 'hooks.json'
 PLUGIN_FILE = Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json'
@@ -252,8 +252,11 @@ class BackfillLineTest(NudgeCase):
     def test_a_denied_seen_mark_write_leaves_the_line_printing(self):
         """AC-30: the status command exits 0 and the nudge keeps printing."""
         self.transcript('a/b')
-        with mock.patch('pathlib.Path.write_bytes', side_effect=OSError(30, 'Read-only file system')):
-            self.assertIn('run in your own terminal: ', self.seen())
+        with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(30, 'Read-only file system')):
+            code, out, err = run_cli('backfill', '--status', '--home', self.home.as_posix(), '--data', self.data.as_posix(),
+                                     environ={'ANOMALY_PROJECTS': self.projects.as_posix()}, now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('run in your own terminal: ', out)
         self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
 
     def test_a_failed_run_prints_the_failed_line_with_a_one_line_reason(self):

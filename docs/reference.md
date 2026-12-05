@@ -734,11 +734,11 @@ Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `rev
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
 `call` id) and each denied observe batch. The plugin runs it after `measure` at session start and
 resume (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
-row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run are in the docstring of
+row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
 [`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
-last runs' counts and marks the failed records as seen; its output and the nudge line that reads
+last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a close that was denied is not
 rebuilt.
 
@@ -3044,10 +3044,10 @@ skills show the line unchanged and go on. The commands are `profile set`, every 
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of
 a command line that holds a character a person could not paste safely. On Windows the line is a
-PowerShell call, `& "<python path>" "<script>" <arguments>`: only the arguments meet the strict
+PowerShell call, `& '<python path>' '<script>' <arguments>` (single quotes, a `'` inside doubled): only the arguments meet the strict
 allow-list. A command that writes more than one home file (`assess record` with `adopt`, and each
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
-write probe); when one is denied it writes nothing and prints the line.
+write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
 ## Bundle commands
 

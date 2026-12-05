@@ -209,29 +209,34 @@ def denied_events(path):
         return
 
 
-def denied_calls(path):
-    """(call id, row, bundle) of each denied call in the transcript `path`, in file order, each id once; `row` is
-    None when build_row drops the call or a close bundle stopped at a step that is not a row step."""
-    for call_id, command, call_entry, _, text in denied_events(path):
+def scan_transcript(path):
+    """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle) of each
+    denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
+    stopped at a step that is not a row step. `batches` holds the batch text of each denied `observe apply`: the
+    `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
+    entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
+    calls, batches = [], []
+    for call_id, command, call_entry, writes, text in denied_events(path):
         matched = match_call(command)
         if matched:
             bundle = matched[2]
             keep = not bundle or stopped_at_a_row_step(bundle, text)
-            yield call_id, build_row(call_id, *matched[:2], call_entry) if keep else None, bundle
-
-
-def denied_batches(path):
-    """The batch text of each denied `observe apply` in the transcript `path`: the `content` of the last Write
-    to the call's `--file` path before it (a relative path is taken from the call entry's `cwd`), or None when
-    there is none (D-11)."""
-    for _, command, call_entry, writes, _ in denied_events(path):
+            calls.append((call_id, build_row(call_id, *matched[:2], call_entry) if keep else None, bundle))
         file_path = match_apply(command)
         if file_path:
             cwd = call_entry.get('cwd')
             if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
                 flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
                 file_path = flavor.normpath(flavor.join(cwd, file_path))
-            yield writes.get(path_key(file_path))
+            batches.append(writes.get(path_key(file_path)))
+    return calls, batches
+
+
+def scanned_transcript(scanned, path):
+    """scan_transcript(path), kept in the dict `scanned` so a run reads each transcript once."""
+    if path not in scanned:
+        scanned[path] = scan_transcript(path)
+    return scanned[path]
 
 
 # ---------- the command ----------
@@ -264,7 +269,7 @@ def entry_of(per, projects, path):
     return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': []})
 
 
-def rebuilt_rows(projects, home_rows, only=None, per=None):
+def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
     """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
@@ -274,11 +279,12 @@ def rebuilt_rows(projects, home_rows, only=None, per=None):
     known_keys = {key_of(row) for row in home_rows}
     found, rebuilt, not_rebuilt = [], set(), set()
     per = {} if per is None else per
+    scanned = {} if scanned is None else scanned
     for path in transcript_paths(projects):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for call_id, row, bundle in denied_calls(path):
+        for call_id, row, bundle in scanned_transcript(scanned, path)[0]:
             if row is None:
                 if call_id not in not_rebuilt:
                     entry['failed'].append(call_id)
@@ -302,22 +308,23 @@ def records_something(home, batch, today):
     return bool(changed or lens_records or lens_replaced or kind_record)
 
 
-def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None):
+def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
     Each failed commit line is printed to stderr and added to the list `failures`; the key (batch_key) of each
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
-    each, as for rebuilt_rows.
+    each, as for rebuilt_rows; so does `scanned`, the transcripts already read.
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per
+    scanned = {} if scanned is None else scanned
     for path in transcript_paths(projects):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, text in enumerate(denied_batches(path)):
+        for number, text in enumerate(scanned_transcript(scanned, path)[1]):
             try:
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')
@@ -534,8 +541,8 @@ def rebuild(args, environ, home):
             stamps = {path: stamp_of(path) for path in transcript_paths(projects)}
             changed = {path for path, stamp in stamps.items()
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
-            per = {}
-            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per)
+            per, scanned = {}, {}
+            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
@@ -547,7 +554,7 @@ def rebuild(args, environ, home):
                 print(line, file=sys.stderr)
                 failures.append(line)
                 line = None
-            rebuilt_batches(projects, home, args.today, failures, only=changed, per=per)
+            rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned)
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)

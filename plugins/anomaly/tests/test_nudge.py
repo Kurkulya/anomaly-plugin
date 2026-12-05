@@ -223,8 +223,8 @@ class BackfillLineTest(NudgeCase):
         return json.loads(out)['systemMessage'] if out else None
 
     def seen(self):
-        code, out, err = run_cli('backfill', '--status', '--home', str(self.home), '--data', str(self.data),
-                                 environ={'ANOMALY_PROJECTS': str(self.projects)}, now=NOW)
+        code, out, err = run_cli('backfill', '--status', '--home', self.home.as_posix(), '--data', self.data.as_posix(),
+                                 environ={'ANOMALY_PROJECTS': str(self.projects)}, now=NOW)   # forward slashes: a backslash is not pasteable (denied.pasteable)
         self.assertEqual((code, err), (0, ''))
         return out
 
@@ -255,9 +255,7 @@ class BackfillLineTest(NudgeCase):
         """AC-30: the status command exits 0 and the nudge keeps printing."""
         self.transcript('a/b')
         with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(30, 'Read-only file system')):
-            code, out, err = run_cli('backfill', '--status', '--home', self.home.as_posix(), '--data', self.data.as_posix(),
-                                     environ={'ANOMALY_PROJECTS': self.projects.as_posix()}, now=NOW)
-        self.assertEqual((code, err), (0, ''))
+            out = self.seen()
         self.assertIn('run in your own terminal: ', out)
         self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
 

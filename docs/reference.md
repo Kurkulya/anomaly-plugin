@@ -3237,7 +3237,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step.
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The pilot skill
 

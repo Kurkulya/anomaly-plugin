@@ -9,7 +9,7 @@ denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main tran
   feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
   session                from `--session`, else the `sessionId` of the call's entry
   date, ended            from the call entry's timestamp, in local time (what `worklog add` writes)
-  call                   the tool_use id; a later run skips every id already in home
+  call                   the tool_use id (`<id>#<n>` for the second and later CLI calls of one Bash call); a later run skips every id already in home
 
 No `started` and no `doc_bytes`. Each denied bundle call is its own row; bare `worklog add` calls collapse
 on feature + stage + ticket + session, also against the rows already in home (conduct retries the add).
@@ -353,7 +353,7 @@ def entry_of(per, projects, path):
     return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': [], 'calls': []})
 
 
-def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
+def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None, since=None):
     """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
@@ -368,7 +368,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for call_id, row, bundle, _ in scanned_transcript(scanned, path)[0]:
+        for call_id, row, bundle, _ in scanned_transcript(scanned, path, since)[0]:
             if row is False:   # its row was written by the worklog add that ran before the stop
                 continue
             if row is None:
@@ -389,7 +389,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
 
 
 def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=None, failures=None,
-                    uncommitted_paths=None):
+                    uncommitted_paths=None, since=None):
     """Write to LENS_TALLY_FILE in the data folder `data` the tally lines of each denied close bundle (tally_of),
     as `lens tally add` stores them (lens.tally_runs) plus `call: <tool_use_id>`, skipping each id already in the
     file. Then, for each session with such a call, sum its runs in the file (lens.sum_runs, as `lens tally sum`)
@@ -410,7 +410,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
         if only is not None and transcript not in only:
             continue
         entry = entry_of(per, projects, transcript)
-        for call_id, row, _, tally in scanned_transcript(scanned, transcript)[0]:
+        for call_id, row, _, tally in scanned_transcript(scanned, transcript, since)[0]:
             if tally is None:
                 continue
             try:
@@ -461,7 +461,7 @@ def records_something(checked):
 
 
 def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None,
-                    uncommitted_paths=None, applied_ids=None):
+                    uncommitted_paths=None, applied_ids=None, since=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
@@ -480,7 +480,7 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, (call_id, text) in enumerate(scanned_transcript(scanned, path)[1]):
+        for number, (call_id, text) in enumerate(scanned_transcript(scanned, path, since)[1]):
             if call_id in applied_ids:
                 entry['rebuilt'] += 1
                 continue
@@ -733,7 +733,7 @@ def rebuild(args, environ, home):
             for path in changed:
                 scanned_transcript(scanned, path, since)
                 os.utime(lock_path)   # a long run keeps its lock past the stale age (D-12)
-            rows, _, _= rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
+            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned, since)
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
@@ -747,8 +747,8 @@ def rebuild(args, environ, home):
                 line = None
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
-                            uncommitted_paths=pending, applied_ids=applied_ids)
-            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending)
+                            uncommitted_paths=pending, applied_ids=applied_ids, since=since)
+            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since)
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)

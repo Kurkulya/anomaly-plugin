@@ -62,8 +62,8 @@ from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from statistics import median
 
-from . import (addenda, alarm, digest, files, flags, gitrepo, observe, privacy, profile, records, scans, trends,
-               upstream, verdict, worklog)
+from . import (addenda, alarm, denied, digest, files, flags, gitrepo, observe, privacy, profile, records, scans,
+               trends, upstream, verdict, worklog)
 from .constants import (ADDENDA_DIR, ALARM_GUARDS, BASELINE_DAYS, COMMIT_SCOPE, EFFORTS, EXPERIMENT_CHECK_DAYS,
                         EXPERIMENT_CHECK_SESSIONS, FIXED_BY_SEPARATOR, GUARD_HELP, IMPACT_RANGE, PLUGIN_CODE,
                         QUALITY_GUARDS, RARE_EVENT_RULE, SESSION_KINDS, SHARED_GUARD_RULE, SIGHTING_MAX_CHARS,
@@ -316,11 +316,11 @@ def checked_addendum(context, anomaly, label, line, environ):
         raise RecordError(f'{label}: the addendum holds a character that is not printable (a control character or '
                           'a line or paragraph separator); write the rule as one plain line')
     line = line.strip()
-    for rule in scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home())):
-        regex = scans.deny_regex(rule)
-        if regex is not None and regex.fullmatch(line):
-            raise RecordError(f'{label}: the addendum is a whole command that the deny rule {rule} denies; '
-                              'write the rule in words')
+    rules = scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home()))
+    found = scans.denying_rules(line, rules)
+    if found:
+        raise RecordError(f'{label}: the addendum is a whole command that the deny rule {found[0]} denies; '
+                          'write the rule in words')
     return Addendum(addenda.addendum_path(context.home, part.name, part.agent), part.unit, line)
 
 
@@ -352,6 +352,20 @@ def remove_addendum(home, anomaly, path):
             observe.commit_home(home, [path], COMMIT_PREFIX + f'remove the addendum of {anomaly.signature}')]
 
 
+def require_writable(home, signatures, *extra):
+    """Before the first write of an action: probe the anomaly files of `signatures`, the index and the `extra` paths
+    (denied.require_writable), so a denied target leaves every file as it was."""
+    denied.require_writable([*(records.anomaly_path(home, signature) for signature in signatures),
+                             Path(home) / observe.INDEX_FILE, *extra])
+
+
+def addendum_files(home, anomalies, result):
+    """The addenda files a result writes: a revert removes the line of each anomaly whose fix names one."""
+    if result != 'revert':
+        return []
+    return [path for path in (addenda.addendum_file(home, anomaly) for anomaly in anomalies) if path is not None]
+
+
 # ---------- the subcommands ----------
 
 def run_plan(args, environ):
@@ -373,6 +387,7 @@ def run_effort(args, environ):
             raise RecordError(f'--set {pair!r}: write signature=effort, the effort one of {", ".join(EFFORTS)}')
         addenda.find(anomalies, signature).effort = effort
         changed.append(signature)
+    require_writable(home, changed)
     print('\n'.join(f'effort: {s} is {anomalies[s].effort}' for s in dict.fromkeys(changed)))
     print(observe.save_anomalies(home, args.today, anomalies, changed, COMMIT_PREFIX + 'set effort'))
     return 0
@@ -578,6 +593,7 @@ def run_declare(args, environ):
                      + '; until then the verdict stays inconclusive. Consider the guard interrupts, '
                        'and a number such as active minutes as the metric')
     lines += [f'tried before: {text}' for text in earlier]
+    require_writable(home, signatures)
     lines.append(observe.save_anomalies(home, today, anomalies, signatures,
                                         COMMIT_PREFIX + f'declare {", ".join(signatures)}'))
     lines.append(f'next: make the change, then record it with `calibrate fix --signature {anomaly.signature} '
@@ -659,6 +675,7 @@ def run_fix(args, environ):
             addenda.log_line(member, f'budget {day.isoformat()} · {budget}')
         if not records.is_date(member.experiment.check_by):
             member.experiment.check_by = (day + timedelta(days=EXPERIMENT_CHECK_DAYS)).isoformat()
+    require_writable(home, signatures, *([] if addendum is None else [addendum.path]))
     written = [] if addendum is None else write_addendum(home, anomaly, addendum)
     if experiment.skill:
         lines = [f'fixed: {", ".join(signatures)} · fixed_by {anomaly.fixed_by} · due after '
@@ -744,6 +761,8 @@ def run_verify(args, environ):
     if changes:
         lines.append(changes)
     lines.append(f'result: {found.result} ({found.reason})')
+    if found.result != 'inconclusive' or reason != trends.DUE_FOR_DECISION:
+        require_writable(context.home, signatures, *addendum_files(context.home, members, found.result))
     if found.result != 'inconclusive':
         removed = [line for member in members for line in write_result(context.home, member, found.result,
                                                                        found.reason)]
@@ -828,6 +847,7 @@ def run_decide(args, environ):
             if due != trends.DUE_FOR_DECISION and measurable(member):
                 raise RecordError(f'the numbers can still judge {member.signature}: run `calibrate verify` first')
     signatures = [member.signature for member in members]
+    require_writable(context.home, signatures, *addendum_files(context.home, members, args.result))
     removed = [line for member in members for line in write_result(context.home, member, args.result, reason)]
     print('\n'.join([f'decided: {", ".join(signatures)} result {args.result}{on_alarm}'
                      + ('; reopened' if args.result == 'revert' else '')] + removed))
@@ -845,6 +865,7 @@ def run_close(args, environ):
         if not anomaly.active:
             raise RecordError(f'anomaly {signature} is already {anomaly.status}')
         anomaly.status = status
+    require_writable(home, args.signature)
     print('\n'.join(f'closed: {s} is {status}' for s in args.signature))
     print(observe.save_anomalies(home, args.today, anomalies, args.signature,
                                  COMMIT_PREFIX + 'close ' + ', '.join(args.signature)))
@@ -860,6 +881,7 @@ def run_merge(args, environ):
     merged = records.merge_anomalies(kept, folded)
     if merged is not None:
         anomalies[kept.signature] = kept = merged
+    require_writable(home, [kept.signature, folded.signature])
     folded.status = 'wontfix'
     folded.sections.append((MERGED_HEADING, f'Merged into {kept.signature} on {args.today.isoformat()}.'))
     print(f'merged: {folded.signature} into {kept.signature} (seen {kept.occurrences} times, score {kept.score})')
@@ -886,6 +908,7 @@ def run_drop(args, environ):
     if not reason:
         raise RecordError(f'{label}: --reason is empty; say why the line goes, in one line')
     privacy.check_text(label, 'reason', reason, SIGHTING_MAX_CHARS)
+    require_writable(home, [anomaly.signature], path)
     addenda.log_line(anomaly, f'dropped {today.isoformat()} · {reason}')
     lines = remove_addendum(home, anomaly, path)
     lines.append(f'dropped: {anomaly.signature}; the result {experiment.result} stays')
@@ -979,12 +1002,12 @@ def register(commands, common):
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     folders = digest.folder_options()
 
-    def action(name, handler, help_text):
+    def action(name, handler, help_text, routed=True):
         parser = actions.add_parser(name, parents=[common, folders], help=help_text)
-        parser.set_defaults(handler=handler)
+        parser.set_defaults(handler=denied.routed(handler) if routed else handler)
         return parser
 
-    action('plan', run_plan, 'housekeeping and the open problems grouped by scope')
+    action('plan', run_plan, 'housekeeping and the open problems grouped by scope', routed=False)   # plan only reads
     effort = action('effort', run_effort, 'set the effort of anomalies')
     effort.add_argument('--set', action='append', required=True, help='signature=S|M|L (repeatable)')
     declare = action('declare', run_declare, 'record an experiment before the change')

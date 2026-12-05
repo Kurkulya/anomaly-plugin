@@ -3,6 +3,7 @@ ended}` (plus `started`, `doc_bytes`, `ticket`, `mode` when they apply) appended
 feature, stage and session are single tokens; when home is inside a git repository only that path is committed.
 `worklog start` keeps a start record in the data folder, never in home, that the next `add` for the same key and
 stage reads and consumes."""
+import argparse
 import contextlib
 import io
 import json
@@ -11,8 +12,9 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import addenda, cli
+from anomaly_loop import addenda, cli, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -212,6 +214,40 @@ class StartTest(WorklogCase):
         self.assertEqual(self.lines()[0]['started'], '2026-10-04 11:30')
         self.add_ok()
         self.assertNotIn('started', self.lines()[1])
+
+    def run_start_failing(self, error, platform):
+        """`worklog.run_start` with the data-folder write raising `error` and `sys.platform` as `platform`;
+        returns (exit code, stdout lines)."""
+        args = argparse.Namespace(home=str(self.home), data=str(self.data), key='workflow-build', stage='build',
+                                  ticket=None, now=EARLIER)
+        out = io.StringIO()
+        with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
+                mock.patch('sys.platform', platform), contextlib.redirect_stdout(out):
+            code = worklog.run_start(args, {})
+        return code, out.getvalue().splitlines()
+
+    def test_a_denied_data_write_on_posix_prints_the_not_recorded_line_then_asking_and_addenda_and_exits_0(self):
+        """AC-3, AC-5 (D-23): errno 1, 13 and 30 (EPERM, EACCES, EROFS)."""
+        addenda.append_line(addenda.addendum_path(self.home, 'build'), 'Run the unit tests first.', 'slow-run',
+                            '0a1b2c3d')
+        write_experiment_anomaly(self.home, 'slow-run')
+        for number in (1, 13, 30):
+            with self.subTest(errno=number):
+                code, out = self.run_start_failing(OSError(number, 'denied'), 'linux')
+                self.assertEqual(code, 0)
+                self.assertEqual(out[:2], ['start: workflow-build build not recorded (data folder is read-only); '
+                                           'this row gets no start time', self.ASKING])
+                self.assertTrue(any('Run the unit tests first.' in line for line in out[2:]), out)
+
+    def test_a_denied_data_write_on_win32_raises_on_to_the_caller(self):
+        """AC-5 (D-35): Windows has no sandbox, so errno 13 there is a real error."""
+        with self.assertRaises(OSError):
+            self.run_start_failing(OSError(13, 'denied'), 'win32')
+
+    def test_another_oserror_raises_on_to_the_caller(self):
+        """AC-5: errno 5 (EIO) is not a denied write."""
+        with self.assertRaises(OSError):
+            self.run_start_failing(OSError(5, 'io error'), 'linux')
 
     def start_file(self):
         return self.data / 'worklog-starts.jsonl'

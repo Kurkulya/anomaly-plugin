@@ -7,10 +7,12 @@ import os
 import re
 import subprocess
 import tempfile
+import types
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from unittest import mock
 
-from anomaly_loop import cli, digest, files, gitrepo, profile, records
+from anomaly_loop import cli, denied, digest, files, gitrepo, profile, records
 
 SID = '11111111-aaaa-bbbb-cccc-000000000001'
 TICKET_KEY = profile.ticket_key_pattern(profile.Profile(values={}, exists=False))
@@ -23,6 +25,19 @@ def run_cli(*argv, environ=None, now=NOW):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = cli.main(list(argv), environ={} if environ is None else environ, now=now)
     return code, out.getvalue(), err.getvalue()
+
+
+@contextlib.contextmanager
+def posix_terminal(folder='/home/u/work/app'):
+    """`sys.platform`, `denied.os`, the current folder, the interpreter and `denied.ENTRY` as a POSIX machine with
+    `folder` has them, so the terminal route of a denied write is proved on any OS (sandbox-review-fixes ticket 03,
+    D-28). Only `denied` sees `folder`, through `denied.os.getcwd()`, and the interpreter and script paths, through
+    `denied.sys.executable` and `denied.ENTRY`: the rest of the command still runs in the real current folder."""
+    posix = types.SimpleNamespace(**{**vars(os), 'name': 'posix', 'getcwd': lambda: folder})
+    with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', posix), \
+            mock.patch.object(denied.sys, 'executable', '/usr/bin/python3'), \
+            mock.patch.object(denied, 'ENTRY', PurePosixPath('/opt/anomaly/scripts/anomaly.py')):
+        yield
 
 
 PLUGIN = Path(__file__).resolve().parent.parent

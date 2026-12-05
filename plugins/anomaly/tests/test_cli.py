@@ -49,8 +49,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2.
     ACTOR_BUDGETS = {
-        'main': {'budget': 164131, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 167470, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -58,7 +59,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 44371, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 45000, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -1590,6 +1591,22 @@ class ConductSkillTest(unittest.TestCase):
                                                           re.escape('`git -C <main> worktree add <wt> <branch>`')],
                             'no Start sentence re-adds a worktree for an existing branch with no -b')
 
+    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_exitworktree_keep_before_the_unit_writes(self):
+        """Unit-folder-readonly-in-worktree AC-1: after EnterWorktree the unit folder is read-only, so conduct leaves
+        the integration worktree with ExitWorktree (action keep) before its unit-folder writes and enters it again
+        by the same name for the next merge."""
+        sentences = rule_sentences(self.text().replace('`', ''))
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'ExitWorktree.*\bkeep\b.*(<unit>|log add)'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
+                            'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*ExitWorktree'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree after the git switch of step 3')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"EnterWorktree.*Merge step 1.*ExitWorktree.*after Merge step 5, before build's Close"],
+                            "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*ExitWorktree|ExitWorktree.*Merge step 3 conflict.*git merge --abort'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree on a Merge step 3 conflict after git merge --abort')
+
 
 class PilotSkillTest(unittest.TestCase):
     """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""
@@ -2899,6 +2916,32 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
         assert_one_sentence(self, sentences, [r'\bReleases will be signed\b', r'\btags?\b', r'\buntil the first one\b', r'\bpin a commit\b'],
                             'no README sentence says releases will be signed tags and to pin a commit until the first one')
+
+
+class OwnTerminalLineSkillTest(unittest.TestCase):
+    """Sandbox-fence-design ticket 02 (D-17), sandbox-review-fixes ticket 06 (AC-9, D-10): a `run in your own terminal:`
+    line is a denied write that the skill shows unchanged; it waits until the user says they ran it when a later step
+    needs the write, and goes on otherwise. Key words inside one sentence of `rule_sentences`, backticks removed. The
+    rule is two sentences (a `;` ends one): the line shown unchanged, then the wait and the go-on in one sentence."""
+    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b')
+    WAIT = (r'\blater step\b', r'\bwait\b', r'\buntil the user says\b', r'\bran it\b')
+    GO_ON = (r'\botherwise\b', r'\b(?:go|goes) on\b')
+
+    def check(self, skill, extra, wait_extra=()):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
+                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged')
+        assert_one_sentence_of_text(self, text, (*self.WAIT, *wait_extra, *self.GO_ON),
+                                    f'no sentence of {skill} SKILL.md waits until the user says they ran the line before a later step that needs the write, and otherwise goes on')
+
+    def test_calibrate_waits_for_a_declare_write_before_fix_or_verify_and_otherwise_goes_on(self):
+        self.check('calibrate', (r'\bsandbox denied\b',), (r'\bdeclare\b', r'\bfix\b', r'\bverify\b'))
+
+    def test_assess_waits_for_the_own_terminal_write_a_later_step_needs_and_otherwise_goes_on(self):
+        self.check('assess', (r'\bstarts with\b',))
+
+    def test_setup_waits_for_a_denied_write_a_later_step_needs_and_otherwise_goes_on(self):
+        self.check('setup', (r'\bsandbox denied\b',))
 
 
 if __name__ == '__main__':

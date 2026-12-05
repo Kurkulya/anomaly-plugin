@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from tests.fixtures import SID, GitFixture, run_cli, write_text
 from tests.test_ticket import TICKET_TEXT
@@ -67,6 +68,21 @@ class BuildStartTest(BundleCase):
         self.assertLess(ports, shown)
         self.assertEqual(len(self.jsonl(self.data, 'worklog-starts.jsonl')), 1)
         self.assertEqual(self.read_ticket(), TICKET_TEXT)
+
+
+class BuildStartDeniedTest(BundleCase):
+    def test_goes_on_to_ports_and_ticket_show_after_a_denied_worklog_start(self):
+        """AC-4 (D-29): review start shares the step and is not tested again."""
+        path = self.write_ticket()
+        error = OSError(30, 'Read-only file system')
+        with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
+                mock.patch('sys.platform', 'linux'):
+            code, out, err = run_cli('build', 'start', path, '--feature', 'unit', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        started, ports, shown = self.positions(out, 'start: unit build not recorded', 'port implementer',
+                                               'Status: ready-for-agent')
+        self.assertLess(started, ports)
+        self.assertLess(ports, shown)
 
 
 class BuildVerifyTest(BundleCase):

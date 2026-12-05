@@ -25,9 +25,10 @@ import hashlib
 import re
 import unicodedata
 from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from . import addenda, ideas, observe, paths, privacy, profile, records, verdict
+from . import addenda, denied, ideas, observe, paths, privacy, profile, records, verdict
 from .constants import (ASSESS_DEFAULT_IMPACT, ASSESS_DEFAULT_SCOPE, COMMIT_SCOPE, GUARD_HELP, LINK_DIGEST_LENGTH,
                         LINK_TRACKING_PARAMS, LINK_TRACKING_PREFIXES, NUDGE_MIN_SCORE, PARAGRAPH_MAX_CHARS,
                         SIGHTING_MAX_CHARS, TEXT_KEY_LENGTH, TEXT_KEY_PREFIX, UNKNOWN_REPO)
@@ -254,6 +255,8 @@ def run_record(args, environ):
         raise RecordError(f'idea {idea.slug}: ' + '; '.join(problems))
     paths_written = []
     if written is not None:
+        denied.require_writable([records.anomaly_path(home, written.signature), Path(home) / observe.INDEX_FILE,
+                                 ideas.idea_path(home, idea.slug)])
         paths_written = observe.write_anomalies(home, today, {a.signature: a for a in anomalies}, [written.signature])
         print(f'anomaly file: {paths_written[0]}')
     paths_written.append(ideas.write_idea(home, idea))
@@ -325,4 +328,4 @@ def register(commands, common):
     adopt.add_argument('--guard',
                        help=GUARD_HELP)
     adopt.add_argument('--check-by', dest='check_by', help='date; leave blank: it is set when the fix is made')
-    record.set_defaults(handler=run_record)
+    record.set_defaults(handler=denied.routed(run_record))

@@ -1,11 +1,15 @@
+import errno
+import os
 import re
+import shlex
 import shutil
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from unittest import mock
 
-from anomaly_loop import constants, frontmatter, ports, profile
-from tests.fixtures import run_cli
+from anomaly_loop import constants, denied, frontmatter, ports, profile
+from tests.fixtures import posix_terminal, run_cli
 
 FULL = r"""---
 # comment lines are ignored
@@ -251,7 +255,7 @@ class ProfileSetTest(unittest.TestCase):
         self.path = self.home / 'profile.md'
 
     def set(self, key, value):
-        return run_cli('profile', 'set', key, value, '--home', str(self.home))
+        return run_cli('profile', 'set', key, value, '--home', self.home.as_posix())
 
     def test_set_writes_one_key_creating_the_file_from_the_template_and_keeping_its_comments(self):
         """AC-7, D-29."""
@@ -269,6 +273,123 @@ class ProfileSetTest(unittest.TestCase):
         loaded = profile.load_profile(self.home)
         self.assertEqual((loaded.values['tracker'], loaded.values['mr_tool']), ('a board in the tool', 'gh'))
         self.assertIn('# How branches are named.', self.path.read_text(encoding='utf-8'))
+
+    def test_a_denied_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+                python, entry = denied.sys.executable, str(denied.ENTRY)
+            self.assertFalse(self.path.exists())
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                argv = ['profile', 'set', 'tracker', 'a board', '--home', self.home.as_posix()]
+                quoted = 'cd /home/u/work/app && ' + shlex.join([python, entry, *argv])
+                self.assertEqual(line, denied.PREFIX + quoted)
+
+    def test_on_posix_the_terminal_line_quotes_a_current_folder_with_a_space(self):
+        """AC-7 (D-3): the folder is shlex-quoted after `cd`."""
+        with posix_terminal('/home/u/my work'), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith(denied.PREFIX + "cd '/home/u/my work' && "), out)
+        self.assertNotIn('note:', out)   # a one-line command has no line-count note
+
+    def test_on_windows_a_denied_write_is_an_error_and_prints_no_terminal_line(self):
+        """AC-6 (D-2): Windows has no sandbox, so errno 1, 13 and 30 keep `anomaly: <message>` and exit 2."""
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS):
+            with self.subTest(errno=number), mock.patch('sys.platform', 'win32'), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_or_backslash_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9): `shlex.join` quoting is not safe in fish, so an ASCII `'` or `\\` is refused."""
+        for value in ("it's", 'a\\b'):
+            with self.subTest(value=value), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', value)
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_or_backslash_in_the_current_folder_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9 Amended): the folder that the `cd` prefix quotes gets the same refusal."""
+        for folder in ("/home/o'x", '/home/a\\b'):
+            with self.subTest(folder=folder), posix_terminal(folder), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_in_the_interpreter_or_script_path_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9 Amended): the interpreter path and the script path in the line get the same refusal."""
+        for owner, name, value in ((denied.sys, 'executable', "/home/o'x/bin/python3"),
+                                   (denied, 'ENTRY', PurePosixPath("/home/o'x/scripts/anomaly.py"))):
+            with self.subTest(patched=name), posix_terminal(), mock.patch.object(owner, name, value), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
+        """F4 (AC-26): an ESC or a carriage return could hide part of the line a person pastes."""
+        for value in ('a board\x1b[2K', 'a board\r'):
+            with self.subTest(value=value), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', value)
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_a_tab_in_an_argument_is_not_pasteable_and_a_newline_is(self):
+        """D-9 (Amended, latest): a tab can hide a gap in the pasted line and is refused; a newline stays allowed."""
+        with posix_terminal():
+            for value, expected in (('a board', True), ('a board\nmore', True), ('a\tboard', False)):
+                with self.subTest(value=value):
+                    self.assertEqual(denied.pasteable(['profile', 'set', 'tracker', value]), expected)
+
+    def test_a_denied_profile_set_with_a_multi_line_value_still_prints_the_terminal_line(self):
+        """D-9 (Amended, latest): a multi-line `models` value is routed, not refused."""
+        with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('models', 'orchestrate: a\nreview: b')
+        self.assertEqual((code, err), (0, ''))
+        prefix = denied.PREFIX + 'cd /home/u/work/app && '
+        self.assertTrue(out.startswith(prefix), out)
+        note = 'note: the command above spans 2 lines; paste all of them'
+        self.assertTrue(out.endswith('\n' + note + '\n'), out)
+        words = shlex.split(out[:-len(note)].strip()[len(prefix):])
+        self.assertEqual(words[words.index('--home') - 1], 'orchestrate: a\nreview: b')
+
+    def test_a_denied_write_whose_current_folder_was_deleted_keeps_the_original_error_and_exit_2(self):
+        """os.getcwd() raises FileNotFoundError there; the anomaly: line names the denied write, not the folder."""
+        with posix_terminal(), mock.patch.object(denied.os, 'getcwd', side_effect=FileNotFoundError(errno.ENOENT, 'gone')), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'denied here')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual(code, 2)
+        self.assertIn('denied here', err)
+        self.assertNotIn('gone', err)
+        self.assertNotIn('run in your own terminal:', out)
+
+    def test_an_existing_read_only_target_is_refused_by_require_writable(self):
+        target = self.home / 'x.md'
+        target.write_text('x', encoding='utf-8')
+        target.chmod(0o444)
+        self.addCleanup(target.chmod, 0o644)
+        if os.access(target, os.W_OK):
+            self.skipTest('the process can write a read-only file')
+        with self.assertRaises(PermissionError):
+            denied.require_writable([target])
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

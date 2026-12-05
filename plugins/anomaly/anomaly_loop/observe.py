@@ -325,15 +325,39 @@ def save_anomalies(home, today, anomalies, changed, message):
     return commit_home(home, write_anomalies(home, today, anomalies, changed), message)
 
 
+def check_batch(home, batch, today):
+    """Validate the batch against home and work out what it would record, writing nothing: (anomalies, sightings,
+    lenses, kind) with the results of record_sightings, record_lenses and record_kind ((None, None) for no kind).
+    A refused record (a lens line with a smaller count among them) raises RecordError."""
+    anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
+    sightings = record_sightings(anomalies, batch.sightings, today.isoformat())
+    lenses = record_lenses(home, batch.lenses)
+    kind = record_kind(home, batch.kind) if batch.kind else (None, None)
+    return anomalies, sightings, lenses, kind
+
+
+def lens_kind_paths(home, lens_written, kind_record):
+    """The lens file and the session kinds file of home, each when its flag says a record was written to it."""
+    return [Path(home) / name for name, wrote in ((LENSES_FILE, lens_written),
+                                                  (SESSION_KINDS_FILE, kind_record)) if wrote]
+
+
+def batch_paths(home, checked):
+    """The paths apply_batch writes for `checked`, the result of check_batch (call it before applying): the
+    changed anomalies, the index, then the lens and session kinds files when they get a record."""
+    _, (_, changed, _), (lens_records, lens_replaced, _), (kind_record, _) = checked
+    anomaly_files = [records.anomaly_path(home, signature) for signature in dict.fromkeys(changed)]
+    return anomaly_files + [Path(home) / INDEX_FILE] + lens_kind_paths(home, bool(lens_records or lens_replaced),
+                                                                      kind_record)
+
+
 def apply_batch(home, batch, today):
     """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
     A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
     if batch.empty:
         return ['nothing to record']
-    anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
-    lines, changed, counted = record_sightings(anomalies, batch.sightings, today.isoformat())
-    lens_records, lens_replaced, lens_lines = record_lenses(home, batch.lenses)
-    kind_record, kind_line = record_kind(home, batch.kind) if batch.kind else (None, None)
+    anomalies, (lines, changed, counted), (lens_records, lens_replaced, lens_lines), (kind_record, kind_line) = \
+        check_batch(home, batch, today)
 
     written = write_anomalies(home, today, anomalies, changed)
     if lens_replaced:
@@ -344,8 +368,7 @@ def apply_batch(home, batch, today):
     lens_written = bool(lens_records or lens_replaced)
     if kind_record:
         records.append_session_kind(home, kind_record)
-    written += [Path(home) / name for name, wrote in ((LENSES_FILE, lens_written),
-                                                       (SESSION_KINDS_FILE, kind_record)) if wrote]
+    written += lens_kind_paths(home, lens_written, kind_record)
 
     ranked = records.ranked(anomalies.values())
     lines += lens_lines + ([kind_line] if kind_line else [])

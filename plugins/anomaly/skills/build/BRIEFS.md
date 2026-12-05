@@ -6,6 +6,7 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Code a `look` AC proves is kept from it; code a `behaviour` AC proves is rebuilt under the red test. [AC-20]
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why. [N7]
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before you write a helper of your own. [I11]
+- Fence card: <the card text>, passed as text and never saved to a file. [AC-22, D-18]
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change. No debug leftovers (prints, commented-out code) in the final diff.
 - A behaviour no AC, `D-n` or `Amended` line states is not written: report it as an open question. [D-3] On a bad existing pattern, do not copy it: ask "mirror or improve?" as an open question.
 - Run only the tests you touched or added; never the full suite or e2e: the main window runs them once. Do not pre-run what the commit hook runs. Report how many times you ran tests and type-checks. [I12]
@@ -19,4 +20,5 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict, I38).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, report the new tip. [P8]
 - Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: at most 200 words (each change with `file:line`, test and gate results, open questions); put anything longer in <scratchpad>/report-<NN>.md and name the file. [I13, D-5, D-40]
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop. [AC-23, D-4, D-30]
 - Fix round: fix these review findings in the diff `<integration>...<ticket tip>`: <findings>. [AC-17] Every fix brief carries the partial-staging recipe, in a worktree or not: write the hunks to a patch file with the Write tool, run `git apply --cached <patch file>`, then check `git diff --cached`.

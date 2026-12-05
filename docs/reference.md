@@ -140,7 +140,7 @@ Without a profile the skills still run and say once which keys are missing. A pr
 not UTF-8 text is read as empty, and that line says so. Copy the template to
 `<home>/profile.md` and replace the placeholder values, or let `anomaly:setup` fill it (see The
 setup skill). `profile set <key> '<value>'` writes one key, made from the template on first use; it
-prints nothing on success and refuses a bad key or value with exit 2. The checks are `check_setting`
+prints nothing on success and refuses a bad key or value with exit 2; a write the sandbox denies prints the `run in your own terminal:` line instead (see Denied writes). The checks are `check_setting`
 in `plugins/anomaly/anomaly_loop/profile.py` and `refuse_ports_problems` in
 `plugins/anomaly/anomaly_loop/profile_set.py`.
 
@@ -475,9 +475,10 @@ Everything under `home`:
 | `INDEX.md` | the ranked backlog, written by `observe` and rewritten by `assess record`; do not edit by hand |
 | `metrics.jsonl` | one row per main session: counts, normalized shapes and identifiers only |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
+| `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
-| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket` and `mode` when they apply; written by `worklog add` |
+| `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
 | `profile.md` | the profile (see above) |
 | `repos/<repo>.md` | optional: the personal override file of one repository: commands, base branch, app facts, risk patterns and port adapters (see Ports and the repo layer); never committed to that repository |
@@ -635,8 +636,8 @@ identifiers, never the text of your work. The scan is incremental; `measure --fu
 everything (also needed after `ticket_key` changes). The skill is `anomaly:measure`; run it
 first, because the digest and `calibrate` read these rows (`calibrate` runs it for you).
 
-The plugin also runs `measure --quiet` on its own: an async start hook in
-`plugins/anomaly/hooks/hooks.json` runs it at the start of a new session, and `conduct` runs it
+The plugin also runs `measure --quiet` on its own: an async hook in
+`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` (neither waits for the other), and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
@@ -721,6 +722,25 @@ After the `subagent seconds` lines, the summary prints one `not measured:` line 
 `skipped_entries` and `skipped_spawns` of all rows add up to more than 0, for example
 `not measured: 3 assistant entries without model or usage, 2 spawns without .meta.json`. Rows
 without the fields add 0, and the line is left out when both sums are 0.
+
+### backfill
+
+```
+python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <dir>] [--quiet] [--status]
+```
+
+Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `review close` or
+`observe apply` call fails and its record is lost. `backfill` rebuilds those records from the
+session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
+`call` id) and each denied observe batch. The plugin runs it with `measure` at session start and
+resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
+row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
+[`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
+[ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
+transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
+last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
+the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
+in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id.
 
 ### observe
 
@@ -974,16 +994,22 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 ```
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
-resume or clear). In the first session of an ISO week it prints one line when an open problem
+resume or clear; a second group, `startup|resume`, starts `measure` and `backfill` together, neither waiting for the other). In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
-It uses no model: the line is a JSON `systemMessage`, which is shown to you and not added to
-the model's context (plain output from a start hook would be). The hook gets `home` and the data
+At every start, whatever the week, it first adds a backfill line from the status `backfill` keeps in home
+(the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
+records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`) while there are any;
+nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
+`backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
+failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
+It uses no model: the backfill line, then one space, then the weekly line (when both exist) are one JSON
+`systemMessage`, which is shown to you and not added to the model's context (plain output from a start hook would be). The hook gets `home` and the data
 folder from `CLAUDE_PLUGIN_OPTION_HOME` and `CLAUDE_PLUGIN_DATA`, which Claude Code sets for hook
 processes, and starts `python` from the `PATH` without a shell. On a system where the command is
-only `python3`, change all three `command` values (the nudge, the `measure` run and the subagent
-Bash check) in `plugins/anomaly/hooks/hooks.json`.
+only `python3`, change all four `command` values (the nudge, the `measure` and `backfill` runs and the
+subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -1026,7 +1052,9 @@ python plugins/anomaly/scripts/anomaly.py calibrate usage   --home <dir> [--pct 
 
 Every action also takes the `--data`, `--user-config` and `--plugin-root` options of `digest`.
 Every action that writes regenerates `INDEX.md` and, when `home` is in a git repository,
-commits only the files it wrote, with `chore(anomaly): calibrate <what>`.
+commits only the files it wrote, with `chore(anomaly): calibrate <what>`. Every action but
+`plan`, which only reads, answers a write the sandbox denies with the `run in your own terminal:`
+line (see Denied writes).
 
 **Plan.** First the housekeeping, each list from the digest section that owns it:
 near-duplicates (merge), stale anomalies (`close --stale`), experiments due (verify) and unused plugin
@@ -1385,6 +1413,10 @@ python plugins/anomaly/scripts/anomaly.py upstream tuning <signature> --home <di
   nothing. `--create` opens the issue from the file and prints its link. Either one logs
   `upstream <date> · <number>` under the anomaly's `## Addenda log` and commits it; after that,
   `--comment` and `--create` are refused (exit 2). On the core default both flags are refused.
+- A write the sandbox denies prints the `run in your own terminal:` line (see Denied writes).
+  The one exception: when the log line cannot be written after `--comment` or
+  `--create` sent the report, the command exits 2 with a line that says the issue was already sent,
+  because the pasted command would send it a second time.
 - With a plugin checkout (the plugin folder is a git checkout of its own, or `plugin_repo`
   names one) both commands print `a plugin checkout is set: fix it through an MR` and exit 1
   with nothing written; see The fork lane.
@@ -1436,6 +1468,8 @@ python plugins/anomaly/scripts/anomaly.py assess record --home <dir> --slug <slu
   for the record, and the open anomalies by score. Like `observe list`, it prints the
   missing-profile line first, and last the addenda of assess and of `anomaly:digest` (see
   Addenda files).
+- `record` answers a write the sandbox denies with the `run in your own terminal:` line (see
+  Denied writes).
 - Text options have a `-file` twin that reads a UTF-8 file (the skill uses it so that quotes in
   the text cannot break the command line); give one of the two. `-` reads standard input.
 - `record` refuses an input whose key is already used by an idea with another slug, and refuses
@@ -2014,7 +2048,8 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     branch, so it adds nothing to What changed; How to review lists each one).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
-    follow as `missing: AC-4`.
+    follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
+    `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
     `finish.md` (written by `mr finish`), marked `(finish)`.
@@ -2079,7 +2114,7 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
   is tried once, and a failed call prints the tool's message (exit 2).
-  TODO(VK, revisit 2026-12-01): verify mr put, ready and show against a live gitlab.com project
+  TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
 - **put.** Reads the title from the first `Title:` line of the body file (`mr-body.md`, or the sibling
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
   it; a missing file says to run `mr body` first. With no `MR:` line in the MR file it opens a draft MR
@@ -2137,8 +2172,9 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   the MR state and source branch, not `-d`, which also deletes an unmerged branch while its
   remote-tracking ref exists. An open or closed MR, an MR of another source branch, no `Ready:`
   line, no `MR:` line, no local branch of that name, the `mr` port on its core default or no
-  `origin` delete nothing and exit 0. A failed `worktree remove` or a refused `-d` keeps the branch,
-  prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
+  `origin` delete nothing and exit 0. A `worktree remove` that fails with `Read-only file system`
+  (the sandbox) prints that the record is left to the harness sweep and still runs `-d`; any other
+  failed `worktree remove` or a refused `-d` keeps the branch, prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
   its line (exit 2) and the next unit still runs. The remote branch is left to the repository's setting that deletes head branches.
   `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
   you say the MR is merged.
@@ -2463,7 +2499,7 @@ in all). It pins no model and keeps the same limits.
 | `anomaly:survey` | one research or probe task a skill hands it: web searches and fetches, repository reads, commands; tools Read, Grep, Glob, Bash, Write, WebSearch and WebFetch; model role `survey`; writes only to the output path and the other paths its task names, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
-| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave, the ticket branch tip with no merge, or `stop: no Agent tool`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree and the "last review" value `conduct` passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool and hands back a close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` or, told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`, the ticket branch tip with no merge, or `stop: no Agent tool`, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value and the fence card text `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
@@ -2890,7 +2926,10 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
   in the data folder (see Configuration for how it is found; throwaway, never home) and prints
-  `start: <key> <stage> <time>`, then the **asking rule** as one `asking:` line (`ASKING_LINE` in
+  `start: <key> <stage> <time>` (when the data folder refuses the write with errno 1, 13 or 30 on
+  POSIX, it prints `start: <key> <stage> not recorded (data folder is read-only); this row gets no
+  start time` instead and goes on, exit 0; native Windows and any other error keep `anomaly: <message>`,
+  exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then the addenda of the skill named by the stage and of the
   agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the
@@ -2980,6 +3019,38 @@ Write tool, and passes that path to `observe apply --file`, `assess --source-fil
 The data folder is not used for these files: an installed plugin's data folder lies under the plugins
 folder, and a guard hook may refuse every Write tool call there.
 
+### preflight
+
+```
+python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <folder>]
+```
+
+Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
+write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
+pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
+readable deny rule matches as text. It runs no command of the repo. In no git repository it still
+runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
+`not checked:`. The lines, the probes, the
+deny-rule sources and the `not checked:` lines are in the docstring of
+[`preflight.py`](../plugins/anomaly/anomaly_loop/preflight.py); the reasons are in
+[ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `anomaly:conduct` runs it
+once at its start and passes the card in each runner brief, the runner passes it into the briefs
+of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
+runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
+returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
+
+### Denied writes
+
+A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
+the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
+line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
+skills show the line unchanged, wait until the user says they ran it when a later step needs the write, and otherwise go on. The commands are `profile set`, every `calibrate`
+action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
+the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.platform` is `win32`), which has no sandbox, so the route could only hide a real error such as a locked file (`denied.is_sandbox_denied` decides). `denied.py` owns the line, its quoting and its refusal of
+a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. An argument with a newline is allowed, and a tab is refused; a line that spans several lines is followed by `note: the command above spans <n> lines; paste all of them`, and a current folder that no longer exists keeps the `anomaly:` line and exit 2. A command that writes more than one home file (`assess record` with `adopt`, and each
+`calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
+write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line. `upstream` with `--create` or `--comment` runs that probe on the anomaly's file and on the index first, before it sends anything, so a denied home prints the line and sends nothing; a log write that still fails after the send keeps exit 2 naming the issue.
+
 ## Bundle commands
 
 ```
@@ -3005,7 +3076,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
-raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again; the skill stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
+raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. If only a denied write (a line `anomaly: [Errno 1|13|30]`, the set of `denied.py` `DENIED_ERRNOS`) at `worklog add` or `lens tally add` stopped it, the skill prints once `record deferred to backfill: <bundle>` and goes on; after any other failure, a denied write at `ticket result` or `ticket reviewed` too, it stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
@@ -3023,10 +3094,11 @@ The lines below are the help text of the parser, one line per command, with the 
 its name.
 
 - `measure`: scan transcripts into per-session metrics under home
+- `backfill`: rebuild work-unit rows and observe batches that a sandboxed call could not write, from the session transcripts
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
-- `nudge`: print the once-a-week reminder as a user-only message (for the hook)
+- `nudge`: print the backfill line and the once-a-week reminder as a user-only message (for the hook)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
@@ -3050,6 +3122,7 @@ its name.
 - `build start|verify|close`: bundles of the build skill: start, verify, close
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
+- `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.
@@ -3164,7 +3237,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step.
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The pilot skill
 

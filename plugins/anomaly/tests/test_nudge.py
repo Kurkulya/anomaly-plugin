@@ -3,9 +3,11 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import constants, nudge, records
-from tests.fixtures import NOW, context, metrics_row, run_cli, write_anomaly_with, write_build_skills_profile, write_metrics_rows
+from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
+                            ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
 HOOKS_FILE = Path(__file__).resolve().parents[1] / 'hooks' / 'hooks.json'
 PLUGIN_FILE = Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json'
@@ -181,21 +183,143 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual(sorted(p.name for p in self.home.rglob('*')), before)
 
 
+class BackfillLineTest(NudgeCase):
+    """AC-14 to AC-17, AC-30, AC-31 (D-33, D-34, D-36): the line from the status `backfill` keeps in home,
+    printed at every session start, before the weekly line."""
+    NOT_REBUILT = 'anomaly: backfill found {} failed records it could not rebuild — run backfill --status'
+    # backfill stores its first run's clock as `since` and skips older calls; the calls of ts() are of October 2026.
+    BEFORE_ALL_CALLS = datetime(2026, 9, 1, tzinfo=timezone.utc)
+
+    def setUp(self):
+        super().setUp()
+        self.projects = self.root / 'projects'
+        self.calls = 0
+
+    def transcript(self, *sessions, name=SID):
+        """Write one denied `worklog add` per entry of `sessions` (its --session value) to the transcript file
+        `name` and run `backfill`."""
+        entries = []
+        for session in sessions:
+            self.calls += 1
+            call_id, minute = f'c-{self.calls}', self.calls
+            command = f'anomaly worklog add --feature demo --stage build --ticket 0{minute} --session {session}'
+            entries += [assistant(ts(minute), 'm-' + call_id, tools=[(call_id, 'Bash', {'command': command})],
+                                  sessionId=SID),
+                        result(ts(minute, second=30), call_id, "anomaly: [Errno 30] Read-only file system: '/h/w'",
+                               is_error=True)]
+        write_jsonl(self.projects / 'C--Work-demo' / f'{name}.jsonl', entries)
+        self.assertEqual(self.backfill()[0], 0)
+
+    def backfill(self, *extra):
+        return run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.data), *extra,
+                       environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.BEFORE_ALL_CALLS)
+
+    def run_nudge(self):
+        return run_cli('nudge', '--home', str(self.home), '--data', str(self.data), now=NOW)
+
+    def message(self):
+        code, out, err = self.run_nudge()
+        self.assertEqual((code, err), (0, ''))
+        return json.loads(out)['systemMessage'] if out else None
+
+    def seen(self):
+        code, out, err = run_cli('backfill', '--status', '--home', self.home.as_posix(), '--data', self.data.as_posix(),
+                                 environ={'ANOMALY_PROJECTS': str(self.projects)}, now=NOW)   # forward slashes: a backslash is not pasteable (denied.pasteable)
+        self.assertEqual((code, err), (0, ''))
+        return out
+
+    def test_rebuilt_rows_add_no_line(self):
+        """AC-15."""
+        self.transcript(SID)
+        self.assertIsNone(self.message())
+
+    def test_records_not_rebuilt_print_the_line_at_every_start_until_backfill_status_is_run(self):
+        """AC-16, AC-30: the weekly marker does not limit it; the seen mark stops it; a new failure prints again."""
+        self.transcript('a/b', 'c/d')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
+        self.assertIn('backfill: 2 failed records not rebuilt', self.seen())
+        self.assertIsNone(self.message())
+        self.transcript('a/b', 'c/d', 'e/f')
+        self.assertTrue(self.message().startswith('anomaly: backfill found '), 'a new failure prints again')
+
+    def test_after_the_seen_mark_the_line_counts_only_the_new_failures(self):
+        """The nudge count is the failures not yet seen; `backfill --status` still prints the full count."""
+        self.transcript('a/b', 'c/d')
+        self.seen()
+        self.transcript('e/f', name='other')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
+        self.assertIn('backfill: 3 failed records not rebuilt', self.seen())
+
+    def test_a_denied_seen_mark_write_leaves_the_line_printing(self):
+        """AC-30: the status command exits 0 and the nudge keeps printing."""
+        self.transcript('a/b')
+        with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(30, 'Read-only file system')):
+            out = self.seen()
+        self.assertIn('run in your own terminal: ', out)
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
+
+    def test_a_failed_run_prints_the_failed_line_with_a_one_line_reason(self):
+        """AC-17."""
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        write_build_skills_profile(self.home)
+        repo.write('README.md', 'x\n')
+        repo.commit(['README.md'], 'chore: start', datetime(2026, 10, 1).date())
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.transcript(SID)
+        text = self.message()
+        self.assertTrue(text.startswith('anomaly: backfill failed: '), text)
+        self.assertTrue(text[len('anomaly: backfill failed: '):].strip())
+        self.assertEqual(len(text.splitlines()), 1)
+
+    def test_a_run_that_raises_prints_the_failed_line(self):
+        """AC-17: a missing transcript folder."""
+        code, _, _ = run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.data),
+                             '--projects', str(self.root / 'none'), environ={}, now=NOW)
+        self.assertEqual(code, 2)
+        self.assertTrue(self.message().startswith('anomaly: backfill failed: transcript folder not found'))
+
+    def test_a_new_failure_prints_the_line_again_when_the_count_does_not_rise(self):
+        """D-34: the seen failures are kept by id; the old two are gone and two others fail."""
+        self.transcript('a/b', 'c/d')
+        self.seen()
+        self.assertIsNone(self.message())
+        self.transcript('e/f', 'g/h')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
+
+    def test_a_denied_read_of_the_status_prints_the_weekly_line_alone_or_nothing(self):
+        """No AC covers it (ticket 04 fix round 2, D-38): the read of the status file raises; the nudge still exits 0."""
+        self.add('big', 2, 2)
+        with mock.patch('anomaly_loop.backfill.load_status', side_effect=OSError(13, 'Permission denied')):
+            self.assertEqual(self.message(), f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
+            self.assertIsNone(self.message())
+
+    def test_the_backfill_line_comes_first_then_one_space_then_the_weekly_line(self):
+        """AC-31 (D-36): the weekly line is once a week, the backfill line stays."""
+        self.add('big', 2, 2)
+        self.transcript('a/b')
+        self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} '
+                                         f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
+
+
 class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
-    def test_the_nudge_and_the_measure_run_at_startup_only_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
-        """AC-20: the nudge handler is unchanged; the startup group adds the measure run (AC-1, AC-3); the
-        other group is the subagent Bash check. AC-2: no SessionEnd key."""
+    def test_the_nudge_runs_at_startup_the_measure_and_backfill_runs_at_startup_and_resume_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
+        """AC-20: the nudge handler is unchanged and alone in the startup group; the second group, matcher
+        `startup|resume`, runs measure then backfill (AC-1, AC-3, AC-10, D-9 Amended); the PreToolUse group
+        is the subagent Bash check. AC-2: no SessionEnd key."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart'])
         self.assertIn('measure', self.config['description'])
-        self.assertEqual(len(groups), 1)
-        self.assertEqual(groups[0]['matcher'], 'startup')
+        self.assertEqual([group['matcher'] for group in groups], ['startup', 'startup|resume'])
         handlers = groups[0]['hooks']
-        self.assertEqual(len(handlers), 2)
+        self.assertEqual(len(handlers), 1)
         self.assertEqual(handlers[0]['type'], 'command')
+        self.assertEqual(len(groups[1]['hooks']), 2)
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)
         self.assertEqual(checks[0]['matcher'], 'Bash')
@@ -208,11 +332,13 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'nudge'])
         self.assertLessEqual(handler['timeout'], 30)
         self.assertNotIn('async', handler)
-        measure = self.config['hooks']['SessionStart'][0]['hooks'][1]
-        self.assertEqual(measure['type'], 'command')
-        self.assertEqual(measure['command'], 'python')
-        self.assertEqual(measure['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'measure', '--quiet'])
-        self.assertIs(measure['async'], True)
+        self.assertEqual(len(self.config['hooks']['SessionStart']), 2)
+        measure, backfill = self.config['hooks']['SessionStart'][1]['hooks']
+        for handler, command in ((measure, 'measure'), (backfill, 'backfill')):
+            self.assertEqual(handler['type'], 'command')
+            self.assertEqual(handler['command'], 'python')
+            self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', command, '--quiet'])
+            self.assertIs(handler['async'], True)
         check = self.config['hooks']['PreToolUse'][0]['hooks'][0]
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])

@@ -54,7 +54,8 @@ from importlib import import_module
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import addenda, digest, files, flags, gh, gitrepo, observe, ports, privacy, profile, records, scans, verdict
+from . import (addenda, denied, digest, files, flags, gh, gitrepo, observe, ports, privacy, profile, records, scans,
+               verdict)
 from .constants import COMMIT_SCOPE, UPSTREAM_ADAPTERS
 from .files import RecordError
 
@@ -363,6 +364,9 @@ def run_report(args, environ, action):
         print(f'search: {search_link(repo, prefix)}')
         return 0
     tool = ADAPTERS[name]
+    if args.comment is not None or args.create:
+        denied.require_writable([records.anomaly_path(context.home, anomaly.signature),
+                                 Path(context.home) / observe.INDEX_FILE])   # D-8: before any send
     if args.comment is not None:
         issue_title, state, link = ports.call_tool(ADAPTER_ERRORS, tool.view_issue, repo, args.comment,
                                                    environ=environ)
@@ -382,8 +386,14 @@ def run_report(args, environ, action):
         print('\n'.join(search_lines(repo, issues, title, prefix)))
         return 0
     addenda.log_line(anomaly, f'{LOG_WORD}{args.today.isoformat()} · {number}')
-    print(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
-                                 COMMIT_PREFIX + f'#{number} for {anomaly.signature}'))
+    try:
+        print(observe.save_anomalies(context.home, args.today, anomalies, [anomaly.signature],
+                                     COMMIT_PREFIX + f'#{number} for {anomaly.signature}'))
+    except OSError as error:
+        if denied.is_denied(error):   # the issue is out: a pasted command would send it a second time
+            raise RecordError(f'{label}: issue #{number} of {repo} was already sent, but its log line could not be '
+                              f'written ({error}); do not send it again') from error
+        raise
     return 0
 
 
@@ -411,4 +421,4 @@ def register(commands, common):
                               "open issue and its title starts with the report's [anomaly:<word>] prefix")
         act.add_argument('--create', action='store_true',
                          help="only after the user's yes: open the issue from the report file")
-        action.set_defaults(handler=handler)
+        action.set_defaults(handler=denied.routed(handler))

@@ -2,7 +2,7 @@
 
 The core default of the `ui_check` port: a walkthrough in the built-in browser, run by `anomaly:ui-check`; it needs no other checker. [N16, I27] With an `explore.md` path in your dispatch, compare each `look` AC's screen with its reference file (the `explore/<file>` of its `Reference:` line in explore.md) and report it met, or not met with both file names (your screenshot and the reference); without `explore.md`, the walkthrough below runs as before. [AC-23, D-5]
 
-App facts come from the repo layer: dev server port, window width, theme key, known console error, login redirect. `build` passes you the `app` lines of `ports`. Never guess a fact; a missing one: ask the user.
+App facts come from the repo layer: dev server port, window width, theme key, known console error, login redirect. `build` passes you the `app` lines of `ports` and the fence card text, never saved to a file. Never guess a fact; a missing one: ask the user.
 
 For `build`, not the agent: build starts the dev server in the ticket's checkout before the dispatch (the start command from the repo's instruction file; none there: ask the user) and stops it after the report, before any worktree removal. The agent never starts or stops it. [P10]
 
@@ -15,3 +15,4 @@ For `build`, not the agent: build starts the dev server in the ticket's checkout
 7. Report each criterion as met or not met, with its proof (the DOM text, the number or the screenshot name). A criterion that cannot be judged says so; never call it met. [N16] For `look` ACs, write the report (met or not met per `look` AC, with the screenshot names) with the Write tool to the absolute report path your dispatch gives (`.anomaly/<unit>/proof/<NN>-look.md` in the main checkout from build; conduct gives `wave-<n>-look.md` or `finish-look.md` there), then copy each screenshot the report names with `cp` into a folder beside it named after the report (`proof/<report stem>/`, so two reports never share a file), so a later session still has it. [AC-23]
 8. Proof screenshots persist under `.anomaly/<unit>/proof/`: use test data in them, never real personal data.
 9. Every answer, also after a resume or an incoming message, goes through SubagentHandback if you have it; follow-ups reach you by agent ID. [D-5, D-40]
+10. Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, no other route. [AC-23, D-4]

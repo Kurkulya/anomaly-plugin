@@ -363,7 +363,10 @@ class ProfileSetTest(unittest.TestCase):
         with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
             code, out, err = self.set('models', 'orchestrate: a\nreview: b')
         self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith(denied.PREFIX), out)
+        prefix = denied.PREFIX + 'cd /home/u/work/app && '
+        self.assertTrue(out.startswith(prefix), out)
+        words = shlex.split(out.strip()[len(prefix):])
+        self.assertEqual(words[words.index('--home') - 1], 'orchestrate: a\nreview: b')
 
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'

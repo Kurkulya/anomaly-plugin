@@ -50,7 +50,7 @@ command for the path: in a worktree `.git` is a file.
 3. **Dispatch `anomaly:survey` agents in parallel, in one message** (`survey` role: model,
    effort if set): one per topic (a library run: exactly one). The prompt is three lines: read
    `<research>/<NN>-brief.md` fully, you own topic N, write `<research>/<NN>-<slug>.md` (the
-   path the brief names for that topic), reply in 8 lines. Done when every topic file exists with `Status:`. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. [AC-22, D-18]
+   path the brief names for that topic), reply in 8 lines. Done when every topic file exists with `Status:`. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. [AC-22, D-18] A `blocked:` reply from an agent stops the step that dispatched it: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work. [AC-16, D-5]
 4. **Verify the deciding sources yourself, in the main session.** Any claim that decides the
    recommendation (a licence clause, a platform rule, a hard limit) is re-read from the live
    page, with `curl` into a new empty folder under the scratchpad when WebFetch truncates;

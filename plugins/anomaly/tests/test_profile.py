@@ -3,10 +3,9 @@ import os
 import re
 import shlex
 import shutil
-import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from anomaly_loop import constants, denied, frontmatter, ports, profile
@@ -331,14 +330,16 @@ class ProfileSetTest(unittest.TestCase):
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
 
-    def test_on_posix_a_denied_write_with_a_quote_in_the_interpreter_path_is_an_error_and_prints_no_terminal_line(self):
+    def test_on_posix_a_denied_write_with_a_quote_in_the_interpreter_or_script_path_is_an_error_and_prints_no_terminal_line(self):
         """AC-8 (D-9 Amended): the interpreter path and the script path in the line get the same refusal."""
-        with posix_terminal(), mock.patch.object(denied.sys, 'executable', "/home/o'x/bin/python3"), \
-                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-            code, out, err = self.set('tracker', 'a board')
-        self.assertEqual(code, 2)
-        self.assertTrue(err.startswith('anomaly: '), err)
-        self.assertNotIn('run in your own terminal:', out)
+        for owner, name, value in ((denied.sys, 'executable', "/home/o'x/bin/python3"),
+                                   (denied, 'ENTRY', PurePosixPath("/home/o'x/scripts/anomaly.py"))):
+            with self.subTest(patched=name), posix_terminal(), mock.patch.object(owner, name, value), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
 
     def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
         """F4 (AC-26): an ESC or a carriage return could hide part of the line a person pastes."""

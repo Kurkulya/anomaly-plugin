@@ -203,10 +203,41 @@ class LensTallyTest(BackfillCase):
             return []
         return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
 
-    def review_close(self, call_id='c-r', step='worklog add', items=('code:2:1', 'plan:1:0:0:1')):
+    def review_close(self, call_id='c-r', step='worklog add', items=('code:2:1', 'plan:1:0:0:1'), unit=False):
+        """A denied review close; `unit` adds the `work unit:` line that a `worklog add` that ran first printed."""
         args = ' '.join(f'--item {item}' for item in items)
+        text = ('work unit: demo review\n' if unit else '') + stopped('review close', step)
         return [call(ts(1), call_id, f'anomaly review close --feature demo --session {OTHER_SID} --ticket 03 {args}'),
-                denied(ts(2), call_id, stopped('review close', step))]
+                denied(ts(2), call_id, text)]
+
+    def lenses(self):
+        path = self.home / constants.LENSES_FILE
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
+
+    def test_the_rebuilt_tally_of_a_session_is_summed_into_homes_lens_file_and_a_rerun_leaves_it_unchanged(self):
+        self.session(self.review_close(items=('code:2:1',)))
+        self.run_ok()
+        self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
+                          for line in self.lenses()], [(OTHER_SID, 'code', 2, 1)])
+        stored = (self.home / constants.LENSES_FILE).read_bytes()
+        (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()
+        self.run_ok()
+        self.assertEqual((self.home / constants.LENSES_FILE).read_bytes(), stored)
+
+    def test_a_build_close_denied_at_its_second_tally_step_rebuilds_only_the_pick_whose_tally_line_is_not_in_the_result(self):
+        close = (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --branch feat/x '
+                 '--model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
+                 '--model-pick-wide-rejected 1')
+        text = 'tally: model_pick accepted 1, rejected 0\n' + stopped('build close', 'lens tally add')
+        self.session([call(ts(1), 'c-b1', close), denied(ts(2), 'c-b1', text)])
+        self.run_ok()
+        self.assertEqual([line['lens'] for line in self.tally()], ['model_pick_wide'])
+
+    def test_a_stored_name_with_a_backslash_or_more_than_one_part_is_not_a_path_to_commit(self):
+        for name in ('anomalies/..\\..\\x.md', 'anomalies/sub/x.md', '../x.md', 'anomalies/x.txt'):
+            with self.subTest(name):
+                self.assertIsNone(backfill.leftover_path(self.home, name))
+        self.assertEqual(backfill.leftover_path(self.home, 'anomalies/x.md'), self.home / 'anomalies' / 'x.md')
 
     def test_a_denied_review_close_with_two_items_gives_both_lens_tallies_and_a_rerun_adds_nothing(self):
         self.session(self.review_close())
@@ -220,10 +251,16 @@ class LensTallyTest(BackfillCase):
         self.assertEqual(self.tally(), expected)
 
     def test_a_review_close_denied_at_lens_tally_add_gives_its_tallies_too(self):
-        self.session(self.review_close(step='lens tally add', items=('code:1:1',)))
+        """Its result holds `work unit:` (the worklog add ran first): the call is still seen, its row exists already
+        so none is added and none counts as failed."""
+        self.session(self.review_close(step='lens tally add', items=('code:1:1',), unit=True))
         self.run_ok()
         self.assertEqual([(line['lens'], line['accepted'], line['rejected']) for line in self.tally()],
                          [('code', 1, 1)])
+        self.assertEqual(self.rows(), [])
+        code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
+                                 environ={'ANOMALY_PROJECTS': str(self.projects)})
+        self.assertEqual((code, out, err), (0, '', ''))
 
     def test_a_build_close_denied_at_lens_tally_add_gives_its_model_pick_tallies_and_one_denied_at_worklog_add_none(self):
         """`build close` runs `lens tally add` before `worklog add`: a stop at `worklog add` means the tally was written."""

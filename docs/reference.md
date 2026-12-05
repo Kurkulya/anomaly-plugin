@@ -740,7 +740,7 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder, from the call's `--item` or model-pick arguments (each `call` id once).
+in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file.
 
 ### observe
 

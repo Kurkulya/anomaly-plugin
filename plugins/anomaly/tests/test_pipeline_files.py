@@ -896,6 +896,12 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'each runner', r'isolation: "worktree"'),
                              'no sentence that dispatches each runner with isolation: "worktree" on writable: worktrees — no')
 
+    def test_conduct_passes_the_preflight_card_text_to_ship_in_both_ship_calls(self):
+        for name, token in (('skills/conduct/FINISH.md', r'ready gate'), ('skills/conduct/SKILL.md', r'draft mr')):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'anomaly:ship', token, r'preflight card'),
+                                     'no sentence that calls anomaly:ship and passes the preflight card text')
+
     def test_with_writable_worktrees_no_the_runner_first_switches_to_the_ticket_branch_from_the_integration_tip(self):
         """AC-19, D-24."""
         for name in ('skills/conduct/SKILL.md', 'agents/runner.md'):

@@ -265,16 +265,17 @@ def stamp_of(path):
 
 
 def entry_of(per, projects, path):
-    """The entry {rebuilt, failed} of the transcript `path` in `per` (key: transcript_key), made when missing."""
-    return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': []})
+    """The entry {rebuilt, failed, calls} of the transcript `path` in `per` (key: transcript_key), made when missing.
+    `calls` holds the ids of the denied calls rebuilt from it, each counted in `rebuilt`."""
+    return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': [], 'calls': []})
 
 
 def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
     """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
-    count as rebuilt. The dict `per` gets, for each transcript read, its entry {rebuilt: count, failed: ids}; a
-    call id found in two transcripts belongs to the first."""
+    count as rebuilt. The dict `per` gets, for each transcript read, its entry (entry_of): a call id found in two
+    transcripts is in the entry of each, and counted once in the sum (status_counts)."""
     known_ids = {row.get('call') for row in home_rows}
     known_keys = {key_of(row) for row in home_rows}
     found, rebuilt, not_rebuilt = [], set(), set()
@@ -286,11 +287,12 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
         entry = entry_of(per, projects, path)
         for call_id, row, bundle in scanned_transcript(scanned, path)[0]:
             if row is None:
-                if call_id not in not_rebuilt:
+                if call_id not in entry['failed']:
                     entry['failed'].append(call_id)
                 not_rebuilt.add(call_id)
                 continue
-            if call_id not in rebuilt:
+            if call_id not in entry['calls']:
+                entry['calls'].append(call_id)
                 entry['rebuilt'] += 1
             rebuilt.add(call_id)
             if call_id in known_ids or (not bundle and key_of(row) in known_keys):
@@ -512,7 +514,14 @@ def unchanged(entry, stamp):
     """True when the stored `entry` of a transcript (see load_stamps) has the size and mtime of `stamp`."""
     return (stamp is not None and isinstance(entry, dict) and entry.get('size') == stamp['size']
             and entry.get('mtime') == stamp['mtime'] and type(entry.get('rebuilt')) is int
-            and isinstance(entry.get('failed'), list))
+            and isinstance(entry.get('failed'), list) and isinstance(entry.get('calls'), list))
+
+
+def total_rebuilt(transcripts):
+    """The number of records rebuilt over the per-transcript entries: each call id once, whatever the number of
+    transcripts that hold it, and each batch (an entry's `rebuilt` less its call ids) as counted."""
+    calls = {call_id for entry in transcripts.values() for call_id in entry['calls']}
+    return len(calls) + sum(entry['rebuilt'] - len(entry['calls']) for entry in transcripts.values())
 
 
 def commit_leftover(home):
@@ -560,10 +569,11 @@ def rebuild(args, environ, home):
                 key = transcript_key(projects, path)
                 entry = per[key] if path in changed else stored[key]
                 transcripts[key] = {**(stamp or {}), 'rebuilt': entry['rebuilt'],
-                                    'failed': sorted({item for item in entry['failed'] if isinstance(item, str)})}
+                                    'failed': sorted({item for item in entry['failed'] if isinstance(item, str)}),
+                                    'calls': sorted({item for item in entry['calls'] if isinstance(item, str)})}
             failed = sorted({item for entry in transcripts.values() for item in entry['failed']})
             reason = commit_failure_reason(failures[0]) if failures else ''
-            store_status(home, {'rebuilt': sum(entry['rebuilt'] for entry in transcripts.values()),
+            store_status(home, {'rebuilt': total_rebuilt(transcripts),
                                 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason})

@@ -465,6 +465,19 @@ class StatusTest(BackfillCase):
             self.run_ok()
         return reads.call_count
 
+    def test_a_call_id_found_in_two_transcripts_counts_once_in_the_sum_whichever_of_them_is_read_again(self):
+        """The id is kept per transcript, so a run that reads only the second one does not count it twice."""
+        self.session(self.rebuilt_call())
+        self.subagent('agent-a1', self.rebuilt_call())
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+        self.subagent('agent-a1', [*self.rebuilt_call(), assistant(ts(9), 'm-extra')])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+        self.session([*self.rebuilt_call(), assistant(ts(9), 'm-extra')])
+        self.run_ok()
+        self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
+
     def test_a_transcript_unchanged_since_the_last_good_run_is_not_read_and_a_grown_one_is(self):
         """Size and mtime per transcript are kept in the status; the counts of a skipped transcript are kept."""
         self.session(self.rebuilt_call())

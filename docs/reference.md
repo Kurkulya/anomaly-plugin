@@ -2925,7 +2925,10 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
   in the data folder (see Configuration for how it is found; throwaway, never home) and prints
-  `start: <key> <stage> <time>`, then the **asking rule** as one `asking:` line (`ASKING_LINE` in
+  `start: <key> <stage> <time>` (when the data folder refuses the write with errno 1, 13 or 30 on
+  POSIX, it prints `start: <key> <stage> not recorded (data folder is read-only); this row gets no
+  start time` instead and goes on, exit 0; native Windows and any other error keep `anomaly: <message>`,
+  exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then the addenda of the skill named by the stage and of the
   agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the

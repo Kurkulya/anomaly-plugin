@@ -52,10 +52,11 @@ there is no per-ticket token number, because one session holds many tickets. The
 first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
 line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
 """
+import sys
 from datetime import datetime
 from typing import NamedTuple
 
-from . import addenda, files, flags, observe, paths, privacy, records, trends
+from . import addenda, denied, files, flags, observe, paths, privacy, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
                         WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -160,8 +161,13 @@ def run_start(args, environ):
     check_ticket(args.stage, args.ticket)
     data = paths.resolve_data(args.data, environ, home)
     started = now_text(args)
-    files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
-    print(f'start: {args.key} {args.stage} {started}')
+    try:
+        files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
+        print(f'start: {args.key} {args.stage} {started}')
+    except OSError as error:
+        if sys.platform == 'win32' or not denied.is_denied(error):
+            raise
+        print(f'start: {args.key} {args.stage} not recorded (data folder is read-only); this row gets no start time')
     print(ASKING_LINE)
     addenda.print_addenda(home, args.stage)
     return 0

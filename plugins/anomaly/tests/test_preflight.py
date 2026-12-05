@@ -1,5 +1,7 @@
 """`preflight`: write probes, tool versions, the Windows case and no file left behind, run in-process against
 a temporary home, git repository and temp folder. Tools are stub scripts put first on PATH."""
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -7,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import scans
+from anomaly_loop import preflight, scans
 from tests.fixtures import GitFixture, run_cli, write_text
 
 DASH = '—'
@@ -98,10 +100,20 @@ class PreflightTest(unittest.TestCase):
         with mock.patch('anomaly_loop.preflight.os.unlink', side_effect=OSError('no')):
             _, lines, _ = self.preflight()
         left = [l for l in lines if l.startswith('probe left behind:')]
-        self.assertEqual(len(left), 4, lines)
+        self.assertEqual(len(left), 5, lines)   # the fourth probe file leaves the `.git/worktrees` folder it made non-empty
         for kind, line in zip(('home', 'project', 'temp', 'worktrees'), left):
             self.assertRegex(line, rf'^probe left behind: {kind} anomaly-probe-\S+ {DASH} delete it$')
+        self.assertRegex(left[4], rf'^probe left behind: worktrees \S+worktrees {DASH} delete it$')
         self.assertIn(f'writable: home {DASH} no', lines)
+
+    def test_a_worktrees_folder_the_probe_made_and_cannot_remove_is_named(self):
+        """The module docstring: a `.git/worktrees` folder the probe made is removed, or named when that fails."""
+        folder = self.repo.root / '.git' / 'worktrees'
+        self.assertFalse(folder.exists())
+        out = io.StringIO()
+        with mock.patch('pathlib.Path.rmdir', side_effect=OSError('no')), contextlib.redirect_stdout(out):
+            self.assertTrue(preflight.worktrees_writable(self.repo.root))
+        self.assertEqual(out.getvalue().splitlines(), [f'probe left behind: worktrees {folder} {DASH} delete it'])
 
     def test_a_read_only_worktrees_folder_says_no(self):
         if sys.platform == 'win32':

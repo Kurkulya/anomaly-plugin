@@ -2,7 +2,7 @@
 
 Read at SKILL.md step 9, before a wave's first `anomaly:runner` dispatch. CLI calls here use SKILL.md's form. The hand-back shapes: the Hand-backs section of `agents/runner.md`. [AC-3, AC-5, AC-6, AC-7, AC-57, D-2, D-4, D-39, D-59]
 
-1. Inline fallback, decided before dispatch: after the spawn-depth warning of `ports` (step 1), `anomaly:build` runs every ticket inline in this window, as before (`writable: worktrees — no`: step 9's enter and exit rule), and `log add` writes `auto: runner → inline: <reason>` once for the wave.
+1. Inline fallback, decided before dispatch: after the spawn-depth warning of `ports` (step 1), `anomaly:build` runs every ticket inline in this window, as before (`writable: worktrees — no`: step 9's enter and exit rule, and build's implementer and test-writer take step 9's isolated dispatch), and `log add` writes `auto: runner → inline: <reason>` once for the wave.
 2. `stop: no Agent tool`: build that ticket inline, and `log add` writes `auto: runner → inline: <reason>` for that ticket.
 3. Any other `stop:` but item 9's: ask the user, then send the answer to that runner by agent ID (SendMessage). A stop the answer does not clear stops the wave.
 4. `waiting:` names agent IDs or a command id. A hand-back from one of the agent IDs that reaches conduct: SendMessage it verbatim to that runner by agent ID, keep no copy. A command id has no hand-back to relay, so that line, like any other `waiting:`, is no news: wait for that runner's close summary or `stop:`.

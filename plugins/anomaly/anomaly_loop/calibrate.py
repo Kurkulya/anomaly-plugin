@@ -317,8 +317,9 @@ def checked_addendum(context, anomaly, label, line, environ):
                           'a line or paragraph separator); write the rule as one plain line')
     line = line.strip()
     rules = scans.deny_rules(scans.settings_files(environ, sys.platform, Path.home()))
-    for rule in scans.denying_rules(line, rules)[:1]:
-        raise RecordError(f'{label}: the addendum is a whole command that the deny rule {rule} denies; '
+    found = scans.denying_rules(line, rules)
+    if found:
+        raise RecordError(f'{label}: the addendum is a whole command that the deny rule {found[0]} denies; '
                           'write the rule in words')
     return Addendum(addenda.addendum_path(context.home, part.name, part.agent), part.unit, line)
 

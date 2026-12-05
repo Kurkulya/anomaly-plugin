@@ -238,7 +238,7 @@ class BackfillLineTest(NudgeCase):
         self.transcript('a/b', 'c/d')
         self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
         self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
-        self.assertIn('backfill: 2 failed records not rebuilt (format?)', self.seen())
+        self.assertIn('backfill: 2 failed records not rebuilt', self.seen())
         self.assertIsNone(self.message())
         self.transcript('a/b', 'c/d', 'e/f')
         self.assertTrue(self.message().startswith('anomaly: backfill found '), 'a new failure prints again')
@@ -249,7 +249,7 @@ class BackfillLineTest(NudgeCase):
         self.seen()
         self.transcript('e/f', name='other')
         self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
-        self.assertIn('backfill: 3 failed records not rebuilt (format?)', self.seen())
+        self.assertIn('backfill: 3 failed records not rebuilt', self.seen())
 
     def test_a_denied_seen_mark_write_leaves_the_line_printing(self):
         """AC-30: the status command exits 0 and the nudge keeps printing."""

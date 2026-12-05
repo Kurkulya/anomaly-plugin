@@ -71,7 +71,7 @@ def worktrees_writable(repo):
             try:
                 folder.rmdir()
             except OSError:
-                pass
+                print(f'probe left behind: worktrees {folder} {DASH} delete it')
 
 
 def tool_names(resolution):

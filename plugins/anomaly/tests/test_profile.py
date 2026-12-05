@@ -351,6 +351,15 @@ class ProfileSetTest(unittest.TestCase):
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
 
+    def test_an_argument_with_a_newline_or_a_tab_is_not_pasteable_and_so_not_routed(self):
+        """D-9 (Amended): a newline in a pasted line would run the text after it as a second command, and a tab can
+        hide a gap, so both are refused like any other control character."""
+        with posix_terminal():
+            self.assertTrue(denied.pasteable(['profile', 'set', 'tracker', 'a board']))
+            for value in ('a board\nrm x', 'a\tboard'):
+                with self.subTest(value=value):
+                    self.assertFalse(denied.pasteable(['profile', 'set', 'tracker', value]))
+
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'
         target.write_text('x', encoding='utf-8')

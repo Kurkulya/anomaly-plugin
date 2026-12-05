@@ -21,7 +21,7 @@ from unittest import mock
 
 from anomaly_loop import addenda, records, upstream, verdict
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
-                            write_experiment_anomaly, write_metrics_rows, write_text)
+                            posix_terminal, write_experiment_anomaly, write_metrics_rows, write_text)
 from tests.test_calibrate import spread
 from tests.test_mr import TOOL_FAILURE, FakeGh, PutSetup, finished, record
 
@@ -125,8 +125,8 @@ class UpstreamCase(unittest.TestCase):
         return self.home / 'anomalies' / f'{SIGNATURE}.md'
 
     def run_defect(self, *flags, signature=SIGNATURE, environ=None):
-        return run_cli('upstream', 'defect', signature, '--home', str(self.home), '--plugin-root', str(self.plugin),
-                       '--user-config', str(self.config), *flags, environ=environ)
+        return run_cli('upstream', 'defect', signature, '--home', self.home.as_posix(), '--plugin-root', self.plugin.as_posix(),
+                       '--user-config', self.config.as_posix(), *flags, environ=environ)
 
     def run_ok(self, *flags, signature=SIGNATURE):
         code, out, err = self.run_defect(*flags, signature=signature)
@@ -196,7 +196,8 @@ class DeniedWriteTest(UpstreamCase):
     def test_a_denied_report_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
         """AC-26, AC-27 (D-17, D-22): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
         for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
-            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = self.run_defect()
             self.assertEqual([p for p in (self.home / 'upstream').rglob('*') if p.is_file()], [])
             if number == errno.ENOSPC:
@@ -212,7 +213,7 @@ class DeniedWriteTest(UpstreamCase):
     def test_a_denied_write_after_the_issue_was_created_is_an_error_naming_the_issue_and_prints_no_terminal_line(self):
         """F1 (D-17): the issue is already open, so pasting the command would open a second one."""
         self.use_gh()
-        with mock.patch('anomaly_loop.observe.save_anomalies', side_effect=OSError(errno.EROFS, 'no')):
+        with posix_terminal(), mock.patch('anomaly_loop.observe.save_anomalies', side_effect=OSError(errno.EROFS, 'no')):
             code, out, err = self.run_defect('--create')
         self.assertEqual(len(self.gh.calls('create')), 1, self.gh.records)
         self.assertEqual(code, 2)

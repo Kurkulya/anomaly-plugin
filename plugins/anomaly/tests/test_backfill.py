@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
-from tests.fixtures import SID, GitFixture, assistant, observed, result, run_cli, ts, write_jsonl
+from tests.fixtures import SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts, write_jsonl
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -699,19 +699,20 @@ class StatusTest(BackfillCase):
         """AC-30 (D-34, D-38): the status lines come first; the line repeats the command as it was typed."""
         self.session([*self.rebuilt_call(), *self.bad_call()])
         self.run_ok()
-        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
+        argv = ['backfill', '--status', '--home', self.home.as_posix(), '--data', (self.root / 'data').as_posix()]
         for number in (1, 13, 30):
-            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
+                line = denied_route.line(argv)
             self.assertEqual((code, err), (0, ''))
-            self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
-                                                denied_route.line(argv)])
+            self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1), line])
 
     def test_a_denied_lock_file_still_prints_the_status_lines_before_the_terminal_line(self):
         """A read-only home: the lock cannot be created, and the lines of the first read are not lost."""
         self.session([*self.rebuilt_call(), *self.bad_call()])
         self.run_ok()
-        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
+        argv = ['backfill', '--status', '--home', self.home.as_posix(), '--data', (self.root / 'data').as_posix()]
         real_open = os.open
 
         def deny_lock(path, *args, **kwargs):
@@ -719,11 +720,11 @@ class StatusTest(BackfillCase):
                 raise OSError(30, 'Read-only file system')
             return real_open(path, *args, **kwargs)
 
-        with mock.patch('os.open', side_effect=deny_lock):
+        with posix_terminal(), mock.patch('os.open', side_effect=deny_lock):
             code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
+            line = denied_route.line(argv)
         self.assertEqual((code, err), (0, ''))
-        self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1),
-                                            denied_route.line(argv)])
+        self.assertEqual(out.splitlines(), [self.BACKFILLED.format(1), self.NOT_REBUILT.format(1), line])
 
     def test_a_run_that_raises_is_kept_as_the_last_run_failed_line_and_a_later_good_run_clears_it(self):
         """AC-17 (D-6): a missing transcript folder; the previous counts stay."""
@@ -797,10 +798,11 @@ class StatusTest(BackfillCase):
         """The Amended line on AC-30: the read is in the handler, so it gets the line and exit 0."""
         self.session(self.rebuilt_call())
         self.run_ok()
-        argv = ['backfill', '--status', '--home', str(self.home), '--data', str(self.root / 'data')]
-        with mock.patch('pathlib.Path.read_text', side_effect=OSError(13, 'no')):
+        argv = ['backfill', '--status', '--home', self.home.as_posix(), '--data', (self.root / 'data').as_posix()]
+        with posix_terminal(), mock.patch('pathlib.Path.read_text', side_effect=OSError(13, 'no')):
             code, out, err = run_cli(*argv, environ={'ANOMALY_PROJECTS': str(self.projects)})
-        self.assertEqual((code, out.splitlines(), err), (0, [denied_route.line(argv)], ''))
+            line = denied_route.line(argv)
+        self.assertEqual((code, out.splitlines(), err), (0, [line], ''))
 
     def test_a_rows_commit_that_failed_is_retried_by_a_run_with_no_new_work_and_the_failure_clears(self):
         """Each run first commits the work-units file it left uncommitted; the failure clears after that commit."""

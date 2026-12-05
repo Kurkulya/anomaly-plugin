@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import constants, denied, frontmatter, ports, profile
-from tests.fixtures import run_cli
+from tests.fixtures import posix_terminal, run_cli
 
 FULL = r"""---
 # comment lines are ignored
@@ -259,7 +259,7 @@ class ProfileSetTest(unittest.TestCase):
         self.path = self.home / 'profile.md'
 
     def set(self, key, value):
-        return run_cli('profile', 'set', key, value, '--home', str(self.home))
+        return run_cli('profile', 'set', key, value, '--home', self.home.as_posix())
 
     def test_set_writes_one_key_creating_the_file_from_the_template_and_keeping_its_comments(self):
         """AC-7, D-29."""
@@ -281,7 +281,8 @@ class ProfileSetTest(unittest.TestCase):
     def test_a_denied_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
         """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
         for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
-            with self.subTest(errno=number), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = self.set('tracker', 'a board')
             self.assertFalse(self.path.exists())
             if number == errno.ENOSPC:
@@ -291,15 +292,52 @@ class ProfileSetTest(unittest.TestCase):
             else:
                 self.assertEqual((code, err), (0, ''))
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
-                argv = ['profile', 'set', 'tracker', 'a board', '--home', str(self.home)]
-                quoted = (f"& '{sys.executable}' '{denied.ENTRY}' " + subprocess.list2cmdline(argv) if os.name == 'nt'
-                          else shlex.join([sys.executable, str(denied.ENTRY), *argv]))
+                argv = ['profile', 'set', 'tracker', 'a board', '--home', self.home.as_posix()]
+                quoted = 'cd /home/u/work/app && ' + shlex.join([sys.executable, str(denied.ENTRY), *argv])
                 self.assertEqual(line, denied.PREFIX + quoted)
+
+    def test_on_posix_the_terminal_line_quotes_a_current_folder_with_a_space(self):
+        """AC-7 (D-3): the folder is shlex-quoted after `cd`."""
+        with posix_terminal('/home/u/my work'), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith(denied.PREFIX + "cd '/home/u/my work' && "), out)
+
+    def test_on_windows_a_denied_write_is_an_error_and_prints_no_terminal_line(self):
+        """AC-6 (D-2): Windows has no sandbox, so errno 1, 13 and 30 keep `anomaly: <message>` and exit 2."""
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS):
+            with self.subTest(errno=number), mock.patch('sys.platform', 'win32'), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_or_backslash_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9): `shlex.join` quoting is not safe in fish, so an ASCII `'` or `\\` is refused."""
+        for value in ("it's", 'a\\b'):
+            with self.subTest(value=value), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', value)
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_or_backslash_in_the_current_folder_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9 Amended): the folder that the `cd` prefix quotes gets the same refusal."""
+        for folder in ("/home/o'x", '/home/a\\b'):
+            with self.subTest(folder=folder), posix_terminal(folder), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+                code, out, err = self.set('tracker', 'a board')
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertNotIn('run in your own terminal:', out)
 
     def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
         """F4 (AC-26): an ESC or a carriage return could hide part of the line a person pastes."""
         for value in ('a board\x1b[2K', 'a board\r'):
-            with self.subTest(value=value), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            with self.subTest(value=value), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
                 code, out, err = self.set('tracker', value)
             self.assertEqual(code, 2)
             self.assertTrue(err.startswith('anomaly: '), err)
@@ -309,7 +347,7 @@ class ProfileSetTest(unittest.TestCase):
         """Ticket 02 line 18 (AC-26): list2cmdline does not make cmd or PowerShell metacharacters or a newline safe."""
         windows = types.SimpleNamespace(name='nt')
         for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b', '$(x)', "a'b", 'a,b'):
-            with self.subTest(value=value), mock.patch.object(denied, 'os', windows), \
+            with self.subTest(value=value), mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
                     mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
                 code, out, err = self.set('tracker', value)
             self.assertEqual(code, 2)
@@ -320,7 +358,7 @@ class ProfileSetTest(unittest.TestCase):
         """Ticket 02 line 18 (AC-26): letters, digits, a space and - _ . : / \\ = + are the allowed set."""
         windows = types.SimpleNamespace(name='nt')
         for value in (r'C:\h\x', 'feat/a-b=1+2'):
-            with self.subTest(value=value), mock.patch.object(denied, 'os', windows), \
+            with self.subTest(value=value), mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
                     mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
                 code, out, err = self.set('tracker', value)
             self.assertEqual((code, err), (0, ''))
@@ -329,7 +367,8 @@ class ProfileSetTest(unittest.TestCase):
     def test_on_windows_the_terminal_line_is_a_powershell_call_and_an_interpreter_path_needs_no_allow_list(self):
         windows = types.SimpleNamespace(name='nt')
         python = r'C:\Program Files (x86)\Python\python.exe'
-        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
+                mock.patch.object(denied.sys, 'executable', python), \
                 mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))
@@ -340,7 +379,8 @@ class ProfileSetTest(unittest.TestCase):
         """PowerShell expands `$` and backticks inside double quotes, so a path holding them stays literal."""
         windows = types.SimpleNamespace(name='nt')
         python = r"C:\Users\o'x\$x`n\python.exe"
-        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
+                mock.patch.object(denied.sys, 'executable', python), \
                 mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))
@@ -350,7 +390,8 @@ class ProfileSetTest(unittest.TestCase):
         """PowerShell reads U+2018, U+2019, U+201A and U+201B as single quotes, so each is doubled like `'`."""
         windows = types.SimpleNamespace(name='nt')
         python = 'C:\\Users\\O\u2019Brien\u2018\u201a\u201b\\$(x)\\python.exe'
-        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
+                mock.patch.object(denied.sys, 'executable', python), \
                 mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))

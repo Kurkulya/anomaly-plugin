@@ -932,6 +932,24 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                 self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', *tokens),
                                      'no sentence with writable: worktrees — no and the harness sweep')
 
+    def test_with_writable_worktrees_no_the_docs_pass_and_the_fix_branch_take_the_isolated_dispatch(self):
+        """D-24 (Amended): a commit in a worktree made outside the sandbox fails (ADR-0062), so FINISH.md steps 17 and 18 reuse step 9's dispatch."""
+        self.assert_sentence('skills/conduct/FINISH.md',
+                             (r'writable: worktrees — no', r"step 18's implementer", r"step 9's isolated dispatch",
+                              r'git switch -c <branch> <integration tip> first', r"step 9's enter and exit window"),
+                             "no sentence that gives the docs pass and the fix branch step 9's isolated dispatch on writable: worktrees — no")
+
+    def test_with_writable_worktrees_no_the_inline_fallback_dispatches_build_isolated(self):
+        """D-24 (Amended): RUNNER.md item 1."""
+        self.assert_sentence('skills/conduct/RUNNER.md',
+                             (r'writable: worktrees — no', r'inline fallback', r"build's implementer and test-writer", r"step 9's isolated dispatch"),
+                             "no sentence that gives build's implementer and test-writer step 9's isolated dispatch on the inline fallback")
+
+    def test_with_writable_worktrees_no_a_prep_branch_stops_and_asks(self):
+        """D-24 (Amended): PARALLEL.md step 2 commits the prep branch in <wt>."""
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', r'prep branch', r'stop and ask'),
+                             'no sentence that stops and asks for a prep branch on writable: worktrees — no')
+
     def test_the_runner_detaches_its_head_before_a_branch_tip_hand_back_under_isolation_worktree(self):
         """AC-19: a branch checked out in a worktree cannot be deleted by build's Merge step 5."""
         self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch --detach', r'before each branch tip hand-back'),

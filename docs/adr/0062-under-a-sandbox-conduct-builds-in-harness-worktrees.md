@@ -26,6 +26,7 @@ Probes on WSL2 with the sandbox forced on (Claude Code 2.1.336 and 2.1.337, 2026
 - **Merges:** conduct enters an integration worktree with `EnterWorktree`, switches it to the integration branch and merges each ticket branch there, then leaves it with `ExitWorktree` (action `keep`) before any `<unit>` or home write, since after `EnterWorktree` the unit folder is read-only; each next merge enters it again with `EnterWorktree` by the same name, which resumes it with its commits. Push and diff run as `git -C <wt>` from the main checkout. The main checkout stays on the base branch.
 - **Fixes:** the main session cannot write git state in a ticket's harness worktree, so a fix round goes to the runner that owns it, through SendMessage.
 - **Clean-up:** `git worktree remove` fails under the sandbox; harness worktrees are left to the harness sweep, and conduct names any it leaves.
+- **Finish and inline fallback:** a commit in a worktree made outside the sandbox fails, so the finish's docs pass and fix branch, and build's implementer and test-writer under the inline fallback, use the same isolated dispatch as a runner; a prep branch of a parallel wave stops and asks.
 
 ## Why
 

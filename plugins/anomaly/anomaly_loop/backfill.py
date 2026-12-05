@@ -473,25 +473,30 @@ def run_backfill(args, environ):
         raise
 
 
-def load_stamps(data):
+def load_stamps(data, home):
     """The per-transcript state of the last good run, {transcript key: {size, mtime, rebuilt, failed}}, from
-    BACKFILL_STAMPS_FILE in the data folder; {} without a data folder or with a missing or damaged file."""
+    BACKFILL_STAMPS_FILE in the data folder; {} without a data folder, with a missing or damaged file, or when the
+    file was written for another home (the data folder is resolved apart from home, so two homes can share it)."""
     if data is None:
         return {}
     try:
         stored = json.loads((Path(data) / BACKFILL_STAMPS_FILE).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    return stored if isinstance(stored, dict) else {}
+    if not isinstance(stored, dict) or stored.get('home') != str(Path(home).resolve()):
+        return {}
+    return stored['transcripts'] if isinstance(stored.get('transcripts'), dict) else {}
 
 
-def store_stamps(data, transcripts):
-    """Write the per-transcript state when it differs from the stored one. It is throwaway state (ADR-0001): never
-    committed, and a data folder that cannot be written only means the next run reads every transcript."""
-    if data is None or transcripts == load_stamps(data):
+def store_stamps(data, home, transcripts):
+    """Write the per-transcript state, with the home it belongs to, when it differs from the stored one. It is
+    throwaway state (ADR-0001): never committed, and a data folder that cannot be written only means the next run
+    reads every transcript."""
+    if data is None or transcripts == load_stamps(data, home):
         return
     try:
-        files.write_lines(Path(data) / BACKFILL_STAMPS_FILE, [files.dump(transcripts)])
+        files.write_lines(Path(data) / BACKFILL_STAMPS_FILE,
+                          [files.dump({'home': str(Path(home).resolve()), 'transcripts': transcripts})])
     except OSError:
         pass
 
@@ -525,7 +530,7 @@ def rebuild(args, environ, home):
             return 0
         try:
             leftover = commit_leftover(home)
-            stored = load_stamps(data)
+            stored = load_stamps(data, home)
             stamps = {path: stamp_of(path) for path in transcript_paths(projects)}
             changed = {path for path, stamp in stamps.items()
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
@@ -555,7 +560,7 @@ def rebuild(args, environ, home):
                                 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason})
-            store_stamps(data, transcripts)
+            store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error)
             raise

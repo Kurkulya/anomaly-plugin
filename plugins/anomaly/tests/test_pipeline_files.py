@@ -897,6 +897,7 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                              'no sentence that dispatches each runner with isolation: "worktree" on writable: worktrees — no')
 
     def test_conduct_passes_the_preflight_card_text_to_ship_in_both_ship_calls(self):
+        """AC-19: the ready gate (FINISH.md) and the draft MR (SKILL.md) both get the fence card text."""
         for name, token in (('skills/conduct/FINISH.md', r'ready gate'), ('skills/conduct/SKILL.md', r'draft mr')):
             with self.subTest(file=name):
                 self.assert_sentence(name, (r'anomaly:ship', token, r'preflight card'),
@@ -962,7 +963,7 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         self.assert_sentence('skills/ship/SKILL.md', (r'writable: worktrees — no', r'no remove', r'left to the harness sweep'),
                              'no sentence that skips the worktree remove and leaves it to the harness sweep on writable: worktrees — no')
 
-    def test_with_writable_worktrees_no_a_fix_round_goes_to_the_owning_runner(self):
+    def test_with_writable_worktrees_no_a_fix_round_and_a_merge_conflict_go_to_the_owning_runner(self):
         """AC-19, D-24."""
         self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
                              'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')

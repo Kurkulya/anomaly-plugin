@@ -145,7 +145,18 @@ class RebuildTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.rows(), [])
 
-    def test_only_the_last_line_of_a_result_or_that_line_before_a_bundle_stop_line_makes_a_call_denied(self):
+    def test_a_failed_bundle_result_in_the_tool_order_is_denied_and_its_row_is_rebuilt(self):
+        """ADR-0061: a failed Bash result is `Exit code N`, then stderr (the denied and stop lines), then stdout (what
+        the bundle printed before it stopped), so the lines after the stop line do not hide the denial."""
+        text = ('Exit code 2\n' + stopped('build close', 'worklog add', "anomaly: [Errno 30] Read-only file system: '/h/work-units.jsonl'")
+                + '\nticket result: merged 05\ntally: model_pick accepted 1, rejected 0\n')
+        self.assertTrue(backfill.is_denied_result(text))
+        self.session([call(ts(1), 'c-b', 'anomaly build close tickets/05-x.md --feature demo --session '
+                           f'{OTHER_SID} --branch feat/x --ticket 05'), denied(ts(2), 'c-b', text)])
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-b'])
+
+    def test_only_the_last_anomaly_line_of_a_result_not_counting_a_bundle_stop_line_makes_a_call_denied(self):
         """ADR-0061: a denied line quoted earlier in the result (a `cat` of a log) is not a denied write."""
         usage = 'anomaly: worklog add: --ticket is for stages build, review'
         for text, expected in ((DENIED, True), (stopped('build close', 'worklog add'), True),

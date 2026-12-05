@@ -65,7 +65,7 @@ The [setup guide](docs/setup.md) walks through install, Python, the sandbox note
 Four hooks run without a model. The **weekly nudge** tells you in the first session of the week
 when the backlog needs you, and while records could not be rebuilt. The **measure run** refreshes
 the metrics in the background at the start and the resume of a session. The **backfill run**
-follows it and rebuilds the records that a sandboxed command could not write. The **subagent Bash
+starts with it, neither waits for the other, and rebuilds the records that a sandboxed command could not write. The **subagent Bash
 check** stops a subagent from writing files through the shell.
 
 An experiment can name the metric **active minutes per merged ticket**: a session's active minutes

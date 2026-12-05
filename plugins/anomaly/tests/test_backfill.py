@@ -145,6 +145,18 @@ class RebuildTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.rows(), [])
 
+    def test_only_the_last_line_of_a_result_or_that_line_before_a_bundle_stop_line_makes_a_call_denied(self):
+        """ADR-0061: a denied line quoted earlier in the result (a `cat` of a log) is not a denied write."""
+        usage = 'anomaly: worklog add: --ticket is for stages build, review'
+        for text, expected in ((DENIED, True), (stopped('build close', 'worklog add'), True),
+                               (f'{DENIED}\n{usage}', False), (f'{DENIED}\n{usage}\n', False),
+                               (f'{DENIED}\n{stopped("build close", "worklog add")}\n', True)):
+            with self.subTest(text=text):
+                self.assertEqual(backfill.is_denied_result(text), expected)
+        self.session([call(ts(1), 'c-1', worklog_add()), denied(ts(2), 'c-1', f'{DENIED}\n{usage}')])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
+
     def test_a_failed_call_that_is_not_a_denied_write_is_not_rebuilt_and_not_counted(self):
         """AC-5: a usage error, and an errno outside 1, 13, 30."""
         self.session([call(ts(1), 'c-1', worklog_add()),

@@ -2,8 +2,8 @@
 `review close` could not write, and the batches of a sandboxed `observe apply`, from the session transcripts
 (ADR-0061).
 
-A denied call is a tool result with `is_error: true`, a line `anomaly: [Errno N]` with N in
-denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main transcript and every
+A denied call is a tool result with `is_error: true`, whose last non-empty line is `anomaly: [Errno N]` with N in
+denied.DENIED_ERRNOS (or that line and then a bundle's stop line), and no `work unit:` line. It reads each session's main transcript and every
 `<session>/subagents/agent-*.jsonl` (the readers of metrics.py) and appends one row per denied call:
 
   feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
@@ -61,6 +61,8 @@ BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
 ROW_STEPS = ('worklog add', 'lens tally add')   # the steps of a close bundle that stand for its row (the rest write ticket lines)
 DENIED_EXIT = 2   # bundle.run_step gives an OSError the exit 2
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
+STOP_LINE = re.compile('^' + re.escape(constants.BUNDLE_STOP).replace(r'\{bundle\}', '.+').replace(r'\{step\}', '.+')
+                       .replace(r'\{code\}', r'\d+') + '$')   # the stop line of a bundle, as constants.BUNDLE_STOP writes it
 OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
@@ -219,12 +221,17 @@ def has_work_unit(text):
 
 
 def is_denied_result(text):
-    """True when a failed call's result text has a line `anomaly: [Errno N]` of a denied write (N in
-    denied.DENIED_ERRNOS) and no `work unit:` line, unless a `review close` stopped at `lens tally add` (its
-    `worklog add` ran first and printed that line)."""
+    """True when the last non-empty line of a failed call's result text is an `anomaly: [Errno N]` line of a denied
+    write (N in denied.DENIED_ERRNOS), or that line is followed only by the stop line of a bundle (constants.BUNDLE_STOP),
+    and the text has no `work unit:` line, unless a `review close` stopped at `lens tally add` (its `worklog add` ran
+    first and printed that line). A denied line earlier in the text (a `cat` of a log) does not count."""
     if has_work_unit(text) and stopped_step('review close', text) != 'lens tally add':
         return False
-    return any(denied.is_denied(OSError(int(number), '')) for number in DENIED_LINE.findall(text))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    if lines and STOP_LINE.match(lines[-1]):
+        lines.pop()
+    found = DENIED_LINE.match(lines[-1]) if lines else None
+    return bool(found) and denied.is_denied(OSError(int(found.group(1)), ''))
 
 
 def local_times(stamp):

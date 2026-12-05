@@ -2049,7 +2049,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
-    `n of m` and named as `withdrawn with wontfix tickets: AC-5`.
+    `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
     `finish.md` (written by `mr finish`), marked `(finish)`.

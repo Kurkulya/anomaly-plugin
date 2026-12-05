@@ -235,6 +235,19 @@ class BodyTest(UnitCase):
         self.assertEqual(sections(body)['acceptance criteria'],
                          ['3 of 4 covered; withdrawn with wontfix tickets: AC-4; missing: AC-5'], body)
 
+    def test_an_ac_covered_only_by_a_ready_for_human_ticket_with_a_proof_line_counts_as_covered_by_manual_proof(self):
+        """D-36: AC-4's only ticket waits for a person and holds `Proof:`; AC-5 has no ticket; AC-6's ticket has no `Proof:`."""
+        folder = self.unit()
+        path = self.ticket('03', 'charlie', 'AC-4', ('AC-4',), status='ready-for-human')
+        with open(path, 'a', encoding='utf-8', newline='\n') as ticket:
+            ticket.write('Proof: measure a probe = 0\n')
+        with open(folder / 'stories.md', 'a', encoding='utf-8', newline='\n') as stories:
+            stories.write('- AC-5: criterion AC-5\n- AC-6: criterion AC-6\n')
+        self.ticket('04', 'delta', 'AC-6', ('AC-6',), status='ready-for-human', title='Delta')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['acceptance criteria'],
+                         ['4 of 6 covered; by manual proof: AC-4; missing: AC-5, AC-6'], body)
+
     def test_how_to_review_lists_a_merge_of_main_and_not_a_merge_of_a_second_parent(self):
         """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
         merge of its own; the second-parent merge is not listed."""

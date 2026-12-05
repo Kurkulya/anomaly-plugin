@@ -656,6 +656,17 @@ class StatusTest(BackfillCase):
         self.assertEqual(stored.get('since'), since)
         self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
+    def test_a_first_run_that_fails_keeps_its_since_time_so_the_next_run_on_a_later_clock_rebuilds_the_calls_between(self):
+        """AC-12 (D-1): every writer of the status keeps the since time of the first run."""
+        self.session(self.rebuilt_call())
+        self.home.mkdir(parents=True)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(b'\xff\xfe\n')
+        self.assertEqual(self.backfill()[0], 2)
+        (self.home / constants.WORK_UNITS_FILE).unlink()
+        self.now = NOW
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok'])
+
     def test_the_stamps_of_one_home_do_not_skip_transcripts_for_another_home_with_the_same_data_folder(self):
         self.session(self.rebuilt_call())
         self.run_ok()

@@ -714,6 +714,8 @@ def rebuild(args, environ, home):
             names = before['uncommitted']
             applied_ids = list(before['applied'])
             since = before['since'] or args.now.astimezone(timezone.utc).isoformat(timespec='seconds')
+            if not before['since']:   # kept by a failure later in the run too (D-1)
+                store_status(home, {**before, 'since': since})
             leftover = commit_leftover(home, names)
             leftover_failed = leftover.startswith('commit: failed')
             stored = load_stamps(data, home)

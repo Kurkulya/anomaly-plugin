@@ -447,7 +447,7 @@ def records_something(checked):
 
 
 def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None,
-                    uncommitted_paths=None):
+                    uncommitted_paths=None, applied_ids=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
@@ -455,22 +455,28 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
-    failed are added, relative to home, to the list `uncommitted_paths`.
+    failed are added, relative to home, to the list `uncommitted_paths`. A batch whose call id is in the list
+    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it.
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per
     scanned = {} if scanned is None else scanned
+    applied_ids = [] if applied_ids is None else applied_ids
     for path in transcript_paths(projects):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, (_, text) in enumerate(scanned_transcript(scanned, path)[1]):
+        for number, (call_id, text) in enumerate(scanned_transcript(scanned, path)[1]):
+            if call_id in applied_ids:
+                entry['rebuilt'] += 1
+                continue
             try:
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')
                 batch = observe.parse_batch(json.loads(text), today)
                 apply_new(home, batch, today, failures, uncommitted_paths)
                 applied += 1
+                applied_ids.append(call_id)
                 entry['rebuilt'] += 1
             except (RecordError, ValueError):
                 not_rebuilt += 1
@@ -489,12 +495,13 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure, uncommitted}, `uncommitted` being the observe files (relative
-    to home) of a batch whose commit failed, `failed` and `seen` being sorted ids (a call
+    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied}, `uncommitted` being the observe files
+    (relative to home) of a batch whose commit failed, `applied` the sorted call ids of the observe batches applied,
+    `failed` and `seen` being sorted ids (a call
     id, or `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
     `rebuilt` and `failed` are the sums over the per-transcript state of load_stamps. A missing or damaged
     file is all zero. Any other OSError (a denied read) is raised."""
-    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': []}
+    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': []}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -503,7 +510,7 @@ def load_status(home):
         for name, value in stored.items():
             if name in status and type(value) is type(status[name]):
                 status[name] = value
-    for name in ('failed', 'seen', 'uncommitted'):
+    for name in ('failed', 'seen', 'uncommitted', 'applied'):
         status[name] = [item for item in status[name] if isinstance(item, str)]
     return status
 
@@ -694,7 +701,9 @@ def rebuild(args, environ, home):
                 print(f'backfill: skipped, another run holds {lock_path}')
             return 0
         try:
-            names = load_status(home)['uncommitted']
+            before = load_status(home)
+            names = before['uncommitted']
+            applied_ids = list(before['applied'])
             leftover = commit_leftover(home, names)
             leftover_failed = leftover.startswith('commit: failed')
             stored = load_stamps(data, home)
@@ -719,7 +728,7 @@ def rebuild(args, environ, home):
                 line = None
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
-                            uncommitted_paths=pending)
+                            uncommitted_paths=pending, applied_ids=applied_ids)
             rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending)
             transcripts = {}
             for path, stamp in stamps.items():
@@ -734,7 +743,8 @@ def rebuild(args, environ, home):
                                 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason,
-                                'uncommitted': sorted(set(pending))})
+                                'uncommitted': sorted(set(pending)),
+                                'applied': sorted(set(applied_ids))})
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error)

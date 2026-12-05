@@ -45,6 +45,7 @@ The transcript is written by Claude Code, not by a sandboxed command, so the con
 - [ ] A sandboxed session whose transcript is deleted before the next session start loses its records with no line. Owner: VK · Revisit: 2027-03-04.
 - [ ] The same home holds only for the default home: a sandboxed Bash call falls back to `~/.claude/anomaly`, while the hook uses a configured `CLAUDE_PLUGIN_OPTION_HOME` (the ADR-0026 split). Owner: VK · Revisit: 2027-03-04.
 - [ ] The macOS denial text is not probed; errno 1 is the expected match. Owner: VK · Revisit: 2026-12-11.
+- [ ] The lens sum reads only the hook's data folder, while a sandboxed Bash call may use another one (see Context); a session whose own tally writes partly succeeded there gets a partial sum: refused as smaller and kept as `<session>#lens`, or recorded as a low first line. Owner: VK · Revisit: 2026-12-11.
 - [ ] The console settings cache is undocumented, so the preflight's deny check is a hint. Owner: VK · Revisit: 2027-03-04.
 - [ ] The hook writes data derived from sandboxed work outside the sandbox; the policy owners read this ADR before merge. Owner: VK · Revisit: 2026-12-11.
 - [ ] This change and the ai-independent-core change (ADR-0055) both edit `hooks.json`, `scans.py`, `nudge.py`, `upstream` and the pipeline skills; whichever merges second moves `backfill.py` into the Claude host tier, drops `upstream` from the terminal route and folds the two `SessionStart` groups. Owner: VK · Revisit: at the second merge.

@@ -409,8 +409,8 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                 done.add(call_id)
                 written += len(lines)
     for session, entry in sessions.items():
-        batch = observe.parse_batch({'lenses': lens.sum_runs(files.load_lines(path), session)}, today)
         try:
+            batch = observe.parse_batch({'lenses': lens.sum_runs(files.load_lines(path), session)}, today)
             apply_new(home, batch, today, failures, uncommitted_paths)
         except RecordError:
             if f'{session}#lens' not in entry['failed']:

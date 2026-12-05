@@ -250,6 +250,22 @@ class LensTallyTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.tally(), expected)
 
+    def test_a_bad_line_in_the_tally_file_fails_only_its_session_and_the_run_goes_on(self):
+        path = self.root / 'data' / constants.LENS_TALLY_FILE
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({'session': OTHER_SID, 'lens': 'bad lens', 'accepted': 1, 'rejected': 0}) + '\n',
+                        encoding='utf-8')
+        self.session([call(ts(1), 'c-a', f'anomaly review close --feature demo --session {OTHER_SID} --item code:1:0'),
+                      denied(ts(2), 'c-a', stopped('review close', 'worklog add')),
+                      call(ts(3), 'c-b', f'anomaly review close --feature demo --session {SID} --item code:2:0'),
+                      denied(ts(4), 'c-b', stopped('review close', 'worklog add'))])
+        code, out, err = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertEqual([(line['session_id'], line['accepted']) for line in self.lenses()], [(SID, 2)])
+        code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
+                                 environ={'ANOMALY_PROJECTS': str(self.projects)})
+        self.assertIn('backfill: 1 failed records not rebuilt (format?)', out)
+
     def test_a_review_close_denied_at_lens_tally_add_gives_its_tallies_too(self):
         """Its result holds `work unit:` (the worklog add ran first): the call is still seen, its row exists already
         so none is added and none counts as failed."""

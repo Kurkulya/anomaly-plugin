@@ -55,11 +55,10 @@ def stopped(bundle, step, text=DENIED):
 class BackfillCase(unittest.TestCase):
     # The first run stores its time as `since` and skips a call older than it (D-1). The calls of ts() are of
     # October 2026, so a run is on a clock before them, except in the one test that proves the skip.
-    FIRST_RUN_TEST = 'test_the_first_run_stores_a_since_time_and_no_run_rebuilds_a_denied_call_older_than_it'
     BEFORE_ALL_CALLS = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
     def setUp(self):
-        self.now = NOW if self._testMethodName == self.FIRST_RUN_TEST else self.BEFORE_ALL_CALLS
+        self.now = self.BEFORE_ALL_CALLS
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -643,6 +642,7 @@ class StatusTest(BackfillCase):
 
     def test_the_first_run_stores_a_since_time_and_no_run_rebuilds_a_denied_call_older_than_it(self):
         """AC-12 (D-1): the old call is skipped on the first run and a later one; the since time stays."""
+        self.now = NOW
         entries = [*self.rebuilt_call('c-old', ticket='01'),
                    call(later(1), 'c-new', worklog_add(ticket='02')), denied(later(2), 'c-new')]
         self.session(entries)

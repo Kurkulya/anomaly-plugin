@@ -34,11 +34,11 @@ def require_writable(targets):
 
 
 def pasteable(argv):
-    """True when no argument holds a character that is not printable, other than a newline or a tab: such a
-    character (ESC, a carriage return) could hide part of the line a person pastes; an ASCII ' or \\ in an
+    """True when no argument holds a character that is not printable: such a character (ESC, a carriage return,
+    a newline, a tab) could hide part of the line a person pastes or start a second command; an ASCII ' or \\ in an
     argument, in the current folder, in the interpreter path or in the path of scripts/anomaly.py is also refused
     (not safe in fish)."""
-    return all(char.isprintable() and char not in "'\\" or char in '\n\t' for argument in [sys.executable, str(ENTRY), *argv, os.getcwd()] for char in argument)
+    return all(char.isprintable() and char not in "'\\" for argument in [sys.executable, str(ENTRY), *argv, os.getcwd()] for char in argument)
 
 
 def line(argv):

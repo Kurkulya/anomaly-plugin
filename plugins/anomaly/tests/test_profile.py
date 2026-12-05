@@ -299,6 +299,7 @@ class ProfileSetTest(unittest.TestCase):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))
         self.assertTrue(out.startswith(denied.PREFIX + "cd '/home/u/my work' && "), out)
+        self.assertNotIn('note:', out)   # a one-line command has no line-count note
 
     def test_on_windows_a_denied_write_is_an_error_and_prints_no_terminal_line(self):
         """AC-6 (D-2): Windows has no sandbox, so errno 1, 13 and 30 keep `anomaly: <message>` and exit 2."""
@@ -365,8 +366,20 @@ class ProfileSetTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ''))
         prefix = denied.PREFIX + 'cd /home/u/work/app && '
         self.assertTrue(out.startswith(prefix), out)
-        words = shlex.split(out.strip()[len(prefix):])
+        note = 'note: the command above spans 2 lines; paste all of them'
+        self.assertTrue(out.endswith('\n' + note + '\n'), out)
+        words = shlex.split(out[:-len(note)].strip()[len(prefix):])
         self.assertEqual(words[words.index('--home') - 1], 'orchestrate: a\nreview: b')
+
+    def test_a_denied_write_whose_current_folder_was_deleted_keeps_the_original_error_and_exit_2(self):
+        """os.getcwd() raises FileNotFoundError there; the anomaly: line names the denied write, not the folder."""
+        with posix_terminal(), mock.patch.object(denied.os, 'getcwd', side_effect=FileNotFoundError(errno.ENOENT, 'gone')), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'denied here')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual(code, 2)
+        self.assertIn('denied here', err)
+        self.assertNotIn('gone', err)
+        self.assertNotIn('run in your own terminal:', out)
 
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'

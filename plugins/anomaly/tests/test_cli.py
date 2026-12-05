@@ -1591,6 +1591,16 @@ class ConductSkillTest(unittest.TestCase):
                                                           re.escape('`git -C <main> worktree add <wt> <branch>`')],
                             'no Start sentence re-adds a worktree for an existing branch with no -b')
 
+    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_exitworktree_keep_before_the_unit_writes(self):
+        """Unit-folder-readonly-in-worktree AC-1: after EnterWorktree the unit folder is read-only, so conduct leaves
+        the integration worktree with ExitWorktree (action keep) before its unit-folder writes and enters it again
+        by the same name for the next merge."""
+        sentences = rule_sentences(self.text().replace('`', ''))
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'ExitWorktree.*\bkeep\b.*(<unit>|log add)'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
+                            'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
+
 
 class PilotSkillTest(unittest.TestCase):
     """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""

@@ -2114,7 +2114,7 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
   is tried once, and a failed call prints the tool's message (exit 2).
-  TODO(VK, revisit 2026-12-01): verify mr put, ready and show against a live gitlab.com project
+  TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
 - **put.** Reads the title from the first `Title:` line of the body file (`mr-body.md`, or the sibling
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
   it; a missing file says to run `mr body` first. With no `MR:` line in the MR file it opens a draft MR

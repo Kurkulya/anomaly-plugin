@@ -908,6 +908,34 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
                              'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
 
+    def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
+        """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'git switch <branch> in it', r'git switch -c <branch> <start>', r'branch is new'),
+                             'no sentence that runs git switch <branch> in the entered worktree, git switch -c when the branch is new')
+
+    def test_with_writable_worktrees_no_conduct_merges_the_branch_tip_with_build_entering_at_merge(self):
+        """AC-19: runners stop before Merge, so conduct runs build at Merge as PARALLEL.md step 6 does."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'branch tip', r'anomaly:build', r'enter at merge: branch <ticket branch>'),
+                             'no sentence that runs anomaly:build at Merge after the Branch tip on writable: worktrees — no')
+
+    def test_parallel_md_leaves_the_worktrees_to_the_harness_sweep_with_writable_worktrees_no(self):
+        """AC-19: step 3 (no git worktree add) and step 6 (no remove)."""
+        for tokens in ((r'there is no git worktree add', r'step 6 leaves them to the harness sweep'),
+                       (r'name its worktree', r'leave it to the harness sweep')):
+            with self.subTest(tokens=tokens):
+                self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', *tokens),
+                                     'no sentence with writable: worktrees — no and the harness sweep')
+
+    def test_the_runner_detaches_its_head_before_a_branch_tip_hand_back_under_isolation_worktree(self):
+        """AC-19: a branch checked out in a worktree cannot be deleted by build's Merge step 5."""
+        self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch --detach', r'before each branch tip hand-back'),
+                             'no sentence that runs git switch --detach before each Branch tip hand-back')
+
+    def test_ship_removes_no_worktree_with_writable_worktrees_no(self):
+        """AC-19: `git worktree remove` fails read-only under the sandbox."""
+        self.assert_sentence('skills/ship/SKILL.md', (r'writable: worktrees — no', r'no remove', r'left to the harness sweep'),
+                             'no sentence that skips the worktree remove and leaves it to the harness sweep on writable: worktrees — no')
+
     def test_with_writable_worktrees_no_a_fix_round_goes_to_the_owning_runner(self):
         """AC-19, D-24."""
         self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage'),

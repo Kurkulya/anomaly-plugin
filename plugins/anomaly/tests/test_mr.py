@@ -1337,6 +1337,28 @@ class CleanupTest(PutSetup, MrCase):
                       out.splitlines())
         self.assertNotIn(self.BRANCH, self.branches())
 
+    def test_a_read_only_worktree_remove_with_a_refused_branch_delete_prints_both_lines_and_exits_2(self):
+        """D-39: the record stays, so `git branch -d` refuses the branch a record holds; the sweep line still prints."""
+        real_run = mr.gitrepo.run
+
+        def run(repo, *args, **kwargs):
+            if args[:2] == ('worktree', 'remove'):
+                return subprocess.CompletedProcess(['git', *args], 255, '', 'error: unable to unlink: Read-only file system\n')
+            return real_run(repo, *args, **kwargs)
+
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.stale_worktree('wt-ready', self.BRANCH)
+        self.gh.state = 'MERGED'
+        with mock.patch.object(mr.gitrepo, 'run', run):
+            code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 2, (out, err))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 2, out)
+        self.assertIn('is left to the harness sweep', lines[0])
+        self.assertIn('git branch -d refused', lines[1])
+        self.assertIn(self.BRANCH, self.branches())
+
 
 class PrintOnlyTest(PutSetup, MrCase):
     def assert_printed_and_unchanged(self, folder):

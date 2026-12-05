@@ -104,7 +104,7 @@ FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr 
 FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
 MERGED_LABEL = 'Merged'
-READ_ONLY = 'Read-only file system'   # git's text for a write into the read-only `.git/worktrees` under the sandbox
+READ_ONLY = 'Read-only file system'   # git's text for a write into the read-only `.git/worktrees` under the sandbox; libc text, so a non-English locale can miss it
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL, MERGED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr

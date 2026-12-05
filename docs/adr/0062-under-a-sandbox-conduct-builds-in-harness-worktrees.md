@@ -43,7 +43,7 @@ It is the route the sandbox allows by design ("given"), so it needs no settings 
 
 - [ ] Conduct depends on harness behaviour it does not control: the worktree path, its branch name and its base. Owner: VK · Revisit: 2027-03-04.
 - [ ] A reported issue says sandboxed Bash can stop working after `EnterWorktree`; it was not seen in the probes. Owner: VK · Revisit: 2027-03-04.
-- [ ] A fix round after a fresh conduct session has no live runner. Owner: VK · Revisit: 2027-03-04.
+- [ ] A fix round after a fresh conduct session has no live runner, and push and diff by `git -C <wt>` from the main checkout were not probed. Owner: VK · Revisit: 2027-03-04.
 - [ ] Harness worktrees stay on disk until the harness sweep. Owner: VK · Revisit: 2027-03-04.
 - [ ] macOS is covered by the changelog line but not probed. Owner: VK · Revisit: 2027-03-04.
 - [ ] Linters, file watchers and Node's package lookup do not read `.git/info/exclude`, so they see `<main>/.worktrees/` where that route is used. Owner: VK · Revisit: 2027-03-04.

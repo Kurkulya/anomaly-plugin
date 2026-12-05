@@ -49,9 +49,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 166700.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167000 (166700 at the fix, 300 B more at its review round 1).
     ACTOR_BUDGETS = {
-        'main': {'budget': 166700, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 167000, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -1600,6 +1600,10 @@ class ConductSkillTest(unittest.TestCase):
                             'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
         assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
                             'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*ExitWorktree'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree after the git switch of step 3')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"EnterWorktree.*Merge step 1.*ExitWorktree.*after Merge step 5, before build's Close"],
+                            "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
 
 
 class PilotSkillTest(unittest.TestCase):

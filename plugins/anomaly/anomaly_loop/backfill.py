@@ -9,7 +9,7 @@ denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main tran
   feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
   session                from `--session`, else the `sessionId` of the call's entry
   date, ended            from the call entry's timestamp, in local time (what `worklog add` writes)
-  call                   the tool_use id; a later run skips every id already in home
+  call                   the tool_use id (`<id>#<n>` for the second and later CLI calls of one Bash call); a later run skips every id already in home
 
 No `started` and no `doc_bytes`. Each denied bundle call is its own row; bare `worklog add` calls collapse
 on feature + stage + ticket + session, also against the rows already in home (conduct retries the add).
@@ -22,6 +22,8 @@ folder), and a failed run leaves the saved state of the transcripts it did not f
 Each run first commits the work-units file when an earlier run left it uncommitted, and the observe files (anomalies,
 index, lens and kind files, as observe.batch_paths names them) of a batch whose commit failed, which the status keeps
 in `uncommitted`; a stored commit failure clears only after that commit succeeds.
+The status also keeps `since`, the time of the first run: a denied call older than it is never rebuilt (D-1), and
+`applied`, the call ids of the observe batches applied, which a run does not apply again (D-11).
 
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it, so
 not without one): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
@@ -40,11 +42,12 @@ as not rebuilt (D-11).
 import argparse
 import json
 import ntpath
+import os
 import posixpath
 import re
 import shlex
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
@@ -58,7 +61,7 @@ BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
 ROW_STEPS = ('worklog add', 'lens tally add')   # the steps of a close bundle that stand for its row (the rest write ticket lines)
 DENIED_EXIT = 2   # bundle.run_step gives an OSError the exit 2
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
-OPERATOR_CHARS = set(';&|()<>')   # shlex's default punctuation_chars: a word made of these ends a simple command
+OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
 
@@ -79,19 +82,35 @@ def register(commands, common):
 # ---------- matching a call ----------
 
 def command_words(command):
-    """The words of a shell command, one list per simple command (split at ; & | and the like); [] when the
-    text does not parse."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
+    """The words of a shell command, one list per simple command (split at ; & | and the like, and at a newline
+    outside quotes); [] when the text does not parse."""
+    def tokens(posix):
+        lexer = shlex.shlex(command, posix=posix, punctuation_chars=''.join(sorted(OPERATOR_CHARS)))
+        lexer.whitespace = ' \t\r'
+        lexer.whitespace_split = True
+        lexer.commenters = ''   # shlex would eat the newline that ends a comment line
+        return list(lexer)
     try:
-        words = list(lexer)
+        words = tokens(True)
     except ValueError:
         return []
-    segments, current = [], []
-    for word in words:
-        if set(word) <= OPERATOR_CHARS:
+    try:
+        quoted = tokens(False)   # the second pass keeps the quotes of a word
+    except ValueError:   # it reads no backslash escape
+        quoted = []
+    if len(quoted) != len(words):   # the passes do not line up: no word is taken as a comment
+        quoted = [''] * len(words)
+    segments, current, commented = [], [], False
+    for word, source in zip(words, quoted):
+        operator = set(word) <= OPERATOR_CHARS
+        if commented and not (operator and '\n' in word):
+            continue
+        commented = False
+        if operator:
             segments.append(current)
             current = []
+        elif source.startswith('#'):   # an unquoted `#` word; a `#` inside a word is no comment
+            commented = True
         else:
             current.append(word)
     return segments + [current]
@@ -130,14 +149,13 @@ def cli_calls(command):
 
 
 def match_call(command):
-    """(stage, options, bundle) of the first `worklog add`, `build close` or `review close` in the shell
-    command `command`, or None. `bundle` is `build close` or `review close` for a bundle, else None."""
+    """(stage, options, bundle) of each `worklog add`, `build close` and `review close` in the shell command
+    `command`, in order. `bundle` is `build close` or `review close` for a bundle, else None."""
     for pair, rest in cli_calls(command):
         if pair == ('worklog', 'add'):
-            return rest.get('stage'), rest, None
-        if pair in BUNDLE_STAGES:
-            return BUNDLE_STAGES[pair], rest, ' '.join(pair)
-    return None
+            yield rest.get('stage'), rest, None
+        elif pair in BUNDLE_STAGES:
+            yield BUNDLE_STAGES[pair], rest, ' '.join(pair)
 
 
 def stopped_step(bundle, text):
@@ -183,11 +201,16 @@ def pick_run(pick):
 
 
 def match_apply(command):
-    """The `--file` path of the first `observe apply` in the shell command `command`, or None."""
+    """The `--file` path (or None) of each `observe apply` in the shell command `command`, in order."""
     for pair, rest in cli_calls(command):
         if pair == ('observe', 'apply'):
-            return text_option(rest, 'file')
-    return None
+            yield text_option(rest, 'file')
+
+
+def part_id(call_id, number):
+    """The id of the `number`-th (from 0) CLI call of one Bash call: the tool_use id for the first, `<id>#<n+1>` for
+    the others, so each of them is its own row and its own batch id."""
+    return call_id if not number else f'{call_id}#{number + 1}'
 
 
 def has_work_unit(text):
@@ -241,9 +264,11 @@ def path_key(path):
     return path
 
 
-def denied_events(path):
+def denied_events(path, since=None):
     """(call id, command, call entry, writes, result text) of each denied Bash call in the transcript `path`, in file
-    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
+    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step.
+    A call whose entry is older than `since` (an ISO time text, D-1) is left out; a call whose time does not parse is kept."""
+    since_epoch = metrics.parse_ts(since)
     pending, writes, seen = {}, {}, set()
     try:
         for entry in metrics.iter_entries(path):
@@ -265,41 +290,43 @@ def denied_events(path):
                             or call_id not in pending or not is_denied_result(text)):
                         continue
                     seen.add(call_id)
+                    called = metrics.parse_ts(pending[call_id][1].get('timestamp'))
+                    if since_epoch is not None and called is not None and called < since_epoch:
+                        continue
                     yield call_id, *pending[call_id], writes, text
     except OSError:
         return
 
 
-def scan_transcript(path):
-    """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle, tally) of
-    each denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
+def scan_transcript(path, since=None):
+    """(calls, batches) of the transcript `path`, read in one pass; a call older than `since` is left out (denied_events). `calls` holds (call id, row, bundle, tally) of
+    each denied CLI call, in file order (several in one Bash call get part_id ids); `row` is None when build_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
-    `lens tally add`); `tally` is tally_of's answer. `batches` holds the batch text of each denied `observe apply`: the
+    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
-    for call_id, command, call_entry, writes, text in denied_events(path):
-        matched = match_call(command)
-        if matched:
-            stage, options, bundle = matched
+    for call_id, command, call_entry, writes, text in denied_events(path, since):
+        for number, (stage, options, bundle) in enumerate(match_call(command)):
+            part = part_id(call_id, number)
             step = stopped_step(bundle, text) if bundle else None
             keep = not bundle or step
-            row = False if keep and has_work_unit(text) else build_row(call_id, stage, options, call_entry) if keep else None
-            calls.append((call_id, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
-        file_path = match_apply(command)
-        if file_path:
-            cwd = call_entry.get('cwd')
-            if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
-                flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
-                file_path = flavor.normpath(flavor.join(cwd, file_path))
-            batches.append(writes.get(path_key(file_path)))
+            row = False if keep and has_work_unit(text) else build_row(part, stage, options, call_entry) if keep else None
+            calls.append((part, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
+        for number, file_path in enumerate(match_apply(command)):
+            if file_path:
+                cwd = call_entry.get('cwd')
+                if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
+                    flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
+                    file_path = flavor.normpath(flavor.join(cwd, file_path))
+                batches.append((part_id(call_id, number), writes.get(path_key(file_path))))
     return calls, batches
 
 
-def scanned_transcript(scanned, path):
-    """scan_transcript(path), kept in the dict `scanned` so a run reads each transcript once."""
+def scanned_transcript(scanned, path, since=None):
+    """scan_transcript(path, since), kept in the dict `scanned` so a run reads each transcript once."""
     if path not in scanned:
-        scanned[path] = scan_transcript(path)
+        scanned[path] = scan_transcript(path, since)
     return scanned[path]
 
 
@@ -334,7 +361,7 @@ def entry_of(per, projects, path):
     return per.setdefault(transcript_key(projects, path), {'rebuilt': 0, 'failed': [], 'calls': []})
 
 
-def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
+def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None, since=None):
     """(rows to add, ids of the denied calls rebuilt, ids of those not rebuilt), from every transcript under
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
@@ -349,7 +376,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for call_id, row, bundle, _ in scanned_transcript(scanned, path)[0]:
+        for call_id, row, bundle, _ in scanned_transcript(scanned, path, since)[0]:
             if row is False:   # its row was written by the worklog add that ran before the stop
                 continue
             if row is None:
@@ -370,7 +397,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
 
 
 def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=None, failures=None,
-                    uncommitted_paths=None):
+                    uncommitted_paths=None, since=None):
     """Write to LENS_TALLY_FILE in the data folder `data` the tally lines of each denied close bundle (tally_of),
     as `lens tally add` stores them (lens.tally_runs) plus `call: <tool_use_id>`, skipping each id already in the
     file. Then, for each session with such a call, sum its runs in the file (lens.sum_runs, as `lens tally sum`)
@@ -391,7 +418,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
         if only is not None and transcript not in only:
             continue
         entry = entry_of(per, projects, transcript)
-        for call_id, row, _, tally in scanned_transcript(scanned, transcript)[0]:
+        for call_id, row, _, tally in scanned_transcript(scanned, transcript, since)[0]:
             if tally is None:
                 continue
             try:
@@ -442,7 +469,7 @@ def records_something(checked):
 
 
 def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None,
-                    uncommitted_paths=None):
+                    uncommitted_paths=None, applied_ids=None, since=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
@@ -450,22 +477,28 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
-    failed are added, relative to home, to the list `uncommitted_paths`.
+    failed are added, relative to home, to the list `uncommitted_paths`. A batch whose call id is in the list
+    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it.
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per
     scanned = {} if scanned is None else scanned
+    applied_ids = [] if applied_ids is None else applied_ids
     for path in transcript_paths(projects):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, text in enumerate(scanned_transcript(scanned, path)[1]):
+        for number, (call_id, text) in enumerate(scanned_transcript(scanned, path, since)[1]):
+            if call_id in applied_ids:
+                entry['rebuilt'] += 1
+                continue
             try:
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')
                 batch = observe.parse_batch(json.loads(text), today)
                 apply_new(home, batch, today, failures, uncommitted_paths)
                 applied += 1
+                applied_ids.append(call_id)
                 entry['rebuilt'] += 1
             except (RecordError, ValueError):
                 not_rebuilt += 1
@@ -484,12 +517,15 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure, uncommitted}, `uncommitted` being the observe files (relative
-    to home) of a batch whose commit failed, `failed` and `seen` being sorted ids (a call
+    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied, since}, `uncommitted` being the observe
+    files (relative to home) of a batch whose commit failed, `applied` the sorted call ids of the observe batches
+    applied, `since` the ISO time (UTC) of the first run, '' before it (D-1),
+    `failed` and `seen` being sorted ids (a call
     id, or `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
     `rebuilt` and `failed` are the sums over the per-transcript state of load_stamps. A missing or damaged
     file is all zero. Any other OSError (a denied read) is raised."""
-    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': []}
+    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': [],
+              'since': ''}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -498,7 +534,7 @@ def load_status(home):
         for name, value in stored.items():
             if name in status and type(value) is type(status[name]):
                 status[name] = value
-    for name in ('failed', 'seen', 'uncommitted'):
+    for name in ('failed', 'seen', 'uncommitted', 'applied'):
         status[name] = [item for item in status[name] if isinstance(item, str)]
     return status
 
@@ -689,7 +725,12 @@ def rebuild(args, environ, home):
                 print(f'backfill: skipped, another run holds {lock_path}')
             return 0
         try:
-            names = load_status(home)['uncommitted']
+            before = load_status(home)
+            names = before['uncommitted']
+            applied_ids = list(before['applied'])
+            since = before['since'] or args.now.astimezone(timezone.utc).isoformat(timespec='seconds')
+            if not before['since']:   # kept by a failure later in the run too (D-1)
+                store_status(home, {**before, 'since': since})
             leftover = commit_leftover(home, names)
             leftover_failed = leftover.startswith('commit: failed')
             stored = load_stamps(data, home)
@@ -697,7 +738,10 @@ def rebuild(args, environ, home):
             changed = {path for path, stamp in stamps.items()
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
             per, scanned = {}, {}
-            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
+            for path in changed:
+                scanned_transcript(scanned, path, since)
+                os.utime(lock_path)   # a long run keeps its lock past the stale age (D-12)
+            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned, since)
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],
@@ -711,8 +755,8 @@ def rebuild(args, environ, home):
                 line = None
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
-                            uncommitted_paths=pending)
-            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending)
+                            uncommitted_paths=pending, applied_ids=applied_ids, since=since)
+            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since)
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)
@@ -726,7 +770,9 @@ def rebuild(args, environ, home):
                                 'failed': failed,
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason,
-                                'uncommitted': sorted(set(pending))})
+                                'uncommitted': sorted(set(pending)),
+                                'applied': sorted(set(applied_ids)),
+                                'since': since})
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error)

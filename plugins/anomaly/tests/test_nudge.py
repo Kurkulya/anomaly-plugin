@@ -187,6 +187,8 @@ class BackfillLineTest(NudgeCase):
     """AC-14 to AC-17, AC-30, AC-31 (D-33, D-34, D-36): the line from the status `backfill` keeps in home,
     printed at every session start, before the weekly line."""
     NOT_REBUILT = 'anomaly: backfill found {} failed records it could not rebuild — run backfill --status'
+    # backfill stores its first run's clock as `since` and skips older calls; the calls of ts() are of October 2026.
+    BEFORE_ALL_CALLS = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
     def setUp(self):
         super().setUp()
@@ -210,7 +212,7 @@ class BackfillLineTest(NudgeCase):
 
     def backfill(self, *extra):
         return run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.data), *extra,
-                       environ={'ANOMALY_PROJECTS': str(self.projects)}, now=NOW)
+                       environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.BEFORE_ALL_CALLS)
 
     def run_nudge(self):
         return run_cli('nudge', '--home', str(self.home), '--data', str(self.data), now=NOW)

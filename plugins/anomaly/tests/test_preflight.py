@@ -62,6 +62,8 @@ class PreflightTest(unittest.TestCase):
         self.addCleanup(folder.chmod, 0o755)
 
     def test_writable_folders_say_yes_and_tools_print_version_not_found_or_denied(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         code, lines, err = self.preflight()
         self.assertEqual((code, err), (0, ''))
         for name in ('home', 'project', 'temp', 'worktrees'):
@@ -72,11 +74,15 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue(any(line.startswith('tool: python3 ') and DASH not in line for line in lines))
 
     def test_a_tool_that_is_on_no_path_is_not_found(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.profile('mr_tool: no-such-mr-tool', 'ci: denied-ci')
         _, lines, _ = self.preflight()
         self.assertIn(f'tool: no-such-mr-tool {DASH} not found', lines)
 
     def test_a_read_only_home_project_and_temp_folder_each_say_no(self):
+        if sys.platform == 'win32':
+            self.skipTest('make_read_only needs os.geteuid and POSIX folder modes')
         for name, folder in (('home', self.home), ('project', self.repo.root), ('temp', self.temp)):
             with self.subTest(name):
                 self.make_read_only(folder)
@@ -87,6 +93,8 @@ class PreflightTest(unittest.TestCase):
                 self.assertIn(f'writable: {name} {DASH} yes', lines)
 
     def test_a_probe_file_that_cannot_be_removed_is_named_by_folder_kind_and_file_name(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         with mock.patch('anomaly_loop.preflight.os.unlink', side_effect=OSError('no')):
             _, lines, _ = self.preflight()
         left = [l for l in lines if l.startswith('probe left behind:')]
@@ -96,6 +104,8 @@ class PreflightTest(unittest.TestCase):
         self.assertIn(f'writable: home {DASH} no', lines)
 
     def test_a_read_only_worktrees_folder_says_no(self):
+        if sys.platform == 'win32':
+            self.skipTest('make_read_only needs os.geteuid and POSIX folder modes')
         worktrees = self.repo.root / '.git' / 'worktrees'
         worktrees.mkdir()
         self.make_read_only(worktrees)
@@ -108,6 +118,8 @@ class PreflightTest(unittest.TestCase):
         path.chmod(mode)
 
     def test_a_tool_that_hangs_past_the_timeout_is_denied(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.script('slow-mr', '#!/bin/sh\nexec sleep 5\n')
         self.profile('mr_tool: slow-mr', 'ci: denied-ci')
         with mock.patch('anomaly_loop.preflight.VERSION_TIMEOUT', 0.3):
@@ -115,24 +127,32 @@ class PreflightTest(unittest.TestCase):
         self.assertIn(f'tool: slow-mr {DASH} denied', lines)
 
     def test_a_tool_that_exits_non_zero_is_denied(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.script('failing-mr', '#!/bin/sh\necho oops >&2\nexit 1\n')
         self.profile('mr_tool: failing-mr', 'ci: denied-ci')
         _, lines, _ = self.preflight()
         self.assertIn(f'tool: failing-mr {DASH} denied', lines)
 
     def test_a_tool_that_exits_zero_with_no_output_is_denied(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.script('silent-mr', '#!/bin/sh\nexit 0\n')
         self.profile('mr_tool: silent-mr', 'ci: denied-ci')
         _, lines, _ = self.preflight()
         self.assertIn(f'tool: silent-mr {DASH} denied', lines)
 
     def test_an_executable_file_the_system_cannot_run_is_denied_not_not_found(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.script('headerless-mr', 'not a script, no header\n')
         self.profile('mr_tool: headerless-mr', 'ci: denied-ci')
         _, lines, _ = self.preflight()
         self.assertIn(f'tool: headerless-mr {DASH} denied', lines)
 
     def test_a_missing_home_folder_probes_its_nearest_existing_parent_and_leaves_nothing(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         home = self.root / 'absent' / 'home'
         before = listing(self.root)
         _, lines, _ = self.preflight(home)
@@ -140,6 +160,8 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(listing(self.root), before)
 
     def test_a_missing_home_folder_under_a_read_only_parent_says_no(self):
+        if sys.platform == 'win32':
+            self.skipTest('make_read_only needs os.geteuid and POSIX folder modes')
         parent = self.root / 'locked'
         parent.mkdir()
         self.make_read_only(parent)
@@ -147,11 +169,15 @@ class PreflightTest(unittest.TestCase):
         self.assertIn(f'writable: home {DASH} no', lines)
 
     def test_a_ci_port_set_to_none_names_no_tool(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.profile('mr_tool: fake-mr', 'ci: None')
         _, lines, _ = self.preflight()
         self.assertEqual([l for l in lines if l.startswith('tool: none') or l.startswith('tool: None')], [])
 
     def test_a_default_port_names_no_tool_and_a_repeated_tool_prints_once(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.profile('mr_tool: git')
         _, lines, _ = self.preflight()
         self.assertEqual(len([l for l in lines if l.startswith('tool: git ')]), 1)
@@ -176,6 +202,8 @@ class PreflightTest(unittest.TestCase):
             write_text(self.root / 'user' / '.claude' / 'remote-settings.json', cache)
 
     def test_a_deny_rule_of_the_console_cache_that_matches_a_command_prints_denied_and_runs_nothing(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.deny_setup('{"permissions": {"deny": ["Bash(touch *)"]}}')
         code, lines, err = self.preflight()
         self.assertEqual((code, err), (0, ''))
@@ -186,12 +214,16 @@ class PreflightTest(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def test_a_rule_in_two_sources_prints_one_denied_line(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.deny_setup('{"permissions": {"deny": ["Bash(touch *)"]}}')
         write_text(self.root / 'user' / '.claude' / 'settings.json', '{"permissions": {"deny": ["Bash(touch *)"]}}')
         _, lines, _ = self.preflight()
         self.assertEqual(len([l for l in lines if l.startswith('denied: ')]), 1)
 
     def test_a_console_cache_with_no_matching_rule_prints_no_denied_line(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.deny_setup('{"permissions": {"deny": ["Bash(rm *)"]}}')
         _, lines, _ = self.preflight()
         self.assertEqual([l for l in lines if l.startswith('denied: ')], [])
@@ -199,6 +231,8 @@ class PreflightTest(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def test_a_missing_or_unparsable_console_cache_prints_not_checked_and_runs_nothing(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         for cache in (None, '{not json', '[]'):
             with self.subTest(cache=cache):
                 self.deny_setup(cache)
@@ -208,6 +242,8 @@ class PreflightTest(unittest.TestCase):
                 self.assertFalse(self.marker.exists())
 
     def test_outside_a_git_repo_the_project_probe_uses_the_folder_and_the_repo_checks_say_not_checked(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         plain = self.root / 'plain'
         plain.mkdir()
         path = f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
@@ -223,6 +259,8 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(listing(plain), [])
 
     def test_no_file_is_left_in_any_probed_folder_and_a_made_worktrees_folder_is_removed(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         before = self.snapshots()
         self.assertFalse((self.repo.root / '.git' / 'worktrees').exists())
         _, lines, _ = self.preflight()

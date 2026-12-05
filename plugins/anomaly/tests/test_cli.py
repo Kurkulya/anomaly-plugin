@@ -49,6 +49,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571.
     ACTOR_BUDGETS = {
         'main': {'budget': 164131, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -58,7 +59,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 44371, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 44571, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -2899,6 +2900,26 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
         assert_one_sentence(self, sentences, [r'\bReleases will be signed\b', r'\btags?\b', r'\buntil the first one\b', r'\bpin a commit\b'],
                             'no README sentence says releases will be signed tags and to pin a commit until the first one')
+
+
+class OwnTerminalLineSkillTest(unittest.TestCase):
+    """Sandbox-fence-design ticket 02 (D-17): a `run in your own terminal:` line is a denied write that the skill shows
+    unchanged and then continues. Key words inside one sentence of `rule_sentences`, backticks removed."""
+    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b', r'\bcontinue\b')
+
+    def check(self, skill, extra):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
+                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged and continues')
+
+    def test_calibrate_shows_a_denied_write_line_unchanged_and_continues(self):
+        self.check('calibrate', (r'\bsandbox denied\b',))
+
+    def test_assess_shows_the_own_terminal_line_unchanged_and_continues(self):
+        self.check('assess', (r'\bstarts with\b',))
+
+    def test_setup_shows_a_denied_write_line_unchanged_and_continues(self):
+        self.check('setup', (r'\bsandbox denied\b',))
 
 
 if __name__ == '__main__':

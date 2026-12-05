@@ -17,7 +17,7 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
+by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
@@ -90,7 +90,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import check, constants, files, frontier, gitrepo, paths, ports, privacy, records, ticket
-from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE
+from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
 BODY_FILE = 'mr-body.md'                 # in a work unit folder
@@ -253,7 +253,13 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     merged = [(path, parsed) for path, parsed in tickets if parsed.status == TICKET_STATUS_DONE]
     ids, _ = check.ac_ids(text)
     missing = [ac for ac, _ in check.uncovered_acs(text, (parsed for _, parsed in merged))]
-    criteria = [f'{len(ids) - len(missing)} of {len(ids)} covered'
+    live = {ac for _, parsed in tickets if parsed.status != TICKET_STATUS_WONTFIX for ac in parsed.covers}
+    dropped = {ac for _, parsed in tickets if parsed.status == TICKET_STATUS_WONTFIX for ac in parsed.covers}
+    withdrawn = [ac for ac in missing if ac in dropped and ac not in live]   # only wontfix tickets: not missing
+    missing = [ac for ac in missing if ac not in withdrawn]
+    total = len(ids) - len(withdrawn)
+    criteria = [f'{total - len(missing)} of {total} covered'
+                + (f'; withdrawn with wontfix tickets: {", ".join(withdrawn)}' if withdrawn else '')
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = facts(DECISION_TAIL.sub('', found.group(1))

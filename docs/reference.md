@@ -734,11 +734,11 @@ Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `rev
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
 `call` id) and each denied observe batch. The plugin runs it after `measure` at session start and
 resume (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
-row gets, the dedupe, the lock and the commit are in the docstring of
+row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
 [`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
-last runs' counts and marks the failed records as seen; its output and the nudge line that reads
+last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a close that was denied is not
 rebuilt.
 
@@ -1000,7 +1000,7 @@ count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 At every start, whatever the week, it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
-records it could not rebuild — run backfill --status` while one of the failed records is not among those `backfill --status` marked as seen;
+records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`) while there are any;
 nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt (format?)` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -2048,7 +2048,8 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
     branch, so it adds nothing to What changed; How to review lists each one).
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
-    follow as `missing: AC-4`.
+    follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
+    `n of m` and named as `withdrawn with wontfix tickets: AC-5`.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
     `finish.md` (written by `mr finish`), marked `(finish)`.
@@ -3023,7 +3024,9 @@ python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <fold
 Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
 write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
 pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
-readable deny rule matches as text. It runs no command of the repo. The lines, the probes, the
+readable deny rule matches as text. It runs no command of the repo. In no git repository it still
+runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
+`not checked:`. The lines, the probes, the
 deny-rule sources and the `not checked:` lines are in the docstring of
 [`preflight.py`](../plugins/anomaly/anomaly_loop/preflight.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `anomaly:conduct` runs it
@@ -3034,13 +3037,17 @@ returns `blocked: <command> — <reason>`, and the runner relays it as its `stop
 
 ### Denied writes
 
-A command that writes home answers a write the sandbox or the file mode denies (an `OSError` of
+A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
 skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2. `denied.py` owns the line, its quoting per OS and its refusal of
-a command line that holds a character a person could not paste safely.
+a command line that holds a character a person could not paste safely. On Windows the line is a
+PowerShell call, `& '<python path>' '<script>' <arguments>` (single quotes, a `'` inside doubled): only the arguments meet the strict
+allow-list. A command that writes more than one home file (`assess record` with `adopt`, and each
+`calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
+write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
 ## Bundle commands
 
@@ -3067,7 +3074,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
-raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. If only a denied write (a line `anomaly: [Errno 1|13|30]`, the set of `denied.py` `DENIED_ERRNOS`) at `worklog add` or `lens tally add` stopped it, the skill prints once `record deferred to backfill: <bundle>` and goes on; after any other failure, a denied write at `ticket result` or `ticket reviewed` too, it stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
+raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. If only a denied write (a line `anomaly: [Errno 1|13|30]`, the set of `denied.py` `DENIED_ERRNOS`) at `worklog add` or `lens tally add` stopped it, the skill prints once `record deferred to backfill (lens tally not rebuilt): <bundle>` and goes on; after any other failure, a denied write at `ticket result` or `ticket reviewed` too, it stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls

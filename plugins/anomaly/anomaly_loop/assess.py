@@ -25,6 +25,7 @@ import hashlib
 import re
 import unicodedata
 from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from . import addenda, denied, ideas, observe, paths, privacy, profile, records, verdict
@@ -254,6 +255,8 @@ def run_record(args, environ):
         raise RecordError(f'idea {idea.slug}: ' + '; '.join(problems))
     paths_written = []
     if written is not None:
+        denied.require_writable([records.anomaly_path(home, written.signature), Path(home) / observe.INDEX_FILE,
+                                 ideas.idea_path(home, idea.slug)])
         paths_written = observe.write_anomalies(home, today, {a.signature: a for a in anomalies}, [written.signature])
         print(f'anomaly file: {paths_written[0]}')
     paths_written.append(ideas.write_idea(home, idea))

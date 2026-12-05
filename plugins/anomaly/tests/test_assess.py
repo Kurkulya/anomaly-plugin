@@ -7,7 +7,7 @@ from unittest import mock
 
 from datetime import date
 
-from anomaly_loop import addenda, assess, cli, constants, digest, ideas, records
+from anomaly_loop import addenda, assess, cli, constants, digest, ideas, preflight, records
 from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_experiment_anomaly,
                             write_idea_file, write_text)
 
@@ -321,6 +321,14 @@ class AdoptTest(HomeCase):
 
     def adopt(self, *argv):
         return self.run_assess('record', *self.ADOPT, *argv)
+
+    def test_an_adopt_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
+        only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
+        with mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+            code, out, err = self.adopt(*self.NEW, '--impact', '2', *EXPERIMENT)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual([p for p in self.home.rglob('*') if p.is_file()], [])
+        self.assertEqual(len([l for l in out.splitlines() if l.startswith('run in your own terminal: ')]), 1, out)
 
     def test_adopt_writes_a_new_anomaly_with_a_drafted_experiment_and_links_it_from_the_idea(self):
         write_anomaly_text(self.home, 'other', 2, 2)

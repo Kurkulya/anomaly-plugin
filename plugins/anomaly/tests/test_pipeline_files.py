@@ -762,7 +762,7 @@ class FenceCardHandoffTest(unittest.TestCase):
         """AC-28, D-30 (ticket 07): each skill has one sentence for the deferral line and one for the kept stop."""
         for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
-                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill: <bundle>', r'go on'),
+                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill \(lens tally not rebuilt\): <bundle>', r'go on'),
                                      'no sentence with a denied write, the errno line, print once, the deferral line and go on')
                 self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
                                      'no sentence with any other close failure and stop and ask')
@@ -774,8 +774,8 @@ class FenceCardHandoffTest(unittest.TestCase):
                                      'no sentence with preflight, once, the card, survey and never saved')
 
     def test_setup_runs_preflight_once_to_show_the_card(self):
-        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b', r'\bwith no repo\b', r'\bskip it\b', r'\bsay so\b'),
-                             'no sentence with preflight, once, show, the card and the no-repo skip')
+        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b', r'\bwith or without a repo\b'),
+                             'no sentence with preflight, once, show, the card and with or without a repo')
 
     def test_the_reviewers_get_no_card(self):
         for name in ('code', 'docs', 'feature', 'plan', 'security'):
@@ -805,6 +805,9 @@ class BlockedStopTest(unittest.TestCase):
                 self.assert_sentence(name, (*self.BLOCKED, r'except a close bundle stopped only by a denied write', r'no stop'),
                                      'no sentence with the blocked rule and the close-bundle exception')
 
+    def test_the_survey_agent_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
+        self.assert_sentence('agents/survey.md', self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
     def test_every_reviewer_brief_carries_the_blocked_rule(self):
         for name in ('agents/docs.md',):
             with self.subTest(file=name):
@@ -814,6 +817,10 @@ class BlockedStopTest(unittest.TestCase):
         for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.TWO_ROUTES, 'no sentence that relays blocked: as stop: with both routes')
+
+    def test_a_blocked_stop_in_a_parallel_wave_lets_the_other_runners_reach_their_merge_then_asks_the_user(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'parallel wave', r'other runners finish their own ticket', r'up to its merge', r'wave stops and asks the user'),
+                             'no sentence with the parallel wave, the other runners finishing up to their merge and the wave asking the user')
 
     def test_conduct_sends_a_relayed_blocked_stop_no_answer_and_item_3_leaves_it_out(self):
         self.assert_sentence('skills/conduct/RUNNER.md', (r'blocked:', r'no answer'), 'no sentence that sends a relayed blocked: stop no answer')

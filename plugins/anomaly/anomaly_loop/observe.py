@@ -336,6 +336,21 @@ def check_batch(home, batch, today):
     return anomalies, sightings, lenses, kind
 
 
+def lens_kind_paths(home, lens_written, kind_record):
+    """The lens file and the session kinds file of home, each when its flag says a record was written to it."""
+    return [Path(home) / name for name, wrote in ((LENSES_FILE, lens_written),
+                                                  (SESSION_KINDS_FILE, kind_record)) if wrote]
+
+
+def batch_paths(home, checked):
+    """The paths apply_batch writes for `checked`, the result of check_batch (call it before applying): the
+    changed anomalies, the index, then the lens and session kinds files when they get a record."""
+    _, (_, changed, _), (lens_records, lens_replaced, _), (kind_record, _) = checked
+    anomaly_files = [records.anomaly_path(home, signature) for signature in dict.fromkeys(changed)]
+    return anomaly_files + [Path(home) / INDEX_FILE] + lens_kind_paths(home, bool(lens_records or lens_replaced),
+                                                                      kind_record)
+
+
 def apply_batch(home, batch, today):
     """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
     A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
@@ -353,8 +368,7 @@ def apply_batch(home, batch, today):
     lens_written = bool(lens_records or lens_replaced)
     if kind_record:
         records.append_session_kind(home, kind_record)
-    written += [Path(home) / name for name, wrote in ((LENSES_FILE, lens_written),
-                                                       (SESSION_KINDS_FILE, kind_record)) if wrote]
+    written += lens_kind_paths(home, lens_written, kind_record)
 
     ranked = records.ranked(anomalies.values())
     lines += lens_lines + ([kind_line] if kind_line else [])

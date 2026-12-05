@@ -739,8 +739,8 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
-the same status are under The weekly nudge. The lens tally of a close that was denied is not
-rebuilt.
+the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
+in the data folder, from the call's `--item` or model-pick arguments (each `call` id once).
 
 ### observe
 

@@ -23,7 +23,7 @@ Probes on WSL2 with the sandbox forced on (Claude Code 2.1.336 and 2.1.337, 2026
 
 - **Which route:** `conduct` reads the `preflight` it already runs. `writable: worktrees — no` picks harness worktrees for the whole unit; `writable: worktrees — yes`, `not checked: worktrees` (outside git) or `sandbox: none` (native Windows) keeps `git worktree add` under `<main>/.worktrees/`.
 - **Runners:** each runner is dispatched with `isolation: "worktree"`. Its first step is `git switch -c <ticket branch> <integration tip>`; it builds, verifies and commits there, and hands back the branch tip as today.
-- **Merges:** conduct enters an integration worktree with `EnterWorktree`, switches it to the integration branch and merges each ticket branch there; the main checkout stays on the base branch.
+- **Merges:** conduct enters an integration worktree with `EnterWorktree`, switches it to the integration branch and merges each ticket branch there, then leaves it with `ExitWorktree` (action `keep`) before any `<unit>` or home write, since after `EnterWorktree` the unit folder is read-only; each next merge enters it again with `EnterWorktree` by the same name, which resumes it with its commits. Push and diff run as `git -C <wt>` from the main checkout. The main checkout stays on the base branch.
 - **Fixes:** the main session cannot write git state in a ticket's harness worktree, so a fix round goes to the runner that owns it, through SendMessage.
 - **Clean-up:** `git worktree remove` fails under the sandbox; harness worktrees are left to the harness sweep, and conduct names any it leaves.
 
@@ -43,7 +43,7 @@ It is the route the sandbox allows by design ("given"), so it needs no settings 
 
 - [ ] Conduct depends on harness behaviour it does not control: the worktree path, its branch name and its base. Owner: VK · Revisit: 2027-03-04.
 - [ ] A reported issue says sandboxed Bash can stop working after `EnterWorktree`; it was not seen in the probes. Owner: VK · Revisit: 2027-03-04.
-- [ ] A fix round after a fresh conduct session has no live runner, and re-entering an existing integration or ticket worktree with `EnterWorktree` was not probed. Owner: VK · Revisit: 2027-03-04.
+- [ ] A fix round after a fresh conduct session has no live runner, and push and diff by `git -C <wt>` from the main checkout were not probed. Owner: VK · Revisit: 2027-03-04.
 - [ ] Harness worktrees stay on disk until the harness sweep. Owner: VK · Revisit: 2027-03-04.
 - [ ] macOS is covered by the changelog line but not probed. Owner: VK · Revisit: 2027-03-04.
 - [ ] Linters, file watchers and Node's package lookup do not read `.git/info/exclude`, so they see `<main>/.worktrees/` where that route is used. Owner: VK · Revisit: 2027-03-04.

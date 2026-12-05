@@ -169,6 +169,8 @@ class PreflightTest(unittest.TestCase):
         self.assertIn(f'writable: home {DASH} no', lines)
 
     def test_a_ci_port_set_to_none_names_no_tool(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.profile('mr_tool: fake-mr', 'ci: None')
         _, lines, _ = self.preflight()
         self.assertEqual([l for l in lines if l.startswith('tool: none') or l.startswith('tool: None')], [])
@@ -220,6 +222,8 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(len([l for l in lines if l.startswith('denied: ')]), 1)
 
     def test_a_console_cache_with_no_matching_rule_prints_no_denied_line(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
         self.deny_setup('{"permissions": {"deny": ["Bash(rm *)"]}}')
         _, lines, _ = self.preflight()
         self.assertEqual([l for l in lines if l.startswith('denied: ')], [])

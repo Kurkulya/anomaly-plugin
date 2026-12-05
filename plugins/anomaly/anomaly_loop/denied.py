@@ -22,9 +22,10 @@ def is_denied(error):
 def require_writable(targets):
     """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
-    command that writes several files writes none of them."""
+    command that writes several files writes none of them. A target that already exists must also be writable
+    itself (os.access)."""
     for target in targets:
-        if not preflight.writable(Path(target).parent):
+        if not preflight.writable(Path(target).parent) or (Path(target).exists() and not os.access(target, os.W_OK)):
             raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 
@@ -38,16 +39,21 @@ def pasteable(argv):
     return all(char.isprintable() or char in '\n\t' for argument in argv for char in argument)
 
 
+def powershell_quote(text):
+    """`text` as a PowerShell single-quoted string: nothing inside is expanded, a `'` is doubled."""
+    return "'" + text.replace("'", "''") + "'"
+
+
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
     `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS. On Windows it is
-    a PowerShell call, `& "<interpreter>" "<script>" <arguments>`: the two paths are always in double quotes (so a
-    space, `(` or `~` in them is safe) and only the arguments follow the C-runtime argv rules of
+    a PowerShell call, `& '<interpreter>' '<script>' <arguments>`: the two paths are always in single quotes, a `'`
+    inside doubled (so a space, `(`, `~`, `$` or a backtick in them is safe) and only the arguments follow the C-runtime argv rules of
     subprocess.list2cmdline, which `pasteable` backs by refusing the characters cmd and PowerShell read as syntax;
     POSIX rules elsewhere. It repeats argv as given: a `--body -` value that was read from stdin and an
     unfilled `--home` placeholder are printed as they were passed."""
     if os.name == 'nt':
-        return PREFIX + f'& "{sys.executable}" "{ENTRY}"' + ''.join(' ' + subprocess.list2cmdline([part]) for part in argv)
+        return PREFIX + f'& {powershell_quote(sys.executable)} {powershell_quote(str(ENTRY))}' + ''.join(' ' + subprocess.list2cmdline([part]) for part in argv)
     return PREFIX + shlex.join([sys.executable, str(ENTRY), *argv])
 
 

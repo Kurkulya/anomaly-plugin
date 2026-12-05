@@ -291,7 +291,7 @@ class ProfileSetTest(unittest.TestCase):
                 self.assertEqual((code, err), (0, ''))
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
                 argv = ['profile', 'set', 'tracker', 'a board', '--home', str(self.home)]
-                quoted = (f'& "{sys.executable}" "{denied.ENTRY}" ' + subprocess.list2cmdline(argv) if os.name == 'nt'
+                quoted = (f"& '{sys.executable}' '{denied.ENTRY}' " + subprocess.list2cmdline(argv) if os.name == 'nt'
                           else shlex.join([sys.executable, str(denied.ENTRY), *argv]))
                 self.assertEqual(line, denied.PREFIX + quoted)
 
@@ -332,8 +332,28 @@ class ProfileSetTest(unittest.TestCase):
                 mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith(denied.PREFIX + f'& "{python}" "'), out)
+        self.assertTrue(out.startswith(denied.PREFIX + f"& '{python}' '"), out)
         self.assertIn(' profile set tracker "a board" --home ', out)
+
+    def test_on_windows_an_interpreter_path_is_in_single_quotes_with_each_quote_inside_doubled(self):
+        """PowerShell expands `$` and backticks inside double quotes, so a path holding them stays literal."""
+        windows = types.SimpleNamespace(name='nt')
+        python = r"C:\Users\o'x\$x`n\python.exe"
+        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith(denied.PREFIX + r"& 'C:\Users\o''x\$x`n\python.exe' '"), out)
+
+    def test_an_existing_read_only_target_is_refused_by_require_writable(self):
+        target = self.home / 'x.md'
+        target.write_text('x', encoding='utf-8')
+        target.chmod(0o444)
+        self.addCleanup(target.chmod, 0o644)
+        if os.access(target, os.W_OK):
+            self.skipTest('the process can write a read-only file')
+        with self.assertRaises(PermissionError):
+            denied.require_writable([target])
 
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""

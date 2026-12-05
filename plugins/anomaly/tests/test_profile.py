@@ -284,6 +284,7 @@ class ProfileSetTest(unittest.TestCase):
             with self.subTest(errno=number), posix_terminal(), \
                     mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
                 code, out, err = self.set('tracker', 'a board')
+                python, entry = denied.sys.executable, str(denied.ENTRY)
             self.assertFalse(self.path.exists())
             if number == errno.ENOSPC:
                 self.assertEqual(code, 2)
@@ -293,7 +294,7 @@ class ProfileSetTest(unittest.TestCase):
                 self.assertEqual((code, err), (0, ''))
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
                 argv = ['profile', 'set', 'tracker', 'a board', '--home', self.home.as_posix()]
-                quoted = 'cd /home/u/work/app && ' + shlex.join([sys.executable, str(denied.ENTRY), *argv])
+                quoted = 'cd /home/u/work/app && ' + shlex.join([python, entry, *argv])
                 self.assertEqual(line, denied.PREFIX + quoted)
 
     def test_on_posix_the_terminal_line_quotes_a_current_folder_with_a_space(self):
@@ -332,6 +333,15 @@ class ProfileSetTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
+
+    def test_on_posix_a_denied_write_with_a_quote_in_the_interpreter_path_is_an_error_and_prints_no_terminal_line(self):
+        """AC-8 (D-9 Amended): the interpreter path and the script path in the line get the same refusal."""
+        with posix_terminal(), mock.patch.object(denied.sys, 'executable', "/home/o'x/bin/python3"), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('run in your own terminal:', out)
 
     def test_a_denied_write_with_a_control_character_in_an_argument_is_an_error_and_prints_no_terminal_line(self):
         """F4 (AC-26): an ESC or a carriage return could hide part of the line a person pastes."""

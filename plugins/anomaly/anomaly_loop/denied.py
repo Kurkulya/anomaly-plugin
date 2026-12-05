@@ -38,12 +38,13 @@ def require_writable(targets):
 def pasteable(argv):
     """True when no argument holds a character that is not printable, other than a newline or a tab: such a
     character (ESC, a carriage return) could hide part of the line a person pastes; on POSIX an ASCII ' or \\ in an
-    argument or in the current folder is also refused (not safe in fish). On Windows only letters,
+    argument, in the current folder, in the interpreter path or in the path of scripts/anomaly.py is also refused
+    (not safe in fish). On Windows only letters,
     digits, a space and - _ . : / \\ = + are allowed: list2cmdline does not make any other character safe for cmd
     or PowerShell (a newline, & | < > ^ % ; " ` $ ' @ { } ( ) , and more)."""
     if os.name == 'nt':
         return all(char.isalnum() or char in ' -_.:/\\=+' for argument in argv for char in argument)
-    return all(char.isprintable() and char not in "'\\" or char in '\n\t' for argument in [*argv, os.getcwd()] for char in argument)
+    return all(char.isprintable() and char not in "'\\" or char in '\n\t' for argument in [sys.executable, str(ENTRY), *argv, os.getcwd()] for char in argument)
 
 
 def powershell_quote(text):

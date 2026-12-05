@@ -2,6 +2,7 @@
 `review close` could not write, from the session transcripts (ADR-0061)."""
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import datetime
@@ -20,6 +21,11 @@ def local(minute, hour=10, day=1):
     """The local `date` and `ended` text of the transcript time ts(minute, hour=hour, day=day)."""
     when = datetime.fromisoformat(ts(minute, hour=hour, day=day).replace('Z', '+00:00')).astimezone()
     return when.strftime('%Y-%m-%d'), when.strftime(LOCAL_FORMAT)
+
+
+def later(minute, second=0):
+    """A transcript time after any `since` a run sets, so a call at it is not skipped as older."""
+    return f'2999-01-01T10:{minute:02d}:{second:02d}.000Z'
 
 
 def call(when, call_id, command, **extra):
@@ -183,6 +189,13 @@ class DedupeTest(BackfillCase):
         self.session([call(ts(1), 'c-1', worklog_add(ticket='03')), denied(ts(2), 'c-1')])
         self.run_ok()
         self.assertEqual([row.get('call') for row in self.rows()], [None])
+
+    def test_two_denied_calls_on_two_lines_of_one_bash_command_yield_two_rows_with_their_own_options(self):
+        """AC-13 (D-7): the lines split at the newline; the result holds only denied lines."""
+        self.session([call(later(1), 'c-1', worklog_add(ticket='03') + '\n' + worklog_add(ticket='04')),
+                      denied(later(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual(sorted(row['ticket'] for row in self.rows()), ['03', '04'])
 
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
@@ -409,6 +422,20 @@ class ObserveBatchTest(BackfillCase):
         found = self.anomaly()
         self.assertEqual((found.occurrences, len(found.sightings)), (1, 1))
 
+    def test_a_batch_already_applied_by_its_call_id_is_not_applied_again_when_its_transcript_changes(self):
+        """AC-14 (D-11): the problem file is removed between the runs, so only the kept call id can stop a second
+        apply."""
+        entries = [write_call(later(0), 'w-1', BATCH_PATH, batch_text(observed('slow-check'))),
+                   result(later(0, 30), 'w-1', 'written'),
+                   call(later(2), 'a-1', apply_call()), denied(later(3), 'a-1')]
+        self.session(entries)
+        self.run_ok()
+        self.assertEqual(self.anomaly().occurrences, 1)
+        shutil.rmtree(self.home / constants.ANOMALIES_DIR)
+        self.session([*entries, assistant(later(9), 'm-extra')])
+        self.run_ok()
+        self.assertEqual(list((self.home / constants.ANOMALIES_DIR).glob('*.md')), [])
+
     def test_rebuilt_batches_counts_a_refused_batch_and_a_missing_write_as_not_rebuilt(self):
         """AC-7, AC-8: (applied, not rebuilt)."""
         self.session([
@@ -519,6 +546,16 @@ class LockTest(BackfillCase):
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['backfill.lock'])
 
 
+    def test_a_run_touches_its_lock_file_after_each_transcript(self):
+        """AC-15 (D-12): `os.utime` on the lock, so a run past the stale age keeps it."""
+        self.session([call(later(1), 'c-1', worklog_add()), denied(later(2), 'c-1')])
+        self.session([call(later(1), 'c-2', worklog_add(ticket='02')), denied(later(2), 'c-2')], sid=OTHER_SID)
+        with mock.patch('os.utime', wraps=os.utime) as touched:
+            self.run_ok()
+        locks = [args for args, _ in touched.call_args_list if Path(str(args[0])).name == 'backfill.lock']
+        self.assertGreaterEqual(len(locks), 2)
+
+
 class StatusTest(BackfillCase):
     """AC-12, AC-14 to AC-17, AC-29, AC-30: the status `backfill` keeps in home and `backfill --status` prints
     (D-33, D-38). The tests read it through the CLI output, not through the file."""
@@ -597,6 +634,21 @@ class StatusTest(BackfillCase):
         self.assertGreater(self.count_reads(), 0)
         self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2), self.NOT_REBUILT.format(1)])
+
+    def test_the_first_run_stores_a_since_time_and_no_run_rebuilds_a_denied_call_older_than_it(self):
+        """AC-12 (D-1): the old call is skipped on the first run and a later one; the since time stays."""
+        entries = [*self.rebuilt_call('c-old', ticket='01'),
+                   call(later(1), 'c-new', worklog_add(ticket='02')), denied(later(2), 'c-new')]
+        self.session(entries)
+        self.run_ok()
+        since = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8')).get('since')
+        self.assertIsNotNone(since)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
+        self.session([*entries, assistant(ts(9), 'm-extra')])
+        self.run_ok()
+        stored = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(stored.get('since'), since)
+        self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
     def test_the_stamps_of_one_home_do_not_skip_transcripts_for_another_home_with_the_same_data_folder(self):
         self.session(self.rebuilt_call())

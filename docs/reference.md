@@ -637,7 +637,7 @@ everything (also needed after `ticket_key` changes). The skill is `anomaly:measu
 first, because the digest and `calibrate` read these rows (`calibrate` runs it for you).
 
 The plugin also runs `measure --quiet` on its own: an async hook in
-`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, then runs `backfill`, and `conduct` runs it
+`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` (neither waits for the other), and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
@@ -732,8 +732,8 @@ python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <d
 Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `review close` or
 `observe apply` call fails and its record is lost. `backfill` rebuilds those records from the
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
-`call` id) and each denied observe batch. The plugin runs it after `measure` at session start and
-resume (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
+`call` id) and each denied observe batch. The plugin runs it with `measure` at session start and
+resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
 row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
 [`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
@@ -994,7 +994,7 @@ python plugins/anomaly/scripts/anomaly.py nudge --home <dir> --data <dir> [--use
 ```
 
 `plugins/anomaly/hooks/hooks.json` runs this at the start of a new session (the `startup` source only, not
-resume or clear; a second group, `startup|resume`, runs `measure` and then `backfill`). In the first session of an ISO week it prints one line when an open problem
+resume or clear; a second group, `startup|resume`, starts `measure` and `backfill` together, neither waiting for the other). In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.

@@ -2,8 +2,8 @@
 `review close` could not write, and the batches of a sandboxed `observe apply`, from the session transcripts
 (ADR-0061).
 
-A denied call is a tool result with `is_error: true`, whose last non-empty line is `anomaly: [Errno N]` with N in
-denied.DENIED_ERRNOS (or that line and then a bundle's stop line), and no `work unit:` line. It reads each session's main transcript and every
+A denied call is a tool result with `is_error: true`, whose last `anomaly:` line, not counting a bundle's stop line, is `anomaly: [Errno N]` with N in
+denied.DENIED_ERRNOS, and no `work unit:` line. It reads each session's main transcript and every
 `<session>/subagents/agent-*.jsonl` (the readers of metrics.py) and appends one row per denied call:
 
   feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
@@ -221,13 +221,14 @@ def has_work_unit(text):
 
 
 def is_denied_result(text):
-    """True when the last non-empty line of a failed call's result text is an `anomaly: [Errno N]` line of a denied
-    write (N in denied.DENIED_ERRNOS), or that line is followed only by the stop line of a bundle (constants.BUNDLE_STOP),
-    and the text has no `work unit:` line, unless a `review close` stopped at `lens tally add` (its `worklog add` ran
-    first and printed that line). A denied line earlier in the text (a `cat` of a log) does not count."""
+    """True when the last `anomaly:` line of a failed call's result text, not counting a bundle's stop line
+    (constants.BUNDLE_STOP), is an `anomaly: [Errno N]` line of a denied write (N in denied.DENIED_ERRNOS), and the
+    text has no `work unit:` line, unless a `review close` stopped at `lens tally add` (its `worklog add` ran first
+    and printed that line). Lines after it (a bundle's stdout, which the tool result puts after stderr) do not
+    matter; a denied line earlier than another `anomaly:` line (a `cat` of a log) does not count."""
     if has_work_unit(text) and stopped_step('review close', text) != 'lens tally add':
         return False
-    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    lines = [line.rstrip() for line in text.splitlines() if line.startswith('anomaly:')]
     if lines and STOP_LINE.match(lines[-1]):
         lines.pop()
     found = DENIED_LINE.match(lines[-1]) if lines else None

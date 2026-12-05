@@ -477,6 +477,13 @@ class StatusTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-ok', 'c-two'])
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(2), self.NOT_REBUILT.format(1)])
 
+    def test_the_stamps_of_one_home_do_not_skip_transcripts_for_another_home_with_the_same_data_folder(self):
+        self.session(self.rebuilt_call())
+        self.run_ok()
+        self.home = self.root / 'other-home'
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-ok'])
+
     def test_a_grown_transcript_with_nothing_new_makes_no_commit_in_home(self):
         """The stamps live in the data folder, not in the committed status file."""
         repo = self.use_repo_home()

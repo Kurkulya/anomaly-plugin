@@ -371,4 +371,4 @@ RISK_GLOB_EXCEPTIONS = {
 LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache
 
 BUNDLE_STOP = 'anomaly: {bundle} stopped at {step} (exit {code})'   # the stderr line of a bundle that a step stopped; `backfill` reads it
-BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {transcript: {size, mtime, rebuilt, failed}} of the last good run
+BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run

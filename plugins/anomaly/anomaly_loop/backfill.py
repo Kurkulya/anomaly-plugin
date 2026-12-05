@@ -40,6 +40,7 @@ as not rebuilt (D-11).
 import argparse
 import json
 import ntpath
+import os
 import posixpath
 import re
 import shlex
@@ -701,7 +702,10 @@ def rebuild(args, environ, home):
             changed = {path for path, stamp in stamps.items()
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
             per, scanned = {}, {}
-            rows, _, _ = rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
+            for path in changed:
+                scanned_transcript(scanned, path)
+                os.utime(lock_path)   # a long run keeps its lock past the stale age (D-12)
+            rows, _, _= rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
             for row in rows:
                 records.append_work_unit(home, row)
             line = (observe.commit_home(home, [home / WORK_UNITS_FILE],

@@ -226,11 +226,11 @@ class DeniedWriteTest(UpstreamCase):
         for flags in (('--create',), ('--comment', '12')):
             with self.subTest(flags=flags), mock.patch('os.access', access), posix_terminal():
                 code, out, err = self.run_defect(*flags)
-            self.assertEqual((code, err), (0, ''))
-            line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
-            for token in ('upstream', 'defect', SIGNATURE):
-                self.assertIn(token, line)
-            self.assertEqual(self.gh.calls('create') + self.gh.calls('comment'), [])
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('upstream', 'defect', SIGNATURE):
+                    self.assertIn(token, line)
+                self.assertEqual(self.gh.calls('create') + self.gh.calls('comment'), [])
 
     def test_a_denied_write_after_the_issue_was_created_is_an_error_naming_the_issue_and_prints_no_terminal_line(self):
         """F1 (D-17): the issue is already open, so pasting the command would open a second one."""

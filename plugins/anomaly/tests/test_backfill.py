@@ -302,7 +302,7 @@ class LensTallyTest(BackfillCase):
         self.assertEqual([(line['session_id'], line['accepted']) for line in self.lenses()], [(SID, 2)])
         code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
                                  environ={'ANOMALY_PROJECTS': str(self.projects)})
-        self.assertIn('backfill: 1 failed records not rebuilt (format?)', out)
+        self.assertIn('backfill: 1 failed records not rebuilt', out)
 
     def test_a_review_close_denied_at_lens_tally_add_gives_its_tallies_too(self):
         """Its result holds `work unit:` (the worklog add ran first): the call is still seen, its row exists already
@@ -336,7 +336,7 @@ class LensTallyTest(BackfillCase):
                                  environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out.splitlines(), err),
                          (0, ['backfilled: 1 rows from sandboxed sessions',
-                              'backfill: 1 failed records not rebuilt (format?)'], ''))
+                              'backfill: 1 failed records not rebuilt'], ''))
 
 
 BATCH_PATH = '/scratch/batch.json'
@@ -584,7 +584,7 @@ class StatusTest(BackfillCase):
     """AC-12, AC-14 to AC-17, AC-29, AC-30: the status `backfill` keeps in home and `backfill --status` prints
     (D-33, D-38). The tests read it through the CLI output, not through the file."""
     BACKFILLED = 'backfilled: {} rows from sandboxed sessions'
-    NOT_REBUILT = 'backfill: {} failed records not rebuilt (format?)'
+    NOT_REBUILT = 'backfill: {} failed records not rebuilt'
     FAILED = 'backfill: last run failed: '
     denied_apply = ObserveBatchTest.denied_apply
 

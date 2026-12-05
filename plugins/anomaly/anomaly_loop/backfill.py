@@ -548,7 +548,7 @@ def status_lines(status):
     if status['rebuilt']:
         lines.append(f'backfilled: {status["rebuilt"]} rows from sandboxed sessions')
     if status['failed']:
-        lines.append(f'backfill: {len(status["failed"])} failed records not rebuilt (format?)')
+        lines.append(f'backfill: {len(status["failed"])} failed records not rebuilt')
     return lines
 
 

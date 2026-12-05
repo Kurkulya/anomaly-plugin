@@ -1,6 +1,6 @@
 # ADR-0004: The weekly nudge prints a JSON systemMessage and marks the week before reading data
 
-Status: Accepted; partly superseded by ADR-0061 (the backfill line) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
+Status: Accepted; partly superseded by ADR-0061 (the backfill line) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2027-01-15
 
 ## Context
 

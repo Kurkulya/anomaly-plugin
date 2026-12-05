@@ -20,7 +20,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, records, upstream, verdict
+from anomaly_loop import addenda, observe, records, upstream, verdict
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_experiment_anomaly, write_metrics_rows, write_text)
 from tests.test_calibrate import spread
@@ -216,9 +216,9 @@ class DeniedWriteTest(UpstreamCase):
         self.use_gh()
         self.gh.views[12] = (title_of('observe'), 'OPEN', url_of(12))
         real_access = os.access
-        write_text(self.home / 'INDEX.md', '# index\n')   # exists, so the os.access branch of the probe is reached
+        write_text(self.home / observe.INDEX_FILE, '# index\n')   # exists, so the os.access branch of the probe is reached
 
-        for denied_file in (self.anomaly_path, self.home / 'INDEX.md'):
+        for denied_file in (self.anomaly_path, self.home / observe.INDEX_FILE):
             def access(path, mode, *args, **kwargs):
                 if Path(path) == denied_file and mode == os.W_OK:
                     return False

@@ -2049,7 +2049,7 @@ python plugins/anomaly/scripts/anomaly.py mr body <work unit folder | ad-hoc tic
   - Acceptance criteria: `n of m covered`, where m is the AC lines of the AC file and n those that a
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
-    `n of m` and named as `withdrawn with wontfix tickets: AC-5`.
+    `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
     `finish.md` (written by `mr finish`), marked `(finish)`.
@@ -2114,7 +2114,7 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   REST call `gh api -X PATCH repos/<project>/pulls/<number>` that replaces a body, since `gh pr edit`
   fails on gh 2.46 with the deprecated Projects classic query) and `glab api` as one argument; a write
   is tried once, and a failed call prints the tool's message (exit 2).
-  TODO(VK, revisit 2026-12-01): verify mr put, ready and show against a live gitlab.com project
+  TODO(VK, revisit 2027-01-15): verify mr put, ready and show against a live gitlab.com project
 - **put.** Reads the title from the first `Title:` line of the body file (`mr-body.md`, or the sibling
   `<name>.mr-body.md` of an ad-hoc ticket) and the body from the lines after the blank line that follows
   it; a missing file says to run `mr body` first. With no `MR:` line in the MR file it opens a draft MR
@@ -3047,7 +3047,7 @@ line, `run in your own terminal: <the exact command line>`, writes nothing more 
 skills show the line unchanged, wait until the user says they ran it when a later step needs the write, and otherwise go on. The commands are `profile set`, every `calibrate`
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.platform` is `win32`), which has no sandbox, so the route could only hide a real error such as a locked file (`denied.is_sandbox_denied` decides). `denied.py` owns the line, its quoting and its refusal of
-a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. A command that writes more than one home file (`assess record` with `adopt`, and each
+a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. An argument with a newline is allowed, and a tab is refused; a line that spans several lines is followed by `note: the command above spans <n> lines; paste all of them`, and a current folder that no longer exists keeps the `anomaly:` line and exit 2. A command that writes more than one home file (`assess record` with `adopt`, and each
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line. `upstream` with `--create` or `--comment` runs that probe on the anomaly's file and on the index first, before it sends anything, so a denied home prints the line and sends nothing; a log write that still fails after the send keeps exit 2 naming the issue.
 

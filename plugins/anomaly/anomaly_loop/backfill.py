@@ -2,8 +2,8 @@
 `review close` could not write, and the batches of a sandboxed `observe apply`, from the session transcripts
 (ADR-0061).
 
-A denied call is a tool result with `is_error: true`, a line `anomaly: [Errno N]` with N in
-denied.DENIED_ERRNOS and no `work unit:` line. It reads each session's main transcript and every
+A denied call is a tool result with `is_error: true`, whose last non-empty line is `anomaly: [Errno N]` with N in
+denied.DENIED_ERRNOS (or that line and then a bundle's stop line), and no `work unit:` line. It reads each session's main transcript and every
 `<session>/subagents/agent-*.jsonl` (the readers of metrics.py) and appends one row per denied call:
 
   feature, ticket, mode  from the call's arguments; stage `build` or `review` for a bundle
@@ -61,6 +61,8 @@ BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
 ROW_STEPS = ('worklog add', 'lens tally add')   # the steps of a close bundle that stand for its row (the rest write ticket lines)
 DENIED_EXIT = 2   # bundle.run_step gives an OSError the exit 2
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
+STOP_LINE = re.compile('^' + re.escape(constants.BUNDLE_STOP).replace(r'\{bundle\}', '.+').replace(r'\{step\}', '.+')
+                       .replace(r'\{code\}', r'\d+') + '$')   # the stop line of a bundle, as constants.BUNDLE_STOP writes it
 OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
@@ -219,12 +221,17 @@ def has_work_unit(text):
 
 
 def is_denied_result(text):
-    """True when a failed call's result text has a line `anomaly: [Errno N]` of a denied write (N in
-    denied.DENIED_ERRNOS) and no `work unit:` line, unless a `review close` stopped at `lens tally add` (its
-    `worklog add` ran first and printed that line)."""
+    """True when the last non-empty line of a failed call's result text is an `anomaly: [Errno N]` line of a denied
+    write (N in denied.DENIED_ERRNOS), or that line is followed only by the stop line of a bundle (constants.BUNDLE_STOP),
+    and the text has no `work unit:` line, unless a `review close` stopped at `lens tally add` (its `worklog add` ran
+    first and printed that line). A denied line earlier in the text (a `cat` of a log) does not count."""
     if has_work_unit(text) and stopped_step('review close', text) != 'lens tally add':
         return False
-    return any(denied.is_denied(OSError(int(number), '')) for number in DENIED_LINE.findall(text))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    if lines and STOP_LINE.match(lines[-1]):
+        lines.pop()
+    found = DENIED_LINE.match(lines[-1]) if lines else None
+    return bool(found) and denied.is_denied(OSError(int(found.group(1)), ''))
 
 
 def local_times(stamp):
@@ -366,7 +373,8 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None, since=N
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
     count as rebuilt. The dict `per` gets, for each transcript read, its entry (entry_of): a call id found in two
-    transcripts is in the entry of each, and counted once in the sum (status_counts)."""
+    transcripts is in the entry of each, and counted once in the sum (status_counts). A denied call older than
+    the time `since` is skipped (D-1)."""
     known_ids = {row.get('call') for row in home_rows}
     known_keys = {key_of(row) for row in home_rows}
     found, rebuilt, not_rebuilt = [], set(), set()
@@ -406,7 +414,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     nothing and its key `<call id>#lens` goes to the `failed` of its transcript's entry in `per`; a session whose
     sum home refuses (a smaller count) fails as `<session>#lens`. `failures` and `uncommitted_paths` are as for
     rebuilt_batches. Nothing is written without a data folder (None). Only the transcripts in the set `only` are
-    read (all when it is None). Returns the number of lines written."""
+    read (all when it is None). A denied call older than the time `since` is skipped (D-1). Returns the number of lines written."""
     if data is None:
         return 0
     path = Path(data) / LENS_TALLY_FILE
@@ -478,7 +486,8 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
     failed are added, relative to home, to the list `uncommitted_paths`. A batch whose call id is in the list
-    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it.
+    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it. A denied
+    call older than the time `since` is skipped (D-1).
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per

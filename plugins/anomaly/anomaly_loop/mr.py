@@ -17,7 +17,7 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
+by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
@@ -91,7 +91,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import check, constants, files, frontier, gitrepo, paths, ports, privacy, records, ticket
-from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_WONTFIX
+from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
 BODY_FILE = 'mr-body.md'                 # in a work unit folder
@@ -241,6 +241,14 @@ def tested_lines(merged, docs_gate, resolution):
     return facts(lines)
 
 
+def manual_proof(ac, tickets):
+    """True when every ticket of `tickets` ((path, parsed) pairs) that covers `ac` and is not `wontfix` is
+    `ready-for-human` with a `Proof:` line (ticket.Ticket.proof_kinds), and there is at least one: a manual proof
+    that a runner cannot make (D-36 of sandbox-review-fixes)."""
+    covering = [parsed for _, parsed in tickets if ac in parsed.covers and parsed.status != TICKET_STATUS_WONTFIX]
+    return bool(covering) and all(parsed.status == TICKET_STATUS_HUMAN and any(parsed.proof_kinds) for parsed in covering)
+
+
 def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
@@ -259,9 +267,12 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     dropped = {ac for _, parsed in tickets if parsed.status == TICKET_STATUS_WONTFIX for ac in parsed.covers}
     withdrawn = [ac for ac in missing if ac in dropped and ac not in live]   # only wontfix tickets: not missing
     missing = [ac for ac in missing if ac not in withdrawn]
+    manual = [ac for ac in missing if manual_proof(ac, tickets)]   # only a ready-for-human ticket with a Proof: line covers it
+    missing = [ac for ac in missing if ac not in manual]
     total = len(ids) - len(withdrawn)
     criteria = [f'{total - len(missing)} of {total} covered'
                 + (f'; withdrawn with wontfix tickets: {", ".join(withdrawn)}' if withdrawn else '')
+                + (f'; by manual proof: {", ".join(manual)}' if manual else '')
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = facts(DECISION_TAIL.sub('', found.group(1))

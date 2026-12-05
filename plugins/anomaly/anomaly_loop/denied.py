@@ -53,13 +53,23 @@ def line(argv):
 def routed(handler):
     """`handler` (args, environ -> exit code) with a denied write answered by the line and exit 0; args.argv is
     the command line cli.main parsed. Any other error goes on to cli.main; so does a denied write on native Windows
-    (`is_sandbox_denied` is false there): it is not routed."""
+    (`is_sandbox_denied` is false there): it is not routed, and neither is one whose current folder no longer exists.
+    A line that spans several lines (an argument with a newline) is followed by
+    `note: the command above spans <n> lines; paste all of them`."""
     def run(args, environ):
         try:
             return handler(args, environ)
         except OSError as error:
-            if not is_sandbox_denied(error) or not pasteable(args.argv):
+            if not is_sandbox_denied(error):
                 raise
-            print(line(args.argv))
+            try:
+                pasted = line(args.argv) if pasteable(args.argv) else None
+            except OSError:   # the current folder was deleted: os.getcwd() fails, so the original error stands
+                raise error
+            if not pasted:
+                raise
+            print(pasted)
+            if '\n' in pasted:
+                print(f'note: the command above spans {pasted.count(chr(10)) + 1} lines; paste all of them')
             return 0
     return run

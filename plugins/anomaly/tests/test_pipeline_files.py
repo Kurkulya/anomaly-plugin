@@ -944,8 +944,8 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_fix_round_goes_to_the_owning_runner(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage'),
-                             'no sentence that sends a fix round to the owning runner by SendMessage')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""

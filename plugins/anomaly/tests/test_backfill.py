@@ -707,6 +707,25 @@ class StatusTest(BackfillCase):
         self.assertEqual(repo.status(), [])
         self.assertEqual(self.status_lines(), [self.BACKFILLED.format(1)])
 
+    def test_the_files_of_an_observe_batch_whose_commit_failed_are_committed_by_a_run_with_no_new_work(self):
+        """The anomaly, the index and the lens file of a batch stay out of every later commit unless a run commits
+        them; an unrelated edit in the same folder stays out."""
+        repo = self.use_repo_home()
+        repo.write('anomaly-home/notes.md', 'a note\n')
+        repo.commit(['anomaly-home/notes.md'], 'chore: note', datetime(2026, 10, 1).date())
+        repo.write('anomaly-home/notes.md', 'edited in home\n')
+        lock = repo.root / '.git' / 'index.lock'
+        lock.write_text('', encoding='utf-8')
+        self.session(self.denied_apply(batch_text(observed('slow-check'),
+                                                  lenses=[{'session': SID, 'lens': 'plan', 'accepted': 1,
+                                                           'rejected': 0}])))
+        code, out, err = self.backfill()
+        self.assertIn('commit: failed', err)
+        self.assertIn('?? anomaly-home/anomalies/slow-check.md', repo.status())
+        lock.unlink()
+        self.run_ok()
+        self.assertEqual(repo.status(), [' M anomaly-home/notes.md'])
+
     def test_the_failure_stays_while_the_retried_commit_still_fails(self):
         repo = self.use_repo_home()
         (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')

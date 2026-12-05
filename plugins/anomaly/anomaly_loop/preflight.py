@@ -6,7 +6,7 @@
                                 denied: <command> (rule <rule>)
                                 not checked: <source>
 
-Each probe file is removed; a `.git/worktrees` folder the probe had to make is removed too. The tools are `git`,
+Each probe file is removed (one `probe left behind: <kind> <file name> — delete it` line when that fails); a `.git/worktrees` folder the probe had to make is removed too. The tools are `git`,
 `python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
 `verify`, `e2e`, `install` and `codegen` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
 (the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
@@ -36,9 +36,10 @@ def register(commands, common):
     command.set_defaults(handler=run_preflight)
 
 
-def writable(folder):
+def writable(folder, kind='folder'):
     """True when a file can be made in `folder` and removed again; a folder that does not exist is probed as its
-    nearest existing parent."""
+    nearest existing parent. A probe file that cannot be removed is named in one line (its `kind` of folder and file
+    name) so the person can delete it; the result stays False."""
     folder = Path(folder)
     while not folder.exists() and folder != folder.parent:
         folder = folder.parent
@@ -50,6 +51,7 @@ def writable(folder):
     try:
         os.unlink(name)
     except OSError:
+        print(f'probe left behind: {kind} {Path(name).name} {DASH} delete it')
         return False
     return True
 
@@ -63,7 +65,7 @@ def worktrees_writable(repo):
     except OSError:
         return False
     try:
-        return writable(folder)
+        return writable(folder, 'worktrees')
     finally:
         if made:
             try:
@@ -125,7 +127,7 @@ def run_preflight(args, environ):
     resolution = ports.checked(ports.resolve(home, repo))
     temp = scratch.scratch_folder(environ).parent
     for name, folder in (('home', home), ('project', repo), ('temp', temp)):
-        print(card_line(name, writable(folder)))
+        print(card_line(name, writable(folder, name)))
     print(card_line('worktrees', worktrees_writable(repo)) if in_git else 'not checked: worktrees')
     for name in tool_names(resolution):
         print(tool_line(name))

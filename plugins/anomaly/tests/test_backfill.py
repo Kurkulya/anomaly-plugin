@@ -210,6 +210,12 @@ class DedupeTest(BackfillCase):
         self.run_ok()
         self.assertEqual(sorted(row['ticket'] for row in self.rows()), ['03', '04'])
 
+    def test_a_quoted_value_that_starts_with_a_hash_is_not_a_comment_and_keeps_the_options_after_it(self):
+        """AC-13 (D-7): only an unquoted `#` starts a comment."""
+        self.session([call(later(1), 'c-1', worklog_add() + ' --note "#5" --ticket 03'), denied(later(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual([row.get('ticket') for row in self.rows()], ['03'])
+
     def test_a_run_after_a_run_adds_no_row_for_a_call_id_already_in_home(self):
         """D-31: a later run skips every id already in home."""
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {SID} --ticket 03'),

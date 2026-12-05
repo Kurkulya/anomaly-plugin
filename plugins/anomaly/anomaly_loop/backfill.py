@@ -84,16 +84,20 @@ def register(commands, common):
 def command_words(command):
     """The words of a shell command, one list per simple command (split at ; & | and the like, and at a newline
     outside quotes); [] when the text does not parse."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=''.join(sorted(OPERATOR_CHARS)))
-    lexer.whitespace = ' \t\r'
-    lexer.whitespace_split = True
-    lexer.commenters = ''   # shlex would eat the newline that ends a comment line
+    def tokens(posix):
+        lexer = shlex.shlex(command, posix=posix, punctuation_chars=''.join(sorted(OPERATOR_CHARS)))
+        lexer.whitespace = ' \t\r'
+        lexer.whitespace_split = True
+        lexer.commenters = ''   # shlex would eat the newline that ends a comment line
+        return list(lexer)
     try:
-        words = list(lexer)
+        words, quoted = tokens(True), tokens(False)   # the second pass keeps the quotes of a word
     except ValueError:
         return []
+    if len(quoted) != len(words):   # the passes do not line up: no word is taken as a comment
+        quoted = [''] * len(words)
     segments, current, commented = [], [], False
-    for word in words:
+    for word, source in zip(words, quoted):
         operator = set(word) <= OPERATOR_CHARS
         if commented and not (operator and '\n' in word):
             continue
@@ -101,7 +105,7 @@ def command_words(command):
         if operator:
             segments.append(current)
             current = []
-        elif word.startswith('#'):   # a `#` inside a word is no comment
+        elif source.startswith('#'):   # an unquoted `#` word; a `#` inside a word is no comment
             commented = True
         else:
             current.append(word)

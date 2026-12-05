@@ -50,7 +50,7 @@ input. Signatures, kinds, efforts and dates need no quotes.
 Every action that writes prints a `commit:` line (the script commits only the files it wrote
 in home, when home is in a git repository). Repeat it. A line starting with `anomaly:` is a
 refusal or an error: read it, fix the input if it names one, and otherwise show it unchanged and
-stop. A line starting with `run in your own terminal:` is a write the sandbox denied: show it unchanged and continue. Never edit files under `anomalies/` by hand and never run git in home yourself.
+stop. A line starting with `run in your own terminal:` is a write the sandbox denied: show it unchanged; when a later step needs that write (`declare` before `fix` or `verify`), wait until the user says they ran it, and otherwise go on. Never edit files under `anomalies/` by hand and never run git in home yourself.
 
 ## 1. Fresh numbers and the digest
 

@@ -48,7 +48,7 @@ Use the first form for a link and the second for anything else.
   the list of open anomalies that follows.
 - If the first line starts with `profile:`, it names the profile keys that are missing. Repeat
   it once, as it is, and carry on; do not ask the user to fix it now.
-- If the command prints an error that starts with `anomaly:`, show it unchanged and stop. If it prints a line that starts with `run in your own terminal:`, show it unchanged and continue.
+- If the command prints an error that starts with `anomaly:`, show it unchanged and stop. If it prints a line that starts with `run in your own terminal:`, show it unchanged; when a later step needs that write, wait until the user says they ran it, and otherwise go on.
 
 ## 2. Read it
 

@@ -2903,22 +2903,28 @@ class SetupGuideDocTest(unittest.TestCase):
 
 
 class OwnTerminalLineSkillTest(unittest.TestCase):
-    """Sandbox-fence-design ticket 02 (D-17): a `run in your own terminal:` line is a denied write that the skill shows
-    unchanged and then continues. Key words inside one sentence of `rule_sentences`, backticks removed."""
-    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b', r'\bcontinue\b')
+    """Sandbox-fence-design ticket 02 (D-17), sandbox-review-fixes ticket 06 (AC-9, D-10): a `run in your own terminal:`
+    line is a denied write that the skill shows unchanged; it waits until the user says they ran it when a later step
+    needs the write, and goes on otherwise. Key words inside one sentence of `rule_sentences`, backticks removed. The
+    rule is two sentences (a `;` ends one): the line shown unchanged, then the wait and the go-on in one sentence."""
+    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b')
+    WAIT = (r'\blater step\b', r'\bwait\b', r'\buntil the user says\b', r'\bran it\b')
+    GO_ON = (r'\botherwise\b', r'\b(?:go|goes) on\b')
 
-    def check(self, skill, extra):
+    def check(self, skill, extra, wait_extra=()):
         text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
         assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
-                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged and continues')
+                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged')
+        assert_one_sentence_of_text(self, text, (*self.WAIT, *wait_extra, *self.GO_ON),
+                                    f'no sentence of {skill} SKILL.md waits until the user says they ran the line before a later step that needs the write, and otherwise goes on')
 
-    def test_calibrate_shows_a_denied_write_line_unchanged_and_continues(self):
-        self.check('calibrate', (r'\bsandbox denied\b',))
+    def test_calibrate_waits_for_a_declare_write_before_fix_or_verify_and_otherwise_goes_on(self):
+        self.check('calibrate', (r'\bsandbox denied\b',), (r'\bdeclare\b', r'\bfix\b', r'\bverify\b'))
 
-    def test_assess_shows_the_own_terminal_line_unchanged_and_continues(self):
+    def test_assess_waits_for_the_own_terminal_write_a_later_step_needs_and_otherwise_goes_on(self):
         self.check('assess', (r'\bstarts with\b',))
 
-    def test_setup_shows_a_denied_write_line_unchanged_and_continues(self):
+    def test_setup_waits_for_a_denied_write_a_later_step_needs_and_otherwise_goes_on(self):
         self.check('setup', (r'\bsandbox denied\b',))
 
 

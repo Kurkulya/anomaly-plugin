@@ -7,15 +7,15 @@ A command shape is looked for in every line, every `inline span` and every part 
 `&&`, `||`, `;` and `|`; a shape that is only mentioned (for example in a warning) is found too.
 """
 import json
-import os
 import re
 import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter
+from anomaly_loop import cli, constants, frontmatter, scans
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
@@ -278,7 +278,8 @@ class SettingsFilesTest(TempPluginTest):
         for platform in ('cygwin', 'msys', 'freebsd14'):
             with self.subTest(platform=platform):
                 self.assertEqual(settings_files({}, platform, home),
-                                 [home / '.claude' / 'settings.json', home / '.claude' / 'settings.local.json'])
+                                 [home / '.claude' / 'settings.json', home / '.claude' / 'settings.local.json',
+                                  home / '.claude' / 'remote-settings.json'])
 
     def test_the_user_folder_follows_the_config_dir_variable(self):
         files = settings_files({'CLAUDE_CONFIG_DIR': str(self.root / 'cfg')}, 'linux', self.root)
@@ -373,10 +374,14 @@ class DenyShapeTest(TempPluginTest):
         self.assertEqual(deny_hits(self.root, self.RULES), [])
 
     def test_the_pipeline_files_of_this_plugin_hold_no_shape_the_readable_deny_rules_match(self):
-        files = [f for f in settings_files(os.environ, sys.platform, Path.home()) if f.is_file()]
+        """The settings come from a folder of this test, never from the machine's own settings files."""
+        config = self.root / 'config'
+        config.mkdir()
+        (config / 'settings.json').write_text(json.dumps({'permissions': {'deny': self.RULES}}), encoding='utf-8')
+        with mock.patch.dict(scans.MANAGED_DIRS, clear=True):
+            files = [f for f in settings_files({'CLAUDE_CONFIG_DIR': str(config)}, sys.platform, self.root) if f.is_file()]
         rules = deny_rules(files)
-        if not rules:
-            self.skipTest('no readable settings file holds a deny rule')
+        self.assertEqual(rules, self.RULES)
         self.assertEqual(deny_hits(PLUGIN, rules), [])
 
 
@@ -694,3 +699,280 @@ class PilotSkillTextTest(unittest.TestCase):
         with self.subTest('a repeated at is one seen at Start or already cleared once'):
             self.assert_sentence(sentences, (r'\brepeated at\b', r'\bstart\b', r'\bcleared once\b'),
                                  'no sentence that makes a repeated at one seen at Start or already cleared once')
+
+
+class FenceCardHandoffTest(unittest.TestCase):
+    """AC-22, D-5, D-18 (sandbox-fence-design ticket 08): where the fence card from `preflight` is run and handed on;
+    AC-28, D-30 (ticket 07): a denied close is deferred to backfill. Read from the real plugin, by key tokens inside
+    one sentence of `rule_sentences`."""
+
+    def sentences(self, name):
+        """The rule sentences of a plugin file, lower case, backticks folded away. `rule_sentences` is imported inside the
+        method: test_cli imports this module."""
+        from tests.test_cli import rule_sentences
+        return rule_sentences((PLUGIN / name).read_text(encoding='utf-8').lower().replace('`', ''))
+
+    def assert_sentence(self, name, patterns, message):
+        from tests.test_cli import assert_one_sentence
+        assert_one_sentence(self, self.sentences(name), patterns, f'{name}: {message}')
+
+    def test_conduct_runs_preflight_once_at_start_and_puts_the_card_text_in_each_runner_brief_unsaved(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bcard\b', r'each runner brief', r'never saved'),
+                             'no sentence with preflight, once, the card, each runner brief and never saved')
+
+    def test_the_runner_passes_the_card_into_the_implement_fix_test_writer_and_ui_check_briefs_and_not_survey(self):
+        """AC-18, D-15 (sandbox-review-fixes ticket 07): the runner's list has no `survey`; decide, research and tests
+        still pass the card to survey (the test further down)."""
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'\brunner\b', r'\bcard\b', r'\bimplement\b', r'\bfix\b', r'test-writer',
+                                                          r'ui-check', r'never saved'),
+                             'no sentence with the runner, the card, the four briefs and never saved')
+        with_survey = [s for s in self.sentences('skills/conduct/RUNNER.md') if 'card' in s and 'implement' in s and 'survey' in s]
+        self.assertEqual(with_survey, [], 'RUNNER.md still lists survey among the briefs the card goes into')
+
+    def test_the_runner_reads_in_build_that_the_card_is_its_brief_text_passed_into_the_working_briefs(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'under a runner', r'\bcard\b', r'runner brief', r'\bimplement\b', r'\bfix\b',
+                                                       r'test-writer', r'ui-check'),
+                             'no sentence with under a runner, the card, the runner brief and the briefs it goes into')
+
+    def test_conduct_names_the_card_in_the_runner_brief_list_of_step_9(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'anomaly:runner', r'absolute path', r'last review', r'fence card'),
+                             'no sentence with the runner dispatch, its list and the fence card')
+
+    def test_build_passes_the_card_text_to_the_ui_check_agent_with_the_app_lines(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'pass it', r'\bapp\b lines', r'fence card text'),
+                             'no sentence with pass it, the app lines and the fence card text')
+
+    def test_the_tests_skill_says_the_preflight_probe_files_are_removed_at_once(self):
+        self.assert_sentence('skills/tests/SKILL.md', (r'probe files', r'removed at once'),
+                             'no sentence with the probe files removed at once')
+
+    def test_setup_runs_preflight_in_a_repo_checkout(self):
+        text = (PLUGIN / 'skills' / 'setup' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertRegex(text, r'anomaly\.py" preflight --home \'\$\{user_config\.home\}\' --repo <a repo checkout>')
+
+    def test_a_standalone_build_runs_preflight_at_its_start(self):
+        self.assert_sentence('skills/build/SKILL.md', (r'\bstandalone\b', r'\bpreflight\b', r'\bstart\b', r'\bcard\b'),
+                             'no sentence with standalone, preflight, start and the card')
+
+    def test_the_implement_and_fix_brief_carries_the_card_as_text(self):
+        self.assert_sentence('skills/build/BRIEFS.md', (r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with the fence card, text and never saved')
+
+    def test_the_test_writer_brief_carries_the_card_as_text(self):
+        self.assert_sentence('skills/build/TEST-WRITER.md', (r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with the fence card, text and never saved')
+
+    def test_the_ui_check_brief_is_passed_the_card_text(self):
+        self.assert_sentence('skills/build/UI-CHECK.md', (r'\bbuild passes you\b', r'fence card', r'\btext\b', r'never saved'),
+                             'no sentence with build passes you, the fence card, text and never saved')
+
+    def test_build_and_review_defer_a_close_stopped_only_by_a_denied_write_and_stop_for_any_other_failure(self):
+        """AC-28, D-30 (ticket 07): each skill has one sentence for the deferral line and one for the kept stop."""
+        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(name=name):
+                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill: <bundle>', r'go on'),
+                                     'no sentence with a denied write, the errno line, print once, the deferral line and go on')
+                self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
+                                     'no sentence with any other close failure and stop and ask')
+
+    def test_each_skill_that_dispatches_survey_runs_preflight_once_and_adds_the_card_text_to_its_prompt(self):
+        for name in ('research', 'decide', 'tests'):
+            with self.subTest(skill=name):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bcard\b', r'\bsurvey\b', r'never saved'),
+                                     'no sentence with preflight, once, the card, survey and never saved')
+
+    def test_setup_runs_preflight_once_to_show_the_card(self):
+        self.assert_sentence('skills/setup/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bshow', r'\bcard\b', r'\bwith or without a repo\b'),
+                             'no sentence with preflight, once, show, the card and with or without a repo')
+
+    def test_the_reviewers_get_no_card(self):
+        for name in ('code', 'docs', 'feature', 'plan', 'security'):
+            with self.subTest(agent=name):
+                self.assertNotIn('fence card', (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').lower())
+        self.assertNotIn('fence card', (PLUGIN / 'skills' / 'review' / 'BRIEFS.md').read_text(encoding='utf-8').lower())
+
+
+class BlockedStopTest(unittest.TestCase):
+    """AC-23, AC-24, AC-25, D-4, D-30 (sandbox-fence-design ticket 09): the `blocked:` line of the working agents and the
+    reviewers, the close-bundle exception and the runner's relay, read from the real plugin, by key tokens inside one
+    sentence of `rule_sentences`."""
+
+    sentences = FenceCardHandoffTest.sentences
+    assert_sentence = FenceCardHandoffTest.assert_sentence
+    BLOCKED = (r'blocked by the sandbox, a hook or a permission rule', r'blocked: <command> — <reason>', r'work state', r'no other route')
+    TWO_ROUTES = (r'blocked:', r'\bstop:', r'both routes', r'in your own terminal', r'rerun the ticket', r'ask your admins to allow it')
+
+    def test_every_working_brief_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
+        for name in ('skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
+    def test_a_close_bundle_stopped_only_by_a_denied_write_is_no_stop(self):
+        for name in ('skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (*self.BLOCKED, r'except a close bundle stopped only by a denied write', r'no stop'),
+                                     'no sentence with the blocked rule and the close-bundle exception')
+
+    def test_the_survey_agent_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
+        self.assert_sentence('agents/survey.md', self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
+    def test_every_reviewer_brief_carries_the_blocked_rule(self):
+        for name in ('agents/docs.md',):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+
+    def test_the_runner_relays_a_blocked_line_as_its_stop_line_naming_both_routes(self):
+        for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, self.TWO_ROUTES, 'no sentence that relays blocked: as stop: with both routes')
+
+    def test_a_blocked_stop_in_a_parallel_wave_lets_the_other_runners_reach_their_merge_then_asks_the_user(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'parallel wave', r'other runners finish their own ticket', r'up to its merge', r'wave stops and asks the user'),
+                             'no sentence with the parallel wave, the other runners finishing up to their merge and the wave asking the user')
+
+    def test_conduct_sends_a_relayed_blocked_stop_no_answer_and_item_3_leaves_it_out(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'blocked:', r'no answer'), 'no sentence that sends a relayed blocked: stop no answer')
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'any other stop:', r'but item 9', r'ask the user'), 'no sentence that leaves item 9 out of item 3')
+
+    def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
+                             'no sentence that sends a relayed blocked: stop to RUNNER.md item 9')
+
+    def test_decide_research_tests_and_a_standalone_build_stop_on_a_blocked_reply_and_never_redispatch_or_do_the_work(self):
+        """AC-16, D-5 (sandbox-review-fixes ticket 07)."""
+        for name in ('decide', 'research', 'tests', 'build'):
+            with self.subTest(skill=name):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'blocked: reply from an agent', r'\bstops?\b', r'its command', r'both routes',
+                                                                 r'your own terminal', r'ask your admins', r'never re-dispatch the agent', r'do its work'),
+                                     'no sentence that stops on a blocked: reply, shows the command and both routes, never re-dispatches or does the work')
+        for name in ('research', 'tests'):
+            with self.subTest(skill=name, rule='every dispatch'):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'blocked: reply from an agent', r'stops the step that dispatched it'),
+                                     'no sentence whose stop covers every dispatch of the skill')
+
+    def test_the_runner_relays_a_blocked_agent_as_exactly_stop_blocked_command_reason(self):
+        """AC-17, D-6 (sandbox-review-fixes ticket 07): the fixed relay form."""
+        for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'\bexactly stop: blocked: <command> — <reason>',), 'no sentence with the relay form stop: blocked: <command> — <reason>')
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'stop: blocked: <command> — <reason>', r"runner\.md's item 9"),
+                             'no sentence with the relay form stop: blocked: <command> — <reason> and RUNNER.md item 9')
+
+    def test_a_blocked_stop_in_a_sequential_wave_ends_the_wave_and_conduct_asks_the_user(self):
+        """AC-17, D-6 (sandbox-review-fixes ticket 07)."""
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'sequential wave', r'that stop ends the wave', r'conduct asks the user'),
+                             'no sentence that ends a sequential wave on the blocked stop and has conduct ask the user')
+
+
+class ConductWorktreePlaceTest(unittest.TestCase):
+    """AC-48, AC-49, D-63 (sandbox-fence-design ticket 14): where conduct's worktrees sit and when `.worktrees/` is
+    excluded, by key tokens inside one sentence of `rule_sentences`."""
+
+    sentences = FenceCardHandoffTest.sentences
+    assert_sentence = FenceCardHandoffTest.assert_sentence
+
+    def test_the_integration_and_parallel_worktrees_sit_under_main_worktrees_and_never_beside_main(self):
+        for name, token in (('skills/conduct/SKILL.md', r'<repo name>-<key>'), ('skills/conduct/PARALLEL.md', r'<repo name>-<nn-slug>')):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'<main>/\.worktrees/', re.escape(token), r'never beside <main>'),
+                                     'no sentence that puts the worktree under <main>/.worktrees/ and never beside <main>')
+
+    def test_worktrees_goes_into_the_git_exclude_once_before_the_first_worktree_add(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'\.worktrees/', r'\.git/info/exclude', r'\bonce\b', r'before the first git worktree add'),
+                             'no sentence that excludes .worktrees/ once before the first git worktree add')
+
+    def test_an_existing_integration_worktree_is_reused_wherever_it_sits(self):
+        self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits', r'that path is <wt>'),
+                             'no sentence that reuses the listed worktree wherever it sits and names it <wt>')
+
+    def test_the_other_preflight_outputs_keep_git_worktree_add_under_main_worktrees(self):
+        """AC-20, D-24 (sandbox-review-fixes ticket 08); preflight.py:121-131 prints these lines."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — yes', r'not checked: worktrees', r'sandbox: none',
+                                                         r'git worktree add', r'<main>/\.worktrees/', r'stays'),
+                             'no sentence that keeps git worktree add under <main>/.worktrees/ on yes, not checked and sandbox: none')
+
+    def test_with_writable_worktrees_no_conduct_dispatches_each_runner_with_isolation_worktree(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'each runner', r'isolation: "worktree"'),
+                             'no sentence that dispatches each runner with isolation: "worktree" on writable: worktrees — no')
+
+    def test_conduct_passes_the_preflight_card_text_to_ship_in_both_ship_calls(self):
+        for name, token in (('skills/conduct/FINISH.md', r'ready gate'), ('skills/conduct/SKILL.md', r'draft mr')):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'anomaly:ship', token, r'preflight card'),
+                                     'no sentence that calls anomaly:ship and passes the preflight card text')
+
+    def test_with_writable_worktrees_no_the_runner_first_switches_to_the_ticket_branch_from_the_integration_tip(self):
+        """AC-19, D-24."""
+        for name in ('skills/conduct/SKILL.md', 'agents/runner.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
+                                     'no sentence with the first command git switch -c <ticket branch> <integration tip>')
+
+    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_enterworktree(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
+                             'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
+
+    def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
+        """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'git switch <branch> in it', r'git switch -c <branch> <start>', r'branch is new'),
+                             'no sentence that runs git switch <branch> in the entered worktree, git switch -c when the branch is new')
+
+    def test_with_writable_worktrees_no_conduct_merges_the_branch_tip_with_build_entering_at_merge(self):
+        """AC-19: runners stop before Merge, so conduct runs build at Merge as PARALLEL.md step 6 does."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'branch tip', r'anomaly:build', r'enter at merge: branch <ticket branch>'),
+                             'no sentence that runs anomaly:build at Merge after the Branch tip on writable: worktrees — no')
+
+    def test_parallel_md_leaves_the_worktrees_to_the_harness_sweep_with_writable_worktrees_no(self):
+        """AC-19: step 3 (no git worktree add) and step 6 (no remove)."""
+        for tokens in ((r'there is no git worktree add', r'step 6 leaves them to the harness sweep'),
+                       (r'name its worktree', r'leave it to the harness sweep')):
+            with self.subTest(tokens=tokens):
+                self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', *tokens),
+                                     'no sentence with writable: worktrees — no and the harness sweep')
+
+    def test_with_writable_worktrees_no_the_docs_pass_and_the_fix_branch_take_the_isolated_dispatch(self):
+        """D-24 (Amended): a commit in a worktree made outside the sandbox fails (ADR-0062), so FINISH.md steps 17 and 18 reuse step 9's dispatch."""
+        self.assert_sentence('skills/conduct/FINISH.md',
+                             (r'writable: worktrees — no', r"step 18's implementer", r"step 9's isolated dispatch",
+                              r'git switch -c <its docs or fixes branch> <integration tip> first', r"step 9's enter and exit window"),
+                             "no sentence that gives the docs pass and the fix branch step 9's isolated dispatch on writable: worktrees — no")
+
+    def test_with_writable_worktrees_no_there_is_no_inline_fallback_and_conduct_stops_and_asks(self):
+        """D-24 (Amended): RUNNER.md item 1 (the inline fallback) and item 2 (`stop: no Agent tool`) both build inline."""
+        for first in (r'inline fallback, decided before dispatch', r'stop: no agent tool'):
+            with self.subTest(item=first):
+                self.assert_sentence('skills/conduct/RUNNER.md',
+                                     (first, r'writable: worktrees — no: no inline fallback, conduct stops and asks'),
+                                     'no sentence that says there is no inline fallback on writable: worktrees — no and that conduct stops and asks')
+
+    def test_with_writable_worktrees_no_a_prep_branch_stops_and_asks(self):
+        """D-24 (Amended): PARALLEL.md step 2 commits the prep branch in <wt>."""
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', r'prep branch', r'stop and ask'),
+                             'no sentence that stops and asks for a prep branch on writable: worktrees — no')
+
+    def test_the_runner_detaches_its_head_before_a_branch_tip_hand_back_under_isolation_worktree(self):
+        """AC-19: a branch checked out in a worktree cannot be deleted by build's Merge step 5."""
+        self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch --detach', r'before each branch tip hand-back'),
+                             'no sentence that runs git switch --detach before each Branch tip hand-back')
+
+    def test_ship_removes_no_worktree_with_writable_worktrees_no(self):
+        """AC-19: `git worktree remove` fails read-only under the sandbox."""
+        self.assert_sentence('skills/ship/SKILL.md', (r'writable: worktrees — no', r'no remove', r'left to the harness sweep'),
+                             'no sentence that skips the worktree remove and leaves it to the harness sweep on writable: worktrees — no')
+
+    def test_with_writable_worktrees_no_a_fix_round_goes_to_the_owning_runner(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
+
+    def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'leftover worktree', r'named', r'left to the harness sweep'),
+                             'no sentence that names a leftover worktree and leaves it to the harness sweep')
+
+    def test_parallel_md_no_longer_says_isolation_is_refused_from_a_worktree_session(self):
+        """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
+        text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
+        self.assertNotIn('is refused from a worktree session', text)

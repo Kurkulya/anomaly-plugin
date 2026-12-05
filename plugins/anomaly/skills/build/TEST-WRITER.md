@@ -5,6 +5,7 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - Ticket: <ticket path>. Write the acceptance test from its ACs: <AC ids>. Its dated `Amended` lines are later decisions.
 - Seam ledger: <seams.md path>. Call its test helpers before you write one of your own. [I11]
 - Extend an existing test of the behaviour first. Add a new test only when none exists, at the cheapest layer that proves it. An e2e test needs a stated reason. [AC-32]
+- Fence card: <the card text>, passed as text and never saved to a file. [AC-22, D-18]
 - The test must fail now for the right reason: a missing feature, not an import, syntax or fixture error. Run only the test files you touched; say how many times you ran them. Then run the repo's own type-check, lint and format check (the scripts its instruction file or manifest names) on what you touched, fix what they report, and list each command with its result.
 - If the ticket has a `Repro:` line, its command is the red check: the committed test must fail for the same reason that command fails.
 - Write no production code. Do not commit: the main window commits the test alone.
@@ -12,3 +13,4 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - Edit files only with Edit or Write, never with a shell edit (`sed -i`), a heredoc or redirection, not even to a scratch file. No debug leftovers (prints, commented-out code) in the diff. [X5]
 - A file at its byte cap: never cut existing rule text to fit; stop and report the file, its cap and the bytes needed. The main window then asks the user to raise the cap or move detail into a doc loaded only when used. The stop also holds when the raise in the ticket's byte-cap `D-n` from slice is not enough.
 - Every answer, also after a resume, an incoming message or a follow-up, goes through SubagentHandback if you have it, else as your final message text; follow-ups reach you by agent ID. Your report: each test with `file:line`, why it fails, and the run count, in at most 150 words. [I13, D-5, D-40]
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route. [AC-23, D-4]

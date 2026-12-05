@@ -225,6 +225,16 @@ class BodyTest(UnitCase):
         self.assertEqual(found['how to review'], [HOW_TO_REVIEW, *(f'- {subject}' for subject in TICKET_MERGES)])
         self.assertIn('no CI ran', body)
 
+    def test_an_ac_covered_only_by_a_wontfix_ticket_is_withdrawn_not_missing(self):
+        """AC-4 is covered only by a wontfix ticket: out of `n of m`, named as withdrawn; AC-5 has no ticket: missing."""
+        folder = self.unit()
+        self.ticket('03', 'charlie', 'AC-4', ('AC-4',), status='wontfix')
+        with open(folder / 'stories.md', 'a', encoding='utf-8', newline='\n') as stories:
+            stories.write('- AC-5: criterion AC-5\n')
+        _, body = self.body_of(folder)
+        self.assertEqual(sections(body)['acceptance criteria'],
+                         ['3 of 4 covered; withdrawn with wontfix tickets: AC-4; missing: AC-5'], body)
+
     def test_how_to_review_lists_a_merge_of_main_and_not_a_merge_of_a_second_parent(self):
         """AC-13: the range holds two ticket merges, a merge of main, a plain commit and a merge whose branch holds a
         merge of its own; the second-parent merge is not listed."""
@@ -1303,6 +1313,51 @@ class CleanupTest(PutSetup, MrCase):
         self.assertEqual(len([line for line in out.splitlines() if 'a-first-unit' in line and 'remove failed here' in line]), 1, out)
         self.assertIn('feat/first-unit', self.branches())
         self.assertNotIn('feat/second-unit', self.branches())
+
+    def test_a_read_only_worktree_remove_is_left_to_the_harness_sweep_and_the_branch_is_still_deleted(self):
+        """D-39: under the sandbox `.git/worktrees` is read-only, so git's `worktree remove` fails with `Read-only
+        file system` (stubbed: no real repository fails it on demand); the record is named as left to the sweep.
+        The stub drops the record for real first, so `git branch -d` is not refused for a branch a record holds."""
+        real_run = mr.gitrepo.run
+
+        def run(repo, *args, **kwargs):
+            if args[:2] == ('worktree', 'remove'):
+                real_run(repo, *args, **kwargs)
+                return subprocess.CompletedProcess(['git', *args], 255, '', 'error: unable to unlink: Read-only file system\n')
+            return real_run(repo, *args, **kwargs)
+
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.stale_worktree('wt-ready', self.BRANCH)
+        self.gh.state = 'MERGED'
+        with mock.patch.object(mr.gitrepo, 'run', run):
+            code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertIn(f'{UNIT}: the worktree record of {self.BRANCH} is left to the harness sweep (read-only under the sandbox)',
+                      out.splitlines())
+        self.assertNotIn(self.BRANCH, self.branches())
+
+    def test_a_read_only_worktree_remove_with_a_refused_branch_delete_prints_both_lines_and_exits_2(self):
+        """D-39: the record stays, so `git branch -d` refuses the branch a record holds; the sweep line still prints."""
+        real_run = mr.gitrepo.run
+
+        def run(repo, *args, **kwargs):
+            if args[:2] == ('worktree', 'remove'):
+                return subprocess.CompletedProcess(['git', *args], 255, '', 'error: unable to unlink: Read-only file system\n')
+            return real_run(repo, *args, **kwargs)
+
+        self.make_branch(self.BRANCH)
+        folder = self.unit_for(UNIT, self.BRANCH)
+        self.stale_worktree('wt-ready', self.BRANCH)
+        self.gh.state = 'MERGED'
+        with mock.patch.object(mr.gitrepo, 'run', run):
+            code, out, err = self.run_cleanup(folder)
+        self.assertEqual(code, 2, (out, err))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 2, out)
+        self.assertIn('is left to the harness sweep', lines[0])
+        self.assertIn('git branch -d refused', lines[1])
+        self.assertIn(self.BRANCH, self.branches())
 
 
 class PrintOnlyTest(PutSetup, MrCase):

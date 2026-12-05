@@ -1,4 +1,5 @@
 import contextlib
+import errno
 import io
 import json
 import re
@@ -8,9 +9,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, records, trends
+from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, preflight, records, trends
 from tests.fixtures import (NOW, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
-                            write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
+                            posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date()
 FIX = '2026-09-20 · abc1234'
@@ -80,8 +81,8 @@ class CalibrateCase(unittest.TestCase):
             write_text(path, text.replace('\n  guard: ', f'\n  batch: {batch}\n  guard: ', 1))
 
     def cli(self, *argv, environ=None):
-        return run_cli('calibrate', *argv[:1], '--home', str(self.home), '--data', str(self.data),
-                       '--user-config', str(self.user_config), '--plugin-root', str(self.plugin), *argv[1:],
+        return run_cli('calibrate', *argv[:1], '--home', self.home.as_posix(), '--data', self.data.as_posix(),
+                       '--user-config', self.user_config.as_posix(), '--plugin-root', self.plugin.as_posix(), *argv[1:],
                        environ=environ)
 
     def call(self, *argv):
@@ -1614,6 +1615,42 @@ class HousekeepingCommandTest(CalibrateCase):
         code, out, err = self.cli('close', '--signature', 'old-one', '--stale')
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.anomaly('old-one').status, 'stale')
+
+    def test_a_denied_home_write_prints_the_terminal_line_and_any_other_write_error_is_refused(self):
+        """AC-26, AC-27 (D-17): errno 1, 13 and 30 are a denial; errno 28 is an ordinary error."""
+        write_anomaly_with(self.home, 'lonely')
+        path = records.anomaly_path(self.home, 'lonely')
+        before = path.read_bytes()
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS, errno.ENOSPC):
+            with self.subTest(errno=number), posix_terminal(), \
+                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(number, 'no')):
+                code, out, err = self.cli('close', '--signature', 'lonely')
+            self.assertEqual(path.read_bytes(), before)
+            if number == errno.ENOSPC:
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertNotIn('run in your own terminal:', out)
+            else:
+                self.assertEqual((code, err), (0, ''))
+                line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                for token in ('calibrate', 'close', 'lonely'):
+                    self.assertIn(token, line)
+
+    def test_a_close_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
+        """The anomaly file and the index are two writes: the index folder (home) is denied, so neither is written."""
+        write_anomaly_with(self.home, 'lonely')
+        path = records.anomaly_path(self.home, 'lonely')
+        before = path.read_bytes()
+        index_path = self.home / constants.INDEX_FILE
+        index_before = index_path.read_bytes() if index_path.exists() else None
+        only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'
+        with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
+            code, out, err = self.cli('close', '--signature', 'lonely')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(index_path.read_bytes() if index_path.exists() else None, index_before)
+        self.assertEqual(len([l for l in out.splitlines() if l.startswith('run in your own terminal: ')]), 1, out)
+        self.assertNotIn('closed:', out)
 
     def test_merge_moves_the_sightings_and_closes_the_other_record(self):
         write_anomaly_with(self.home, 'keep-me', occurrences=2, impact=1,

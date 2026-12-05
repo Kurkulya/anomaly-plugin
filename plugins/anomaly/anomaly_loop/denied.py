@@ -1,0 +1,65 @@
+"""The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
+exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
+On POSIX the line starts with `cd <quoted current folder> && `. Any other OSError, and every OSError on native Windows
+(no sandbox there), keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
+import errno
+import os
+import shlex
+import sys
+from pathlib import Path
+
+from . import preflight
+
+DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
+ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
+PREFIX = 'run in your own terminal: '
+
+
+def is_denied(error):
+    return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
+
+
+def is_sandbox_denied(error):
+    return sys.platform != 'win32' and is_denied(error)
+
+
+def require_writable(targets):
+    """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
+    command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
+    command that writes several files writes none of them. A target that already exists must also be writable
+    itself (os.access)."""
+    for target in targets:
+        if not preflight.writable(Path(target).parent) or (Path(target).exists() and not os.access(target, os.W_OK)):
+            raise PermissionError(errno.EACCES, 'not writable', str(target))
+
+
+def pasteable(argv):
+    """True when no argument holds a character that is not printable, other than a newline: such a character (ESC,
+    a carriage return, a tab) could hide part of the line a person pastes; an ASCII ' or \\ in an
+    argument, in the current folder, in the interpreter path or in the path of scripts/anomaly.py is also refused
+    (not safe in fish)."""
+    return all(char.isprintable() and char not in "'\\" or char == '\n' for argument in [sys.executable, str(ENTRY), *argv, os.getcwd()] for char in argument)
+
+
+def line(argv):
+    """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
+    `cd <quoted current folder> && <this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted by
+    shlex. It repeats argv as given: a
+    `--body -` value that was read from stdin and an unfilled `--home` placeholder are printed as they were
+    passed."""
+    return PREFIX + f'cd {shlex.quote(os.getcwd())} && ' + shlex.join([sys.executable, str(ENTRY), *argv])
+
+
+def routed(handler):
+    """`handler` (args, environ -> exit code) with a denied write answered by the line and exit 0; args.argv is
+    the command line cli.main parsed. Any other error goes on to cli.main; so does a denied write on native Windows
+    (`is_sandbox_denied` is false there): it is not routed."""
+    def run(args, environ):
+        try:
+            return handler(args, environ)
+        except OSError as error:
+            if not is_sandbox_denied(error) or not pasteable(args.argv):
+                raise
+            print(line(args.argv))
+            return 0
+    return run

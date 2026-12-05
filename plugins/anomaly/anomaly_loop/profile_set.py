@@ -3,7 +3,7 @@ rewrite of the file text, are profile.check_setting and profile.with_key; a libr
 profile, so the command lives here and a call of `ports` loads no command module of another command."""
 from pathlib import Path
 
-from . import paths, ports
+from . import denied, paths, ports
 from .constants import PROFILE_FILE
 from .files import RecordError, read_input, write_text
 from .profile import BOM, check_setting, parse_profile, with_key
@@ -31,7 +31,7 @@ def register(commands, common):
                                     help='write one key of <home>/profile.md, made from the template on first use')
     set_parser.add_argument('key', help='a profile key')
     set_parser.add_argument('value', help='its value; a blank or <placeholder> value is refused')
-    set_parser.set_defaults(handler=run_set)
+    set_parser.set_defaults(handler=denied.routed(run_set))
 
 
 def run_set(args, environ):

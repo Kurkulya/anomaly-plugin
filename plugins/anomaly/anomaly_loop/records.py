@@ -28,7 +28,7 @@ Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, p
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
-`doc_bytes`, `ticket` and `mode` on the lines that have them;
+`doc_bytes`, `ticket`, `mode` and `call` (on a line `backfill` rebuilt) on the lines that have them;
 `usage.jsonl` holds {date, usd_7d, usage_pct}, one line per `calibrate usage --pct`.
 """
 import argparse
@@ -573,10 +573,11 @@ def is_ticket_time(value):
 
 
 def work_unit_record(feature, stage, session, day, *, started=None, ended=None, doc_bytes=None, ticket=None,
-                     mode=None):
+                     mode=None, call=None):
     """One stage run on a work unit. The names are checked as identifiers by the writer (privacy).
     The measurement fields are additive: a key is written only when its value is given, so a line
-    without them is the line this function made before they existed."""
+    without them is the line this function made before they existed. `call` is the transcript tool_use id
+    that `backfill` rebuilt the line from (ADR-0061)."""
     if not feature or not stage or not session or not is_date(day):
         raise RecordError('a work-unit line needs a feature, a stage, a session and a date')
     record = {'feature': feature, 'stage': stage, 'session': session, 'date': day}
@@ -595,6 +596,8 @@ def work_unit_record(feature, stage, session, day, *, started=None, ended=None, 
     if mode is not None:
         check_review_mode(mode)
         record['mode'] = mode
+    if call is not None:
+        record['call'] = call
     return record
 
 

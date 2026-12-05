@@ -62,10 +62,11 @@ The [setup guide](docs/setup.md) walks through install, Python, the sandbox note
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
 | `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
-Three hooks run without a model. The **weekly nudge** tells you in the first session of the week
-when the backlog needs you. The **measure run** refreshes the metrics in the background at the
-start of each new session. The **subagent Bash check** stops a subagent from writing files
-through the shell.
+Four hooks run without a model. The **weekly nudge** tells you in the first session of the week
+when the backlog needs you, and while records could not be rebuilt. The **measure run** refreshes
+the metrics in the background at the start and the resume of a session. The **backfill run**
+starts with it, neither waits for the other, and rebuilds the records that a sandboxed command could not write. The **subagent Bash
+check** stops a subagent from writing files through the shell.
 
 An experiment can name the metric **active minutes per merged ticket**: a session's active minutes
 divided by the distinct merged tickets of the work-unit build lines that the session wrote. A

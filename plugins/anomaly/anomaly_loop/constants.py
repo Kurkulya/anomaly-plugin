@@ -82,6 +82,7 @@ PROFILE_FILE = 'profile.md'
 WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {feature, stage, session, date, ended}
                                         # plus started, doc_bytes, ticket and mode when they apply
 USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
+BACKFILL_STATUS_FILE = 'backfill-status.json'   # one {rebuilt, failed, seen, failure} object, rewritten by `backfill` only when it changes
 PLUGIN_CODE = ('skills', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode
@@ -368,3 +369,6 @@ RISK_GLOB_EXCEPTIONS = {
 }
 
 LATE_RESUME_SECONDS = 5 * 60        # a message to a spawn this long after its previous entry finds a cold 5-minute cache
+
+BUNDLE_STOP = 'anomaly: {bundle} stopped at {step} (exit {code})'   # the stderr line of a bundle that a step stopped; `backfill` reads it
+BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run

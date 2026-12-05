@@ -1,6 +1,7 @@
 """The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
 exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
-Any other OSError keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
+On POSIX the line starts with `cd <quoted current folder> && `. Any other OSError, and every OSError on native Windows
+(no sandbox there), keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
 import errno
 import os
 import shlex
@@ -36,12 +37,13 @@ def require_writable(targets):
 
 def pasteable(argv):
     """True when no argument holds a character that is not printable, other than a newline or a tab: such a
-    character (ESC, a carriage return) could hide part of the line a person pastes. On Windows only letters,
+    character (ESC, a carriage return) could hide part of the line a person pastes; on POSIX an ASCII ' or \\ in an
+    argument or in the current folder is also refused (not safe in fish). On Windows only letters,
     digits, a space and - _ . : / \\ = + are allowed: list2cmdline does not make any other character safe for cmd
     or PowerShell (a newline, & | < > ^ % ; " ` $ ' @ { } ( ) , and more)."""
     if os.name == 'nt':
         return all(char.isalnum() or char in ' -_.:/\\=+' for argument in argv for char in argument)
-    return all(char.isprintable() or char in '\n\t' for argument in argv for char in argument)
+    return all(char.isprintable() and char not in "'\\" or char in '\n\t' for argument in [*argv, os.getcwd()] for char in argument)
 
 
 def powershell_quote(text):
@@ -60,7 +62,7 @@ def line(argv):
     unfilled `--home` placeholder are printed as they were passed."""
     if os.name == 'nt':
         return PREFIX + f'& {powershell_quote(sys.executable)} {powershell_quote(str(ENTRY))}' + ''.join(' ' + subprocess.list2cmdline([part]) for part in argv)
-    return PREFIX + shlex.join([sys.executable, str(ENTRY), *argv])
+    return PREFIX + f'cd {shlex.quote(os.getcwd())} && ' + shlex.join([sys.executable, str(ENTRY), *argv])
 
 
 def routed(handler):
@@ -70,7 +72,7 @@ def routed(handler):
         try:
             return handler(args, environ)
         except OSError as error:
-            if not is_denied(error) or not pasteable(args.argv):
+            if not is_sandbox_denied(error) or not pasteable(args.argv):
                 raise
             print(line(args.argv))
             return 0

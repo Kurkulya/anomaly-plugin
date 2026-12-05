@@ -884,3 +884,75 @@ class ConductWorktreePlaceTest(unittest.TestCase):
     def test_an_existing_integration_worktree_is_reused_wherever_it_sits(self):
         self.assert_sentence('skills/conduct/SKILL.md', (r'reuse the worktree', r'worktree list', r'wherever it sits', r'that path is <wt>'),
                              'no sentence that reuses the listed worktree wherever it sits and names it <wt>')
+
+    def test_the_other_preflight_outputs_keep_git_worktree_add_under_main_worktrees(self):
+        """AC-20, D-24 (sandbox-review-fixes ticket 08); preflight.py:121-131 prints these lines."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — yes', r'not checked: worktrees', r'sandbox: none',
+                                                         r'git worktree add', r'<main>/\.worktrees/', r'stays'),
+                             'no sentence that keeps git worktree add under <main>/.worktrees/ on yes, not checked and sandbox: none')
+
+    def test_with_writable_worktrees_no_conduct_dispatches_each_runner_with_isolation_worktree(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'each runner', r'isolation: "worktree"'),
+                             'no sentence that dispatches each runner with isolation: "worktree" on writable: worktrees — no')
+
+    def test_conduct_passes_the_preflight_card_text_to_ship_in_both_ship_calls(self):
+        for name, token in (('skills/conduct/FINISH.md', r'ready gate'), ('skills/conduct/SKILL.md', r'draft mr')):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'anomaly:ship', token, r'preflight card'),
+                                     'no sentence that calls anomaly:ship and passes the preflight card text')
+
+    def test_with_writable_worktrees_no_the_runner_first_switches_to_the_ticket_branch_from_the_integration_tip(self):
+        """AC-19, D-24."""
+        for name in ('skills/conduct/SKILL.md', 'agents/runner.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
+                                     'no sentence with the first command git switch -c <ticket branch> <integration tip>')
+
+    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_enterworktree(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
+                             'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
+
+    def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
+        """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'git switch <branch> in it', r'git switch -c <branch> <start>', r'branch is new'),
+                             'no sentence that runs git switch <branch> in the entered worktree, git switch -c when the branch is new')
+
+    def test_with_writable_worktrees_no_conduct_merges_the_branch_tip_with_build_entering_at_merge(self):
+        """AC-19: runners stop before Merge, so conduct runs build at Merge as PARALLEL.md step 6 does."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'branch tip', r'anomaly:build', r'enter at merge: branch <ticket branch>'),
+                             'no sentence that runs anomaly:build at Merge after the Branch tip on writable: worktrees — no')
+
+    def test_parallel_md_leaves_the_worktrees_to_the_harness_sweep_with_writable_worktrees_no(self):
+        """AC-19: step 3 (no git worktree add) and step 6 (no remove)."""
+        for tokens in ((r'there is no git worktree add', r'step 6 leaves them to the harness sweep'),
+                       (r'name its worktree', r'leave it to the harness sweep')):
+            with self.subTest(tokens=tokens):
+                self.assert_sentence('skills/conduct/PARALLEL.md', (r'writable: worktrees — no', *tokens),
+                                     'no sentence with writable: worktrees — no and the harness sweep')
+
+    def test_the_runner_detaches_its_head_before_a_branch_tip_hand_back_under_isolation_worktree(self):
+        """AC-19: a branch checked out in a worktree cannot be deleted by build's Merge step 5."""
+        self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch --detach', r'before each branch tip hand-back'),
+                             'no sentence that runs git switch --detach before each Branch tip hand-back')
+
+    def test_ship_removes_no_worktree_with_writable_worktrees_no(self):
+        """AC-19: `git worktree remove` fails read-only under the sandbox."""
+        self.assert_sentence('skills/ship/SKILL.md', (r'writable: worktrees — no', r'no remove', r'left to the harness sweep'),
+                             'no sentence that skips the worktree remove and leaves it to the harness sweep on writable: worktrees — no')
+
+    def test_with_writable_worktrees_no_a_fix_round_goes_to_the_owning_runner(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
+
+    def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
+        """AC-19, D-24."""
+        self.assert_sentence('skills/conduct/SKILL.md', (r'leftover worktree', r'named', r'left to the harness sweep'),
+                             'no sentence that names a leftover worktree and leaves it to the harness sweep')
+
+    def test_parallel_md_no_longer_says_isolation_is_refused_from_a_worktree_session(self):
+        """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
+        text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
+        self.assertNotIn('is refused from a worktree session', text)

@@ -52,7 +52,6 @@ there is no per-ticket token number, because one session holds many tickets. The
 first `build` start to the last `build` end, minus every gap over constants.ELAPSED_GAP_MINUTES with no `build`
 line open; the list-price dollars sum the `cost_usd` totals of the priced sessions (display only, no experiment metric).
 """
-import sys
 from datetime import datetime
 from typing import NamedTuple
 
@@ -165,7 +164,7 @@ def run_start(args, environ):
         files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
         print(f'start: {args.key} {args.stage} {started}')
     except OSError as error:
-        if sys.platform == 'win32' or not denied.is_denied(error):
+        if not denied.is_sandbox_denied(error):
             raise
         print(f'start: {args.key} {args.stage} not recorded (data folder is read-only); this row gets no start time')
     print(ASKING_LINE)

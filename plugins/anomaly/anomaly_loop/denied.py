@@ -20,6 +20,10 @@ def is_denied(error):
     return isinstance(error, OSError) and error.errno in DENIED_ERRNOS
 
 
+def is_sandbox_denied(error):
+    return sys.platform != 'win32' and is_denied(error)
+
+
 def require_writable(targets):
     """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a

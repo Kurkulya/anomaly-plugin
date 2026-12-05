@@ -2906,7 +2906,7 @@ class OwnTerminalLineSkillTest(unittest.TestCase):
     """Sandbox-fence-design ticket 02 (D-17), sandbox-review-fixes ticket 06 (AC-9, D-10): a `run in your own terminal:`
     line is a denied write that the skill shows unchanged; it waits until the user says they ran it when a later step
     needs the write, and goes on otherwise. Key words inside one sentence of `rule_sentences`, backticks removed. The
-    rule is two sentences (a `;` ends one): the line shown unchanged, then the wait and the go-on."""
+    rule is two sentences (a `;` ends one): the line shown unchanged, then the wait and the go-on in one sentence."""
     PATTERNS = (r'run in your own terminal:', r'\bunchanged\b')
     WAIT = (r'\blater step\b', r'\bwait\b', r'\buntil the user says\b', r'\bran it\b')
     GO_ON = (r'\botherwise\b', r'\b(?:go|goes) on\b')
@@ -2915,10 +2915,8 @@ class OwnTerminalLineSkillTest(unittest.TestCase):
         text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
         assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
                                     f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged')
-        assert_one_sentence_of_text(self, text, (*self.WAIT, *wait_extra),
-                                    f'no sentence of {skill} SKILL.md waits until the user says they ran the line before a later step that needs the write')
-        assert_one_sentence_of_text(self, text, self.GO_ON,
-                                    f'no sentence of {skill} SKILL.md says it goes on otherwise, when no later step needs the write')
+        assert_one_sentence_of_text(self, text, (*self.WAIT, *wait_extra, *self.GO_ON),
+                                    f'no sentence of {skill} SKILL.md waits until the user says they ran the line before a later step that needs the write, and otherwise goes on')
 
     def test_calibrate_waits_for_a_declare_write_before_fix_or_verify_and_otherwise_goes_on(self):
         self.check('calibrate', (r'\bsandbox denied\b',), (r'\bdeclare\b', r'\bfix\b', r'\bverify\b'))

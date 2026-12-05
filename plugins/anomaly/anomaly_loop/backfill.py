@@ -22,6 +22,8 @@ folder), and a failed run leaves the saved state of the transcripts it did not f
 Each run first commits the work-units file when an earlier run left it uncommitted, and the observe files (anomalies,
 index, lens and kind files, as observe.batch_paths names them) of a batch whose commit failed, which the status keeps
 in `uncommitted`; a stored commit failure clears only after that commit succeeds.
+The status also keeps `since`, the time of the first run: a denied call older than it is never rebuilt (D-1), and
+`applied`, the call ids of the observe batches applied, which a run does not apply again (D-11).
 
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it, so
 not without one): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
@@ -45,7 +47,7 @@ import posixpath
 import re
 import shlex
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
@@ -247,9 +249,11 @@ def path_key(path):
     return path
 
 
-def denied_events(path):
+def denied_events(path, since=None):
     """(call id, command, call entry, writes, result text) of each denied Bash call in the transcript `path`, in file
-    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step."""
+    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step.
+    A call whose entry is older than `since` (an ISO time text, D-1) is left out; a call whose time does not parse is kept."""
+    since_epoch = metrics.parse_ts(since)
     pending, writes, seen = {}, {}, set()
     try:
         for entry in metrics.iter_entries(path):
@@ -271,20 +275,23 @@ def denied_events(path):
                             or call_id not in pending or not is_denied_result(text)):
                         continue
                     seen.add(call_id)
+                    called = metrics.parse_ts(pending[call_id][1].get('timestamp'))
+                    if since_epoch is not None and called is not None and called < since_epoch:
+                        continue
                     yield call_id, *pending[call_id], writes, text
     except OSError:
         return
 
 
-def scan_transcript(path):
-    """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle, tally) of
+def scan_transcript(path, since=None):
+    """(calls, batches) of the transcript `path`, read in one pass; a call older than `since` is left out (denied_events). `calls` holds (call id, row, bundle, tally) of
     each denied CLI call, in file order (several in one Bash call get part_id ids); `row` is None when build_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
     `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
-    for call_id, command, call_entry, writes, text in denied_events(path):
+    for call_id, command, call_entry, writes, text in denied_events(path, since):
         for number, (stage, options, bundle) in enumerate(match_call(command)):
             part = part_id(call_id, number)
             step = stopped_step(bundle, text) if bundle else None
@@ -301,10 +308,10 @@ def scan_transcript(path):
     return calls, batches
 
 
-def scanned_transcript(scanned, path):
-    """scan_transcript(path), kept in the dict `scanned` so a run reads each transcript once."""
+def scanned_transcript(scanned, path, since=None):
+    """scan_transcript(path, since), kept in the dict `scanned` so a run reads each transcript once."""
     if path not in scanned:
-        scanned[path] = scan_transcript(path)
+        scanned[path] = scan_transcript(path, since)
     return scanned[path]
 
 
@@ -495,13 +502,15 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied}, `uncommitted` being the observe files
-    (relative to home) of a batch whose commit failed, `applied` the sorted call ids of the observe batches applied,
+    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied, since}, `uncommitted` being the observe
+    files (relative to home) of a batch whose commit failed, `applied` the sorted call ids of the observe batches
+    applied, `since` the ISO time (UTC) of the first run, '' before it (D-1),
     `failed` and `seen` being sorted ids (a call
     id, or `<transcript path inside the projects folder>#<n>` for the n-th denied batch of a transcript);
     `rebuilt` and `failed` are the sums over the per-transcript state of load_stamps. A missing or damaged
     file is all zero. Any other OSError (a denied read) is raised."""
-    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': []}
+    status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': [],
+              'since': ''}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -704,6 +713,7 @@ def rebuild(args, environ, home):
             before = load_status(home)
             names = before['uncommitted']
             applied_ids = list(before['applied'])
+            since = before['since'] or args.now.astimezone(timezone.utc).isoformat(timespec='seconds')
             leftover = commit_leftover(home, names)
             leftover_failed = leftover.startswith('commit: failed')
             stored = load_stamps(data, home)
@@ -712,7 +722,7 @@ def rebuild(args, environ, home):
                        if not unchanged(stored.get(transcript_key(projects, path)), stamp)}
             per, scanned = {}, {}
             for path in changed:
-                scanned_transcript(scanned, path)
+                scanned_transcript(scanned, path, since)
                 os.utime(lock_path)   # a long run keeps its lock past the stale age (D-12)
             rows, _, _= rebuilt_rows(projects, records.load_work_units(home), changed, per, scanned)
             for row in rows:
@@ -744,7 +754,8 @@ def rebuild(args, environ, home):
                                 'seen': [item for item in failed if item in load_status(home)['seen']],
                                 'failure': reason,
                                 'uncommitted': sorted(set(pending)),
-                                'applied': sorted(set(applied_ids))})
+                                'applied': sorted(set(applied_ids)),
+                                'since': since})
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error)

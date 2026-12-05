@@ -5,12 +5,13 @@ import os
 import shutil
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
-from tests.fixtures import SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts, write_jsonl
+from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
+                            write_jsonl)
 
 DENIED = "anomaly: [Errno 30] Read-only file system: '/home/u/anomaly/work-units.jsonl'"
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -52,7 +53,13 @@ def stopped(bundle, step, text=DENIED):
 
 
 class BackfillCase(unittest.TestCase):
+    # The first run stores its time as `since` and skips a call older than it (D-1). The calls of ts() are of
+    # October 2026, so a run is on a clock before them, except in the one test that proves the skip.
+    FIRST_RUN_TEST = 'test_the_first_run_stores_a_since_time_and_no_run_rebuilds_a_denied_call_older_than_it'
+    BEFORE_ALL_CALLS = datetime(2026, 9, 1, tzinfo=timezone.utc)
+
     def setUp(self):
+        self.now = NOW if self._testMethodName == self.FIRST_RUN_TEST else self.BEFORE_ALL_CALLS
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -68,7 +75,7 @@ class BackfillCase(unittest.TestCase):
 
     def backfill(self, *extra):
         return run_cli('backfill', '--quiet', '--home', str(self.home), '--data', str(self.root / 'data'),
-                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)})
+                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.now)
 
     def run_ok(self, *extra):
         code, out, err = self.backfill(*extra)
@@ -733,7 +740,7 @@ class StatusTest(BackfillCase):
         an applied batch would rewrite INDEX.md with that day's date."""
         repo = self.use_repo_home()
         self.session([*self.rebuilt_call(), *self.bad_call(), *self.denied_apply(batch_text(observed('slow-check')))])
-        first = datetime(2026, 12, 4, 12).astimezone()
+        first = datetime(2026, 9, 30, 12).astimezone()
         later = datetime(2026, 12, 6, 12).astimezone()
         environ = {'ANOMALY_PROJECTS': str(self.projects)}
         extra = ('--home', str(self.home), '--data', str(self.root / 'data'))

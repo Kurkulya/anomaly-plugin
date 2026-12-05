@@ -96,3 +96,4 @@
 | **backfill** | Writing a record that a sandboxed command failed to write, rebuilt later outside the sandbox from the session transcript (ADR-0061). | replay, drain |
 | **fence card** | A short, repo-specific list of what the sandbox allows (writable places, commands to run alone, denied commands), built by the **preflight** and passed inside agent briefs, never saved as a file (ADR-0061). | sandbox card, policy card |
 | **preflight** | The check before work starts that learns the sandbox by write probes, tool versions and a text check against readable deny rules, without running the repo's own commands (ADR-0061). | environment check, probe run |
+| **harness worktree** | A git worktree that Claude Code makes for a subagent dispatched with `isolation: "worktree"`; where `preflight` prints `writable: worktrees — no`, `conduct` builds in these instead of `git worktree add` (ADR-0062). | |

@@ -3036,7 +3036,7 @@ deny-rule sources and the `not checked:` lines are in the docstring of
 once at its start and passes the card in each runner brief, the runner passes it into the briefs
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
-returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`.
+returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
 
 ### Denied writes
 

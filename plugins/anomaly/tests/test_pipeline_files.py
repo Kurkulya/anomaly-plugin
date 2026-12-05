@@ -845,12 +845,18 @@ class BlockedStopTest(unittest.TestCase):
                 self.assert_sentence(f'skills/{name}/SKILL.md', (r'blocked: reply from an agent', r'\bstops?\b', r'its command', r'both routes',
                                                                  r'your own terminal', r'ask your admins', r'never re-dispatch the agent', r'do its work'),
                                      'no sentence that stops on a blocked: reply, shows the command and both routes, never re-dispatches or does the work')
+        for name in ('research', 'tests'):
+            with self.subTest(skill=name, rule='every dispatch'):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'blocked: reply from an agent', r'stops the step that dispatched it'),
+                                     'no sentence whose stop covers every dispatch of the skill')
 
     def test_the_runner_relays_a_blocked_agent_as_exactly_stop_blocked_command_reason(self):
         """AC-17, D-6 (sandbox-review-fixes ticket 07): the fixed relay form."""
         for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
             with self.subTest(file=name):
                 self.assert_sentence(name, (r'\bexactly stop: blocked: <command> — <reason>',), 'no sentence with the relay form stop: blocked: <command> — <reason>')
+        self.assert_sentence('skills/conduct/PARALLEL.md', (r'stop: blocked: <command> — <reason>', r"runner\.md's item 9"),
+                             'no sentence with the relay form stop: blocked: <command> — <reason> and RUNNER.md item 9')
 
     def test_a_blocked_stop_in_a_sequential_wave_ends_the_wave_and_conduct_asks_the_user(self):
         """AC-17, D-6 (sandbox-review-fixes ticket 07)."""

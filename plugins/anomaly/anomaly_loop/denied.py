@@ -5,7 +5,6 @@ On POSIX the line starts with `cd <quoted current folder> && `. Any other OSErro
 import errno
 import os
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,7 +13,6 @@ from . import preflight
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
-POWERSHELL_QUOTES = "'‘’‚‛"
 
 
 def is_denied(error):
@@ -39,30 +37,15 @@ def pasteable(argv):
     """True when no argument holds a character that is not printable, other than a newline or a tab: such a
     character (ESC, a carriage return) could hide part of the line a person pastes; on POSIX an ASCII ' or \\ in an
     argument, in the current folder, in the interpreter path or in the path of scripts/anomaly.py is also refused
-    (not safe in fish). On Windows only letters,
-    digits, a space and - _ . : / \\ = + are allowed: list2cmdline does not make any other character safe for cmd
-    or PowerShell (a newline, & | < > ^ % ; " ` $ ' @ { } ( ) , and more)."""
-    if os.name == 'nt':
-        return all(char.isalnum() or char in ' -_.:/\\=+' for argument in argv for char in argument)
+    (not safe in fish)."""
     return all(char.isprintable() and char not in "'\\" or char in '\n\t' for argument in [sys.executable, str(ENTRY), *argv, os.getcwd()] for char in argument)
-
-
-def powershell_quote(text):
-    """`text` as a PowerShell single-quoted string: nothing inside is expanded. PowerShell reads `'` and the
-    typographic U+2018, U+2019, U+201A and U+201B as single quotes, so each of them is doubled."""
-    return "'" + ''.join(char * 2 if char in POWERSHELL_QUOTES else char for char in text) + "'"
 
 
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
-    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted for the shell of this OS. On Windows it is
-    a PowerShell call, `& '<interpreter>' '<script>' <arguments>`: the two paths are always in single quotes, a `'`
-    inside doubled (so a space, `(`, `~`, `$` or a backtick in them is safe) and only the arguments follow the C-runtime argv rules of
-    subprocess.list2cmdline, which `pasteable` backs by refusing the characters cmd and PowerShell read as syntax;
-    POSIX rules elsewhere. It repeats argv as given: a `--body -` value that was read from stdin and an
-    unfilled `--home` placeholder are printed as they were passed."""
-    if os.name == 'nt':
-        return PREFIX + f'& {powershell_quote(sys.executable)} {powershell_quote(str(ENTRY))}' + ''.join(' ' + subprocess.list2cmdline([part]) for part in argv)
+    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted by shlex.join. It repeats argv as given: a
+    `--body -` value that was read from stdin and an unfilled `--home` placeholder are printed as they were
+    passed."""
     return PREFIX + f'cd {shlex.quote(os.getcwd())} && ' + shlex.join([sys.executable, str(ENTRY), *argv])
 
 

@@ -1,13 +1,10 @@
 import errno
-import json
 import os
 import re
 import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
-import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -352,76 +349,6 @@ class ProfileSetTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
-
-    def test_on_windows_a_denied_write_with_a_shell_special_character_is_an_error_and_prints_no_terminal_line(self):
-        """Ticket 02 line 18 (AC-26): list2cmdline does not make cmd or PowerShell metacharacters or a newline safe."""
-        windows = types.SimpleNamespace(name='nt')
-        for value in ('a&calc', 'x|y', '%VAR%', 'a;b', 'a\nb', 'a`b', 'a"b', '$(x)', "a'b", 'a,b'):
-            with self.subTest(value=value), mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
-                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-                code, out, err = self.set('tracker', value)
-            self.assertEqual(code, 2)
-            self.assertTrue(err.startswith('anomaly: '), err)
-            self.assertNotIn('run in your own terminal:', out)
-
-    def test_on_windows_a_denied_write_with_an_allowed_value_prints_the_terminal_line(self):
-        """Ticket 02 line 18 (AC-26): letters, digits, a space and - _ . : / \\ = + are the allowed set."""
-        windows = types.SimpleNamespace(name='nt')
-        for value in (r'C:\h\x', 'feat/a-b=1+2'):
-            with self.subTest(value=value), mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
-                    mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-                code, out, err = self.set('tracker', value)
-            self.assertEqual((code, err), (0, ''))
-            self.assertTrue(any(l.startswith('run in your own terminal: ') for l in out.splitlines()), out)
-
-    def test_on_windows_the_terminal_line_is_a_powershell_call_and_an_interpreter_path_needs_no_allow_list(self):
-        windows = types.SimpleNamespace(name='nt')
-        python = r'C:\Program Files (x86)\Python\python.exe'
-        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
-                mock.patch.object(denied.sys, 'executable', python), \
-                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-            code, out, err = self.set('tracker', 'a board')
-        self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith(denied.PREFIX + f"& '{python}' '"), out)
-        self.assertIn(' profile set tracker "a board" --home ', out)
-
-    def test_on_windows_an_interpreter_path_is_in_single_quotes_with_each_quote_inside_doubled(self):
-        """PowerShell expands `$` and backticks inside double quotes, so a path holding them stays literal."""
-        windows = types.SimpleNamespace(name='nt')
-        python = r"C:\Users\o'x\$x`n\python.exe"
-        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
-                mock.patch.object(denied.sys, 'executable', python), \
-                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-            code, out, err = self.set('tracker', 'a board')
-        self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith(denied.PREFIX + r"& 'C:\Users\o''x\$x`n\python.exe' '"), out)
-
-    def test_on_windows_a_typographic_single_quote_in_an_interpreter_path_is_doubled_too(self):
-        """PowerShell reads U+2018, U+2019, U+201A and U+201B as single quotes, so each is doubled like `'`."""
-        windows = types.SimpleNamespace(name='nt')
-        python = 'C:\\Users\\O\u2019Brien\u2018\u201a\u201b\\$(x)\\python.exe'
-        with mock.patch('sys.platform', 'linux'), mock.patch.object(denied, 'os', windows), \
-                mock.patch.object(denied.sys, 'executable', python), \
-                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
-            code, out, err = self.set('tracker', 'a board')
-        self.assertEqual((code, err), (0, ''))
-        doubled = 'C:\\Users\\O\u2019\u2019Brien\u2018\u2018\u201a\u201a\u201b\u201b\\$(x)\\python.exe'
-        self.assertTrue(out.startswith(denied.PREFIX + f"& '{doubled}' '"), out)
-
-    @unittest.skipUnless(shutil.which('pwsh'), 'no pwsh on this machine')
-    def test_on_windows_the_printed_line_run_by_a_real_powershell_passes_the_arguments_unchanged(self):
-        with tempfile.TemporaryDirectory() as folder:
-            script = Path(folder) / 'O\u2019Brien' / 'echo.py'
-            script.parent.mkdir()
-            script.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n', encoding='utf-8', newline='\n')
-            argv = ['profile', 'set', 'a board', '--home=x+1']
-            windows = types.SimpleNamespace(name='nt')
-            with mock.patch.object(denied, 'os', windows), mock.patch.object(denied, 'ENTRY', script):
-                printed = denied.line(argv)
-            self.assertTrue(printed.startswith(denied.PREFIX))
-            done = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-Command', printed[len(denied.PREFIX):]],
-                                  capture_output=True, text=True, encoding='utf-8', timeout=60)
-        self.assertEqual(json.loads(done.stdout), argv, done.stderr)
 
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'

@@ -3043,7 +3043,7 @@ returns `blocked: <command> — <reason>`, and the runner relays it as its `stop
 A command that writes home answers an access to home that the sandbox or the file mode denies (an `OSError` of
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
-skills show the line unchanged and go on. The commands are `profile set`, every `calibrate`
+skills show the line unchanged, wait until the user says they ran it when a later step needs the write, and otherwise go on. The commands are `profile set`, every `calibrate`
 action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
 the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.platform` is `win32`), which has no sandbox, so the route could only hide a real error such as a locked file (`denied.is_sandbox_denied` decides). `denied.py` owns the line, its quoting and its refusal of
 a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. A command that writes more than one home file (`assess record` with `adopt`, and each

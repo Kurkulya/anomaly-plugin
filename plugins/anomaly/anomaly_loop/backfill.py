@@ -58,7 +58,7 @@ BUNDLE_STAGES = {('build', 'close'): 'build', ('review', 'close'): 'review'}
 ROW_STEPS = ('worklog add', 'lens tally add')   # the steps of a close bundle that stand for its row (the rest write ticket lines)
 DENIED_EXIT = 2   # bundle.run_step gives an OSError the exit 2
 DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
-OPERATOR_CHARS = set(';&|()<>')   # shlex's default punctuation_chars: a word made of these ends a simple command
+OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
 
@@ -79,9 +79,10 @@ def register(commands, common):
 # ---------- matching a call ----------
 
 def command_words(command):
-    """The words of a shell command, one list per simple command (split at ; & | and the like); [] when the
-    text does not parse."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    """The words of a shell command, one list per simple command (split at ; & | and the like, and at a newline
+    outside quotes); [] when the text does not parse."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=''.join(sorted(OPERATOR_CHARS)))
+    lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
     try:
         words = list(lexer)
@@ -130,14 +131,13 @@ def cli_calls(command):
 
 
 def match_call(command):
-    """(stage, options, bundle) of the first `worklog add`, `build close` or `review close` in the shell
-    command `command`, or None. `bundle` is `build close` or `review close` for a bundle, else None."""
+    """(stage, options, bundle) of each `worklog add`, `build close` and `review close` in the shell command
+    `command`, in order. `bundle` is `build close` or `review close` for a bundle, else None."""
     for pair, rest in cli_calls(command):
         if pair == ('worklog', 'add'):
-            return rest.get('stage'), rest, None
-        if pair in BUNDLE_STAGES:
-            return BUNDLE_STAGES[pair], rest, ' '.join(pair)
-    return None
+            yield rest.get('stage'), rest, None
+        elif pair in BUNDLE_STAGES:
+            yield BUNDLE_STAGES[pair], rest, ' '.join(pair)
 
 
 def stopped_step(bundle, text):
@@ -183,11 +183,16 @@ def pick_run(pick):
 
 
 def match_apply(command):
-    """The `--file` path of the first `observe apply` in the shell command `command`, or None."""
+    """The `--file` path (or None) of each `observe apply` in the shell command `command`, in order."""
     for pair, rest in cli_calls(command):
         if pair == ('observe', 'apply'):
-            return text_option(rest, 'file')
-    return None
+            yield text_option(rest, 'file')
+
+
+def part_id(call_id, number):
+    """The id of the `number`-th (from 0) CLI call of one Bash call: the tool_use id for the first, `<id>#<n+1>` for
+    the others, so each of them is its own row and its own batch id."""
+    return call_id if not number else f'{call_id}#{number + 1}'
 
 
 def has_work_unit(text):
@@ -272,27 +277,26 @@ def denied_events(path):
 
 def scan_transcript(path):
     """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle, tally) of
-    each denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
+    each denied CLI call, in file order (several in one Bash call get part_id ids); `row` is None when build_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
-    `lens tally add`); `tally` is tally_of's answer. `batches` holds the batch text of each denied `observe apply`: the
+    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text in denied_events(path):
-        matched = match_call(command)
-        if matched:
-            stage, options, bundle = matched
+        for number, (stage, options, bundle) in enumerate(match_call(command)):
+            part = part_id(call_id, number)
             step = stopped_step(bundle, text) if bundle else None
             keep = not bundle or step
-            row = False if keep and has_work_unit(text) else build_row(call_id, stage, options, call_entry) if keep else None
-            calls.append((call_id, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
-        file_path = match_apply(command)
-        if file_path:
-            cwd = call_entry.get('cwd')
-            if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
-                flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
-                file_path = flavor.normpath(flavor.join(cwd, file_path))
-            batches.append(writes.get(path_key(file_path)))
+            row = False if keep and has_work_unit(text) else build_row(part, stage, options, call_entry) if keep else None
+            calls.append((part, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
+        for number, file_path in enumerate(match_apply(command)):
+            if file_path:
+                cwd = call_entry.get('cwd')
+                if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
+                    flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
+                    file_path = flavor.normpath(flavor.join(cwd, file_path))
+                batches.append((part_id(call_id, number), writes.get(path_key(file_path))))
     return calls, batches
 
 
@@ -459,7 +463,7 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, text in enumerate(scanned_transcript(scanned, path)[1]):
+        for number, (_, text) in enumerate(scanned_transcript(scanned, path)[1]):
             try:
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')

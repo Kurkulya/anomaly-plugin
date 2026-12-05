@@ -545,7 +545,6 @@ class LockTest(BackfillCase):
         self.assertEqual(self.rows(), [])
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ['backfill.lock'])
 
-
     def test_a_run_touches_its_lock_file_after_each_transcript(self):
         """AC-15 (D-12): `os.utime` on the lock, so a run past the stale age keeps it."""
         self.session([call(later(1), 'c-1', worklog_add()), denied(later(2), 'c-1')])

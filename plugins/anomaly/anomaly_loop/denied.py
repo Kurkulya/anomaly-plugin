@@ -13,6 +13,7 @@ from . import preflight
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
+POWERSHELL_QUOTES = "'‘’‚‛"
 
 
 def is_denied(error):
@@ -40,8 +41,9 @@ def pasteable(argv):
 
 
 def powershell_quote(text):
-    """`text` as a PowerShell single-quoted string: nothing inside is expanded, a `'` is doubled."""
-    return "'" + text.replace("'", "''") + "'"
+    """`text` as a PowerShell single-quoted string: nothing inside is expanded. PowerShell reads `'` and the
+    typographic U+2018, U+2019, U+201A and U+201B as single quotes, so each of them is doubled."""
+    return "'" + ''.join(char * 2 if char in POWERSHELL_QUOTES else char for char in text) + "'"
 
 
 def line(argv):

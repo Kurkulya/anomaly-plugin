@@ -7,15 +7,15 @@ A command shape is looked for in every line, every `inline span` and every part 
 `&&`, `||`, `;` and `|`; a shape that is only mentioned (for example in a warning) is found too.
 """
 import json
-import os
 import re
 import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter
+from anomaly_loop import cli, constants, frontmatter, scans
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
@@ -374,10 +374,14 @@ class DenyShapeTest(TempPluginTest):
         self.assertEqual(deny_hits(self.root, self.RULES), [])
 
     def test_the_pipeline_files_of_this_plugin_hold_no_shape_the_readable_deny_rules_match(self):
-        files = [f for f in settings_files(os.environ, sys.platform, Path.home()) if f.is_file()]
+        """The settings come from a folder of this test, never from the machine's own settings files."""
+        config = self.root / 'config'
+        config.mkdir()
+        (config / 'settings.json').write_text(json.dumps({'permissions': {'deny': self.RULES}}), encoding='utf-8')
+        with mock.patch.dict(scans.MANAGED_DIRS, clear=True):
+            files = [f for f in settings_files({'CLAUDE_CONFIG_DIR': str(config)}, sys.platform, self.root) if f.is_file()]
         rules = deny_rules(files)
-        if not rules:
-            self.skipTest('no readable settings file holds a deny rule')
+        self.assertEqual(rules, self.RULES)
         self.assertEqual(deny_hits(PLUGIN, rules), [])
 
 

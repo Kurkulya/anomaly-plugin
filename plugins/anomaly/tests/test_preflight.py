@@ -86,6 +86,15 @@ class PreflightTest(unittest.TestCase):
                 _, lines, _ = self.preflight()
                 self.assertIn(f'writable: {name} {DASH} yes', lines)
 
+    def test_a_probe_file_that_cannot_be_removed_is_named_by_folder_kind_and_file_name(self):
+        with mock.patch('anomaly_loop.preflight.os.unlink', side_effect=OSError('no')):
+            _, lines, _ = self.preflight()
+        left = [l for l in lines if l.startswith('probe left behind:')]
+        self.assertEqual(len(left), 4, lines)
+        for kind, line in zip(('home', 'project', 'temp', 'worktrees'), left):
+            self.assertRegex(line, rf'^probe left behind: {kind} anomaly-probe-\S+ {DASH} delete it$')
+        self.assertIn(f'writable: home {DASH} no', lines)
+
     def test_a_read_only_worktrees_folder_says_no(self):
         worktrees = self.repo.root / '.git' / 'worktrees'
         worktrees.mkdir()

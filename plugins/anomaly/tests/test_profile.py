@@ -1,4 +1,5 @@
 import errno
+import json
 import os
 import re
 import shlex
@@ -344,6 +345,32 @@ class ProfileSetTest(unittest.TestCase):
             code, out, err = self.set('tracker', 'a board')
         self.assertEqual((code, err), (0, ''))
         self.assertTrue(out.startswith(denied.PREFIX + r"& 'C:\Users\o''x\$x`n\python.exe' '"), out)
+
+    def test_on_windows_a_typographic_single_quote_in_an_interpreter_path_is_doubled_too(self):
+        """PowerShell reads U+2018, U+2019, U+201A and U+201B as single quotes, so each is doubled like `'`."""
+        windows = types.SimpleNamespace(name='nt')
+        python = 'C:\\Users\\O\u2019Brien\u2018\u201a\u201b\\$(x)\\python.exe'
+        with mock.patch.object(denied, 'os', windows), mock.patch.object(denied.sys, 'executable', python), \
+                mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('tracker', 'a board')
+        self.assertEqual((code, err), (0, ''))
+        doubled = 'C:\\Users\\O\u2019\u2019Brien\u2018\u2018\u201a\u201a\u201b\u201b\\$(x)\\python.exe'
+        self.assertTrue(out.startswith(denied.PREFIX + f"& '{doubled}' '"), out)
+
+    @unittest.skipUnless(shutil.which('pwsh'), 'no pwsh on this machine')
+    def test_on_windows_the_printed_line_run_by_a_real_powershell_passes_the_arguments_unchanged(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / 'O\u2019Brien' / 'echo.py'
+            script.parent.mkdir()
+            script.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n', encoding='utf-8', newline='\n')
+            argv = ['profile', 'set', 'a board', '--home=x+1']
+            windows = types.SimpleNamespace(name='nt')
+            with mock.patch.object(denied, 'os', windows), mock.patch.object(denied, 'ENTRY', script):
+                printed = denied.line(argv)
+            self.assertTrue(printed.startswith(denied.PREFIX))
+            done = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-Command', printed[len(denied.PREFIX):]],
+                                  capture_output=True, text=True, encoding='utf-8', timeout=60)
+        self.assertEqual(json.loads(done.stdout), argv, done.stderr)
 
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'

@@ -720,10 +720,14 @@ class FenceCardHandoffTest(unittest.TestCase):
         self.assert_sentence('skills/conduct/SKILL.md', (r'\bpreflight\b', r'\bonce\b', r'\bcard\b', r'each runner brief', r'never saved'),
                              'no sentence with preflight, once, the card, each runner brief and never saved')
 
-    def test_the_runner_passes_the_card_into_the_implement_fix_test_writer_survey_and_ui_check_briefs(self):
+    def test_the_runner_passes_the_card_into_the_implement_fix_test_writer_and_ui_check_briefs_and_not_survey(self):
+        """AC-18, D-15 (sandbox-review-fixes ticket 07): the runner's list has no `survey`; decide, research and tests
+        still pass the card to survey (the test further down)."""
         self.assert_sentence('skills/conduct/RUNNER.md', (r'\brunner\b', r'\bcard\b', r'\bimplement\b', r'\bfix\b', r'test-writer',
-                                                          r'\bsurvey\b', r'ui-check', r'never saved'),
-                             'no sentence with the runner, the card, the five briefs and never saved')
+                                                          r'ui-check', r'never saved'),
+                             'no sentence with the runner, the card, the four briefs and never saved')
+        with_survey = [s for s in self.sentences('skills/conduct/RUNNER.md') if 'card' in s and 'implement' in s and 'survey' in s]
+        self.assertEqual(with_survey, [], 'RUNNER.md still lists survey among the briefs the card goes into')
 
     def test_the_runner_reads_in_build_that_the_card_is_its_brief_text_passed_into_the_working_briefs(self):
         self.assert_sentence('skills/build/SKILL.md', (r'under a runner', r'\bcard\b', r'runner brief', r'\bimplement\b', r'\bfix\b',
@@ -833,6 +837,25 @@ class BlockedStopTest(unittest.TestCase):
     def test_parallel_sends_a_relayed_blocked_stop_to_the_runner_item(self):
         self.assert_sentence('skills/conduct/PARALLEL.md', (r'\bstop:', r'blocked:', r"runner\.md's item 9"),
                              'no sentence that sends a relayed blocked: stop to RUNNER.md item 9')
+
+    def test_decide_research_tests_and_a_standalone_build_stop_on_a_blocked_reply_and_never_redispatch_or_do_the_work(self):
+        """AC-16, D-5 (sandbox-review-fixes ticket 07)."""
+        for name in ('decide', 'research', 'tests', 'build'):
+            with self.subTest(skill=name):
+                self.assert_sentence(f'skills/{name}/SKILL.md', (r'blocked: reply from an agent', r'\bstops?\b', r'its command', r'both routes',
+                                                                 r'your own terminal', r'ask your admins', r'never re-dispatch the agent', r'do its work'),
+                                     'no sentence that stops on a blocked: reply, shows the command and both routes, never re-dispatches or does the work')
+
+    def test_the_runner_relays_a_blocked_agent_as_exactly_stop_blocked_command_reason(self):
+        """AC-17, D-6 (sandbox-review-fixes ticket 07): the fixed relay form."""
+        for name in ('agents/runner.md', 'skills/conduct/RUNNER.md'):
+            with self.subTest(file=name):
+                self.assert_sentence(name, (r'\bexactly stop: blocked: <command> — <reason>',), 'no sentence with the relay form stop: blocked: <command> — <reason>')
+
+    def test_a_blocked_stop_in_a_sequential_wave_ends_the_wave_and_conduct_asks_the_user(self):
+        """AC-17, D-6 (sandbox-review-fixes ticket 07)."""
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'sequential wave', r'that stop ends the wave', r'conduct asks the user'),
+                             'no sentence that ends a sequential wave on the blocked stop and has conduct ask the user')
 
 
 class ConductWorktreePlaceTest(unittest.TestCase):

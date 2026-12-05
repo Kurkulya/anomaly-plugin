@@ -940,10 +940,12 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                              "no sentence that gives the docs pass and the fix branch step 9's isolated dispatch on writable: worktrees — no")
 
     def test_with_writable_worktrees_no_there_is_no_inline_fallback_and_conduct_stops_and_asks(self):
-        """D-24 (Amended): RUNNER.md item 1."""
-        self.assert_sentence('skills/conduct/RUNNER.md',
-                             (r'writable: worktrees — no: no inline fallback, conduct stops and asks',),
-                             'no sentence that says there is no inline fallback on writable: worktrees — no and that conduct stops and asks')
+        """D-24 (Amended): RUNNER.md item 1 (the inline fallback) and item 2 (`stop: no Agent tool`) both build inline."""
+        for first in (r'inline fallback, decided before dispatch', r'stop: no agent tool'):
+            with self.subTest(item=first):
+                self.assert_sentence('skills/conduct/RUNNER.md',
+                                     (first, r'writable: worktrees — no: no inline fallback, conduct stops and asks'),
+                                     'no sentence that says there is no inline fallback on writable: worktrees — no and that conduct stops and asks')
 
     def test_with_writable_worktrees_no_a_prep_branch_stops_and_asks(self):
         """D-24 (Amended): PARALLEL.md step 2 commits the prep branch in <wt>."""

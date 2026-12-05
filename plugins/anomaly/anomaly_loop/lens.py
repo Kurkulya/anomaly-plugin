@@ -172,13 +172,15 @@ def register(commands, common):
     total.set_defaults(handler=run_sum)
 
 
-def run_add(args, environ):
-    home = paths.resolve_home(args.home, environ)
+def tally_runs(home, session, runs):
+    """(lines, said) of `runs`, each (lens, accepted, rejected, revised or None, serious or None): the tally line to
+    store and the text to print for each, every run checked before any is returned (RecordError). The one owner of
+    what `add` stores; `backfill` calls it to rebuild a denied call."""
     lines, said = [], []
-    for name, accepted, rejected, *optional in runs_to_add(args):   # every run is checked before the one write
-        check_names(args.session, name)
+    for name, accepted, rejected, *optional in runs:
+        check_names(session, name)
         check_lens(home, name)
-        line = {'session': args.session, 'lens': name, 'accepted': accepted, 'rejected': rejected}
+        line = {'session': session, 'lens': name, 'accepted': accepted, 'rejected': rejected}
         text = f'tally: {name} accepted {accepted}, rejected {rejected}'
         for key, count in zip(OPTIONAL_COUNTS, optional):
             if count is not None:
@@ -187,6 +189,12 @@ def run_add(args, environ):
                 text += f', {key} {count}'
         lines.append(line)
         said.append(text)
+    return lines, said
+
+
+def run_add(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    lines, said = tally_runs(home, args.session, runs_to_add(args))   # every run is checked before the one write
     data = data_folder(args, environ)
     files.append_lines(data / LENS_TALLY_FILE, lines)
     for text in said:

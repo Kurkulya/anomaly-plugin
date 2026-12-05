@@ -193,6 +193,61 @@ class DedupeTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
 
 
+class LensTallyTest(BackfillCase):
+    """A close bundle denied at `lens tally add`, or at the `worklog add` before it, loses its tally lines (they go
+    to the data folder); backfill writes them as `lens tally add` would, from the call's own arguments."""
+
+    def tally(self):
+        path = self.root / 'data' / constants.LENS_TALLY_FILE
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+
+    def review_close(self, call_id='c-r', step='worklog add', items=('code:2:1', 'plan:1:0:0:1')):
+        args = ' '.join(f'--item {item}' for item in items)
+        return [call(ts(1), call_id, f'anomaly review close --feature demo --session {OTHER_SID} --ticket 03 {args}'),
+                denied(ts(2), call_id, stopped('review close', step))]
+
+    def test_a_denied_review_close_with_two_items_gives_both_lens_tallies_and_a_rerun_adds_nothing(self):
+        self.session(self.review_close())
+        self.run_ok()
+        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r'},
+                    {'session': OTHER_SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0, 'serious': 1,
+                     'revised': 0, 'call': 'c-r'}]
+        self.assertEqual(self.tally(), expected)
+        (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()   # a run that reads the transcript again
+        self.run_ok()
+        self.assertEqual(self.tally(), expected)
+
+    def test_a_review_close_denied_at_lens_tally_add_gives_its_tallies_too(self):
+        self.session(self.review_close(step='lens tally add', items=('code:1:1',)))
+        self.run_ok()
+        self.assertEqual([(line['lens'], line['accepted'], line['rejected']) for line in self.tally()],
+                         [('code', 1, 1)])
+
+    def test_a_build_close_denied_at_lens_tally_add_gives_its_model_pick_tallies_and_one_denied_at_worklog_add_none(self):
+        """`build close` runs `lens tally add` before `worklog add`: a stop at `worklog add` means the tally was written."""
+        close = (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --branch feat/x '
+                 '--model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
+                 '--model-pick-wide-rejected 1')
+        self.session([call(ts(1), 'c-b1', close), denied(ts(2), 'c-b1', stopped('build close', 'lens tally add')),
+                      call(ts(3), 'c-b2', close), denied(ts(4), 'c-b2', stopped('build close', 'worklog add'))])
+        self.run_ok()
+        self.assertEqual([(line['lens'], line['accepted'], line['rejected'], line['call']) for line in self.tally()],
+                         [('model_pick', 1, 0, 'c-b1'), ('model_pick_wide', 2, 1, 'c-b1')])
+
+    def test_a_close_with_a_lens_that_is_not_known_writes_no_tally_but_keeps_its_row_and_counts_one_failed_record(self):
+        self.session(self.review_close(items=('code:1:0', 'nosuchlens:1:0')))
+        self.run_ok()
+        self.assertEqual(self.tally(), [])
+        self.assertEqual([row['call'] for row in self.rows()], ['c-r'])
+        code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
+                                 environ={'ANOMALY_PROJECTS': str(self.projects)})
+        self.assertEqual((code, out.splitlines(), err),
+                         (0, ['backfilled: 1 rows from sandboxed sessions',
+                              'backfill: 1 failed records not rebuilt (format?)'], ''))
+
+
 BATCH_PATH = '/scratch/batch.json'
 
 

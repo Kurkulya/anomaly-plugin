@@ -23,11 +23,19 @@ Each run first commits the work-units file when an earlier run left it uncommitt
 index, lens and kind files, as observe.batch_paths names them) of a batch whose commit failed, which the status keeps
 in `uncommitted`; a stored commit failure clears only after that commit succeeds.
 
+The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it, so
+not without one): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
+`lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
+`lens tally add`; a stop at `worklog add` means its tally was written), through lens.tally_runs, with the same
+`call: <tool_use_id>` field; a rerun skips every id already in the tally file. A call whose lens `lens tally add`
+refuses writes no tally and counts as not rebuilt (key `<id>#lens`).
+
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
 recorded for its session is skipped). A refused batch, or one with no earlier Write, writes nothing and counts
 as not rebuilt (D-11).
 """
+import argparse
 import json
 import ntpath
 import posixpath
@@ -37,9 +45,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import constants, denied, files, gitrepo, metrics, observe, paths, privacy, records
+from . import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
 from .constants import (ANOMALIES_DIR, BACKFILL_STAMPS_FILE, BACKFILL_STATUS_FILE, COMMIT_SCOPE, INDEX_FILE, LENSES_FILE,
-                        SESSION_KINDS_FILE, TICKET_TIME_FORMAT, WORK_UNITS_FILE)
+                        LENS_TALLY_FILE, SESSION_KINDS_FILE, TICKET_TIME_FORMAT, WORK_UNITS_FILE)
 from .files import RecordError
 
 LOCK_FILE = 'backfill.lock'
@@ -87,9 +95,17 @@ def command_words(command):
     return segments + [current]
 
 
+class Options(dict):
+    """The options of one call, by name (the last value of a repeated option); `repeated` holds every value of each."""
+
+    def __init__(self):
+        super().__init__()
+        self.repeated = {}
+
+
 def options_of(words):
-    """The `--name value` and `--name=value` options among `words` (a flag has the value True)."""
-    found, index = {}, 0
+    """The `--name value` and `--name=value` options among `words` (a flag has the value True), as Options."""
+    found, index = Options(), 0
     while index < len(words):
         word = words[index]
         index += 1
@@ -99,6 +115,7 @@ def options_of(words):
         if not equals and index < len(words) and not words[index].startswith('--'):
             value, index = words[index], index + 1
         found[name] = value if (equals or value) else True
+        found.repeated.setdefault(name, []).append(found[name])
     return found
 
 
@@ -121,12 +138,43 @@ def match_call(command):
     return None
 
 
-def stopped_at_a_row_step(bundle, text):
-    """True when the result `text` of a denied close bundle holds the stop line of the step that writes its
-    row (`worklog add` or `lens tally add`). A stop at a ticket write (`ticket result`, `ticket reviewed`) wrote
-    no ticket line, so a row would say merged or reviewed with no line in the ticket."""
+def stopped_step(bundle, text):
+    """The row step (`worklog add` or `lens tally add`) whose stop line the result `text` of a denied close bundle
+    holds, or None. A stop at a ticket write (`ticket result`, `ticket reviewed`) wrote no ticket line, so a row
+    would say merged or reviewed with no line in the ticket."""
     lines = text.splitlines()
-    return any(constants.BUNDLE_STOP.format(bundle=bundle, step=step, code=DENIED_EXIT) in lines for step in ROW_STEPS)
+    for step in ROW_STEPS:
+        if constants.BUNDLE_STOP.format(bundle=bundle, step=step, code=DENIED_EXIT) in lines:
+            return step
+    return None
+
+
+def tally_of(bundle, options, step, entry):
+    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs), `runs`
+    being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
+    parse); None when it had no tally to write or had written it. `review close` runs `lens tally add` after
+    `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did."""
+    if bundle == 'review close' and step in ROW_STEPS:
+        items, make = [item for item in options.repeated.get('item', []) if isinstance(item, str)], lens.item_option
+    elif bundle == 'build close' and step == 'lens tally add':
+        picks = [(name, text_option(options, f'{dest}-accepted'), text_option(options, f'{dest}-rejected'))
+                 for name, dest in ((lens.MODEL_PICK_LENS, 'model-pick'), (lens.MODEL_PICK_WIDE_LENS, 'model-pick-wide'))]
+        items, make = [pick for pick in picks if pick[1] is not None and pick[2] is not None], pick_run
+    else:
+        return None
+    if not items:
+        return None
+    session = text_option(options, 'session') or entry.get('sessionId')
+    try:
+        return session, [make(item) for item in items]
+    except argparse.ArgumentTypeError:
+        return session, None
+
+
+def pick_run(pick):
+    """The tally run (lens, accepted, rejected, revised, serious) of one (lens, accepted text, rejected text) pick."""
+    name, accepted, rejected = pick
+    return name, records.count_option(accepted), records.count_option(rejected), None, None
 
 
 def match_apply(command):
@@ -212,18 +260,20 @@ def denied_events(path):
 
 
 def scan_transcript(path):
-    """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle) of each
-    denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
-    stopped at a step that is not a row step. `batches` holds the batch text of each denied `observe apply`: the
+    """(calls, batches) of the transcript `path`, read in one pass. `calls` holds (call id, row, bundle, tally) of
+    each denied call, in file order, each id once; `row` is None when build_row drops the call or a close bundle
+    stopped at a step that is not a row step; `tally` is tally_of's answer. `batches` holds the batch text of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text in denied_events(path):
         matched = match_call(command)
         if matched:
-            bundle = matched[2]
-            keep = not bundle or stopped_at_a_row_step(bundle, text)
-            calls.append((call_id, build_row(call_id, *matched[:2], call_entry) if keep else None, bundle))
+            stage, options, bundle = matched
+            step = stopped_step(bundle, text) if bundle else None
+            keep = not bundle or step
+            calls.append((call_id, build_row(call_id, stage, options, call_entry) if keep else None, bundle,
+                          tally_of(bundle, options, step, call_entry) if keep else None))
         file_path = match_apply(command)
         if file_path:
             cwd = call_entry.get('cwd')
@@ -287,7 +337,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for call_id, row, bundle in scanned_transcript(scanned, path)[0]:
+        for call_id, row, bundle, _ in scanned_transcript(scanned, path)[0]:
             if row is None:
                 if call_id not in entry['failed']:
                     entry['failed'].append(call_id)
@@ -303,6 +353,41 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None):
             known_keys.add(key_of(row))
             found.append(row)
     return found, rebuilt, not_rebuilt
+
+
+def rebuilt_tallies(projects, home, data, only=None, per=None, scanned=None):
+    """Write to LENS_TALLY_FILE in the data folder `data` the tally lines of each denied close bundle (tally_of),
+    as `lens tally add` stores them (lens.tally_runs) plus `call: <tool_use_id>`, skipping each id already in the
+    file. A call whose arguments `lens tally add` refuses writes nothing and its key `<call id>#lens` goes to the
+    `failed` of its transcript's entry in `per`. Nothing is written without a data folder (None). Only the
+    transcripts in the set `only` are read (all when it is None). Returns the number of lines written."""
+    if data is None:
+        return 0
+    path = Path(data) / LENS_TALLY_FILE
+    done = {line.get('call') for line in files.load_lines(path)}
+    per = {} if per is None else per
+    scanned = {} if scanned is None else scanned
+    written = 0
+    for transcript in transcript_paths(projects):
+        if only is not None and transcript not in only:
+            continue
+        entry = entry_of(per, projects, transcript)
+        for call_id, row, _, tally in scanned_transcript(scanned, transcript)[0]:
+            if tally is None or call_id in done:
+                continue
+            try:
+                session, runs = tally
+                if runs is None:
+                    raise RecordError('lens tally: an argument does not parse')
+                lines, _ = lens.tally_runs(home, session, runs)
+            except RecordError:
+                if f'{call_id}#lens' not in entry['failed']:
+                    entry['failed'].append(f'{call_id}#lens')
+                continue
+            files.append_lines(path, [{**line, 'call': call_id} for line in lines])
+            done.add(call_id)
+            written += len(lines)
+    return written
 
 
 def records_something(checked):
@@ -585,6 +670,7 @@ def rebuild(args, environ, home):
                 print(line, file=sys.stderr)
                 failures.append(line)
                 line = None
+            rebuilt_tallies(projects, home, data, changed, per, scanned)
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
                             uncommitted_paths=pending)

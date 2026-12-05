@@ -43,7 +43,8 @@ def pasteable(argv):
 
 def line(argv):
     """The line for the command `argv` (the arguments after the program), shell-quoted so it can be pasted:
-    `<this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted by shlex.join. It repeats argv as given: a
+    `cd <quoted current folder> && <this interpreter> <path of scripts/anomaly.py> <arguments>`, quoted by
+    shlex. It repeats argv as given: a
     `--body -` value that was read from stdin and an unfilled `--home` placeholder are printed as they were
     passed."""
     return PREFIX + f'cd {shlex.quote(os.getcwd())} && ' + shlex.join([sys.executable, str(ENTRY), *argv])
@@ -51,7 +52,8 @@ def line(argv):
 
 def routed(handler):
     """`handler` (args, environ -> exit code) with a denied write answered by the line and exit 0; args.argv is
-    the command line cli.main parsed. Any other error goes on to cli.main."""
+    the command line cli.main parsed. Any other error goes on to cli.main; so does a denied write on native Windows
+    (`is_sandbox_denied` is false there): it is not routed."""
     def run(args, environ):
         try:
             return handler(args, environ)

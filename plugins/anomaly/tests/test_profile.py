@@ -351,14 +351,19 @@ class ProfileSetTest(unittest.TestCase):
             self.assertTrue(err.startswith('anomaly: '), err)
             self.assertNotIn('run in your own terminal:', out)
 
-    def test_an_argument_with_a_newline_or_a_tab_is_not_pasteable_and_so_not_routed(self):
-        """D-9 (Amended): a newline in a pasted line would run the text after it as a second command, and a tab can
-        hide a gap, so both are refused like any other control character."""
+    def test_a_tab_in_an_argument_is_not_pasteable_and_a_newline_is(self):
+        """D-9 (Amended, latest): a tab can hide a gap in the pasted line and is refused; a newline stays allowed."""
         with posix_terminal():
-            self.assertTrue(denied.pasteable(['profile', 'set', 'tracker', 'a board']))
-            for value in ('a board\nrm x', 'a\tboard'):
+            for value, expected in (('a board', True), ('a board\nmore', True), ('a\tboard', False)):
                 with self.subTest(value=value):
-                    self.assertFalse(denied.pasteable(['profile', 'set', 'tracker', value]))
+                    self.assertEqual(denied.pasteable(['profile', 'set', 'tracker', value]), expected)
+
+    def test_a_denied_profile_set_with_a_multi_line_value_still_prints_the_terminal_line(self):
+        """D-9 (Amended, latest): a multi-line `models` value is routed, not refused."""
+        with posix_terminal(), mock.patch('pathlib.Path.write_bytes', side_effect=OSError(errno.EACCES, 'no')):
+            code, out, err = self.set('models', 'orchestrate: a\nreview: b')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith(denied.PREFIX), out)
 
     def test_an_existing_read_only_target_is_refused_by_require_writable(self):
         target = self.home / 'x.md'

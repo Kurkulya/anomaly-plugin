@@ -936,14 +936,14 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         """D-24 (Amended): a commit in a worktree made outside the sandbox fails (ADR-0062), so FINISH.md steps 17 and 18 reuse step 9's dispatch."""
         self.assert_sentence('skills/conduct/FINISH.md',
                              (r'writable: worktrees — no', r"step 18's implementer", r"step 9's isolated dispatch",
-                              r'git switch -c <branch> <integration tip> first', r"step 9's enter and exit window"),
+                              r'git switch -c <its docs or fixes branch> <integration tip> first', r"step 9's enter and exit window"),
                              "no sentence that gives the docs pass and the fix branch step 9's isolated dispatch on writable: worktrees — no")
 
-    def test_with_writable_worktrees_no_the_inline_fallback_dispatches_build_isolated(self):
+    def test_with_writable_worktrees_no_there_is_no_inline_fallback_and_conduct_stops_and_asks(self):
         """D-24 (Amended): RUNNER.md item 1."""
         self.assert_sentence('skills/conduct/RUNNER.md',
-                             (r'writable: worktrees — no', r'inline fallback', r"build's implementer and test-writer", r"step 9's isolated dispatch"),
-                             "no sentence that gives build's implementer and test-writer step 9's isolated dispatch on the inline fallback")
+                             (r'writable: worktrees — no: no inline fallback, conduct stops and asks',),
+                             'no sentence that says there is no inline fallback on writable: worktrees — no and that conduct stops and asks')
 
     def test_with_writable_worktrees_no_a_prep_branch_stops_and_asks(self):
         """D-24 (Amended): PARALLEL.md step 2 commits the prep branch in <wt>."""

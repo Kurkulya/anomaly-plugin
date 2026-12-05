@@ -373,7 +373,8 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None, since=N
     `projects`, or only from those in the set `only`. No row for a call id in `home_rows`, and a bare `worklog add`
     row only when no row of home (or of this run) has its feature, stage, ticket and session; both kinds still
     count as rebuilt. The dict `per` gets, for each transcript read, its entry (entry_of): a call id found in two
-    transcripts is in the entry of each, and counted once in the sum (status_counts)."""
+    transcripts is in the entry of each, and counted once in the sum (status_counts). A denied call older than
+    the time `since` is skipped (D-1)."""
     known_ids = {row.get('call') for row in home_rows}
     known_keys = {key_of(row) for row in home_rows}
     found, rebuilt, not_rebuilt = [], set(), set()
@@ -413,7 +414,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     nothing and its key `<call id>#lens` goes to the `failed` of its transcript's entry in `per`; a session whose
     sum home refuses (a smaller count) fails as `<session>#lens`. `failures` and `uncommitted_paths` are as for
     rebuilt_batches. Nothing is written without a data folder (None). Only the transcripts in the set `only` are
-    read (all when it is None). Returns the number of lines written."""
+    read (all when it is None). A denied call older than the time `since` is skipped (D-1). Returns the number of lines written."""
     if data is None:
         return 0
     path = Path(data) / LENS_TALLY_FILE
@@ -485,7 +486,8 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
     failed are added, relative to home, to the list `uncommitted_paths`. A batch whose call id is in the list
-    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it.
+    `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it. A denied
+    call older than the time `since` is skipped (D-1).
     Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per

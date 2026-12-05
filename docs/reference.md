@@ -2172,8 +2172,9 @@ python plugins/anomaly/scripts/anomaly.py mr cleanup  [<work unit folder>] [--re
   the MR state and source branch, not `-d`, which also deletes an unmerged branch while its
   remote-tracking ref exists. An open or closed MR, an MR of another source branch, no `Ready:`
   line, no `MR:` line, no local branch of that name, the `mr` port on its core default or no
-  `origin` delete nothing and exit 0. A failed `worktree remove` or a refused `-d` keeps the branch,
-  prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
+  `origin` delete nothing and exit 0. A `worktree remove` that fails with `Read-only file system`
+  (the sandbox) prints that the record is left to the harness sweep and still runs `-d`; any other
+  failed `worktree remove` or a refused `-d` keeps the branch, prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
   its line (exit 2) and the next unit still runs. The remote branch is left to the repository's setting that deletes head branches.
   `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
   you say the MR is merged.

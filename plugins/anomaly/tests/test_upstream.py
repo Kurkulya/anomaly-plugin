@@ -13,6 +13,7 @@ shared folder_options (as `digest` and `calibrate plan` take them), and `gh issu
 `number` and `title`. The wrapper calls are tested in test_gh.py; the order of the lines printed is not pinned."""
 import errno
 import json
+import os
 import tempfile
 import unittest
 from datetime import date
@@ -209,6 +210,28 @@ class DeniedWriteTest(UpstreamCase):
                 line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
                 for token in ('upstream', 'defect', SIGNATURE):
                     self.assertIn(token, line)
+
+    def test_an_unwritable_anomalies_file_prints_the_terminal_line_and_sends_nothing(self):
+        """AC-10 (D-8): the probe runs before `create_issue` or `comment_issue`, so no sent line is lost."""
+        self.use_gh()
+        self.gh.views[12] = (title_of('observe'), 'OPEN', url_of(12))
+        real_access = os.access
+        write_text(self.home / 'INDEX.md', '# index\n')   # exists, so the os.access branch of the probe is reached
+
+        for denied_file in (self.anomaly_path, self.home / 'INDEX.md'):
+            def access(path, mode, *args, **kwargs):
+                if Path(path) == denied_file and mode == os.W_OK:
+                    return False
+                return real_access(path, mode, *args, **kwargs)
+
+            for flags in (('--create',), ('--comment', '12')):
+                with self.subTest(denied=denied_file.name, flags=flags), mock.patch('os.access', access), posix_terminal():
+                    code, out, err = self.run_defect(*flags)
+                    self.assertEqual((code, err), (0, ''))
+                    line = next(l for l in out.splitlines() if l.startswith('run in your own terminal: '))
+                    for token in ('upstream', 'defect', SIGNATURE):
+                        self.assertIn(token, line)
+                    self.assertEqual(self.gh.calls('create') + self.gh.calls('comment'), [])
 
     def test_a_denied_write_after_the_issue_was_created_is_an_error_naming_the_issue_and_prints_no_terminal_line(self):
         """F1 (D-17): the issue is already open, so pasting the command would open a second one."""

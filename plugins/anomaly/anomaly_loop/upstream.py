@@ -364,6 +364,9 @@ def run_report(args, environ, action):
         print(f'search: {search_link(repo, prefix)}')
         return 0
     tool = ADAPTERS[name]
+    if args.comment is not None or args.create:
+        denied.require_writable([records.anomaly_path(context.home, anomaly.signature),
+                                 Path(context.home) / observe.INDEX_FILE])   # D-8: before any send
     if args.comment is not None:
         issue_title, state, link = ports.call_tool(ADAPTER_ERRORS, tool.view_issue, repo, args.comment,
                                                    environ=environ)

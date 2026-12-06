@@ -11,6 +11,7 @@ import re
 import shlex
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1019,3 +1020,14 @@ class NeutralToolNamesTest(unittest.TestCase):
                         if name in line:
                             hits.append(f'{path.relative_to(PLUGIN).as_posix()}:{number}: {name}')
         self.assertEqual(hits, [], 'Claude tool names in host-neutral text')
+
+
+class VersionMatchTest(unittest.TestCase):
+    """AC-22 (D-18): the plugin manifest and the CLI package hold version 0.2.0 and agree."""
+
+    def test_plugin_json_and_pyproject_hold_the_same_version_0_2_0(self):
+        plugin_version = json.loads((PLUGIN / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+        with (PLUGIN.parent.parent / 'pyproject.toml').open('rb') as handle:
+            package_version = tomllib.load(handle)['project']['version']
+        self.assertEqual(plugin_version, package_version, 'plugin.json and pyproject.toml versions differ')
+        self.assertEqual(plugin_version, '0.2.0')

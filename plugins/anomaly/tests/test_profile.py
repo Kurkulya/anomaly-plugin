@@ -399,13 +399,17 @@ class ProfileSetTest(unittest.TestCase):
         self.assertEqual(self.set('tracker', 'a board')[0], 0)   # a valid call works, so a refusal below is the check
         before = self.path.read_bytes()
         for key, value in (('no_such_key', 'x'), ('tracker', ''), ('tracker', '   '), ('mr_tool', '<glab or gh>'),
-                           ('ticket_key', '[unclosed'), ('prompt_excerpts', 'yes'), ('prompt_excerpts', 'ON')):
+                           ('ticket_key', '[unclosed'), ('prompt_excerpts', 'yes'), ('prompt_excerpts', 'ON'),
+                           ('session_names', 'yes'), ('session_names', 'ON'), ('session_names', '')):
             with self.subTest(key=key, value=value):
                 code, out, err = self.set(key, value)
                 self.assertEqual((code, out), (2, ''))
                 self.assertTrue(err.strip(), 'a reason is printed')
                 self.assertEqual(self.path.read_bytes(), before)
-        for key, value in (('prompt_excerpts', 'on'), ('prompt_excerpts', 'off')):
+        with self.subTest('AC-7 reason'):
+            self.assertIn('profile set: session_names is on or off', self.set('session_names', 'maybe')[2])
+        for key, value in (('prompt_excerpts', 'on'), ('prompt_excerpts', 'off'),
+                           ('session_names', 'on'), ('session_names', 'off')):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.set(key, value)[0], 0)
                 self.assertEqual(profile.load_profile(self.home).values[key], value)

@@ -445,7 +445,7 @@ Everything under `home`:
 | `INDEX.md` | the ranked backlog, written by `observe` and rewritten by `assess record`; do not edit by hand |
 | `metrics.jsonl` | one row per session, upserted by `(host, session_id)` (legacy rows without `host` read as `claude`); 6 mandatory core fields (`host`, `session_id`, `first_ts`, `last_ts`, `wall_min`, `active_min`), with unobserved host capabilities written as `None` |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
-| `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
+| `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/hosts/claude/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
 | `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
@@ -711,7 +711,7 @@ session transcripts, outside the sandbox: one `work-units.jsonl` row per denied 
 `call` id) and each denied observe batch. The plugin runs it with `measure` at session start and
 resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
 row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
-[`backfill.py`](../plugins/anomaly/anomaly_loop/backfill.py); the reasons are in
+[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py); the reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
@@ -2941,11 +2941,11 @@ A command that writes home answers an access to home that the sandbox or the fil
 the set `DENIED_ERRNOS` in [`denied.py`](../plugins/anomaly/anomaly_loop/denied.py)) with one
 line, `run in your own terminal: <the exact command line>`, writes nothing more and exits 0; the
 skills show the line unchanged, wait until the user says they ran it when a later step needs the write, and otherwise go on. The commands are `profile set`, every `calibrate`
-action but `plan`, `assess record` and `upstream` (a bundle step too). Any other `OSError` keeps
+action but `plan`, and `assess record`. Any other `OSError` keeps
 the `anomaly:` line and exit 2; so does every `OSError` on native Windows (`sys.platform` is `win32`), which has no sandbox, so the route could only hide a real error such as a locked file (`denied.is_sandbox_denied` decides). `denied.py` owns the line, its quoting and its refusal of
 a command line that holds a character a person could not paste safely. The line starts with `cd <quoted current folder> && ` before the interpreter, and an ASCII `'` or `\` in any argument, in the current folder, in the interpreter path or in the path of `scripts/anomaly.py` is refused (`anomaly:` line, exit 2): `shlex` quoting is not safe in fish. An argument with a newline is allowed, and a tab is refused; a line that spans several lines is followed by `note: the command above spans <n> lines; paste all of them`, and a current folder that no longer exists keeps the `anomaly:` line and exit 2. A command that writes more than one home file (`assess record` with `adopt`, and each
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
-write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line. `upstream` with `--create` or `--comment` runs that probe on the anomaly's file and on the index first, before it sends anything, so a denied home prints the line and sends nothing; a log write that still fails after the send keeps exit 2 naming the issue.
+write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
 ## Bundle commands
 

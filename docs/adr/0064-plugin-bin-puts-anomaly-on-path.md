@@ -1,4 +1,4 @@
-# ADR-0063: The Claude plugin ships `bin/anomaly`, so skills call a bare `anomaly` after a marketplace-only install
+# ADR-0064: The Claude plugin ships `bin/anomaly`, so skills call a bare `anomaly` after a marketplace-only install
 
 Status: Proposed · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
 

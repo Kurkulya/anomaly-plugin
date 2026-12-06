@@ -48,7 +48,7 @@ At commit `f2878dc`, `plugins/anomaly/` holds `50` Python modules (`15,680` LOC,
 
 6. **Prompt test rules (partly supersedes ADR-0049; keeps ADR-0050).**
    - Keep `SkillFileTest.ACTOR_BUDGETS` (ADR-0050), using the ~12 KB freed by removing `${CLAUDE_*}` boilerplate for clearer multi-sentence steps.
-   - Amend `rule_sentences` (`plugins/anomaly/tests/test_cli.py:1464`) to split on bullet, numbered-step, and paragraph boundaries (`\n\s*(?:[-*]|\d+\.)\s|\n\n`) instead of `. ` and `; `, so steps can use short plain-English sentences without breaking behavioral key-token checks. Strip inline `[AC-xx]`/`[Ixx]` trace tags from runtime skill files in Phase 3.
+   - Amend `rule_sentences` (`plugins/anomaly/tests/test_cli.py:1744`) to split on bullet, numbered-step, and paragraph boundaries (`\n\s*(?:[-*]|\d+\.)\s|\n\n`) instead of `. ` and `; `, so steps can use short plain-English sentences without breaking behavioral key-token checks. Strip inline `[AC-xx]`/`[Ixx]` trace tags from runtime skill files in Phase 3.
 
 7. **Pre-migration trim, security hardening, and Python API rule (supersedes ADR-0024; partly supersedes ADR-0020 and ADR-0048).**
    - Move `skills/pilot/` to `hosts/claude/skills/pilot/`.

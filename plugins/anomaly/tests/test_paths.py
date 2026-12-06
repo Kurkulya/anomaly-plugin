@@ -95,27 +95,34 @@ class DataTest(PathsBase):
         self.home = self.root / 'home'
 
     def test_option_wins_over_env(self):
-        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        env = {'ANOMALY_DATA': str(self.root / 'from-env')}
         self.assertEqual(paths.resolve_data(str(self.root / 'from-option'), env, self.home),
                          self.root / 'from-option')
 
     def test_env_is_used_without_option(self):
-        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        env = {'ANOMALY_DATA': str(self.root / 'from-env')}
         self.assertEqual(paths.resolve_data(None, env, self.home), self.root / 'from-env')
 
-    def test_anomaly_data_beats_claude_env_and_default_but_loses_to_option(self):
-        env = {
-            'ANOMALY_DATA': str(self.root / 'from-anomaly'),
-            'CLAUDE_PLUGIN_DATA': str(self.root / 'from-claude'),
-        }
+    def test_anomaly_data_beats_default_but_loses_to_option(self):
+        env = {'ANOMALY_DATA': str(self.root / 'from-anomaly')}
         self.assertEqual(paths.resolve_data(str(self.root / 'from-option'), env, self.home),
                          self.root / 'from-option')
         for case, option in (('no_option', None), ('blank', '  '), ('unfilled', '${CLAUDE_PLUGIN_DATA}')):
             with self.subTest(case=case):
                 self.assertEqual(paths.resolve_data(option, env, self.home), self.root / 'from-anomaly')
         self.assertEqual(paths.resolve_data(None, {'ANOMALY_DATA': '~/state'}, self.home), self.root / 'state')
-        fallback_env = {'ANOMALY_DATA': '${ANOMALY_DATA}', 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-claude')}
-        self.assertEqual(paths.resolve_data(None, fallback_env, self.home), self.root / 'from-claude')
+        with mock.patch.object(sys, 'platform', 'linux'):
+            fallback_env = {'ANOMALY_DATA': '${ANOMALY_DATA}', 'XDG_CACHE_HOME': str(self.root / 'xdg')}
+            self.assertEqual(paths.resolve_data(None, fallback_env, self.home), self.root / 'xdg' / 'anomaly')
+
+    def test_claude_plugin_data_is_ignored_and_the_os_cache_folder_is_used(self):
+        plugin_data = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-claude')}
+        cache = {'XDG_CACHE_HOME': str(self.root / 'xdg')}
+        with mock.patch.object(sys, 'platform', 'linux'):
+            self.assertEqual(paths.resolve_data(None, {**plugin_data, **cache}, self.home),
+                             paths.resolve_data(None, cache, self.home))
+            self.assertEqual(paths.resolve_data(None, plugin_data, self.home),
+                             paths.resolve_data(None, {}, self.home))
 
     def test_tilde_is_expanded(self):
         self.assertEqual(paths.resolve_data('~/state', {}, self.home), self.root / 'state')

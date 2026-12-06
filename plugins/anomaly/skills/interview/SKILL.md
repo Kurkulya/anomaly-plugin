@@ -27,7 +27,7 @@ anomaly worklog add --feature <work unit> --stage interview --session <session-i
 
 ## A round
 
-Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one AskUserQuestion dialog asks the questions. The pick is the first option, labelled "(Recommended)". Each option's description repeats its trade-off.
+Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one question-tool dialog asks the questions if a question tool exists, else text. The pick is the first option, labelled "(Recommended)". Each option's description repeats its trade-off.
 
 ```
 📌 **Settled already:** <D-n / ADR-n, one line each>          (round 1; later, a new conflict)
@@ -66,7 +66,7 @@ Reply "all picks" to take every pick.
 
 - After the defaults, the summary table lists each question, and the user may reply "all picks".
 - Each question has a `🧒 What this is about:` paragraph and a `Why I need you:` line. A `💡 Better way:` line comes only when a better approach exists. Each part is its own paragraph.
-- For an AskUserQuestion dialog, the block goes in the text before it.
+- For a question-tool dialog, the block goes in the text before it.
 - A `Better way:` is one more dialog option labelled `Better way: <short name>`. It counts toward the 4-option limit, so the question has at most 3 normal options.
 - Each question has 2 to 4 dialog options, each label at most 5 words.
 - Sentences have at most 20 words and one fact each. The 🧒 paragraph says what happens today, then what goes wrong, with a real name (a command, a file). Each option states its effect on the user. No idioms or rare words.
@@ -96,7 +96,7 @@ Write the settled items to `.anomaly/<work unit>/decisions.md`; no other file ch
 Done when the frontier is empty and nothing is assumed silently.
 
 1. Show a table, no icons, one line per `D-n` and `T-n`, with the counts of recommendations accepted, rejected, and revised, shown here only.
-2. Ask one confirm question, no icons, with an AskUserQuestion dialog. Act on nothing before the yes.
+2. Ask one confirm question, no icons, with a question-tool dialog if a question tool exists, else text. Act on nothing before the yes.
 3. On "stop", keep an `Open:` list of the unanswered items only in `decisions.md`.
 4. Run `worklog add`, stage `interview`; leave out `--docs` when the work unit folder does not exist.
 5. After the yes, ask one routing question in plain text, not the question tool: is the answer known, or found by trying? If found by trying, the next-step line is `/anomaly:explore <work unit>`; if known, `/anomaly:specify <work unit>`. On stop, offer `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md).

@@ -1138,13 +1138,13 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence adds the Better way line only when a better approach exists',
                              r'Better way', r'only when|only if')
         self.assert_sentence('no sentence makes each part its own paragraph', r'own paragraph')
-        self.assert_sentence('no sentence puts the block in the text before an AskUserQuestion dialog', r'AskUserQuestion', r'\bbefore\b', r'\bblock\b')
+        self.assert_sentence('no sentence puts the block in the text before a question-tool dialog', r'question-tool dialog', r'\bbefore\b', r'\bblock\b')
 
     def test_a_round_asks_at_most_4_questions_in_one_dialog_with_the_pick_first_as_recommended(self):
         """Interview layout ticket, AC-1 (Amended: Dialog)."""
         self.assert_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
                              r'at most 4 numbered questions', r'hard-to-reverse first')
-        self.assert_sentence('no sentence asks the round in one AskUserQuestion dialog', r'AskUserQuestion', r'\bone\b', r'dialog asks')
+        self.assert_sentence('no sentence asks the round in one question-tool dialog', r'question-tool', r'\bone\b', r'dialog asks')
         self.assert_sentence('no sentence makes the pick the first option, labelled (Recommended)', r'first option', r'\(Recommended\)')
         self.assert_sentence('no sentence repeats its trade-off in each option description', r'description', r'trade-off')
 
@@ -1171,9 +1171,9 @@ class InterviewSkillTest(unittest.TestCase):
                              r'at most 20 words', r'one fact')
 
     def test_the_dialog_is_not_only_for_the_final_confirm(self):
-        """Interview layout ticket, AC-1 (Amended: Dialog): no rule sentence says AskUserQuestion is the only way, except the routing question."""
-        clashes = [s for s in self.sentences() if re.search(r'AskUserQuestion', s) and re.search(r'\bonly\b', s) and not re.search(r'\brouting\b', s)]
-        self.assertEqual(clashes, [], 'a rule sentence limits AskUserQuestion with "only"')
+        """Interview layout ticket, AC-1 (Amended: Dialog): no rule sentence says the question tool is the only way, except the routing question."""
+        clashes = [s for s in self.sentences() if re.search(r'question[- ]tool', s) and re.search(r'\bonly\b', s) and not re.search(r'\brouting\b', s)]
+        self.assertEqual(clashes, [], 'a rule sentence limits the question tool with "only"')
 
 
 class ExploreSkillTest(unittest.TestCase):
@@ -1633,21 +1633,21 @@ class ConductSkillTest(unittest.TestCase):
                                                           re.escape('`git -C <main> worktree add <wt> <branch>`')],
                             'no Start sentence re-adds a worktree for an existing branch with no -b')
 
-    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_exitworktree_keep_before_the_unit_writes(self):
-        """Unit-folder-readonly-in-worktree AC-1: after EnterWorktree the unit folder is read-only, so conduct leaves
-        the integration worktree with ExitWorktree (action keep) before its unit-folder writes and enters it again
+    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_the_exit_worktree_tool_keep_before_the_unit_writes(self):
+        """Unit-folder-readonly-in-worktree AC-1: after the enter-worktree tool the unit folder is read-only, so conduct leaves
+        the integration worktree with the exit-worktree tool (action keep) before its unit-folder writes and enters it again
         by the same name for the next merge."""
         sentences = rule_sentences(self.text().replace('`', ''))
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'ExitWorktree.*\bkeep\b.*(<unit>|log add)'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
-                            'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*ExitWorktree'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree after the git switch of step 3')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"EnterWorktree.*Merge step 1.*ExitWorktree.*after Merge step 5, before build's Close"],
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'exit-worktree tool.*\bkeep\b.*(<unit>|log add)'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool (keep) before the unit writes')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'enter-worktree tool.*same name.*merge'],
+                            'no sentence on writable: worktrees — no that enters the worktree with the enter-worktree tool by the same name for the next merge')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*exit-worktree tool'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool after the git switch of step 3')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"enter-worktree tool.*Merge step 1.*exit-worktree tool.*after Merge step 5, before build's Close"],
                             "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*ExitWorktree|ExitWorktree.*Merge step 3 conflict.*git merge --abort'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree on a Merge step 3 conflict after git merge --abort')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*exit-worktree tool|exit-worktree tool.*Merge step 3 conflict.*git merge --abort'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool on a Merge step 3 conflict after git merge --abort')
 
 
 class PilotSkillTest(unittest.TestCase):

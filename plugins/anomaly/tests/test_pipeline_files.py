@@ -934,10 +934,10 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                 self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
                                      'no sentence with the first command git switch -c <ticket branch> <integration tip>')
 
-    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_enterworktree(self):
+    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_the_enter_worktree_tool(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
-                             'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r"enter with the host's enter-worktree tool"),
+                             'no sentence that enters the integration worktree with the enter-worktree tool on writable: worktrees — no')
 
     def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
         """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
@@ -989,8 +989,8 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_fix_round_and_a_merge_conflict_go_to_the_owning_runner(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
-                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'by agent id', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by agent ID')
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""

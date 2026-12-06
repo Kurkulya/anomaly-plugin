@@ -953,11 +953,15 @@ class NeutralToolNamesTest(unittest.TestCase):
 
 
 class VersionMatchTest(unittest.TestCase):
-    """AC-22 (D-18): the plugin manifest and the CLI package hold version 0.2.0 and agree."""
+    """AC-22 (D-18), ADR-0068: the plugin manifest, the CLI package and the newest CHANGELOG section hold one version,
+    which the release job tags on main."""
 
-    def test_plugin_json_and_pyproject_hold_the_same_version_0_2_0(self):
+    def test_plugin_json_pyproject_and_the_newest_changelog_section_hold_the_same_version(self):
         plugin_version = json.loads((PLUGIN / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
         with (PLUGIN.parent.parent / 'pyproject.toml').open('rb') as handle:
             package_version = tomllib.load(handle)['project']['version']
         self.assertEqual(plugin_version, package_version, 'plugin.json and pyproject.toml versions differ')
-        self.assertEqual(plugin_version, '0.2.0')
+        changelog = (PLUGIN.parent.parent / 'CHANGELOG.md').read_text(encoding='utf-8')
+        newest = re.search(r'^## v(\d+\.\d+\.\d+)\b', changelog, re.MULTILINE)
+        self.assertIsNotNone(newest, 'CHANGELOG.md has no "## vX.Y.Z" section')
+        self.assertEqual(newest.group(1), plugin_version, 'the newest CHANGELOG.md section is not the plugin.json version')

@@ -17,12 +17,27 @@ Breaking changes (action needed):
 - Removed the `upstream` command and its `upstream` port. No replacement command exists; delete any
   script that calls it, and remove `upstream_tool` and `upstream_repo` from your `profile.md` and
   repo override files.
+- Removed the `/anomaly:pilot` skill. Claude Code loads plugin skills only from `skills/`, and the
+  branch had moved the skill outside it, so a marketplace install would have lost it without a
+  word. To run a unit with no one watching, use the shell loop recipe under Unattended runs in
+  `docs/reference.md`. See [ADR-0065](docs/adr/0065-remove-the-pilot-skill.md).
 
 Added:
 
 - `bin/anomaly`, a shell launcher that runs `scripts/anomaly.py` with `python`, so the CLI can be
   called by name without the path to the script in Claude Code's Bash tool while the plugin is
   enabled.
+- `anomaly host install <claude|antigravity|codex>`, which copies the skills and agents into a host's
+  folders (`plugins/anomaly/anomaly_loop/host_cmd.py`).
+- A root `pyproject.toml` that installs the CLI as `anomaly` with `pip install -e <path-to-this-repo>`.
+- The variables `ANOMALY_HOME`, `ANOMALY_DATA`, `ANOMALY_HOST` and `ANOMALY_SESSION_ID`; the
+  precedence of each is in the Configuration table of `docs/reference.md`.
+- A new default data folder for a bare `anomaly` that has no `CLAUDE_PLUGIN_DATA`: an OS cache folder
+  outside home (owner: `_default_data_dir` in `plugins/anomaly/anomaly_loop/paths.py`).
+
+Note: the plugin's `home` option reaches the hooks but not the bare `anomaly` in the Bash tool, so a
+user with a custom home sets `ANOMALY_HOME` in the `env` block of the Claude Code settings instead
+(follow-up: roadmap P1-20).
 
 To go back to 0.1.0, follow the rollback steps in the install section of [README.md](README.md).
 

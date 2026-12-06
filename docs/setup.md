@@ -20,7 +20,7 @@ A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0064)
 
 ## The sandbox and the home folder
 
-The `home` folder holds your durable data: anomalies, metrics and the profile. The default is in the `home` bullet of the README's [Configuration](../README.md#configuration) section.
+The `home` folder holds your durable data: anomalies, metrics and the profile. The default is in the `home` row of the [Configuration](reference.md#configuration) table of the reference.
 
 On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so the first write to the home folder fails with `EPERM`, for example `profile set` during `/anomaly:setup` or `worklog add`.
 
@@ -44,7 +44,7 @@ The profile is `<home>/profile.md`. It holds the facts about your environment: t
 
 Run `/anomaly:setup` to fill it. The skill walks the nine required keys one at a time: it says what each key does, shows its current value, suggests one read from the repo, and asks you to accept or change it. Then it lists the optional keys and lets you pick which to set.
 
-`/anomaly:setup` reads the home folder from `ANOMALY_HOME`, `CLAUDE_PLUGIN_OPTION_HOME`, or `~/.claude/anomaly` (or `--home` / the `home: placeholder unfilled, using <home>` notice when `--home` is passed).
+`/anomaly:setup` reads the home folder by the precedence and default in the [Configuration](reference.md#configuration) table of the reference (or `--home` / the `home: placeholder unfilled, using <home>` notice when `--home` is passed).
 
 At the end it prints suggested CLAUDE.md lines (or AGENTS.md lines) for you to paste. It never writes CLAUDE.md or AGENTS.md itself.
 

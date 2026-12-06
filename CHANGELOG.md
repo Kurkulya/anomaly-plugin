@@ -6,6 +6,11 @@ semantic versioning: while the first number is 0, a minor step (0.1 → 0.2) may
 file formats or skills in a way that needs action from you. The README says how to pin a release
 and how to roll back to one.
 
+A release starts with a pull request that sets the new number in both files and adds its
+`## vX.Y.Z` section here, at the top. When it merges to `main`, CI signs the tag with a
+release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
+Release with that section as its notes (ADR-0068).
+
 ## v0.2.0 — 2026-12-06
 
 Breaking changes (action needed):

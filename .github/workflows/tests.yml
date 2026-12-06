@@ -17,10 +17,65 @@ jobs:
       matrix:
         python-version: ['3.13', '3.14']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Run the plugin test suite
         working-directory: plugins/anomaly
         run: python -m unittest discover
+
+  release:
+    # ADR-0068: a version in plugin.json with no tag yet becomes a signed tag and a GitHub Release.
+    name: release
+    needs: unittest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The signing key lives in the `release` environment, which only main may deploy to.
+    environment: release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag and release a new version
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import json; print(json.load(open('plugins/anomaly/.claude-plugin/plugin.json'))['version'])")
+          tag="v$version"
+          git config gpg.format ssh
+          git config gpg.ssh.allowedSignersFile .github/allowed_signers
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag and its release exist: nothing to do"
+              exit 0
+            fi
+            echo "$tag exists without a GitHub Release: checking its signature, then creating the release"
+            git tag -v "$tag"
+          else
+            if [ -z "$RELEASE_SIGNING_KEY" ]; then
+              echo "RELEASE_SIGNING_KEY is not set: no unsigned tag is made" >&2
+              exit 1
+            fi
+            key="$RUNNER_TEMP/release-signing-key"
+            trap 'rm -f "$key"' EXIT
+            (umask 077 && printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key")
+            git config user.name "anomaly release"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.signingkey "$key"
+            git tag -s "$tag" -m "$tag"
+            git tag -v "$tag"
+            gh auth setup-git
+            git push "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$tag"
+          fi
+          python3 .github/scripts/release_notes.py "$tag" "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

@@ -52,7 +52,7 @@ under `/plugin`; it is off by default.
 Then start a new session and confirm the installed version: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
 
-To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, the first is `v0.1.0`, and [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, the first is `v0.1.0`, and [CHANGELOG.md](CHANGELOG.md) lists what each one changed. CI signs each new release tag with a release-only key, and `.github/allowed_signers` holds the public half of every key that signed a release; to check one, run `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v <tag>`.
 
 To roll back to a release, for example `v0.1.0`, swap the marketplace for one pinned to the tag:
 

@@ -52,12 +52,15 @@ jobs:
           set -euo pipefail
           version=$(python3 -c "import json; print(json.load(open('plugins/anomaly/.claude-plugin/plugin.json'))['version'])")
           tag="v$version"
+          git config gpg.format ssh
+          git config gpg.ssh.allowedSignersFile .github/allowed_signers
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             if gh release view "$tag" >/dev/null 2>&1; then
               echo "$tag and its release exist: nothing to do"
               exit 0
             fi
-            echo "$tag exists without a GitHub Release: creating the release"
+            echo "$tag exists without a GitHub Release: checking its signature, then creating the release"
+            git tag -v "$tag"
           else
             if [ -z "$RELEASE_SIGNING_KEY" ]; then
               echo "RELEASE_SIGNING_KEY is not set: no unsigned tag is made" >&2
@@ -68,12 +71,11 @@ jobs:
             (umask 077 && printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key")
             git config user.name "anomaly release"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git config gpg.format ssh
             git config user.signingkey "$key"
-            git config gpg.ssh.allowedSignersFile .github/allowed_signers
             git tag -s "$tag" -m "$tag"
             git tag -v "$tag"
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$tag"
+            gh auth setup-git
+            git push "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$tag"
           fi
           python3 .github/scripts/release_notes.py "$tag" "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

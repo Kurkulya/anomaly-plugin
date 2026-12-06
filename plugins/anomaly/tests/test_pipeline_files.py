@@ -1002,3 +1002,11 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn('python3 .github/scripts/release_notes.py', workflow)
         self.assertIn('environment: release', workflow)
         self.assertEqual(re.findall(r'uses: [\w./-]+@(?![0-9a-f]{40}\b)\S+', workflow), [], 'an action is not pinned by commit')
+
+    def test_an_existing_tag_with_no_release_is_verified_before_its_release_is_made(self):
+        workflow = (self.ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8')
+        start = workflow.index('exists without a GitHub Release')
+        self.assertLess(start, workflow.index('git tag -v "$tag"', start), 'the missing-release path makes no signature check')
+        self.assertLess(workflow.index('git tag -v "$tag"', start), workflow.index('else', start),
+                        'the signature check of an existing tag is not inside its own branch')
+        self.assertNotIn('x-access-token', workflow, 'the tag push puts the token in the command line')

@@ -13,11 +13,11 @@ Releases are signed git tags `vX.Y.Z` (README, CHANGELOG). The maintainer bumped
 ## Decision
 
 - The `release` job in `.github/workflows/tests.yml` runs on a push to `main`, after the `unittest` job passes. It stops when the tag for the `plugin.json` version and its GitHub Release both exist, so a merge without a bump releases nothing.
-- With no tag, it signs `vX.Y.Z` on the merge commit with the key in the `RELEASE_SIGNING_KEY` secret (`gpg.format ssh`), checks the signature against `.github/allowed_signers`, and pushes the tag. With a tag but no GitHub Release (an earlier run failed after the push, or a release from before this job), it only creates the release. The notes are the CHANGELOG section, read by `.github/scripts/release_notes.py`.
-- The secret lives in a GitHub environment named `release`, which only `main` may deploy to, so a workflow edited on another branch cannot read it.
+- With no tag, it signs `vX.Y.Z` on the merge commit with the key in the `RELEASE_SIGNING_KEY` secret (`gpg.format ssh`), checks the signature against `.github/allowed_signers`, and pushes the tag. With a tag but no GitHub Release (an earlier run failed after the push, or a release from before this job), it checks the tag's signature against `.github/allowed_signers` and only then creates the release, so a hand-pushed unsigned tag never gets one. The notes are the CHANGELOG section, read by `.github/scripts/release_notes.py`.
+- The secret lives in a GitHub environment named `release`, which only `main` may deploy to, so a workflow edited on another branch cannot read it. This is a repository setting the repo cannot show: the environment's deployment branches are `main` only, and `RELEASE_SIGNING_KEY` is an environment secret with no repository secret of the same name.
 - No secret means a failed job, never an unsigned tag. A missing CHANGELOG section also fails the job.
 - The signing key is used only for releases. `.github/allowed_signers` holds its public half and the maintainer's public key, which signed `v0.1.0` and `v0.2.0` by hand, so a user can run `git tag -v` on any release. The principals are neutral names, not email addresses.
-- Both actions are pinned to a full commit, and the release checkout keeps no token in `.git/config`; the tag push passes the workflow token on the command line.
+- Both actions are pinned to a full commit, and the release checkout keeps no token in `.git/config`; the tag push gets the workflow token through `gh auth setup-git`, never in the command line.
 - `VersionMatchTest` no longer pins a number: it checks that `plugin.json`, `pyproject.toml` and the newest `## vX.Y.Z` CHANGELOG heading agree, and that the CHANGELOG sections go from the newest version down, so a lower version cannot become a release.
 - The job runs in one `release` concurrency group, so two pushes never race to make the same tag.
 

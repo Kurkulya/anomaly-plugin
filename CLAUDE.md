@@ -32,8 +32,9 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   findings in the same change, a delta round's included; ask only about items that need a
   decision. A Low or Nit raised by a delta round is fixed with the touched tests run and no
   further delta round (ADR-0066). `Open:` holds only decision items, items kept open on
-  purpose and a delta round's new Medium outside the fixed lines. A fix brief changes only the lines each finding names; when a fix
-  adds a branch, check or clause, the same brief names the test that covers it.
+  purpose and a delta round's new Medium outside the fixed lines. A fix brief changes only
+  the lines each finding names; when a fix adds a branch, check or clause, the same brief
+  names the test that covers it.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.
 - **Read shared links in full** before reporting on them; say so if only a summary was seen.

@@ -2576,7 +2576,8 @@ class FreshFixerRoutingTest(unittest.TestCase):
         """ADR-0066: the loop stop lives in build's Review step: that fix runs the touched tests, writes Reviewed: again, no delta round."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)after any fix round, run a delta round', r'(?i)\bexcept\b', r"(?i)delta round's Lows and Nits",
-                             r'(?i)touched tests', r'(?i)ticket reviewed', r'(?i)new head', r'(?i)no delta round'],
+                             r'(?i)touched tests', r'(?i)ticket reviewed', r'(?i)new head', r'(?i)no delta round',
+                             r'(?i)fresh anomaly:fix', r'(?i)ride along'],
                             'no Review sentence exempts the fix of a delta round\'s Lows and Nits from a delta round, with tests and a new Reviewed: head')
 
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
@@ -2732,7 +2733,8 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/FINISH.md')
         self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')
-        self.one(sentences, [r'mr finish', r'--open for each', r'--breaking for each'], 'no conduct sentence runs mr finish with --open and --breaking')
+        self.one(sentences, [r'at the end of the step', r'mr finish', r'--open for each', r'--breaking for each'],
+                 'no conduct sentence runs mr finish at the end of the step with --open and --breaking')
         self.one(sentences, [r'anomaly:review delta', r'pre-merge tip', r'\bwarm\b', r'last review: yes'], 'no conduct sentence runs a warm delta round on the fix merge')
         lines = self.cli_lines('skills/conduct/SKILL.md', 'mr finish')
         self.assertTrue(len(lines) == 1 and '<unit>' in lines[0], lines)

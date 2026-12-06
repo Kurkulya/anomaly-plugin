@@ -26,7 +26,7 @@ from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_F
                           LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES)
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
-# TODO(VK, revisit 2026-12-01): re-check the weights against current list prices — see ADR-0002
+# TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
 WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.1, 'output': 5}
 USAGE_FIELDS = {'input': 'input_tokens', 'cache_write': 'cache_creation_input_tokens',
                 'cache_read': 'cache_read_input_tokens', 'output': 'output_tokens'}

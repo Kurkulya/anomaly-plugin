@@ -6,6 +6,7 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Design reference: the unit's explore branch, the `Branch:` line of <explore.md path>, at its `Tip:` line. Keep code a `look` AC proves from it; rebuild code a `behaviour` AC proves under the red test.
 - The failing acceptance test: <test path>. Do not edit it; if it looks wrong, stop and say why.
 - Seam ledger: <seams.md path>. Call its owners, test helpers included, before writing a helper of your own.
+- Fence card: <the card text>, passed as text and never saved to a file.
 - Red-Green-Refactor. No scope creep. Give `file:line` for each change. No debug leftovers (prints, commented-out code) in the final diff.
 - A behaviour no AC, `D-n`, or `Amended` line states is not written: report it as an open question. On a bad existing pattern, do not copy it: ask "mirror or improve?" as an open question.
 - Run only the tests you touched or added; never run the full suite or e2e (the main window runs them once). Do not pre-run what the commit hook runs. Report how many times you ran tests and type-checks.
@@ -19,4 +20,5 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, and report the new tip.
 - Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message text; follow-ups reach you by agent ID. Keep your report to at most 200 words (each change with `file:line`, test and gate results, and open questions); put anything longer in `<scratchpad>/report-<NN>.md` and name the file.
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop.
 - Fix round: fix these review findings in the diff `<integration>...<ticket tip>`: <findings>. Every fix brief carries the partial-staging recipe, in a worktree or not: write the hunks to a patch file with the Write tool, run `git apply --cached <patch file>`, then check `git diff --cached`.

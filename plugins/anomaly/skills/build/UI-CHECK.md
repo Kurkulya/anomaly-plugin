@@ -2,7 +2,7 @@
 
 The core default of the `ui_check` port is a walkthrough in the built-in browser run by `anomaly:ui-check`; it needs no other checker. With an `explore.md` path in your dispatch, compare each `look` AC's screen with its reference file (the `explore/<file>` of its `Reference:` line in `explore.md`) and report it met, or not met with both file names (your screenshot and the reference); without `explore.md`, the walkthrough below runs as before.
 
-App facts come from the repo layer: dev server port, window width, theme key, known console error, and login redirect. `build` passes you the `app` lines of `ports`. Never guess a fact; ask the user for any missing one.
+App facts come from the repo layer: dev server port, window width, theme key, known console error, and login redirect. `build` passes you the `app` lines of `ports` and the fence card text, never saved to a file. Never guess a fact; ask the user for any missing one.
 
 For `build`, not the agent: build starts the dev server in the ticket's checkout before the dispatch (using the start command from the repo's instruction file; ask the user if none is there) and stops it after the report, before any worktree removal. The agent never starts or stops it.
 
@@ -15,3 +15,4 @@ For `build`, not the agent: build starts the dev server in the ticket's checkout
 7. Report each criterion as met or not met, with its proof (the DOM text, number, or screenshot name). A criterion that cannot be judged says so; never call it met. For `look` ACs, write the report (met or not met per `look` AC, with the screenshot names) with the Write tool to the absolute report path your dispatch gives (`.anomaly/<unit>/proof/<NN>-look.md` in the main checkout from build; conduct gives `wave-<n>-look.md` or `finish-look.md` there), then copy each screenshot the report names with `cp` into a folder beside it named after the report (`proof/<report stem>/`, so two reports never share a file), so a later session still has it.
 8. Proof screenshots persist under `.anomaly/<unit>/proof/`: use test data in them, never real personal data.
 9. Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message text; follow-ups reach you by agent ID.
+10. Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, no other route.

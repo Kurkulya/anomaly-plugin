@@ -15,6 +15,7 @@ One plain command each, in this exact form: no chains, inline code, pipes into a
 ```
 anomaly build start <unit folder>/NN --feature <work-unit key> --ticket <NN> --repo <a repo checkout>
 anomaly ports --repo <a repo checkout>
+anomaly preflight --repo <a repo checkout>
 anomaly ticket adhoc '<task>' --repo <checkout>
 anomaly frontier <work-unit folder>
 anomaly ticket set-status <unit folder>/NN in-progress
@@ -33,7 +34,7 @@ anomaly observe apply --file <printed path>
 ## Start
 
 1. Pass "build 01" as `<unit folder>/NN` (`.anomaly/<work unit>/01`), or a path. The work-unit key is that folder's name. Run `build start`, which runs `worklog start` through `ticket gate`.
-2. Read its `ports` output. If its `commit` or `branch` value holds `<key>`, use the ticket key (the key line of `ticket show`). With no key line, use the port's no-ticket fallback, else stop and ask; stop on a placeholder. If `command verify` is unresolved, stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess.
+2. Read its `ports` output. If its `commit` or `branch` value holds `<key>`, use the ticket key (the key line of `ticket show`). With no key line, use the port's no-ticket fallback, else stop and ask; stop on a placeholder. If `command verify` is unresolved, stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess. A standalone `build` (no `conduct` runner above it) runs `preflight` at its start and puts the card text into its briefs. Under a runner the card is the text of the runner brief, passed as text into the `implement`, `fix`, `test-writer` and `ui-check` briefs. A standalone `build` stops on a `blocked:` reply from an agent: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
 3. Check `ticket gate`: exit 1 means blocked and exit 2 means error, so stop (on the changed-main-line `error:`, also ask the user). Run each `fix:` command it prints, then gate again with no stop. Stop if already `Status: done`. On resume, if `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`, skip to Close with that sha (after Merge step 5 if the branch exists). Skip any step whose ticket line exists (`Red:`; `Reviewed:` and `Verified:` only if they name the current ticket tip).
 4. On an under-specified ticket, stop and ask; never widen scope. Take stack and size from the ticket, else ask.
 5. Run `ticket set-status` with `in-progress`.
@@ -66,7 +67,7 @@ Review → verify → CI check → merge → close. For "stop before Merge" (a r
 1. Run the agent's touched tests.
 2. Run one full verify: start `command verify` with `run_in_background` (no changed-only selection, even after agent green) and wait for its notice before `ticket verified`. The ticket tip does not move while it runs. On a behaviour ticket with UI ACs, step 4's `ui_check` runs at the same time and `ticket verified` runs after both pass. For `look` ACs, follow ROUTES.md (wave check only in a wave).
 3. If `Tests:` says e2e, run `command e2e` on the area specs plus `--only-changed`; full e2e runs only in CI.
-4. If `Tests:` says UI, run the `ui_check` port (`anomaly:ui-check` on the `browse` model role and effort); the core default brief is [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports`. On a behaviour ticket with UI ACs, run it with step 2.
+4. If `Tests:` says UI, run the `ui_check` port (`anomaly:ui-check` on the `browse` model role and effort); the core default brief is [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports` and the fence card text. On a behaviour ticket with UI ACs, run it with step 2.
 5. If the ticket asks for one, run one real-data probe on a copy.
 
 With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake for `--open`, red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`.
@@ -85,7 +86,7 @@ With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step
 2. Run `seams add` per new single-owner seam after grepping for a second owner, with owner as `` `<path>` (`name`, …) ``.
 3. Run `ticket result` with `--branch` and every count, 0 included (on resume, only the counts you know); `--open` lists flakes and kept findings, if any.
 4. Add `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no `model_pick` line; no `Model:` line counts as `implement`): at 2 or more fix rounds (`--fix-rounds`), pass `--model-pick-rejected 1`, else `--model-pick-accepted 1` (the other 0). For an `implement_wide` ticket, add `model_pick_wide` alike: at 2 or more fix rounds pass `--model-pick-wide-rejected 1`, else `--model-pick-wide-accepted 1`. On resume (count unknown), add no line.
-5. Run `build close`, which runs steps 3 and 4 (with no line, omit `--model-pick-*`) and then `worklog add`. A `build close` that stopped after a step that writes is never run again: stop and ask.
+5. Run `build close`, which runs steps 3 and 4 (with no line, omit `--model-pick-*`) and then `worklog add`. When it stopped only on a denied write (a line `anomaly: [Errno 1|13|30]`) at `lens tally add` or `worklog add`, a `build close` is no stop: print once `record deferred to backfill: <bundle>` and go on. A `build close` that stopped after a step that writes is never run again: after any other close failure (a denied write at `ticket result` too), stop and ask.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (at `last_ticket` `auto`, answer yes if `frontier` lists no startable ticket, exit 1 included, and run `log add` with `auto: last_ticket → <yes|no>`), run `lens tally sum` and then `observe apply --file <printed path>`, and, only if the user called you directly (not `conduct`), run `anomaly:observe` in auto mode.
 
 Only these ticket lines and `seams.md` change.

@@ -1,4 +1,6 @@
 """The weekly nudge: one line for the user, in the first session of an ISO week, when something needs them.
+At every start, before that line, it adds the backfill line from the status in home (backfill.nudge_text),
+joined by one space in the one message; a status that cannot be read adds nothing.
 
 The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
@@ -11,14 +13,14 @@ command runs in that ISO week, whether or not it had anything to say, so the que
 once a week. A marker that cannot be read counts as not set. The week is marked before the
 anomalies are read, so a file that cannot be read is reported once a week, not at every startup.
 
-Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user only when
-a weekly nudge fires) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
+Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user when
+the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
 from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
 """
 import json
 import sys
 
-from . import digest, hosts, paths, profile, records, trends
+from . import backfill, digest, hosts, paths, profile, records, trends
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -65,7 +67,7 @@ def nudge_line(context, marker):
 
 def register(commands, common):
     command = commands.add_parser('nudge', parents=[common, digest.folder_options()],
-                                  help='print the once-a-week reminder as a user-only message (for the hook)')
+                                  help='print the backfill line and the once-a-week reminder as a user-only message (for the hook)')
     command.set_defaults(handler=run_nudge)
 
 
@@ -115,7 +117,12 @@ def run_nudge(args, environ):
     home = paths.resolve_home(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
     context = digest.context_from_args(args, environ, data=data)
-    line = nudge_line(context, data / NUDGE_MARKER_FILE)
+    weekly = nudge_line(context, data / NUDGE_MARKER_FILE)
+    try:
+        failed_line = backfill.nudge_text(backfill.load_status(home))
+    except OSError:
+        failed_line = None
+    line = ' '.join(filter(None, (failed_line, weekly)))
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
     if host.hooks is not None:

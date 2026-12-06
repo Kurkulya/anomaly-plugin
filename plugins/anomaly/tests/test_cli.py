@@ -49,8 +49,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300.
     ACTOR_BUDGETS = {
-        'main': {'budget': 164131, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 168300, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -58,7 +59,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 44371, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 45000, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -616,7 +617,7 @@ class ErrorContractTest(unittest.TestCase):
         for name in names:
             with self.subTest(name=name):
                 self.assertIn(name, out.getvalue())
-                self.assertRegex(err, rf'(?:\(choose from |, ){re.escape(name)}(?:,|\))')
+                self.assertRegex(err, rf"(?:\(choose from |, )'?{re.escape(name)}'?(?:,|\))")
 
 
 def registered_names():
@@ -1084,19 +1085,23 @@ class InterviewSkillTest(unittest.TestCase):
                                    if re.search(r'interview', s, re.IGNORECASE) and re.search(r'slash-only', s, re.IGNORECASE)]
             self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls the interview slash-only')
 
-    def test_the_round_template_ends_with_recommend_why_risk_and_conflicts_each_on_its_own_line(self):
-        """AC-3 (D-17 and its Amended lines): template structure, four paragraphs with a blank line between."""
+    def test_the_round_template_gives_one_pick_why_risk_line_then_assumes_better_way_and_conflicts_paragraphs(self):
+        """AC-3 (D-17, replaced by the interview layout ticket's card shape): one pick line, then three paragraphs with a blank line between."""
         block = self.text().split('## A round', 1)[1].split('```')[1].splitlines()
-        start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 **Recommend:**')), None)
-        self.assertIsNotNone(start, 'the round template has no Recommend line')
+        self.assertTrue(any(line.startswith('━') for line in block), 'the round template has no ━ separator line')
+        self.assertIn('**Q<n> · <title>** · <🔴 high | 🟠 medium | 🟢 low> blast radius', block)
+        self.assertIn('\U0001F9D2 **What this is about:** <what happens today, then what goes wrong, with a real name>', block)
+        self.assertTrue(any(line.startswith('- **A)**') and '⭐' in line for line in block), 'the A) option line of the template has no ⭐')
+        start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 ')), None)
+        self.assertIsNotNone(start, 'the round template has no pick line')
         paragraphs = block[start:start + 7]
-        self.assertRegex(paragraphs[0], r'^\U0001F449 \*\*Recommend:\*\* \*\*<option>\)\*\*\. <answer>\.$')
+        self.assertRegex(paragraphs[0], r'^\U0001F449 \*\*<pick>\*\* — <why>\. ⚠️? <risk>$')
         self.assertEqual(paragraphs[1:2], [''])
-        self.assertEqual(paragraphs[2:3], ['\U0001F9E0 **Why:** <one sentence>'])
+        self.assertRegex(paragraphs[2], r'^\U0001F50E \*\*Assumes:\*\* ')
         self.assertEqual(paragraphs[3:4], [''])
-        self.assertRegex(paragraphs[4] if len(paragraphs) > 4 else '', r'^⚠️? \*\*Risk:\*\* <one line>$')
+        self.assertRegex(paragraphs[4], r'^\U0001F4A1 \*\*Better way:\*\* ')
         self.assertEqual(paragraphs[5:6], [''])
-        self.assertRegex(paragraphs[6] if len(paragraphs) > 6 else '', r'^\U0001F517 \*\*Conflicts:\*\* ')
+        self.assertRegex(paragraphs[6], r'^\U0001F517 \*\*Conflicts:\*\* ')
 
     def test_a_plugin_term_is_explained_the_first_time_a_question_uses_it(self):
         """AC-27 (D-12 row 2)."""
@@ -1127,11 +1132,48 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertFalse((self.SKILL.parent / 'docs').exists())
 
     def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
-        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement in one sentence."""
-        assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')),
-                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'question dialog', r'\bbefore\b'],
-                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before a host question dialog',
-                            re.IGNORECASE)
+        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement."""
+        self.assert_sentence('no sentence gives each question a What this is about paragraph and a Why I need you line',
+                             r'What this is about', r'Why I need you', r'\bparagraph\b', r'\bline\b')
+        self.assert_sentence('no sentence adds the Better way line only when a better approach exists',
+                             r'Better way', r'only when|only if')
+        self.assert_sentence('no sentence makes each part its own paragraph', r'own paragraph')
+        self.assert_sentence('no sentence puts the block in the text before an AskUserQuestion dialog', r'AskUserQuestion', r'\bbefore\b', r'\bblock\b')
+
+    def test_a_round_asks_at_most_4_questions_in_one_dialog_with_the_pick_first_as_recommended(self):
+        """Interview layout ticket, AC-1 (Amended: Dialog)."""
+        self.assert_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
+                             r'at most 4 numbered questions', r'hard-to-reverse first')
+        self.assert_sentence('no sentence asks the round in one AskUserQuestion dialog', r'AskUserQuestion', r'\bone\b', r'dialog asks')
+        self.assert_sentence('no sentence makes the pick the first option, labelled (Recommended)', r'first option', r'\(Recommended\)')
+        self.assert_sentence('no sentence repeats its trade-off in each option description', r'description', r'trade-off')
+
+    def test_a_better_way_is_one_more_dialog_option_within_the_4_option_limit(self):
+        """Interview layout ticket, AC-1 (Amended: Better way in the dialog)."""
+        self.assert_sentence('no sentence makes a Better way one more dialog option labelled Better way: <short name>',
+                             r'Better way: <short name>', r'dialog option')
+        self.assert_sentence('no sentence counts the Better way toward the 4-option limit, leaving at most 3 normal options',
+                             r'4-option', r'at most 3')
+
+    def test_a_question_has_2_to_4_dialog_options_with_labels_of_at_most_5_words(self):
+        """Interview layout ticket, AC-1 (dialog limits, ADR-0063)."""
+        self.assert_sentence('no sentence gives each question 2 to 4 dialog options with labels of at most 5 words',
+                             r'2 to 4 dialog options', r'at most 5 words')
+
+    def test_the_summary_table_follows_the_defaults_and_the_user_may_reply_all_picks(self):
+        """Interview layout ticket, AC-1 (Amended: Summary table)."""
+        self.assert_sentence('no sentence puts the summary table after the defaults and lets the user reply all picks',
+                             r'summary table', r'defaults', r'all picks')
+
+    def test_the_plain_language_rule_caps_sentences_at_20_words(self):
+        """Interview layout ticket, AC-1 (plain-language rules)."""
+        self.assert_sentence('no sentence caps sentences at 20 words, one fact each',
+                             r'at most 20 words', r'one fact')
+
+    def test_the_dialog_is_not_only_for_the_final_confirm(self):
+        """Interview layout ticket, AC-1 (Amended: Dialog): no rule sentence says AskUserQuestion is the only way, except the routing question."""
+        clashes = [s for s in self.sentences() if re.search(r'AskUserQuestion', s) and re.search(r'\bonly\b', s) and not re.search(r'\brouting\b', s)]
+        self.assertEqual(clashes, [], 'a rule sentence limits AskUserQuestion with "only"')
 
 
 class ExploreSkillTest(unittest.TestCase):
@@ -1590,6 +1632,22 @@ class ConductSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(start), [r'(?i)\bno worktree\b|\bworktree gone\b',
                                                           re.escape('`git -C <main> worktree add <wt> <branch>`')],
                             'no Start sentence re-adds a worktree for an existing branch with no -b')
+
+    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_exitworktree_keep_before_the_unit_writes(self):
+        """Unit-folder-readonly-in-worktree AC-1: after EnterWorktree the unit folder is read-only, so conduct leaves
+        the integration worktree with ExitWorktree (action keep) before its unit-folder writes and enters it again
+        by the same name for the next merge."""
+        sentences = rule_sentences(self.text().replace('`', ''))
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'ExitWorktree.*\bkeep\b.*(<unit>|log add)'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
+                            'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*ExitWorktree'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree after the git switch of step 3')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"EnterWorktree.*Merge step 1.*ExitWorktree.*after Merge step 5, before build's Close"],
+                            "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*ExitWorktree|ExitWorktree.*Merge step 3 conflict.*git merge --abort'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree on a Merge step 3 conflict after git merge --abort')
 
 
 class PilotSkillTest(unittest.TestCase):
@@ -2894,12 +2952,40 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no setup.md sentence says to paste the suggested CLAUDE.md lines')
         self.assertIn('(docs/setup.md)', (self.ROOT / 'README.md').read_text(encoding='utf-8'), 'the README does not link docs/setup.md')
 
-    def test_the_readme_says_how_to_install_a_tagged_release_and_that_releases_will_be_signed_tags_with_a_pinned_commit_until_the_first(self):
+    def test_the_readme_says_how_to_install_a_tagged_release_that_releases_are_signed_tags_and_how_to_roll_back(self):
         sentences = self.sentences('README.md')
         assert_one_sentence(self, sentences, [r'\btagged release\b', r'marketplace add [\w./-]+@<tag>'],
                             'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
-        assert_one_sentence(self, sentences, [r'\bReleases will be signed\b', r'\btags?\b', r'\buntil the first one\b', r'\bpin a commit\b'],
-                            'no README sentence says releases will be signed tags and to pin a commit until the first one')
+        assert_one_sentence(self, sentences, [r'\bReleases are signed git tags\b', r'\bv0\.1\.0\b', r'CHANGELOG\.md'],
+                            'no README sentence says releases are signed git tags, names v0.1.0 and links the changelog')
+        assert_one_sentence(self, sentences, [r'\broll back\b', r'--keep-data', r'\bhome\b'],
+                            'no README sentence says the roll back keeps the plugin data with --keep-data and leaves home alone')
+
+
+class OwnTerminalLineSkillTest(unittest.TestCase):
+    """Sandbox-fence-design ticket 02 (D-17), sandbox-review-fixes ticket 06 (AC-9, D-10): a `run in your own terminal:`
+    line is a denied write that the skill shows unchanged; it waits until the user says they ran it when a later step
+    needs the write, and goes on otherwise. Key words inside one sentence of `rule_sentences`, backticks removed. The
+    rule is two sentences (a `;` ends one): the line shown unchanged, then the wait and the go-on in one sentence."""
+    PATTERNS = (r'run in your own terminal:', r'\bunchanged\b')
+    WAIT = (r'\blater step\b', r'\bwait\b', r'\buntil the user says\b', r'\bran it\b')
+    GO_ON = (r'\botherwise\b', r'\b(?:go|goes) on\b')
+
+    def check(self, skill, extra, wait_extra=()):
+        text = (PLUGIN / 'skills' / skill / 'SKILL.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, (*self.PATTERNS, *extra),
+                                    f'no sentence of {skill} SKILL.md shows the run in your own terminal: line unchanged')
+        assert_one_sentence_of_text(self, text, (*self.WAIT, *wait_extra, *self.GO_ON),
+                                    f'no sentence of {skill} SKILL.md waits until the user says they ran the line before a later step that needs the write, and otherwise goes on')
+
+    def test_calibrate_waits_for_a_declare_write_before_fix_or_verify_and_otherwise_goes_on(self):
+        self.check('calibrate', (r'\bsandbox denied\b',), (r'\bdeclare\b', r'\bfix\b', r'\bverify\b'))
+
+    def test_assess_waits_for_the_own_terminal_write_a_later_step_needs_and_otherwise_goes_on(self):
+        self.check('assess', (r'\bstarts with\b',))
+
+    def test_setup_waits_for_a_denied_write_a_later_step_needs_and_otherwise_goes_on(self):
+        self.check('setup', (r'\bsandbox denied\b',))
 
 
 class AgentHardeningAndPilotQuarantineTest(unittest.TestCase):

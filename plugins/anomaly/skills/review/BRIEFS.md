@@ -10,6 +10,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - A CI log is read only through the CLI's `ci log`, never by piping the CI tool's output.
 - Word limit: 500 words (delta: 250).
 - Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message; follow-ups reach you by agent ID.
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop.
 
 ## anomaly:code
 

@@ -35,6 +35,12 @@ def settings_data(path):
     return _claude_scanner().settings_data(path)
 
 
+def is_readable(path):
+    """True when `path` holds a JSON object (read as settings_data reads it); false for a missing or unreadable file;
+    delegated to the Claude settings scanner."""
+    return _claude_scanner().is_readable(path)
+
+
 def deny_rules(files):
     """The deny rules of the readable settings files; a missing or unreadable file adds none."""
     return _claude_scanner().deny_rules(files)
@@ -64,6 +70,17 @@ def clear_rule(repo, host=None, environ=None, default_host=None):
     if scanner is None:
         return {}
     return scanner.clear_rule(repo)
+
+
+def denying_rules(text, rules):
+    """The `rules` (each once, in order) whose Bash pattern (deny_regex) fully matches the whole `text`; the text is
+    not split, so a compound line (`a && b`) is matched as one."""
+    found = []
+    for rule in dict.fromkeys(rules):
+        pattern = deny_regex(rule)
+        if pattern and pattern.fullmatch(text):
+            found.append(rule)
+    return found
 
 
 def stack_values(value):

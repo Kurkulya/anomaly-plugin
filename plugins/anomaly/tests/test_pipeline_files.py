@@ -934,10 +934,10 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                 self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
                                      'no sentence with the first command git switch -c <ticket branch> <integration tip>')
 
-    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_enterworktree(self):
+    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_the_enter_worktree_tool(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
-                             'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r"enter with the host's enter-worktree tool"),
+                             'no sentence that enters the integration worktree with the enter-worktree tool on writable: worktrees — no')
 
     def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
         """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
@@ -989,8 +989,8 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_fix_round_and_a_merge_conflict_go_to_the_owning_runner(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
-                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'by agent id', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by agent ID')
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""
@@ -1001,3 +1001,21 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
         text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
         self.assertNotIn('is refused from a worktree session', text)
+
+
+class NeutralToolNamesTest(unittest.TestCase):
+    """AC-26 (D-26): skill and agent body text stays host-neutral; Claude tool names live in `hosts/` and the frontmatter."""
+
+    CLAUDE_TOOL_NAMES = ('AskUserQuestion', 'SendMessage', 'SubagentHandback', 'EnterWorktree', 'ExitWorktree')
+
+    def test_no_skill_or_agent_body_names_a_claude_tool(self):
+        hits = []
+        for folder in ('skills', 'agents'):
+            for path in sorted(p for p in (PLUGIN / folder).rglob('*') if p.is_file()):
+                lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+                skipped = frontmatter_lines(lines) if path.suffix == '.md' else 0
+                for number, line in enumerate(lines[skipped:], start=skipped + 1):
+                    for name in self.CLAUDE_TOOL_NAMES:
+                        if name in line:
+                            hits.append(f'{path.relative_to(PLUGIN).as_posix()}:{number}: {name}')
+        self.assertEqual(hits, [], 'Claude tool names in host-neutral text')

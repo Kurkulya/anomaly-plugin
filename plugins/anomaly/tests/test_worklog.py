@@ -193,6 +193,8 @@ class StartTest(WorklogCase):
         self.assertIn('SubagentHandback', build_out)
         conduct_out = '\n'.join(self.start_ok('workflow-build', 'conduct', extra=('--host', 'claude')))
         self.assertIn('waiting:', conduct_out)
+        self.assertIn('EnterWorktree', conduct_out)
+        self.assertIn('ExitWorktree', conduct_out)
         observe_out = '\n'.join(self.start_ok('workflow-build', 'observe', extra=('--host', 'claude')))
         self.assertNotIn('SubagentHandback', observe_out)
         self.assertNotIn('waiting:', observe_out)
@@ -205,6 +207,8 @@ class StartTest(WorklogCase):
                     joined = '\n'.join(lines)
                     self.assertNotIn('SubagentHandback', joined)
                     self.assertNotIn('waiting:', joined)
+                    self.assertNotIn('EnterWorktree', joined)
+                    self.assertNotIn('ExitWorktree', joined)
 
     def test_start_prints_the_addendum_of_the_skill_the_stage_names_after_its_start_line(self):
         """AC-11: the stage is the skill name; the header and the agent block are in test_addenda.py."""

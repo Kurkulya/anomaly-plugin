@@ -271,7 +271,7 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(len(groups), 1)
         self.assertEqual(groups[0]['matcher'], 'startup|resume')
         handlers = groups[0]['hooks']
-        self.assertEqual(len(handlers), 2)
+        self.assertEqual(len(handlers), 3)
         self.assertEqual(handlers[0]['type'], 'command')
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)
@@ -290,6 +290,10 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(measure['command'], 'python')
         self.assertEqual(measure['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'measure', '--quiet'])
         self.assertIs(measure['async'], True)
+        backfill = self.config['hooks']['SessionStart'][0]['hooks'][2]
+        self.assertEqual(backfill['type'], 'command')
+        self.assertEqual(backfill['command'], 'python')
+        self.assertEqual(backfill['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'backfill', '--quiet'])
         check = self.config['hooks']['PreToolUse'][0]['hooks'][0]
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])

@@ -27,7 +27,7 @@ anomaly worklog add --feature <work unit> --stage interview --session <session-i
 
 ## A round
 
-Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one question-tool dialog asks the questions if a question tool exists, else text. The pick is the first option, labelled "(Recommended)". Each option's description repeats its trade-off.
+Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one question-tool dialog asks the questions; with no question tool, plain text does. The pick is the first option, labelled "(Recommended)". Each option's description repeats its trade-off.
 
 ```
 📌 **Settled already:** <D-n / ADR-n, one line each>          (round 1; later, a new conflict)

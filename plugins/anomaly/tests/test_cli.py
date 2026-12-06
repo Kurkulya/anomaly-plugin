@@ -617,7 +617,7 @@ class ErrorContractTest(unittest.TestCase):
         for name in names:
             with self.subTest(name=name):
                 self.assertIn(name, out.getvalue())
-                self.assertRegex(err, rf'(?:\(choose from |, ){re.escape(name)}(?:,|\))')
+                self.assertRegex(err, rf"(?:\(choose from |, )'?{re.escape(name)}'?(?:,|\))")
 
 
 def registered_names():

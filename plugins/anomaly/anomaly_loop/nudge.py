@@ -20,7 +20,8 @@ from hook stdin JSON via `additionalContext` without adding plain stdout to the 
 import json
 import sys
 
-from . import backfill, digest, hosts, paths, profile, records, trends
+from . import digest, hosts, paths, profile, records, trends
+from .hosts.claude import backfill
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural

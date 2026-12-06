@@ -17,16 +17,15 @@ A run holds `backfill.lock` in home, as `measure` holds `metrics.lock`, and comm
 It keeps its counts, its failed records, its last failure and the seen mark of `backfill --status` in
 constants.BACKFILL_STATUS_FILE in home, rewritten and committed only when they change; the nudge reads it.
 The data folder keeps, in constants.BACKFILL_STAMPS_FILE and never committed, the size, mtime and counts of each
-transcript at the last good run; a run reads only the transcripts that differ (every one without a data
-folder), and a failed run leaves the saved state of the transcripts it did not finish.
+transcript at the last good run; a run reads only the transcripts that differ, and a failed run leaves the saved
+state of the transcripts it did not finish.
 Each run first commits the work-units file when an earlier run left it uncommitted, and the observe files (anomalies,
 index, lens and kind files, as observe.batch_paths names them) of a batch whose commit failed, which the status keeps
 in `uncommitted`; a stored commit failure clears only after that commit succeeds.
 The status also keeps `since`, the time of the first run: a denied call older than it is never rebuilt (D-1), and
 `applied`, the call ids of the observe batches applied, which a run does not apply again (D-11).
 
-The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it, so
-not without one): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
+The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
 `lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
 `lens tally add`, without a pick whose `tally:` line its result holds), through lens.tally_runs, with the same
 `call: <tool_use_id>` field; a rerun skips every id already in the tally file. A review close stopped at `lens
@@ -50,10 +49,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
-from .constants import (ANOMALIES_DIR, BACKFILL_STAMPS_FILE, BACKFILL_STATUS_FILE, COMMIT_SCOPE, INDEX_FILE, LENSES_FILE,
-                        LENS_TALLY_FILE, SESSION_KINDS_FILE, TICKET_TIME_FORMAT, WORK_UNITS_FILE)
-from .files import RecordError
+from ... import constants, denied, files, gitrepo, lens, metrics, observe, paths, privacy, records
+from ...constants import (ANOMALIES_DIR, BACKFILL_STAMPS_FILE, BACKFILL_STATUS_FILE, COMMIT_SCOPE, INDEX_FILE, LENSES_FILE,
+                          LENS_TALLY_FILE, SESSION_KINDS_FILE, TICKET_TIME_FORMAT, WORK_UNITS_FILE)
+from ...files import RecordError
 
 LOCK_FILE = 'backfill.lock'
 CLI_NAMES = ('anomaly', 'anomaly.py')   # `anomaly <cmd>` and `python "<root>/scripts/anomaly.py" <cmd>` (D-24)
@@ -414,10 +413,8 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     session's line, the same totals write nothing). A call whose arguments `lens tally add` refuses writes
     nothing and its key `<call id>#lens` goes to the `failed` of its transcript's entry in `per`; a session whose
     sum home refuses (a smaller count) fails as `<session>#lens`. `failures` and `uncommitted_paths` are as for
-    rebuilt_batches. Nothing is written without a data folder (None). Only the transcripts in the set `only` are
+    rebuilt_batches. Only the transcripts in the set `only` are
     read (all when it is None). A denied call older than the time `since` is skipped (D-1). Returns the number of lines written."""
-    if data is None:
-        return 0
     path = Path(data) / LENS_TALLY_FILE
     done = {line.get('call') for line in files.load_lines(path)}
     per = {} if per is None else per
@@ -659,10 +656,8 @@ def run_backfill(args, environ):
 
 def load_stamps(data, home):
     """The per-transcript state of the last good run, {transcript key: {size, mtime, rebuilt, failed}}, from
-    BACKFILL_STAMPS_FILE in the data folder; {} without a data folder, with a missing or damaged file, or when the
+    BACKFILL_STAMPS_FILE in the data folder; {} with a missing or damaged file, or when the
     file was written for another home (the data folder is resolved apart from home, so two homes can share it)."""
-    if data is None:
-        return {}
     try:
         stored = json.loads((Path(data) / BACKFILL_STAMPS_FILE).read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -676,7 +671,7 @@ def store_stamps(data, home, transcripts):
     """Write the per-transcript state, with the home it belongs to, when it differs from the stored one. It is
     throwaway state (ADR-0001): never committed, and a data folder that cannot be written only means the next run
     reads every transcript."""
-    if data is None or transcripts == load_stamps(data, home):
+    if transcripts == load_stamps(data, home):
         return
     try:
         files.write_lines(Path(data) / BACKFILL_STAMPS_FILE,

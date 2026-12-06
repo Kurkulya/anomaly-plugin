@@ -12,11 +12,13 @@ Releases are signed git tags `vX.Y.Z` (README, CHANGELOG). The maintainer bumped
 
 ## Decision
 
-- The `release` job in `.github/workflows/tests.yml` runs on a push to `main`, after the `unittest` job passes. It stops at once when the tag for the `plugin.json` version exists, so a merge without a bump releases nothing.
-- With no tag, it signs `vX.Y.Z` on the merge commit with the key in the `RELEASE_SIGNING_KEY` secret (`gpg.format ssh`), checks the signature against `.github/allowed_signers`, pushes the tag, and runs `gh release create` with the CHANGELOG section as notes.
+- The `release` job in `.github/workflows/tests.yml` runs on a push to `main`, after the `unittest` job passes. It stops when the tag for the `plugin.json` version and its GitHub Release both exist, so a merge without a bump releases nothing.
+- With no tag, it signs `vX.Y.Z` on the merge commit with the key in the `RELEASE_SIGNING_KEY` secret (`gpg.format ssh`), checks the signature against `.github/allowed_signers`, and pushes the tag. With a tag but no GitHub Release (an earlier run failed after the push, or a release from before this job), it only creates the release. The notes are the CHANGELOG section, read by `.github/scripts/release_notes.py`.
+- The secret lives in a GitHub environment named `release`, which only `main` may deploy to, so a workflow edited on another branch cannot read it.
 - No secret means a failed job, never an unsigned tag. A missing CHANGELOG section also fails the job.
-- The signing key is used only for releases; its public half is in `.github/allowed_signers`, so a user can run `git tag -v` on any release.
-- `VersionMatchTest` no longer pins a number: it checks that `plugin.json`, `pyproject.toml` and the newest `## vX.Y.Z` CHANGELOG heading agree.
+- The signing key is used only for releases. `.github/allowed_signers` holds its public half and the maintainer's public key, which signed `v0.1.0` and `v0.2.0` by hand, so a user can run `git tag -v` on any release. The principals are neutral names, not email addresses.
+- Both actions are pinned to a full commit, and the release checkout keeps no token in `.git/config`; the tag push passes the workflow token on the command line.
+- `VersionMatchTest` no longer pins a number: it checks that `plugin.json`, `pyproject.toml` and the newest `## vX.Y.Z` CHANGELOG heading agree, and that the CHANGELOG sections go from the newest version down, so a lower version cannot become a release.
 - The job runs in one `release` concurrency group, so two pushes never race to make the same tag.
 
 ## Why
@@ -33,7 +35,8 @@ Releases are signed git tags `vX.Y.Z` (README, CHANGELOG). The maintainer bumped
 
 ## Accepted risks
 
-- [ ] Anyone with admin access to the repository can use the `RELEASE_SIGNING_KEY` secret through a workflow. Owner: VK · revisit 2027-03-06.
+- [ ] Anyone who can push to `main`, or change the `release` environment's rules, can use the signing key through a workflow. Owner: VK · revisit 2027-03-06.
+- [ ] No tag ruleset protects `v*` tags and no CODEOWNERS file guards `.github/`: a hand-made or moved tag shows only on `git tag -v`. On a single-writer repository both guard mainly against the owner's own mistakes; revisit when a second writer joins. Owner: VK · revisit 2027-03-06.
 - [ ] A version bump merged by mistake releases at once; the version test makes the bump visible in review, nothing stops it. Owner: VK · revisit 2027-03-06.
 - [ ] A tag pushed with the workflow token starts no other workflow; nothing runs on tags today. Owner: VK · revisit 2027-03-06.
 

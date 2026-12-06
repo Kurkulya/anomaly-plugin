@@ -6,6 +6,7 @@ A check reports `<file>:<line>: <what>`, never the text itself, so a finding can
 A command shape is looked for in every line, every `inline span` and every part of those split at
 `&&`, `||`, `;` and `|`; a shape that is only mentioned (for example in a warning) is found too.
 """
+import importlib.util
 import json
 import re
 import shlex
@@ -965,3 +966,39 @@ class VersionMatchTest(unittest.TestCase):
         newest = re.search(r'^## v(\d+\.\d+\.\d+)\b', changelog, re.MULTILINE)
         self.assertIsNotNone(newest, 'CHANGELOG.md has no "## vX.Y.Z" section')
         self.assertEqual(newest.group(1), plugin_version, 'the newest CHANGELOG.md section is not the plugin.json version')
+
+    def test_changelog_sections_go_from_the_newest_version_down(self):
+        changelog = (PLUGIN.parent.parent / 'CHANGELOG.md').read_text(encoding='utf-8')
+        versions = [tuple(int(part) for part in found.split('.'))
+                    for found in re.findall(r'^## v(\d+\.\d+\.\d+)\b', changelog, re.MULTILINE)]
+        self.assertEqual(versions, sorted(versions, reverse=True), 'CHANGELOG.md sections are not newest first')
+        self.assertEqual(len(versions), len(set(versions)), 'CHANGELOG.md holds one version twice')
+
+
+class ReleaseNotesTest(unittest.TestCase):
+    """ADR-0068: the release job's notes are the CHANGELOG section of the tag, read by .github/scripts/release_notes.py."""
+    ROOT = PLUGIN.parent.parent
+
+    def notes(self, tag):
+        script = self.ROOT / '.github' / 'scripts' / 'release_notes.py'
+        self.assertTrue(script.is_file(), '.github/scripts/release_notes.py is missing')
+        spec = importlib.util.spec_from_file_location('release_notes', script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.section(self.ROOT.joinpath('CHANGELOG.md').read_text(encoding='utf-8'), tag)
+
+    def test_the_notes_are_the_tag_section_up_to_the_next_version_heading(self):
+        notes = self.notes('v0.2.0')
+        self.assertIn('Breaking changes (action needed):', notes)
+        self.assertNotIn('## v', notes)
+        self.assertNotIn('First tagged release', notes)
+
+    def test_a_tag_with_no_section_gives_none(self):
+        self.assertIsNone(self.notes('v9.9.9'))
+        self.assertIsNone(self.notes('v0.2'))
+
+    def test_the_release_job_runs_the_script_and_pins_its_actions_by_commit(self):
+        workflow = (self.ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8')
+        self.assertIn('python3 .github/scripts/release_notes.py', workflow)
+        self.assertIn('environment: release', workflow)
+        self.assertEqual(re.findall(r'uses: [\w./-]+@(?![0-9a-f]{40}\b)\S+', workflow), [], 'an action is not pinned by commit')

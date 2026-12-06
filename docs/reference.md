@@ -1686,7 +1686,8 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   `mcp__ccd_session_mgmt`, or a pattern with `*` after the literal prefix `mcp__ccd_session_mgmt__`
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
   matches nothing. Only the `permissions.allow` list of that one file is read (`local_allow_rules`):
-  no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.- The action comes from the first rule that holds, in this order: the context at the limit or more,
+  no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
+- The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
   confirm that no other session runs it, then resume it); no ticket left to do (`done` when `mr.md`

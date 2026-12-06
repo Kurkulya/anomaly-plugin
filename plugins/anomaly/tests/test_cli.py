@@ -2563,11 +2563,14 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
     def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
-        """AC-29, D-12 row 4: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, the delta-round exception and the ask."""
+        """AC-29, D-12 row 4, ADR-0066: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, delta-round ones
+        included, and the ask; no sentence still sends a delta-round finding to Open: as an exception."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
-                             r'delta-rounds', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
-                            'no Review sentence fixes the cheap Low and Nit findings before the merge, except those delta-rounds sends to Open, and asks only about decisions')
+                             r'(?i)\bdelta round\b', r'(?i)\bincluded\b', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
+                            'no Review sentence fixes the cheap Low and Nit findings before the merge, delta-round ones included, and asks only about decisions')
+        exceptions = [s for s in self.review_sentences() if re.search(r'(?i)\bexcept\b', s) and re.search(r'delta-rounds', s) and re.search(r'Open:', s)]
+        self.assertEqual(exceptions, [], 'a Review sentence still leaves a delta-round Low or Nit open')
 
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
         """AC-17: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
@@ -2696,6 +2699,19 @@ class RuleSentencePinsTest(unittest.TestCase):
         sentences = self.sentences('skills/review/delta-rounds.md')
         self.one(sentences, [r'Every delta', r'conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
         self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
+
+    def test_a_delta_round_low_or_nit_is_fixed_without_a_further_delta_round_and_only_a_decision_is_open(self):
+        """ADR-0066: a new lower finding of a delta round is fixed when it needs no decision, tests run, no further delta round."""
+        sentences = self.sentences('skills/review/delta-rounds.md')
+        self.one(sentences, [r'other new lower finding', r'needs no decision', r'\bfixed\b', r'touched tests', r'no further delta round'],
+                 'no delta-rounds sentence fixes a new lower finding with the touched tests run and no further delta round')
+        self.one(sentences, [r'Open:', r'\bdecision\b', r'kept open on purpose'], 'no delta-rounds sentence keeps Open: for decisions and items kept open on purpose')
+
+    def test_the_finish_delta_round_lows_and_nits_are_fixed_before_mr_finish_open(self):
+        """ADR-0066: the finish's delta round fixes each Low and Nit that needs no decision on the same fix branch, no further delta round."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'Low and Nit the delta round finds', r'needs no decision', r'same fix branch', r'touched tests', r'no further delta round'],
+                 'no FINISH.md sentence fixes the finish delta round Lows and Nits on the same fix branch')
 
     def test_the_finish_passes_no_item_a_ticket_open_line_already_holds_to_mr_finish_open(self):
         """AC-38, D-12 row 14: one FINISH.md sentence passes no ticket Open: item to --open, since the MR body lists them."""

@@ -2555,11 +2555,22 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
 
     def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
-        """AC-29, D-12 row 4: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, the delta-round exception and the ask."""
+        """AC-29, D-12 row 4, ADR-0066: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, delta-round ones
+        included, and the ask; no sentence still sends a delta-round finding to Open: as an exception."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
-                             r'delta-rounds', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
-                            'no Review sentence fixes the cheap Low and Nit findings before the merge, except those delta-rounds sends to Open, and asks only about decisions')
+                             r'(?i)\bdelta round\b', r'(?i)\bincluded\b', r'(?i)\bask only\b', r'(?i)\bdecision\b'],
+                            'no Review sentence fixes the cheap Low and Nit findings before the merge, delta-round ones included, and asks only about decisions')
+        exceptions = [s for s in self.review_sentences() if re.search(r'(?i)\b(?:except|unless)\b', s) and re.search(r'delta-rounds', s) and re.search(r'Open:', s)]
+        self.assertEqual(exceptions, [], 'a Review sentence still leaves a delta-round Low or Nit open')
+
+    def test_the_fix_of_a_delta_rounds_lows_and_nits_gets_no_delta_round_and_a_new_reviewed_head(self):
+        """ADR-0066: the loop stop lives in build's Review step: that fix runs the touched tests, writes Reviewed: again, no delta round."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'(?i)after any fix round, run a delta round', r'(?i)\bexcept\b', r"(?i)delta round's Lows and Nits",
+                             r'(?i)touched tests', r'(?i)ticket reviewed', r'(?i)new head', r'(?i)no delta round',
+                             r'(?i)fresh anomaly:fix', r'(?i)ride along'],
+                            'no Review sentence exempts the fix of a delta round\'s Lows and Nits from a delta round, with tests and a new Reviewed: head')
 
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
         """AC-17: one BRIEFS.md sentence gives a fix round the findings to fix and the `<integration>...<ticket tip>` diff."""
@@ -2689,6 +2700,23 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'Every delta', r'conflict-merge round', r'review start', r'before its dispatch'], 'no sentence starts the worklog before a delta dispatch')
         self.one(sentences, [r'review close', r'--mode delta'], 'no sentence closes a delta round with review close')
 
+    def test_a_delta_round_low_or_nit_is_fixed_without_a_further_delta_round_and_only_a_decision_is_open(self):
+        """ADR-0066: a new Low or Nit of a delta round is fixed when it needs no decision, tests run, no further delta round;
+        any other new Medium stays Open:."""
+        sentences = self.sentences('skills/review/delta-rounds.md')
+        self.one(sentences, [r'other new Low or Nit', r'needs no decision', r'\bfixed\b', r'touched tests', r'no further delta round'],
+                 'no delta-rounds sentence fixes a new Low or Nit with the touched tests run and no further delta round')
+        self.one(sentences, [r'Open:', r'\bdecision\b', r'kept open on purpose', r'other new Medium'],
+                 'no delta-rounds sentence keeps Open: for decisions, items kept open on purpose and any other new Medium')
+
+    def test_the_finish_delta_round_lows_and_nits_are_fixed_before_mr_finish_open(self):
+        """ADR-0066: the step-18 implementer fixes each Low and Nit of the finish delta round on the same fix branch, switched to
+        without -c, re-merged before any mr finish call, no further delta round."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'Low and Nit the delta round finds', r'needs no decision', r'step-18 implementer', r'git switch <key>-fixes, not -c',
+                  r'same fix branch', r'touched tests', r'before any mr finish call', r'no further delta round'],
+                 'no FINISH.md sentence has the step-18 implementer fix the finish delta round Lows and Nits on the same fix branch')
+
     def test_the_finish_passes_no_item_a_ticket_open_line_already_holds_to_mr_finish_open(self):
         """AC-38, D-12 row 14: one FINISH.md sentence passes no ticket Open: item to --open, since the MR body lists them."""
         self.one(self.sentences('skills/conduct/FINISH.md'), [r'pass no item', r"ticket's Open: line", r'already holds', r'to --open'],
@@ -2697,7 +2725,8 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/FINISH.md')
         self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')
-        self.one(sentences, [r'mr finish', r'--open for each', r'--breaking for each'], 'no conduct sentence runs mr finish with --open and --breaking')
+        self.one(sentences, [r'at the end of the step', r'mr finish', r'--open for each', r'--breaking for each'],
+                 'no conduct sentence runs mr finish at the end of the step with --open and --breaking')
         self.one(sentences, [r'anomaly:review delta', r'pre-merge tip', r'\bwarm\b', r'last review: yes'], 'no conduct sentence runs a warm delta round on the fix merge')
         lines = self.cli_lines('skills/conduct/SKILL.md', 'mr finish')
         self.assertTrue(len(lines) == 1 and '<unit>' in lines[0], lines)

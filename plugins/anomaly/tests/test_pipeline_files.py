@@ -1001,3 +1001,21 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
         text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
         self.assertNotIn('is refused from a worktree session', text)
+
+
+class NeutralToolNamesTest(unittest.TestCase):
+    """AC-26 (D-26): skill and agent body text stays host-neutral; Claude tool names live in `hosts/` and the frontmatter."""
+
+    CLAUDE_TOOL_NAMES = ('AskUserQuestion', 'SendMessage', 'SubagentHandback', 'EnterWorktree', 'ExitWorktree')
+
+    def test_no_skill_or_agent_body_names_a_claude_tool(self):
+        hits = []
+        for folder in ('skills', 'agents'):
+            for path in sorted(p for p in (PLUGIN / folder).rglob('*') if p.is_file()):
+                lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+                skipped = frontmatter_lines(lines) if path.suffix == '.md' else 0
+                for number, line in enumerate(lines[skipped:], start=skipped + 1):
+                    for name in self.CLAUDE_TOOL_NAMES:
+                        if name in line:
+                            hits.append(f'{path.relative_to(PLUGIN).as_posix()}:{number}: {name}')
+        self.assertEqual(hits, [], 'Claude tool names in host-neutral text')

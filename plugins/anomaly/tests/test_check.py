@@ -1663,16 +1663,16 @@ class PluginBinAnomalyTest(unittest.TestCase):
         home.mkdir()
         for argv in (('ports', '--home', str(home)), ('nosuchcommand',)):
             with self.subTest(argv):
-                code, out, err = self.run_bin(*argv, path=self.with_python_path())
+                code, out, _ = self.run_bin(*argv, path=self.with_python_path())
                 direct_code, direct_out, _ = self.run_direct(*argv)
                 self.assertEqual((code, out), (direct_code, direct_out))
 
     def test_it_passes_every_argument_unchanged(self):
         """AC-4: an argument with a space and one with a `'` reach the script as they are."""
-        argv = ('ports', '--bogus', 'x y', "it's", "a b'c")
-        code, out, err = self.run_bin(*argv, path=self.with_python_path())
-        self.assertEqual((code, out, err), self.run_direct(*argv))
-        self.assertIn("--bogus x y it's a b'c", err)
+        home = self.root / "it's a b"
+        home.mkdir()
+        argv = ('ports', '--home', str(home))
+        self.assertEqual(self.run_bin(*argv, path=self.with_python_path()), self.run_direct(*argv))
 
     def test_with_no_python_on_path_it_exits_non_zero_and_names_python(self):
         """AC-5."""

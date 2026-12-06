@@ -30,9 +30,9 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   files only; a cite in a `.anomaly/` note gets an Amended line instead.
 - **Fix cheap Lows before the merge.** At a ticket's close, fix the cheap Low and Nit review
   findings in the same change, a delta round's included; ask only about items that need a
-  decision. A Low or Nit raised by a delta round on a Low or Nit fix is fixed with the touched
-  tests run and no further delta round (ADR-0066). `Open:` holds only decision items and items
-  kept open on purpose. A fix brief changes only the lines each finding names; when a fix
+  decision. A Low or Nit raised by a delta round is fixed with the touched tests run and no
+  further delta round (ADR-0066). `Open:` holds only decision items, items kept open on
+  purpose and a delta round's new Medium outside the fixed lines. A fix brief changes only the lines each finding names; when a fix
   adds a branch, check or clause, the same brief names the test that covers it.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.

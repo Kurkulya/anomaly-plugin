@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
+from anomaly_loop import constants, denied as denied_route, metrics, records
+from anomaly_loop.hosts.claude import backfill
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
 
@@ -882,7 +883,7 @@ class StatusTest(BackfillCase):
         """The failure is stored inside the lock; the reason of an OSError holds no path."""
         self.session(self.rebuilt_call())
         secret = str(self.root / 'secret-file')
-        with mock.patch('anomaly_loop.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
+        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         lines = self.status_lines()

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1617,3 +1618,64 @@ class ScriptImportsTest(unittest.TestCase):
         self.assertEqual((code, out, err), (0, '', ''))
         self.assertEqual(self.command_modules_imported(imported), set())
         self.assertIn('anomaly_loop.hosts.claude.hooks', imported)
+
+
+class PluginBinAnomalyTest(unittest.TestCase):
+    """`bin/anomaly` as a real subprocess, run from a folder outside the plugin."""
+    BIN = PLUGIN / 'bin' / 'anomaly'
+    SCRIPT = PLUGIN / 'scripts' / 'anomaly.py'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.work = self.root / 'work'
+        self.work.mkdir()
+
+    def path_with(self, *tools):
+        """A PATH folder holding only the named tools, each a link to the real one."""
+        folder = self.root / 'path'
+        folder.mkdir(exist_ok=True)
+        for tool in tools:
+            target = Path(sys.executable) if tool == 'python' else shutil.which(tool)
+            if target and not (folder / tool).exists():
+                (folder / tool).symlink_to(target)
+        return str(folder)
+
+    def run_bin(self, *argv, path):
+        self.assertTrue(self.BIN.is_file(), 'plugins/anomaly/bin/anomaly is missing')
+        env = {**os.environ, 'PATH': path, 'PYTHONUTF8': '1'}
+        done = subprocess.run([str(self.BIN), *argv], capture_output=True, text=True, encoding='utf-8',
+                              env=env, cwd=self.work)
+        return done.returncode, done.stdout, done.stderr
+
+    def run_direct(self, *argv):
+        done = subprocess.run([sys.executable, str(self.SCRIPT), *argv], capture_output=True, text=True,
+                              encoding='utf-8', env={**os.environ, 'PYTHONUTF8': '1'}, cwd=self.work)
+        return done.returncode, done.stdout, done.stderr
+
+    def with_python_path(self):
+        return self.path_with('python', 'sh', 'dirname', 'env')
+
+    def test_it_gives_the_same_stdout_and_exit_code_as_the_script(self):
+        """AC-3."""
+        home = self.root / 'home'
+        home.mkdir()
+        for argv in (('ports', '--home', str(home)), ('nosuchcommand',)):
+            with self.subTest(argv):
+                code, out, _ = self.run_bin(*argv, path=self.with_python_path())
+                direct_code, direct_out, _ = self.run_direct(*argv)
+                self.assertEqual((code, out), (direct_code, direct_out))
+
+    def test_it_passes_every_argument_unchanged(self):
+        """AC-4: an argument with a space and one with a `'` reach the script as they are."""
+        home = self.root / "it's a b"
+        home.mkdir()
+        argv = ('ports', '--home', str(home))
+        self.assertEqual(self.run_bin(*argv, path=self.with_python_path()), self.run_direct(*argv))
+
+    def test_with_no_python_on_path_it_exits_non_zero_and_names_python(self):
+        """AC-5."""
+        code, out, err = self.run_bin('ports', path=self.path_with('sh', 'dirname', 'env'))
+        self.assertNotEqual(code, 0)
+        self.assertIn('python', err)

@@ -68,7 +68,7 @@ RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds t
 
 def note(lines, stream, text):
     """Add the output line `text` for `stream` ('out' or 'err') to the list `lines` (None drops it); the command
-    module anomaly_loop/backfill.py prints the list, in order: nothing under hosts/ prints."""
+    module anomaly_loop/backfill.py prints the list, in order: this module prints nothing."""
     if lines is not None:
         lines.append((stream, text))
 
@@ -617,7 +617,7 @@ def keep_failure(home, error, lines=None):
         pass
 
 
-def run_status(args, environ, lines=None):
+def run_status(args, environ, lines):
     """Add the status lines to `lines`, then mark the current failed records as seen (D-34): the write comes last,
     so a denied one (denied.routed in the command module) leaves the lines above it."""
     home = paths.resolve_home(args.home, environ)
@@ -636,7 +636,7 @@ def run_status(args, environ, lines=None):
     return 0
 
 
-def run_backfill(args, environ, lines=None):
+def run_backfill(args, environ, lines):
     home = paths.resolve_home(args.home, environ)
     try:
         return rebuild(args, environ, home, lines)
@@ -709,7 +709,7 @@ def commit_leftover(home, names=()):
     return observe.commit_home(home, left, f'chore({COMMIT_SCOPE}): backfill leftover files')
 
 
-def rebuild(args, environ, home, lines=None):
+def rebuild(args, environ, home, lines):
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
         raise paths.PathError(f'transcript folder not found: {projects}')

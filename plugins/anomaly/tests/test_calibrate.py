@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import errno
 import io
 import json
@@ -9,7 +10,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, calibrate, cli, constants, files, gitrepo, index, preflight, records, trends
+from anomaly_loop import (addenda, calibrate, cli, constants, files, gitrepo, hosts, index, preflight, records,
+                          trends)
+from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import (NOW, PLUGIN, GitFixture, assert_cli_error, context, metrics_row, run_cli, write_anomaly_with,
                             posix_terminal, write_build_skills_profile, write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -1056,13 +1059,17 @@ class FixCommandTest(CalibrateCase):
         self.assertEqual(self.anomaly('slow-check').status, 'fixed')
 
     def test_a_commit_that_grows_a_host_extra_skill_requires_a_budget(self):
-        self.declared('pilot-grow')
-        commit = self.plugin_commit('hosts/claude/skills/pilot/SKILL.md', *self.GROWS)
-        with self.assertRaises(records.RecordError) as refused:
-            self.call('fix', '--signature', 'pilot-grow', '--ref', commit)
-        self.assertIn('budget', str(refused.exception).lower())
-        code, _, err = self.cli('fix', '--signature', 'pilot-grow', '--ref', commit,
-                                '--budget', 'merges the old retry rule into the new one')
+        self.declared('extra-grow')
+        commit = self.plugin_commit('hosts/demo/skills/extra/SKILL.md', *self.GROWS)
+        spec = PackagingSpec(skills_dir='.demo/skills', agents_dir='.demo/agents',
+                             extra_skills_dirs=('hosts/demo/skills',))
+        demo = dataclasses.replace(hosts.HOSTS['antigravity'], packaging=spec)
+        with mock.patch.dict(hosts.HOSTS, {'demo': demo}):
+            with self.assertRaises(records.RecordError) as refused:
+                self.call('fix', '--signature', 'extra-grow', '--ref', commit)
+            self.assertIn('budget', str(refused.exception).lower())
+            code, _, err = self.cli('fix', '--signature', 'extra-grow', '--ref', commit,
+                                    '--budget', 'merges the old retry rule into the new one')
         self.assertEqual((code, err), (0, ''))
 
 
@@ -1810,7 +1817,7 @@ class VerifyCommitCountTest(CalibrateCase):
             self.repo.commit([path], f'feat: {relative}', FIX_DAY)
         self.repo.git('branch', 'side')
         change('anomaly_loop/calibrate.py', '# code\n')
-        change('hosts/claude/skills/pilot/SKILL.md', '# pilot\n')
+        change('hosts/claude/notes.md', '# notes\n')
         change('docs/reference.md', '# docs\n')
         self.repo.git('checkout', '-q', 'side')
         change('skills/calibrate/SKILL.md', 'c\n')

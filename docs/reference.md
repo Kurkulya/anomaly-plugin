@@ -48,8 +48,8 @@ Without installing the package, `python plugins/anomaly/scripts/anomaly.py <comm
 
 `anomaly host install <host> [--target <dir>] [--plugin-root <dir>]` (`plugins/anomaly/anomaly_loop/host_cmd.py`) installs host-ready skills and agents from the single canonical Markdown tree (`plugins/anomaly/{skills,agents}/`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (defaulting `--target` to your home directory `~` and `--plugin-root` to `CLAUDE_PLUGIN_ROOT` or the package root), following each host's `PackagingSpec` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py`:
 
-- **`claude`** (`hosts/claude/__init__.py`): installs into `.claude/skills/` and `.claude/agents/`, adds `pilot` via `extra_skills_dirs` (`plugins/anomaly/hosts/claude/skills/pilot/`), and preserves all frontmatter keys.
-- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, exclude `pilot`, and strip Claude-only keys named in `strip_frontmatter_keys`. Because non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), untrusted-read agents (`survey`, `ui-check`) rely on host tool sandboxing.
+- **`claude`** (`hosts/claude/__init__.py`): installs into `.claude/skills/` and `.claude/agents/` and preserves all frontmatter keys. It declares no `extra_skills_dirs`: Claude Code loads plugin skills only from `skills/` ([ADR-0065](adr/0065-remove-the-pilot-skill.md)).
+- **`antigravity`** (`hosts/antigravity/__init__.py`) and **`codex`** (`hosts/codex/__init__.py`): install core skills and agents into `.agents/skills/` and `.agents/agents/`, and strip Claude-only keys named in `strip_frontmatter_keys`. Because non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), untrusted-read agents (`survey`, `ui-check`) rely on host tool sandboxing.
 
 Unknown hosts or hosts without packaging directories (`generic`) exit 2 with an `anomaly:` error line.
 
@@ -64,7 +64,7 @@ claude plugin install anomaly@anomaly-local
 
 Inside a running session, run `/reload-plugins` (or start a new session). The four loop skills,
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
-listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:pilot` (Claude-only, from `plugins/anomaly/hosts/claude/skills/pilot/`), `anomaly:review`,
+listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
 `/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
@@ -92,8 +92,8 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 
 | Where / Flag | Precedence | Default |
 |---|---|---|
-| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | `~/.claude/anomaly` |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L92)) |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
@@ -423,9 +423,7 @@ name, a value other than `auto` or `ask`, or a line without a name (`high_cap:as
 the key line), stops `ports` with one `anomaly:` line that names it, its file, the seven names and
 the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
-with the user; interview, specify, slice and explore keep every stop. A conduct run that
-`anomaly:pilot` drives waits for your answer at each `outward_confirm` stop too; set it to `auto`
-to skip them.
+with the user; interview, specify, slice and explore keep every stop.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
 `user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
@@ -1683,14 +1681,12 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
   `"report_error"` with the error text, which names the file.
 - `clear_rule` (`missing`) is the last key of every action's object on `claude` when no allow rule of the
   repo's local settings file `.claude/settings.local.json` matches `mcp__ccd_session_mgmt__clear_session`,
-  the tool the Claude pilot clears a session with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
+  the tool a Claude session is cleared with (`conduct.clear_rule` delegating via `scans.clear_rule` to `hosts/claude/settings_scan.py`); with a matching rule, or on any non-Claude host (`getattr(active_host, 'settings_scan', None) is None`), `clear_rule` is omitted (`{}`). The repo is the folder that holds the unit's `.anomaly/` folder (`progress.start_folder`).
   On `claude`, a rule matches as `hosts/claude/settings_scan.py:allows_mcp_tool` reads it: the tool name, the server name
   `mcp__ccd_session_mgmt`, or a pattern with `*` after the literal prefix `mcp__ccd_session_mgmt__`
   that matches the whole tool name; a glob with no literal server prefix, such as `mcp__*` or `*`,
   matches nothing. Only the `permissions.allow` list of that one file is read (`local_allow_rules`):
-  no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.
-  The pilot reads the key at its start (see The pilot skill).
-- The action comes from the first rule that holds, in this order: the context at the limit or more,
+  no other settings file and no deny rule; a missing, unreadable or non-JSON file has no allow rule.- The action comes from the first rule that holds, in this order: the context at the limit or more,
   or with no `--context` the `fresh session` line; a
   ticket in progress (`ask_user`, `stop` is `in_progress`, and `reason` names every such ticket:
   confirm that no other session runs it, then resume it); no ticket left to do (`done` when `mr.md`
@@ -1733,10 +1729,10 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--home <dir>] [-
 
 ### Unattended runs
 
-The pilot needs the desktop app. To run a unit with no app and nobody watching, a shell loop can
+To run a unit with no app and nobody watching, a shell loop can
 start `claude --bg` on `/anomaly:conduct <unit>` again and again, and read `conduct next --json`
 (see Next step) between runs to decide whether to go on. The recipe is text only: no code of the
-plugin runs it. It sends no `pilot` argument, because a headless run shows no chip. Save the recipe
+plugin runs it. A headless run shows no chip, so conduct prints its kickoff text. Save the recipe
 as a file and run it with `sh <file>`: every `exit` in it would close an interactive shell.
 
 ```
@@ -1778,7 +1774,7 @@ while :; do
 done
 ```
 
-The first read differs from the later ones, as the pilot's start does (see The pilot skill): before
+The first read differs from the later ones: before
 any run, `wave`, `finish` with no `ready` field and `fresh_session` start one, since no conduct
 session is running yet. After a run, a `wave` or a `finish` with no `ready` field means that conduct
 ended where `conduct next` sees no stop (a red tip, a scope change, the ready gate): it runs its
@@ -1793,7 +1789,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
   broken call is never read as a finished run. Check by hand once that the id leaves
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
-- **Read.** `conduct next` runs with no `--context`, as the pilot does. The loop acts only on
+- **Read.** `conduct next` runs with no `--context`. The loop acts only on
   `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
   `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
@@ -1802,7 +1798,7 @@ Finish step in its own session, so starting it again would run Finish twice or b
   After a run they stop the loop and print the `reason`.
 - **Stop.** `ask_user` stops the loop and prints the `reason`. Nobody answers inside a `--bg`
   session, so you answer by opening the unit in a session of your own. A `ready: stale` field, on
-  `finish` or on that question, stops it too (see Next step), as it does the pilot. To be told, add your own
+  `finish` or on that question, stops it too (see Next step). To be told, add your own
   notifier after those `echo` lines (a desktop notification, a message, a mail); the plugin does
   not pick one. `done` ends the loop: ship's ready step ran on the tip, with or without an MR.
 - **Permissions.** A `--bg` session has nobody to answer a permission prompt, so everything the run
@@ -2082,7 +2078,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   (the sandbox) prints that the record is left to the harness sweep and still runs `-d`; any other
   failed `worktree remove` or a refused `-d` keeps the branch, prints git's reason and exits 2. With no target, one unit's error (an unreadable `mr.md` too) is
   its line (exit 2) and the next unit still runs. The remote branch is left to the repository's setting that deletes head branches.
-  `conduct` and `pilot` run it with no target at their start; `ship` runs it with the target when
+  `conduct` runs it with no target at its start; `ship` runs it with the target when
   you say the MR is merged.
 
 ## Benchmark
@@ -2224,7 +2220,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:990`](../plugins/anomaly/anomaly_loop/bench.py#L990), exit 2).
+([`bench.py:992`](../plugins/anomaly/anomaly_loop/bench.py#L992), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2600,7 +2596,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `--agent`), and it fails open: input that is not JSON, no `tool_input.command` and any error are an
   allow with no output. Input with no `agent_id` or that is not JSON is
   allowed by `scripts/anomaly.py:10` importing `anomaly_loop.hosts.claude.hooks` before any command module loads (`reads_subagent_bash` and `hook_text` in
-  `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, re-exported by `anomaly_loop/subagent_gate.py`); other input is read once and
+  `anomaly_loop/hosts/claude/hooks.py`, the one owner of that test, which `anomaly_loop/subagent_gate.py` reads through `reads`); other input is read once and
   passed on to the check. An unclosed quote ends the scan of the command, but a write before it still
   counts: `echo x > f 'oops` and a heredoc whose body holds an apostrophe are denied, `echo "a > b`
   is allowed. The exit code is always 0. A `tee`, `sed`,
@@ -3138,14 +3134,6 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
 The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
-## The pilot skill
-
-`anomaly:pilot` is a Claude-only skill (`plugins/anomaly/hosts/claude/skills/pilot/SKILL.md`, installed
-only for `claude`) that drives one work unit's conduct sessions to the ready gate in the Claude
-desktop app ([ADR-0036](adr/0036-pilot-session-drives-conduct-sessions.md)). It acts only on an
-explicit request from you. The rules are in
-[SKILL.md](../plugins/anomaly/hosts/claude/skills/pilot/SKILL.md).
-
 ## The architecture skill
 
 `anomaly:architecture` audits the repo in 7 areas against six principles, through a stack profile,
@@ -3203,7 +3191,7 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
   the seven actors loads (main window, runner, reviewer, implementer, fix, ui-check, helpers) are together within
   that actor's budget in `SkillFileTest.ACTOR_BUDGETS` in `tests/test_cli.py`, which names the actor,
   the budget, the new sum and the bytes over when one fails.
-- The `allowed-tools` of pipeline skills (`ALLOWED_TOOLS_SKILLS`, plus `hosts/claude/skills/pilot`) is
+- The `allowed-tools` of pipeline skills (`ALLOWED_TOOLS_SKILLS`) is
   the one CLI pattern, defined once as `CLI_COMMAND` and `CLI_PATTERN` in
   `plugins/anomaly/anomaly_loop/constants.py`; every CLI call in core skill and agent text invokes the
   standalone CLI without `--home` or `--data`, and is never chained.
@@ -3228,8 +3216,7 @@ under `plugins/anomaly/docs/`). They pass while those files do not exist. Once t
 - No plugin file edits a settings file or prints an allow rule: the plugin never changes your
   permissions. Only the files in `SETTINGS_NAMERS` (`tests/test_pipeline_files.py`) may name a
   settings file: `anomaly_loop/scans.py` and `anomaly_loop/hosts/claude/settings_scan.py` anywhere in
-  them, and `hosts/claude/skills/pilot/SKILL.md` for its one literal `.claude/settings.local.json`
-  ([ADR-0037](adr/0037-pilot-names-the-local-settings-file.md)).
+  them.
 - This reference (`docs/reference.md`) holds a `## Command line` section equal to what `tests/reference_commands.py`
   prints; the drift test in `tests/test_cli.py` checks it.
 - No core skill/agent doc or `docs/` file holds a `${…}` placeholder: CLI discovery uses

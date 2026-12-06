@@ -435,7 +435,7 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertEqual((found[ACTION], found.get(STOP)), (action, None if action == DONE else 'frontier'))
 
     def test_with_only_waiting_tickets_left_a_stale_ready_line_adds_ready_stale_to_the_frontier_question(self):
-        """D-56 Amended 2026-10-24: the same field as on `finish`, so the pilot ends there too; no line, no field."""
+        """D-56 Amended 2026-10-24: the same field as on `finish`, so a driver ends there too; no line, no field."""
         branch = f'feat/{self.UNIT}'
         older = self.commit_on(branch, 'one')
         self.commit_on(branch, 'two')

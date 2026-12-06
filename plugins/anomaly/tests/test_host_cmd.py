@@ -16,7 +16,6 @@ from anomaly_loop.hosts.base import PackagingSpec
 from tests.fixtures import PLUGIN, assert_cli_error, run_cli
 
 REPO_ROOT = PLUGIN.parent.parent
-PILOT_SKILL = PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md'
 CLAUDE_FRONTMATTER_KEYS = ('allowed-tools', 'tools', 'disallowedTools')
 
 
@@ -136,7 +135,6 @@ class HostInstallCommandTest(unittest.TestCase):
         skills_dir, agents_dir = self._installed_dirs(self.target, host_name)
         installed_skills = sorted(path.parent.name for path in skills_dir.glob('*/SKILL.md'))
         self.assertEqual(installed_skills, self._core_skill_names())
-        self.assertFalse((skills_dir / 'pilot').exists(), f'{host_name} install must exclude pilot')
 
         for rel in ('build/BRIEFS.md', 'review/BRIEFS.md', 'architecture/reference/principles.md'):
             src = PLUGIN / 'skills' / rel
@@ -168,14 +166,14 @@ class HostInstallCommandTest(unittest.TestCase):
                 self.assertEqual(dst_fields.get('description'), src_fields['description'])
                 self.assertEqual(dst_body.strip(), src_body.strip())
 
-    def test_install_claude_includes_core_skills_pilot_and_agents_preserving_frontmatter(self):
-        """AC-14: `anomaly host install claude --target <tmp>` installs core skills + pilot + agents, keeping Claude frontmatter."""
+    def test_install_claude_includes_core_skills_and_agents_preserving_frontmatter(self):
+        """AC-14: `anomaly host install claude --target <tmp>` installs core skills + agents, keeping Claude frontmatter."""
         code, _, err = run_cli('host', 'install', 'claude', '--target', str(self.target))
         self.assertEqual((code, err), (0, ''), err)
 
         skills_dir, agents_dir = self._installed_dirs(self.target, 'claude')
         installed_skills = sorted(path.parent.name for path in skills_dir.glob('*/SKILL.md'))
-        self.assertEqual(installed_skills, sorted([*self._core_skill_names(), 'pilot']))
+        self.assertEqual(installed_skills, self._core_skill_names())
 
         for rel in ('build/BRIEFS.md', 'review/BRIEFS.md'):
             self.assertTrue((skills_dir / rel).is_file(), f'missing sibling doc {rel}')
@@ -185,12 +183,6 @@ class HostInstallCommandTest(unittest.TestCase):
         self.assertEqual(build_dst[0].get('allowed-tools'), build_src[0]['allowed-tools'])
         self.assertEqual(build_dst[0].get('name'), 'build')
         self.assertEqual(build_dst[1].strip(), build_src[1].strip())
-
-        pilot_src = frontmatter.split(PILOT_SKILL.read_text(encoding='utf-8'))
-        pilot_dst = frontmatter.split((skills_dir / 'pilot' / 'SKILL.md').read_text(encoding='utf-8'))
-        self.assertEqual(pilot_dst[0].get('name'), 'pilot')
-        self.assertEqual(pilot_dst[0].get('allowed-tools'), pilot_src[0]['allowed-tools'])
-        self.assertEqual(pilot_dst[1].strip(), pilot_src[1].strip())
 
         self.assertEqual(sorted(path.name for path in agents_dir.glob('*.md')), self._agent_names())
         code_src = frontmatter.split((PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8'))
@@ -203,12 +195,12 @@ class HostInstallCommandTest(unittest.TestCase):
         self.assertEqual(ui_dst[0].get('tools'), ui_src[0]['tools'])
         self.assertEqual(ui_dst[1].strip(), ui_src[1].strip())
 
-    def test_install_antigravity_strips_claude_frontmatter_excludes_pilot_and_copies_sibling_docs(self):
-        """AC-14: `anomaly host install antigravity --target <tmp>` strips Claude frontmatter, excludes pilot, keeps sibling docs."""
+    def test_install_antigravity_strips_claude_frontmatter_and_copies_sibling_docs(self):
+        """AC-14: `anomaly host install antigravity --target <tmp>` strips Claude frontmatter, keeps sibling docs."""
         self._assert_stripped_install('antigravity')
 
-    def test_install_codex_strips_claude_frontmatter_excludes_pilot_and_installs_skills_and_agents(self):
-        """AC-14: `anomaly host install codex --target <tmp>` strips Claude frontmatter, excludes pilot, installs all skills/agents."""
+    def test_install_codex_strips_claude_frontmatter_and_installs_skills_and_agents(self):
+        """AC-14: `anomaly host install codex --target <tmp>` strips Claude frontmatter, installs all skills/agents."""
         self._assert_stripped_install('codex')
 
     def test_install_unknown_host_exits_2_with_anomaly_error(self):
@@ -314,6 +306,24 @@ class HostInstallCommandTest(unittest.TestCase):
         cli_res = run_cli('host', 'install', 'antigravity', '--target', '   ')
         assert_cli_error(self, cli_res, 'target')
 
+    def test_install_adds_skills_from_a_host_extra_skills_dir(self):
+        """A host's `extra_skills_dirs` entry installs its skill folders next to the core skills."""
+        plugin = self._make_mini_plugin()
+        extra = plugin / 'hosts' / 'antigravity' / 'skills' / 'extra'
+        extra.mkdir(parents=True)
+        (extra / 'SKILL.md').write_text('---\nname: extra\ndescription: e\n---\n\n# E\n', encoding='utf-8', newline='\n')
+        spec = PackagingSpec(skills_dir='.agents/skills', agents_dir='.agents/agents',
+                             extra_skills_dirs=('hosts/antigravity/skills',))
+        host = dataclasses.replace(hosts.HOSTS['antigravity'], packaging=spec)
+        with mock.patch.dict(hosts.HOSTS, {'antigravity': host}):
+            res = host_cmd.install_host('antigravity', target=self.target / 'out', plugin_root=plugin)
+        self.assertTrue((res.skills_dir / 'extra' / 'SKILL.md').is_file())
+        self.assertTrue((res.skills_dir / 'demo' / 'SKILL.md').is_file())
+
+    def test_claude_host_has_no_extra_skills_dir_because_claude_code_loads_only_skills(self):
+        """ADR-0065: Claude Code loads plugin skills only from `skills/`, so a host-only skill folder would ship unloaded."""
+        self.assertEqual(hosts.HOSTS['claude'].packaging.extra_skills_dirs, ())
+
     def test_install_cli_honors_plugin_root_option_and_env_fallback(self):
         """Fix 5: `anomaly host install` accepts `--plugin-root` overriding `CLAUDE_PLUGIN_ROOT` and falls back to env."""
         plugin = self._make_mini_plugin()
@@ -380,8 +390,10 @@ class HostInstallCommandTest(unittest.TestCase):
                         host_cmd.install_host('antigravity', target=dest, plugin_root=plugin)
 
         extra = plugin / 'hosts' / 'claude' / 'skills'
-        (extra / 'pilot').mkdir(parents=True)
-        (extra / 'pilot' / 'SKILL.md').write_text('---\nname: pilot\ndescription: p\n---\n\n# P\n', encoding='utf-8')
+        (extra / 'extra').mkdir(parents=True)
+        (extra / 'extra' / 'SKILL.md').write_text('---\nname: extra\ndescription: e\n---\n\n# E\n', encoding='utf-8')
+        extra_claude = dataclasses.replace(hosts.HOSTS['claude'], packaging=PackagingSpec(
+            skills_dir='.claude/skills', agents_dir='.claude/agents', extra_skills_dirs=('hosts/claude/skills',)))
         flagged_paths = [
             ('source entry', 'antigravity', plugin / 'skills' / 'demo'),
             ('source file', 'antigravity', plugin / 'skills' / 'demo' / 'asset.bin'),
@@ -392,7 +404,8 @@ class HostInstallCommandTest(unittest.TestCase):
         ]
         for label, host_name, flagged in flagged_paths:
             with self.subTest(symlink_case=label):
-                with mock.patch.object(host_cmd, '_is_link', side_effect=lambda p, target=flagged: p == target):
+                with mock.patch.dict(hosts.HOSTS, {'claude': extra_claude}), \
+                        mock.patch.object(host_cmd, '_is_link', side_effect=lambda p, target=flagged: p == target):
                     with self.assertRaises(paths.PathError):
                         host_cmd.install_host(host_name, target=dest, plugin_root=plugin)
 

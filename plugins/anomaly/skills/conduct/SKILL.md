@@ -67,7 +67,7 @@ anomaly preflight --repo <main>
 
 ## Chip mode
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, emit a chip (`spawn_task`) with the text; on plain CLI or with the argument `pilot`, print it as plain text with no chip. Never run `/clear`.
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, emit a chip (`spawn_task`) with the text; on plain CLI, print it as plain text with no chip. Never run `/clear`.
 
 ## Finish: `frontier` says the unit is finished
 

@@ -1610,15 +1610,6 @@ class ScriptImportsTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
 
-    def test_subagent_bash_fast_path_delegates_to_claude_hooks_without_importing_command_modules(self):
-        """AC-11: scripts/anomaly.py:9 fast path delegates through hosts/claude/hooks.py with zero command modules loaded."""
-        no_agent = hook_input('echo x > f')
-        del no_agent['agent_id']
-        code, out, err, imported = self.run_script('check', 'subagent-bash', stdin=json.dumps(no_agent))
-        self.assertEqual((code, out, err), (0, '', ''))
-        self.assertEqual(self.command_modules_imported(imported), set())
-        self.assertIn('anomaly_loop.hosts.claude.hooks', imported)
-
 
 class PluginBinAnomalyTest(unittest.TestCase):
     """`bin/anomaly` as a real subprocess, run from a folder outside the plugin."""

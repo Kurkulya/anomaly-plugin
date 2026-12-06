@@ -217,6 +217,10 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
+        if urllib.parse.urlsplit(req.full_url).scheme == 'https' and urllib.parse.urlsplit(target).scheme != 'https':
+            if fp is not None:
+                fp.close()
+            raise FetchError(f'redirect from https to {urllib.parse.urlsplit(target).scheme or "no scheme"}: refused')
         try:
             ips = validate_url(target)
         except FetchError:

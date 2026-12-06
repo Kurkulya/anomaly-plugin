@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import types
 import unittest
@@ -10,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, ports, records, worklog
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -660,6 +661,13 @@ class CliTest(unittest.TestCase):
 
     def rows(self):
         return [json.loads(line) for line in (self.home / 'metrics.jsonl').read_text(encoding='utf-8').splitlines()]
+
+    def test_main_makes_stdout_utf8_so_a_pip_installed_anomaly_prints_non_ascii_into_a_pipe(self):
+        """The `anomaly` entry point of pyproject.toml calls `cli.main` directly, not scripts/anomaly.py."""
+        piped = io.TextIOWrapper(io.BytesIO(), encoding='ascii')
+        with mock.patch.object(sys, 'stdout', piped), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(['no-such-command']), 2)
+        self.assertEqual(piped.encoding, 'utf-8')
 
     def test_durable_output_goes_to_home_and_throwaway_state_to_data(self):
         code, _, _ = self.measure()
@@ -1650,29 +1658,6 @@ class ConductSkillTest(unittest.TestCase):
                             'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool on a Merge step 3 conflict after git merge --abort')
 
 
-class PilotSkillTest(unittest.TestCase):
-    """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""
-    SKILL = PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md'
-
-    def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
-        assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
-
-    def test_the_start_runs_conduct_next_before_mr_cleanup(self):
-        """Ticket 06 review: cleanup first would delete a merged unit's branch, and `conduct next` would then read
-        its `Ready:` line as stale instead of done."""
-        start = self.SKILL.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence(self, rule_sentences(start), [re.escape('`conduct next`') + r'[^.;]*' + re.escape('`mr cleanup`')],
-                            'no Start sentence runs `conduct next` before `mr cleanup`')
-
-    def test_the_start_shows_the_mr_cleanup_lines_and_its_exit_code_never_stops_the_start(self):
-        """Time-levers finish, D-31: the next start retries a failed cleanup."""
-        assert_start_shows_mr_cleanup_lines(self, self.SKILL.read_text(encoding='utf-8'))
-
-    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
-        """Loop-skill rules ticket 14, AC-26, D-35."""
-        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
-
-
 class MeasureSkillTest(unittest.TestCase):
     """Loop-skill rules ticket 14 (AC-26, D-35 and its Amended line): measure carries the explain-before-a-decision
     rule as a plain rule. Key words inside one sentence of `rule_sentences`."""
@@ -2633,15 +2618,6 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/conduct/SKILL.md'), [r'log add', r'fresh session', r'\byes\b', r"step 16"],
                  'no conduct sentence writes the fresh session log line after the yes and before step 16')
 
-    def test_the_pilot_runs_conduct_next_with_json_and_never_passes_context_and_never_reads_mr_md(self):
-        """The pilot's `conduct next` call has no `--context` (conduct next would ignore the fresh session line); D-56: `conduct next` is the one reader of `Ready:`."""
-        calls = self.cli_lines('hosts/claude/skills/pilot/SKILL.md', 'conduct next')
-        self.assertTrue(calls and all('--json' in line and '--context' not in line for line in calls), calls)
-        sentences = self.sentences('hosts/claude/skills/pilot/SKILL.md')
-        self.one(sentences, [r'never pass --context'], 'no pilot sentence says never to pass --context')
-        self.one(sentences, [r'conduct next', r'act on its action'], 'no pilot sentence acts on the action of conduct next')
-        self.assertFalse([s for s in sentences if 'mr.md' in s.lower()], 'a pilot sentence names mr.md')
-
     def test_conduct_runs_measure_quiet_once_then_prints_the_report_of_conduct_next_with_no_conduct_status_call_and_a_nonzero_exit_stops_nothing(self):
         lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
         self.assertEqual(len(lines), 1, lines)
@@ -2988,7 +2964,7 @@ class OwnTerminalLineSkillTest(unittest.TestCase):
         self.check('setup', (r'\bsandbox denied\b',))
 
 
-class AgentHardeningAndPilotQuarantineTest(unittest.TestCase):
+class AgentHardeningTest(unittest.TestCase):
     """AC-3, D-9 (ADR-0055): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
 
     def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
@@ -3023,17 +2999,6 @@ class AgentHardeningAndPilotQuarantineTest(unittest.TestCase):
             # ADR-0059 supersedes the ui-check half of ADR-0055 D-9: explicit tools allowlist (no Edit, no inherited connectors).
             self.assertIn('tools', ui_fields, 'agents/ui-check.md must declare an explicit tools allowlist (ADR-0059)')
             self.assertNotIn('Edit', tool_set(ui_fields, 'tools'), 'agents/ui-check.md must not allow Edit')
-
-    def test_pilot_skill_lives_under_claude_host_outside_core_skills(self):
-        """AC-3, D-9, Amended 2026-11-30: skills/pilot/ lives under plugins/anomaly/hosts/claude/skills/pilot/SKILL.md, outside core skills and STAGE_PORTS."""
-        with self.subTest('moved to hosts/claude/skills/pilot'):
-            self.assertTrue((PLUGIN / 'hosts' / 'claude' / 'skills' / 'pilot' / 'SKILL.md').is_file())
-        with self.subTest('removed from core skills'):
-            self.assertFalse((PLUGIN / 'skills' / 'pilot').exists())
-            core_skills = {path.parent.name for path in sorted((PLUGIN / 'skills').glob('*/SKILL.md'))}
-            self.assertNotIn('pilot', core_skills)
-        with self.subTest('removed from ports.STAGE_PORTS'):
-            self.assertNotIn('pilot', ports.STAGE_PORTS)
 
 
 class RemovedCommandsTest(unittest.TestCase):

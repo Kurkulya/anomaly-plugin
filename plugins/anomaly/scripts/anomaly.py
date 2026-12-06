@@ -13,7 +13,6 @@ def run():
             return 0
         sys.stdin = io.StringIO(text)   # the input read once, passed on to the check
     from anomaly_loop import cli
-    sys.stdout.reconfigure(encoding='utf-8')
     return cli.main()
 
 

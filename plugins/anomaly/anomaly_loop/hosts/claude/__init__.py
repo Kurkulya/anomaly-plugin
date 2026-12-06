@@ -30,7 +30,7 @@ class ClaudeHost:
     packaging: PackagingSpec = PackagingSpec(
         skills_dir='.claude/skills',
         agents_dir='.claude/agents',
-        extra_skills_dirs=('hosts/claude/skills',),
+        extra_skills_dirs=(),
     )
     hooks: HooksSpec = hooks.HOOKS
     transcript: TranscriptImporter = ClaudeTranscriptImporter()

@@ -183,9 +183,9 @@ def run_add(args, environ):
     check_mode(args.stage, args.mode)
     bytes_total = None if args.docs is None else doc_bytes(args.docs)
     data = paths.resolve_data(args.data, environ, home)
-    start_path = None if data is None else data / WORKLOG_START_FILE
+    start_path = data / WORKLOG_START_FILE
     key = unit_key(args.feature, args.stage, args.ticket)
-    started = None if start_path is None else started_at(files.load_lines(start_path), key)
+    started = started_at(files.load_lines(start_path), key)
     ended = now_text(args)
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,

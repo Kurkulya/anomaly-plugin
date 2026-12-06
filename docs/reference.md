@@ -711,7 +711,7 @@ session transcripts, outside the sandbox: one `work-units.jsonl` row per denied 
 `call` id) and each denied observe batch. The plugin runs it with `measure` at session start and
 resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
 row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
-[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py); the reasons are in
+[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). That module holds the Claude logic (transcript reading, row rebuild) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
 [ADR-0061](adr/0061-sandboxed-records-backfill-from-transcripts.md). `--projects` sets the
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
@@ -2849,7 +2849,9 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `hosts/claude/hooks.py:20-24` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
-  relays `waiting: <agent ids> <why>` via `SendMessage` to that runner), then the addenda of the
+  relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names
+  `EnterWorktree` and `ExitWorktree` as the claude host's enter-worktree and exit-worktree tools, so
+  the skill text stays host-neutral), then the addenda of the
   skill named by the stage and of the agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the
   work-unit line (the file is never rewritten), so one start measures one `add`: two starts in a row

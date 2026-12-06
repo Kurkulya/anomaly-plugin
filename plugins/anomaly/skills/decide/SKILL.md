@@ -1,7 +1,7 @@
 ---
 name: decide
 description: Recommends one option for a choice, stress-tested. When a choice has open options, suggest it in one line; start only after the user's yes. A vendor comparison with a decision matrix and terms or registry proofs is research.
-allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)
+allowed-tools: Bash(anomaly *)
 ---
 
 # decide
@@ -13,13 +13,13 @@ all 3 stress lenses. The lens rules are in the `anomaly:stress` agent; this file
 
 ## The CLI calls
 
-One plain command each, exactly in this form: no chains, inline code, pipe into an interpreter, heredoc or redirection. Free text goes in single quotes; write a ' as ’. No `python`: try `python3`. Leave `--home` as written; unfilled, it falls back to the default home. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`.
+One plain command each, in this exact form: no chains, inline code, pipes into an interpreter, heredocs, or redirection. Free text goes in single quotes; write `'` as `’`. Omit `--session` when the host env sets it; otherwise pass the token from `SessionStart` or `worklog start`'s `session:` line. `<unit folder>` is `.anomaly/<unit>/` in `<checkout>`.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog start <unit> decide --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" ports --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" preflight --home '${user_config.home}' --repo <checkout>
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <unit> --stage decide --session ${CLAUDE_SESSION_ID} --docs <unit folder> --home '${user_config.home}'
+anomaly worklog start <unit> decide
+anomaly ports --repo <checkout>
+anomaly preflight --repo <checkout>
+anomaly worklog add --feature <unit> --stage decide --session <session-id> --docs <unit folder>
 ```
 
 **Paths.** `<checkout>` is the root of the repo the choice is for (ask when the session is not in
@@ -39,10 +39,10 @@ command for the path: in a worktree `.git` is a file.
    the topics with their questions. Give each topic its file number in the brief (the next free numbers after the brief) before the dispatch, so parallel agents never pick the same one.
    In light mode the brief gives the one agent one file for all its topics, as topic 1.
 3. **Research.** Dispatch `anomaly:survey` agents in parallel, in one message (`survey` role: model, effort if set): exactly 1 in light mode, one per topic in full mode.
-   The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N and write only `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` (the path the brief names for topic N), then reply in 8 lines. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. [AC-22, D-18] A `blocked:` reply from an agent stops this step: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work. [AC-16, D-5]
+   The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N (read-only: return the full findings for `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` so the main session writes only that file), ending with an 8-line summary. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. A `blocked:` reply from an agent stops this step: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
    In full mode the main session may run `anomaly:research` for a vendor-shaped topic instead of a survey agent, with one line to the user that says so. Done when every topic file the brief named exists, or, for a topic handed to research, its decision matrix.
 4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files and the latest `research/NN-decision-matrix*.md` for a topic handed to research, before any stress dispatch.
-   Before it advises where code lives, it reads the ADRs of `<checkout>` with Glob and Read, never from memory. [AC-47]
+   Before it advises where code lives, it reads the ADRs of `<checkout>` with Glob and Read, never from memory.
 5. **Stress.** Dispatch `anomaly:stress` (`stress` role: model, effort if set) with one lens each, and pass the lens, the path of `decide/NN-draft.md`, `<checkout>` and a word limit.
    In light mode run only `redteam`.
    In full mode run `redteam`, `premortem` and `blindspots` in parallel, in one message.

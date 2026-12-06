@@ -1,4 +1,7 @@
+import io
 import json
+import os
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -152,10 +155,16 @@ class NudgeCommandTest(NudgeCase):
         later = datetime(2026, 10, 12, 9, tzinfo=timezone.utc)
         self.assertIn('systemMessage', json.loads(self.run_nudge(later)[1]))
 
-    def test_without_a_data_folder_it_stops_with_the_usual_error(self):
-        code, out, err = run_cli('nudge', '--home', str(self.home), now=NOW)
-        self.assertEqual((code, out), (2, ''))
-        self.assertTrue(err.startswith('anomaly: no data folder'))
+    def test_without_a_data_folder_it_uses_os_cache_outside_home(self):
+        self.add('big', 2, 2)
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, out, err = run_cli('nudge', '--home', str(self.home), environ=environ, now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('systemMessage', json.loads(out))
+        self.assertTrue((expected_data / constants.NUDGE_MARKER_FILE).is_file())
+        self.assertFalse((self.home / constants.NUDGE_MARKER_FILE).exists())
 
     def test_a_broken_anomaly_file_is_reported_once_a_week_not_at_every_startup(self):
         broken = self.home / 'anomalies' / 'broken.md'
@@ -181,6 +190,74 @@ class NudgeCommandTest(NudgeCase):
         before = sorted(p.name for p in self.home.rglob('*'))
         self.run_nudge()
         self.assertEqual(sorted(p.name for p in self.home.rglob('*')), before)
+
+    def test_on_claude_nudge_injects_session_id_from_hook_stdin_alongside_system_message(self):
+        """AC-11, D-7: on Claude, SessionStart stdin JSON injects `anomaly session: <uuid>` alongside systemMessage."""
+        self.add('big', 2, 2)
+        with mock.patch('sys.stdin', io.StringIO(json.dumps({'session_id': SID}))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(out.splitlines()), 1, out)
+        payload = json.loads(out)
+        self.assertIn('systemMessage', payload)
+        self.assertIn('1 open problem', payload['systemMessage'])
+        hook_out = payload.get('hookSpecificOutput')
+        self.assertIsInstance(hook_out, dict, payload)
+        self.assertEqual(hook_out.get('hookEventName'), 'SessionStart')
+        self.assertIn(f'anomaly session: {SID}', hook_out.get('additionalContext', ''))
+
+    def test_on_claude_session_id_is_injected_even_without_nudge_and_skipped_on_non_claude_hosts(self):
+        """AC-11, D-7: SessionStart injects session id even when no weekly nudge fires; empty stdin and non-Claude hosts emit no SessionStart hook output."""
+        self.add('small', 1, 1)
+        with mock.patch('sys.stdin', io.StringIO(json.dumps({'session_id': SID}))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        payload = json.loads(out)
+        self.assertNotIn('systemMessage', payload)
+        hook_out = payload.get('hookSpecificOutput')
+        self.assertIsInstance(hook_out, dict, payload)
+        self.assertEqual(hook_out.get('hookEventName'), 'SessionStart')
+        self.assertIn(f'anomaly session: {SID}', hook_out.get('additionalContext', ''))
+
+        with mock.patch('sys.stdin', io.StringIO('')):
+            self.assertEqual(run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW), (0, '', ''))
+
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host), mock.patch('sys.stdin', io.StringIO(json.dumps({'session_id': SID}))):
+                code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                         '--host', host, now=NOW)
+                self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_parse_session_id_rejects_invalid_values_and_deep_json(self):
+        from anomaly_loop.hosts.claude import hooks as claude_hooks
+        self.assertEqual(claude_hooks.parse_session_id(json.dumps({'session_id': SID})), SID)
+        self.assertEqual(claude_hooks.parse_session_id(json.dumps({'session_id': 'a._:-9'})), 'a._:-9')
+        for bad in ('', ' ', 'has space', 'line1\nline2', 'trailing\n', '-leading-dash', 'x' * 81, 'bad/char', 'a;b'):
+            with self.subTest(session_id=bad):
+                self.assertIsNone(claude_hooks.parse_session_id(json.dumps({'session_id': bad})))
+        self.assertIsNone(claude_hooks.parse_session_id('[' * 2000 + ']' * 2000))
+
+    def test_read_stdin_handles_idle_pipe_and_piped_session_id_json(self):
+        r_fd, w_fd = os.pipe()
+        try:
+            with os.fdopen(r_fd, 'r', encoding='utf-8') as reader:
+                self.assertEqual(nudge._read_stdin(reader), '')
+        finally:
+            os.close(w_fd)
+
+        r_fd, w_fd = os.pipe()
+        with os.fdopen(w_fd, 'w', encoding='utf-8') as writer:
+            writer.write(json.dumps({'session_id': SID}))
+        with os.fdopen(r_fd, 'r', encoding='utf-8') as reader:
+            with mock.patch('sys.stdin', reader):
+                code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                         '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        payload = json.loads(out)
+        self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
 
 
 class BackfillLineTest(NudgeCase):
@@ -291,7 +368,7 @@ class BackfillLineTest(NudgeCase):
     def test_a_denied_read_of_the_status_prints_the_weekly_line_alone_or_nothing(self):
         """No AC covers it (ticket 04 fix round 2, D-38): the read of the status file raises; the nudge still exits 0."""
         self.add('big', 2, 2)
-        with mock.patch('anomaly_loop.backfill.load_status', side_effect=OSError(13, 'Permission denied')):
+        with mock.patch('anomaly_loop.hosts.claude.backfill.load_status', side_effect=OSError(13, 'Permission denied')):
             self.assertEqual(self.message(), f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
             self.assertIsNone(self.message())
 
@@ -308,18 +385,16 @@ class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
-    def test_the_nudge_runs_at_startup_the_measure_and_backfill_runs_at_startup_and_resume_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
-        """AC-20: the nudge handler is unchanged and alone in the startup group; the second group, matcher
-        `startup|resume`, runs measure then backfill (AC-1, AC-3, AC-10, D-9 Amended); the PreToolUse group
-        is the subagent Bash check. AC-2: no SessionEnd key."""
+    def test_one_startup_resume_group_runs_nudge_measure_and_backfill_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
+        """AC-20, AC-11, D-7: SessionStart runs on startup|resume for session-id injection and weekly nudge alongside measure; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart'])
         self.assertIn('measure', self.config['description'])
-        self.assertEqual([group['matcher'] for group in groups], ['startup', 'startup|resume'])
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]['matcher'], 'startup|resume')
         handlers = groups[0]['hooks']
-        self.assertEqual(len(handlers), 1)
+        self.assertEqual(len(handlers), 3)
         self.assertEqual(handlers[0]['type'], 'command')
-        self.assertEqual(len(groups[1]['hooks']), 2)
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)
         self.assertEqual(checks[0]['matcher'], 'Bash')
@@ -332,13 +407,16 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'nudge'])
         self.assertLessEqual(handler['timeout'], 30)
         self.assertNotIn('async', handler)
-        self.assertEqual(len(self.config['hooks']['SessionStart']), 2)
-        measure, backfill = self.config['hooks']['SessionStart'][1]['hooks']
-        for handler, command in ((measure, 'measure'), (backfill, 'backfill')):
-            self.assertEqual(handler['type'], 'command')
-            self.assertEqual(handler['command'], 'python')
-            self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', command, '--quiet'])
-            self.assertIs(handler['async'], True)
+        measure = self.config['hooks']['SessionStart'][0]['hooks'][1]
+        self.assertEqual(measure['type'], 'command')
+        self.assertEqual(measure['command'], 'python')
+        self.assertEqual(measure['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'measure', '--quiet'])
+        self.assertIs(measure['async'], True)
+        backfill = self.config['hooks']['SessionStart'][0]['hooks'][2]
+        self.assertEqual(backfill['type'], 'command')
+        self.assertEqual(backfill['command'], 'python')
+        self.assertEqual(backfill['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'backfill', '--quiet'])
+        self.assertIs(backfill['async'], True)
         check = self.config['hooks']['PreToolUse'][0]['hooks'][0]
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])

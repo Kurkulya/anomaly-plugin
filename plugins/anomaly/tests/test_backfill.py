@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import backfill, constants, denied as denied_route, metrics, records
+from anomaly_loop import constants, denied as denied_route, metrics, records
+from anomaly_loop.hosts.claude import backfill
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
 
@@ -882,7 +883,7 @@ class StatusTest(BackfillCase):
         """The failure is stored inside the lock; the reason of an OSError holds no path."""
         self.session(self.rebuilt_call())
         secret = str(self.root / 'secret-file')
-        with mock.patch('anomaly_loop.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
+        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error', secret)):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         lines = self.status_lines()
@@ -974,6 +975,17 @@ class StatusTest(BackfillCase):
         self.assertEqual((code, out), (0, ''))
         self.assertIn('commit: failed', err)
         self.assertTrue(self.status_lines()[0].startswith(self.FAILED + 'commit failed'))
+
+    def test_a_run_that_raises_still_prints_the_lines_it_gathered_before_the_error_line(self):
+        """The failed `since` commit is named on stderr, then the error line follows, with exit 2."""
+        repo = self.use_repo_home()
+        (repo.root / '.git' / 'index.lock').write_text('', encoding='utf-8')
+        self.session(self.rebuilt_call())
+        with mock.patch('anomaly_loop.hosts.claude.backfill.rebuilt_rows', side_effect=OSError(5, 'Input/output error')):
+            code, _, err = self.backfill()
+        self.assertEqual(code, 2)
+        self.assertIn('commit: failed', err)
+        self.assertTrue(err.splitlines()[-1].startswith('anomaly:'))
 
     def test_a_status_commit_that_failed_is_retried_by_the_next_run(self):
         """The status file is committed when it is written or still modified: here the second run writes nothing."""

@@ -9,7 +9,7 @@ METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
     leaves the new coverage out (ADR-0013). Registered here only, not a digest trend;
   - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
     tickets of the work-unit `build` lines the session wrote (a build line is written after the
-    merge), by the rule of `worklog report` (worklog.merged_tickets): a repeated build of a ticket
+    merge), by the rule of `worklog.merged_tickets`: a repeated build of a ticket
     counts once, and a light-path build in a unit with no ticket number counts as one. By the
     statistic of active minutes. A session with no merged ticket has no value: it is left out, never
     read as 0. Registered here only, not a digest trend;
@@ -125,12 +125,22 @@ def row_metric(measure):
 def weighted_without_security(row):
     """A row's weighted tokens less the security reviewer's entry in `tokens_by_agent` (keyed by the
     transcript's attributionAgent); a row without that entry, or without the table, keeps its whole
-    weighted tokens: measure writes the table on every row, so no entry means no security tokens."""
+    weighted tokens: measure writes the table on every row, so no entry means no security tokens.
+    An explicit `None` capability value stays unobserved (None)."""
     total = trends.weighted_tokens(row)
+    if total is None:
+        return None
+    if 'tokens_by_agent' in row and row['tokens_by_agent'] is None:
+        return None
     table = row.get('tokens_by_agent')
-    bucket = table.get(SECURITY_REVIEWER) if isinstance(table, dict) else None
-    security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
-    return None if total is None else total - (security or 0)
+    if isinstance(table, dict) and SECURITY_REVIEWER in table:
+        bucket = table[SECURITY_REVIEWER]
+        if bucket is None or (isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None):
+            return None
+        security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
+    else:
+        security = None
+    return total - (security or 0)
 
 
 def merged_by_session(home):

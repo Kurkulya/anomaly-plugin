@@ -1,7 +1,7 @@
 """docs scan: three checks of the docs audit that need no judgment, from the tracked files of a repository: an ADR
 whose revisit date has passed, a deferral note without an owner and a revisit date, and a path in a `CLAUDE.md`
-that no longer exists. The other two checks of the audit (a commit that decided something no ADR records, an ADR
-claim the code has moved away from) are the docs agent's, not this command's.
+or `AGENTS.md` that no longer exists. The other two checks of the audit (a commit that decided something no ADR
+records, an ADR claim the code has moved away from) are the docs agent's, not this command's.
 
   docs scan <range> [--repo DIR] [--home DIR]    print the findings, one line each; nothing is written
 
@@ -23,7 +23,7 @@ repository-relative `path:line`:
   `1. `, also with a `[ ]` or `[x]` box); a mention in the middle of code or of a sentence is not reported,
   nor is the word followed by `(<`. A key whose date is not a real date counts as no key. `todo-overdue`: a
   key with a real date before today, wherever it stands in the line.
-- `dead-path`: in a tracked `CLAUDE.md`, a path claim that is not live. It is live when it is at or under a unit
+- `dead-path`: in a tracked `CLAUDE.md` or `AGENTS.md` (constants.INSTRUCTION_FILES), a path claim that is not live. It is live when it is at or under a unit
   home folder (check.OWNER_HOME_DIRS: `.anomaly`; local work units, so a clone has none), or exists
   beside that file or at the repo root, or when git ignores it (an ignored folder, such as a local work-unit folder, exists
   in one checkout only, so it is live on or off disk), or when a tracked file or folder is the claim or ends
@@ -40,7 +40,7 @@ import re
 from datetime import date
 from typing import NamedTuple
 
-from . import check, gitrepo, paths, ports, risk
+from . import check, constants, gitrepo, paths, ports, risk
 from .files import RecordError, read_input
 from .records import is_date
 
@@ -55,7 +55,6 @@ PLACEHOLDER_KEY = '(<'   # the deferral word followed by this is the key shape w
 ADR_NUMBER = '[0-9][0-9][0-9][0-9]'
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 REVISIT_BY = re.compile(r'Revisit-by:\s*(\d{4}-\d{2}-\d{2})')
-CLAUDE_FILE = 'CLAUDE.md'
 FENCE = re.compile(r'\s*(?:```|~~~)')
 SPAN = re.compile(r'`([^`]+)`')
 LINK = re.compile(r'\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)')
@@ -158,7 +157,7 @@ def exists(repo, folder, tracked, target):
         return True   # a local work-unit folder: a clone has none of them
     try:
         if any((base / clean).exists() or is_ignored(repo, base / clean, target.endswith('/'))
-               for base in dict.fromkeys((folder, repo))):   # one base for a CLAUDE.md at the root
+               for base in dict.fromkeys((folder, repo))):   # one base for an instruction file at the root
             return True
         if '.' not in clean and not (any((base / first).exists() for base in (folder, repo))
                                      or tracked_match(tracked, first)):
@@ -216,7 +215,7 @@ def scan(repo, adr_folder, today):
             findings += adr_findings(path, lines, today)
         if path in tracked:
             findings += deferral_findings(path, lines, today)
-            if path.rsplit('/', 1)[-1] == CLAUDE_FILE:
+            if path.rsplit('/', 1)[-1] in constants.INSTRUCTION_FILES:
                 findings += dead_path_findings(repo, path, lines, tracked)
     return sorted(set(findings), key=lambda finding: (finding.path, finding.line, finding.kind))
 
@@ -226,7 +225,7 @@ def register(commands, common):
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     scan_command = actions.add_parser('scan', parents=[common],
                                       help='print the overdue ADRs, the unkeyed deferral notes and the dead paths of '
-                                           'CLAUDE.md files; exit 1 on a finding in a file the range changes')
+                                           'CLAUDE.md and AGENTS.md files; exit 1 on a finding in a file the range changes')
     scan_command.add_argument('range', metavar='range', help='A..B or A...B: commit ids, branches or tags')
     scan_command.add_argument('--repo', help=gitrepo.REPO_HELP)
     scan_command.set_defaults(handler=run_scan)

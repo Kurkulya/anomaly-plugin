@@ -9,12 +9,13 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, worklog
+from anomaly_loop import addenda, cli, privacy, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -29,6 +30,9 @@ class WorklogCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {'HOME': tmp.name, 'USERPROFILE': tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.root = Path(tmp.name).resolve()
         self.home = self.root / 'home'
         self.data = self.root / 'data'
@@ -65,13 +69,18 @@ class WorklogCase(unittest.TestCase):
 
 
 class RegistryTest(WorklogCase):
-    def test_worklog_is_registered_once_with_the_add_report_and_start_actions(self):
+    def test_worklog_is_registered_once_with_the_add_and_start_actions_only(self):
+        """AC-1 (D-9): `worklog report` is removed."""
         self.assertEqual(cli.COMMANDS.count('worklog'), 1)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['worklog', '--help'], environ={})
-        self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
-                         ['add', 'report', 'start'])
+        with self.subTest('help'):
+            self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
+                             ['add', 'start'])
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('worklog', 'report', 'a-unit', '--home', str(self.home)),
+                             'invalid choice', 'report')
 
     def test_a_missing_action_is_a_usage_error_on_one_line(self):
         assert_cli_error(self, run_cli('worklog', '--home', str(self.home)))
@@ -164,11 +173,42 @@ class StartTest(WorklogCase):
               "name a better way when one exists; a fact request needs none.")
 
     def test_start_prints_the_start_line_then_the_asking_line_and_writes_only_in_the_data_folder(self):
-        """AC-32: the asking rule is the second line, right after `start:`."""
+        """AC-32, AC-7, AC-11: asking is right after `start:`, followed by fallback `session:` when no session env var is set, plus Claude start notes on default host."""
         out = self.start_ok('workflow-build', 'build')
-        self.assertEqual(out, ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
+        self.assertEqual(out[:2], ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
+        self.assertRegex(out[2], r'^session: \S+$')
+        privacy.check_file_token('worklog', 'session', out[2].split(' ', 1)[1])
+        self.assertTrue(any('SubagentHandback' in line for line in out[3:]), out)
         self.assertTrue(any(path.is_file() for path in self.records))
         self.assertFalse(self.home.exists())
+
+    def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
+        """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build/review."""
+        import importlib
+        importlib.import_module('anomaly_loop.hosts.claude.hooks')
+        worklog_src = Path(worklog.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('SubagentHandback', worklog_src)
+
+        build_out = '\n'.join(self.start_ok('workflow-build', 'build', extra=('--host', 'claude')))
+        self.assertIn('SubagentHandback', build_out)
+        conduct_out = '\n'.join(self.start_ok('workflow-build', 'conduct', extra=('--host', 'claude')))
+        self.assertIn('waiting:', conduct_out)
+        self.assertIn('EnterWorktree', conduct_out)
+        self.assertIn('ExitWorktree', conduct_out)
+        observe_out = '\n'.join(self.start_ok('workflow-build', 'observe', extra=('--host', 'claude')))
+        self.assertNotIn('SubagentHandback', observe_out)
+        self.assertNotIn('waiting:', observe_out)
+
+        for host in ('antigravity', 'generic'):
+            for stage in ('build', 'conduct'):
+                with self.subTest(host=host, stage=stage):
+                    lines = self.start_ok('workflow-build', stage, extra=('--host', host))
+                    self.assertEqual(len(lines), 3, lines)
+                    joined = '\n'.join(lines)
+                    self.assertNotIn('SubagentHandback', joined)
+                    self.assertNotIn('waiting:', joined)
+                    self.assertNotIn('EnterWorktree', joined)
+                    self.assertNotIn('ExitWorktree', joined)
 
     def test_start_prints_the_addendum_of_the_skill_the_stage_names_after_its_start_line(self):
         """AC-11: the stage is the skill name; the header and the agent block are in test_addenda.py."""
@@ -219,7 +259,7 @@ class StartTest(WorklogCase):
         """`worklog.run_start` with the data-folder write raising `error` and `sys.platform` as `platform`;
         returns (exit code, stdout lines)."""
         args = argparse.Namespace(home=str(self.home), data=str(self.data), key='workflow-build', stage='build',
-                                  ticket=None, now=EARLIER)
+                                  ticket=None, host=None, now=EARLIER)
         out = io.StringIO()
         with mock.patch('anomaly_loop.worklog.files.append_line', side_effect=error), \
                 mock.patch('sys.platform', platform), contextlib.redirect_stdout(out):
@@ -349,11 +389,21 @@ class StartTest(WorklogCase):
                                        '--data', str(self.data)), '--at')
         self.assertFalse(self.path.exists())
 
-    def test_start_needs_a_data_folder_outside_home(self):
-        assert_cli_error(self, run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home)), 'data')
+    def test_start_uses_os_cache_by_default_and_refuses_data_inside_home(self):
+        cache_root = self.root / 'cache'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        code, out, err = run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home),
+                                 environ=environ, now=EARLIER)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue((expected_data / 'worklog-starts.jsonl').is_file())
         assert_cli_error(self, run_cli('worklog', 'start', 'a', 'build', '--home', str(self.home),
                                        '--data', str(self.home / 'data')), 'home')
         self.assertFalse(self.home.exists())
+        code, out, err = run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
+                                 '--home', str(self.home), environ=environ, now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines()[0]['started'], '2026-10-04 09:30')
 
     def test_start_needs_a_key_and_a_stage(self):
         assert_cli_error(self, run_cli('worklog', 'start', '--home', str(self.home), '--data', str(self.data)))
@@ -519,7 +569,7 @@ def number_in(text, number):
 
 
 class ReportCase(WorklogCase):
-    """AC-4 to AC-9: `worklog report <work unit>` joins `work-units.jsonl` with `metrics.jsonl` by session.
+    """Shared fixture for `worklog.read_report` / `worklog.cost_line` (used by `conduct next`, `progress`, and `digest`).
 
     The fixture unit `track-f` has three merged tickets (a `build` line each: 01, 02, 03), a ticket that was only
     reviewed (04, so not merged), five sessions and three lines without a start. Session values: alpha 900,
@@ -562,101 +612,58 @@ class ReportCase(WorklogCase):
         rows = [metrics_row(session, self.DAY, weighted=value) for session, value in weighted.items()]
         write_metrics_rows(self.home, rows + [metrics_row('sess-zulu', self.DAY, weighted=7777.0)])
 
-    def report(self, unit=None):
-        return run_cli('worklog', 'report', unit or self.UNIT, '--home', str(self.home))
-
-    def report_lines(self, unit=None):
-        code, out, err = self.report(unit)
-        self.assertEqual((code, err), (0, ''), out)
-        return out.splitlines()
-
-    def line_with(self, lines, *needles):
-        return next((line for line in lines if all(needle in line for needle in needles)), '')
+    def read_unit(self, unit=None):
+        return worklog.read_report(self.home, unit or self.UNIT)
 
 
 class ReportTest(ReportCase):
-    def test_it_joins_the_unit_by_session_and_prints_a_header_the_stage_lines_and_one_cost_line(self):
-        """AC-4 and AC-5: each session counts once however many lines it holds; no per-ticket token number."""
+    def test_read_report_joins_the_unit_by_session_and_builds_one_cost_line(self):
+        """Each session counts once however many lines it holds; merged tickets come from build lines only."""
         self.write_files()
-        lines = self.report_lines()
-        self.assertIn(self.UNIT, lines[0])
-        self.assertTrue(number_in(lines[0], 3) and number_in(lines[0], 5), lines[0])   # merged tickets, sessions
-        for shown in ('10:10', '10:40', '11:05', '12:05', '15:40', '4096'):
-            self.assertTrue(self.line_with(lines, shown), shown)
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
+        report = self.read_unit()
+        self.assertEqual((report.unit, report.merged, len(report.held)), (self.UNIT, 3, 5))
+        self.assertEqual(report.build_minutes, 120)
+        self.assertEqual(report.spans.count(None), 3)
+        cost = worklog.cost_line(report)
         # 3000 in all (900 + 600 + 1200 + 300), 1000 per merged ticket, 120 minutes in all, 40 per ticket
         for number in (3000, 1000, 40):
-            self.assertTrue(number_in(costs[0], number), (number, costs[0]))
-        for line in lines:
-            if not line.startswith('cost:'):
-                for number in (900, 600, 1200, 300, 3000, 1000, 7777):
-                    self.assertFalse(number_in(line, number), (number, line))
-        self.assertNotIn('7777', costs[0])
-        # alpha holds tickets 01 and 02, charlie holds 01 and 03
-        multi = [line for line in lines if 'session' in line and 'ticket' in line and number_in(line, 2)]
-        self.assertTrue(multi, lines)
+            self.assertTrue(number_in(cost, number), (number, cost))
+        self.assertNotIn('7777', cost)
 
-    def test_a_merged_ticket_is_a_build_line_and_its_minutes_come_from_its_build_lines_only(self):
-        """AC-6: the review-only ticket 04 is not merged; a build line without a start adds no minutes and is
-        counted; a ticket's review rounds are its review lines."""
-        self.write_files()
-        lines = self.report_lines()
-        self.assertTrue(number_in(lines[0], 3), lines[0])
-        self.assertTrue(number_in(self.line_with(lines, '10:10'), 30), lines)
-        self.assertTrue(number_in(self.line_with(lines, '11:05'), 60), lines)
-        self.assertTrue(number_in(self.line_with(lines, '15:10'), 30), lines)
-        missing = [line for line in lines if 'start' in line.lower() and number_in(line, 3)]
-        self.assertTrue(missing, lines)
-        rounds = [line for line in lines if 'review' in line.lower() and number_in(line, 2)]
-        self.assertTrue(rounds, lines)
-
-    def test_a_session_without_a_metrics_row_is_left_out_of_the_sums_and_counted_with_a_measure_hint(self):
-        """AC-7: delta (never measured) and, here, echo too."""
+    def test_a_session_without_a_metrics_row_is_left_out_of_the_sums_and_counted_as_unmeasured(self):
         self.write_files(weighted={key: value for key, value in self.WEIGHTED.items() if key != 'sess-echo'})
-        lines = self.report_lines()
-        hint = [line for line in lines if 'measure' in line]
-        self.assertEqual(len(hint), 1, lines)
-        self.assertTrue(number_in(hint[0], 2), hint)
-        cost = self.line_with(lines, 'cost:')
+        report = self.read_unit()
+        self.assertEqual(len(report.unmeasured), 2)
+        cost = worklog.cost_line(report)
         self.assertTrue(number_in(cost, 2700) and number_in(cost, 900), cost)
 
-    def test_a_unit_with_no_lines_stops_with_an_anomaly_line_naming_the_units_that_exist(self):
+    def test_a_unit_with_no_lines_raises_no_unit_lines_naming_the_units_that_exist(self):
         self.write_files()
-        assert_cli_error(self, self.report('no-such-unit'), self.UNIT, 'other-unit')
+        with self.assertRaises(worklog.NoUnitLines) as caught:
+            self.read_unit('no-such-unit')
+        self.assertIn(self.UNIT, str(caught.exception))
+        self.assertIn('other-unit', str(caught.exception))
 
-    def test_a_unit_with_no_merged_ticket_prints_no_per_ticket_numbers(self):
-        """AC-7: only reviewed or planned, so nothing to divide by."""
+    def test_a_unit_with_no_merged_ticket_has_no_per_ticket_numbers_on_its_cost_line(self):
         self.write_files(self.unit_lines() + [
             self.line('interview', 'sess-alpha', '08:20', started='08:00', feature='review-only'),
             self.line('review', 'sess-alpha', '08:50', started='08:30', ticket='04', mode='ticket',
                       feature='review-only')])
-        code, out, err = self.report('review-only')
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertNotIn('Traceback', out)
-        self.assertEqual([line for line in out.splitlines() if re.search(r'\bper\b.*ticket', line, re.I)], [])
+        cost = worklog.cost_line(self.read_unit('review-only'))
+        self.assertIsNone(re.search(r'\bper\b.*ticket', cost, re.I))
 
     def test_a_build_line_without_a_ticket_is_the_one_merged_ticket_of_an_ad_hoc_unit(self):
-        """An ad-hoc unit has no numbered tickets: its `build` line counts as 1 merged ticket, prints as
-        `adhoc build`, and the cost line gives the per-merged-ticket numbers (47 build minutes; the review
-        line adds none)."""
         unit = 'a-small-task'
         self.write_files([
             self.line('build', 'sess-kilo', '09:52', started='09:05', feature=unit),
             self.line('review', 'sess-lima', '10:13', started='09:53', mode='ticket', feature=unit)],
             weighted={'sess-kilo': 1234.0, 'sess-lima': 800.0})
-        lines = self.report_lines(unit)
-        self.assertIn(unit, lines[0])
-        self.assertTrue(number_in(lines[0], 1) and number_in(lines[0], 2), lines[0])   # merged tickets, sessions
-        adhoc = [line for line in lines if line.startswith('adhoc build')]
-        self.assertEqual(len(adhoc), 1, lines)
-        self.assertIn('09:05', adhoc[0])
-        self.assertIn('09:52', adhoc[0])
-        self.assertTrue(number_in(adhoc[0], 47), adhoc[0])
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
-        self.assertEqual(costs[0].count('per merged ticket'), 4, costs[0])   # tokens, minutes, dollars, elapsed
-        self.assertTrue(number_in(costs[0], 2034) and number_in(costs[0], 47), costs[0])
+        report = self.read_unit(unit)
+        self.assertTrue(report.adhoc)
+        self.assertEqual((report.merged, len(report.held), report.build_minutes), (1, 2, 47))
+        cost = worklog.cost_line(report)
+        self.assertEqual(cost.count('per merged ticket'), 4, cost)   # tokens, minutes, dollars, elapsed
+        self.assertTrue(number_in(cost, 2034) and number_in(cost, 47), cost)
 
 
 class ElapsedAndDollarsTest(ReportCase):
@@ -688,15 +695,10 @@ class ElapsedAndDollarsTest(ReportCase):
                             unpriced_calls else {}}}))
             for session, price in self.PRICES.items() if session not in unmeasured])
 
-    def cost_of(self, lines):
-        costs = [line for line in lines if line.startswith('cost:')]
-        self.assertEqual(len(costs), 1, lines)
-        return costs[0]
-
     def test_elapsed_minutes_run_from_the_first_start_to_the_last_end_minus_the_gaps_over_30_minutes(self):
         """AC-9: 45 per merged ticket, not the 47.5 of the summed build minutes, which stay on the line."""
         self.write_span(self.span_lines())
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
         self.assertTrue(value_in(cost, '47.5'), cost)
 
@@ -704,13 +706,13 @@ class ElapsedAndDollarsTest(ReportCase):
         """AC-10: a late line of ticket 01 with no start, ended 14:10 (10 minutes after the last real end),
         would make the span 310 minus 120 and the elapsed 47.5 if it counted."""
         self.write_span(self.span_lines([self.line('build', 'sess-a', '14:10', ticket='01', feature=self.SPAN)]))
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(value_in(cost, '45'), cost)
 
     def test_the_cost_line_adds_dollars_and_elapsed_minutes_per_merged_ticket_after_its_existing_parts(self):
         """AC-11"""
         self.write_span(self.span_lines())
-        cost = self.cost_of(self.report_lines(self.SPAN))
+        cost = worklog.cost_line(self.read_unit(self.SPAN))
         self.assertTrue(cost.startswith(self.EXISTING), cost)
         added = cost[len(self.EXISTING):]
         self.assertTrue(value_in(added, '2.5'), cost)
@@ -728,34 +730,9 @@ class ElapsedAndDollarsTest(ReportCase):
             with self.subTest(dollars=dollars):
                 self.write_span(self.span_lines(), unpriced=unpriced, unpriced_calls=unpriced_calls,
                                 unmeasured=unmeasured)
-                lines = self.report_lines(self.SPAN)
-                cost = self.cost_of(lines)
+                cost = worklog.cost_line(self.read_unit(self.SPAN))
                 self.assertTrue(cost.endswith(f', list-price dollars per merged ticket {dollars}, '
                                               'elapsed minutes per merged ticket 45.0'), cost)
-                self.assertEqual([line for line in lines if 'price' in line], [cost])   # the cost line alone
-
-
-class ReportReadOnlyTest(ReportCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = GitFixture(self.root / 'repo')
-        self.home = self.repo.root / 'anomaly-home'
-
-    def snapshot(self):
-        return {path.relative_to(self.home): path.read_bytes() for path in sorted(self.home.rglob('*'))
-                if path.is_file()}
-
-    def test_it_writes_no_file_and_makes_no_commit(self):
-        """AC-9."""
-        self.write_files()
-        self.repo.commit(['anomaly-home/work-units.jsonl', 'anomaly-home/metrics.jsonl'], 'chore: start', NOW.date())
-        before, head = self.snapshot(), self.repo.git('rev-parse', 'HEAD')
-        code, out, err = self.report()
-        self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.repo.git('rev-parse', 'HEAD'), head)
-        self.assertEqual(self.repo.status(), [])
-        self.assertFalse([line for line in out.splitlines() if line.startswith('commit')], out)
 
 
 class CommitTest(WorklogCase):
@@ -814,3 +791,154 @@ class CommitTest(WorklogCase):
         self.assertEqual(len(self.lines()), 1)
         failed = [line for line in out if line.startswith('commit: failed')]
         self.assertEqual(len(failed), 1, out)
+
+
+class SessionFallbackTest(WorklogCase):
+    """AC-7, D-6: session fallback precedence on `worklog add` and fallback `session:` token on `worklog start`."""
+
+    def test_worklog_add_falls_back_to_session_env_vars_when_omitted_or_unfilled(self):
+        cases = (
+            ('anomaly_env', (), {'ANOMALY_SESSION_ID': 'sess-anomaly', 'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag',
+                                 'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-anomaly'),
+            ('antigravity_env', (), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag', 'CLAUDE_SESSION_ID': 'sess-claude'},
+             'sess-ag'),
+            ('claude_env', (), {'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-claude'),
+            ('unfilled_placeholder', ('--session', '${CLAUDE_SESSION_ID}'), {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag'},
+             'sess-ag'),
+        )
+        for name, extra, environ, expected in cases:
+            with self.subTest(case=name):
+                code, out, err = run_cli('worklog', 'add', '--feature', 'feat-a', '--stage', 'build', *extra,
+                                         '--home', str(self.home), '--data', str(self.data), environ=environ, now=NOW)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.lines()[-1]['session'], expected)
+
+    def test_worklog_add_errors_cleanly_when_session_is_missing_or_unfilled_with_no_env(self):
+        for case, extra in (('omitted', ()), ('unfilled', ('--session', '${CLAUDE_SESSION_ID}'))):
+            with self.subTest(case=case):
+                result = run_cli('worklog', 'add', '--feature', 'feat-a', '--stage', 'build', *extra,
+                                 '--home', str(self.home), '--data', str(self.data), environ={})
+                assert_cli_error(self, result, 'session')
+        self.assertFalse(self.home.exists())
+
+    def test_worklog_start_prints_fallback_session_token_only_when_no_session_env_is_set(self):
+        code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
+                                 '--data', str(self.data), environ={}, now=EARLIER)
+        self.assertEqual((code, err), (0, ''), out)
+        session_lines = [line for line in out.splitlines() if line.startswith('session: ')]
+        self.assertEqual(len(session_lines), 1, out)
+        token = session_lines[0].removeprefix('session: ')
+        self.assertTrue(token)
+        privacy.check_file_token('worklog', 'session', token)
+
+        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID'):
+            with self.subTest(env_key=env_key):
+                code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
+                                         '--data', str(self.data), environ={env_key: SID}, now=EARLIER)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+
+
+class ReviewStartNotesTest(WorklogCase):
+    """Ticket 08 (Amended 2026-12-01 approved decision): `worklog start <key> review` prints Claude's
+    `SubagentHandback` host note on `--host claude` (`START_NOTES_BY_STAGE['review']`) and omits it on other hosts."""
+
+    def test_worklog_start_review_prints_claude_subagent_handback_note_only_on_claude(self):
+        from anomaly_loop.hosts.claude import hooks
+
+        with self.subTest('START_NOTES_BY_STAGE maps review to BUILD_START_NOTES'):
+            self.assertEqual(hooks.START_NOTES_BY_STAGE.get('review'), hooks.BUILD_START_NOTES)
+
+        with self.subTest(host='claude'):
+            claude_out = '\n'.join(self.start_ok('workflow-build', 'review', extra=('--host', 'claude')))
+            self.assertIn('SubagentHandback', claude_out)
+
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host):
+                lines = self.start_ok('workflow-build', 'review', extra=('--host', host))
+                self.assertEqual(len(lines), 3, lines)
+                joined = '\n'.join(lines)
+                self.assertNotIn('SubagentHandback', joined)
+                self.assertNotIn('waiting:', joined)
+
+
+class ReportHostIsolationTest(ReportCase):
+    """Fix 1: `read_report` drops invalid-host rows and isolates `session_id` across hosts; callers pass active host."""
+
+    def test_invalid_host_rows_are_always_dropped_by_read_report(self):
+        lines = [self.line('build', 'sess-alpha', '10:40', started='10:10', ticket='01')]
+        write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
+        valid = metrics_row('sess-alpha', self.DAY, weighted=500.0, cost_usd={'total': 2.0})
+        bad_blank = {**valid, 'host': '', 'weighted': 9000.0, 'cost_usd': {'total': 90.0}}
+        bad_spaces = {**valid, 'host': '   ', 'weighted': 9000.0}
+        bad_type = {**valid, 'host': 123, 'weighted': 9000.0}
+        bad_none = {**valid, 'host': None, 'weighted': 9000.0}
+
+        # Invalid-host rows placed after valid row must never overwrite or load when host=None or host='claude'.
+        write_metrics_rows(self.home, [valid, bad_blank, bad_spaces, bad_type, bad_none])
+        for host in (None, 'claude'):
+            with self.subTest(host=host):
+                report = worklog.read_report(self.home, self.UNIT, host=host)
+                self.assertEqual(report.weighted, 500.0)
+                self.assertEqual(report.dollars, 2.0)
+                self.assertEqual(report.unmeasured, [])
+
+        # If only invalid-host rows exist for the session, it counts as unmeasured even when host=None.
+        write_metrics_rows(self.home, [bad_blank, bad_spaces, bad_type, bad_none])
+        report = worklog.read_report(self.home, self.UNIT, host=None)
+        self.assertEqual(report.weighted, 0.0)
+        self.assertEqual(report.unmeasured, ['sess-alpha'])
+
+    def test_cross_host_session_id_collision_is_isolated_by_read_report_and_callers(self):
+        from anomaly_loop import conduct, progress
+        from tests.test_check import slice_ticket
+
+        lines = [self.line('build', 'shared-sess', '10:40', started='10:10', ticket='01')]
+        write_text(self.path, ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in lines))
+        claude_row = metrics_row('shared-sess', self.DAY, host='claude', weighted=111.0, cost_usd={'total': 1.0})
+        ag_row = metrics_row('shared-sess', self.DAY, host='antigravity', weighted=222.0, cost_usd={'total': 4.0})
+        write_metrics_rows(self.home, [claude_row, ag_row])
+
+        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='claude').weighted, 111.0)
+        self.assertEqual(worklog.read_report(self.home, self.UNIT, host='antigravity').weighted, 222.0)
+        codex_report = worklog.read_report(self.home, self.UNIT, host='codex')
+        self.assertEqual(codex_report.weighted, 0.0)
+        self.assertEqual(codex_report.unmeasured, ['shared-sess'])
+
+        repo = GitFixture(self.root / 'repo')
+        unit_dir = repo.root / '.anomaly' / self.UNIT
+        write_text(unit_dir / 'stories.md', '# Stories\n\n- AC-1: a\n')
+        write_text(unit_dir / 'tickets' / '01-alpha.md', slice_ticket('01'))
+
+        # Caller checks: --host, ANOMALY_HOST, live env, and profile.default_host
+        cases = (
+            ('cli_flag_antigravity', ('--host', 'antigravity'), {}, None, 222.0),
+            ('env_anomaly_host', (), {'ANOMALY_HOST': 'antigravity'}, None, 222.0),
+            ('live_env_antigravity', (), {'ANTIGRAVITY_AGENT': '1'}, None, 222.0),
+            ('profile_default_host', (), {}, 'antigravity', 222.0),
+            ('cli_flag_overrides_profile', ('--host', 'claude'), {}, 'antigravity', 111.0),
+        )
+        for label, extra, environ, default_host, expected in cases:
+            with self.subTest(case=label):
+                if default_host is None:
+                    (self.home / 'profile.md').unlink(missing_ok=True)
+                else:
+                    write_text(self.home / 'profile.md', f'---\ndefault_host: {default_host}\n---\n')
+                code, out, err = run_cli('conduct', 'next', str(unit_dir), '--json', '--home', str(self.home),
+                                         *extra, environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                cost_line = json.loads(out)['report'][-1]
+                self.assertTrue(value_in(cost_line, str(int(expected))), (label, cost_line))
+
+                code, out, err = run_cli('progress', '--json', '--unit', self.UNIT, '--repo', str(repo.root),
+                                         '--home', str(self.home), *extra, environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(json.loads(out)['cost']['weighted_tokens'], expected)
+
+        # Direct helper calls honor host/environ too
+        (self.home / 'profile.md').unlink(missing_ok=True)
+        self.assertEqual(progress.located_report(str(repo.root), self.UNIT, self.home,
+                                                 host='antigravity')['cost']['weighted_tokens'], 222.0)
+        self.assertTrue(value_in(conduct.wave_lines(unit_dir, self.home, host='antigravity')[-1], '222'))
+
+

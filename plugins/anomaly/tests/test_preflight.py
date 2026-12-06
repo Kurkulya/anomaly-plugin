@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import preflight, scans
+from anomaly_loop import preflight
+from anomaly_loop.hosts.claude import settings_scan
 from tests.fixtures import GitFixture, run_cli, write_text
 
 DASH = '—'
@@ -204,8 +205,8 @@ class PreflightTest(unittest.TestCase):
 
     def deny_setup(self, cache):
         """A verify command that would make a marker file if run, and the console cache text (None: no cache)."""
-        managed = {platform: self.root / 'managed' / platform for platform in scans.MANAGED_DIRS}
-        patcher = mock.patch.dict(scans.MANAGED_DIRS, managed)
+        managed = {platform: self.root / 'managed' / platform for platform in settings_scan.MANAGED_DIRS}
+        patcher = mock.patch.dict(settings_scan.MANAGED_DIRS, managed)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.marker = self.root / 'ran'

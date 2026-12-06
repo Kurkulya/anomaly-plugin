@@ -46,9 +46,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import frontmatter, gitrepo, paths, profile, repolayer
-from .constants import (ADD, MIN_SPAWN_DEPTH, MODEL_EFFORTS, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
-                        MR_LINES_KEY, OVERRIDE_NONE, OVERRIDING_ENV, PER_STACK_PORTS, PORTS, REPLACE, SPAWN_DEPTH_ENV,
+from . import frontmatter, gitrepo, hosts, paths, profile, repolayer
+from .constants import (ADD, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
+                        MR_LINES_KEY, OVERRIDE_NONE, PER_STACK_PORTS, PORTS, REPLACE,
                         USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
@@ -73,7 +73,6 @@ STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md n
     'interview': ('issue_source', 'gather', 'explore'),
     'measure': (),
     'observe': ('digest',),
-    'pilot': ('mr',),
     'research': ('survey',),
     'review': ('reviewers', 'conventions', 'review_code', 'review_combined', 'review_feature', 'review_security',
                'review', 'ui_check', 'browse'),
@@ -113,21 +112,53 @@ class Resolution:
     folder: Path                  # a folder of the repository whose layer `layer` holds
     layer: repolayer.RepoLayer    # the repo layer of `folder`; its repository files are read on first use of commands
     problems: tuple = ()          # profile and override mistakes `ports` refuses; the ports above keep a usable value
+    host: object = None           # active hosts.base.Host
+    host_name: str = paths.DEFAULT_HOST
 
 
-def resolve(home, folder=None):
-    """The ports, model roles, user stops and MR size budget from the profile in `home` with the adapter values of
-    the override file of the repository that holds `folder` (default: the current folder) laid over them (merged),
-    and that repo layer."""
+def model_keys_for(host_name):
+    """The `models` frontmatter keys active for `host_name` in lowest-to-highest precedence order."""
+    key = (host_name or '').strip().lower()
+    host = hosts.get_host(key)
+    if host.name == paths.DEFAULT_HOST:
+        return (MODELS_KEY, f'{MODELS_KEY}.{paths.DEFAULT_HOST}')
+    keys = [f'{MODELS_KEY}.{host.name}']
+    if key and key != host.name:
+        keys.append(f'{MODELS_KEY}.{key}')
+    return tuple(keys)
+
+
+def _combine_profile_models(values, model_keys):
+    """Merge host-scoped profile model entries in precedence order, skipping unset placeholders."""
+    entries, role_keys = {}, {}
+    for key in model_keys:
+        named, _ = frontmatter.nested(values.get(key, ''))
+        for role, item in named.items():
+            if is_set(item):
+                norm = role_name(role)
+                entries[norm] = one_line(item)
+                role_keys[norm] = key
+    return '\n'.join(f'{role}: {item}' for role, item in entries.items()), role_keys
+
+
+def resolve(home, folder=None, host=None, environ=None):
+    """The ports, model roles, user stops, host capabilities, and MR size budget from the profile in `home`
+    with the adapter values of the override file of the repository that holds `folder` (default: the current
+    folder) laid over them (merged), and that repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
-    values, origins = merged(profile.load_profile(home).values, layer)
+    loaded_profile = profile.load_profile(home)
+    env = {} if environ is None else environ
+    host_name = paths.resolve_host(host, env, profile.default_host(loaded_profile))
+    active_host = hosts.get_host(host_name)
+    values, origins = merged(loaded_profile.values, layer, host_name=host_name)
     lines, problems = resolve_ports(values, origins)
-    models, model_problems = resolve_models(values, origins)
+    models, model_problems = resolve_models(values, origins, host=active_host)
     stops, stop_problems = resolve_user_stops(values, origins)
     budget, budget_problems = resolve_mr_lines(values)
     return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, home=Path(home), folder=folder,
-                      layer=layer, problems=problems + model_problems + stop_problems + budget_problems)
+                      layer=layer, problems=problems + model_problems + stop_problems + budget_problems,
+                      host=active_host, host_name=host_name)
 
 
 def checked(resolution):
@@ -138,18 +169,43 @@ def checked(resolution):
     return resolution
 
 
-def merged(values, layer):
+def merged(values, layer, host_name=paths.DEFAULT_HOST):
     """(values, origins): the profile `values` with each adapter value the override file of `layer` sets laid over
     them. The one place of the precedence override > profile > core default (ADR-0027); a blank or placeholder
     override value is not set (repolayer.read). A map key (MAP_KEYS) merges per entry (merged_map) unless the
-    override sets it to `none`. Origins map to the override file each key it sets whole, and each (key, entry)
-    it sets in a map, the entry '' standing for the lines without a stack."""
+    override sets it to `none`. Host-scoped `models.<host>` keys are combined for `host_name` (bare `models:`
+    aliases `models.claude:` only)."""
     values, origins = dict(values), {}
+    model_keys = model_keys_for(host_name)
+    values[MODELS_KEY], role_keys = _combine_profile_models(values, model_keys)
+    for key in model_keys:
+        if key not in layer.adapters:
+            continue
+        value = layer.adapters[key]
+        if is_none(value):
+            values[MODELS_KEY] = value
+            origins[MODELS_KEY] = layer.override_path
+            for origin_key in [k for k in origins if isinstance(k, tuple) and k[0] == MODELS_KEY]:
+                del origins[origin_key]
+            role_keys.clear()
+        else:
+            values[MODELS_KEY] = merged_map(MODELS_KEY, values.get(MODELS_KEY, ''), value,
+                                            layer.override_path, origins)
+            for role, item in frontmatter.nested(value)[0].items():
+                if is_set(item):
+                    norm = role_name(role)
+                    if is_none(item):
+                        role_keys.pop(norm, None)
+                    else:
+                        role_keys[norm] = key
     for key, value in layer.adapters.items():
+        if key == MODELS_KEY or key.startswith(f'{MODELS_KEY}.'):
+            continue
         if key in MAP_KEYS and not is_none(value):
             values[key] = merged_map(key, values.get(key, ''), value, layer.override_path, origins)
         else:
             values[key], origins[key] = value, layer.override_path
+    origins['_model_role_keys'] = role_keys
     return values, origins
 
 
@@ -301,20 +357,24 @@ def stack_lines(value):
     return tuple(one_line(line) for line in other if is_set(line)), stacks
 
 
-def resolve_models(values, origins=None):
+def resolve_models(values, origins=None, host=None):
     """(models, problems) from the merged values: role -> Setting in MODEL_ROLES order; `origins` maps `models`, or
     a (`models`, role), the override file set to that file (merged), so the role prints the source `override` (its
-    core default when the override removed it with `none`). A value that is not `<model>` or `<model> <effort>` is
-    a problem naming its file and leaves its role on the default; a role that is not in MODEL_ROLES is dropped."""
+    core default when the override removed it with `none`). An invalid value per `host.valid_model()` is a problem
+    naming its file and leaves its role on the default; a role that is not in MODEL_ROLES is dropped."""
     origins = origins or {}
+    host = host or hosts.get_host(paths.DEFAULT_HOST)
+    role_keys = origins.get('_model_role_keys', {})
     roles = {role_name(role): one_line(model)
              for role, model in frontmatter.nested(values.get(MODELS_KEY, ''))[0].items() if is_set(model)}
     own, problems = {}, []
-    for role, default in MODEL_ROLES:
+    hint = host.model_hint
+    for role, _ in MODEL_ROLES:
+        default = host.role_defaults.get(role, '')
         origin = origins.get((MODELS_KEY, role)) or origins.get(MODELS_KEY)
-        if role in roles and not valid_model(roles[role]):
-            problems.append(f'{origin or PROFILE} key {MODELS_KEY}: {role}: {roles[role]!r} must be a model, or a '
-                            f'model and an effort ({", ".join(MODEL_EFFORTS)})')
+        key_label = role_keys.get(role, MODELS_KEY)
+        if role in roles and not host.valid_model(roles[role]):
+            problems.append(f'{origin or PROFILE} key {key_label}: {role}: {roles[role]!r} {hint}')
             del roles[role]
         if role in roles:
             own[role] = Setting(roles[role], OVERRIDE if origin else PROFILE)
@@ -329,11 +389,6 @@ def resolve_models(values, origins=None):
 def role_name(role):
     """A model role as MODEL_ROLES names it: lower case, each run of spaces, `_` and `-` one `_`."""
     return re.sub(r'[ _-]+', '_', role.lower())
-
-
-def valid_model(value):
-    words = value.split()
-    return len(words) == 1 or (len(words) == 2 and words[1] in MODEL_EFFORTS)
 
 
 def resolve_user_stops(values, origins=None):
@@ -409,6 +464,16 @@ def model_lines(resolution, names=None):
             if names is None or role in names]
 
 
+def host_lines(resolution):
+    """The `host` capability lines of `render`."""
+    active = resolution.host or hosts.get_host(resolution.host_name)
+    caps = active.capabilities
+    return [
+        entry('host', 'subagent_resume', 'true' if caps.subagent_resume else 'false', active.name),
+        entry('host', 'nested_subagents', 'true' if caps.nested_subagents else 'false', active.name),
+    ]
+
+
 def render(resolution):
     """The `ports` output lines."""
     layer = resolution.layer
@@ -422,6 +487,7 @@ def render(resolution):
     lines += [entry('risk', 'pattern', pattern, repolayer.OVERRIDE) for pattern in layer.risk_patterns]
     lines += model_lines(resolution)
     lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
+    lines += host_lines(resolution)
     lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
     return lines
 
@@ -439,23 +505,11 @@ def register(commands, common):
 
 def run_ports(args, environ):
     home = paths.resolve_home(args.home, environ)
-    resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True)))
+    resolution = checked(resolve(home, gitrepo.repo_for(args.repo, outside_git=True),
+                                 host=args.host, environ=environ))
     shown = render(resolution) if args.stage is None else render_for(resolution, args.stage)
-    for name, consequence in OVERRIDING_ENV:
-        if environ.get(name):
-            print(f'warning: {name} is set; {consequence}', file=sys.stderr)
-    depth = spawn_depth(environ)
-    if depth is not None and depth < MIN_SPAWN_DEPTH:
-        print(f'warning: {SPAWN_DEPTH_ENV} is {depth}, below {MIN_SPAWN_DEPTH}; it turns off the build runner, '
-              'so conduct builds each ticket inline', file=sys.stderr)
+    for warning in resolution.host.env_warnings(environ):
+        print(f'warning: {warning}', file=sys.stderr)
     for line in shown:
         print(line)
     return 0
-
-
-def spawn_depth(environ):
-    """SPAWN_DEPTH_ENV as an integer, or None when it is unset or not an integer (no warning then)."""
-    try:
-        return int(environ.get(SPAWN_DEPTH_ENV, ''))
-    except ValueError:
-        return None

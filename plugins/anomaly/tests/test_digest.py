@@ -1,5 +1,7 @@
 import dataclasses
 import json
+import os
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timezone
@@ -14,6 +16,9 @@ class DigestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {'HOME': self.tmp.name, 'USERPROFILE': self.tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.home = Path(self.tmp.name) / 'home'
         self.context = context(self.home)
 
@@ -303,13 +308,17 @@ class DigestCommandTest(DigestCase):
                                      environ={'CLAUDE_PLUGIN_DATA': str(Path(self.tmp.name) / 'env-data')})
         self.assertEqual((from_option, from_env), ('opt-data\n', 'env-data\n'))
 
-    def test_digest_without_a_data_folder_gives_sections_none(self):
+    def test_digest_without_a_data_folder_uses_os_cache_outside_home(self):
+        cache_root = Path(self.tmp.name) / 'cache'
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
+        environ = {'LOCALAPPDATA': str(cache_root), 'XDG_CACHE_HOME': str(cache_root)}
+
         def folder(context):
-            return [repr(context.data)]
+            return [str(context.data)]
         with mock.patch.object(digest, 'SECTIONS', (('index', 'digest_section'),)), \
                 mock.patch.object(index, 'digest_section', folder):
-            code, out, _ = run_cli('digest', '--home', str(self.home))
-        self.assertEqual((code, out), (0, 'None\n'))
+            code, out, _ = run_cli('digest', '--home', str(self.home), environ=environ)
+        self.assertEqual((code, out), (0, f'{expected_data}\n'))
 
     def test_the_calibrate_addendum_is_the_last_thing_the_digest_prints(self):
         """AC-13: the output without an addenda file stays as it was, and the addendum follows it."""
@@ -342,10 +351,14 @@ class ContextBuilderTest(DigestCase):
 
     def test_the_folders_come_from_the_options_then_the_environment(self):
         root = Path(self.tmp.name)
+        cache_root = root / 'cache'
+        expected_data = cache_root / 'anomaly' / 'data' if sys.platform == 'win32' else cache_root / 'anomaly'
         args = self.args('--home', str(self.home), '--user-config', str(root / 'uc'))
-        built = digest.context_from_args(args, {'CLAUDE_PLUGIN_ROOT': str(root / 'plug')})
+        built = digest.context_from_args(args, {'CLAUDE_PLUGIN_ROOT': str(root / 'plug'),
+                                                'LOCALAPPDATA': str(cache_root),
+                                                'XDG_CACHE_HOME': str(cache_root)})
         self.assertEqual((built.home, built.user_config, built.plugin_root, built.data, built.today),
-                         (self.home, root / 'uc', root / 'plug', None, date(2026, 10, 4)))
+                         (self.home, root / 'uc', root / 'plug', expected_data, date(2026, 10, 4)))
 
     def test_a_resolved_data_folder_is_used_as_given(self):
         data = Path(self.tmp.name) / 'data'

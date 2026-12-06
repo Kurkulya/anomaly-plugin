@@ -2,6 +2,8 @@
 
 Change a value here, never at the place that uses it.
 """
+import json
+from importlib.resources import files as resource_files
 from pathlib import Path
 
 # ---------- thresholds and windows ----------
@@ -34,19 +36,19 @@ METRICS_LOCK_STALE_SECONDS = 600     # a METRICS_LOCK_FILE older than this is ta
 # found in its model id. Only haiku has a long-prompt tier: a call whose prompt (input + cache writes
 # + cache reads) is over LONG_PROMPT_TOKENS counts at LONG_PROMPT_FACTORS instead. Re-read the prices before
 # changing a value; a model with no family here has no factor and is never guessed.
-MODEL_FACTORS = {'haiku': 0.05, 'sonnet': 1, 'opus': 2, 'fable': 5}
-LONG_PROMPT_TOKENS = 100_000
-LONG_PROMPT_FACTORS = {'haiku': 0.25}
+_PRICES_DATA = json.loads(resource_files(__package__).joinpath('data', 'prices.json').read_text(encoding='utf-8'))
+MODEL_FACTORS = _PRICES_DATA['model_factors']
+LONG_PROMPT_TOKENS = _PRICES_DATA['long_prompt_tokens']
+LONG_PROMPT_FACTORS = _PRICES_DATA['long_prompt_factors']
 # List prices in USD per million tokens, one row per model, in the order of PRICE_PARTS, read PRICES_DATE from
 # platform.claude.com/docs/en/about-claude/pricing. A call's row is the one whose `<family>-<major>-<minor>` key
 # is in its model id, not followed by another digit; a call over LONG_PROMPT_TOKENS of prompt takes its
 # LONG_PROMPT_PRICES row when there is one. Re-read the prices before changing a value; a model with no row
 # adds no dollars and is never guessed.
-PRICES_DATE = '2026-10-24'
-PRICE_PARTS = ('input', 'cache_write_5m', 'cache_write_1h', 'cache_read', 'output')
-PRICES = {'opus-5-5': (4, 5, 8, 0.20, 20), 'sonnet-5-5': (2, 2.50, 4, 0.10, 10),
-          'haiku-5-5': (0.10, 0.125, 0.20, 0.01, 0.50), 'fable-5-1': (10, 12.50, 20, 0.25, 50)}
-LONG_PROMPT_PRICES = {'haiku-5-5': (0.50, 0.625, 1, 0.05, 2.50)}
+PRICES_DATE = _PRICES_DATA['prices_date']
+PRICE_PARTS = tuple(_PRICES_DATA['price_parts'])
+PRICES = {key: tuple(row) for key, row in _PRICES_DATA['prices'].items()}
+LONG_PROMPT_PRICES = {key: tuple(row) for key, row in _PRICES_DATA['long_prompt_prices'].items()}
 
 # ---------- vocabularies ----------
 
@@ -83,7 +85,7 @@ WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {featu
                                         # plus started, doc_bytes, ticket and mode when they apply
 USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
 BACKFILL_STATUS_FILE = 'backfill-status.json'   # one {rebuilt, failed, seen, failure} object, rewritten by `backfill` only when it changes
-PLUGIN_CODE = ('skills', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
+PLUGIN_CODE = ('skills', 'hosts', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode
 WORKLOG_TICKET_STAGES = (WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE)   # the stages whose line, and start, may name one ticket (--ticket)
@@ -202,7 +204,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
 SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
     'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default
 }
-CLI_COMMAND = 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"'   # the one way a skill runs the CLI
+CLI_COMMAND = 'anomaly'   # the one way a skill runs the CLI
 CLI_PATTERN = f'Bash({CLI_COMMAND} *)'   # the one entry of a pipeline skill's allowed-tools
 
 # ---------- ports and the repo layer (ADR-0007) ----------
@@ -229,11 +231,11 @@ PORTS = (
     ('feedback', REPLACE, 'feedback', ('built-in browser preview',)),
     ('key_line', REPLACE, 'key_line', (KEY_LINE_CORE,)),
     ('adr_folder', REPLACE, 'adr_folder', ('docs/adr/',)),
-    ('upstream', REPLACE, 'upstream_tool', ('write the GitHub issue text to a file and print the search link',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
 OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
 OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
+DEFAULT_HOST_KEY = 'default_host'    # profile key: default host when no CLI flag, ANOMALY_HOST, or live AI env var is set
 MODELS_KEY = 'models'                # profile and repo override key: one `role: model [effort]` line per role
 USER_STOPS_KEY = 'user_stops'        # profile and repo override key: one `name: auto|ask` line per user stop (ADR-0035)
 OVERRIDE_KEYS = (*OVERRIDE_ADAPTER_KEYS, MODELS_KEY, USER_STOPS_KEY)   # every profile key the override file may set (ADR-0027)
@@ -332,7 +334,6 @@ SEAM_REPLACES = 'replaces'           # the word before the old way; the parts ar
 # ---------- mr put, ready and show ----------
 
 MR_ADAPTERS = ('glab', 'gh')         # the `mr` profile values that name an MR tool wrapper (glab.py, gh.py)
-UPSTREAM_ADAPTERS = ('gh',)          # the `upstream` profile values that name an issue tool wrapper (gh.py)
 
 # ---------- ci watch and ci log ----------
 

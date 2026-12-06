@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import types
 import unittest
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
-from tests.fixtures import NOW, PLUGIN, SID, assistant, run_cli, ts, user, write_jsonl
+from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
 FULL_PROFILE = """---
@@ -55,7 +56,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
-            'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/pilot/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
+            'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
@@ -108,12 +109,12 @@ class SkillFileTest(unittest.TestCase):
     def test_the_agents_are_the_reviewers_the_docs_agent_facts_digest_survey_implement_test_writer_runner_stress_ui_check_and_fix_each_with_its_own_tools_and_no_pinned_model(self):
         """AC-52: the docs agent is the fifth file; the description and tools checks run over every agent,
         so they cover it once the file exists. AC-8, D-29: facts and digest are the sixth and seventh; AC-15, D-2, D-21: survey the eighth; AC-9: implement and test-writer the ninth and tenth; AC-1, D-44: runner the eleventh; AC-9, D-14: stress the twelfth, reads and searches only; AC-24, D-40, D-52: ui-check the thirteenth, Read, Write, Bash, Skill and three browser servers; AC-15, D-25 (cost-levers ticket 05): fix the fourteenth, the implementer's tools;
-        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey also runs Bash, writes files and searches and fetches the web, implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
+        the reviewers and the docs agent keep Bash, facts reads and searches only, digest reads and fetches, survey reads repositories and searches and fetches the web without Bash or Write (ADR-0055, D-9), implement, test-writer and fix also edit and write files, runner also takes Agent, Skill and SendMessage."""
         review_tools = ['Read', 'Grep', 'Glob', 'Bash']
         build_tools = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write']   # AC-9: implement and test-writer, the core defaults of the implementer and test_writer ports; AC-15: fix, the implementer's tools
         tools = {**dict.fromkeys([*lens.core_lenses(), lens.PLAN_LENS, self.DOCS_AGENT.stem], review_tools),   # plan: the plan-gate reviewer, outside the core lenses; docs: the docs audit's checks 4 and 5
                  **dict.fromkeys(['implement', 'test-writer', 'fix'], build_tools),
-                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
+                 'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
                  'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
                  'ui-check': ['Read', 'Write', 'Bash', 'Skill', 'mcp__Claude_Browser__*', 'mcp__playwright__*', 'mcp__claude-in-chrome__*']}   # AC-24, D-40, D-52: named browser tools, no Edit
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
@@ -661,6 +662,13 @@ class CliTest(unittest.TestCase):
     def rows(self):
         return [json.loads(line) for line in (self.home / 'metrics.jsonl').read_text(encoding='utf-8').splitlines()]
 
+    def test_main_makes_stdout_utf8_so_a_pip_installed_anomaly_prints_non_ascii_into_a_pipe(self):
+        """The `anomaly` entry point of pyproject.toml calls `cli.main` directly, not scripts/anomaly.py."""
+        piped = io.TextIOWrapper(io.BytesIO(), encoding='ascii')
+        with mock.patch.object(sys, 'stdout', piped), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(['no-such-command']), 2)
+        self.assertEqual(piped.encoding, 'utf-8')
+
     def test_durable_output_goes_to_home_and_throwaway_state_to_data(self):
         code, _, _ = self.measure()
         self.assertEqual(code, 0)
@@ -756,12 +764,12 @@ class CliTest(unittest.TestCase):
         self.measure('--full')
         self.assertEqual(self.rows()[0]['ticket_keys'], ['PRJ42'])
 
-    def test_no_data_folder_is_an_error_and_writes_nothing_into_home(self):
-        code, out, err = run_cli('measure', '--home', str(self.home), '--projects', str(self.projects))
-        self.assertEqual(code, 2)
-        self.assertIn('data folder', err)
-        self.assertEqual(out, '')
-        self.assertFalse(self.home.exists())
+    def test_without_a_data_folder_uses_os_cache_outside_home(self):
+        cache = self.root / 'cache'
+        env = {'LOCALAPPDATA': str(cache), 'XDG_CACHE_HOME': str(cache)}
+        data = cache / 'anomaly' / 'data' if os.name == 'nt' else cache / 'anomaly'
+        self.assertEqual(run_cli('measure', '--home', str(self.home), '--projects', str(self.projects), environ=env)[::2], (0, ''))
+        self.assertTrue((data / 'measure-state.json').is_file() and not (self.home / 'measure-state.json').exists() and not (self.home / 'cache').exists())
 
     def test_data_folder_inside_or_equal_to_home_is_an_error(self):
         for data in (self.home / 'state', self.home, self.home / 'a' / '..' / 'b'):
@@ -810,12 +818,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue((self.root / '.claude' / 'anomaly' / 'metrics.jsonl').is_file())
 
-    def test_unfilled_data_placeholder_is_the_no_data_folder_error(self):
-        code, _, err = run_cli('measure', '--home', str(self.home), '--data', '${CLAUDE_PLUGIN_DATA}',
-                                    '--projects', str(self.projects))
-        self.assertEqual(code, 2)
-        self.assertIn('data folder', err)
-        self.assertFalse(Path('${CLAUDE_PLUGIN_DATA}').exists())
+    def test_unfilled_data_placeholder_uses_os_cache_outside_home(self):
+        cache = self.root / 'cache'
+        env = {'LOCALAPPDATA': str(cache), 'XDG_CACHE_HOME': str(cache)}
+        data = cache / 'anomaly' / 'data' if os.name == 'nt' else cache / 'anomaly'
+        self.assertEqual(run_cli('measure', '--home', str(self.home), '--data', '${CLAUDE_PLUGIN_DATA}', '--projects', str(self.projects), environ=env)[::2], (0, ''))
+        self.assertTrue((data / 'measure-state.json').is_file() and not (self.home / 'measure-state.json').exists() and not Path('${CLAUDE_PLUGIN_DATA}').exists())
 
     def test_unfilled_home_placeholder_prints_a_one_line_notice_with_the_path_used(self):
         environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)}
@@ -1081,7 +1089,8 @@ class InterviewSkillTest(unittest.TestCase):
             section = reference.split('## The interview skill', 1)[1].split('\n## ', 1)[0]
             assert_one_sentence(self, rule_sentences(section), patterns,
                                 'no sentence of the reference interview section says the user or the model starts it, the model directly without suggesting it', re.IGNORECASE)
-            calls_it_slash_only = [s for s in rule_sentences(reference) if re.search(r'interview', s, re.IGNORECASE) and re.search(r'slash-only', s, re.IGNORECASE)]
+            calls_it_slash_only = [s for para in rule_sentences(reference) for s in re.split(r'(?<=[.;])\s+', para)
+                                   if re.search(r'interview', s, re.IGNORECASE) and re.search(r'slash-only', s, re.IGNORECASE)]
             self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls the interview slash-only')
 
     def test_the_round_template_gives_one_pick_why_risk_line_then_assumes_better_way_and_conflicts_paragraphs(self):
@@ -1139,7 +1148,7 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence makes each part its own paragraph', r'own paragraph')
 
     def test_a_round_asks_the_whole_frontier_as_text_with_the_pick_first(self):
-        """ADR-0064: the whole frontier in one text round, hard-to-reverse first, answered by typing, the pick first with ⭐."""
+        """ADR-0067: the whole frontier in one text round, hard-to-reverse first, answered by typing, the pick first with ⭐."""
         self.assert_sentence('no sentence asks the whole frontier at once, hard-to-reverse first',
                              r'whole frontier', r'hard-to-reverse first')
         self.assert_sentence('no sentence has the user type the answers in chat', r'\btypes?\b', r'\banswers?\b', r'\bchat\b')
@@ -1147,8 +1156,8 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence gives each option its one-line trade-off', r'\boption\b', r'one-line trade-off')
 
     def test_the_interview_opens_no_dialog_and_caps_neither_questions_nor_options(self):
-        """ADR-0064: no AskUserQuestion dialog (the routing sentence may name it to forbid it), no question or option cap."""
-        dialogs = [s for s in self.sentences() if re.search(r'AskUserQuestion|\bdialog\b', s) and not re.search(r'not with AskUserQuestion', s)]
+        """ADR-0067: no question-tool dialog (the routing sentence may name the tool to forbid it), no question or option cap."""
+        dialogs = [s for s in self.sentences() if re.search(r'AskUserQuestion|question[- ]tool|\bdialog\b', s) and not re.search(r'\brouting question\b', s)]
         self.assertEqual(dialogs, [], 'a rule sentence still asks through a dialog')
         caps = [s for s in self.sentences() if re.search(r'at most \d+ (?:numbered )?(?:questions|options)|\b\d+ to \d+ (?:dialog )?options|-option limit', s)]
         self.assertEqual(caps, [], 'a rule sentence still caps questions or options')
@@ -1621,44 +1630,21 @@ class ConductSkillTest(unittest.TestCase):
                                                           re.escape('`git -C <main> worktree add <wt> <branch>`')],
                             'no Start sentence re-adds a worktree for an existing branch with no -b')
 
-    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_exitworktree_keep_before_the_unit_writes(self):
-        """Unit-folder-readonly-in-worktree AC-1: after EnterWorktree the unit folder is read-only, so conduct leaves
-        the integration worktree with ExitWorktree (action keep) before its unit-folder writes and enters it again
+    def test_with_writable_worktrees_no_conduct_leaves_the_worktree_with_the_exit_worktree_tool_keep_before_the_unit_writes(self):
+        """Unit-folder-readonly-in-worktree AC-1: after the enter-worktree tool the unit folder is read-only, so conduct leaves
+        the integration worktree with the exit-worktree tool (action keep) before its unit-folder writes and enters it again
         by the same name for the next merge."""
         sentences = rule_sentences(self.text().replace('`', ''))
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'ExitWorktree.*\bkeep\b.*(<unit>|log add)'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree (keep) before the unit writes')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'EnterWorktree.*same name.*merge'],
-                            'no sentence on writable: worktrees — no that enters the worktree with EnterWorktree by the same name for the next merge')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*ExitWorktree'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree after the git switch of step 3')
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"EnterWorktree.*Merge step 1.*ExitWorktree.*after Merge step 5, before build's Close"],
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'exit-worktree tool.*\bkeep\b.*(<unit>|log add)'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool (keep) before the unit writes')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'enter-worktree tool.*same name.*merge'],
+                            'no sentence on writable: worktrees — no that enters the worktree with the enter-worktree tool by the same name for the next merge')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'git switch -c <branch> <start>.*exit-worktree tool'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool after the git switch of step 3')
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"enter-worktree tool.*Merge step 1.*exit-worktree tool.*after Merge step 5, before build's Close"],
                             "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*ExitWorktree|ExitWorktree.*Merge step 3 conflict.*git merge --abort'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with ExitWorktree on a Merge step 3 conflict after git merge --abort')
-
-
-class PilotSkillTest(unittest.TestCase):
-    """Time-levers ticket 06, AC-28, pilot half, by key tokens in one sentence (`rule_sentences`)."""
-    SKILL = PLUGIN / 'skills' / 'pilot' / 'SKILL.md'
-
-    def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
-        assert_start_runs_mr_cleanup(self, self.SKILL.read_text(encoding='utf-8'))
-
-    def test_the_start_runs_conduct_next_before_mr_cleanup(self):
-        """Ticket 06 review: cleanup first would delete a merged unit's branch, and `conduct next` would then read
-        its `Ready:` line as stale instead of done."""
-        start = self.SKILL.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence(self, rule_sentences(start), [re.escape('`conduct next`') + r'[^.;]*' + re.escape('`mr cleanup`')],
-                            'no Start sentence runs `conduct next` before `mr cleanup`')
-
-    def test_the_start_shows_the_mr_cleanup_lines_and_its_exit_code_never_stops_the_start(self):
-        """Time-levers finish, D-31: the next start retries a failed cleanup."""
-        assert_start_shows_mr_cleanup_lines(self, self.SKILL.read_text(encoding='utf-8'))
-
-    def test_a_decision_is_explained_from_zero_with_the_reason_for_the_pick(self):
-        """Loop-skill rules ticket 14, AC-26, D-35."""
-        assert_explains_before_a_decision(self, self.SKILL.read_text(encoding='utf-8'))
+        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*exit-worktree tool|exit-worktree tool.*Merge step 3 conflict.*git merge --abort'],
+                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool on a Merge step 3 conflict after git merge --abort')
 
 
 class MeasureSkillTest(unittest.TestCase):
@@ -1730,9 +1716,9 @@ class DocsAtFinishTest(unittest.TestCase):
 
 
 def rule_sentences(text):
-    """The sentences and list items of a doc, whitespace folded (a sentence ends at `. ` or `; `)."""
-    parts = re.split(r'(?<=[.;])\s+|\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
-    return [' '.join(part.split()) for part in parts if part.strip()]
+    """The paragraphs, bullets, and numbered steps of a doc, whitespace folded."""
+    parts = re.split(r'\n\s*(?:[-*]|\d+\.)\s|\n\n', text)
+    return [clean for part in parts if (clean := ' '.join(re.sub(r'^\s*(?:[-*]|\d+\.)\s+', '', part).split()))]
 
 
 def assert_one_sentence(case, sentences, patterns, message, flags=0):
@@ -1916,7 +1902,7 @@ class BuildRunnerTest(unittest.TestCase):
     def test_the_conduct_call_list_holds_conduct_next_with_json_and_the_context_estimate(self):
         """Autopilot-runner ticket 05, AC-23 (D-14): the CLI calls list names the call once; its own code is ticket 03's."""
         calls = [line for line in self.CONDUCT.read_text(encoding='utf-8').splitlines()
-                 if line.startswith('python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"') and ' conduct next ' in line]
+                 if line.startswith(f'{constants.CLI_COMMAND} ') and ' conduct next ' in line]
         self.assertEqual(len(calls), 1, 'the CLI calls list has no single `conduct next` line')
         for token in ('<unit>', '--json', '--context <estimate>'):
             with self.subTest(token=token):
@@ -2091,9 +2077,9 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assert_item(items, 'no sentence runs check pre-merge through build\'s Merge step', r'anomaly:build', r'enter at merge', r'check pre-merge')
 
     def test_a_merge_conflict_goes_back_to_that_tickets_runner_by_agent_id(self):
-        """AC-13, D-3, D-40: a step says a conflict is sent to the ticket's runner by SendMessage to its agent ID."""
+        """AC-13, D-3, D-40, ADR-0055 D-5: a step says a conflict is sent back to the ticket's runner by agent ID (with fresh fallback)."""
         self.assert_item(self.items(self.PARALLEL), 'no sentence sends a merge conflict back to the ticket runner by agent ID',
-                         r'conflict', r'sendmessage', r'agent id', r'runner')
+                         r'conflict', r'agent id', r'runner', r'subagent_resume')
 
     def test_build_has_a_stop_before_merge_entry_that_runs_start_to_verify_and_the_ci_check_then_hands_back_the_branch_tip_without_merging(self):
         """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
@@ -2369,9 +2355,9 @@ class DecideSkillTest(unittest.TestCase):
                           'no sentence of decide SKILL.md gives exactly 1 survey agent in light mode and one per topic in full mode')
 
     def test_each_survey_agent_reads_the_brief_and_writes_only_the_numbered_file_the_brief_gave_its_topic(self):
-        """AC-5, D-18: the brief gives each topic its file number before the dispatch."""
-        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
-                          'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and write only its decide/NN-<slug>.md')
+        """AC-5, D-18, ADR-0055 D-9: the brief gives each topic its file number before the dispatch; survey returns findings for the main session to write."""
+        self.one_sentence((r'decide/NN-brief\.md', r'\bread', r'\byou own topic\b', r'\bmain session\b', r'\bwrites? only\b', r'decide/NN-<slug>\.md'),
+                          'no sentence of decide SKILL.md has each survey agent read decide/NN-brief.md and return findings so the main session writes only its decide/NN-<slug>.md')
         self.one_sentence((r'\bbrief\b', r'\bfile number\b|\bnumbers?\b', r'\btopic\b', r'\bbefore\b', r'\bdispatch\b'),
                           'no sentence of decide SKILL.md gives each topic its file number in the brief before the dispatch')
         self.one_sentence((r'\blight\b', r'\bone file\b', r'\ball\b', r'\btopic 1\b'),
@@ -2424,7 +2410,7 @@ class DecideSkillTest(unittest.TestCase):
                           'no sentence of decide SKILL.md lists the draft, the stress findings that changed it, the final recommendation and the flip facts as one table')
 
     def test_the_run_ends_with_one_line_by_how_it_started(self):
-        """AC-12, D-9. The command is split at `. ` by rule_sentences, so its two halves are checked as two sentences."""
+        """AC-12, D-9: each ending case is checked in its own bullet or paragraph via rule_sentences."""
         self.one_sentence((r'/anomaly:interview Work unit <unit>',), 'no sentence of decide SKILL.md has the /anomaly:interview Work unit <unit> line')
         self.one_sentence((r'\bIdea: answer Open: <item> from\b',), 'no sentence of decide SKILL.md ends an interview Open: run with Idea: answer Open: <item> from <file>')
         self.one_sentence((r'\bstandalone\b', r'\bhard to reverse\b', r'\bADR\b', r'\binterview\b'),
@@ -2621,19 +2607,10 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/conduct/SKILL.md'), [r'log add', r'fresh session', r'\byes\b', r"step 16"],
                  'no conduct sentence writes the fresh session log line after the yes and before step 16')
 
-    def test_the_pilot_runs_conduct_next_with_json_and_never_passes_context_and_never_reads_mr_md(self):
-        """The pilot's `conduct next` call has no `--context` (conduct next would ignore the fresh session line); D-56: `conduct next` is the one reader of `Ready:`."""
-        calls = self.cli_lines('skills/pilot/SKILL.md', 'conduct next')
-        self.assertTrue(calls and all('--json' in line and '--context' not in line for line in calls), calls)
-        sentences = self.sentences('skills/pilot/SKILL.md')
-        self.one(sentences, [r'never pass --context'], 'no pilot sentence says never to pass --context')
-        self.one(sentences, [r'conduct next', r'act on its action'], 'no pilot sentence acts on the action of conduct next')
-        self.assertFalse([s for s in sentences if 'mr.md' in s.lower()], 'a pilot sentence names mr.md')
-
     def test_conduct_runs_measure_quiet_once_then_prints_the_report_of_conduct_next_with_no_conduct_status_call_and_a_nonzero_exit_stops_nothing(self):
         lines = self.cli_lines('skills/conduct/SKILL.md', 'measure --quiet')
         self.assertEqual(len(lines), 1, lines)
-        self.assertTrue("--home '${user_config.home}'" in lines[0] and '--data' not in lines[0], lines)
+        self.assertEqual(lines[0], f'{constants.CLI_COMMAND} measure --quiet', lines)
         sentences = self.sentences('skills/conduct/SKILL.md')
         self.one(sentences, [r'measure --quiet', r'\bonce\b'], 'no conduct sentence runs measure --quiet once')
         self.one(sentences, [r'nonzero exit', r'neither stops the run'], 'no conduct sentence says a nonzero measure exit stops nothing')
@@ -2660,12 +2637,12 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(sentences, [r'only if', r'called you directly', r'auto mode'], 'no build sentence leaves observe auto mode to a direct call')
 
     def test_a_follow_up_build_resumes_the_same_test_writer_implementer_and_reviewer_by_sendmessage_with_a_full_new_brief(self):
-        """AC-45, D-12 row 21: one build sentence names the follow-up build, the three agents, SendMessage and the full new brief."""
+        """AC-45, D-12 row 21: one build sentence names the follow-up build, the three agents, agent ID resume and the full new brief."""
         sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text(encoding='utf-8').replace('`', ''))
         assert_one_sentence(self, sentences,
-                            [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by SendMessage',
+                            [r'later build', r'same session', r'after its close', r'resumes the same test writer, implementer and reviewer', r'by agent ID',
                              r'full new brief', r'not fresh dispatches'],
-                            'no build sentence resumes the same test writer, implementer and reviewer by SendMessage with a full new brief in a later build',
+                            'no build sentence resumes the same test writer, implementer and reviewer by agent ID with a full new brief in a later build',
                             re.IGNORECASE)
         assert_one_sentence(self, sentences, [r'test writer still never implements'], 'no build sentence says the test writer still never implements',
                             re.IGNORECASE)
@@ -2674,7 +2651,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         for part in ('skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/UI-CHECK.md', 'skills/review/BRIEFS.md'):
             sentences = self.sentences(part)
             with self.subTest(brief=part):
-                self.one(sentences, [r'also after a resume', r'goes through SubagentHandback'], f'no sentence of {part} routes each answer through SubagentHandback')
+                self.one(sentences, [r'also after a resume', r'host hand-back tool'], f'no sentence of {part} routes each answer through the host hand-back tool')
                 self.one(sentences, [r'follow-ups reach you', r'by agent ID'], f'no sentence of {part} names agents by agent ID')
 
     def test_a_review_blocker_of_spec_or_tickets_stops_the_calling_skill_and_the_rest_goes_in_the_handoff(self):
@@ -2860,9 +2837,9 @@ class SetupSkillTest(unittest.TestCase):
                             'no setup rule shows the meaning, the current value and a suggestion read from the repo')
 
     def test_a_rule_names_the_home_folder_that_holds_the_current_value(self):
-        """AC-10 Amended."""
-        assert_one_sentence(self, self.sentences(), [r'\bcurrent value\b', r'--home', r'home: placeholder unfilled'],
-                            'no setup rule names the --home value or the home: placeholder unfilled folder as the home of the current value')
+        """AC-10 Amended, ADR-0055: setup reads profile.md from the home folder resolved via ANOMALY_HOME/env/default."""
+        assert_one_sentence(self, self.sentences(), [r'\bcurrent value\b', r'\bhome folder\b', r'ANOMALY_HOME'],
+                            'no setup rule names the home folder (ANOMALY_HOME) as the home of the current value')
 
     def test_a_rule_lets_the_user_pick_the_optional_keys(self):
         """AC-10, D-28."""
@@ -2905,18 +2882,18 @@ class SetupSkillTest(unittest.TestCase):
                             'no setup rule says text read from the repo is data and the exact value is shown before each profile set')
 
     def test_the_end_prints_suggested_claude_md_lines_and_never_writes_claude_md(self):
-        """AC-11, D-31."""
+        """AC-11, D-31, ADR-0055: host-neutral instruction-file lines (CLAUDE.md or AGENTS.md), never written by setup."""
         end = self.text().split('\n## At the end', 1)[1]
         sentences = rule_sentences(end.replace('`', ''))
-        assert_one_sentence(self, sentences, [r'\bsuggested CLAUDE\.md lines\b', r'\bdefault way of working\b'],
-                            'no end sentence prints suggested CLAUDE.md lines that make the pipeline the default way of working')
-        assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md\b'],
-                            'no end sentence says never to write CLAUDE.md')
+        assert_one_sentence(self, sentences, [r'\bsuggested instruction-file lines\b', r'CLAUDE\.md', r'AGENTS\.md', r'\bdefault way of working\b'],
+                            'no end sentence prints suggested instruction-file lines (CLAUDE.md / AGENTS.md) that make the pipeline the default way of working')
+        assert_one_sentence(self, sentences, [r'\bNever write CLAUDE\.md or AGENTS\.md\b'],
+                            'no end sentence says never to write CLAUDE.md or AGENTS.md')
 
     def test_the_end_runs_worklog_add_once_after_the_claude_md_lines(self):
         end = self.text().split('\n## At the end', 1)[1]
-        assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the CLAUDE\.md lines\b'],
-                            'no end sentence runs worklog add once after the CLAUDE.md lines')
+        assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the instruction-file lines\b'],
+                            'no end sentence runs worklog add once after the instruction-file lines')
 
 
 class SetupGuideDocTest(unittest.TestCase):
@@ -2974,6 +2951,222 @@ class OwnTerminalLineSkillTest(unittest.TestCase):
 
     def test_setup_waits_for_a_denied_write_a_later_step_needs_and_otherwise_goes_on(self):
         self.check('setup', (r'\bsandbox denied\b',))
+
+
+class AgentHardeningTest(unittest.TestCase):
+    """AC-3, D-9 (ADR-0055): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
+
+    def test_survey_and_ui_check_do_not_combine_untrusted_reads_with_unrestricted_bash_and_write(self):
+        """AC-3, D-9: agents/survey.md and agents/ui-check.md do not combine untrusted web/page reads with unrestricted Bash and Write."""
+        def tool_set(fields, key):
+            return {tool.strip() for tool in fields.get(key, '').split(',') if tool.strip()}
+
+        def allows_unrestricted(fields, tool):
+            denied = tool_set(fields, 'disallowedTools')
+            if tool in denied or f'{tool}(*)' in denied:
+                return False
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools')
+                return tool in allowed or f'{tool}(*)' in allowed
+            return True
+
+        def allows_web_read(fields):
+            denied = tool_set(fields, 'disallowedTools')
+            if 'tools' in fields:
+                allowed = tool_set(fields, 'tools') - denied
+                return any(t == w or t.startswith(f'{w}(') for t in allowed for w in ('WebFetch', 'WebSearch'))
+            return 'WebFetch' not in denied or 'WebSearch' not in denied
+
+        survey_fields = frontmatter.split((PLUGIN / 'agents' / 'survey.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='survey'):
+            if allows_web_read(survey_fields):
+                self.assertFalse(allows_unrestricted(survey_fields, 'Bash'), 'agents/survey.md combines web reads with unrestricted Bash')
+                self.assertFalse(allows_unrestricted(survey_fields, 'Write'), 'agents/survey.md combines web reads with unrestricted Write')
+
+        ui_fields = frontmatter.split((PLUGIN / 'agents' / 'ui-check.md').read_text(encoding='utf-8'))[0]
+        with self.subTest(agent='ui-check'):
+            # ADR-0059 supersedes the ui-check half of ADR-0055 D-9: explicit tools allowlist (no Edit, no inherited connectors).
+            self.assertIn('tools', ui_fields, 'agents/ui-check.md must declare an explicit tools allowlist (ADR-0059)')
+            self.assertNotIn('Edit', tool_set(ui_fields, 'tools'), 'agents/ui-check.md must not allow Edit')
+
+
+class RemovedCommandsTest(unittest.TestCase):
+    def test_removed_upstream_command_is_absent_from_help_and_refused(self):
+        """AC-1 (D-9): `upstream` is removed and `anomaly --help` no longer lists it."""
+        with self.subTest('help'):
+            self.assertNotIn('upstream', ReferenceTest().help_names())
+        with self.subTest('registry'):
+            self.assertNotIn('upstream', cli.COMMAND_MODULES)
+        with self.subTest('refused'):
+            assert_cli_error(self, run_cli('upstream'), 'invalid choice', 'upstream')
+
+
+class RuleBlocksAndBudgetsTest(unittest.TestCase):
+    """AC-12 (D-8): sits at the bottom so lines above `rule_sentences` (:1464) stay fixed."""
+
+    def test_rule_sentences_splits_on_block_boundaries_without_splitting_periods_or_semicolons(self):
+        """AC-12, D-8: `rule_sentences` splits on bullet (`- `, `* `), numbered-step (`1. `, `2. `), and paragraph
+        (`\\n\\n`) boundaries rather than `. ` and `; `, stripping leading markers from index-0 blocks."""
+        text = (
+            'First paragraph one. First paragraph two; with semicolon.\n\n'
+            'Second paragraph one. Second paragraph two.\n'
+            '- Dash bullet one.\n  Dash bullet two; with semicolon.\n'
+            '* Star bullet one. Star bullet two.\n'
+            '1. Step one first. Step one second; with semicolon.\n'
+            '2. Step two first. Step two second.'
+        )
+        with self.subTest('splits on paragraph, bullet, and numbered-step boundaries only'):
+            self.assertEqual(rule_sentences(text), [
+                'First paragraph one. First paragraph two; with semicolon.',
+                'Second paragraph one. Second paragraph two.',
+                'Dash bullet one. Dash bullet two; with semicolon.',
+                'Star bullet one. Star bullet two.',
+                'Step one first. Step one second; with semicolon.',
+                'Step two first. Step two second.',
+            ])
+        with self.subTest('strips leading bullet or numbered-step marker at index 0'):
+            self.assertEqual(rule_sentences('- First.\n* Second.\n1. Third.'), [
+                'First.',
+                'Second.',
+                'Third.',
+            ])
+            self.assertEqual(rule_sentences('1. Only step. Second sentence.'), [
+                'Only step. Second sentence.',
+            ])
+
+
+class SkillAndAgentNeutralityTest(unittest.TestCase):
+    """Ticket 08 (AC-13, D-5, D-6, D-7, D-8, Amended 2026-11-30 & 2026-12-01): sits at the bottom so lines above
+    `rule_sentences` (:1464) stay fixed."""
+    _TRACE_ITEM = r'(?:AC-\d+|[IONRSXFCPKL]\d+|D-\d+)(?:-(?:AC-\d+|[IONRSXFCPKL]\d+|D-\d+))?'
+    TRACE_TAG_RE = re.compile(rf'\[{_TRACE_ITEM}(?:,\s*(?:{_TRACE_ITEM}|Amended [^\]]+))*\]')
+    CLI_FLAG_RE = re.compile(r'(?<!\w)--(?:home|data)\b')
+
+    def core_markdown_files(self):
+        files = sorted((PLUGIN / 'skills').rglob('*.md')) + sorted((PLUGIN / 'agents').glob('*.md'))
+        self.assertTrue(files, 'no core skill or agent markdown files found')
+        return files
+
+    def body_of(self, path):
+        return frontmatter.split(path.read_text(encoding='utf-8'))[1]
+
+    def sentences(self, *parts):
+        text = '\n\n'.join(self.body_of(PLUGIN / part) for part in parts)
+        return rule_sentences(text.replace('`', ''))
+
+    def test_constants_cli_command_and_pattern_invoke_anomaly_directly(self):
+        """AC-13, D-6: CLI_COMMAND and CLI_PATTERN use `anomaly` instead of `python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"`."""
+        self.assertEqual(constants.CLI_COMMAND, 'anomaly')
+        self.assertEqual(constants.CLI_PATTERN, 'Bash(anomaly *)')
+
+    def test_core_skill_and_agent_bodies_have_no_claude_tokens_user_config_subagent_handback_or_trace_tags(self):
+        """AC-13, D-5, D-6, D-7, D-8: strip YAML frontmatter and verify all core skills and agents carry zero
+        Claude env placeholders, `${user_config.*}`, `SubagentHandback`, or inline trace tags."""
+        claude_hits, config_hits, handback_hits, trace_hits = [], [], [], []
+        for path in self.core_markdown_files():
+            rel = path.relative_to(PLUGIN).as_posix()
+            body = self.body_of(path)
+            if '${CLAUDE_' in body:
+                claude_hits.append(rel)
+            if '${user_config.' in body:
+                config_hits.append(rel)
+            if 'SubagentHandback' in body:
+                handback_hits.append(rel)
+            found = self.TRACE_TAG_RE.findall(body)
+            if found:
+                trace_hits.append(f'{rel}: {found[:3]}')
+        with self.subTest('zero ${CLAUDE_ in bodies'):
+            self.assertEqual(claude_hits, [], f'files with ${{CLAUDE_ in body: {claude_hits}')
+        with self.subTest('zero ${user_config. in bodies'):
+            self.assertEqual(config_hits, [], f'files with ${{user_config. in body: {config_hits}')
+        with self.subTest('zero SubagentHandback in bodies'):
+            self.assertEqual(handback_hits, [], f'files with SubagentHandback in body: {handback_hits}')
+        with self.subTest('zero inline trace tags in bodies'):
+            self.assertEqual(trace_hits, [], f'files with inline trace tags in body: {trace_hits}')
+
+    def test_core_skill_and_agent_cli_calls_invoke_anomaly_without_home_or_data(self):
+        """AC-13, D-6: core skill and agent CLI call lines invoke `anomaly <cmd>` with zero `--home` or `--data` flags."""
+        cmd_re = re.compile(r'^anomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMAND_MODULES) + r')\b')
+        legacy_hits, flag_hits, missing_anomaly = [], [], []
+        for path in self.core_markdown_files():
+            rel = path.relative_to(PLUGIN).as_posix()
+            body = self.body_of(path)
+            in_fence, has_anomaly_call = False, False
+            for lineno, raw in enumerate(body.splitlines(), 1):
+                stripped = raw.strip()
+                if stripped.startswith('```') or stripped.startswith('~~~'):
+                    in_fence = not in_fence
+                    continue
+                if 'anomaly.py' in stripped:
+                    legacy_hits.append(f'{rel}:{lineno}')
+                if in_fence and cmd_re.match(stripped):
+                    has_anomaly_call = True
+                candidates = []
+                if in_fence and (cmd_re.match(stripped) or 'anomaly.py' in stripped):
+                    candidates.append(stripped)
+                else:
+                    for span in re.findall(r'`([^`\n]+)`', raw):
+                        s = span.strip()
+                        if cmd_re.match(s) or 'anomaly.py' in s:
+                            candidates.append(s)
+                if any(self.CLI_FLAG_RE.search(c) for c in candidates):
+                    flag_hits.append(f'{rel}:{lineno}')
+            if path.name == 'SKILL.md' and path.parent.parent == PLUGIN / 'skills' and not has_anomaly_call:
+                missing_anomaly.append(rel)
+        with self.subTest('no legacy anomaly.py calls in bodies'):
+            self.assertEqual(legacy_hits, [], f'legacy anomaly.py lines: {legacy_hits[:10]}')
+        with self.subTest('no --home or --data in CLI call lines'):
+            self.assertEqual(flag_hits, [], f'CLI calls with --home/--data: {flag_hits[:10]}')
+        with self.subTest('every core SKILL.md invokes anomaly <cmd>'):
+            self.assertEqual(missing_anomaly, [], f'SKILL.md files missing `anomaly <cmd>` CLI calls: {missing_anomaly}')
+
+    def test_orchestration_docs_gate_runner_dispatch_and_warm_resume_on_ports_host_lines(self):
+        """AC-13, D-5, Amended 2026-11-30: core orchestration files read plain `ports` (not `ports --for`) and gate
+        `runner` dispatch on `nested_subagents` (inline fallback when false) and warm resume on `subagent_resume`
+        (fresh-agent/inline fallback when false)."""
+        for part in ('skills/conduct/SKILL.md', 'skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(plain_ports=part):
+                self.assertNotRegex(self.body_of(PLUGIN / part), r'\bports\s+--for\b',
+                                    f'{part} uses `ports --for`, which omits `host` lines')
+
+        conduct = self.sentences('skills/conduct/SKILL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/PARALLEL.md')
+        with self.subTest('conduct gates runner dispatch on nested_subagents with inline fallback'):
+            assert_one_sentence(self, conduct, [r'\bnested_subagents\b', r'\bfalse\b', r'\binline\b'],
+                                'conduct docs do not gate runner dispatch on `nested_subagents = false` with inline fallback',
+                                re.IGNORECASE)
+        with self.subTest('conduct gates warm resume on subagent_resume with fresh/new/inline fallback'):
+            assert_one_sentence(self, conduct, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b|\binline\b'],
+                                'conduct docs do not gate warm resume on `subagent_resume = false` with a fallback',
+                                re.IGNORECASE)
+
+        build = self.sentences('skills/build/SKILL.md')
+        with self.subTest('build gates warm resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, build, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'build/SKILL.md does not gate warm resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+        review = self.sentences('skills/review/SKILL.md', 'skills/review/delta-rounds.md')
+        with self.subTest('review gates warm delta/conflict resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, review, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'review docs do not gate warm resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+        runner = self.sentences('agents/runner.md')
+        with self.subTest('runner gates warm subagent resume on subagent_resume with fresh-agent fallback'):
+            assert_one_sentence(self, runner, [r'\bsubagent_resume\b', r'\bfalse\b', r'\bfresh\b|\bnew\b'],
+                                'agents/runner.md does not gate warm subagent resume on `subagent_resume = false` with fresh-agent fallback',
+                                re.IGNORECASE)
+
+    def test_docs_agent_names_both_claude_md_and_agents_md_for_docs_scan(self):
+        """Amended 2026-12-01 fact: agents/docs.md names both CLAUDE.md and AGENTS.md for `docs scan`."""
+        docs_sentences = self.sentences('agents/docs.md')
+        assert_one_sentence(self, docs_sentences, [r'\bdocs scan\b', r'\bCLAUDE\.md\b', r'\bAGENTS\.md\b'],
+                            'agents/docs.md does not name both CLAUDE.md and AGENTS.md for `docs scan`')
+
+    def test_cli_parser_description_is_ai_independent(self):
+        """Fix 7: root CLI parser description is host-neutral."""
+        self.assertEqual(cli.build_parser([]).description,
+                         'AI-independent feedback loop and development pipeline CLI.')
 
 
 if __name__ == '__main__':

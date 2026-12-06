@@ -11,7 +11,7 @@ positional values after `--`, so a value that starts with `-` survives.
 import argparse
 import sys
 
-from . import cli, constants, gitrepo, lens, records, worklog
+from . import cli, constants, gitrepo, lens, privacy, records, worklog
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -64,7 +64,7 @@ def register(commands, common):
                                           'both its counts), worklog add')
     close.add_argument('ticket', help='path of the ticket file')
     close.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
-    close.add_argument('--session', required=True, help='the session id (one word)')
+    close.add_argument('--session', help='the session id (one word; defaults to session env var)')
     close.add_argument('--branch', required=True, help='the ticket branch that was merged, as `ticket result`')
     close.add_argument('--merge', help='as `ticket result`')
     close.add_argument('--open', help='as `ticket result`')
@@ -97,7 +97,7 @@ def register(commands, common):
                                     help='ticket reviewed (only with --reviewed), worklog add, lens tally add '
                                          '(only with --item)')
     end.add_argument('--feature', required=True, help='the work-unit key, as --feature of `worklog add`')
-    end.add_argument('--session', required=True, help='the session id (one word)')
+    end.add_argument('--session', help='the session id (one word; defaults to session env var)')
     end.add_argument('--mode', type=mode_text, help='the review mode, as `worklog add`')
     end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
     end.add_argument('--item', action='append', type=item_text,
@@ -114,9 +114,9 @@ def passed(args, pairs):
 
 
 def step(args, name, words, options=(), positionals=()):
-    """(name, argv) of one step: its command words, its options, the bundle's --home and --data, then its
-    positional values after `--`."""
-    argv = [*words, *options, *passed(args, [('--home', 'home'), ('--data', 'data')])]
+    """(name, argv) of one step: its command words, its options, the bundle's --home, --data, and --host,
+    then its positional values after `--`."""
+    argv = [*words, *options, *passed(args, [('--home', 'home'), ('--data', 'data'), ('--host', 'host')])]
     if positionals:
         argv += ['--', *positionals]
     return name, argv
@@ -168,6 +168,11 @@ def run_build_close(args, environ):
         if (getattr(args, f'{dest}_accepted') is None) != (getattr(args, f'{dest}_rejected') is None):
             flag = dest.replace('_', '-')
             raise cli.UsageError(f'build close: give --{flag}-accepted and --{flag}-rejected together, or neither')
+    session = records.require_session('build close', args.session, environ)
+    if any(getattr(args, f'{dest}_accepted') is not None for _, dest in picks):
+        privacy.check_file_token('build close', 'session', session)
+    else:
+        privacy.check_identifier('build close', 'session', session)
     if args.ticket_number is not None:
         records.check_ticket_number('build close: --ticket', args.ticket_number)
     if args.docs is not None:
@@ -178,11 +183,11 @@ def run_build_close(args, environ):
     for name, dest in picks:
         if getattr(args, f'{dest}_accepted') is not None:
             steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                              [f'--session={args.session}', f'--lens={name}',
+                              [f'--session={session}', f'--lens={name}',
                                *passed(args, [('--accepted', f'{dest}_accepted'),
                                               ('--rejected', f'{dest}_rejected')])]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
-                      [f'--feature={args.feature}', '--stage=build', f'--session={args.session}',
+                      [f'--feature={args.feature}', '--stage=build', f'--session={session}',
                        *passed(args, [('--ticket', 'ticket_number'), ('--docs', 'docs')])]))
     return run_steps(args, environ, 'build close', steps)
 
@@ -198,15 +203,20 @@ def run_review_start(args, environ):
 
 
 def run_review_close(args, environ):
+    session = records.require_session('review close', args.session, environ)
+    if args.item:
+        privacy.check_file_token('review close', 'session', session)
+    else:
+        privacy.check_identifier('review close', 'session', session)
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed
         steps.append(step(args, 'ticket reviewed', ['ticket', 'reviewed'], passed(args, [('--repo', 'repo')]),
                           [ticket, head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
-                      [f'--feature={args.feature}', '--stage=review', f'--session={args.session}',
+                      [f'--feature={args.feature}', '--stage=review', f'--session={session}',
                        *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')])]))
     if args.item:
         steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                          [f'--session={args.session}', *[f'--item={item}' for item in args.item]]))
+                          [f'--session={session}', *[f'--item={item}' for item in args.item]]))
     return run_steps(args, environ, 'review close', steps)

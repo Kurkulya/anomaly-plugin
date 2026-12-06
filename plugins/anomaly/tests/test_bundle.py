@@ -263,3 +263,108 @@ class ReviewCloseTest(BundleCase):
         self.assertIn('a work-unit mode is one of', err)
         self.assertNotIn('Reviewed:', self.read_ticket())
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
+
+class BundleSessionAndHostTest(BundleCase):
+    """AC-7, AC-9, D-6: fallback session tokens on start bundles, session env fallback on close bundles,
+    and --host forwarding through bundles."""
+
+    def test_build_start_and_review_start_print_fallback_session_token_only_when_no_session_env_is_set(self):
+        path = self.write_ticket()
+        for label, argv in (('build start', ('build', 'start', path, '--feature', 'unit')),
+                            ('review start', ('review', 'start', '--feature', 'unit'))):
+            with self.subTest(bundle=label, case='no_env'):
+                code, out, err = run_cli(*argv, *self.options(), environ={})
+                self.assertEqual((code, err), (0, ''), out)
+                session_lines = [line for line in out.splitlines() if line.startswith('session: ')]
+                self.assertEqual(len(session_lines), 1, out)
+                self.assertRegex(session_lines[0], r'^session: [^\s:]+$')
+            with self.subTest(bundle=label, case='env_set'):
+                code, out, err = run_cli(*argv, *self.options(), environ={'ANOMALY_SESSION_ID': SID})
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertFalse([line for line in out.splitlines() if line.startswith('session:')], out)
+
+    def test_build_close_falls_back_to_session_env_when_omitted_or_unfilled_and_errors_without_session(self):
+        for case, extra, environ, expected in (
+            ('omitted_anomaly_env', (), {'ANOMALY_SESSION_ID': 'sess-anomaly'}, 'sess-anomaly'),
+            ('unfilled_antigravity_env', ('--session', '${CLAUDE_SESSION_ID}'),
+             {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag'}, 'sess-ag'),
+            ('omitted_claude_env', (), {'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-claude'),
+        ):
+            with self.subTest(case=case):
+                path = self.write_ticket(STARTED_TEXT)
+                code, out, err = run_cli('build', 'close', path, '--feature', 'unit', '--branch', 'feat/x',
+                                         '--merge', self.second, '--changed-lines', '1',
+                                         '--model-pick-accepted', '1', '--model-pick-rejected', '0',
+                                         *extra, *self.options(), environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.jsonl(self.home, 'work-units.jsonl')[-1]['session'], expected)
+                self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl')[-1]['session'], expected)
+
+        for case, extra in (('omitted_no_env', ()), ('unfilled_no_env', ('--session', '${CLAUDE_SESSION_ID}'))):
+            with self.subTest(case=case):
+                path = self.write_ticket(STARTED_TEXT)
+                code, out, err = run_cli('build', 'close', path, '--feature', 'unit', '--branch', 'feat/x',
+                                         '--merge', self.second, '--changed-lines', '1',
+                                         *extra, *self.options(), environ={})
+                self.assertEqual(code, 2, (out, err))
+                self.assertIn('session', err)
+                self.assertEqual(self.read_ticket(), STARTED_TEXT)
+
+    def test_review_close_falls_back_to_session_env_when_omitted_or_unfilled_and_errors_without_session(self):
+        for case, extra, environ, expected in (
+            ('omitted_anomaly_env', (), {'ANOMALY_SESSION_ID': 'sess-anomaly'}, 'sess-anomaly'),
+            ('unfilled_antigravity_env', ('--session', '${CLAUDE_SESSION_ID}'),
+             {'ANTIGRAVITY_CONVERSATION_ID': 'sess-ag'}, 'sess-ag'),
+            ('omitted_claude_env', (), {'CLAUDE_SESSION_ID': 'sess-claude'}, 'sess-claude'),
+        ):
+            with self.subTest(case=case):
+                code, out, err = run_cli('review', 'close', '--feature', 'unit', '--mode', 'ticket',
+                                         '--item', 'code:1:0', *extra, *self.options(), environ=environ)
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.jsonl(self.home, 'work-units.jsonl')[-1]['session'], expected)
+                self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl')[-1]['session'], expected)
+
+        for case, extra in (('omitted_no_env', ()), ('unfilled_no_env', ('--session', '${CLAUDE_SESSION_ID}'))):
+            with self.subTest(case=case):
+                path = self.write_ticket()
+                code, out, err = run_cli('review', 'close', '--feature', 'unit', '--mode', 'ticket',
+                                         '--reviewed', path, self.second, *extra, *self.options(), environ={})
+                self.assertEqual(code, 2, (out, err))
+                self.assertIn('session', err)
+                self.assertNotIn('Reviewed:', self.read_ticket())
+
+    def test_close_bundles_refuse_colon_session_from_env_before_mutating_ticket(self):
+        """When tally/item steps require a file-token session, ANOMALY_SESSION_ID='local:7' exits 2 with no ticket edit."""
+        path = self.write_ticket(STARTED_TEXT)
+        code, out, err = run_cli('build', 'close', path, '--feature', 'unit', '--branch', 'feat/x',
+                                 '--merge', self.second, '--changed-lines', '1',
+                                 '--model-pick-accepted', '1', '--model-pick-rejected', '0',
+                                 *self.options(), environ={'ANOMALY_SESSION_ID': 'local:7'})
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('session', err)
+        self.assertEqual(self.read_ticket(), STARTED_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+        path = self.write_ticket(TICKET_TEXT)
+        code, out, err = run_cli('review', 'close', '--feature', 'unit', '--mode', 'ticket',
+                                 '--reviewed', path, self.second, '--item', 'code:1:0',
+                                 *self.options(), environ={'ANOMALY_SESSION_ID': 'local:7'})
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('session', err)
+        self.assertEqual(self.read_ticket(), TICKET_TEXT)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+    def test_start_bundles_forward_host_flag_to_ports(self):
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', '--host', 'generic', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('host subagent_resume = false', out)
+        self.assertIn('host nested_subagents = false', out)
+
+        code, out, err = run_cli('review', 'start', '--feature', 'unit', '--host', 'antigravity', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('model implement = sonnet medium', out)
+

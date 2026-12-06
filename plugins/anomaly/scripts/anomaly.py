@@ -7,13 +7,12 @@ from pathlib import Path
 def run():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     if sys.argv[1:] == ['check', 'subagent-bash']:   # the hook: allow before any command module loads
-        from anomaly_loop import subagent_gate
-        text = subagent_gate.hook_text(sys.stdin)
+        from anomaly_loop.hosts.claude import hooks
+        text = hooks.hook_text(sys.stdin)
         if text is None:
             return 0
         sys.stdin = io.StringIO(text)   # the input read once, passed on to the check
     from anomaly_loop import cli
-    sys.stdout.reconfigure(encoding='utf-8')
     return cli.main()
 
 

@@ -128,12 +128,6 @@ class LoadTest(unittest.TestCase):
         self.assertNotIn('prompt_excerpts', profile.PROFILE_KEYS)
         self.assertNotIn('prompt_excerpts', profile.load_profile(self.home).missing)
 
-    def test_optional_upstream_keys_are_never_reported_missing(self):
-        self.write(FULL)
-        for key in ('upstream_tool', 'upstream_repo'):
-            with self.subTest(key=key):
-                self.assertNotIn(key, profile.load_profile(self.home).missing)
-
     def test_shipped_template_copied_unchanged_is_not_complete(self):
         template = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
         shutil.copy(template, self.home / 'profile.md')
@@ -171,6 +165,15 @@ class LoadTest(unittest.TestCase):
 
     def test_nine_required_keys(self):
         self.assertEqual(len(profile.PROFILE_KEYS), 9)
+
+    def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
+        host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
+        for key in host_keys:
+            self.assertIn(key, profile.OPTIONAL_KEYS)
+            self.assertNotIn(key, profile.PROFILE_KEYS)
+        template_text = (Path(__file__).resolve().parent.parent / 'templates' / 'profile.md').read_text(encoding='utf-8')
+        for host in ('claude', 'antigravity', 'codex', 'cursor', 'generic'):
+            self.assertIn(host, template_text)
 
 
 class TicketKeyTest(unittest.TestCase):
@@ -416,13 +419,17 @@ class ProfileSetRefusalsTest(unittest.TestCase):
             self.assertEqual(run_cli('profile', 'set', 'tracker', 'a board', '--home', tmp)[0], 0)
             before = (home / 'profile.md').read_bytes()
             for key, value in (('mr_lines', 'abc'), ('models', 'explore: x huge'), ('user_stops', 'foo: maybe'),
+                               ('models.antigravity', 'explore: sonnet medium'), ('models.codex', 'explore: bad effort level'),
+                               ('default_host', 'unknown-ai'), ('mr_tool', '""'), ('mr_tool', '"   "'), ('mr_tool', '"<glab or gh>"'),
                                ('tracker', '---'), ('tracker', '# note'), ('implementers', 'a: b\n---')):
                 with self.subTest(key=key, value=value):
                     code, out, err = run_cli('profile', 'set', key, value, '--home', tmp)
                     self.assertEqual((code, out), (2, ''))
                     self.assertTrue(err.strip(), 'a reason is printed')
                     self.assertEqual((home / 'profile.md').read_bytes(), before)
-            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'), ('user_stops', 'context_stop: ask')):
+            for key, value in (('mr_lines', '900'), ('models', 'explore: sonnet high'),
+                               ('models.antigravity', 'explore: flash'), ('default_host', 'antigravity'),
+                               ('user_stops', 'context_stop: ask')):
                 with self.subTest(key=key, value=value):
                     self.assertEqual(run_cli('profile', 'set', key, value, '--home', tmp)[0], 0)
 

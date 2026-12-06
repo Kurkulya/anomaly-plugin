@@ -45,7 +45,6 @@ import os
 import posixpath
 import re
 import shlex
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -67,17 +66,11 @@ KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
 
 
-def register(commands, common):
-    command = commands.add_parser('backfill', parents=[common],
-                                  help='rebuild work-unit rows and observe batches that a sandboxed call could '
-                                       'not write, from the session transcripts')
-    command.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
-                                            f'then {paths.DEFAULT_PROJECTS})')
-    command.add_argument('--quiet', action='store_true',
-                         help='print nothing on success; errors still go to stderr')
-    command.add_argument('--status', action='store_true',
-                         help='print the status of the last runs and mark its failed records as seen')
-    command.set_defaults(handler=run_backfill)
+def note(lines, stream, text):
+    """Add the output line `text` for `stream` ('out' or 'err') to the list `lines` (None drops it); the command
+    module anomaly_loop/backfill.py prints the list, in order: nothing under hosts/ prints."""
+    if lines is not None:
+        lines.append((stream, text))
 
 
 # ---------- matching a call ----------
@@ -405,7 +398,7 @@ def rebuilt_rows(projects, home_rows, only=None, per=None, scanned=None, since=N
 
 
 def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=None, failures=None,
-                    uncommitted_paths=None, since=None):
+                    uncommitted_paths=None, since=None, lines=None):
     """Write to LENS_TALLY_FILE in the data folder `data` the tally lines of each denied close bundle (tally_of),
     as `lens tally add` stores them (lens.tally_runs) plus `call: <tool_use_id>`, skipping each id already in the
     file. Then, for each session with such a call, sum its runs in the file (lens.sum_runs, as `lens tally sum`)
@@ -444,23 +437,23 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     for session, entry in sessions.items():
         try:
             batch = observe.parse_batch({'lenses': lens.sum_runs(files.load_lines(path), session)}, today)
-            apply_new(home, batch, today, failures, uncommitted_paths)
+            apply_new(home, batch, today, failures, uncommitted_paths, lines)
         except RecordError:
             if f'{session}#lens' not in entry['failed']:
                 entry['failed'].append(f'{session}#lens')
     return written
 
 
-def apply_new(home, batch, today, failures=None, uncommitted_paths=None):
+def apply_new(home, batch, today, failures=None, uncommitted_paths=None, lines=None):
     """Apply `batch` through observe.apply_batch (it makes its own commit) when it would record something new; a
-    failed commit line goes to stderr and the list `failures`, its paths (relative to home) to `uncommitted_paths`.
+    failed commit line goes to `lines` as an `err` line and to the list `failures`, its paths (relative to home) to `uncommitted_paths`.
     A refused batch raises RecordError as in apply_batch."""
     checked = observe.check_batch(home, batch, today)
     if not records_something(checked):
         return
     for line in observe.apply_batch(home, batch, today):
         if line.startswith('commit: failed'):
-            print(line, file=sys.stderr)
+            note(lines, 'err', line)
             if failures is not None:
                 failures.append(line)
             if uncommitted_paths is not None:
@@ -475,11 +468,11 @@ def records_something(checked):
 
 
 def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None,
-                    uncommitted_paths=None, applied_ids=None, since=None):
+                    uncommitted_paths=None, applied_ids=None, since=None, lines=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
-    Each failed commit line is printed to stderr and added to the list `failures`; the key (batch_key) of each
+    Each failed commit line is added to `lines` as an `err` line and to the list `failures`; the key (batch_key) of each
     batch not rebuilt (n counts the denied batches of a transcript from 0) is added to the list `failed`.
     Only the transcripts in the set `only` are read (all when it is None); the dict `per` gets the counts of
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
@@ -503,7 +496,7 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
                 if text is None:
                     raise RecordError('no earlier Write to the batch file')
                 batch = observe.parse_batch(json.loads(text), today)
-                apply_new(home, batch, today, failures, uncommitted_paths)
+                apply_new(home, batch, today, failures, uncommitted_paths, lines)
                 applied += 1
                 applied_ids.append(call_id)
                 entry['rebuilt'] += 1
@@ -582,9 +575,9 @@ def uncommitted(home, path):
         return False
 
 
-def store_status(home, status):
+def store_status(home, status, lines=None):
     """Write the status when it differs from the stored one, then commit it when it was written or is still
-    uncommitted from an earlier run; a commit failure goes to stderr."""
+    uncommitted from an earlier run; a commit failure goes to `lines` as an `err` line."""
     path = Path(home) / BACKFILL_STATUS_FILE
     written = status != load_status(home)
     if written:
@@ -592,7 +585,7 @@ def store_status(home, status):
     if written or uncommitted(home, path):
         line = observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): backfill status')
         if line.startswith('commit: failed'):
-            print(line, file=sys.stderr)
+            note(lines, 'err', line)
 
 
 def commit_failure_reason(line):
@@ -616,41 +609,39 @@ def failure_reason(error):
     return str(error)
 
 
-def keep_failure(home, error):
+def keep_failure(home, error, lines=None):
     """Store `error` as the last run's failure, keeping the other fields; a denied write does not mask it."""
     try:
-        store_status(home, {**load_status(home), 'failure': ' '.join(failure_reason(error).split())})
+        store_status(home, {**load_status(home), 'failure': ' '.join(failure_reason(error).split())}, lines)
     except OSError:
         pass
 
 
-def run_status(args, environ):
-    """Print the status lines, then mark the current failed records as seen (D-34): the write comes last, so a
-    denied one (denied.routed) leaves the lines above it."""
+def run_status(args, environ, lines=None):
+    """Add the status lines to `lines`, then mark the current failed records as seen (D-34): the write comes last,
+    so a denied one (denied.routed in the command module) leaves the lines above it."""
     home = paths.resolve_home(args.home, environ)
     status = load_status(home)
     for line in status_lines(status):   # before the lock: a read-only home cannot create it
-        print(line)
+        note(lines, 'out', line)
     if status['failure'] or status['seen'] == status['failed']:   # nothing to write: no lock needed
         return 0
     with files.file_lock(home / LOCK_FILE, 0, constants.METRICS_LOCK_STALE_SECONDS) as held:   # no wait: a run may take long
         if not held:
-            print(RUNNING_LINE)
+            note(lines, 'out', RUNNING_LINE)
             return 0
         status = load_status(home)   # a run may have written since the first read
         if not status['failure'] and status['seen'] != status['failed']:
-            store_status(home, {**status, 'seen': status['failed']})
+            store_status(home, {**status, 'seen': status['failed']}, lines)
     return 0
 
 
-def run_backfill(args, environ):
-    if args.status:
-        return denied.routed(run_status)(args, environ)
+def run_backfill(args, environ, lines=None):
     home = paths.resolve_home(args.home, environ)
     try:
-        return rebuild(args, environ, home)
+        return rebuild(args, environ, home, lines)
     except (paths.PathError, OSError) as error:   # an OSError of the run is kept inside the lock too, and again here
-        keep_failure(home, error)
+        keep_failure(home, error, lines)
         raise
 
 
@@ -718,7 +709,7 @@ def commit_leftover(home, names=()):
     return observe.commit_home(home, left, f'chore({COMMIT_SCOPE}): backfill leftover files')
 
 
-def rebuild(args, environ, home):
+def rebuild(args, environ, home, lines=None):
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
         raise paths.PathError(f'transcript folder not found: {projects}')
@@ -727,7 +718,7 @@ def rebuild(args, environ, home):
     with files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS, constants.METRICS_LOCK_STALE_SECONDS) as held:
         if not held:
             if not args.quiet:
-                print(f'backfill: skipped, another run holds {lock_path}')
+                note(lines, 'out', f'backfill: skipped, another run holds {lock_path}')
             return 0
         try:
             before = load_status(home)
@@ -735,7 +726,7 @@ def rebuild(args, environ, home):
             applied_ids = list(before['applied'])
             since = before['since'] or args.now.astimezone(timezone.utc).isoformat(timespec='seconds')
             if not before['since']:   # kept by a failure later in the run too (D-1)
-                store_status(home, {**before, 'since': since})
+                store_status(home, {**before, 'since': since}, lines)
             leftover = commit_leftover(home, names)
             leftover_failed = leftover.startswith('commit: failed')
             stored = load_stamps(data, home)
@@ -755,13 +746,13 @@ def rebuild(args, environ, home):
             if not rows and leftover_failed:   # a commit of the rows commits the leftover work units too
                 line = leftover
             if line and line.startswith('commit: failed'):
-                print(line, file=sys.stderr)
+                note(lines, 'err', line)
                 failures.append(line)
                 line = None
             pending = list(names) if leftover_failed else []
             rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
-                            uncommitted_paths=pending, applied_ids=applied_ids, since=since)
-            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since)
+                            uncommitted_paths=pending, applied_ids=applied_ids, since=since, lines=lines)
+            rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since, lines)
             transcripts = {}
             for path, stamp in stamps.items():
                 key = transcript_key(projects, path)
@@ -778,13 +769,13 @@ def rebuild(args, environ, home):
                                 'failure': reason,
                                 'uncommitted': sorted(set(pending)),
                                 'applied': sorted(set(applied_ids)),
-                                'since': since})
+                                'since': since}, lines)
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
-            keep_failure(home, error)
+            keep_failure(home, error, lines)
             raise
     if not args.quiet:
-        print(f'backfill: {len(rows)} work units rebuilt')
+        note(lines, 'out', f'backfill: {len(rows)} work units rebuilt')
         if line:
-            print(line)
+            note(lines, 'out', line)
     return 0

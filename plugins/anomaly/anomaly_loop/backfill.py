@@ -1,0 +1,44 @@
+"""backfill: the command. It keeps the arguments and all the printing; the work (reading the Claude session
+transcripts, rebuilding the rows) is in hosts/claude/backfill.py, which returns its output as (stream, line)
+pairs and prints nothing (ADR-0061, ADR-0055)."""
+import sys
+
+from . import denied, paths
+from .hosts.claude import backfill as claude_backfill
+
+
+def register(commands, common):
+    command = commands.add_parser('backfill', parents=[common],
+                                  help='rebuild work-unit rows and observe batches that a sandboxed call could '
+                                       'not write, from the session transcripts')
+    command.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
+                                            f'then {paths.DEFAULT_PROJECTS})')
+    command.add_argument('--quiet', action='store_true',
+                         help='print nothing on success; errors still go to stderr')
+    command.add_argument('--status', action='store_true',
+                         help='print the status of the last runs and mark its failed records as seen')
+    command.set_defaults(handler=run_backfill)
+
+
+def flush(lines):
+    """Print the collected (stream, line) pairs in order; a run that raised prints what it had gathered."""
+    for stream, text in lines:
+        print(text, file=sys.stderr if stream == 'err' else sys.stdout)
+
+
+def run_status(args, environ):
+    lines = []
+    try:
+        return claude_backfill.run_status(args, environ, lines)
+    finally:
+        flush(lines)
+
+
+def run_backfill(args, environ):
+    if args.status:
+        return denied.routed(run_status)(args, environ)
+    lines = []
+    try:
+        return claude_backfill.run_backfill(args, environ, lines)
+    finally:
+        flush(lines)

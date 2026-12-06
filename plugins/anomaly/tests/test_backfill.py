@@ -985,8 +985,7 @@ class StatusTest(BackfillCase):
             code, _, err = self.backfill()
         self.assertEqual(code, 2)
         self.assertIn('commit: failed', err)
-        self.assertIn('anomaly:', err)
-        self.assertLess(err.index('commit: failed'), err.index('anomaly:'))
+        self.assertTrue(err.splitlines()[-1].startswith('anomaly:'))
 
     def test_a_status_commit_that_failed_is_retried_by_the_next_run(self):
         """The status file is committed when it is written or still modified: here the second run writes nothing."""

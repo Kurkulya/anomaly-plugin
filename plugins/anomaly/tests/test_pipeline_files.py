@@ -1010,3 +1010,9 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertLess(workflow.index('git tag -v "$tag"', start), workflow.index('else', start),
                         'the signature check of an existing tag is not inside its own branch')
         self.assertNotIn('x-access-token', workflow, 'the tag push puts the token in the command line')
+
+    def test_the_tests_run_on_a_push_to_main_and_on_pull_requests_only(self):
+        workflow = (self.ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8')
+        triggers = workflow.split('\non:\n', 1)[1].split('\n\n', 1)[0]
+        self.assertEqual(triggers.split(), ['push:', 'branches:', '[main]', 'pull_request:'],
+                         'a branch push with an open pull request runs the tests twice')

@@ -16,7 +16,7 @@ Then run `/reload-plugins` in a session, or start a new session. The skill list 
 
 ## Python
 
-A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0063); claude.ai and Cowork do not install the plugin. The plugin uses only the standard library, so there is nothing to install. It also needs git 2.31 or later.
+A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0064); claude.ai and Cowork do not install the plugin. The plugin uses only the standard library, so there is nothing to install. It also needs git 2.31 or later.
 
 ## The sandbox and the home folder
 

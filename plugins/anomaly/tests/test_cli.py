@@ -1087,6 +1087,10 @@ class InterviewSkillTest(unittest.TestCase):
     def test_the_round_template_gives_one_pick_why_risk_line_then_assumes_better_way_and_conflicts_paragraphs(self):
         """AC-3 (D-17, replaced by the interview layout ticket's card shape): one pick line, then three paragraphs with a blank line between."""
         block = self.text().split('## A round', 1)[1].split('```')[1].splitlines()
+        self.assertTrue(any(line.startswith('━') for line in block), 'the round template has no ━ separator line')
+        self.assertIn('**Q<n> · <title>** · <🔴 high | 🟠 medium | 🟢 low> blast radius', block)
+        self.assertIn('\U0001F9D2 **What this is about:** <what happens today, then what goes wrong, with a real name>', block)
+        self.assertTrue(any(line.startswith('- **A)**') and '⭐' in line for line in block), 'the A) option line of the template has no ⭐')
         start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 ')), None)
         self.assertIsNotNone(start, 'the round template has no pick line')
         paragraphs = block[start:start + 7]
@@ -1128,40 +1132,47 @@ class InterviewSkillTest(unittest.TestCase):
 
     def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
         """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement in one sentence."""
-        assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')),
-                            [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'AskUserQuestion', r'\bbefore\b'],
-                            'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before an AskUserQuestion dialog',
-                            re.IGNORECASE)
-
-    def assert_plain_sentence(self, message, *patterns):
-        """Fails with `message` unless one rule sentence of the skill, markup removed, matches every pattern (case-insensitive)."""
-        assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')), patterns, message, re.IGNORECASE)
+        self.assert_sentence('no sentence gives each question a What this is about paragraph and a Why I need you line',
+                             r'What this is about', r'Why I need you', r'\bparagraph\b', r'\bline\b')
+        self.assert_sentence('no sentence adds the Better way line only when a better approach exists',
+                             r'Better way', r'only when|only if')
+        self.assert_sentence('no sentence makes each part its own paragraph', r'own paragraph')
+        self.assert_sentence('no sentence puts the block in the text before an AskUserQuestion dialog', r'AskUserQuestion', r'\bbefore\b', r'\bblock\b')
 
     def test_a_round_asks_at_most_4_questions_in_one_dialog_with_the_pick_first_as_recommended(self):
         """Interview layout ticket, AC-1 (Amended: Dialog)."""
-        self.assert_plain_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
-                                   r'at most 4 numbered questions', r'hard-to-reverse first')
-        self.assert_plain_sentence('no sentence asks the round in one AskUserQuestion dialog with the pick first as (Recommended) and the trade-off in each option description',
-                                   r'AskUserQuestion', r'\bone\b', r'first option', r'\(Recommended\)', r'description')
+        self.assert_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
+                             r'at most 4 numbered questions', r'hard-to-reverse first')
+        self.assert_sentence('no sentence asks the round in one AskUserQuestion dialog', r'AskUserQuestion', r'\bone\b', r'dialog asks')
+        self.assert_sentence('no sentence makes the pick the first option, labelled (Recommended)', r'first option', r'\(Recommended\)')
+        self.assert_sentence('no sentence repeats the one-line trade-off in each option description', r'description', r'trade-off')
 
     def test_a_better_way_is_one_more_dialog_option_within_the_4_option_limit(self):
         """Interview layout ticket, AC-1 (Amended: Better way in the dialog)."""
-        self.assert_plain_sentence('no sentence makes a Better way one more dialog option that counts toward the 4-option limit, leaving at most 3 normal options',
-                                   r'Better way: <short name>', r'dialog option', r'4-option', r'at most 3')
+        self.assert_sentence('no sentence makes a Better way one more dialog option labelled Better way: <short name>',
+                             r'Better way: <short name>', r'dialog option')
+        self.assert_sentence('no sentence counts the Better way toward the 4-option limit, leaving at most 3 normal options',
+                             r'4-option', r'at most 3')
 
-    def test_each_round_opens_with_a_summary_table_and_an_all_picks_reply(self):
+    def test_a_question_has_2_to_4_dialog_options_with_labels_of_at_most_5_words(self):
+        """Interview layout ticket, AC-1 (dialog limits, ADR-0063)."""
+        self.assert_sentence('no sentence gives each question 2 to 4 dialog options with labels of at most 5 words',
+                             r'2 to 4 dialog options', r'at most 5 words')
+
+    def test_the_summary_table_follows_the_defaults_and_the_user_may_reply_all_picks(self):
         """Interview layout ticket, AC-1 (Amended: Summary table)."""
-        self.assert_plain_sentence('no sentence opens a round with the summary table and lets the user reply all picks',
-                                   r'summary table', r'all picks')
+        self.assert_sentence('no sentence puts the summary table after the defaults and lets the user reply all picks',
+                             r'summary table', r'defaults', r'all picks')
 
     def test_the_plain_language_rule_caps_sentences_at_20_words(self):
         """Interview layout ticket, AC-1 (plain-language rules)."""
-        self.assert_plain_sentence('no sentence caps sentences at 20 words, one fact each',
-                                   r'at most 20 words', r'one fact')
+        self.assert_sentence('no sentence caps sentences at 20 words, one fact each',
+                             r'at most 20 words', r'one fact')
 
     def test_the_dialog_is_not_only_for_the_final_confirm(self):
-        """Interview layout ticket, AC-1 (Amended: Dialog): the old 'only use of it' rule is gone."""
-        self.assertNotRegex(self.text(), r'the only use of it')
+        """Interview layout ticket, AC-1 (Amended: Dialog): no rule sentence says AskUserQuestion is the only way, except the routing question."""
+        clashes = [s for s in self.sentences() if re.search(r'AskUserQuestion', s) and re.search(r'\bonly\b', s) and not re.search(r'\brouting\b', s)]
+        self.assertEqual(clashes, [], 'a rule sentence limits AskUserQuestion with "only"')
 
 
 class ExploreSkillTest(unittest.TestCase):

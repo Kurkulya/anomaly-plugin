@@ -27,7 +27,7 @@ python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" worklog add --feature <work un
 
 ## A round
 
-Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one AskUserQuestion dialog asks the round's questions: the pick is the first option, labelled "(Recommended)", and each option's description repeats its one-line trade-off. [GR2, GR3, A8, CD1, CD2]
+Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once: at most 4 numbered questions, hard-to-reverse first (blast radius high, medium, low). After the round's text, one AskUserQuestion dialog asks the questions. The pick is the first option, labelled "(Recommended)". Each option's description repeats its trade-off. [GR2, GR3, A8, CD1, CD2]
 
 ```
 📌 **Settled already:** <D-n / ADR-n, one line each>          (round 1; later, a new conflict)
@@ -48,7 +48,7 @@ Reply "all picks" to take every pick.
 
 **Q<n> · <title>** · <🔴 high | 🟠 medium | 🟢 low> blast radius
 
-🧒 <what happens today, then what goes wrong, with a real name>
+🧒 **What this is about:** <what happens today, then what goes wrong, with a real name>
 
 **Why I need you:** <one line>
 
@@ -64,9 +64,10 @@ Reply "all picks" to take every pick.
 🔗 **Conflicts:** <D-n / ADR-n / none>
 ```
 
-- Each round opens with the summary table, and the user may reply "all picks".
-- Under each question title the block gives a `🧒 What this is about:` paragraph and a `Why I need you:` line, plus a `💡 Better way:` line only when a better approach exists, each part its own paragraph with a blank line between parts, and for an AskUserQuestion dialog the block goes in the text before the dialog.
-- When a question has a `Better way:`, it is one more dialog option labelled `Better way: <short name>` and counts toward the 4-option limit, so the question has at most 3 normal options.
+- After the defaults, the summary table lists each question, and the user may reply "all picks".
+- Each question has a `🧒 What this is about:` paragraph and a `Why I need you:` line. A `💡 Better way:` line comes only when a better approach exists. Each part is its own paragraph. For an AskUserQuestion dialog, the block goes in the text before it.
+- A `Better way:` is one more dialog option labelled `Better way: <short name>`. It counts toward the 4-option limit, so the question has at most 3 normal options.
+- Each question has 2 to 4 dialog options, each label at most 5 words.
 - Sentences have at most 20 words and one fact each. The 🧒 paragraph says what happens today, then what goes wrong, with a real name (a command, a file). Each option states its effect on the user. No idioms or rare words.
 
 - Every question has `Assumes:` with its source and a 👉 pick with a real flaw in its ⚠️ risk. A tool or library limit says whether a documented way around exists. [A2, CM12]
@@ -94,7 +95,7 @@ Write the settled items to `.anomaly/<work unit>/decisions.md`; no other file ch
 Done when the frontier is empty and nothing is assumed silently. [GR8, CM1]
 
 1. Show a table, no icons, one line per `D-n` and `T-n`, with the counts of recommendations accepted, rejected and revised, shown here only. [A5, A6]
-2. Ask one confirm question, no icons, with AskUserQuestion, as a dialog. Act on nothing before the yes. [GR9, K3, CM11]
+2. Ask one confirm question, no icons, with an AskUserQuestion dialog. Act on nothing before the yes. [GR9, K3, CM11]
 3. On "stop", keep an `Open:` list of the unanswered items only in `decisions.md`.
 4. `worklog add`, stage `interview`; leave out `--docs` when the work unit folder does not exist.
 5. After the yes, ask one routing question in plain text, not with AskUserQuestion: is the answer known, or found by trying? Found by trying: the next-step line is `/anomaly:explore <work unit>`; known: `/anomaly:specify <work unit>`. On stop: `/anomaly:specify <work unit>`. The stage end and the `/clear` rule are in [boundaries.md](../../docs/boundaries.md). [CM3, CM2]

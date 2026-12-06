@@ -25,13 +25,13 @@ ADR-0052 made every decision open with what it is about and why the user's call 
 
 - The dialog limits are fixed by the tool, so the round size follows them.
 - A pick first and a trade-off in each option let the user answer in the dialog without reading the card twice.
-- The `Why I need you` label keeps ADR-0052 and the `worklog start` asking line true.
+- The `Why I need you` label matches ADR-0052 and the skill-text test, so the card keeps one name.
 
 ## Alternatives rejected
 
 - Keep 8 questions and send two dialogs: the second round of questions waits for the first answers, and the frontier is recomputed anyway.
 - Keep text-only questions: the user types an answer and the pick is not one click.
-- Rename the label to `Why you`: the asking line names `Why I need you`; two names drift.
+- Rename the label to `Why you`: ADR-0052 and the skill-text test name `Why I need you`; two names drift.
 
 ## Accepted risks
 

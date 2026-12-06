@@ -49,9 +49,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300.
     ACTOR_BUDGETS = {
-        'main': {'budget': 167470, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 168300, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -1084,19 +1084,19 @@ class InterviewSkillTest(unittest.TestCase):
             calls_it_slash_only = [s for s in rule_sentences(reference) if re.search(r'interview', s, re.IGNORECASE) and re.search(r'slash-only', s, re.IGNORECASE)]
             self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls the interview slash-only')
 
-    def test_the_round_template_ends_with_recommend_why_risk_and_conflicts_each_on_its_own_line(self):
-        """AC-3 (D-17 and its Amended lines): template structure, four paragraphs with a blank line between."""
+    def test_the_round_template_gives_one_pick_why_risk_line_then_assumes_better_way_and_conflicts_paragraphs(self):
+        """AC-3 (D-17, replaced by the interview layout ticket's card shape): one pick line, then three paragraphs with a blank line between."""
         block = self.text().split('## A round', 1)[1].split('```')[1].splitlines()
-        start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 **Recommend:**')), None)
-        self.assertIsNotNone(start, 'the round template has no Recommend line')
+        start = next((i for i, line in enumerate(block) if line.startswith('\U0001F449 ')), None)
+        self.assertIsNotNone(start, 'the round template has no pick line')
         paragraphs = block[start:start + 7]
-        self.assertRegex(paragraphs[0], r'^\U0001F449 \*\*Recommend:\*\* \*\*<option>\)\*\*\. <answer>\.$')
+        self.assertRegex(paragraphs[0], r'^\U0001F449 \*\*<pick>\*\* — <why>\. ⚠️? <risk>$')
         self.assertEqual(paragraphs[1:2], [''])
-        self.assertEqual(paragraphs[2:3], ['\U0001F9E0 **Why:** <one sentence>'])
+        self.assertRegex(paragraphs[2], r'^\U0001F50E \*\*Assumes:\*\* ')
         self.assertEqual(paragraphs[3:4], [''])
-        self.assertRegex(paragraphs[4] if len(paragraphs) > 4 else '', r'^⚠️? \*\*Risk:\*\* <one line>$')
+        self.assertRegex(paragraphs[4], r'^\U0001F4A1 \*\*Better way:\*\* ')
         self.assertEqual(paragraphs[5:6], [''])
-        self.assertRegex(paragraphs[6] if len(paragraphs) > 6 else '', r'^\U0001F517 \*\*Conflicts:\*\* ')
+        self.assertRegex(paragraphs[6], r'^\U0001F517 \*\*Conflicts:\*\* ')
 
     def test_a_plugin_term_is_explained_the_first_time_a_question_uses_it(self):
         """AC-27 (D-12 row 2)."""
@@ -1132,6 +1132,36 @@ class InterviewSkillTest(unittest.TestCase):
                             [r'What this is about', r'Why I need you', r'Better way', r'only when|only if', r'own paragraph', r'AskUserQuestion', r'\bbefore\b'],
                             'no sentence of the interview skill gives the what-and-why block, the better-way line only when one exists, each part its own paragraph, and the block before an AskUserQuestion dialog',
                             re.IGNORECASE)
+
+    def assert_plain_sentence(self, message, *patterns):
+        """Fails with `message` unless one rule sentence of the skill, markup removed, matches every pattern (case-insensitive)."""
+        assert_one_sentence(self, rule_sentences(self.text().replace('`', '').replace('*', '')), patterns, message, re.IGNORECASE)
+
+    def test_a_round_asks_at_most_4_questions_in_one_dialog_with_the_pick_first_as_recommended(self):
+        """Interview layout ticket, AC-1 (Amended: Dialog)."""
+        self.assert_plain_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
+                                   r'at most 4 numbered questions', r'hard-to-reverse first')
+        self.assert_plain_sentence('no sentence asks the round in one AskUserQuestion dialog with the pick first as (Recommended) and the trade-off in each option description',
+                                   r'AskUserQuestion', r'\bone\b', r'first option', r'\(Recommended\)', r'description')
+
+    def test_a_better_way_is_one_more_dialog_option_within_the_4_option_limit(self):
+        """Interview layout ticket, AC-1 (Amended: Better way in the dialog)."""
+        self.assert_plain_sentence('no sentence makes a Better way one more dialog option that counts toward the 4-option limit, leaving at most 3 normal options',
+                                   r'Better way: <short name>', r'dialog option', r'4-option', r'at most 3')
+
+    def test_each_round_opens_with_a_summary_table_and_an_all_picks_reply(self):
+        """Interview layout ticket, AC-1 (Amended: Summary table)."""
+        self.assert_plain_sentence('no sentence opens a round with the summary table and lets the user reply all picks',
+                                   r'summary table', r'all picks')
+
+    def test_the_plain_language_rule_caps_sentences_at_20_words(self):
+        """Interview layout ticket, AC-1 (plain-language rules)."""
+        self.assert_plain_sentence('no sentence caps sentences at 20 words, one fact each',
+                                   r'at most 20 words', r'one fact')
+
+    def test_the_dialog_is_not_only_for_the_final_confirm(self):
+        """Interview layout ticket, AC-1 (Amended: Dialog): the old 'only use of it' rule is gone."""
+        self.assertNotRegex(self.text(), r'the only use of it')
 
 
 class ExploreSkillTest(unittest.TestCase):

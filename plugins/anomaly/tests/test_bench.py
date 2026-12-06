@@ -1197,6 +1197,58 @@ class ReplayRunTest(ReplayCase):
         self.assertEqual(record['exit_code'], 1)
         self.assertAlmostEqual(record['list_price_usd'], self.run_cost, places=6)
 
+    def test_replay_isolates_anomaly_home_and_data_env_vars_via_claude_replay_driver(self):
+        """AC-11 (Amended 2026-11-30): hosts/claude/replay.py isolates ANOMALY_HOME, CLAUDE_PLUGIN_OPTION_HOME, and data env vars."""
+        import importlib
+        from anomaly_loop import hosts
+        importlib.import_module('anomaly_loop.hosts.claude.replay')
+        self.assertIsNotNone(hosts.get_host('claude').replay)
+        operator_home = self.root / 'operator-home'
+        operator_data = self.root / 'operator-data'
+        operator_claude_data = self.root / 'operator-claude-data'
+        inherited = {
+            paths.ANOMALY_HOME_ENV: str(operator_home),
+            paths.HOME_ENV: str(operator_home),
+            paths.ANOMALY_DATA_ENV: str(operator_data),
+            paths.DATA_ENV: str(operator_claude_data),
+        }
+        with mock.patch.dict(os.environ, inherited):
+            self.replay_ok()
+        env = self.claude['env']
+        self.assertEqual(Path(env[paths.HOME_ENV]), self.home)
+        self.assertEqual(Path(env[paths.ANOMALY_HOME_ENV]), self.home)
+        self.assertNotEqual(env.get(paths.ANOMALY_DATA_ENV), str(operator_data))
+        self.assertNotEqual(env.get(paths.DATA_ENV), str(operator_claude_data))
+        for var in (paths.ANOMALY_DATA_ENV, paths.DATA_ENV):
+            if env.get(var):
+                self.assertFalse(Path(env[var]).resolve().is_relative_to(self.home.resolve()), (var, env[var]))
+
+    def test_replay_build_env_strips_foreign_host_and_session_envs_and_sets_claude_host(self):
+        from anomaly_loop.hosts.claude import replay as claude_replay
+        dirty = {
+            paths.ANOMALY_HOME_ENV: str(self.root / 'op-home'),
+            paths.ANOMALY_DATA_ENV: str(self.root / 'op-data'),
+            paths.DATA_ENV: str(self.root / 'op-claude-data'),
+            paths.HOST_ENV: 'antigravity',
+            'ANTIGRAVITY_AGENT': '1',
+            'CODEX_SANDBOX': '1',
+            'CODEX_CI': '1',
+            'CURSOR_TRACE_ID': 'trace-1',
+            'ANOMALY_SESSION_ID': 'sess-1',
+            'ANTIGRAVITY_CONVERSATION_ID': 'conv-1',
+            'CLAUDE_SESSION_ID': 'claude-sess-1',
+            'KEEP_ME': 'yes',
+        }
+        env = claude_replay.build_env(self.home, base_env=dirty)
+        self.assertEqual(Path(env[paths.HOME_ENV]), self.home)
+        self.assertEqual(Path(env[paths.ANOMALY_HOME_ENV]), self.home)
+        self.assertEqual(env[paths.HOST_ENV], 'claude')
+        self.assertEqual(env['KEEP_ME'], 'yes')
+        for key in ('ANTIGRAVITY_AGENT', 'CODEX_SANDBOX', 'CODEX_CI', 'CURSOR_TRACE_ID',
+                    'ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID',
+                    paths.ANOMALY_DATA_ENV, paths.DATA_ENV):
+            self.assertNotIn(key, env)
+
 
 class ReplayHiddenTestsTest(ReplayCase):
     def test_the_hidden_tests_are_copied_in_at_the_test_commit_after_the_run_and_their_counts_are_recorded(self):
@@ -1289,6 +1341,30 @@ class ReplayRefusalTest(ReplayCase):
             (self.home / 'profile.md').unlink()
             assert_cli_error(self, self.replay(), 'high_cap')
             self.assert_nothing_made()
+
+    def test_replay_refuses_cleanly_on_hosts_without_a_replay_driver(self):
+        """AC-11: hosts with replay=None (generic, antigravity) refuse `bench replay` cleanly with exit 2 and an `anomaly:` message."""
+        for host in ('generic', 'antigravity'):
+            with self.subTest(host=host):
+                stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})
+                with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, 0))):
+                    result = run_cli('bench', 'replay', str(self.config()), '--host', host,
+                                     environ={paths.PROJECTS_ENV: str(self.projects)})
+                assert_cli_error(self, result)
+                self.assertEqual(result[1], '')
+                self.assert_nothing_made()
+
+    def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
+        """bench.py:992 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
+        write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
+        stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})
+        with mock.patch('subprocess.Popen', new=self.popen_of(self.fake_run(stdout, 0))):
+            result = run_cli('bench', 'replay', str(self.config()),
+                             environ={paths.PROJECTS_ENV: str(self.projects)})
+        assert_cli_error(self, result, 'antigravity')
+        self.assertEqual(result[1], '')
+        self.assert_nothing_made()
 
 
 class HiddenTestCountsTest(unittest.TestCase):

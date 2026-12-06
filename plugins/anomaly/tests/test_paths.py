@@ -1,10 +1,38 @@
+import importlib
 import os
+import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import paths
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class PyprojectTest(unittest.TestCase):
+    def test_pyproject_exposes_anomaly_entry_point_and_package_dir(self):
+        if not (REPO_ROOT / 'docs' / 'reference.md').is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        pyproject = REPO_ROOT / 'pyproject.toml'
+        self.assertTrue(pyproject.is_file(), f'missing {pyproject}')
+        data = tomllib.loads(pyproject.read_text(encoding='utf-8'))
+
+        project = data['project']
+        self.assertEqual(project['scripts']['anomaly'], 'anomaly_loop.cli:main')
+        self.assertEqual(project.get('dependencies', []), [])
+        self.assertIn('3.13', project['requires-python'])
+        self.assertEqual(data['tool']['setuptools']['package-dir'], {'': 'plugins/anomaly'})
+        self.assertTrue(data['build-system']['requires'])
+        self.assertTrue(data['build-system']['build-backend'])
+
+        module_name, func_name = project['scripts']['anomaly'].split(':', 1)
+        module = importlib.import_module(module_name)
+        self.assertTrue(callable(getattr(module, func_name)))
+        expected_cli = (REPO_ROOT / 'plugins' / 'anomaly' / 'anomaly_loop' / 'cli.py').resolve()
+        self.assertEqual(Path(module.__file__).resolve(), expected_cli)
 
 
 class PathsBase(unittest.TestCase):
@@ -47,6 +75,19 @@ class HomeTest(PathsBase):
     def test_placeholder_only_counts_when_it_is_the_whole_value(self):
         self.assertEqual(paths.resolve_home('${user_config.home}/x', {}), Path('${user_config.home}/x'))
 
+    def test_anomaly_home_beats_claude_env_and_default_but_loses_to_option(self):
+        env = {
+            'ANOMALY_HOME': str(self.root / 'from-anomaly'),
+            'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-claude'),
+        }
+        self.assertEqual(paths.resolve_home(str(self.root / 'from-option'), env), self.root / 'from-option')
+        for case, option in (('no_option', None), ('blank', '  '), ('unfilled', '${user_config.home}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_home(option, env), self.root / 'from-anomaly')
+        self.assertEqual(paths.resolve_home(None, {'ANOMALY_HOME': '~/custom-home'}), self.root / 'custom-home')
+        fallback_env = {'ANOMALY_HOME': '  ', 'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'from-claude')}
+        self.assertEqual(paths.resolve_home(None, fallback_env), self.root / 'from-claude')
+
 
 class DataTest(PathsBase):
     def setUp(self):
@@ -62,44 +103,64 @@ class DataTest(PathsBase):
         env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
         self.assertEqual(paths.resolve_data(None, env, self.home), self.root / 'from-env')
 
+    def test_anomaly_data_beats_claude_env_and_default_but_loses_to_option(self):
+        env = {
+            'ANOMALY_DATA': str(self.root / 'from-anomaly'),
+            'CLAUDE_PLUGIN_DATA': str(self.root / 'from-claude'),
+        }
+        self.assertEqual(paths.resolve_data(str(self.root / 'from-option'), env, self.home),
+                         self.root / 'from-option')
+        for case, option in (('no_option', None), ('blank', '  '), ('unfilled', '${CLAUDE_PLUGIN_DATA}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_data(option, env, self.home), self.root / 'from-anomaly')
+        self.assertEqual(paths.resolve_data(None, {'ANOMALY_DATA': '~/state'}, self.home), self.root / 'state')
+        fallback_env = {'ANOMALY_DATA': '${ANOMALY_DATA}', 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-claude')}
+        self.assertEqual(paths.resolve_data(None, fallback_env, self.home), self.root / 'from-claude')
+
     def test_tilde_is_expanded(self):
         self.assertEqual(paths.resolve_data('~/state', {}, self.home), self.root / 'state')
 
-    def test_no_data_folder_is_an_error_naming_both_sources(self):
-        with self.assertRaises(paths.PathError) as raised:
-            paths.resolve_data(None, {}, self.home)
-        message = str(raised.exception)
-        self.assertIn('--data', message)
-        self.assertIn('CLAUDE_PLUGIN_DATA', message)
+    def test_default_os_cache_on_windows_uses_localappdata(self):
+        local_app_data = self.root / 'local'
+        with mock.patch.object(sys, 'platform', 'win32'):
+            for case, option, env in (
+                ('unset', None, {'LOCALAPPDATA': str(local_app_data)}),
+                ('unfilled', '${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
+                ('blank', '  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
+            ):
+                with self.subTest(case=case):
+                    self.assertEqual(paths.resolve_data(option, env, self.home), local_app_data / 'anomaly' / 'data')
+            fallback = paths.resolve_data(None, {}, self.home)
+            self.assertEqual(fallback, self.root / 'AppData' / 'Local' / 'anomaly' / 'data')
+            self.assertFalse(fallback.resolve().is_relative_to(self.home.resolve()))
 
-    def test_installed_plugin_falls_back_to_its_data_folder_named_by_plugin_and_marketplace(self):
-        plugins = self.root / '.claude' / 'plugins'
-        plugin_root = plugins / 'cache' / 'my.market' / 'tool' / 'abc123'
-        expected = plugins / 'data' / 'tool-my-market'
-        self.assertEqual(paths.resolve_data(None, {}, self.home, plugin_root), expected)
-        self.assertEqual(paths.resolve_optional_data(None, {}, self.home, plugin_root), expected)
-        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_data(None, env, self.home, plugin_root), self.root / 'from-env')
-
-    def test_plugin_outside_a_plugin_cache_has_no_fallback(self):
-        plugin_root = self.root / 'checkout' / 'plugins' / 'anomaly'
-        with self.assertRaises(paths.PathError) as raised:
-            paths.resolve_data(None, {}, self.home, plugin_root)
-        self.assertIn('no data folder', str(raised.exception))
-        self.assertIsNone(paths.resolve_optional_data(None, {}, self.home, plugin_root))
-
-    def test_unfilled_placeholder_is_an_error_not_a_folder_name(self):
-        with self.assertRaises(paths.PathError):
-            paths.resolve_data('${CLAUDE_PLUGIN_DATA}', {}, self.home)
-
-    def test_blank_data_value_is_an_error(self):
-        with self.assertRaises(paths.PathError):
-            paths.resolve_data('  ', {'CLAUDE_PLUGIN_DATA': ''}, self.home)
+    def test_default_os_cache_on_posix_uses_xdg_cache_home_or_dot_cache(self):
+        xdg_cache = self.root / 'xdg'
+        with mock.patch.object(sys, 'platform', 'linux'):
+            self.assertEqual(paths.resolve_data(None, {'XDG_CACHE_HOME': str(xdg_cache)}, self.home),
+                             xdg_cache / 'anomaly')
+            for case, option, env in (
+                ('unset', None, {}),
+                ('unfilled', '${CLAUDE_PLUGIN_DATA}', {}),
+                ('blank', '  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': ' ', 'XDG_CACHE_HOME': ' '}),
+            ):
+                with self.subTest(case=case):
+                    self.assertEqual(paths.resolve_data(option, env, self.home), self.root / '.cache' / 'anomaly')
 
     def test_data_inside_or_equal_to_home_is_an_error(self):
         for data in (self.home / 'state', self.home, self.home / 'a' / '..' / 'b'):
             with self.assertRaises(paths.PathError) as raised:
                 paths.resolve_data(str(data), {}, self.home)
+            self.assertIn('inside home', str(raised.exception))
+
+    def test_default_os_cache_inside_home_is_still_an_error(self):
+        with mock.patch.object(sys, 'platform', 'win32'):
+            with self.assertRaises(paths.PathError) as raised:
+                paths.resolve_data(None, {'LOCALAPPDATA': str(self.home / 'local')}, self.home)
+            self.assertIn('inside home', str(raised.exception))
+        with mock.patch.object(sys, 'platform', 'linux'):
+            with self.assertRaises(paths.PathError) as raised:
+                paths.resolve_data(None, {'XDG_CACHE_HOME': str(self.home / 'cache')}, self.home)
             self.assertIn('inside home', str(raised.exception))
 
     def test_data_next_to_home_is_fine(self):
@@ -112,18 +173,36 @@ class OptionalDataTest(PathsBase):
         super().setUp()
         self.home = self.root / 'home'
 
-    def test_unset_blank_or_unfilled_data_is_none(self):
-        for option, env in ((None, {}), ('  ', {'CLAUDE_PLUGIN_DATA': ''}), ('${CLAUDE_PLUGIN_DATA}', {})):
-            self.assertIsNone(paths.resolve_optional_data(option, env, self.home))
+    def test_unset_blank_or_unfilled_data_falls_back_to_os_cache(self):
+        local_app_data = self.root / 'local'
+        with mock.patch.object(sys, 'platform', 'win32'):
+            for option, env in (
+                (None, {'LOCALAPPDATA': str(local_app_data)}),
+                ('  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
+                ('${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
+            ):
+                self.assertEqual(paths.resolve_data(option, env, self.home),
+                                 local_app_data / 'anomaly' / 'data')
+        xdg_cache = self.root / 'xdg'
+        with mock.patch.object(sys, 'platform', 'linux'):
+            for option, env in (
+                (None, {'XDG_CACHE_HOME': str(xdg_cache)}),
+                ('  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'XDG_CACHE_HOME': str(xdg_cache)}),
+                ('${CLAUDE_PLUGIN_DATA}', {'XDG_CACHE_HOME': str(xdg_cache)}),
+            ):
+                self.assertEqual(paths.resolve_data(option, env, self.home), xdg_cache / 'anomaly')
 
     def test_a_given_folder_resolves_like_the_required_one(self):
-        env = {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
-        self.assertEqual(paths.resolve_optional_data(None, env, self.home), self.root / 'from-env')
-        self.assertEqual(paths.resolve_optional_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
+        env = {'ANOMALY_DATA': str(self.root / 'from-anomaly'), 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        self.assertEqual(paths.resolve_data(None, env, self.home), self.root / 'from-anomaly')
+        self.assertEqual(paths.resolve_data(None, {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}, self.home),
+                         self.root / 'from-env')
+        self.assertEqual(paths.resolve_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
 
     def test_a_given_folder_inside_home_is_still_an_error(self):
+        self.assertFalse(hasattr(paths, 'resolve_optional_data'))
         with self.assertRaises(paths.PathError):
-            paths.resolve_optional_data(str(self.home / 'state'), {}, self.home)
+            paths.resolve_data(str(self.home / 'state'), {}, self.home)
 
 
 class InputFileTest(PathsBase):
@@ -138,13 +217,15 @@ class InputFileTest(PathsBase):
         self.assertEqual(paths.resolve_input('batch.json', str(self.data), {}, self.home),
                          str(self.data / 'batch.json'))
 
-    def test_a_path_a_file_here_standard_input_and_no_data_folder_stay_as_given(self):
+    def test_a_path_a_file_here_and_standard_input_stay_as_given_and_bare_name_uses_default_data(self):
         (self.root / 'here.json').write_text('{}', encoding='utf-8')
         nested = str(Path('sub') / 'batch.json')
         for source, option in ((nested, str(self.data)), ('here.json', str(self.data)), ('-', str(self.data)),
-                               (None, str(self.data)), ('batch.json', None)):
+                               (None, str(self.data)), ('', str(self.data)), ('.', str(self.data)), ('..', str(self.data))):
             with self.subTest(source=source, option=option):
                 self.assertEqual(paths.resolve_input(source, option, {}, self.home), source)
+        self.assertEqual(paths.resolve_input('batch.json', None, {}, self.home),
+                         str(paths.resolve_data(None, {}, self.home) / 'batch.json'))
 
 
 class NoticeTest(PathsBase):
@@ -192,6 +273,75 @@ class PluginRootTest(PathsBase):
         self.assertEqual(paths.resolve_plugin_root(None, {}), package_parent)
         self.assertEqual(paths.resolve_plugin_root('${CLAUDE_PLUGIN_ROOT}', {}), package_parent)
         self.assertTrue((package_parent / '.claude-plugin' / 'plugin.json').is_file())
+
+
+class HostTest(PathsBase):
+    def test_option_beats_env_live_vars_and_default_host(self):
+        env = {'ANOMALY_HOST': 'cursor', 'ANTIGRAVITY_AGENT': '1', 'CLAUDECODE': '1'}
+        self.assertEqual(paths.resolve_host('codex', env, 'antigravity'), 'codex')
+
+    def test_anomaly_host_beats_live_vars_and_default_host(self):
+        env = {'ANOMALY_HOST': 'cursor', 'ANTIGRAVITY_AGENT': '1'}
+        for case, option in (('no_option', None), ('blank', '  '), ('unfilled', '${host}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_host(option, env, 'codex'), 'cursor')
+
+    def test_live_ai_env_vars_detect_host_over_default_host(self):
+        cases = (
+            ('ANTIGRAVITY_AGENT', '1', 'antigravity', 'claude'),
+            ('CLAUDECODE', '1', 'claude', 'antigravity'),
+            ('CLAUDE_PLUGIN_ROOT', '/plugin', 'claude', 'antigravity'),
+            ('CODEX_SANDBOX', '1', 'codex', 'claude'),
+            ('CODEX_CI', '1', 'codex', 'claude'),
+            ('CURSOR_TRACE_ID', 'trace-1', 'cursor', 'claude'),
+        )
+        for env_key, env_val, expected, default_host in cases:
+            with self.subTest(env_key=env_key):
+                self.assertEqual(paths.resolve_host(None, {env_key: env_val}, default_host), expected)
+
+    def test_default_host_then_claude_fallback(self):
+        self.assertEqual(paths.resolve_host(None, {}, 'antigravity'), 'antigravity')
+        self.assertEqual(paths.resolve_host('  ', {'ANOMALY_HOST': ''}, 'cursor'), 'cursor')
+        self.assertEqual(paths.resolve_host(None, {}, None), 'claude')
+        self.assertEqual(paths.resolve_host('', {'ANOMALY_HOST': '  '}, '  '), 'claude')
+
+
+class SessionTest(PathsBase):
+    def test_option_then_env_precedence(self):
+        all_env = {
+            'ANOMALY_SESSION_ID': 'from-anomaly',
+            'ANTIGRAVITY_CONVERSATION_ID': 'from-antigravity',
+            'CLAUDE_SESSION_ID': 'from-claude',
+        }
+        self.assertEqual(paths.resolve_session('from-option', all_env), 'from-option')
+        for case, option in (('no_option', None), ('blank', '  '), ('unfilled', '${CLAUDE_SESSION_ID}')):
+            with self.subTest(case=case):
+                self.assertEqual(paths.resolve_session(option, all_env), 'from-anomaly')
+        self.assertEqual(
+            paths.resolve_session(None, {
+                'ANOMALY_SESSION_ID': '  ',
+                'ANTIGRAVITY_CONVERSATION_ID': 'from-antigravity',
+                'CLAUDE_SESSION_ID': 'from-claude',
+            }),
+            'from-antigravity',
+        )
+        self.assertEqual(
+            paths.resolve_session(None, {
+                'ANOMALY_SESSION_ID': '',
+                'ANTIGRAVITY_CONVERSATION_ID': '${ANTIGRAVITY_CONVERSATION_ID}',
+                'CLAUDE_SESSION_ID': 'from-claude',
+            }),
+            'from-claude',
+        )
+
+    def test_unset_blank_or_unfilled_returns_none(self):
+        self.assertIsNone(paths.resolve_session(None, {}))
+        env = {
+            'ANOMALY_SESSION_ID': '',
+            'ANTIGRAVITY_CONVERSATION_ID': '  ',
+            'CLAUDE_SESSION_ID': '${CLAUDE_SESSION_ID}',
+        }
+        self.assertIsNone(paths.resolve_session('  ', env))
 
 
 if __name__ == '__main__':

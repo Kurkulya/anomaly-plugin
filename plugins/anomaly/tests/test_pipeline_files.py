@@ -11,15 +11,17 @@ import re
 import shlex
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter, scans
+from anomaly_loop import cli, constants, frontmatter
+from anomaly_loop.hosts.claude import settings_scan
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
 
-ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'pilot', 'research', 'review', 'setup', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
+ALLOWED_TOOLS_SKILLS = ('architecture', 'build', 'conduct', 'decide', 'diagnose', 'explore', 'interview', 'research', 'review', 'setup', 'ship', 'slice', 'specify', 'tests')   # the pipeline skills whose tools are limited to the CLI
 PLACEHOLDER_FREE_SKILLS = ALLOWED_TOOLS_SKILLS   # the skills whose docs other than SKILL.md hold no `${…}`
 
 LIST_MARKER = re.compile(r'^(?:>\s*|(?:[-*+]|\d+[.)]|\$)\s+)+')   # quote and list markers in front of a call
@@ -39,7 +41,7 @@ SETTINGS_FILE = re.compile(r'settings(?:\.local)?\.json')
 ALLOW_RULE = re.compile(r'"allow"\s*:|permissions\.allow')
 TOOL_RULE = re.compile(r'\b(?:Bash|Read|Edit|Write|WebFetch)\([^)\n]*\)')   # a rule in the text a user reads
 SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to read them, never writes them or prints an allow rule (ADR-0023): the whole file
-                   'skills/pilot/SKILL.md': '.claude/settings.local.json'}   # the file the user edits for the clear allow rule; only this literal (ADR-0037)
+                   'anomaly_loop/hosts/claude/settings_scan.py': None}   # owns Claude settings file scanning (ADR-0055)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
 CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0]}   # placeholders whose option type refuses 1
@@ -49,10 +51,10 @@ FREE_TEXT_OPTION = re.compile(r"(?:\bticket adhoc|\bticket amend\s+\S+(?:\s+--af
 
 
 def pipeline_files(root):
-    """The pipeline's own files: every file of a skill folder that is not a loop skill, the agents and docs/."""
+    """The pipeline's own files: every file of a skill folder that is not a loop skill, host skills, the agents and docs/."""
     skills = root / 'skills'
     return ([f for f in plugin_files(skills) if f.relative_to(skills).parts[0] not in constants.LOOP_SKILLS]
-            + plugin_files(root / 'agents') + plugin_files(root / 'docs'))
+            + plugin_files(root / 'hosts') + plugin_files(root / 'agents') + plugin_files(root / 'docs'))
 
 
 def logical_lines(text):
@@ -163,28 +165,40 @@ def allowed_tools(skill_text):
     return frontmatter.items(value) or re.findall(r'[A-Za-z_][\w:.-]*(?:\([^)]*\))?', value)
 
 
-def cli_call_hits(root, skill):
-    """Lines of the skill's text that name the CLI script without the exact command form, or chain it. In
-    the frontmatter of a Markdown file only the line `allowed-tools: <the CLI pattern>` may name it
-    (AllowedToolsTest pins that line); any other frontmatter line that does is a hit."""
+CLI_SUBCOMMAND = re.compile(r'\banomaly\s+(?:' + '|'.join(re.escape(c) for c in cli.COMMAND_MODULES) + r')\b')
+
+
+def cli_call_hits_in(root, folder):
+    """Lines of `folder`'s text that name the legacy CLI script (`anomaly.py`) or invoke `anomaly <cmd>`
+    in a non-exact or chained form. In Markdown frontmatter only `allowed-tools: <the CLI pattern>` may
+    name a `Bash(anomaly ...)` rule; any `anomaly.py` or other `Bash(anomaly ...)` frontmatter line is a hit."""
     allowed_line = f'allowed-tools: {constants.CLI_PATTERN}'   # docs/ is not scanned: its files are read, never run
     hits = set()
-    for path in plugin_files(root / 'skills' / skill):
+    for path in plugin_files(folder):
         text = path.read_text(encoding='utf-8', errors='ignore')
         head = frontmatter_lines(text.splitlines()) if path.suffix == '.md' else 0
         for number, fenced, line in logical_lines(text):
-            if 'anomaly.py' not in line or (number <= head and line == allowed_line):
-                continue
             if number <= head:
+                if line == allowed_line:
+                    continue
+                if 'anomaly.py' in line or 'Bash(anomaly' in line:
+                    hits.add(f'{relative(root, path)}:{number}')
+                continue
+            if 'anomaly.py' in line:
                 hits.add(f'{relative(root, path)}:{number}')
                 continue
-            spans = [span for span in SPAN.findall(line) if 'anomaly.py' in span]
-            for command in ([line] if fenced else spans or [line]):
+            spans = [span for span in SPAN.findall(line) if CLI_SUBCOMMAND.search(span)]
+            targets = ([line] if CLI_SUBCOMMAND.search(line) else []) if fenced else (spans or ([line] if CLI_SUBCOMMAND.search(line) else []))
+            for command in targets:
                 command = LIST_MARKER.sub('', command, count=1).strip()
                 rest = command[len(constants.CLI_COMMAND):]
                 if not command.startswith(constants.CLI_COMMAND + ' ') or CHAINED.search(rest):
                     hits.add(f'{relative(root, path)}:{number}')
     return sorted(hits)
+
+
+def cli_call_hits(root, skill):
+    return cli_call_hits_in(root, root / 'skills' / skill)
 
 
 def placeholder_hits(root):
@@ -207,7 +221,7 @@ def home_fallback_hits(root):
     fallback (`falls back to the default home`, searched with its whitespace normalised, so a line wrap does not
     hide it): Claude Code leaves the quoted value unfilled (ADR-0001) and the text must say what the script does."""
     hits = []
-    for path in sorted((root / 'skills').glob('*/SKILL.md')):
+    for path in sorted((root / 'skills').glob('*/SKILL.md')) + sorted((root / 'hosts').glob('*/skills/*/SKILL.md')):
         text = ' '.join(path.read_text(encoding='utf-8', errors='ignore').split())
         if HOME_OPTION in text and HOME_FALLBACK not in text:
             hits.append(relative(root, path))
@@ -225,7 +239,7 @@ def frontmatter_lines(lines):
 
 def settings_edit_hits(root):
     """Plugin files (not the tests) that name a Claude Code settings file or print an allow rule. SETTINGS_NAMERS narrows
-    the settings-file-name match only: the settings reader is exempt as a whole, the pilot skill for its one literal. A tool
+    the settings-file-name match only: the settings reader is exempt as a whole. A tool
     rule such as `Bash(...)` counts in the body of a Markdown file only: its frontmatter holds `allowed-tools` and the
     constant that defines the CLI pattern is code (line numbers stay true)."""
     hits = set()
@@ -378,8 +392,9 @@ class DenyShapeTest(TempPluginTest):
         config = self.root / 'config'
         config.mkdir()
         (config / 'settings.json').write_text(json.dumps({'permissions': {'deny': self.RULES}}), encoding='utf-8')
-        with mock.patch.dict(scans.MANAGED_DIRS, clear=True):
-            files = [f for f in settings_files({'CLAUDE_CONFIG_DIR': str(config)}, sys.platform, self.root) if f.is_file()]
+        with mock.patch.dict(settings_scan.MANAGED_DIRS, clear=True):
+            files = [f for f in settings_files({'CLAUDE_CONFIG_DIR': str(config)}, sys.platform, self.root, host='claude')
+                     if f.is_file()]
         rules = deny_rules(files)
         self.assertEqual(rules, self.RULES)
         self.assertEqual(deny_hits(PLUGIN, rules), [])
@@ -481,17 +496,16 @@ class AllowedToolsTest(TempPluginTest):
         self.assertEqual(allowed_tools('# no frontmatter\n'), [])
 
     def test_the_cli_pattern_is_the_quoted_form_of_the_one_command(self):
-        self.assertEqual(constants.CLI_PATTERN,
-                         'Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" *)')
-        self.assertEqual(constants.CLI_COMMAND, 'python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py"')
+        self.assertEqual(constants.CLI_PATTERN, 'Bash(anomaly *)')
+        self.assertEqual(constants.CLI_COMMAND, 'anomaly')
 
     def test_build_and_review_allow_only_the_cli_pattern_and_exactly_one_entry(self):
-        for skill in ALLOWED_TOOLS_SKILLS:
-            path = PLUGIN / 'skills' / skill / 'SKILL.md'
+        for folder in (f'skills/{skill}' for skill in ALLOWED_TOOLS_SKILLS):
+            path = PLUGIN / folder / 'SKILL.md'
             if not path.is_file():
                 continue
             entries = allowed_tools(path.read_text(encoding='utf-8'))
-            with self.subTest(skill=skill):
+            with self.subTest(skill=folder):
                 self.assertEqual([e for e in entries if e != constants.CLI_PATTERN], [])   # AC-26
                 self.assertEqual(entries, [constants.CLI_PATTERN])                          # AC-63
 
@@ -513,9 +527,12 @@ class CliCallTest(TempPluginTest):
             'python scripts/anomaly.py ticket gate 01\n'
             f'`{call}`\n'
             f'`{call} 2>&1`\n'
-            f'`{call} >out.txt`\n')})
+            f'`{call} >out.txt`\n'
+            f'{call} && git status\n'
+            f'`env X=1 {call}`\n')})
         self.assertEqual(cli_call_hits(self.root, 'review'), [
             'skills/review/SKILL.md:1', 'skills/review/SKILL.md:10', 'skills/review/SKILL.md:11',
+            'skills/review/SKILL.md:12', 'skills/review/SKILL.md:13',
             'skills/review/SKILL.md:2', 'skills/review/SKILL.md:3',
             'skills/review/SKILL.md:4', 'skills/review/SKILL.md:6', 'skills/review/SKILL.md:8'])
 
@@ -524,9 +541,11 @@ class CliCallTest(TempPluginTest):
         plant(self.root, {
             'skills/review/SKILL.md': skill_text(constants.CLI_PATTERN, body).replace(
                 'description: d', 'description: runs scripts/anomaly.py'),
-            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)')})
+            'skills/build/SKILL.md': skill_text('Bash(python scripts/anomaly.py *)'),
+            'skills/ship/SKILL.md': skill_text('Bash(anomaly ticket *)')})
         self.assertEqual(cli_call_hits(self.root, 'review'), ['skills/review/SKILL.md:2', 'skills/review/SKILL.md:5'])
         self.assertEqual(cli_call_hits(self.root, 'build'), ['skills/build/SKILL.md:3'])
+        self.assertEqual(cli_call_hits(self.root, 'ship'), ['skills/ship/SKILL.md:3'])
 
     def test_extra_docs_of_the_skill_are_checked_too(self):
         plant(self.root, {'skills/build/SKILL.md': 'x\n', 'skills/build/BRIEF.md': 'run anomaly.py now\n'})
@@ -594,13 +613,6 @@ class NoSettingsEditTest(TempPluginTest):
             'skills/build/SKILL.md:5: settings file or allow rule',
             'skills/review/SKILL.md:5: settings file or allow rule'])
 
-    def test_the_pilot_skill_may_name_only_the_local_settings_file_literal_and_not_print_an_allow_rule(self):
-        plant(self.root, {'skills/pilot/SKILL.md': skill_text(
-            constants.CLI_PATTERN, 'Add the rule to `.claude/settings.local.json`.\nAdd "allow": ["x"] to it.\n'
-                                   'Or add it to `settings.json`.\n')})
-        self.assertEqual(settings_edit_hits(self.root), ['skills/pilot/SKILL.md:6: settings file or allow rule',
-                                                         'skills/pilot/SKILL.md:7: settings file or allow rule'])
-
     def test_the_line_number_stays_true_when_the_body_ends_in_blank_lines(self):
         plant(self.root, {'skills/build/SKILL.md': skill_text(constants.CLI_PATTERN, 'settings.json here\n\n\n\n')})
         self.assertEqual(settings_edit_hits(self.root), ['skills/build/SKILL.md:5: settings file or allow rule'])
@@ -642,63 +654,6 @@ class DocsFolderTest(TempPluginTest):
         """The single check against the real plugin; the cases above plant files in a temporary one."""
         listed = {relative(PLUGIN, f) for f in pipeline_files(PLUGIN)}
         self.assertLessEqual({'docs/formats.md', 'docs/boundaries.md'}, listed)
-
-
-class PilotSkillTextTest(unittest.TestCase):
-    """AC-50, AC-51, AC-52, D-67, D-68, D-71 (Amended): the text of the pilot skill, read from the real plugin, by key
-    tokens inside one sentence of `rule_sentences`. The session tool names pinned are the start line's
-    `wake_when_done`, and `clear_session` and `get_window_layout` (the clear step's layout check). The all-skills checks
-    cover the folder through ALLOWED_TOOLS_SKILLS."""
-
-    def rule_sentences_of(self, start='', end=''):
-        """The rule sentences of the pilot skill (or of the part from the `start` heading to the `end` heading), lower
-        case, backticks folded away. `rule_sentences` is imported inside the method: test_cli imports this module."""
-        from tests.test_cli import rule_sentences
-        text = (PLUGIN / 'skills' / 'pilot' / 'SKILL.md').read_text(encoding='utf-8').lower().replace('`', '')
-        if start:
-            text = text[text.index(start):]
-        if end:
-            text = text[:text.index(end)]
-        return rule_sentences(text)
-
-    def assert_sentence(self, sentences, patterns, message):
-        """Fails with `message` unless one sentence of `sentences` matches every pattern; imported here like `rule_sentences`."""
-        from tests.test_cli import assert_one_sentence
-        assert_one_sentence(self, sentences, patterns, message)
-
-    def test_start_tells_the_user_when_clear_rule_is_missing_names_the_file_and_the_entry_and_goes_on(self):
-        """AC-10, D-6: in the Start steps, one sentence holds `clear_rule`, `missing`, that a clear will ask or be refused,
-        the settings file, the entry and that the start goes on."""
-        sentences = self.rule_sentences_of('## start', '## at each wake')
-        self.assert_sentence(sentences, (r'clear_rule', r'\bmissing\b', r'\bask\b.*\brefused\b', r'\.claude/settings\.local\.json',
-                                         r'mcp__ccd_session_mgmt__clear_session', r'\b(?:go(?:es)? on|continues?)\b'),
-                             'no Start sentence with clear_rule, missing, a clear that will ask or be refused, '
-                             '.claude/settings.local.json, the clear_session entry and that the start goes on')
-
-    def test_before_each_clear_the_pilot_checks_the_layout_asks_to_close_the_session_tries_no_clear_and_checks_again_on_the_reply(self):
-        """AC-11, D-7, D-14: key words of each part, each inside one sentence of the pilot skill."""
-        sentences = self.rule_sentences_of()
-        with self.subTest('the layout call before each clear_session'):
-            self.assert_sentence(sentences, (r'get_window_layout', r'clear_session', r'\b(?:before|first|prior to|ahead of)\b'),
-                                 'no sentence with get_window_layout, clear_session and before')
-        with self.subTest('the ask to close the session shown in the main window, a split pane or a pop-out window, and reply in the pilot session'):
-            self.assert_sentence(sentences, (r'\bask', r'\bclose\b', r'\breply\b', r'pilot session', r'main window|pop-out'),
-                                 'no sentence with ask, close, reply, pilot session and the main window or a pop-out window')
-        with self.subTest('no clear tried while the session is on screen'):
-            self.assert_sentence(sentences, (r'\bno clear\b|\btries no clear\b|\bclears? nothing\b|\b(?:does|do) not (?:try|attempt)\b'
-                                             r'|\bwithout (?:trying|a) clear\b|\bnot tr(?:y|ies) (?:a )?clear',
-                                             r'\b(?:screen|layout|shown|close|closed)\b'),
-                                 'no sentence with no clear tried and the session on screen')
-        with self.subTest('the layout checked again on the reply'):
-            self.assert_sentence(sentences, (r'\breply\b', r'layout', r'\b(?:again|re-?check|once more|anew)\b', r'\bclear'),
-                                 'no sentence with reply, layout, again and clear')
-        with self.subTest('a clear not tried does not use up the once-per-at clear'):
-            self.assert_sentence(sentences, (r'\bclear not tried\b|\bno clear tried\b|\buntried clear\b',
-                                             r"\b(?:does not|doesn't|never) uses? (?:it )?up\b|\bnot count"),
-                                 'no sentence with a clear not tried and that it does not use up the once-per-at clear')
-        with self.subTest('a repeated at is one seen at Start or already cleared once'):
-            self.assert_sentence(sentences, (r'\brepeated at\b', r'\bstart\b', r'\bcleared once\b'),
-                                 'no sentence that makes a repeated at one seen at Start or already cleared once')
 
 
 class FenceCardHandoffTest(unittest.TestCase):
@@ -748,7 +703,7 @@ class FenceCardHandoffTest(unittest.TestCase):
 
     def test_setup_runs_preflight_in_a_repo_checkout(self):
         text = (PLUGIN / 'skills' / 'setup' / 'SKILL.md').read_text(encoding='utf-8')
-        self.assertRegex(text, r'anomaly\.py" preflight --home \'\$\{user_config\.home\}\' --repo <a repo checkout>')
+        self.assertRegex(text, r'(?m)^anomaly preflight --repo <a repo checkout>$')
 
     def test_a_standalone_build_runs_preflight_at_its_start(self):
         self.assert_sentence('skills/build/SKILL.md', (r'\bstandalone\b', r'\bpreflight\b', r'\bstart\b', r'\bcard\b'),
@@ -910,10 +865,10 @@ class ConductWorktreePlaceTest(unittest.TestCase):
                 self.assert_sentence(name, (r'first command', r'git switch -c <ticket branch> <integration tip>'),
                                      'no sentence with the first command git switch -c <ticket branch> <integration tip>')
 
-    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_enterworktree(self):
+    def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_the_enter_worktree_tool(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r'enter with enterworktree'),
-                             'no sentence that enters the integration worktree with EnterWorktree on writable: worktrees — no')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'writable: worktrees — no', r'integration worktree', r"enter with the host's enter-worktree tool"),
+                             'no sentence that enters the integration worktree with the enter-worktree tool on writable: worktrees — no')
 
     def test_the_entered_integration_worktree_is_switched_to_the_integration_branch(self):
         """AC-19, ADR-0062: EnterWorktree makes a worktree on its own branch."""
@@ -965,8 +920,8 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_fix_round_and_a_merge_conflict_go_to_the_owning_runner(self):
         """AC-19, D-24."""
-        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'sendmessage', r'merge conflict too', r'conflicted files'),
-                             'no sentence that sends a fix round and a merge conflict to the owning runner by SendMessage')
+        self.assert_sentence('skills/conduct/SKILL.md', (r'fix round', r'owning runner', r'by agent id', r'merge conflict too', r'conflicted files'),
+                             'no sentence that sends a fix round and a merge conflict to the owning runner by agent ID')
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""
@@ -977,3 +932,32 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         """D-32 (Amended): probe out6 dispatched with isolation after EnterWorktree."""
         text = (PLUGIN / 'skills/conduct/PARALLEL.md').read_text(encoding='utf-8').lower()
         self.assertNotIn('is refused from a worktree session', text)
+
+
+class NeutralToolNamesTest(unittest.TestCase):
+    """AC-26 (D-26): skill and agent body text stays host-neutral; Claude tool names live in `hosts/` and the frontmatter."""
+
+    CLAUDE_TOOL_NAMES = ('AskUserQuestion', 'SendMessage', 'SubagentHandback', 'EnterWorktree', 'ExitWorktree')
+
+    def test_no_skill_or_agent_body_names_a_claude_tool(self):
+        hits = []
+        for folder in ('skills', 'agents'):
+            for path in sorted(p for p in (PLUGIN / folder).rglob('*') if p.is_file()):
+                lines = path.read_text(encoding='utf-8', errors='ignore').splitlines()
+                skipped = frontmatter_lines(lines) if path.suffix == '.md' else 0
+                for number, line in enumerate(lines[skipped:], start=skipped + 1):
+                    for name in self.CLAUDE_TOOL_NAMES:
+                        if name in line:
+                            hits.append(f'{path.relative_to(PLUGIN).as_posix()}:{number}: {name}')
+        self.assertEqual(hits, [], 'Claude tool names in host-neutral text')
+
+
+class VersionMatchTest(unittest.TestCase):
+    """AC-22 (D-18): the plugin manifest and the CLI package hold version 0.2.0 and agree."""
+
+    def test_plugin_json_and_pyproject_hold_the_same_version_0_2_0(self):
+        plugin_version = json.loads((PLUGIN / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+        with (PLUGIN.parent.parent / 'pyproject.toml').open('rb') as handle:
+            package_version = tomllib.load(handle)['project']['version']
+        self.assertEqual(plugin_version, package_version, 'plugin.json and pyproject.toml versions differ')
+        self.assertEqual(plugin_version, '0.2.0')

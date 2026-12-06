@@ -1,21 +1,22 @@
 # anomaly
 
-A Claude Code plugin marketplace with one plugin, `plugins/anomaly/`: skills, agents, hooks and a
-Python CLI (`scripts/anomaly.py` → `anomaly_loop/`). `docs/reference.md` is the reference for commands, file formats and rules; it summarises each skill and links its SKILL.md;
-the README is the short landing page.
+An AI-independent feedback loop and development pipeline CLI (`anomaly`, exposed by `pyproject.toml` → `plugins/anomaly/anomaly_loop/cli.py`, with `plugins/anomaly/scripts/anomaly.py` as direct-script fallback) plus multi-host skills, agents, and thin host integrations under `plugins/anomaly/anomaly_loop/hosts/`. Here a **host** is the AI runtime (`claude`, `antigravity`, `codex`, `cursor`, `generic`), distinct from an **adapter** (a `ports.py` environment tool value). `docs/reference.md` is the reference for commands, file formats and rules; it summarises each skill and links its SKILL.md; the README is the short landing page.
 
 ## Commands
 
 ```
+pip install -e .
+anomaly host install <claude|antigravity|codex> [--target <dir>]
 cd plugins/anomaly
 python -m unittest discover
 ```
 
-Standard library only; no install step.
+Standard library only (Python 3.13+). Runtime paths and host/session discovery use `ANOMALY_HOME`, `ANOMALY_DATA`, `ANOMALY_HOST`, and `ANOMALY_SESSION_ID`; `profile.md` and repo overrides scope model picks per host with `models.<host>:` (bare `models:` aliases `models.claude:`).
 
 ## Where things live
 
-- `plugins/anomaly/anomaly_loop/` — CLI code; `tests/` — unittest suite and bench fixtures.
+- `plugins/anomaly/anomaly_loop/` — CLI code (`plugins/anomaly/anomaly_loop/hosts/` — 5-plug host modules); `tests/` — unittest suite and bench fixtures.
+- `pyproject.toml` — standalone `anomaly` CLI package (`anomaly = "anomaly_loop.cli:main"`).
 - `docs/adr/` — the why of each decision. `CONTEXT.md` — glossary.
 - `.anomaly/` — work units (stories, tickets, briefs). Git-excluded (ADR-0011):
   they exist only in the local checkout, never in a clone.
@@ -23,7 +24,7 @@ Standard library only; no install step.
 ## Rules
 
 - **Tracked text holds no environment facts**: no employer, product, repository or colleague names, no
-  local paths. `tests/test_neutral.py` guards plugin files.
+  local paths. `plugins/anomaly/tests/test_neutral.py` guards plugin files.
 - **Edit cited files last.** Docs cite other files by `file:line`. Never insert lines above a
   cited line; append, or re-check every cite below the insert. The rule binds cites in tracked
   files only; a cite in a `.anomaly/` note gets an Amended line instead.
@@ -40,6 +41,6 @@ Standard library only; no install step.
   the skill list.
 - **Windows paths in scripts**: write backslash paths with an editor tool or a raw string, never
   through `sed` or a plain Python literal. Write files with `newline='\n'`.
-- **Skill-text tests check one sentence.** A skill-text test checks its key tokens inside one
-  rule sentence, through the `rule_sentences` helper of `plugins/anomaly/tests/test_cli.py`,
-  never across a character window.
+- **Skill-text tests check one block.** A skill-text test checks its key tokens inside one
+  paragraph, bullet, or numbered step block, through the `rule_sentences` helper of
+  `plugins/anomaly/tests/test_cli.py`, never across a character window.

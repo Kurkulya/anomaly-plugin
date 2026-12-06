@@ -18,14 +18,12 @@ Pick the mode from the user's words:
 
 ## The commands
 
-Run them with the Bash tool. The plugin fills in the paths before you see this text, so do not
-change them. Keep the quoting exactly as written: the home value stays in single quotes;
-the script then falls back to the default home. If `python` is not found, try `python3`.
+Run them with the Bash tool.
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe list --home '${user_config.home}'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" observe apply --home '${user_config.home}' --file '<path printed by scratch>'
-python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" log add <unit folder> --stage observe '<event>'
+anomaly observe list
+anomaly observe apply --file '<path printed by scratch>'
+anomaly log add <unit folder> --stage observe '<event>'
 ```
 
 **`log add`** writes one line to a work unit's `log.md`; only Auto mode runs it.
@@ -37,7 +35,7 @@ mode. This is how you find out which anomalies exist.
 If its output has a line that starts with `profile:`, the profile lacks some keys. Repeat that
 line once, as it is, and carry on; do not ask the user to fix it now.
 
-**`apply`** records one batch. First run `python "${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py" scratch "observe-batch-${CLAUDE_SESSION_ID}.json"`; it prints a temp path outside the plugins folder. Write the batch as JSON to that path (use the
+**`apply`** records one batch. First run `anomaly scratch "observe-batch-<session-id>.json"`; it prints a temp path outside the plugins folder. Write the batch as JSON to that path (use the
 Write tool), then run `apply` with that path in single quotes; never write the batch under the plugins folder. The file name holds the session id, so parallel sessions never share a
 file. The Write tool refuses to overwrite a file it has not read, so when the file already exists
 (an earlier run in this session), Read it first, then write the new batch. Never feed the batch
@@ -62,8 +60,8 @@ through standard input or a heredoc. Every key is optional:
   matter. The script adds the sighting and keeps the anomaly's own text. For a new one it needs
   `signature`, `kind`, `category`, `scope`, `impact`, `summary`, and `fix` when it is a problem
   (`target` may stay empty). `summary` and `fix` are one line each.
-- The current session's id is `${CLAUDE_SESSION_ID}`. If that still reads as an unfilled
-  placeholder, ask the user for the session id before building the file name; never invent one.
+- Use the current session id from `SessionStart` or the host environment. If none is set, ask
+  the user for a session id before building the file name; never invent one.
 - `repo`, `session` and every `lens` name are single words (letters, digits and `. _ : -`), no
   spaces. `repo` is the name of the repository folder you are working in.
 - The script checks the whole batch before it writes anything. If it prints a line that starts
@@ -99,8 +97,8 @@ script refuses a text, reword it and run again (auto mode: drop it); do not try 
 1. Run `list`.
 2. Decide which session to look at. By default it is the current one: use this conversation.
    When the user names another session, start one `anomaly:digest` agent (`digest` model role: model, then effort if set) and ask it to read
-   that session's transcript, found as `<id>.jsonl` under the transcripts folder (default
-   `~/.claude/projects`, one folder per project), and to return a digest of at most 40 lines:
+   that session's transcript, found as `<id>.jsonl` under the active host's transcript folder
+   (`paths.py` default, overridden with `--projects` / `ANOMALY_PROJECTS`, one folder per project), and to return a digest of at most 40 lines:
    the friction points, the things that went well, and every place the user interrupted, rejected
    something, corrected the agent or praised it, each in its own words, with no raw output,
    credentials, URLs with query strings or personal names. Work from that digest. Never read the

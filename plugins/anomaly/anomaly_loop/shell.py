@@ -1,7 +1,7 @@
 """shell: the shell-line tokenizer and the write detection behind the subagent-bash hook check (ADR-0022).
 
-`subagent_bash` takes the parsed PreToolUse hook input and returns the deny for a subagent's Bash call that
-writes a file through the shell, or None. `check.run_subagent_bash` calls it.
+`subagent_bash_reason` takes the parsed hook input and returns the pure-data deny reason for a subagent's
+Bash call that writes a file through the shell, or None.
 """
 
 import re
@@ -258,15 +258,12 @@ def shell_write(command):
     return segment_write(segment)
 
 
-def subagent_bash(data):
-    """The deny for a subagent's Bash call (the parsed PreToolUse hook input) that writes a file through the
-    shell, or None to allow it. The main window has no `agent_id` and returns before the command is read."""
+def subagent_bash_reason(data):
+    """The pure-data deny reason for a subagent's Bash call (parsed hook input) that writes a file through
+    the shell, or None to allow it. Calls without `agent_id` return None before the command is read."""
     if not subagent_gate.reads(data):
         return None
     tool_input = data.get('tool_input')
     command = tool_input.get('command') if isinstance(tool_input, dict) else None
     found = shell_write(command) if isinstance(command, str) else None
-    if not found:
-        return None
-    return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                                   'permissionDecisionReason': SUBAGENT_BASH_REASON.format(what=found)}}
+    return SUBAGENT_BASH_REASON.format(what=found) if found else None

@@ -11,14 +11,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter
-from .constants import BUILD_SKILLS, DEFAULT_TICKET_KEY, PROFILE_FILE
+from .constants import BUILD_SKILLS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, PROFILE_FILE
 from .files import RecordError, read_input
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
-OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'test_writers', 'conventions', 'reviewers', 'gather', 'ci',
-                 'feedback', 'models', 'user_stops', 'key_line', 'adr_folder', 'upstream_tool', 'upstream_repo',
-                 'mr_lines', 'prompt_excerpts')
+OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
+                 'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
+                 'models.cursor', 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines',
+                 'prompt_excerpts')
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 
@@ -93,6 +94,12 @@ def ticket_key_pattern(profile):
     return (compile_ticket_key(value) if is_set(value) else None) or re.compile(DEFAULT_TICKET_KEY)
 
 
+def default_host(profile):
+    """The profile's `default_host` when set (not blank or a `<...>` placeholder), else None."""
+    value = profile.values.get(DEFAULT_HOST_KEY)
+    return one_line(value) if is_set(value) else None
+
+
 def prompt_excerpts(profile):
     """The profile's `prompt_excerpts` (`on` or `off`), None when it is not set; measure keeps a prompt
     excerpt only for `on`."""
@@ -128,22 +135,26 @@ def missing_message(profile):
 # ---------- what profile set checks and writes ----------
 
 BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file holds no invisible character
+DEFAULT_HOST_VALUES = ('claude', 'antigravity', 'codex', 'cursor', 'generic')
 
 
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
-    a regular expression, a `prompt_excerpts` other than `on` or `off`, or a value line that is `---` or starts
-    with `#`."""
+    a regular expression, a `prompt_excerpts` other than `on` or `off`, a `default_host` outside the known host
+    names, or a value line that is `---` or starts with `#`."""
     if key not in PROFILE_KEYS + OPTIONAL_KEYS:
         raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
     value = value.strip()
-    if not is_set(value):
+    unquoted = frontmatter.strip_quotes(value).strip()
+    if not is_set(value) or not is_set(unquoted):
         raise RecordError(f'profile set: {key} needs a value that is not blank or a <placeholder>')
     if key == 'ticket_key' and compile_ticket_key(value) is None:
         raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
     if key == 'prompt_excerpts' and value not in ('on', 'off'):
         raise RecordError('profile set: prompt_excerpts is on or off')
+    if key == DEFAULT_HOST_KEY and value.lower() not in DEFAULT_HOST_VALUES:
+        raise RecordError('profile set: default_host must be one of ' + ', '.join(DEFAULT_HOST_VALUES))
     if any(line.strip() == '---' or line.strip().startswith('#') for line in value.splitlines()):
         raise RecordError('profile set: a value line may not be --- or start with #')
     return value

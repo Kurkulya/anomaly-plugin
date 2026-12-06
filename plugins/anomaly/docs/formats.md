@@ -107,7 +107,7 @@ Decisions:
 
 ## log.md
 
-Events only. Each line is `<YYYY-MM-DD HH:MM> <stage>: <text>`, written only by `anomaly log add`.
+Events only. Each line is `<YYYY-MM-DD HH:MM> <stage>: <text>`, written only by `log add`.
 
 The `specify` line starts its text with `ACs: AC-1, AC-2, …;`: every AC id of `stories.md` at that
 run, then the claim-check result. `check stories` reads those ids.

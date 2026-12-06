@@ -13,15 +13,18 @@ Signatures this file pins:
   constants.SKILL_PORT_AGENTS                dict: skill name -> {port name: the agent of its core default} (D-44)
 """
 import contextlib
+import dataclasses
 import io
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from anomaly_loop import addenda, constants, ports, records
+from anomaly_loop import addenda, constants, hosts, ports, records
+from anomaly_loop.hosts.base import PackagingSpec
 from anomaly_loop.files import RecordError
-from tests.fixtures import PLUGIN, write_experiment_anomaly, write_text
+from tests.fixtures import PLUGIN, context, write_experiment_anomaly, write_text
 
 
 class AddendaCase(unittest.TestCase):
@@ -281,6 +284,41 @@ class PrintTest(AddendaCase):
         """D-25 Amended: `worklog start <key> measure` must not print a measure.md."""
         self.add('measure', 'A rule for measure.')
         self.assertEqual(self.printed('measure'), '')
+
+
+class ExtraSkillDirsTest(AddendaCase):
+    """Fix 4: host `extra_skills_dirs` (a fixture host's `hosts/demo/skills`) resolve via `hosts.extra_skill_dirs`."""
+
+    def test_extra_skill_dirs_and_extra_lookup_in_unit_of_plugin_part_and_rechecks(self):
+        plugin = self.root / 'plugin'
+        extra_dir = plugin / 'hosts' / 'demo' / 'skills' / 'extra'
+        write_text(extra_dir / 'SKILL.md', '# extra\n')
+        spec = PackagingSpec(skills_dir='.demo/skills', agents_dir='.demo/agents',
+                             extra_skills_dirs=('hosts/demo/skills',))
+        demo_host = dataclasses.replace(hosts.HOSTS['antigravity'], packaging=spec)
+        patcher = mock.patch.dict(hosts.HOSTS, {'demo': demo_host})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.assertEqual(hosts.extra_skill_dirs(plugin), (plugin / 'hosts' / 'demo' / 'skills',))
+        self.assertEqual(addenda.unit_of(plugin, 'extra', False), extra_dir)
+        self.assertEqual(addenda.unit_of(plugin, 'missing-skill', False), plugin / 'skills' / 'missing-skill')
+
+        ctx = context(self.home, plugin_root=plugin)
+        by_name = addenda.plugin_part(ctx, 'plugin:extra', None)
+        self.assertEqual(by_name, addenda.PluginPart('extra', False, extra_dir))
+        by_path = addenda.plugin_part(ctx, 'hosts/demo/skills/extra/SKILL.md', None)
+        self.assertEqual(by_path, addenda.PluginPart('extra', False, extra_dir))
+        by_abs = addenda.plugin_part(ctx, str(extra_dir / 'SKILL.md'), None)
+        self.assertEqual(by_abs, addenda.PluginPart('extra', False, extra_dir))
+
+        stamp_before = addenda.stamp(extra_dir)
+        addenda.append_line(addenda.addendum_path(self.home, 'extra'), 'Check window layout.', 'extra-sig', stamp_before)
+        self.assertEqual(addenda.scan_rechecks(self.home, plugin), ())
+        write_text(extra_dir / 'SKILL.md', '# extra\nupdated\n')
+        rechecks = addenda.scan_rechecks(self.home, plugin)
+        self.assertEqual(len(rechecks), 1)
+        self.assertIn('changed', rechecks[0].note)
 
 
 if __name__ == '__main__':

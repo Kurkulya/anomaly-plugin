@@ -3,19 +3,14 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup",
+        "matcher": "startup|resume",
         "hooks": [
           {
             "type": "command",
             "command": "python",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py", "nudge"],
             "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume",
-        "hooks": [
+          },
           {
             "type": "command",
             "command": "python",

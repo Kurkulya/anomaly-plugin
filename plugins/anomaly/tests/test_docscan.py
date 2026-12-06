@@ -150,6 +150,44 @@ class ScanFindingsTest(DocsScanTestCase):
                 self.assertEqual((code, err), (0, ''), out)
                 self.assertEqual(len([line for line in out.splitlines() if resolved in line]), 1, out)
 
+    def test_dead_paths_in_root_and_nested_agents_md_are_reported_alongside_claude_md_and_live_paths_pass(self):
+        """AC-12: `docs scan` checks `AGENTS.md` at the repo root and in nested subdirectories alongside `CLAUDE.md`,
+        reporting dead paths and passing cleanly when every path in `AGENTS.md` exists."""
+        root_agents = '# Agents\n\nRun `src/present.py` first.\nOld script `src/agents_missing.py` is gone.\n'
+        nested_agents = '# Sub\n\nUses `helper.py`.\nDropped `sub/gone.py`.\n'
+        base = self.commit({
+            'src/present.py': 'X = 1\n', 'sub/helper.py': 'Y = 2\n', 'CLAUDE.md': CLAUDE_MD,
+            'AGENTS.md': root_agents, 'sub/AGENTS.md': nested_agents,
+        }, 'docs: plant claude and agents files', 1)
+        head = self.commit({'README.md': '# Demo\n'}, 'docs: readme', 2)
+
+        result = self.scan(f'{base}..{head}')
+        expected = [
+            location_of(CLAUDE_MD, 'src/missing.py', 'CLAUDE.md'),
+            location_of(root_agents, 'src/agents_missing.py', 'AGENTS.md'),
+            location_of(nested_agents, 'sub/gone.py', 'sub/AGENTS.md'),
+        ]
+        self.assertEqual((result[0], result[2]), (0, ''), result)
+        self.assertEqual(sorted(self.locations(result)), sorted(expected), result)
+        out = result[1]
+        with self.subTest('dead paths in AGENTS.md are named on their finding lines'):
+            self.assertTrue(any(expected[1] in line and 'src/agents_missing.py' in line for line in out.splitlines()), out)
+            self.assertTrue(any(expected[2] in line and 'sub/gone.py' in line for line in out.splitlines()), out)
+        with self.subTest('live paths in AGENTS.md are not reported'):
+            self.assertNotIn('src/present.py', out)
+            self.assertNotIn('helper.py', out)
+
+        clean = self.commit({
+            'CLAUDE.md': '# Demo\n\nRun `src/present.py`.\n',
+            'AGENTS.md': '# Agents\n\nRun `src/present.py`.\n',
+            'sub/AGENTS.md': '# Sub\n\nUses `helper.py`.\n',
+        }, 'docs: fix dead paths', 3)
+        clean_result = self.scan(f'{head}..{clean}')
+        with self.subTest('passes cleanly when paths in AGENTS.md exist'):
+            self.assertEqual((clean_result[0], clean_result[2]), (0, ''), clean_result)
+            self.assertEqual(self.locations(clean_result), [], clean_result)
+            self.assertIn('docs scan: no findings', clean_result[1])
+
 
 class ScanTouchedFilesTest(DocsScanTestCase):
     """AC-50: the findings in files the range touches are marked, and the exit code is 1 on any of them."""

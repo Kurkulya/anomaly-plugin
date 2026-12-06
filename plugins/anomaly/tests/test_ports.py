@@ -13,7 +13,7 @@ from tests.fixtures import GitFixture, SharedRepoMixin, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
-              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder', 'upstream'}
+              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder'}
 COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
@@ -105,7 +105,7 @@ class PortTableTest(PortsCase):
         code, out, _ = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
         self.assertEqual(code, 0)
         result = parse(out)
-        self.assertEqual({key[0] for key in result} - {'user_stop', 'budget'}, {'port', 'repo', 'command', 'model'})
+        self.assertEqual({key[0] for key in result} - {'user_stop', 'budget'}, {'port', 'repo', 'command', 'model', 'host'})
         self.assertNotIn('profile', out)
         self.assertNotIn('repo unknown', out)   # AC-19: no override file
 
@@ -200,11 +200,11 @@ class ProfileKeysTest(unittest.TestCase):
         keys = {key for _, _, key, _ in constants.PORTS} | {constants.MODELS_KEY}
         new = keys - set(profile.PROFILE_KEYS)
         self.assertEqual(new, {'test_writers', 'conventions', 'reviewers', 'gather', 'ci', 'models',
-                               'feedback', 'key_line', 'adr_folder', 'upstream_tool'})
+                               'feedback', 'key_line', 'adr_folder'})
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {'upstream_repo', constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
+        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
@@ -626,7 +626,7 @@ class RepoLayerTest(PortsCase):
 
     def test_the_home_wide_keys_in_an_override_file_print_as_unknown_and_change_no_other_line(self):
         """AC-18: the profile's own values for these keys stay the only ones a command reads."""
-        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'upstream_repo', 'glossary_file')
+        home_wide = ('ticket_key', 'build_skills', 'plugin_repo', 'glossary_file')
         self.write_profile('ci: profile-ci', 'ticket_key: PKEY')
         before = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))[1].splitlines()
         self.write_override('demo', *(f'{key}: from-override' for key in home_wide))
@@ -714,8 +714,7 @@ class RepoLayerTest(PortsCase):
                  ('mr_tool', 'mr', 'override-mr'), ('commit_style', 'commit', 'override-commit'),
                  ('branch_pattern', 'branch', 'override-branch'), ('verify_ui', 'ui_check', 'override-ui'),
                  ('feedback', 'feedback', 'override-feedback'),
-                 ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'),
-                 ('upstream_tool', 'upstream', 'override-upstream'))
+                 ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'))
         self.assertEqual({key for key, _, _ in table}, {key for _, _, key, _ in constants.PORTS})
         modes = {name: mode for name, mode, _, _ in constants.PORTS}
         for key, name, value in table:
@@ -965,17 +964,16 @@ class ForStageTest(PortsCase):
     -> the port names and model-role names that stage uses (a tuple per stage, empty when it uses none)."""
 
     NOT_MENTIONS = {   # stage -> {backticked known name that is not a port or role mention: why}
-        'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:176)'},
+        'observe': {'review': 'the skill anomaly:review, not the model role (observe/SKILL.md:174)'},
         'review': {'implement': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses',
                    'implement_wide': 'a ticket Model: value in plan-tickets.md, not a model role the stage uses'},
         'explore': {'explore': 'the worklog stage name, not the model role (explore/SKILL.md:46)'},
-        'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:58)'},
+        'calibrate': {'digest': 'the CLI command `digest`, not the model role (calibrate/SKILL.md:55)'},
     }
     VIA_COMMAND = {   # stage -> {port or role: (text its top-level .md files must hold, the reason the command reaches it)}
         'ship': {'mr': ('mr put', '`mr put` (ship/SKILL.md:26) runs the mr tool'),
                  'ci': ('ci watch', '`ci watch` (ship/SKILL.md:29) runs the ci tool'),
                  'tracker': ('tracker re-check', 'the tracker re-check (ship/SKILL.md:46) reads the tracker')},
-        'pilot': {'mr': ('mr cleanup', '`mr cleanup` (pilot/SKILL.md:19) views the MR through the mr tool')},
     }
 
     def stage_table(self):
@@ -1074,6 +1072,205 @@ class ErrorContractTest(PortsCase):
         self.assertTrue(err.startswith('anomaly: '), err)
         self.assertIn('AGENTS.md', err)
         self.assertNotIn('Traceback', out + err)
+
+
+class HostScopedPortsTest(PortsCase):
+    """AC-9, D-4, D-5, D-6: host capability lines, --host / env / profile default_host resolution,
+    host-scoped models.<host>: (bare models: aliasing models.claude:), host valid_model(), and env warnings."""
+    shared_repo = True
+
+    def run_ports(self, *extra, environ=None):
+        return run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root), *extra, environ=environ)
+
+    def test_ports_prints_host_capability_lines_for_claude_and_generic(self):
+        """AC-9, D-5: `host subagent_resume` and `host nested_subagents` reflect active host capabilities."""
+        for host_arg, expected in (((), ('true', 'true')), (('--host', 'claude'), ('true', 'true')),
+                                   (('--host', 'generic'), ('false', 'false'))):
+            with self.subTest(host_arg=host_arg):
+                code, out, err = self.run_ports(*host_arg)
+                self.assertEqual((code, err), (0, ''), out)
+                host_section = self.section(parse(out), 'host')
+                self.assertEqual(host_section['subagent_resume'][0], expected[0])
+                self.assertEqual(host_section['nested_subagents'][0], expected[1])
+
+    def test_ports_resolves_host_from_flag_env_live_var_and_profile_default_host_ignoring_placeholders(self):
+        """AC-9 (Amended 2026-11-30), D-6: --host > ANOMALY_HOST > live AI env > profile default_host > claude;
+        <...> template placeholders in default_host are ignored via profile.is_set."""
+        self.write_profile('default_host: generic')
+        # --host beats ANOMALY_HOST, live AI env, and profile default_host
+        code, out, err = self.run_ports('--host', 'antigravity',
+                                        environ={'ANOMALY_HOST': 'generic', 'CLAUDECODE': '1'})
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(self.section(parse(out), 'model')['implement'][0], {'inherit', 'pro', 'flash', 'flash_lite'})
+
+        # ANOMALY_HOST beats live AI env and profile default_host
+        code, out, err = self.run_ports(environ={'ANOMALY_HOST': 'generic', 'CLAUDECODE': '1'})
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.section(parse(out), 'host')['subagent_resume'][0], 'false')
+
+        # live AI env beats profile default_host
+        code, out, err = self.run_ports(environ={'ANTIGRAVITY_AGENT': '1'})
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn(self.section(parse(out), 'model')['implement'][0], {'inherit', 'pro', 'flash', 'flash_lite'})
+
+        # profile default_host wins when flag and env are unset
+        code, out, err = self.run_ports(environ={})
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.section(parse(out), 'host')['subagent_resume'][0], 'false')
+
+        # AC-9 Amended: template placeholder <host> in profile default_host falls back to claude
+        self.write_profile('default_host: <host>')
+        code, out, err = self.run_ports(environ={})
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.section(parse(out), 'host')['subagent_resume'][0], 'true')
+        self.assertEqual(self.section(parse(out), 'model')['implement'][0], 'sonnet medium')
+
+    def test_antigravity_host_uses_its_role_defaults_valid_model_and_no_claude_env_warnings(self):
+        """AC-9, D-4: under --host antigravity, defaults are inherit/pro/flash/flash_lite, valid_model() rejects
+        Claude's 'sonnet medium', and Claude-only env vars emit no stderr warnings."""
+        antigravity_models = {'inherit', 'pro', 'flash', 'flash_lite'}
+        claude_env = {
+            'CLAUDE_CODE_SUBAGENT_MODEL_FORCE': 'sonnet',
+            'CLAUDE_CODE_EFFORT_LEVEL': 'high',
+            'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH': '1',
+        }
+        code, out, err = self.run_ports('--host', 'antigravity', environ=claude_env)
+        self.assertEqual((code, err), (0, ''), out)
+        result = parse(out)
+        models = self.section(result, 'model')
+        self.assertEqual(list(models), list(MODEL_ROLES))
+        for role, (value, source) in models.items():
+            with self.subTest(role=role):
+                self.assertIn(value, antigravity_models)
+                self.assertEqual(source, 'core default')
+        host_section = self.section(result, 'host')
+        self.assertIn(host_section['subagent_resume'][0], ('true', 'false'))
+        self.assertIn(host_section['nested_subagents'][0], ('true', 'false'))
+
+        # Antigravity valid_model() rejects Claude's 'sonnet medium'
+        self.write_profile('models.antigravity:', '  implement: sonnet medium')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('implement', err)
+
+        # Valid Antigravity overrides succeed and follow MODEL_FALLBACKS
+        self.write_profile('models.antigravity:', '  implement: pro', '  review: flash')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['implement'], ('pro', 'profile'))
+        self.assertEqual(models['review'], ('flash', 'profile'))
+        self.assertEqual(models['review_code'], ('flash', 'profile'))
+
+    def test_antigravity_scopes_models_without_leaking_bare_models_and_supports_repo_override(self):
+        """AC-9, D-4: bare models: aliases models.claude: and never leaks into antigravity; repo overrides
+        support models.antigravity: without flagging it under repo unknown."""
+        self.write_profile('models:', '  implement: sonnet medium', '  review: opus',
+                           'models.antigravity:', '  explore: flash_lite')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('flash_lite', 'profile'))
+        self.assertNotEqual(models['implement'][0], 'sonnet medium')
+        self.assertEqual(models['implement'][1], 'core default')
+
+        self.write_override('demo', 'models.antigravity:', '  explore: pro')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('repo unknown', out)
+        self.assertEqual(self.section(parse(out), 'model')['explore'], ('pro', 'override'))
+
+    def test_claude_host_aliases_bare_models_to_models_claude_and_merges_cleanly(self):
+        """AC-9, D-4: under --host claude, bare models: aliases models.claude: and models.claude: merges over it."""
+        self.write_profile('models:', '  explore: haiku', '  review: sonnet',
+                           'models.claude:', '  review: opus high')
+        code, out, err = self.run_ports('--host', 'claude')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('haiku', 'profile'))
+        self.assertEqual(models['review'], ('opus high', 'profile'))
+
+        self.write_override('demo', 'models.claude:', '  explore: sonnet')
+        code, out, err = self.run_ports('--host', 'claude')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('repo unknown', out)
+        self.assertEqual(self.section(parse(out), 'model')['explore'], ('sonnet', 'override'))
+
+    def test_mixed_case_host_and_empty_model_keys_normalize_cleanly(self):
+        """Mixed-case host names and empty/None inputs normalize to lowercase keys without malformed models.<key>."""
+        self.assertEqual(ports.model_keys_for('Antigravity'), ('models.antigravity',))
+        self.assertEqual(ports.model_keys_for('CODEX'), ('models.codex',))
+        self.assertEqual(ports.model_keys_for('CURSOR'), ('models.generic', 'models.cursor'))
+        self.assertEqual(ports.model_keys_for(''), ('models.generic',))
+        self.assertEqual(ports.model_keys_for(None), ('models.generic',))
+
+        self.write_profile(
+            'models.antigravity:', '  explore: flash_lite',
+            'models.generic:', '  explore: fast', '  implement: base medium',
+            'models.codex:', '  implement: gpt-5-codex high',
+            'models.cursor:', '  implement: cursor-1 high',
+        )
+        code, out, err = self.run_ports('--host', 'Antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.section(parse(out), 'model')['explore'], ('flash_lite', 'profile'))
+
+        code, out, err = self.run_ports('--host', 'CODEX')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.section(parse(out), 'model')['implement'], ('gpt-5-codex high', 'profile'))
+
+        code, out, err = self.run_ports('--host', 'CURSOR')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('fast', 'profile'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
+
+    def test_fallback_host_merges_host_models_over_models_generic(self):
+        """A fallback host like --host cursor merges models.cursor: over models.generic: in profile and repo override."""
+        self.write_profile(
+            'models.generic:', '  explore: fast', '  implement: base medium',
+            'models.cursor:', '  implement: cursor-1 high',
+        )
+        code, out, err = self.run_ports('--host', 'cursor')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('fast', 'profile'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
+        self.assertEqual(models['digest'], ('default', 'core default'))
+
+        self.write_override('demo', 'models.cursor:', '  explore: cursor-mini')
+        code, out, err = self.run_ports('--host', 'cursor')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('repo unknown', out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('cursor-mini', 'override'))
+        self.assertEqual(models['implement'], ('cursor-1 high', 'profile'))
+
+    def test_antigravity_repo_override_supports_whole_key_and_per_role_none(self):
+        """Repo override supports per-role none and whole-key models.antigravity: none resets."""
+        self.write_profile('models.antigravity:', '  explore: flash_lite', '  implement: pro')
+        self.write_override('demo', 'models.antigravity:', '  explore: none')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('flash', 'override'))
+        self.assertEqual(models['implement'], ('pro', 'profile'))
+
+        self.write_override('demo', 'models.antigravity: none')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, err), (0, ''), out)
+        models = self.section(parse(out), 'model')
+        self.assertEqual(models['explore'], ('flash', 'override'))
+        self.assertEqual(models['implement'], ('inherit', 'override'))
+
+    def test_antigravity_repo_override_invalid_model_reports_file_and_key_label(self):
+        """Invalid model in repo override under models.antigravity: exits 2 naming the override file and key."""
+        self.write_override('demo', 'models.antigravity:', '  explore: sonnet medium')
+        code, out, err = self.run_ports('--host', 'antigravity')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('demo.md', err)
+        self.assertIn('key models.antigravity', err)
+        self.assertIn('explore', err)
+        self.assertIn('inherit, pro, flash, flash_lite', err)
 
 
 if __name__ == '__main__':

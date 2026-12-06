@@ -150,7 +150,7 @@ def register(commands, common):
     steps = tally.add_subparsers(dest='step', required=True, metavar='step')
     add = steps.add_parser('add', parents=[common],
                            help="store each lens's accepted and rejected counts over its rounds")
-    add.add_argument('--session', required=True, help='the session id (one word)')
+    add.add_argument('--session', help='the session id (one word; defaults to session env var)')
     add.add_argument('--lens',
                      help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS} or an environment reviewer's adapter name (required without --item)")
     add.add_argument('--accepted', type=records.count_option,
@@ -168,7 +168,7 @@ def register(commands, common):
     add.set_defaults(handler=run_add)
     total = steps.add_parser('sum', parents=[common],
                              help="sum a session's runs into one batch file for `observe apply`; prints its path")
-    total.add_argument('--session', required=True, help='the session id (one word)')
+    total.add_argument('--session', help='the session id (one word; defaults to session env var)')
     total.set_defaults(handler=run_sum)
 
 
@@ -194,7 +194,8 @@ def tally_runs(home, session, runs):
 
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
-    lines, said = tally_runs(home, args.session, runs_to_add(args))   # every run is checked before the one write
+    session = records.require_session(LABEL, args.session, environ)
+    lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
     data = data_folder(args, environ)
     files.append_lines(data / LENS_TALLY_FILE, lines)
     for text in said:
@@ -203,13 +204,14 @@ def run_add(args, environ):
 
 
 def run_sum(args, environ):
-    check_names(args.session)
+    session = records.require_session(LABEL, args.session, environ)
+    check_names(session)
     data = data_folder(args, environ)
-    lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), args.session)
+    lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), session)
     if not lenses:
-        raise RecordError(f'no lens runs for session {args.session} in {data / LENS_TALLY_FILE}: '
+        raise RecordError(f'no lens runs for session {session} in {data / LENS_TALLY_FILE}: '
                           'run lens tally add after each review run')
-    path = data / LENS_BATCH_FILE.format(session=args.session)
+    path = data / LENS_BATCH_FILE.format(session=session)
     files.write_text(path, files.dump({'lenses': lenses}) + '\n')
     print(path)
     return 0

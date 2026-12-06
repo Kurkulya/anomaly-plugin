@@ -849,6 +849,7 @@ class RedactTest(unittest.TestCase):
                 self.assertNotIn(value, text)
                 self.assertIn('deploy with', text)
                 self.assertIn('then run tests', text)
+        self.assertNotIn('12345678', metrics.redact('Bearer\n12345678'))
 
     def test_long_token_runs_and_emails_removed_and_the_text_around_them_kept(self):
         for case, source, removed, kept in (
@@ -1037,6 +1038,119 @@ class SkillsUsedTest(unittest.TestCase):
     def test_list_values_from_older_rows_are_read_like_the_counted_form(self):
         self.assertEqual(metrics.skills_used({'skills_invoked': ['theta'], 'slash_commands': ['/iota']}),
                          {'theta', 'iota'})
+
+
+class MetricsHostPartitionTest(Base):
+    """AC-10, D-1, D-2: (host, session_id) upsert, legacy host='claude' fallback, 6 required core fields,
+    and clean no-op for hosts without a TranscriptImporter."""
+
+    def core_row(self, session_id=SID, host='antigravity', **extra):
+        row = {
+            'session_id': session_id,
+            'first_ts': ts(0),
+            'last_ts': ts(10),
+            'wall_min': 10.0,
+            'active_min': 8.0,
+        }
+        if host is not None:
+            row['host'] = host
+        row.update(extra)
+        return row
+
+    def test_upsert_keys_by_host_and_session_id_and_preserves_legacy_claude_rows(self):
+        legacy_keep = '22222222-aaaa-bbbb-cccc-000000000002'
+        legacy_reimport = '33333333-aaaa-bbbb-cccc-000000000003'
+        write_jsonl(self.out, [
+            self.core_row(SID, host='antigravity', weighted=None, skills_invoked={'demo:ag': 1}),
+            self.core_row(legacy_keep, host=None, weighted=500.0),
+            self.core_row(legacy_reimport, host=None, weighted=1.0),
+        ])
+        self.session([user(ts(0), 'claude run'), assistant(ts(1), 'm1', out=5)], sid=SID)
+        self.session([user(ts(2), 'legacy reimport'), assistant(ts(3), 'm2', out=9)], sid=legacy_reimport)
+
+        self.scan()
+        rows = self.read_rows()
+        by_key = {(r.get('host'), r['session_id']): r for r in rows}
+        self.assertEqual(len(rows), 4, rows)
+        self.assertIn(('antigravity', SID), by_key)
+        self.assertIn(('claude', SID), by_key)
+        self.assertIn(('claude', legacy_keep), by_key)
+        self.assertIn(('claude', legacy_reimport), by_key)
+        self.assertIsNone(by_key[('antigravity', SID)]['weighted'])
+        self.assertEqual(by_key[('antigravity', SID)]['skills_invoked'], {'demo:ag': 1})
+        self.assertEqual(by_key[('claude', SID)]['tokens']['main']['claude-opus-4']['output'], 5)
+        self.assertEqual(by_key[('claude', legacy_reimport)]['tokens']['main']['claude-opus-4']['output'], 9)
+
+        with open(self.main_path(SID), 'a', encoding='utf-8', newline='\n') as f:
+            f.write(json.dumps(assistant(ts(4), 'm3', out=20)) + '\n')
+        self.scan()
+        after = {(r.get('host'), r['session_id']): r for r in self.read_rows()}
+        self.assertEqual(after[('claude', SID)]['tokens']['main']['claude-opus-4']['output'], 25)
+        self.assertEqual(after[('antigravity', SID)], by_key[('antigravity', SID)])
+
+    def test_scan_ignores_rows_missing_any_of_the_six_required_core_fields(self):
+        valid_ag = self.core_row('ag-ok', host='antigravity')
+        invalid = [
+            {**self.core_row('bad-host', host='antigravity'), 'host': ''},
+            {k: v for k, v in self.core_row('bad-sid').items() if k != 'session_id'},
+            {k: v for k, v in self.core_row('bad-first').items() if k != 'first_ts'},
+            {k: v for k, v in self.core_row('bad-last').items() if k != 'last_ts'},
+            {k: v for k, v in self.core_row('bad-wall').items() if k != 'wall_min'},
+            {k: v for k, v in self.core_row('bad-active').items() if k != 'active_min'},
+        ]
+        write_jsonl(self.out, [valid_ag, *invalid])
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+
+        self.scan()
+        keys = {(r.get('host'), r.get('session_id')) for r in self.read_rows()}
+        self.assertEqual(keys, {('antigravity', 'ag-ok'), ('claude', SID)})
+
+    def test_measure_on_host_without_transcript_importer_noops_cleanly(self):
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host):
+                home = self.root / f'home-{host}'
+                data = self.root / f'data-{host}'
+                code, _, err = run_cli('measure', '--host', host, '--home', str(home), '--data', str(data),
+                                       '--projects', str(self.projects))
+                self.assertEqual((code, err), (0, ''))
+                out_file = home / 'metrics.jsonl'
+                rows = [json.loads(l) for l in out_file.read_text(encoding='utf-8').splitlines()] if out_file.exists() else []
+                self.assertEqual(rows, [])
+
+                missing = self.root / 'no-such-projects'
+                q_code, q_out, q_err = run_cli('measure', '--host', host, '--quiet', '--home', str(home),
+                                               '--data', str(data), '--projects', str(missing))
+                self.assertEqual((q_code, q_out, q_err), (0, '', ''))
+
+    def test_scan_on_host_without_transcript_importer_noops_and_preserves_existing_rows(self):
+        existing = self.core_row('keep-me', host='claude', weighted=42.0)
+        write_jsonl(self.out, [existing])
+        before = self.out.read_bytes()
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+
+        result = self.scan(host='antigravity')
+        self.assertEqual(result, {'processed': 0, 'skipped': 0, 'rows': 1})
+        self.assertEqual(self.out.read_bytes(), before)
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.cache.exists())
+
+    def test_measure_summary_counts_only_active_host_rows(self):
+        ag_row = self.core_row('ag-1', host='antigravity', first_ts='2025-01-01T00:00:00.000Z',
+                               last_ts='2025-01-01T01:00:00.000Z', weighted=999_999.0, skipped_entries=7,
+                               subagents={'seconds_by_type': {'Explore': 500}})
+        write_jsonl(self.out, [ag_row])
+        self.session([assistant(ts(0), 'm1', out=5)], sid=SID)
+
+        code, out, err = run_cli('measure', '--host', 'claude', '--home', str(self.root / 'home'),
+                                 '--data', str(self.root / 'data'), '--projects', str(self.projects))
+        self.assertEqual((code, err), (0, ''))
+        lines = out.splitlines()
+        self.assertIn('metrics: processed 1, skipped 0, rows 1', lines)
+        self.assertIn('range: 2026-10-01 to 2026-10-01', lines)
+        self.assertIn('weighted tokens: 288', lines)
+        self.assertNotIn('Explore', out)
+        self.assertNotIn('not measured:', out)
 
 
 if __name__ == '__main__':

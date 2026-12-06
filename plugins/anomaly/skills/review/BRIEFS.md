@@ -1,35 +1,35 @@
 # Reviewer briefs
 
-Loaded at dispatch; the last section is for the main window. Fill one brief per agent; drop a line with no value. Never paste an environment name or path into core text: it comes from the ports line.
+Loaded at dispatch; the last section is for the main window. Fill one brief per agent and drop any line with no value. Never paste an environment name or path into core text: it comes from the ports line.
 
 ## Every agent
 
 - Mode: <mode>. Range: <range>, explicit; ignore tip merges. Tip: <tip sha>.
 - Main checkout: <path>. Read files at the tip with `git show <tip>:<path>`.
-- Seam ledgers: every `.anomaly/*/seams.md`. [R6, I26]
+- Seam ledgers: every `.anomaly/*/seams.md`.
 - A CI log is read only through the CLI's `ci log`, never by piping the CI tool's output.
 - Word limit: 500 words (delta: 250).
-- Every answer, also after a resume or an incoming message, goes through SubagentHandback if you have it; follow-ups reach you by agent ID. [D-5, D-40]
-- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop. [AC-23, AC-25, D-4, D-30]
+- Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message; follow-ups reach you by agent ID.
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop.
 
 ## anomaly:code
 
-- Repo docs, and the environment conventions sections for the touched areas only. [R5, I23]
-- Combined mode: also apply the ticket-mode checklist named in agents/code.md's combined line to <ticket path or task text>. Light path: <yes|no>. [I22]
+- Repo docs, and the environment conventions sections for the touched areas only.
+- Combined mode: also apply the ticket-mode checklist named in agents/code.md's combined line to <ticket path or task text>. Light path: <yes|no>.
 
 ## anomaly:feature
 
-- Ticket: <ticket path>, its dated `Amended` lines are later decisions. Spec: <spec path>. Docs drift: cumulative only. [R7, I24]
-- Known items the implementer reported: <items>. [R7]
-- Ticket mode: the open tickets that will call the reviewed code: <paths>. [X1]
-- No-behaviour-change ticket (main window first clones the main checkout at the base into the session scratchpad; paste only what follows): base copy at <that path>, or propose the byte-diff commands. [X2]
-- Cumulative mode: the spec is `stories.md` + `decisions.md`; one keep / rewrite / delete verdict per characterization test file. [O36, O37]
-- Rules mode: brief <path>, new SKILL.md <path> and its extra docs, budgets <bytes>. [N7]
-- Check every "X owns Y" deferral against X's own text. [N1]
+- Ticket: <ticket path>; its dated `Amended` lines are later decisions. Spec: <spec path>. Docs drift: cumulative only.
+- Known items the implementer reported: <items>.
+- Ticket mode: the open tickets that will call the reviewed code: <paths>.
+- No-behaviour-change ticket (main window first clones the main checkout at the base into the session scratchpad; paste only what follows): base copy at <that path>, or propose the byte-diff commands.
+- Cumulative mode: the spec is `stories.md` + `decisions.md`; give one keep / rewrite / delete verdict per characterization test file.
+- Rules mode: brief <path>, new SKILL.md <path> and its extra docs, budgets <bytes>.
+- Check every "X owns Y" deferral against X's own text.
 
 ## anomaly:security
 
-- Matched risk areas and files: the `<area>: <path>` lines as `risk` printed them. [N4]
+- Matched risk areas and files: the `<area>: <path>` lines as `risk` printed them.
 - Cumulative mode: all ten categories.
 
 ## anomaly:plan
@@ -40,12 +40,12 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 
 - The same range and tip as the core agents; its findings go under its own heading and lens.
 
-## Delta round (SendMessage to the same agent)
+## Delta round (follow-up to the same agent when `host subagent_resume = true`, else fresh agent)
 
-- Range <last reviewed sha>..HEAD, tip merges ignored (plan: the work-unit folder, no range). (a) Is each earlier finding fixed? (b) The new code: <names>. (c) New problems. [R8]
+- Range `<last reviewed sha>..HEAD`, tip merges ignored (plan: the work-unit folder, no range). Check: (a) is each earlier finding fixed? (b) the new code: <names>; (c) any new problems.
 
-## Commands a reviewer proposes (main window) [X2, N15]
+## Commands a reviewer proposes (main window)
 
-A reviewer proposes a mutation probe, or byte-diff commands when it has no base copy, as plain commands and never runs them. Show each to the user and run it only after a yes, on a scratchpad copy (of the tip; for a byte diff, of the base and of the tip), never in the worktree; send the result back to that reviewer's finding.
+A reviewer proposes a mutation probe, or byte-diff commands when it has no base copy, as plain commands and never runs them. Show each to the user and run it only after a yes, on a scratchpad copy (of the tip; for a byte diff, of the base and of the tip), never in the worktree. Send the result back to that reviewer's finding.
 
-Proposed Amended lines for other tickets [X1]: keep them from all rounds; at the end of the review, read [AMENDED.md](AMENDED.md) and follow it.
+Keep proposed Amended lines for other tickets from all rounds; at the end of the review, read [AMENDED.md](AMENDED.md) and follow it.

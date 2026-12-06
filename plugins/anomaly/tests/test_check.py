@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1423,9 +1424,10 @@ class SubagentBashVerdictTest(unittest.TestCase):
         del data['agent_type']
         self.assertIsNone(check.subagent_bash(data))
 
-    def test_the_survey_agent_is_allowed_to_write_through_the_shell(self):
-        """AC-26."""
-        self.assert_allowed('echo x > f', agent_type='anomaly:survey')
+    def test_the_survey_agent_is_denied_like_all_other_subagents(self):
+        """Fix 15: `anomaly:survey` exemption is removed; it is denied like any other subagent."""
+        self.assertFalse(hasattr(subagent_gate, 'SUBAGENT_BASH_EXEMPT'))
+        self.assert_denied('echo x > f', agent_type='anomaly:survey')
 
     def test_a_command_it_cannot_parse_or_a_missing_command_is_allowed(self):
         """AC-27, the verdict half; input that is not JSON is a CLI test."""
@@ -1538,6 +1540,18 @@ class SubagentBashCliTest(unittest.TestCase):
         """AC-27, the input-parse path."""
         self.assertEqual(self.run_check('not json {'), (0, '', ''))
 
+    def test_pre_tool_use_json_wrapper_is_owned_by_claude_hooks_not_shell(self):
+        """AC-11: hosts/claude/hooks.py owns the PreToolUse subagent-bash JSON wrapper, not shell.py."""
+        import importlib
+        from anomaly_loop import shell
+        importlib.import_module('anomaly_loop.hosts.claude.hooks')
+        shell_src = Path(shell.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('hookSpecificOutput', shell_src)
+        self.assertNotIn('PreToolUse', shell_src)
+        verdict = check.subagent_bash(hook_input('echo x > f'))
+        self.assertEqual(verdict['hookSpecificOutput']['hookEventName'], 'PreToolUse')
+        self.assertEqual(verdict['hookSpecificOutput']['permissionDecision'], 'deny')
+
 
 class ScriptImportsTest(unittest.TestCase):
     """`scripts/anomaly.py` as a real subprocess; a runner reports which `anomaly_loop` modules it imported."""
@@ -1574,17 +1588,20 @@ class ScriptImportsTest(unittest.TestCase):
         self.assertIsNotNone(imported, err)
         self.assertEqual(self.command_modules_imported(imported), {'anomaly_loop.ports'})
 
-    def test_the_hook_without_agent_id_or_for_the_exempt_agent_or_with_non_json_exits_0_importing_no_command_module(self):
-        """AC-18."""
+    def test_the_hook_without_agent_id_or_with_non_json_exits_0_importing_no_command_module(self):
+        """AC-18 & Fix 15."""
         no_agent = hook_input('echo x > f')
         del no_agent['agent_id']
-        exempt = hook_input('echo x > f', agent_type=subagent_gate.SUBAGENT_BASH_EXEMPT)
-        for label, text in (('no agent_id', json.dumps(no_agent)), ('exempt agent', json.dumps(exempt)),
-                            ('not JSON', 'not json {')):
+        for label, text in (('no agent_id', json.dumps(no_agent)), ('not JSON', 'not json {')):
             with self.subTest(label):
                 code, out, err, imported = self.run_script('check', 'subagent-bash', stdin=text)
                 self.assertEqual((code, out, err), (0, '', ''))
                 self.assertEqual(self.command_modules_imported(imported), set())
+
+        survey_write = hook_input('echo x > f', agent_type='anomaly:survey')
+        code, out, err, _ = self.run_script('check', 'subagent-bash', stdin=json.dumps(survey_write))
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
 
     def test_the_hook_with_a_subagent_heredoc_prints_the_deny(self):
         """AC-19, through the script: the stdin the early exit read is passed on to the check."""
@@ -1592,3 +1609,64 @@ class ScriptImportsTest(unittest.TestCase):
                                                    stdin=json.dumps(hook_input('cat <<EOF\nx\nEOF')))
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
+
+
+class PluginBinAnomalyTest(unittest.TestCase):
+    """`bin/anomaly` as a real subprocess, run from a folder outside the plugin."""
+    BIN = PLUGIN / 'bin' / 'anomaly'
+    SCRIPT = PLUGIN / 'scripts' / 'anomaly.py'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.work = self.root / 'work'
+        self.work.mkdir()
+
+    def path_with(self, *tools):
+        """A PATH folder holding only the named tools, each a link to the real one."""
+        folder = self.root / 'path'
+        folder.mkdir(exist_ok=True)
+        for tool in tools:
+            target = Path(sys.executable) if tool == 'python' else shutil.which(tool)
+            if target and not (folder / tool).exists():
+                (folder / tool).symlink_to(target)
+        return str(folder)
+
+    def run_bin(self, *argv, path):
+        self.assertTrue(self.BIN.is_file(), 'plugins/anomaly/bin/anomaly is missing')
+        env = {**os.environ, 'PATH': path, 'PYTHONUTF8': '1'}
+        done = subprocess.run([str(self.BIN), *argv], capture_output=True, text=True, encoding='utf-8',
+                              env=env, cwd=self.work)
+        return done.returncode, done.stdout, done.stderr
+
+    def run_direct(self, *argv):
+        done = subprocess.run([sys.executable, str(self.SCRIPT), *argv], capture_output=True, text=True,
+                              encoding='utf-8', env={**os.environ, 'PYTHONUTF8': '1'}, cwd=self.work)
+        return done.returncode, done.stdout, done.stderr
+
+    def with_python_path(self):
+        return self.path_with('python', 'sh', 'dirname', 'env')
+
+    def test_it_gives_the_same_stdout_and_exit_code_as_the_script(self):
+        """AC-3."""
+        home = self.root / 'home'
+        home.mkdir()
+        for argv in (('ports', '--home', str(home)), ('nosuchcommand',)):
+            with self.subTest(argv):
+                code, out, _ = self.run_bin(*argv, path=self.with_python_path())
+                direct_code, direct_out, _ = self.run_direct(*argv)
+                self.assertEqual((code, out), (direct_code, direct_out))
+
+    def test_it_passes_every_argument_unchanged(self):
+        """AC-4: an argument with a space and one with a `'` reach the script as they are."""
+        home = self.root / "it's a b"
+        home.mkdir()
+        argv = ('ports', '--home', str(home))
+        self.assertEqual(self.run_bin(*argv, path=self.with_python_path()), self.run_direct(*argv))
+
+    def test_with_no_python_on_path_it_exits_non_zero_and_names_python(self):
+        """AC-5."""
+        code, out, err = self.run_bin('ports', path=self.path_with('sh', 'dirname', 'env'))
+        self.assertNotEqual(code, 0)
+        self.assertIn('python', err)

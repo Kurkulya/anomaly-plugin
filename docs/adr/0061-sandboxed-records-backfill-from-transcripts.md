@@ -49,7 +49,7 @@ The transcript is written by Claude Code, not by a sandboxed command, so the con
 - [ ] On Windows, the rewrite of the status file fails while another process holds it open, as ADR-0026 accepts for `metrics.jsonl`; no code. Owner: VK · Revisit: 2027-03-04.
 - [ ] The console settings cache is undocumented, so the preflight's deny check is a hint. Owner: VK · Revisit: 2027-03-04.
 - [ ] The hook writes data derived from sandboxed work outside the sandbox; the policy owners read this ADR before merge. Owner: VK · Revisit: 2026-12-11.
-- [ ] This change and the ai-independent-core change (ADR-0055) both edit `hooks.json`, `scans.py`, `nudge.py`, `upstream` and the pipeline skills; whichever merges second moves `backfill.py` into the Claude host tier, drops `upstream` from the terminal route and folds the two `SessionStart` groups. Owner: VK · Revisit: at the second merge.
+- [x] This change and the ai-independent-core change (ADR-0055) both edit `hooks.json`, `scans.py`, `nudge.py`, `upstream` and the pipeline skills; whichever merges second moves `backfill.py` into the Claude host tier, drops `upstream` from the terminal route and folds the two `SessionStart` groups. Owner: VK · Revisit: at the second merge. Closed 2026-12-06: the Claude logic of `backfill.py` moved to `hosts/claude/` at commit `ee20354e` (first move `382f5e12`).
 - [ ] A denied call whose Bash call exits 0, and a denied call that shares its Bash result with a call that succeeded, are not rebuilt: backfill matches only `is_error: true` results with no `work unit:` line. Owner: VK · Revisit: 2026-12-11.
 
 ## Revisit

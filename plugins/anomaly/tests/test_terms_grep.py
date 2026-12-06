@@ -286,6 +286,17 @@ class TermsGrepTest(unittest.TestCase):
                     self.assertIn(path, seen)
                     self.assertNotIn('/secret', seen)
 
+    def test_a_redirect_from_https_to_plain_http_is_refused_and_one_from_http_to_https_is_not(self):
+        """A page fetched over https must not hand the request to plain http; the check comes before any lookup."""
+        handler = terms_grep.SafeRedirectHandler()
+        request = urllib.request.Request('https://public.example/terms')
+        with mock.patch.object(terms_grep, 'validate_url', return_value=()) as validate:
+            with self.assertRaises(terms_grep.FetchError):
+                handler.redirect_request(request, None, 302, 'Found', {}, 'http://public.example/terms')
+            validate.assert_not_called()
+            self.assertIsNotNone(handler.redirect_request(
+                urllib.request.Request('http://public.example/a'), None, 302, 'Found', {}, 'https://public.example/b'))
+
     def test_ipv4_mapped_ipv6_and_non_http_redirects_and_missing_sources_are_refused(self):
         """AC-2: IPv4-mapped IPv6 loopback, redirects to file:, and invocations with no url or --file are refused."""
         self.assertTrue(terms_grep.is_blocked_ip('::ffff:127.0.0.1'))

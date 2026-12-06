@@ -985,9 +985,6 @@ def run_facts(args, environ):
 
 
 def run_replay(args, environ):
-    host = hosts.get_host(paths.resolve_host(args.host, environ))
-    if host.replay is None:
-        raise RecordError(f'bench replay is not supported for host {host.name}: no headless replay driver')
     replay = load_replay(args.config)
     host = hosts.get_host(paths.resolve_host(args.host, environ,
                                              profile.default_host(profile.load_profile(replay.home))))

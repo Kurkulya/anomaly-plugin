@@ -102,6 +102,8 @@ def build_parser(argv=None):
 def main(argv=None, environ=None, now=None):
     environ = os.environ if environ is None else environ
     argv = sys.argv[1:] if argv is None else argv
+    if hasattr(sys.stdout, 'reconfigure'):   # a piped stdout on Windows is not utf-8 by default; a StringIO has no reconfigure
+        sys.stdout.reconfigure(encoding='utf-8')
     try:
         args = build_parser(argv).parse_args(argv)
     except UsageError as error:

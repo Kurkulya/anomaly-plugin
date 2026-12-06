@@ -13,8 +13,8 @@ command runs in that ISO week, whether or not it had anything to say, so the que
 once a week. A marker that cannot be read counts as not set. The week is marked before the
 anomalies are read, so a file that cannot be read is reported once a week, not at every startup.
 
-Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user only when
-a weekly nudge fires) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
+Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user when
+the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
 from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
 """
 import json

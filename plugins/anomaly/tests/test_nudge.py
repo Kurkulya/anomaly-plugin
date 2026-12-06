@@ -385,7 +385,7 @@ class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
-    def test_the_nudge_and_the_measure_run_at_startup_only_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
+    def test_one_startup_resume_group_runs_nudge_measure_and_backfill_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
         """AC-20, AC-11, D-7: SessionStart runs on startup|resume for session-id injection and weekly nudge alongside measure; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart'])
@@ -416,6 +416,7 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(backfill['type'], 'command')
         self.assertEqual(backfill['command'], 'python')
         self.assertEqual(backfill['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'backfill', '--quiet'])
+        self.assertIs(backfill['async'], True)
         check = self.config['hooks']['PreToolUse'][0]['hooks'][0]
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])

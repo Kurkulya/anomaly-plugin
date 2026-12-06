@@ -1131,7 +1131,7 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertFalse((self.SKILL.parent / 'docs').exists())
 
     def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
-        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement in one sentence."""
+        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement."""
         self.assert_sentence('no sentence gives each question a What this is about paragraph and a Why I need you line',
                              r'What this is about', r'Why I need you', r'\bparagraph\b', r'\bline\b')
         self.assert_sentence('no sentence adds the Better way line only when a better approach exists',
@@ -1145,7 +1145,7 @@ class InterviewSkillTest(unittest.TestCase):
                              r'at most 4 numbered questions', r'hard-to-reverse first')
         self.assert_sentence('no sentence asks the round in one AskUserQuestion dialog', r'AskUserQuestion', r'\bone\b', r'dialog asks')
         self.assert_sentence('no sentence makes the pick the first option, labelled (Recommended)', r'first option', r'\(Recommended\)')
-        self.assert_sentence('no sentence repeats the one-line trade-off in each option description', r'description', r'trade-off')
+        self.assert_sentence('no sentence repeats its trade-off in each option description', r'description', r'trade-off')
 
     def test_a_better_way_is_one_more_dialog_option_within_the_4_option_limit(self):
         """Interview layout ticket, AC-1 (Amended: Better way in the dialog)."""

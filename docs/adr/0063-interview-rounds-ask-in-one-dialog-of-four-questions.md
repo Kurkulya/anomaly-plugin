@@ -1,6 +1,6 @@
 # ADR-0063: Interview rounds ask in one dialog of at most four questions
 
-Status: Proposed · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Proposed; partly superseded by ADR-0067 (the round dialog, the question and option caps, the confirm dialog) · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
 
 Decision: a round asks at most 4 questions (was 8), hard-to-reverse first. After the round's text, one AskUserQuestion dialog asks them, with the pick first as "(Recommended)". Each question is a compact card, and a summary table opens the round. Sentences have at most 20 words. This does not supersede ADR-0052: its labels `What this is about` and `Why I need you` stay.
 Why: the AskUserQuestion dialog takes at most 4 questions, 2 to 4 options each, and labels of at most 5 words. An 8-question round cannot fit one dialog. Long cards hid the pick, and the user could not tell what a question was about.

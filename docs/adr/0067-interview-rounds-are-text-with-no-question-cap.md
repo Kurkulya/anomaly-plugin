@@ -1,6 +1,6 @@
 # ADR-0067: Interview rounds are text, with no question or option cap
 
-Status: Proposed; supersedes the dialog and cap parts of ADR-0063 · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Proposed; supersedes the dialog and cap parts of ADR-0063 and the dialog-placement clause of ADR-0052 · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
 
 Decision: a round asks the whole frontier as numbered text questions, with no cap on questions or options. The user types the answers in chat. The interview opens no question-tool dialog (AskUserQuestion on Claude Code), the final confirm included. The card shape, summary table, "all picks" reply and plain-language rules of ADR-0063 stay.
 Why: the dialog limits (4 questions, 2 to 4 options, labels of at most 5 words) set the round size and cut options. The user prefers to read the full cards and type the answers.

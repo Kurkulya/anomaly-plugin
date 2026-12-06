@@ -27,7 +27,7 @@ anomaly worklog add --feature <work unit> --stage interview --session <session-i
 
 ## A round
 
-Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once as numbered questions, hard-to-reverse first (blast radius high, medium, low). The pick is the first option, marked ⭐. Each option has its one-line trade-off. The round is text only: the user types the answers in chat, such as `1A, 2B` or "all picks".
+Markdown: bold labels, one blank line between blocks, options as a list. Ask the whole frontier at once as numbered questions, hard-to-reverse first (blast radius high, medium, low). The pick is the first option, marked ⭐. Each option has its one-line trade-off. The round is text only: the user types the answers in chat, such as `1A, 2B` or "all picks". When a typed answer is unclear, such as `1A 2`, ask again for that question only.
 
 ```
 📌 **Settled already:** <D-n / ADR-n, one line each>          (round 1; later, a new conflict)

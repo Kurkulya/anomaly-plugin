@@ -1154,12 +1154,15 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence has the user type the answers in chat', r'\btypes?\b', r'\banswers?\b', r'\bchat\b')
         self.assert_sentence('no sentence makes the pick the first option, marked ⭐', r'first option', r'⭐')
         self.assert_sentence('no sentence gives each option its one-line trade-off', r'\boption\b', r'one-line trade-off')
+        self.assert_sentence('no sentence asks again for a question whose typed answer is unclear', r'unclear|ambiguous', r'ask again')
 
     def test_the_interview_opens_no_dialog_and_caps_neither_questions_nor_options(self):
-        """ADR-0067: no question-tool dialog (the routing sentence may name the tool to forbid it), no question or option cap."""
-        dialogs = [s for s in self.sentences() if re.search(r'AskUserQuestion|question[- ]tool|\bdialog\b', s) and not re.search(r'\brouting question\b', s)]
+        """ADR-0067: no question-tool dialog (only the routing step's "not the question tool" clause may name it), no question or option cap."""
+        dialogs = [s for s in self.sentences()
+                   if re.search(r'(?i)AskUserQuestion|question[- ]tool|\bdialog\b', re.sub(r'(?i)not the question tool', '', s))]
         self.assertEqual(dialogs, [], 'a rule sentence still asks through a dialog')
-        caps = [s for s in self.sentences() if re.search(r'at most \d+ (?:numbered )?(?:questions|options)|\b\d+ to \d+ (?:dialog )?options|-option limit', s)]
+        cap = r'(?i)(?:at most|up to|max(?:imum)?) (?:\d+|two|three|four|five|six|eight) (?:numbered )?(?:questions|options)|\b\d+ to \d+ (?:dialog )?options|-option limit'
+        caps = [s for s in self.sentences() if re.search(cap, s)]
         self.assertEqual(caps, [], 'a rule sentence still caps questions or options')
 
     def test_the_summary_table_follows_the_defaults_and_the_user_may_reply_all_picks(self):

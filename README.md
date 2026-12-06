@@ -9,7 +9,7 @@ Python standard library only (`pyproject.toml` exposes the standalone `anomaly` 
 
 ## Install
 
-Requirements: Python 3.13 on the PATH as `python` (the hooks call it by that name) and git 2.31 or
+Requirements: a marketplace install needs only `python` 3.13 on the PATH (ADR-0063; claude.ai and Cowork do not install the plugin) and git 2.31 or
 later.
 
 From GitHub, with no clone:

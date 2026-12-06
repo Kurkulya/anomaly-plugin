@@ -795,7 +795,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out, '')
 
     def test_environment_fallbacks_for_home_data_and_projects(self):
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(self.data),
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'ANOMALY_DATA': str(self.data),
                    'ANOMALY_PROJECTS': str(self.projects)}
         code, _, _ = run_cli('measure', environ=environ)
         self.assertEqual(code, 0)
@@ -847,7 +847,7 @@ class CliTest(unittest.TestCase):
 
     def test_options_win_over_environment(self):
         environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'env-home'),
-                   'CLAUDE_PLUGIN_DATA': str(self.root / 'env-data')}
+                   'ANOMALY_DATA': str(self.root / 'env-data')}
         self.measure(environ=environ)
         self.assertTrue((self.home / 'metrics.jsonl').is_file())
         self.assertFalse((self.root / 'env-home').exists())

@@ -142,7 +142,7 @@ class AddTest(LensCase):
         self.assertFalse(inside.exists())
 
     def test_the_data_folder_may_come_from_the_environment(self):
-        environ = {'CLAUDE_PLUGIN_DATA': str(self.data)}
+        environ = {'ANOMALY_DATA': str(self.data)}
         code, out, err = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', 'code', '--accepted', '1',
                                  '--rejected', '0', '--home', str(self.home), environ=environ)
         self.assertEqual((code, err), (0, ''), out)

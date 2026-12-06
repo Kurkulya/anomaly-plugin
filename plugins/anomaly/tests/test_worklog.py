@@ -136,10 +136,10 @@ class AddTest(WorklogCase):
 
     def test_a_data_folder_inside_home_is_refused_and_no_line_is_written(self):
         """The throwaway start record must stay out of home, so `add` refuses such a data folder too
-        (its env var, CLAUDE_PLUGIN_DATA, is read the same way)."""
+        (its env var, ANOMALY_DATA, is read the same way)."""
         assert_cli_error(self, run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
                                        '--home', str(self.home), '--data', str(self.home / 'data')), 'home')
-        environ = {'CLAUDE_PLUGIN_DATA': str(self.home / 'data')}
+        environ = {'ANOMALY_DATA': str(self.home / 'data')}
         assert_cli_error(self, run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
                                        '--home', str(self.home), environ=environ), 'home')
         self.assertFalse(self.home.exists())

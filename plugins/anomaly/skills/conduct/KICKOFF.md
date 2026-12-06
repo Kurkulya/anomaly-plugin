@@ -1,7 +1,7 @@
 Run `anomaly:conduct` on the work unit below. This is an explicit request.
 
 - Work unit folder: <unit folder, absolute path>
-- Integration branch: <branch>, worktree <worktree path>
+- Integration branch: <branch>, worktree <worktree path> (its `EnterWorktree` name)
 - Base branch: <base>
 - Last wave: <n>; next tickets: <ticket list>
 - Open wave proofs: <none, or `<NN-slug>: look wave <n>` each>; read WAVES.md before the next wave

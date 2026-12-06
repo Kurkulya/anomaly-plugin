@@ -18,6 +18,7 @@ One plain command each, in this exact form: no chains, inline code, pipes into a
 ```
 anomaly worklog start <unit> decide
 anomaly ports --repo <checkout>
+anomaly preflight --repo <checkout>
 anomaly worklog add --feature <unit> --stage decide --session <session-id> --docs <unit folder>
 ```
 
@@ -38,7 +39,7 @@ command for the path: in a worktree `.git` is a file.
    the topics with their questions. Give each topic its file number in the brief (the next free numbers after the brief) before the dispatch, so parallel agents never pick the same one.
    In light mode the brief gives the one agent one file for all its topics, as topic 1.
 3. **Research.** Dispatch `anomaly:survey` agents in parallel, in one message (`survey` role: model, effort if set): exactly 1 in light mode, one per topic in full mode.
-   The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N (read-only: return the full findings for `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` so the main session writes only that file), ending with an 8-line summary.
+   The prompt is three lines: read `<checkout>/.anomaly/<unit>/decide/NN-brief.md` fully, you own topic N (read-only: return the full findings for `<checkout>/.anomaly/<unit>/decide/NN-<slug>.md` so the main session writes only that file), ending with an 8-line summary. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. A `blocked:` reply from an agent stops this step: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
    In full mode the main session may run `anomaly:research` for a vendor-shaped topic instead of a survey agent, with one line to the user that says so. Done when every topic file the brief named exists, or, for a topic handed to research, its decision matrix.
 4. **Draft.** The main session writes the draft recommendation to `decide/NN-draft.md` from the topic files and the latest `research/NN-decision-matrix*.md` for a topic handed to research, before any stress dispatch.
    Before it advises where code lives, it reads the ADRs of `<checkout>` with Glob and Read, never from memory.

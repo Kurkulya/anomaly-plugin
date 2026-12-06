@@ -45,13 +45,25 @@ claude plugin marketplace update anomaly-local
 claude plugin update anomaly@anomaly-local
 ```
 
-The installed version is the commit, so every new commit on `main` is a new version. Or turn on
-auto-update for this marketplace under `/plugin`; it is off by default.
+The installed version is the `version` field of `plugin.json`, so an update brings new commits
+from `main` only after a release raises that field. Or turn on auto-update for this marketplace
+under `/plugin`; it is off by default.
 
-Then start a new session and confirm the installed commit: `claude plugin list` shows it as the
+Then start a new session and confirm the installed version: `claude plugin list` shows it as the
 `Version` of `anomaly@anomaly-local`.
 
-To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. No release exists yet. Releases will be signed git tags, so until the first one you should pin a commit you have reviewed. `plugin.json` has no `version` field.
+To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, the first is `v0.1.0`, and [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
+
+To roll back to a release, for example `v0.1.0`, swap the marketplace for one pinned to the tag:
+
+```
+claude plugin uninstall anomaly@anomaly-local --keep-data
+claude plugin marketplace remove anomaly-local
+claude plugin marketplace add Kurkulya/anomaly-plugin@v0.1.0
+claude plugin install anomaly@anomaly-local
+```
+
+The roll back keeps the plugin data folder through `--keep-data` and never touches your home folder, so metrics, anomalies and the profile stay. Start a new session and check that `claude plugin list` shows `0.1.0`. To leave the pin, run the same four lines with `Kurkulya/anomaly-plugin` and no tag.
 
 The [setup guide](docs/setup.md) walks through install, Python, the sandbox note for the home folder, the profile and the pipeline flow.
 
@@ -67,7 +79,7 @@ The [setup guide](docs/setup.md) walks through install, Python, the sandbox note
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
 | `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
-On Claude Code, three hooks (`plugins/anomaly/hooks/hooks.json`) run without a model. The **weekly nudge** tells you when the backlog needs you (and injects `anomaly session: <uuid>` on `startup|resume`). The **measure run** refreshes the metrics in the background at session start. The **subagent Bash check** stops a subagent from writing files through the shell.
+On Claude Code, four hooks (`plugins/anomaly/hooks/hooks.json`) run without a model. The **weekly nudge** tells you in the first session of the week when the backlog needs you, and while records could not be rebuilt (and injects `anomaly session: <uuid>` on `startup|resume`). The **measure run** refreshes the metrics in the background at the start and the resume of a session. The **backfill run** starts with it, neither waits for the other, and rebuilds the records that a sandboxed command could not write. The **subagent Bash check** stops a subagent from writing files through the shell.
 
 An experiment can name the metric **active minutes per merged ticket**: a session's active minutes
 divided by the distinct merged tickets of the work-unit build lines that the session wrote. A

@@ -27,6 +27,7 @@ One plain command each, in this exact form: no chains, inline code, pipes into a
 ```
 anomaly worklog start test-audit-<date> tests
 anomaly worklog add --feature test-audit-<date> --stage tests --session <session-id> --docs <unit folder>
+anomaly preflight --repo <checkout>
 ```
 
 ## Ground rules
@@ -94,6 +95,7 @@ When agents run: all value agents first, in one message. Each value agent is `an
 returns its `audit-<scope>` table and a digest of at most 400 words; the main session writes
 `audit-<scope>`. The main session runs the runtime scope alone after every value agent returns
 (it needs Bash for tests and timings), writing `timings` with the load next to every number.
+Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file; its probe files are removed at once. A `blocked:` reply from an agent stops the step that dispatched it: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
 
 ## Phase 3 — cover check
 

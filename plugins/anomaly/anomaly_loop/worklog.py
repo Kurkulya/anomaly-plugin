@@ -55,7 +55,7 @@ from datetime import datetime
 from typing import NamedTuple
 import uuid
 
-from . import addenda, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
+from . import addenda, denied, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
                         TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
                         WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
@@ -155,8 +155,13 @@ def run_start(args, environ):
     check_ticket(args.stage, args.ticket)
     data = paths.resolve_data(args.data, environ, home)
     started = now_text(args)
-    files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
-    print(f'start: {args.key} {args.stage} {started}')
+    try:
+        files.append_line(data / WORKLOG_START_FILE, {**unit_key(args.key, args.stage, args.ticket), 'started': started})
+        print(f'start: {args.key} {args.stage} {started}')
+    except OSError as error:
+        if not denied.is_sandbox_denied(error):
+            raise
+        print(f'start: {args.key} {args.stage} not recorded (data folder is read-only); this row gets no start time')
     print(ASKING_LINE)
     if paths.resolve_session(None, environ) is None:
         print(f'session: {uuid.uuid4()}')

@@ -11,7 +11,7 @@ positional values after `--`, so a value that starts with `-` survives.
 import argparse
 import sys
 
-from . import cli, gitrepo, lens, privacy, records, worklog
+from . import cli, constants, gitrepo, lens, privacy, records, worklog
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -127,6 +127,7 @@ def run_step(args, environ, step_argv):
     try:
         parsed = cli.build_parser(step_argv).parse_args(step_argv)
         parsed.now, parsed.today, parsed.home_notice = args.now, args.today, args.home_notice
+        parsed.argv = step_argv
         return parsed.handler(parsed, environ)
     except cli.HANDLED_ERRORS as error:
         print(f'anomaly: {error}', file=sys.stderr)
@@ -138,7 +139,7 @@ def run_steps(args, environ, name, steps):
     for step_name, step_argv in steps:
         code = run_step(args, environ, step_argv)
         if code != 0:
-            print(f'anomaly: {name} stopped at {step_name} (exit {code})', file=sys.stderr)
+            print(constants.BUNDLE_STOP.format(bundle=name, step=step_name, code=code), file=sys.stderr)
             return code
     return 0
 

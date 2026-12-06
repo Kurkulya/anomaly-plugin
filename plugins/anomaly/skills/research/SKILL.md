@@ -22,6 +22,7 @@ anomaly terms-grep --terms '<word>,<phrase>' <urls>
 anomaly terms-grep --terms '<word>,<phrase>' --file <path>
 anomaly pkg-facts <ecosystem>:<name>...
 anomaly pkg-facts --json <ecosystem>:<name>...
+anomaly preflight --repo <checkout>
 ```
 
 **Paths.** `<checkout>` is the root of the repo the decision is for (ask when the session is
@@ -53,7 +54,7 @@ command for the path: in a worktree `.git` is a file.
    `<research>/<NN>-brief.md` fully, you own topic N, return the complete findings for
    `<research>/<NN>-<slug>.md` (read-only: no Write tool) ending with an 8-line summary. The
    main session writes each reply to its `<research>/<NN>-<slug>.md`. Done when every topic file
-   exists with `Status:`.
+   exists with `Status:`. Run `preflight` once at the start and add its card text to each survey prompt, never saved to a file. A `blocked:` reply from an agent stops the step that dispatched it: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
 4. **Verify the deciding sources yourself, in the main session.** Any claim that decides the
    recommendation (a licence clause, a platform rule, a hard limit) is re-read from the live
    page, with `curl --proto =https,http --max-redirs 0` into a new empty folder under the scratchpad when WebFetch truncates;

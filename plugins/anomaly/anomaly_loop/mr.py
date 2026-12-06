@@ -17,7 +17,7 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets, with the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
+by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
 marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
@@ -78,8 +78,9 @@ check before anything is written. An ad-hoc ticket and a `finish.md` that is a s
 `Ready:` line does it first write the `Merged:` line, then remove the stale record of the worktree that holds that
 branch (`git worktree remove`; other worktree records stay) and delete the branch with `git branch -d` (never
 `-D`); an open or closed MR, an MR of another source branch, no `Ready:` line, no `MR:` line, no local branch of that
-name, the mr port on its core default or no origin delete nothing, exit 0. A failed remove or a refused `-d` keeps the branch,
-prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
+name, the mr port on its core default or no origin delete nothing, exit 0. A remove that fails with `Read-only file
+system` (the sandbox) leaves the record to the harness sweep, says so and still deletes the branch; any other failed
+remove or a refused `-d` keeps the branch, prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
 import errno
 import os
@@ -90,7 +91,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import check, constants, files, frontier, gitrepo, paths, ports, privacy, records, ticket
-from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE
+from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
 BODY_FILE = 'mr-body.md'                 # in a work unit folder
@@ -103,6 +104,7 @@ FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr 
 FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
 MERGED_LABEL = 'Merged'
+READ_ONLY = 'Read-only file system'   # git's text for a write into the read-only `.git/worktrees` under the sandbox; libc text, so a non-English locale can miss it
 STATE_LABELS = (MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL, MERGED_LABEL)   # the lines of the MR file, in file order
 ADAPTERS = {name: import_module(f'.{name}', __package__) for name in constants.MR_ADAPTERS}   # the module of each adapter
 # (glab.py, gh.py): each has HOST, ERROR and create_mr, update_mr, ready_mr, view_mr
@@ -239,6 +241,14 @@ def tested_lines(merged, docs_gate, resolution):
     return facts(lines)
 
 
+def manual_proof(ac, tickets):
+    """True when every ticket of `tickets` ((path, parsed) pairs) that covers `ac` and is not `wontfix` is
+    `ready-for-human` with a `Proof:` line (ticket.Ticket.proof_kinds), and there is at least one: a manual proof
+    that a runner cannot make (D-36 of sandbox-review-fixes)."""
+    covering = [parsed for _, parsed in tickets if ac in parsed.covers and parsed.status != TICKET_STATUS_WONTFIX]
+    return bool(covering) and all(parsed.status == TICKET_STATUS_HUMAN and any(parsed.proof_kinds) for parsed in covering)
+
+
 def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
@@ -253,7 +263,16 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     merged = [(path, parsed) for path, parsed in tickets if parsed.status == TICKET_STATUS_DONE]
     ids, _ = check.ac_ids(text)
     missing = [ac for ac, _ in check.uncovered_acs(text, (parsed for _, parsed in merged))]
-    criteria = [f'{len(ids) - len(missing)} of {len(ids)} covered'
+    live = {ac for _, parsed in tickets if parsed.status != TICKET_STATUS_WONTFIX for ac in parsed.covers}
+    dropped = {ac for _, parsed in tickets if parsed.status == TICKET_STATUS_WONTFIX for ac in parsed.covers}
+    withdrawn = [ac for ac in missing if ac in dropped and ac not in live]   # only wontfix tickets: not missing
+    missing = [ac for ac in missing if ac not in withdrawn]
+    manual = [ac for ac in missing if manual_proof(ac, tickets)]   # only a ready-for-human ticket with a Proof: line covers it
+    missing = [ac for ac in missing if ac not in manual]
+    total = len(ids) - len(withdrawn)
+    criteria = [f'{total - len(missing)} of {total} covered'
+                + (f'; withdrawn with wontfix tickets: {", ".join(withdrawn)}' if withdrawn else '')
+                + (f'; by manual proof: {", ".join(manual)}' if manual else '')
                 + (f'; missing: {", ".join(missing)}' if missing else '')] if ids else []
     decisions = check.read_optional(folder / 'decisions.md') or ''
     breaking = facts(DECISION_TAIL.sub('', found.group(1))
@@ -636,12 +655,15 @@ def cleanup_one(args, environ, repo, target):
     lines[MERGED_LABEL] = f'{ready[0]} {branch}'   # first: `conduct next` reads it as done once the branch is gone
     write_state(found.state, lines)
     failed = gitrepo.remove_stale_worktree(repo, branch)   # then: a worktree whose folder is gone holds its branch
-    if failed:
+    swept = ''
+    if failed and READ_ONLY in failed:
+        swept = f'{name}: the worktree record of {branch} is left to the harness sweep (read-only under the sandbox)\n'
+    elif failed:
         return 2, f'{name}: the MR is merged, but git worktree remove failed, so {branch} is kept: {failed}'
     refused = gitrepo.delete_branch(repo, branch)
     if refused:
-        return 2, f'{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'
-    return 0, f'{name}: the MR is merged; deleted the branch {branch}'
+        return 2, f'{swept}{name}: the MR is merged, but git branch -d refused, so {branch} is kept: {refused}'
+    return 0, f'{swept}{name}: the MR is merged; deleted the branch {branch}'
 
 
 def run_cleanup(args, environ):

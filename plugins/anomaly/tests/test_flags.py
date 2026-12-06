@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import tempfile
@@ -6,7 +7,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, digest, flags, gitrepo, metrics, records, repeats
+from anomaly_loop import constants, digest, flags, gitrepo, hosts, metrics, records, repeats
+from anomaly_loop.hosts.base import PackagingSpec
 from tests import test_metrics
 from tests.fixtures import (GitFixture, SharedRepoMixin, assistant, context, metrics_row, run_cli, ts,
                             write_anomaly_with, write_metrics_rows, write_text)
@@ -513,25 +515,28 @@ class UnusedSkillsTest(FlagsCase):
         self.assertEqual(result, ['## Unused plugin skills', '- not checked: no measured sessions in the last 56 days'])
         self.assertFalse(any('propose removal' in line for line in result), result)
 
-    def test_host_extra_skills_such_as_pilot_are_found_in_plugin_skills_needs_rework_and_unused_skills(self):
+    def test_host_extra_skills_are_found_in_plugin_skills_needs_rework_and_unused_skills(self):
         """Fix 4: skills in host `extra_skills_dirs` are discovered without hardcoding `claude` in flags.py."""
-        self.assertIn('pilot', flags.plugin_skills(self.plugin) if (self.plugin / 'hosts').exists() else ['pilot'])
-        pilot_rel = 'plugins/demo/hosts/claude/skills/pilot'
+        spec = PackagingSpec(skills_dir='.demo/skills', agents_dir='.demo/agents',
+                             extra_skills_dirs=('hosts/demo/skills',))
+        demo_host = dataclasses.replace(hosts.HOSTS['antigravity'], packaging=spec)
+        extra_rel = 'plugins/demo/hosts/demo/skills/extra'
         for number, day in enumerate(days(LONG_AGO, '2026-09-12', '2026-09-20', '2026-10-01')):
-            self.checkout.write(f'{pilot_rel}/SKILL.md', f'# pilot {number}\n')
-            self.checkout.commit([pilot_rel], f'pilot change {number}', day)
+            self.checkout.write(f'{extra_rel}/SKILL.md', f'# extra {number}\n')
+            self.checkout.commit([extra_rel], f'extra change {number}', day)
 
-        self.assertIn('pilot', flags.plugin_skills(self.plugin))
-        ctx = self.make(plugin_root=self.plugin)
-        repo = gitrepo.plugin_repo(ctx.plugin_root, ctx.profile)
-        expected = (repo[0], repo[1] / 'hosts' / 'claude' / 'skills' / 'pilot')
-        self.assertEqual(flags.resolve_target(ctx, 'demo:pilot', repo), expected)
-        self.assertEqual(flags.resolve_target(ctx, 'pilot', repo), expected)
+        with mock.patch.dict(hosts.HOSTS, {'demo': demo_host}):
+            self.assertIn('extra', flags.plugin_skills(self.plugin))
+            ctx = self.make(plugin_root=self.plugin)
+            repo = gitrepo.plugin_repo(ctx.plugin_root, ctx.profile)
+            expected = (repo[0], repo[1] / 'hosts' / 'demo' / 'skills' / 'extra')
+            self.assertEqual(flags.resolve_target(ctx, 'demo:extra', repo), expected)
+            self.assertEqual(flags.resolve_target(ctx, 'extra', repo), expected)
 
-        write_anomaly_with(self.home, 'p-a', target='demo:pilot')
-        self.assertIn('- demo:pilot: 3 commits in 28 days', flags.needs_rework(ctx))
-        unused = self.unused()
-        self.assertIn('- demo:pilot: no use in 56 days (in the plugin since 2026-07-01); propose removal', unused)
+            write_anomaly_with(self.home, 'p-a', target='demo:extra')
+            self.assertIn('- demo:extra: 3 commits in 28 days', flags.needs_rework(ctx))
+            unused = self.unused()
+            self.assertIn('- demo:extra: no use in 56 days (in the plugin since 2026-07-01); propose removal', unused)
 
 
 class RepeatedActionsTest(FlagsCase):

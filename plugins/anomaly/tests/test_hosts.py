@@ -207,7 +207,6 @@ class HostContractTest(unittest.TestCase):
                 res = host_cmd.install_host('antigravity')
             self.assertEqual(res.target, home)
             self.assertTrue((home / '.agents' / 'skills' / 'build' / 'SKILL.md').is_file())
-            self.assertFalse((home / '.agents' / 'skills' / 'pilot').exists())
             with self.assertRaises(files.RecordError):
                 host_cmd.install_host('generic', target=home)
 

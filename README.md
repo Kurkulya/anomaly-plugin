@@ -12,8 +12,6 @@ Python standard library only (`pyproject.toml` exposes the standalone `anomaly` 
 Requirements: a marketplace install needs `python` 3.13 on the PATH (ADR-0064; claude.ai and Cowork
 do not install the plugin) and git 2.31 or later; nothing else is installed.
 
-From GitHub, with no clone:
-
 ### Standalone CLI + any host (`claude`, `antigravity`, `codex`)
 
 ```
@@ -21,9 +19,11 @@ pip install -e <path-to-this-repo>
 anomaly host install <claude|antigravity|codex> [--target <dir>]
 ```
 
-`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents (plus `pilot` on `claude`) into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)). Non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), so agents that read untrusted input (`survey`, `ui-check`) rely on host tool sandboxing.
+`anomaly host install` (`plugins/anomaly/anomaly_loop/host_cmd.py`) copies the core skills and agents into `<target>/<skills_dir>` and `<target>/<agents_dir>` (`~` by default) and transforms YAML frontmatter per each host's `PackagingSpec` (see [Install](docs/reference.md#standalone-anomaly-cli-and-multi-host-skill-install)). Non-Claude hosts strip Claude frontmatter tool lists (`allowed-tools`, `tools`, `disallowedTools`), so agents that read untrusted input (`survey`, `ui-check`) rely on host tool sandboxing.
 
 ### Claude Code local plugin marketplace
+
+From GitHub, with no clone:
 
 ```
 claude plugin marketplace add Kurkulya/anomaly-plugin
@@ -98,7 +98,6 @@ One **work unit** (a feature, kept in `.anomaly/<work-unit>/`) goes through thes
 | 3 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | 4 | `/anomaly:slice` | Cuts the stories into tickets. Each ticket says what it covers and what blocks it. |
 | 5 | `anomaly:conduct` | Runs the tickets in waves through `build`, on one integration branch. When `host nested_subagents = true`, each ticket is built by a **build runner** (`anomaly:runner`), so the conduct window holds only short summaries; otherwise `conduct` builds tickets inline. After ship it runs `observe` by itself, unless you set `observe_offer` to `ask`. |
-| 5 | `anomaly:pilot` | Claude-only (`hosts/claude/skills/pilot/`): drives conduct for you in the Claude desktop app. It starts a conduct session, clears and re-starts it when fresh context is needed, waits while you answer conduct's questions, and ends when the MR is ready. |
 | 5 | `anomaly:build` | Takes one ticket through the steps its ACs need (a red acceptance test for behaviour, a screenshot check or a measurement otherwise; a docs AC is checked by review) to a reviewed, verified merge. |
 | 6 | `anomaly:ship` | Opens the merge request as a draft and takes it to ready. |
 
@@ -108,7 +107,7 @@ bug's root cause, leaves a ready ticket for `build` and asks "build it here?". T
 argues against a draft recommendation under one **stress lens**: redteam, premortem or blindspots.
 
 You start explore, specify and slice by typing them; they are not in the skill list. Interview is in the list, and you or the model can start it. `build`,
-`conduct`, `pilot` and `ship` act only when you ask for them.
+`conduct` and `ship` act only when you ask for them.
 
 ### Audits
 

@@ -1130,34 +1130,28 @@ class InterviewSkillTest(unittest.TestCase):
                 self.assertTrue((PLUGIN / 'docs' / name).is_file())
         self.assertFalse((self.SKILL.parent / 'docs').exists())
 
-    def test_the_round_template_gives_each_question_a_what_and_why_block_before_an_ask_dialog(self):
-        """AC-33 (D-40): the block lines, the optional better-way line, each part its own paragraph, and the dialog placement."""
+    def test_the_round_template_gives_each_question_a_what_and_why_block(self):
+        """AC-33 (D-40): the block lines, the optional better-way line, and each part its own paragraph."""
         self.assert_sentence('no sentence gives each question a What this is about paragraph and a Why I need you line',
                              r'What this is about', r'Why I need you', r'\bparagraph\b', r'\bline\b')
         self.assert_sentence('no sentence adds the Better way line only when a better approach exists',
                              r'Better way', r'only when|only if')
         self.assert_sentence('no sentence makes each part its own paragraph', r'own paragraph')
-        self.assert_sentence('no sentence puts the block in the text before an AskUserQuestion dialog', r'AskUserQuestion', r'\bbefore\b', r'\bblock\b')
 
-    def test_a_round_asks_at_most_4_questions_in_one_dialog_with_the_pick_first_as_recommended(self):
-        """Interview layout ticket, AC-1 (Amended: Dialog)."""
-        self.assert_sentence('no sentence caps a round at 4 numbered questions, hard-to-reverse first',
-                             r'at most 4 numbered questions', r'hard-to-reverse first')
-        self.assert_sentence('no sentence asks the round in one AskUserQuestion dialog', r'AskUserQuestion', r'\bone\b', r'dialog asks')
-        self.assert_sentence('no sentence makes the pick the first option, labelled (Recommended)', r'first option', r'\(Recommended\)')
-        self.assert_sentence('no sentence repeats its trade-off in each option description', r'description', r'trade-off')
+    def test_a_round_asks_the_whole_frontier_as_text_with_the_pick_first(self):
+        """ADR-0064: the whole frontier in one text round, hard-to-reverse first, answered by typing, the pick first with ⭐."""
+        self.assert_sentence('no sentence asks the whole frontier at once, hard-to-reverse first',
+                             r'whole frontier', r'hard-to-reverse first')
+        self.assert_sentence('no sentence has the user type the answers in chat', r'\btypes?\b', r'\banswers?\b', r'\bchat\b')
+        self.assert_sentence('no sentence makes the pick the first option, marked ⭐', r'first option', r'⭐')
+        self.assert_sentence('no sentence gives each option its one-line trade-off', r'\boption\b', r'one-line trade-off')
 
-    def test_a_better_way_is_one_more_dialog_option_within_the_4_option_limit(self):
-        """Interview layout ticket, AC-1 (Amended: Better way in the dialog)."""
-        self.assert_sentence('no sentence makes a Better way one more dialog option labelled Better way: <short name>',
-                             r'Better way: <short name>', r'dialog option')
-        self.assert_sentence('no sentence counts the Better way toward the 4-option limit, leaving at most 3 normal options',
-                             r'4-option', r'at most 3')
-
-    def test_a_question_has_2_to_4_dialog_options_with_labels_of_at_most_5_words(self):
-        """Interview layout ticket, AC-1 (dialog limits, ADR-0063)."""
-        self.assert_sentence('no sentence gives each question 2 to 4 dialog options with labels of at most 5 words',
-                             r'2 to 4 dialog options', r'at most 5 words')
+    def test_the_interview_opens_no_dialog_and_caps_neither_questions_nor_options(self):
+        """ADR-0064: no AskUserQuestion dialog (the routing sentence may name it to forbid it), no question or option cap."""
+        dialogs = [s for s in self.sentences() if re.search(r'AskUserQuestion|\bdialog\b', s) and not re.search(r'not with AskUserQuestion', s)]
+        self.assertEqual(dialogs, [], 'a rule sentence still asks through a dialog')
+        caps = [s for s in self.sentences() if re.search(r'at most \d+ (?:numbered )?(?:questions|options)|\b\d+ to \d+ (?:dialog )?options|-option limit', s)]
+        self.assertEqual(caps, [], 'a rule sentence still caps questions or options')
 
     def test_the_summary_table_follows_the_defaults_and_the_user_may_reply_all_picks(self):
         """Interview layout ticket, AC-1 (Amended: Summary table)."""
@@ -1168,11 +1162,6 @@ class InterviewSkillTest(unittest.TestCase):
         """Interview layout ticket, AC-1 (plain-language rules)."""
         self.assert_sentence('no sentence caps sentences at 20 words, one fact each',
                              r'at most 20 words', r'one fact')
-
-    def test_the_dialog_is_not_only_for_the_final_confirm(self):
-        """Interview layout ticket, AC-1 (Amended: Dialog): no rule sentence says AskUserQuestion is the only way, except the routing question."""
-        clashes = [s for s in self.sentences() if re.search(r'AskUserQuestion', s) and re.search(r'\bonly\b', s) and not re.search(r'\brouting\b', s)]
-        self.assertEqual(clashes, [], 'a rule sentence limits AskUserQuestion with "only"')
 
 
 class ExploreSkillTest(unittest.TestCase):

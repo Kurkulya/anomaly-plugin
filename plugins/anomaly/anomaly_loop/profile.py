@@ -19,7 +19,7 @@ PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'com
 OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
                  'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
                  'models.cursor', 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines',
-                 'prompt_excerpts')
+                 'prompt_excerpts', 'session_names')
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 
@@ -107,6 +107,13 @@ def prompt_excerpts(profile):
     return value.strip() if is_set(value) else None
 
 
+def session_names(profile):
+    """False when the profile's `session_names` is `off`, else True (the default is on): the stage starts
+    print the `session name:` line only for True."""
+    value = profile.values.get('session_names')
+    return not (is_set(value) and value.strip() == 'off')
+
+
 def build_skills(profile):
     """The skills that mark a session as build work: the profile's `build_skills` (names separated
     as list_names reads them, a leading `/` on a name dropped), else constants.BUILD_SKILLS (empty:
@@ -141,7 +148,7 @@ DEFAULT_HOST_VALUES = ('claude', 'antigravity', 'codex', 'cursor', 'generic')
 def check_setting(key, value):
     """The value `profile set` writes for `key`, stripped; RecordError says why a key or value is refused: a key
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
-    a regular expression, a `prompt_excerpts` other than `on` or `off`, a `default_host` outside the known host
+    a regular expression, a `prompt_excerpts` or `session_names` other than `on` or `off`, a `default_host` outside the known host
     names, or a value line that is `---` or starts with `#`."""
     if key not in PROFILE_KEYS + OPTIONAL_KEYS:
         raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
@@ -153,6 +160,8 @@ def check_setting(key, value):
         raise RecordError(f'profile set: ticket_key is not a valid regular expression: {value}')
     if key == 'prompt_excerpts' and value not in ('on', 'off'):
         raise RecordError('profile set: prompt_excerpts is on or off')
+    if key == 'session_names' and value not in ('on', 'off'):
+        raise RecordError('profile set: session_names is on or off')
     if key == DEFAULT_HOST_KEY and value.lower() not in DEFAULT_HOST_VALUES:
         raise RecordError('profile set: default_host must be one of ' + ', '.join(DEFAULT_HOST_VALUES))
     if any(line.strip() == '---' or line.strip().startswith('#') for line in value.splitlines()):

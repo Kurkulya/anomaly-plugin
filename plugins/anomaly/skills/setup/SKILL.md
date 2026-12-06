@@ -32,7 +32,7 @@ anomaly worklog add --feature setup-<date> --stage setup --session <session-id>
 - On a refusal `profile set` exits 2 with one `anomaly: profile set:` line: show it unchanged, ask for another value and call again. A line starting with `run in your own terminal:` is a write the sandbox denied: show it unchanged; when a later step needs that write, wait until the user says they ran it, and otherwise go on.
 - A value of several lines (`implementers`, `models`, `models.<host>`, `user_stops`) is one `stack: agent` or `role: model` or `name: value` per line, with a real line break between lines. `default_host` takes one of `claude`, `antigravity`, `codex`, `cursor`, or `generic`.
 - A call with a value of several lines replaces the whole block of that key, so pass every role or stack in that one call, or the ones left out are lost.
-- `prompt_excerpts` takes only `on` or `off`.
+- `prompt_excerpts` and `session_names` take only `on` or `off`.
 - A value line that is `---` or starts with `#` is refused, so never offer one.
 
 ## At the end

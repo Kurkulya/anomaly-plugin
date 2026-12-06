@@ -70,13 +70,13 @@ class BuildStartTest(BundleCase):
         self.assertEqual(self.read_ticket(), TICKET_TEXT)
 
     def test_prints_the_session_name_with_the_ticket_number_and_session_names_off_drops_it(self):
-        """AC-5, AC-6 (D-9): ticket 02 of the fixture is named `<unit> · build · 02`."""
+        """AC-5, AC-6 (D-9): the number in `<unit> · build · 02` comes from `--ticket`."""
         path = self.write_ticket()
-        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', *self.options())
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', '--ticket', '02', *self.options())
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('session name: unit · build · 02', out.splitlines())
         write_text(self.home / 'profile.md', '---\nsession_names: off\n---\n')
-        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', *self.options())
+        code, out, err = run_cli('build', 'start', path, '--feature', 'unit', '--ticket', '02', *self.options())
         self.assertEqual((code, err), (0, ''), out)
         self.assertNotIn('session name:', out)
 

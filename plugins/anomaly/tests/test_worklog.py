@@ -866,7 +866,7 @@ class ReviewStartNotesTest(WorklogCase):
         for host in ('antigravity', 'generic'):
             with self.subTest(host=host):
                 lines = self.start_ok('workflow-build', 'review', extra=('--host', host))
-                self.assertEqual(len(lines), 3, lines)
+                self.assertEqual(len(lines), 4, lines)
                 joined = '\n'.join(lines)
                 self.assertNotIn('SubagentHandback', joined)
                 self.assertNotIn('waiting:', joined)

@@ -143,7 +143,7 @@ class NudgeCommandTest(NudgeCase):
 
     def test_it_uses_the_folders_a_plugin_hook_gets_from_the_environment(self):
         self.add('big', 2, 2)
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(self.data)}
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'ANOMALY_DATA': str(self.data)}
         code, out, _ = run_cli('nudge', environ=environ, now=NOW)
         self.assertEqual(code, 0)
         self.assertIn('systemMessage', json.loads(out))

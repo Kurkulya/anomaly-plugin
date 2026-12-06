@@ -305,7 +305,7 @@ class DigestCommandTest(DigestCase):
             _, from_option, _ = run_cli('digest', '--home', str(self.home), '--data',
                                         str(Path(self.tmp.name) / 'opt-data'))
             _, from_env, _ = run_cli('digest', '--home', str(self.home),
-                                     environ={'CLAUDE_PLUGIN_DATA': str(Path(self.tmp.name) / 'env-data')})
+                                     environ={'ANOMALY_DATA': str(Path(self.tmp.name) / 'env-data')})
         self.assertEqual((from_option, from_env), ('opt-data\n', 'env-data\n'))
 
     def test_digest_without_a_data_folder_uses_os_cache_outside_home(self):

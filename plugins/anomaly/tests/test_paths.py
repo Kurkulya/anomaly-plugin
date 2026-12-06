@@ -133,7 +133,7 @@ class DataTest(PathsBase):
             for case, option, env in (
                 ('unset', None, {'LOCALAPPDATA': str(local_app_data)}),
                 ('unfilled', '${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
-                ('blank', '  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
+                ('blank', '  ', {'ANOMALY_DATA': ' ', 'LOCALAPPDATA': str(local_app_data)}),
             ):
                 with self.subTest(case=case):
                     self.assertEqual(paths.resolve_data(option, env, self.home), local_app_data / 'anomaly' / 'data')
@@ -149,7 +149,7 @@ class DataTest(PathsBase):
             for case, option, env in (
                 ('unset', None, {}),
                 ('unfilled', '${CLAUDE_PLUGIN_DATA}', {}),
-                ('blank', '  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': ' ', 'XDG_CACHE_HOME': ' '}),
+                ('blank', '  ', {'ANOMALY_DATA': '', 'XDG_CACHE_HOME': ' '}),
             ):
                 with self.subTest(case=case):
                     self.assertEqual(paths.resolve_data(option, env, self.home), self.root / '.cache' / 'anomaly')
@@ -185,7 +185,7 @@ class OptionalDataTest(PathsBase):
         with mock.patch.object(sys, 'platform', 'win32'):
             for option, env in (
                 (None, {'LOCALAPPDATA': str(local_app_data)}),
-                ('  ', {'ANOMALY_DATA': '', 'CLAUDE_PLUGIN_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
+                ('  ', {'ANOMALY_DATA': '', 'LOCALAPPDATA': str(local_app_data)}),
                 ('${CLAUDE_PLUGIN_DATA}', {'LOCALAPPDATA': str(local_app_data)}),
             ):
                 self.assertEqual(paths.resolve_data(option, env, self.home),
@@ -194,16 +194,14 @@ class OptionalDataTest(PathsBase):
         with mock.patch.object(sys, 'platform', 'linux'):
             for option, env in (
                 (None, {'XDG_CACHE_HOME': str(xdg_cache)}),
-                ('  ', {'ANOMALY_DATA': ' ', 'CLAUDE_PLUGIN_DATA': '', 'XDG_CACHE_HOME': str(xdg_cache)}),
+                ('  ', {'ANOMALY_DATA': ' ', 'XDG_CACHE_HOME': str(xdg_cache)}),
                 ('${CLAUDE_PLUGIN_DATA}', {'XDG_CACHE_HOME': str(xdg_cache)}),
             ):
                 self.assertEqual(paths.resolve_data(option, env, self.home), xdg_cache / 'anomaly')
 
     def test_a_given_folder_resolves_like_the_required_one(self):
-        env = {'ANOMALY_DATA': str(self.root / 'from-anomaly'), 'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}
+        env = {'ANOMALY_DATA': str(self.root / 'from-anomaly')}
         self.assertEqual(paths.resolve_data(None, env, self.home), self.root / 'from-anomaly')
-        self.assertEqual(paths.resolve_data(None, {'CLAUDE_PLUGIN_DATA': str(self.root / 'from-env')}, self.home),
-                         self.root / 'from-env')
         self.assertEqual(paths.resolve_data(str(self.root / 'opt'), env, self.home), self.root / 'opt')
 
     def test_a_given_folder_inside_home_is_still_an_error(self):

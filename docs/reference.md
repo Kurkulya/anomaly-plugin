@@ -93,7 +93,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | Where / Flag | Precedence | Default |
 |---|---|---|
 | `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` → `CLAUDE_PLUGIN_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
@@ -990,7 +990,7 @@ combining `systemMessage` (the backfill line, then one space, then the weekly li
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` / `CLAUDE_PLUGIN_DATA` (or OS defaults), and starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults), and starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all four `command` values (the nudge,
 the `measure` and `backfill` runs and the subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
 
@@ -2836,7 +2836,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   are, and a failed commit leaves the line written and says so.
 - `worklog start <key> <stage>` stamps the start of a stage from the CLI clock; the model never
   passes a time. It appends one `{feature, stage, [ticket,] started}` line to `worklog-starts.jsonl`
-  in the data folder (`--data`, `ANOMALY_DATA`, `CLAUDE_PLUGIN_DATA`, or OS cache outside home) and prints
+  in the data folder (`--data`, `ANOMALY_DATA`, or OS cache outside home) and prints
   `start: <key> <stage> <time>` (when the data folder refuses the write with errno 1, 13 or 30 on
   POSIX, it prints `start: <key> <stage> not recorded (data folder is read-only); this row gets no
   start time` instead and goes on, exit 0; native Windows and any other error keep `anomaly: <message>`,

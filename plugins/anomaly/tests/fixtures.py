@@ -293,3 +293,19 @@ def value_in(text, value):
     whole, _, fraction = value.partition('.')
     tail = rf'\.{fraction}0*' if fraction else r'(?:\.0+)?'
     return re.search(rf'(?<![\d.]){whole}{tail}(?![\d.])', plain) is not None
+
+
+@contextlib.contextmanager
+def denied_writes(*folders, number=30, platform='linux'):
+    """Every `files.append_lines` write below one of `folders` raises `OSError(number)`, as a sandbox that denies
+    the folder does; other writes run for real. `sys.platform` reads as `platform` meanwhile."""
+    real = files.append_lines
+    roots = [Path(folder) for folder in folders]
+
+    def refuse(path, objs):
+        if any(Path(path).is_relative_to(root) for root in roots):
+            raise OSError(number, os.strerror(number), str(path))
+        return real(path, objs)
+
+    with mock.patch('anomaly_loop.files.append_lines', refuse), mock.patch('sys.platform', platform):
+        yield

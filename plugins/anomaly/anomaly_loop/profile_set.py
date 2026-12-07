@@ -1,6 +1,8 @@
-"""The `profile set` command: writes one key of <home>/profile.md. The checks of a key and a value, and the
-rewrite of the file text, are profile.check_setting and profile.with_key; a library module such as `ports` imports
-profile, so the command lives here and a call of `ports` loads no command module of another command."""
+"""The `profile` commands: `profile set` writes one key of <home>/profile.md, and the read-only `profile explain`
+prints the key card of one key, with the suggestion helpers (suggest_glossary_file, suggest_mr_tool) it reads. The
+checks of a key and a value, and the rewrite of the file text, are profile.check_setting and profile.with_key; a
+library module such as `ports` imports profile, so the commands live here and a call of `ports` loads no command
+module of another command."""
 from pathlib import Path
 
 from . import denied, gh, gitrepo, glab, hosts, paths, ports

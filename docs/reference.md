@@ -2011,8 +2011,8 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
 - **Ad-hoc ticket.** The light-path body has two sections: Why (the ticket's
   `What to build:`, with the same capital first letter) and What changed (the subjects of the commits
-  on the current branch of `--repo` that are not on the repo base, oldest first, merge commits left
-  out). The repo base is the one `ports` prints (`repo base`). `--docs-gate` is
+  on the current branch of `--repo` that are not on the repo base (`origin/<base>` when that ref
+  exists, else the base), oldest first, merge commits left out). The repo base is the one `ports` prints (`repo base`). `--docs-gate` is
   refused, since the body has no Tested section.
 - The body holds no commit id, no table row and no attribution line: a hex word (the id shapes of
   `privacy.COMMIT_ID`) that has a digit and a letter a-f loses that word, a `|` becomes `/`, and a

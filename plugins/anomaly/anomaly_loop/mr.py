@@ -25,7 +25,7 @@ oldest first; the base is the local ref `origin/<base>` when it exists, no fetch
 error). With `--draft` the body is two
 lines: the Why, then `Work in progress` (one line when there is no Why); no merge is read.
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
-subjects of the non-merge commits on the current branch that are not on the repo base).
+subjects of the non-merge commits on the current branch that are not on `origin/<base>` when that ref exists).
 
 A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
 `warning:` line and is still written. The file path is printed. The title or a body line with a privacy
@@ -311,19 +311,27 @@ def branch_type(repo):
     return kind if slash and kind in BRANCH_TYPES else DEFAULT_TYPE
 
 
+def base_start(repo, base, section):
+    """The commit the base names: the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`;
+    when neither names a commit it is an error that names `section` and the base."""
+    start = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}') or gitrepo.resolve_commit(repo, base)
+    if start is None:
+        raise RecordError(f'{section}: neither refs/remotes/origin/{base} nor {base} names a commit in {repo}')
+    return start
+
+
 def branch_subjects(repo, base):
-    """The subjects of the commits on the current branch that are not on `base`, oldest first, merges left out."""
-    done = gitrepo.run(repo, 'log', '--no-merges', '--reverse', '--format=%s', '--end-of-options', f'{base}..HEAD')
+    """The subjects of the commits on the current branch that are not on the base (see `base_start`), oldest first,
+    merges left out."""
+    start = base_start(repo, base, 'What changed')
+    done = gitrepo.run(repo, 'log', '--no-merges', '--reverse', '--format=%s', '--end-of-options', f'{start}..HEAD')
     return done.stdout.splitlines()
 
 
 def review_subjects(repo, base):
     """The subjects of every commit (merge or not) on the first-parent chain of the current branch that is not on the
-    base, oldest first. The base is the local ref `refs/remotes/origin/<base>` when it exists (no fetch), else `base`; when
-    neither names a commit it is an error that names How to review and the base."""
-    start = gitrepo.resolve_commit(repo, f'refs/remotes/origin/{base}') or gitrepo.resolve_commit(repo, base)
-    if start is None:
-        raise RecordError(f'How to review: neither refs/remotes/origin/{base} nor {base} names a commit in {repo}')
+    base (see `base_start`), oldest first; an unresolved base is an error that names How to review."""
+    start = base_start(repo, base, 'How to review')
     done = gitrepo.run(repo, 'log', '--first-parent', '--reverse', '--format=%s', '--end-of-options',
                        f'{start}..HEAD')
     return done.stdout.splitlines()

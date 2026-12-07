@@ -162,11 +162,12 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
+| `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `prompt_excerpts`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `session_names`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
 file may set those port keys, `models` / `models.<host>:`, and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
@@ -991,8 +992,8 @@ context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <sessio
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
 `ANOMALY_DATA` (or OS defaults), and starts `python` from the `PATH` without a
-shell. On a system where the command is only `python3`, change all four `command` values (the nudge,
-the `measure` and `backfill` runs and the subagent Bash check) in `plugins/anomaly/hooks/hooks.json`.
+shell. On a system where the command is only `python3`, change all five `command` values (the nudge,
+the `measure` and `backfill` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -1008,6 +1009,32 @@ enforced and not only asked, but only for the shell forms listed in The pre-merg
 seam ledger; other file writes, such as `cp` or `mv`, are not checked (the Accepted risks of
 ADR-0022). The deny reason names Write and Edit. The main window is never checked, and the check
 uses no model ([ADR-0022](adr/0022-subagent-bash-write-check.md)).
+
+### The session-name hook
+
+```
+anomaly session-name < <hook JSON>
+```
+
+The fifth hook in `plugins/anomaly/hooks/hooks.json` is a `UserPromptSubmit` hook (no matcher) with the
+same `python` command and no shell as the others. It reads the hook JSON on standard input and prints a
+`sessionTitle` (`hookSpecificOutput`), or nothing. It uses no model and reads only the transcript file
+named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_name.py`).
+
+- **Names it reads.** The whole `session name:` lines in the results of the Bash calls that ran
+  `worklog start`, `worklog name`, `build start` or `review start` (`NAMING_CALLS`), in file order.
+  With none, it prints nothing.
+- **The rule.** The first name is the base. A later name of the form `<first name> · from <NN>` (the
+  one from `worklog name`) replaces it as the wanted title; the earliest such name wins. It prints the
+  title only when it is not the current `session_title`, and only when no title of the transcript
+  (`custom-title` records) is the first name or a ticket-form name, or the current title still is the
+  first name. So a title you set by hand is never replaced.
+- **Resume.** On `SessionStart` with source `resume`, the same rule runs and the title is added to the
+  `hookSpecificOutput` of the `nudge` hook as `sessionTitle`; a failure there leaves the rest of that
+  output as it is.
+- **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
+- **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
+  printed, so the hook finds no name (see Profile).
 
 ### calibrate
 
@@ -1765,7 +1792,9 @@ while :; do
   esac
   first=no
   last_at=$at
-  id=$(claude --bg "/anomaly:conduct $unit") || exit 1
+  num=$(printf '%s' "$next" | $py -c 'import json,sys; t=json.load(sys.stdin).get("tickets") or []; print(t[0]["ticket"][:2] if t else "")')
+  name="$(basename "$unit") · conduct${num:+ · from $num}"
+  id=$(claude --bg -n "$name" "/anomaly:conduct $unit") || exit 1
   [ -n "$id" ] || { echo "claude --bg printed no id" >&2; exit 1; }
   while :; do
     active=$(claude agents --json) || exit 1
@@ -1790,6 +1819,13 @@ Finish step in its own session, so starting it again would run Finish twice or b
   broken call is never read as a finished run. Check by hand once that the id leaves
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
+- **Name.** `claude --bg -n "$name"` names the session. The name is the one a hooked session gets
+  from `worklog name` (see The session-name hook): the unit folder name, ` · conduct`, and ` · from <NN>`,
+  with `<NN>` the first two digits of the first stem (`NN-slug`) of the `tickets` list of the `wave`
+  action (`conduct.py`, `wave_step`). Where the action has no `tickets` list (`fresh_session`,
+  `finish`), the name has no ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
+  hook never fires there; `-n` is the only way the name reaches it. That `--bg` and `-n` work
+  together is not checked yet: a person runs the call once and looks at the session list.
 - **Read.** `conduct next` runs with no `--context`. The loop acts only on
   `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
@@ -2817,6 +2853,7 @@ each close and sums after the close when its caller said "last review: yes".
 ```
 anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
 anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>]
+anomaly worklog name <key> <stage> --ticket <NN> [--home <dir>] [--data <dir>] [--host <host>]
 ```
 
 Every pipeline skill run (`build`, `review`, the later stages) leaves one line, so the cost of one
@@ -2858,6 +2895,18 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   still written without `started`, and the command prints `warning: no start time` on standard
   output and exits 0. A data folder inside home is refused by `add` as well as by `start`, and no
   line is written.
+- `worklog start` also prints the **session name** as one line, `session name: <key> · <stage>`,
+  between the `asking:` line and the `session:` line. On stage `build` with `--ticket <NN>` the name
+  ends with ` · <NN>`. The line starts with `SESSION_NAME_PREFIX` and the parts are joined with
+  `SESSION_NAME_SEPARATOR` (both in `plugins/anomaly/anomaly_loop/constants.py`). It is printed only
+  while the profile key `session_names` is not `off` (`session_names` in
+  `plugins/anomaly/anomaly_loop/profile.py`). `build start` and `review start` run `worklog start`, so
+  they print it too.
+- `worklog name <key> <stage> --ticket <NN>` prints the name of a session that starts at a ticket:
+  `session name: <key> · <stage> · from <NN>` (the word `from ` is `SESSION_NAME_FROM` in
+  `constants.py`). `--ticket` is required and is two digits; key and stage are checked like `add`'s.
+  It writes no file and follows the same `session_names` rule. Conduct calls it after the ticket
+  pick, so a conduct session gets the name of its first ticket (see The session-name hook).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.

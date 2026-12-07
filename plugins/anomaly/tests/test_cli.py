@@ -795,7 +795,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out, '')
 
     def test_environment_fallbacks_for_home_data_and_projects(self):
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(self.data),
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'ANOMALY_DATA': str(self.data),
                    'ANOMALY_PROJECTS': str(self.projects)}
         code, _, _ = run_cli('measure', environ=environ)
         self.assertEqual(code, 0)
@@ -847,7 +847,7 @@ class CliTest(unittest.TestCase):
 
     def test_options_win_over_environment(self):
         environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'env-home'),
-                   'CLAUDE_PLUGIN_DATA': str(self.root / 'env-data')}
+                   'ANOMALY_DATA': str(self.root / 'env-data')}
         self.measure(environ=environ)
         self.assertTrue((self.home / 'metrics.jsonl').is_file())
         self.assertFalse((self.root / 'env-home').exists())
@@ -1110,6 +1110,11 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertRegex(paragraphs[4], r'^\U0001F4A1 \*\*Better way:\*\* ')
         self.assertEqual(paragraphs[5:6], [''])
         self.assertRegex(paragraphs[6], r'^\U0001F517 \*\*Conflicts:\*\* ')
+
+    def test_a_divider_line_opens_each_question_card(self):
+        """AC-23 (D-20): one rule bullet, not the template's single ━ line before the first card."""
+        self.assert_sentence('no sentence of the interview skill says a ━ line opens each question card',
+                             r'━', r'\bopens\b', r'each question card')
 
     def test_a_plugin_term_is_explained_the_first_time_a_question_uses_it(self):
         """AC-27 (D-12 row 2)."""
@@ -1615,6 +1620,19 @@ class ConductSkillTest(unittest.TestCase):
         about = named_once_about(self, self.text(), self.PARALLEL)
         self.assertRegex(about, r'(?i)\bparallel\b')
         self.assertRegex(about, r'(?i)\bpicks?\b')
+
+    def test_one_step_runs_worklog_name_once_after_the_first_wave_pick_and_the_command_list_has_it(self):
+        """Session-names ticket 03, AC-11, D-7: one numbered step holds `worklog name`, the wave pick, "once" and the
+        two-digit prefix of the first ticket; the command list has the `worklog name` line."""
+        text = self.text()
+        assert_one_sentence(self, rule_sentences(text.replace('`', '')),
+                            [r'worklog name', r'\bpick\b', r'\bonce\b', r'two-digit', r'first ticket'],
+                            'no conduct step runs worklog name once after the wave pick with the two-digit prefix of the first ticket',
+                            re.IGNORECASE)
+        listed = [line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]
+        self.assertEqual(len(listed), 1, 'the conduct command list has no single `worklog name` line')
+        self.assertTrue(listed[0].startswith(f'{constants.CLI_COMMAND} worklog name <key> conduct'), listed[0])
+        self.assertIn('--ticket', listed[0])
 
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
         """Time-levers ticket 06, AC-28, conduct half: a sentence of the Start steps names `mr cleanup` and "no target";

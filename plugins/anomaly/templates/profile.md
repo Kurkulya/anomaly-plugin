@@ -92,6 +92,8 @@ models:
 # Optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the
 # data folder, read by the digest's repeated-prompts section. Core default: off, no excerpt kept.
 # prompt_excerpts: on
+# Optional: `off` stops the stage starts from printing the `session name:` line. Core default: on.
+# session_names: off
 ---
 
 Free text after the closing line is ignored.

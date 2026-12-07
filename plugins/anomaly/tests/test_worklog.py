@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, privacy, worklog
+from anomaly_loop import addenda, cli, constants, privacy, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -69,7 +69,7 @@ class WorklogCase(unittest.TestCase):
 
 
 class RegistryTest(WorklogCase):
-    def test_worklog_is_registered_once_with_the_add_and_start_actions_only(self):
+    def test_worklog_is_registered_once_with_the_add_name_and_start_actions_only(self):
         """AC-1 (D-9): `worklog report` is removed."""
         self.assertEqual(cli.COMMANDS.count('worklog'), 1)
         out = io.StringIO()
@@ -77,7 +77,7 @@ class RegistryTest(WorklogCase):
             cli.main(['worklog', '--help'], environ={})
         with self.subTest('help'):
             self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
-                             ['add', 'start'])
+                             ['add', 'name', 'start'])
         with self.subTest('refused'):
             assert_cli_error(self, run_cli('worklog', 'report', 'a-unit', '--home', str(self.home)),
                              'invalid choice', 'report')
@@ -136,10 +136,10 @@ class AddTest(WorklogCase):
 
     def test_a_data_folder_inside_home_is_refused_and_no_line_is_written(self):
         """The throwaway start record must stay out of home, so `add` refuses such a data folder too
-        (its env var, CLAUDE_PLUGIN_DATA, is read the same way)."""
+        (its env var, ANOMALY_DATA, is read the same way)."""
         assert_cli_error(self, run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
                                        '--home', str(self.home), '--data', str(self.home / 'data')), 'home')
-        environ = {'CLAUDE_PLUGIN_DATA': str(self.home / 'data')}
+        environ = {'ANOMALY_DATA': str(self.home / 'data')}
         assert_cli_error(self, run_cli('worklog', 'add', '--feature', 'a', '--stage', 'build', '--session', SID,
                                        '--home', str(self.home), environ=environ), 'home')
         self.assertFalse(self.home.exists())
@@ -175,12 +175,58 @@ class StartTest(WorklogCase):
     def test_start_prints_the_start_line_then_the_asking_line_and_writes_only_in_the_data_folder(self):
         """AC-32, AC-7, AC-11: asking is right after `start:`, followed by fallback `session:` when no session env var is set, plus Claude start notes on default host."""
         out = self.start_ok('workflow-build', 'build')
-        self.assertEqual(out[:2], ['start: workflow-build build 2026-10-04 09:30', self.ASKING])
-        self.assertRegex(out[2], r'^session: \S+$')
-        privacy.check_file_token('worklog', 'session', out[2].split(' ', 1)[1])
-        self.assertTrue(any('SubagentHandback' in line for line in out[3:]), out)
+        self.assertEqual(out[:3], ['start: workflow-build build 2026-10-04 09:30', self.ASKING,
+                                   'session name: workflow-build · build'])
+        self.assertRegex(out[3], r'^session: \S+$')
+        privacy.check_file_token('worklog', 'session', out[3].split(' ', 1)[1])
+        self.assertTrue(any('SubagentHandback' in line for line in out[4:]), out)
         self.assertTrue(any(path.is_file() for path in self.records))
         self.assertFalse(self.home.exists())
+
+    def test_start_prints_the_session_name_line_right_after_asking_and_session_names_off_drops_it(self):
+        """AC-4, AC-6: `<unit> · <stage>` after `asking:`; the profile key `session_names: off` prints no line."""
+        out = self.start_ok('workflow-build', 'interview')
+        self.assertEqual(out[1:3], [self.ASKING, 'session name: workflow-build · interview'])
+        write_text(self.home / 'profile.md', '---\nsession_names: off\n---\n')
+        out = self.start_ok('workflow-build', 'interview')
+        self.assertFalse(any(line.startswith('session name:') for line in out), out)
+
+    def name(self, ticket='03', unit='workflow-build'):
+        return run_cli('worklog', 'name', unit, 'conduct', '--ticket', ticket, '--home', str(self.home),
+                       '--data', str(self.data), now=EARLIER)
+
+    def files(self):
+        return {path: path.read_bytes() for path in self.root.rglob('*') if path.is_file()}
+
+    def test_name_prints_the_conduct_session_name_with_its_start_ticket_and_writes_no_file(self):
+        """AC-8, D-3, D-16: `<unit> · conduct · from <NN>`, built from the seam constants."""
+        before = self.files()
+        code, out, err = self.name('03')
+        self.assertEqual((code, err), (0, ''), out)
+        sep = constants.SESSION_NAME_SEPARATOR
+        self.assertEqual(out.splitlines(),
+                         [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct{sep}{constants.SESSION_NAME_FROM}03'])
+        self.assertTrue(out.strip().endswith('· from 03'), out)
+        self.assertEqual(self.files(), before)
+
+    def test_name_exits_2_and_names_the_two_digit_form_when_ticket_is_not_two_digits(self):
+        """AC-9."""
+        for value in ('3', '003', 'ab', '3a'):
+            with self.subTest(ticket=value):
+                assert_cli_error(self, self.name(value), '--ticket', 'two-digit')
+
+    def test_name_prints_nothing_with_session_names_off(self):
+        """AC-9: the profile key `session_names: off`."""
+        write_text(self.home / 'profile.md', '---\nsession_names: off\n---\n')
+        code, out, err = self.name('03')
+        self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_name_help_says_it_prints_the_session_name(self):
+        """AC-10, D-16."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['worklog', 'name', '--help'], environ={})
+        self.assertRegex(out.getvalue().lower(), r'prints?\b[^.]*session name')
 
     def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
         """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build/review."""
@@ -203,7 +249,7 @@ class StartTest(WorklogCase):
             for stage in ('build', 'conduct'):
                 with self.subTest(host=host, stage=stage):
                     lines = self.start_ok('workflow-build', stage, extra=('--host', host))
-                    self.assertEqual(len(lines), 3, lines)
+                    self.assertEqual(len(lines), 4, lines)
                     joined = '\n'.join(lines)
                     self.assertNotIn('SubagentHandback', joined)
                     self.assertNotIn('waiting:', joined)
@@ -275,9 +321,10 @@ class StartTest(WorklogCase):
             with self.subTest(errno=number):
                 code, out = self.run_start_failing(OSError(number, 'denied'), 'linux')
                 self.assertEqual(code, 0)
-                self.assertEqual(out[:2], ['start: workflow-build build not recorded (data folder is read-only); '
-                                           'this row gets no start time', self.ASKING])
-                self.assertTrue(any('Run the unit tests first.' in line for line in out[2:]), out)
+                self.assertEqual(out[:3], ['start: workflow-build build not recorded (data folder is read-only); '
+                                           'this row gets no start time', self.ASKING,
+                                           'session name: workflow-build · build'])
+                self.assertTrue(any('Run the unit tests first.' in line for line in out[3:]), out)
 
     def test_a_denied_data_write_on_win32_raises_on_to_the_caller(self):
         """AC-5 (D-35): Windows has no sandbox, so errno 13 there is a real error."""
@@ -856,7 +903,7 @@ class ReviewStartNotesTest(WorklogCase):
         for host in ('antigravity', 'generic'):
             with self.subTest(host=host):
                 lines = self.start_ok('workflow-build', 'review', extra=('--host', host))
-                self.assertEqual(len(lines), 3, lines)
+                self.assertEqual(len(lines), 4, lines)
                 joined = '\n'.join(lines)
                 self.assertNotIn('SubagentHandback', joined)
                 self.assertNotIn('waiting:', joined)

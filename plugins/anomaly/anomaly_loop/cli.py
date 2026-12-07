@@ -34,6 +34,7 @@ COMMAND_MODULES = {
     'digest': 'digest',
     'assess': 'assess',
     'nudge': 'nudge',
+    'session-name': 'nudge',
     'calibrate': 'calibrate',
     'ticket': 'ticket',
     'ports': 'ports',
@@ -89,7 +90,7 @@ def build_parser(argv=None):
     common.add_argument('--home', help='home folder (durable loop data; default: env '
                                        f'{paths.ANOMALY_HOME_ENV}, {paths.HOME_ENV}, then {paths.DEFAULT_HOME})')
     common.add_argument('--data', help='throwaway state folder (default: env '
-                                       f'{paths.ANOMALY_DATA_ENV}, {paths.DATA_ENV}, then OS cache outside home)')
+                                       f'{paths.ANOMALY_DATA_ENV}, then OS cache outside home)')
     common.add_argument('--host', help='active AI runtime host (default: env '
                                        f'{paths.HOST_ENV}, live AI env, profile default_host, then {paths.DEFAULT_HOST})')
     parser = Parser(prog='anomaly', description='AI-independent feedback loop and development pipeline CLI.')

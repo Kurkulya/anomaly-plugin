@@ -141,9 +141,9 @@ class NudgeCommandTest(NudgeCase):
         self.add('small', 1, 1)
         self.assertEqual(self.run_nudge(), (0, '', ''))
 
-    def test_it_uses_the_folders_a_plugin_hook_gets_from_the_environment(self):
+    def test_it_uses_the_home_and_data_folders_from_the_environment(self):
         self.add('big', 2, 2)
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(self.data)}
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'ANOMALY_DATA': str(self.data)}
         code, out, _ = run_cli('nudge', environ=environ, now=NOW)
         self.assertEqual(code, 0)
         self.assertIn('systemMessage', json.loads(out))
@@ -230,6 +230,44 @@ class NudgeCommandTest(NudgeCase):
                 code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
                                          '--host', host, now=NOW)
                 self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_on_claude_a_resume_adds_the_session_title_beside_the_session_context(self):
+        """AC-19, D-32: source `resume` adds `sessionTitle` to the output that holds `anomaly session:`; `startup` does not."""
+        name = 'u · interview'
+        transcript = self.root / f'{SID}.jsonl'
+        write_jsonl(transcript, [
+            assistant(ts(1), 'm-1', tools=[('c-1', 'Bash', {'command': 'anomaly worklog start --feature u'})]),
+            result(ts(2), 'c-1', f'asking: a\n{constants.SESSION_NAME_PREFIX}{name}\n')])
+        for source, expected in (('resume', name), ('startup', None)):
+            hook_input = {'session_id': SID, 'source': source, 'transcript_path': str(transcript)}
+            with self.subTest(source=source), mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
+                code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                         '--host', 'claude', now=NOW)
+                self.assertEqual((code, err), (0, ''))
+                hook_out = json.loads(out)['hookSpecificOutput']
+                self.assertEqual(hook_out['hookEventName'], 'SessionStart')
+                self.assertEqual(hook_out['additionalContext'], f'anomaly session: {SID}')
+                self.assertEqual(hook_out.get('sessionTitle'), expected)
+        hook_input = {'source': 'resume', 'transcript_path': str(transcript)}
+        with self.subTest(session_id=None), mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+            self.assertEqual((code, err), (0, ''))
+            self.assertEqual(json.loads(out)['hookSpecificOutput'], {'hookEventName': 'SessionStart', 'sessionTitle': name})
+
+    def test_on_claude_a_malformed_transcript_record_keeps_the_session_context(self):
+        """D-32: a transcript record the title rule cannot read prints no `sessionTitle`, and `anomaly session:` stays."""
+        transcript = self.root / f'{SID}.jsonl'
+        write_jsonl(transcript, [
+            assistant(ts(1), 'm-1', tools=[('c-1', 'Bash', {'command': 'anomaly worklog start --feature u'})]),
+            result(ts(2), [], f'{constants.SESSION_NAME_PREFIX}u · interview\n')])
+        hook_input = {'session_id': SID, 'source': 'resume', 'transcript_path': str(transcript)}
+        with mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out)['hookSpecificOutput'],
+                         {'hookEventName': 'SessionStart', 'additionalContext': f'anomaly session: {SID}'})
 
     def test_parse_session_id_rejects_invalid_values_and_deep_json(self):
         from anomaly_loop.hosts.claude import hooks as claude_hooks
@@ -388,7 +426,7 @@ class HookFileTest(unittest.TestCase):
     def test_one_startup_resume_group_runs_nudge_measure_and_backfill_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
         """AC-20, AC-11, D-7: SessionStart runs on startup|resume for session-id injection and weekly nudge alongside measure; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
-        self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart'])
+        self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart', 'UserPromptSubmit'])
         self.assertIn('measure', self.config['description'])
         self.assertEqual(len(groups), 1)
         self.assertEqual(groups[0]['matcher'], 'startup|resume')
@@ -421,6 +459,14 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(check['command'], 'python')
         self.assertEqual(check['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'check', 'subagent-bash'])
         self.assertLessEqual(check['timeout'], 30)
+        titles = self.config['hooks']['UserPromptSubmit']
+        self.assertEqual(len(titles), 1)
+        self.assertEqual(len(titles[0]['hooks']), 1)
+        title = titles[0]['hooks'][0]
+        self.assertEqual((title['type'], title['command']), ('command', 'python'))
+        self.assertEqual(title['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'session-name'])
+        self.assertEqual(title['timeout'], 10)
+        self.assertNotIn('async', title)
         self.assertNotIn('user_config', json.dumps(self.config))
 
     def test_the_manifest_leaves_the_default_hooks_location_alone(self):

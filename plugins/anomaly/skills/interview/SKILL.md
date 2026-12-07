@@ -65,6 +65,7 @@ Reply "all picks" to take every pick.
 ```
 
 - After the defaults, the summary table lists each question, and the user may reply "all picks".
+- A `━` line opens each question card, so every question starts below its own divider.
 - Each question has a `🧒 What this is about:` paragraph and a `Why I need you:` line. A `💡 Better way:` line comes only when a better approach exists. Each part is its own paragraph.
 - Sentences have at most 20 words and one fact each. The 🧒 paragraph says what happens today, then what goes wrong, with a real name (a command, a file). Each option states its effect on the user. No idioms or rare words.
 

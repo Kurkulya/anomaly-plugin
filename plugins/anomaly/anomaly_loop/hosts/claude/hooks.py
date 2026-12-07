@@ -1,4 +1,4 @@
-"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, and start notes)."""
+"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
 from typing import Any
@@ -7,6 +7,7 @@ from ..base import HooksSpec
 
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
+USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
 BUILD_START_NOTES = (
     'host note (claude): every subagent brief and follow-up must route answers through SubagentHandback; '
     'send follow-ups and resumes via SendMessage to the agent ID.',
@@ -81,6 +82,10 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
             'hookEventName': SESSION_START_EVENT,
             'additionalContext': f'anomaly session: {session_id}',
         }
+    from . import session_name
+    title = session_name.resume_title(stdin_text)
+    if title:
+        payload.setdefault('hookSpecificOutput', {'hookEventName': SESSION_START_EVENT})['sessionTitle'] = title
     return payload
 
 
@@ -93,7 +98,7 @@ def start_notes(stage: str) -> tuple[str, ...]:
 class ClaudeHooks(HooksSpec):
     """Plug 2 implementation for Claude Code."""
 
-    entries: tuple[str, ...] = (SESSION_START_EVENT, PRE_TOOL_USE_EVENT)
+    entries: tuple[str, ...] = (SESSION_START_EVENT, PRE_TOOL_USE_EVENT, USER_PROMPT_SUBMIT_EVENT)
 
     def session_start(self, nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
         return session_start(nudge_line, stdin_text)

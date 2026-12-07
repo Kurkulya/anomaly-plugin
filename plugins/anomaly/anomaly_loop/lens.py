@@ -192,12 +192,17 @@ def tally_runs(home, session, runs):
     return lines, said
 
 
+def append_tally(data, lines):
+    """Append the tally `lines` to `lens-tally.jsonl` in the data folder, in order: the one writer of that file."""
+    files.append_lines(data / LENS_TALLY_FILE, lines)
+
+
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
     session = records.require_session(LABEL, args.session, environ)
     lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
     data = data_folder(args, environ)
-    files.append_lines(data / LENS_TALLY_FILE, lines)
+    append_tally(data, lines)
     for text in said:
         print(text)
     return 0

@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter
+from anomaly_loop import cli, constants, frontmatter, upgrade
 from anomaly_loop.hosts.claude import settings_scan
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
@@ -976,13 +976,11 @@ class VersionMatchTest(unittest.TestCase):
 
     def test_version_constant_equals_the_plugin_json_version(self):
         """AC-2 (D-10)."""
-        from anomaly_loop import upgrade
         plugin_version = json.loads((PLUGIN / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
         self.assertEqual(upgrade.VERSION, plugin_version, 'upgrade.VERSION differs from the plugin.json version')
 
     def test_every_table_version_has_a_changelog_section_and_version_has_a_table_entry(self):
         """AC-25 (D-6): `upgrade.VERSION_TABLE` is a dict of version -> short changes text."""
-        from anomaly_loop import upgrade
         changelog = (PLUGIN.parent.parent / 'CHANGELOG.md').read_text(encoding='utf-8')
         sections = set(re.findall(r'^## v(\d+\.\d+\.\d+)\b', changelog, re.MULTILINE))
         for version in upgrade.VERSION_TABLE:
@@ -991,7 +989,6 @@ class VersionMatchTest(unittest.TestCase):
 
     def test_the_0_2_0_table_entry_names_the_removed_commands(self):
         """AC-26, its 0.2.0 half (ticket 01 What to build)."""
-        from anomaly_loop import upgrade
         text = upgrade.VERSION_TABLE['0.2.0']
         for name in ('worklog report', 'conduct status', 'upstream', '/anomaly:pilot'):
             self.assertIn(name, text, f'the 0.2.0 table entry does not name {name}')

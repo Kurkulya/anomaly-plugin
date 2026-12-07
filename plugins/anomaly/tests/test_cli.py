@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -671,7 +671,6 @@ class CliTest(unittest.TestCase):
 
     def test_version_flag_prints_the_version_and_exits_zero_without_a_subcommand(self):
         """AC-1 (D-24): `main` handles `--version` before the required-subcommand parser."""
-        from anomaly_loop import upgrade
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(['--version'], environ={})

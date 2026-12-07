@@ -1826,8 +1826,8 @@ Finish step in its own session, so starting it again would run Finish twice or b
   `tickets` list of the `wave` action (`conduct.py`, `wave_step`). A `fresh_session` or `finish`
   run has no `tickets` list and gets the `worklog start` form `<unit> · conduct`, with no
   ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
-  hook never fires there; `-n` is the only way the name reaches it. That `--bg` and `-n` work
-  together is not checked yet: a person runs the call once and looks at the session list.
+  hook never fires there; `-n` is the only way the name reaches it. A person ran the call once
+  on 2026-12-07 and saw the name in the session list.
 - **Read.** `conduct next` runs with no `--context`. The loop acts only on
   `schema`, `action`, `at` and `ready`, `reason` for the message, and the first entry of `tickets`
   (its `ticket`) for the name; it never reads `mr.md`.
@@ -2883,7 +2883,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:20-24` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:21-25` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names

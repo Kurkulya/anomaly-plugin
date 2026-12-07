@@ -11,8 +11,8 @@ from typing import Any
 from ... import constants
 from . import transcript
 from .backfill import cli_calls
+from .hooks import USER_PROMPT_SUBMIT_EVENT
 
-USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
 NAMING_CALLS = {('worklog', 'start'), ('worklog', 'name'), ('build', 'start'), ('review', 'start')}   # AC-17
 
 
@@ -82,8 +82,13 @@ def hook_output(stdin_text: str) -> dict[str, Any] | None:
 
 def resume_title(stdin_text: str) -> str | None:
     """The title to add to the `SessionStart` output when its source is `resume` (AC-19), else None."""
-    data, title = title_for(stdin_text)
-    return title if data is not None and data.get('source') == 'resume' else None
+    try:
+        data = json.loads(stdin_text)
+        if not isinstance(data, dict) or data.get('source') != 'resume':
+            return None
+        return title_for(stdin_text)[1]
+    except Exception:   # fail open on any error: the SessionStart output keeps its other parts (D-32)
+        return None
 
 
 def register(commands, common):

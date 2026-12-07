@@ -248,6 +248,26 @@ class NudgeCommandTest(NudgeCase):
                 self.assertEqual(hook_out['hookEventName'], 'SessionStart')
                 self.assertEqual(hook_out['additionalContext'], f'anomaly session: {SID}')
                 self.assertEqual(hook_out.get('sessionTitle'), expected)
+        hook_input = {'source': 'resume', 'transcript_path': str(transcript)}
+        with self.subTest(session_id=None), mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+            self.assertEqual((code, err), (0, ''))
+            self.assertEqual(json.loads(out)['hookSpecificOutput'], {'hookEventName': 'SessionStart', 'sessionTitle': name})
+
+    def test_on_claude_a_malformed_transcript_record_keeps_the_session_context(self):
+        """D-32: a transcript record the title rule cannot read prints no `sessionTitle`, and `anomaly session:` stays."""
+        transcript = self.root / f'{SID}.jsonl'
+        write_jsonl(transcript, [
+            assistant(ts(1), 'm-1', tools=[('c-1', 'Bash', {'command': 'anomaly worklog start --feature u'})]),
+            result(ts(2), [], f'{constants.SESSION_NAME_PREFIX}u · interview\n')])
+        hook_input = {'session_id': SID, 'source': 'resume', 'transcript_path': str(transcript)}
+        with mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
+            code, out, err = run_cli('nudge', '--home', str(self.home), '--data', str(self.data),
+                                     '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out)['hookSpecificOutput'],
+                         {'hookEventName': 'SessionStart', 'additionalContext': f'anomaly session: {SID}'})
 
     def test_parse_session_id_rejects_invalid_values_and_deep_json(self):
         from anomaly_loop.hosts.claude import hooks as claude_hooks

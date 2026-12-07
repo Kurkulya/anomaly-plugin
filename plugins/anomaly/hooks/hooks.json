@@ -1,5 +1,5 @@
 {
-  "description": "Once a week, in the first session, tell the user when the anomaly backlog needs them; run measure and backfill in the background at session start and resume; deny shell file writes in subagents",
+  "description": "Once a week, in the first session, tell the user when the anomaly backlog needs them; run measure and backfill in the background at session start and resume; deny shell file writes in subagents; apply the session name on each prompt",
   "hooks": {
     "SessionStart": [
       {

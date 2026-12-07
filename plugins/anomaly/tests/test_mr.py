@@ -686,6 +686,25 @@ class AdhocBodyTest(AdhocCase):
         self.assertNotIn('merge the side work', body)
         self.assertFalse((self.ticket.parent / 'mr-body.md').exists())
 
+    def test_what_changed_counts_from_the_origin_ref_of_the_base_when_local_main_is_behind_it(self):
+        """Local `main` is moved one commit behind `refs/remotes/origin/main`, which holds the upstream commit the
+        branch grew from: What changed lists the branch's own subjects and not the upstream one."""
+        self.repo.git('update-ref', 'refs/remotes/origin/main', 'main')
+        self.repo.git('branch', '-f', 'main', 'main~1')
+        self.make(self.ticket)
+        _, body = self.read(self.body_file())
+        changed = ' '.join(sections(body).get('what changed', []))
+        self.assertTrue(all(subject in changed for subject in self.SUBJECTS), changed)
+        self.assertNotIn('earlier main work on gadgets', changed)
+
+    def test_a_base_that_resolves_nowhere_is_refused_naming_what_changed_and_the_base_and_writes_no_file(self):
+        """No `refs/remotes/origin/main` and no `main`; the error is the CLI's, not git's."""
+        self.repo.git('branch', '-D', 'main')
+        result = self.run_body(self.ticket)
+        assert_cli_error(self, result, 'What changed', 'main')
+        self.assertNotIn('git log', result[2])
+        self.assertFalse(self.body_file().exists())
+
     def test_the_light_path_body_holds_no_commit_id_table_row_or_attribution_line(self):
         """AC-36: a commit of the branch carries a trailer; it stays out."""
         self.make(self.ticket)

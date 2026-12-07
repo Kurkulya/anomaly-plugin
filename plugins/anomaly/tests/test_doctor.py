@@ -174,6 +174,10 @@ class DoctorTest(unittest.TestCase):
                 _, lines, _ = self.doctor('--home', str(self.home), ANOMALY_HOST=host)
                 self.assertEqual(line in lines, printed)
                 self.assertFalse(not printed and any('old data folder' in found for found in lines))
+        with self.subTest('default_host typed with capitals'):
+            self.profile(*[f'{key}: x' for key in PROFILE_KEYS], 'default_host: Claude')
+            _, lines, _ = self.doctor('--home', str(self.home))
+            self.assertIn(line, lines)
 
     def test_exit_code_is_1_with_any_fix_line_and_0_without(self):
         """AC-9."""

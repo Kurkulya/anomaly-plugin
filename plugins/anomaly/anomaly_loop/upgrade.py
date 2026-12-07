@@ -16,7 +16,7 @@ import re
 import shutil
 import subprocess
 
-from . import paths, profile
+from . import hosts, paths, profile
 from .files import RecordError
 
 VERSION = '0.2.0'
@@ -95,7 +95,7 @@ def doctor_lines(home_option, host_option, environ):
     home, home_lines = check_home(home_option, environ)
     loaded, profile_lines = check_profile(home)
     lines += home_lines + profile_lines
-    if paths.resolve_host(host_option, environ, profile.default_host(loaded)) == 'claude':
+    if hosts.get_host(paths.resolve_host(host_option, environ, profile.default_host(loaded))).name == 'claude':
         lines.append(NOT_CHECKED)
     return lines
 

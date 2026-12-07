@@ -457,6 +457,20 @@ class MeasureDeniedHomeTest(Base):
                 code, out, err = self.measure()
                 self.assertEqual((code, out.splitlines(), err), (0, [self.SKIP], ''))
 
+    def test_a_denied_read_inside_the_scan_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: the calm route covers the home only; a denied scan is not a read-only home."""
+        os.chmod(self.home, 0o755)
+        with mock.patch('anomaly_loop.metrics.scan', side_effect=PermissionError(13, 'denied')):
+            code, out, err = self.measure()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('skipped', out)
+
+    def test_quiet_prints_no_skip_line_for_a_denied_home(self):
+        """AC-6: --quiet silences the skip line like the other skip lines."""
+        code, out, err = self.measure('--quiet')
+        self.assertEqual((code, out, err), (0, '', ''))
+
     def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
         """AC-7: errno 2 from the lock."""
         with mock.patch('anomaly_loop.metrics.file_lock', side_effect=OSError(2, 'missing')):

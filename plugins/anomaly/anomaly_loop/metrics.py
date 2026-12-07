@@ -13,6 +13,7 @@ Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessio
 `normalize_shape`, `redact`, `MAX_TRIGRAMS`, etc.) are re-exported from
 `anomaly_loop.hosts.claude.transcript`.
 """
+import contextlib
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -286,18 +287,22 @@ def run_measure(args, environ):
         raise paths.PathError(f'transcript folder not found: {projects}')
     out_path = home / METRICS_FILE
     lock_path = home / METRICS_LOCK_FILE
-    try:
-        with file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS, constants.METRICS_LOCK_STALE_SECONDS) as held:
-            if held:
-                result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
-                              cache_path=data / PROMPT_CACHE_FILE, full=args.full,
-                              now=args.now, ticket_key=profile.ticket_key_pattern(loaded),
-                              host=host_obj.name, prompt_excerpts=profile.prompt_excerpts(loaded))
-    except OSError as error:
-        if not denied.is_sandbox_denied(error):
-            raise
-        print('measure: skipped, home is read-only; the session-start hook measures')
-        return 0
+    with contextlib.ExitStack() as stack:
+        try:   # the calm route covers the home only: the probe and the lock, not the scan
+            denied.require_writable([out_path, lock_path])
+            held = stack.enter_context(file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
+                                                 constants.METRICS_LOCK_STALE_SECONDS))
+        except OSError as error:
+            if not denied.is_sandbox_denied(error):
+                raise
+            if not args.quiet:
+                print('measure: skipped, home is read-only; the session-start hook measures')
+            return 0
+        if held:
+            result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
+                          cache_path=data / PROMPT_CACHE_FILE, full=args.full,
+                          now=args.now, ticket_key=profile.ticket_key_pattern(loaded),
+                          host=host_obj.name, prompt_excerpts=profile.prompt_excerpts(loaded))
     if not held:
         if not args.quiet:
             print(f'measure: skipped, another run holds {lock_path}')

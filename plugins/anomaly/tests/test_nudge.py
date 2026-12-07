@@ -583,6 +583,9 @@ class HookOnlyFindingsTest(NudgeCase):
         cases = {
             'all three': ({}, 'user', (0, 1, 2)),
             'ANOMALY_HOME is set': ({'ANOMALY_HOME': str(self.home)}, 'user', (1, 2)),
+            'ANOMALY_HOME is the default home': ({'ANOMALY_HOME': str(fake_users['user'])}, 'user', (1,)),
+            'ANOMALY_HOME is a custom home and the option is unset':
+                ({'ANOMALY_HOME': str(self.home), 'CLAUDE_PLUGIN_OPTION_HOME': None}, 'user', (1, 2)),
             'the option is the default home': ({'CLAUDE_PLUGIN_OPTION_HOME': str(fake_users['user'])}, 'user', (1,)),
             'the option is an unfilled placeholder': ({'CLAUDE_PLUGIN_OPTION_HOME': '${user_config.home}'}, 'user', (1,)),
             'the old folder is the data folder in use': ({'CLAUDE_PLUGIN_DATA': str(self.data)}, 'user', (0, 2)),
@@ -591,7 +594,7 @@ class HookOnlyFindingsTest(NudgeCase):
         }
         for name, (changes, user, shown) in cases.items():
             with self.subTest(name):
-                environ = {**base, **changes}
+                environ = {key: value for key, value in {**base, **changes}.items() if value is not None}
                 home, source = paths.home_with_source(None, environ)
                 fake = str(self.root / user)
                 with mock.patch.dict(os.environ, {'HOME': fake, 'USERPROFILE': fake}):

@@ -184,8 +184,9 @@ for that line, and the stack lines still apply ([ADR-0074](adr/0074-a-profile-no
 - `profile explain`: the **profile overview** of the nine required keys.
 - `profile explain <key>`: the **key card** of one key.
 - `profile explain --optional`: the overview of the optional keys.
-- `--repo <dir>`: the folder the suggestions read. A `--repo` that is not a folder exits 2 with one
-  `anomaly:` line and prints nothing.
+- `--repo <dir>`: the folder the suggestions read. Without it, the working folder is used. The
+  repository that holds the folder is read; outside git, the folder is read as it is. A `--repo` that
+  is not a folder exits 2 with one `anomaly:` line and prints nothing.
 
 The overview starts with `profile: <path>`. The path is followed by `(not found: the first save makes it
 from the template)` when the file is absent, or `(cannot be read: <why>; read as empty)` for a file that
@@ -193,11 +194,12 @@ is not UTF-8. A row of column names follows, then one aligned row per key. The c
 `meaning`, `now`, `suggestion` and `skip keeps`; with `--optional` they are `key`, `meaning`, `now` and
 `default` (no `suggestion` column). `now` is the saved value (several lines are joined with `; `), `—`,
 or `— (template placeholder)`. A key with no suggestion shows `—` in `suggestion`; `glossary_file` and
-`mr_tool` show their suggestion with its reason.
+`mr_tool` show `<value> (<reason>)`, or `— (<reason>)` when there is none.
 
 The key card is labelled lines: `<key> (required|optional) — <meaning>`, `What:`, `Used by:`, then
-`Skip keeps:` (required key) or `Default:` (optional key), `Values:` or `Format:` when the key has
-them, and `Now:`. `Now:` shows the value, `not set`, or `not set (still the template placeholder <…>)`;
+`Skip keeps:` (required key) or `Default:` (optional key), `Values:` and/or `Format:` when the key has
+them, and `Now:`. `Now:` shows the value (a value of several lines shows `Now:` and one indented line
+each), `not set`, or `not set (still the template placeholder <…>)`;
 for a port key set to `none` it shows `none (keeps the core default)`. `glossary_file` and `mr_tool`
 add a `Suggestion:` line.
 
@@ -329,8 +331,8 @@ A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`
 `issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
 `adr_folder`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
-lists the core default and only this value). The value `none`, in any case and in this file only,
-puts the port on its core default with the source `override` (`ci: none` turns off a profile's CI
+lists the core default and only this value). The value `none`, in any case, here and in `profile.md` (see Profile),
+puts the port on its core default; in this file the source is `override` (`ci: none` turns off a profile's CI
 gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions`,
 `models` (`models.<host>:`) and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
 `[override]` (`implementers:` `go: agent-x` keeps the profile's other stacks), the entries left out
@@ -3302,7 +3304,8 @@ and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKI
 `anomaly:setup` shows the fence card (`preflight`), then the profile overview of the nine required
 keys (`profile explain`), then one `guess:` line for each of `commit_style`, `branch_pattern` and
 `ticket_key`, read from the repo. You reply `accept all`, `one by one` or a key name. Accept all keeps
-every value already set and saves the suggestions and guesses; one by one shows the key card
+every value already set, saves the suggestions and guesses, and for the other keys saves `none` for a
+port key and the default value for `glossary_file` and `ticket_key`, as a skip does; one by one shows the key card
 (`profile explain <key>`) before each question. A skip saves `none` for a required port key, the
 default value for `glossary_file` and `ticket_key`, and nothing for an optional key. Then it shows the
 optional overview (`profile explain --optional`), lets you pick the optional keys to set, and calls

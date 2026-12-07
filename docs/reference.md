@@ -704,17 +704,6 @@ is not a string) or `message.usage` (a `<synthetic>` entry is not counted) and `
 a `.meta.json`. Rows scanned before these fields existed lack them; `measure --full` fills them,
 but only for transcripts still on disk.
 
-`weighted` (the row total and each `tokens_by_skill` and `tokens_by_agent` bucket) is `input + 1.25 *
-cache_write + 0.05 * cache_read + 5 * output` (`WEIGHTS` in
-`plugins/anomaly/anomaly_loop/hosts/claude/transcript.py`). The cache-read weight was 0.1 before; at
-0.1 the stored values were about 33 % too high in total, because the price file puts a cache read at
-0.05 of an input token for Opus and Sonnet. `measure` computes the weighted values again, from the
-token counts a row stores, for every row written with 0.1, so old and new rows use one formula (a row
-is old when its `weighted` equals the 0.1 formula and differs from the 0.05 one; a row on 0.05 is left
-as it is, and a second run changes nothing). Each value of `model_weighted_by_agent` is scaled by new
-weighted / old weighted of that agent's bucket, so it is off by a few percent for an agent that ran on
-two models in one session ([ADR-0076](adr/0076-cache-reads-weigh-0-05-and-old-rows-are-recomputed.md)).
-
 A row also holds `cost_usd`: the list-price dollars of every API call of the session (main file
 and subagents), from `plugins/anomaly/anomaly_loop/data/prices.json` (USD per million tokens, loaded
 as `PRICES` and `LONG_PROMPT_PRICES` in `anomaly_loop/constants.py`). `total`

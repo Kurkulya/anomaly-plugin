@@ -66,7 +66,6 @@ from .hosts.claude.transcript import (
     read_results,
     read_tool_uses,
     read_user,
-    recompute_old_weight,
     redact,
     result_text,
     scan_file,
@@ -145,7 +144,7 @@ def scan(projects, out_path, state_path, cache_path, *, now, ticket_key, full=Fa
     for loaded_row in load_lines(out_path):
         normalized = normalize_row(loaded_row)
         if normalized is not None:
-            rows[(normalized['host'], normalized['session_id'])] = recompute_old_weight(normalized)
+            rows[(normalized['host'], normalized['session_id'])] = normalized
     if importer is None:
         return {'processed': 0, 'skipped': 0, 'rows': len(rows)}
     old_state = {} if full else load_json(state_path, {})

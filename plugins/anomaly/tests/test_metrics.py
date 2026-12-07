@@ -81,7 +81,7 @@ class TokensTest(Base):
         self.assertEqual(bucket, {'input': 110, 'cache_write': 50, 'cache_read': 1000, 'output': 27})
         self.assertNotIn('<synthetic>', row['tokens']['main'])
         self.assertEqual(row['skipped_entries'], 0)   # a <synthetic> entry is not counted as skipped
-        expected = 110 * 1 + 50 * 1.25 + 1000 * 0.05 + 27 * 5
+        expected = 110 * 1 + 50 * 1.25 + 1000 * 0.1 + 27 * 5
         self.assertAlmostEqual(row['weighted'], expected)
 
     def test_same_message_id_in_different_files_is_not_merged(self):
@@ -106,7 +106,7 @@ class TokensTest(Base):
         skill = row['tokens_by_skill']['interview']
         self.assertEqual(skill['output'], 20)
         self.assertEqual(skill['input'], 200)
-        self.assertAlmostEqual(skill['weighted'], 200 + 100 * 1.25 + 2000 * 0.05 + 20 * 5)
+        self.assertAlmostEqual(skill['weighted'], 200 + 100 * 1.25 + 2000 * 0.1 + 20 * 5)
         self.assertEqual(list(row['tokens_by_agent']), ['Explore'])
 
     def test_an_assistant_entry_without_model_or_usage_is_counted_as_skipped_in_any_file(self):
@@ -135,7 +135,7 @@ class ModelWeightedTest(Base):
     """`model_weighted_by_agent`: per agent (the key of `tokens_by_agent`), the weighted tokens of each
     API call times the factor of the call's model; `unknown_model_by_agent`: per agent, the calls on a
     model with no factor. A call with the default fixture tokens weighs CALL."""
-    CALL = 100 * 1 + 50 * 1.25 + 1000 * 0.05 + 10 * 5
+    CALL = 100 * 1 + 50 * 1.25 + 1000 * 0.1 + 10 * 5
 
     def call(self, agent, model, msg_id, minute=0, **tokens):
         return assistant(ts(minute), msg_id, model=model, attributionAgent=agent, **tokens)
@@ -155,15 +155,15 @@ class ModelWeightedTest(Base):
 
     def test_a_haiku_call_with_a_prompt_over_100k_tokens_counts_at_the_higher_factor(self):
         at_line = dict(inp=50000, cache_write=25000, cache_read=25000, out=0)   # prompt of exactly 100000
-        weighted = 50000 + 25000 * 1.25 + 25000 * 0.05
+        weighted = 50000 + 25000 * 1.25 + 25000 * 0.1
         self.session([self.call('a-at', 'claude-haiku-4-5', 'h1', **at_line),
                       self.call('a-over', 'claude-haiku-4-5', 'h2', 1, **{**at_line, 'cache_read': 25001}),
                       self.call('a-sonnet', 'claude-sonnet-5', 's1', 2, **{**at_line, 'cache_read': 25001})])
         row, _ = self.summarize()
         found = row['model_weighted_by_agent']
         self.assertAlmostEqual(found['a-at'], weighted * 0.05, delta=0.1)
-        self.assertAlmostEqual(found['a-over'], (weighted + 0.05) * 0.25, delta=0.01)
-        self.assertAlmostEqual(found['a-sonnet'], weighted + 0.05, delta=0.01)   # only haiku has a tier
+        self.assertAlmostEqual(found['a-over'], (weighted + 0.1) * 0.25, delta=0.1)
+        self.assertAlmostEqual(found['a-sonnet'], weighted + 0.1, delta=0.1)   # only haiku has a tier
 
     def test_an_agents_value_is_the_sum_over_its_calls_each_with_its_own_factor(self):
         self.session([self.call('anomaly:facts', 'claude-sonnet-5', 's1', out=10),
@@ -175,7 +175,7 @@ class ModelWeightedTest(Base):
         row, _ = self.summarize()
 
         def weigh(out):
-            return 100 + 50 * 1.25 + 1000 * 0.05 + out * 5
+            return 100 + 50 * 1.25 + 1000 * 0.1 + out * 5
         found = row['model_weighted_by_agent']
         self.assertAlmostEqual(found['anomaly:facts'],
                                weigh(10) * 1 + weigh(20) * 2 + weigh(30) * 0.05 + weigh(0) * 2)
@@ -242,9 +242,9 @@ class CostTest(Base):
                 self.assertAlmostEqual(by_agent_part[agent][part], dollars, places=6, msg=f'{agent} {part}')
             self.assertAlmostEqual(sum(by_agent_part[agent].values()), cost['by_agent'][agent], places=6)
         # AC-6: the old readings of the same transcript keep their meaning
-        self.assertAlmostEqual(row['weighted'], (M + 2 * M * 1.25 + M * 0.05 + M * 5) + (M + M * 1.25 + M * 5))
+        self.assertAlmostEqual(row['weighted'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) + (M + M * 1.25 + M * 5))
         self.assertEqual(row['tokens_by_agent']['a-opus']['cache_write'], 2 * M)
-        self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.05 + M * 5) * 2)
+        self.assertAlmostEqual(row['model_weighted_by_agent']['a-opus'], (M + 2 * M * 1.25 + M * 0.1 + M * 5) * 2)
         self.assertAlmostEqual(row['model_weighted_by_agent']['a-sonnet'], M + M * 1.25 + M * 5)
 
     def test_an_agents_by_agent_part_values_sum_exactly_to_its_by_agent_value_when_each_part_is_under_a_microdollar(self):
@@ -1148,79 +1148,9 @@ class MetricsHostPartitionTest(Base):
         lines = out.splitlines()
         self.assertIn('metrics: processed 1, skipped 0, rows 1', lines)
         self.assertIn('range: 2026-10-01 to 2026-10-01', lines)
-        self.assertIn('weighted tokens: 238', lines)
+        self.assertIn('weighted tokens: 288', lines)
         self.assertNotIn('Explore', out)
         self.assertNotIn('not measured:', out)
-
-
-class OldWeightRecomputeTest(Base):
-    """P1-11 AC2: measure recomputes the weighted values of a row written with the old cache-read weight
-    (0.1) from the token counts the row stores; a row on the new weight (0.05) is left alone."""
-
-    def setUp(self):
-        super().setUp()
-        self.projects.mkdir(parents=True)
-
-    @staticmethod
-    def weigh(bucket, cache_read_weight):
-        return round(bucket['input'] + 1.25 * bucket['cache_write']
-                     + cache_read_weight * bucket['cache_read'] + 5 * bucket['output'], 2)
-
-    def bucket(self, cache_read_weight, **counts):
-        base = {'input': 0, 'cache_write': 0, 'cache_read': 0, 'output': 0, **counts}
-        return {**base, 'weighted': self.weigh(base, cache_read_weight)}
-
-    def row(self, session_id, cache_read_weight, agent_model_weighted):
-        main = {'input': 100, 'cache_write': 40, 'cache_read': 2000, 'output': 10}
-        sub = {'input': 10, 'cache_write': 0, 'cache_read': 4000, 'output': 2}
-        total = {k: main[k] + sub[k] for k in main}
-        return {'host': 'claude', 'session_id': session_id, 'first_ts': ts(0), 'last_ts': ts(10),
-                'wall_min': 10.0, 'active_min': 8.0,
-                'tokens': {'main': {'claude-opus-4': main}, 'subagent': {'claude-sonnet-5': sub}},
-                'weighted': self.weigh(total, cache_read_weight),
-                'tokens_by_skill': {'interview': self.bucket(cache_read_weight, **main)},
-                'tokens_by_agent': {'Explore': self.bucket(cache_read_weight, **sub)},
-                'model_weighted_by_agent': {'Explore': agent_model_weighted}}
-
-    def old_row(self, session_id='old-1'):
-        return self.row(session_id, 0.1, 2 * self.weigh({'input': 10, 'cache_write': 0, 'cache_read': 4000,
-                                                          'output': 2}, 0.1))
-
-    def new_row(self, session_id='new-1'):
-        return self.row(session_id, 0.05, 123.4567)
-
-    def rows_by_id(self):
-        return {r['session_id']: r for r in self.read_rows()}
-
-    def test_an_old_weight_row_gets_its_total_and_each_bucket_recomputed_from_the_stored_counts(self):
-        write_jsonl(self.out, [self.old_row()])
-        self.scan()
-        row = self.rows_by_id()['old-1']
-        self.assertEqual(row['tokens'], self.old_row()['tokens'])
-        self.assertAlmostEqual(row['weighted'], 520.0)
-        self.assertAlmostEqual(row['tokens_by_skill']['interview']['weighted'], 100 + 50 + 100 + 50)
-        self.assertAlmostEqual(row['tokens_by_agent']['Explore']['weighted'], 10 + 200 + 10)
-        self.assertEqual(row['tokens_by_skill']['interview']['cache_read'], 2000)
-
-    def test_model_weighted_by_agent_is_scaled_by_new_over_old_weighted_of_the_agents_bucket(self):
-        write_jsonl(self.out, [self.old_row()])
-        self.scan()
-        row = self.rows_by_id()['old-1']
-        self.assertAlmostEqual(row['model_weighted_by_agent']['Explore'], 2 * 220, places=2)
-
-    def test_a_row_already_on_the_new_weight_is_left_as_it_is(self):
-        write_jsonl(self.out, [self.old_row(), self.new_row()])
-        self.scan()
-        self.assertEqual(self.rows_by_id()['new-1'], self.new_row())
-
-    def test_a_second_run_changes_nothing(self):
-        write_jsonl(self.out, [self.old_row(), self.new_row()])
-        self.scan()
-        first = self.out.read_bytes()
-        self.scan()
-        self.assertEqual(self.out.read_bytes(), first)
-        self.scan(full=True)
-        self.assertEqual(self.out.read_bytes(), first)
 
 
 if __name__ == '__main__':

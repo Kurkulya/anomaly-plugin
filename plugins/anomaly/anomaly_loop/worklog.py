@@ -224,11 +224,25 @@ def run_add(args, environ):
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode)
+    target = home / records.WORK_UNITS_FILE
+    made = not target.exists()
+    try:
+        files.append_lines(target, [])   # probe before the marker: a denied home leaves no marker
+        if made:
+            target.unlink()   # the probe only opens the file; the record write makes it
+    except OSError as error:
+        if denied.is_sandbox_denied(error):
+            denied.saved_later(error, 'work unit', [record])
+            return 0
     if started is not None:
         # the marker first: if it fails nothing is written and the start stays; if the home write fails
         # after it the start is lost and a retry warns, but the durable file never gets a line twice
         files.append_line(start_path, {**key, 'consumed': ended})
-    path = records.append_work_unit(home, record)
+    try:
+        path = records.append_work_unit(home, record)
+    except OSError as error:
+        denied.saved_later(error, 'work unit', [record])
+        return 0
     print(f'work unit: {args.feature} {args.stage}')
     print(observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): log work unit {args.feature} {args.stage}'))
     if started is None:

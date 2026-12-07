@@ -28,7 +28,7 @@ VERSION_TABLE = {
 
 DASH = '—'
 MIN_PYTHON = (3, 13)
-PYTHON_TIMEOUT = 10   # seconds `python --version` may take before python counts as not answering
+PYTHON_TIMEOUT = 3   # seconds `python --version` may take; keep below the SessionStart hook timeout in hooks/hooks.json
 PYTHON_VERSION = re.compile(r'Python\s+((\d+)\.(\d+)\S*)')
 VERSION_TEXT = re.compile(r'\d+\.\d+\.\d+')
 INSTALL_PYTHON = f'install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later as python'

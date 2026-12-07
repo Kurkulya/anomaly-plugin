@@ -799,6 +799,11 @@ class HookFileTest(unittest.TestCase):
         manifest = json.loads(PLUGIN_FILE.read_text(encoding='utf-8'))
         self.assertNotIn('hooks', manifest)
 
+    def test_the_python_probe_of_doctor_times_out_before_the_session_start_nudge_hook_does(self):
+        """The host kills the nudge hook at its timeout; a probe as long would lose the one-time upgrade notice."""
+        nudge_hook = self.config['hooks']['SessionStart'][0]['hooks'][0]
+        self.assertLess(upgrade.PYTHON_TIMEOUT, nudge_hook['timeout'])
+
 
 if __name__ == '__main__':
     unittest.main()

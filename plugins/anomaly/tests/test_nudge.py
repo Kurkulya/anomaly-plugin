@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -134,6 +135,19 @@ class NudgeLineTest(NudgeCase):
         self.assertIsNone(self.line(TUESDAY))
 
 
+PINNED_VERSION = '0.2.0'
+PINNED_TABLE = {'0.1.0': 'first-entry', '0.2.0': 'pinned-entry'}
+PINNED_HEAD = f'anomaly: updated to {PINNED_VERSION}. Changes since 0.1.0: pinned-entry.'
+
+
+def pinned_table():
+    """A fixed version and table, so the expected notice text does not change with each release."""
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(upgrade, 'VERSION', PINNED_VERSION))
+    stack.enter_context(mock.patch.object(upgrade, 'VERSION_TABLE', PINNED_TABLE))
+    return stack
+
+
 class UpgradeNoticeTest(unittest.TestCase):
     """AC-15 to AC-19, AC-23 (D-12, D-29): the marker logic and the notice text as pure functions."""
     TABLE = {'0.1.0': 'first-entry', '0.1.5': 'second-entry', '0.2.0': 'third-entry', '0.3.0': 'fourth-entry'}
@@ -190,7 +204,7 @@ class UpgradeNoticeTest(unittest.TestCase):
 
     def test_the_tail_counts_the_problems_says_none_found_or_is_absent_with_only_hook_only_findings(self):
         """AC-19."""
-        head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
+        head = PINNED_HEAD
         cases = {
             'one': ((1, ()), f'{head} 1 problem on this install: run "anomaly doctor".'),
             'many': ((3, ()), f'{head} 3 problems on this install: run "anomaly doctor".'),
@@ -199,7 +213,7 @@ class UpgradeNoticeTest(unittest.TestCase):
             'problems and hook-only': ((1, ('first.',)), f'{head} 1 problem on this install: run "anomaly doctor". first.'),
         }
         for name, ((problems, hook_only), expected) in cases.items():
-            with self.subTest(name):
+            with self.subTest(name), pinned_table():
                 self.assertEqual(upgrade.notice_line('0.1.0', problems, hook_only), expected)
 
     def test_an_unreadable_marker_or_one_that_is_not_a_version_counts_as_no_marker(self):
@@ -403,24 +417,23 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
 
     DOCTOR_LINES = [f'version: {upgrade.VERSION}', 'fix: one', 'fix: two', 'not checked: the home option']
-    NOTICE = (f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}. '
-              '2 problems on this install: run "anomaly doctor".')
+    NOTICE = f'{PINNED_HEAD} 2 problems on this install: run "anomaly doctor".'
 
     def test_a_new_version_prints_the_notice_with_the_count_of_fix_lines_and_saves_the_marker(self):
         """AC-15: the whole systemMessage once; only the fix: lines of doctor are counted."""
         self.version_marker.write_text('0.1.0\n', encoding='utf-8')
-        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+        with pinned_table(), mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
             code, out, err = self.run_nudge()
             self.assertEqual((code, err), (0, ''))
             self.assertEqual(json.loads(out), {'systemMessage': self.NOTICE})
-            self.assertEqual(self.version_marker.read_text(encoding='utf-8').strip(), upgrade.VERSION)
+            self.assertEqual(self.version_marker.read_text(encoding='utf-8').strip(), PINNED_VERSION)
             self.assertEqual(self.run_nudge(), (0, '', ''))
 
     def test_a_marker_that_cannot_be_written_still_prints_the_notice_and_exits_0(self):
         """AC-23: a folder in the marker's place."""
         self.version_marker.unlink()
         self.version_marker.mkdir()
-        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+        with pinned_table(), mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
             code, out, err = self.run_nudge()
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out), {'systemMessage': self.NOTICE})
@@ -468,10 +481,11 @@ class NudgeCommandTest(NudgeCase):
     def test_the_notice_adds_the_hook_only_sentences_after_its_head_with_no_count_tail(self):
         """AC-20, D-21: home split (no export), old data folder and stray records; D-21: no tail."""
         self.version_marker.write_text('0.1.0\n', encoding='utf-8')
-        (code, out, err), sentences = self.hook_only_run()
+        with pinned_table():
+            (code, out, err), sentences = self.hook_only_run()
         self.assertEqual((code, err), (0, ''))
         message = json.loads(out)['systemMessage']
-        head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
+        head = PINNED_HEAD
         self.assertTrue(message.startswith(head))
         self.assertNotIn('problem', message)
         positions = [message.find(sentence) for sentence in sentences]
@@ -748,9 +762,8 @@ class BackfillLineTest(NudgeCase):
         self.add('big', 2, 2)
         self.transcript('a/b')
         self.version_marker.write_text('0.1.0\n', encoding='utf-8')
-        notice = (f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: '
-                  f'{upgrade.VERSION_TABLE[upgrade.VERSION]}. 1 problem on this install: run "anomaly doctor".')
-        with mock.patch.object(upgrade, 'doctor_lines', return_value=['fix: one']):
+        notice = f'{PINNED_HEAD} 1 problem on this install: run "anomaly doctor".'
+        with pinned_table(), mock.patch.object(upgrade, 'doctor_lines', return_value=['fix: one']):
             self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} {notice} '
                                              f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
 

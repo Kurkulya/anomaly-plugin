@@ -57,8 +57,8 @@ import uuid
 
 from . import addenda, denied, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
-                        SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS, WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE,
-                        WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
+                        SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
+                        WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
 LABEL = 'worklog'

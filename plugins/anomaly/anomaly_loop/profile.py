@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter
-from .constants import BUILD_SKILLS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, GLOSSARY_FILE_CORE, MR_LINES_DEFAULT, PORTS, PROFILE_FILE
+from .constants import (BUILD_SKILLS, CI_ADAPTERS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, GLOSSARY_FILE_CORE,
+                        MR_ADAPTERS, MR_LINES_DEFAULT, PORTS, PROFILE_FILE)
 from .files import RecordError, read_input
+from .paths import DEFAULT_HOST
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
@@ -265,7 +267,7 @@ KEY_CARDS = {
     'mr_tool': KeyCard(
         'the tool that opens merge requests',
         'An MR is a merge request. This tool opens and updates it. Without it, the MR body is only printed.',
-        'The ship skill and the mr command.', PORT_DEFAULTS['mr_tool'], values='gh or glab'),
+        'The ship skill and the mr command.', PORT_DEFAULTS['mr_tool'], values=' or '.join(sorted(MR_ADAPTERS))),
     'verify_ui': KeyCard(
         'the tool that checks a user interface',
         'A skill or tool that walks through the screens a ticket changes.',
@@ -285,7 +287,7 @@ KEY_CARDS = {
     'default_host': KeyCard(
         'the AI host used when none is named',
         'A host is the AI program that runs the skills. This key picks one when no flag or variable names it.',
-        'Every command, to choose the host.', 'claude',
+        'Every command, to choose the host.', DEFAULT_HOST,
         values=', '.join(DEFAULT_HOST_VALUES[:-1]) + ' or ' + DEFAULT_HOST_VALUES[-1]),
     'test_writers': KeyCard(
         'the agent that writes acceptance tests, per stack',
@@ -307,17 +309,14 @@ KEY_CARDS = {
         'The interview, specify and build skills.', PORT_DEFAULTS['gather'], format=BY_NAMES),
     'ci': KeyCard(
         'the tool that watches CI',
-        'The tool that watches the CI pipeline of a commit and reads its logs. The only value today is glab.',
+        'The tool that watches the CI pipeline of a commit and reads its logs. '
+        f'The only value today is {" or ".join(sorted(CI_ADAPTERS))}.',
         'The ci command and the ship skill.', PORT_DEFAULTS['ci']),
     'feedback': KeyCard(
         'the tool that shows the explore result',
         'A tool or command that shows how the built work behaves, such as an emulator or curl.',
         'The explore skill.', PORT_DEFAULTS['feedback']),
-    'models': KeyCard(
-        'the model for each role (host claude)',
-        'A role is one kind of work an agent does, such as review. This key sets its model. The same as `models.claude`.',
-        'The ports command and every skill that starts an agent, to pick its model.', CORE_MODELS,
-        format='one `role: model` or `role: model effort` per line; a save replaces every line'),
+    'models': models_card('claude'),
     **{f'models.{host}': models_card(host) for host in DEFAULT_HOST_VALUES},
     'user_stops': KeyCard(
         'the user stops set to auto or ask',

@@ -129,6 +129,12 @@ class SourceOfNamesTest(SessionNameCase):
                 self.write(bash(1, command, f'asking: a\n{name_line(BUILD)}\n'))
                 self.assertEqual(self.hook(self.stdin(None)), self.printed(BUILD))
 
+    def test_a_tool_result_with_an_unhashable_tool_use_id_is_skipped(self):
+        """AC-18: a `tool_use_id` that is a list does not stop a later naming call."""
+        bad = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': ['x'], 'content': 'y'}]}}
+        self.write([bad], bash(1, START, f'asking: a\n{name_line(BUILD)}\n'))
+        self.assertEqual(self.hook(self.stdin(None)), self.printed(BUILD))
+
     def test_a_name_line_of_another_command_or_inside_a_longer_line_has_no_effect(self):
         """AC-17: a `cat` or `grep` of the docs, a partial line, and a counted call's name after them."""
         for label, command, text in (

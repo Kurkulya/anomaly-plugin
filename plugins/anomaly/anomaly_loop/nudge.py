@@ -1,6 +1,8 @@
 """The weekly nudge: one line for the user, in the first session of an ISO week, when something needs them.
 At every start, before that line, it adds the backfill line from the status in home (backfill.nudge_text),
-joined by one space in the one message; a status that cannot be read adds nothing.
+joined by one space in the one message; a status that cannot be read adds nothing. Between the two, on a host with
+hooks, it adds the upgrade notice (upgrade.claim_version, upgrade.notice_line) on the first start of a new version;
+its marker LAST_SEEN_VERSION_FILE sits in the data folder beside the week marker, a separate line from the weekly one.
 
 The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
@@ -20,9 +22,9 @@ from hook stdin JSON via `additionalContext` without adding plain stdout to the 
 import json
 import sys
 
-from . import digest, hosts, paths, profile, records, trends
+from . import digest, hosts, paths, profile, records, trends, upgrade
 from .hosts.claude import backfill, session_name
-from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
+from .constants import LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
 
@@ -68,7 +70,7 @@ def nudge_line(context, marker):
 
 def register(commands, common):
     command = commands.add_parser('nudge', parents=[common, digest.folder_options()],
-                                  help='print the backfill line and the once-a-week reminder as a user-only message (for the hook)')
+                                  help='print the backfill line, the upgrade notice and the once-a-week reminder as a user-only message (for the hook)')
     command.set_defaults(handler=run_nudge)
     title = commands.add_parser('session-name', parents=[common],
                                 help='the UserPromptSubmit hook: print the session title the transcript wants '
@@ -130,7 +132,7 @@ def run_session_name(args, environ):
 
 
 def run_nudge(args, environ):
-    home = paths.resolve_home(args.home, environ)
+    home, home_source = paths.home_with_source(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
     context = digest.context_from_args(args, environ, data=data)
     weekly = nudge_line(context, data / NUDGE_MARKER_FILE)
@@ -138,9 +140,17 @@ def run_nudge(args, environ):
         failed_line = backfill.nudge_text(backfill.load_status(home))
     except OSError:
         failed_line = None
-    line = ' '.join(filter(None, (failed_line, weekly)))
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
+    notice = None
+    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
+    if host.hooks is not None:
+        last_seen = upgrade.claim_version(data / LAST_SEEN_VERSION_FILE, context.profile.exists)
+        if last_seen is not None:
+            problems = upgrade.problem_count(upgrade.doctor_lines(args.home, args.host, environ))
+            hook_only = host.hooks.hook_only_findings(environ, home, home_source, home_exported, data)
+            notice = upgrade.notice_line(last_seen, problems, hook_only)
+    line = ' '.join(filter(None, (failed_line, notice, weekly)))
     if host.hooks is not None:
         payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
         if payload:

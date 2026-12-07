@@ -92,8 +92,8 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 
 | Where / Flag | Precedence | Default |
 |---|---|---|
-| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -111,7 +111,7 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
 1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
-2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters and `start_notes(stage)` (populated on `claude` in `hosts/claude/hooks.py`).
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
 3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
 5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay` (populated on `claude` in `hosts/claude/replay.py`).
@@ -985,13 +985,27 @@ records it could not rebuild — run backfill --status` (`<m>` counts only the f
 nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
+On a host with hooks it then adds the upgrade notice, once per new version: it reads the last seen version in
+`last-seen-version` in the data folder and saves `VERSION` there. With an older last seen version the line is
+`anomaly: updated to <VERSION>. Changes since <last seen>: <changes>.` (the version table entries newer than the last
+seen version, oldest first, joined by `; `), then `<n> problems on this install: run "anomaly doctor".` (`1 problem` for one;
+the `fix:` lines of `doctor`, counted, not printed) or `No problems found on this install.`; with no `fix:` line and at
+least one hook-only sentence the tail is dropped. After the tail come the hook-only sentences, one per finding, each
+present one space apart: the plugin home option split from the home the skills use, an old data folder that still holds
+files, and a default home that also holds records. Only the hook process sees the plugin variables, so `doctor` never
+prints them; their conditions and exact texts are in `hook_only_findings` in
+[`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py), and a check that cannot read the disk gives no
+sentence. A marker that is missing,
+cannot be read or is not a version counts as absent: with a `profile.md` in home the notice says `Changes since 0.1.0:`, without one
+nothing prints. The same or a newer last seen version prints nothing, and a newer one is replaced by `VERSION`. A marker
+that cannot be written still prints the notice. A host with no hooks prints no notice and saves no marker.
 It uses no model: `nudge` delegates formatting to `host.hooks.session_start(line, stdin_text)` when
 the active host defines `hooks` (`hosts/claude/hooks.py`). On `claude`, it emits a single JSON object
-combining `systemMessage` (the backfill line, then one space, then the weekly line, when both exist; shown to you and not added to the model's
+combining `systemMessage` (the backfill line, the upgrade notice, then the weekly line, each present one space apart; shown to you and not added to the model's
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` (or OS defaults), and starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file, so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all five `command` values (the nudge,
 the `measure` and `backfill` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
 
@@ -2888,7 +2902,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:21-25` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:24-28` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names
@@ -2995,6 +3009,32 @@ once at its start and passes the card in each runner brief, the runner passes it
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
 returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
+`preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). `preflight` output goes into agent briefs, so it holds no `doctor` line.
+
+### doctor
+
+```
+anomaly doctor [--home <dir>] [--data <dir>] [--host <host>]
+anomaly --version
+```
+
+`anomaly --version` prints `anomaly <VERSION>` and exits 0. `VERSION` is a constant in
+[`upgrade.py`](../plugins/anomaly/anomaly_loop/upgrade.py) that a test keeps equal to the `plugin.json` version
+([ADR-0072](adr/0072-upgrade-notice-and-doctor.md)); the same file holds `VERSION_TABLE`, the short text of what each version changed that the upgrade notice
+joins (see [The weekly nudge](#the-weekly-nudge)).
+
+`doctor` checks the install and saves no file. It prints one line per check, in this order, and runs none of the
+`preflight` checks (write probes, tools, deny rules):
+
+- `version: <VERSION>`
+- the `python` found on `PATH`, one of: `ok: python <ver> at <path>`; `fix: python <ver> at <path> is older than 3.13 — install Python 3.13 or later as python`; `fix: python not found on PATH — install Python 3.13 or later as python`; `fix: python at <path> did not answer --version — install Python 3.13 or later as python` (a timeout, a failure or no version in the output)
+- `ok: home <path> (from: <source>)`, where `<source>` is the first that is set of `--home`, `ANOMALY_HOME`, `plugin option` (`CLAUDE_PLUGIN_OPTION_HOME`), else `default` (`paths.home_with_source`)
+- the `profile.md` in that home, one of: `fix: no profile.md at <path> — run /anomaly:setup`; `fix: profile.md at <path> cannot be read: <why> — fix or replace the file` (printed alone); `fix: profile.md has keys anomaly no longer reads: <keys> — delete them from <path>` and `fix: profile.md misses keys: <keys> — run /anomaly:setup` (either, or both, one per case); `ok: profile.md keys` when neither applies
+- `not checked: home option, old data folder — only the session-start hook sees them`, on the `claude` host only
+
+The exit code is 1 when any `fix:` line printed, else 0 (`problem_count`). The same count is the `<n> problems` of the
+upgrade notice. The checks are in `doctor_lines`, `check_python`, `check_home` and `check_profile` in
+[`upgrade.py`](../plugins/anomaly/anomaly_loop/upgrade.py).
 
 ### Denied writes
 
@@ -3056,7 +3096,7 @@ its name.
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
-- `nudge`: print the backfill line and the once-a-week reminder as a user-only message (for the hook)
+- `nudge`: print the backfill line, the upgrade notice and the once-a-week reminder as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
@@ -3082,6 +3122,7 @@ its name.
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
+- `doctor`: check the install: version, python, home and profile.md keys, saving no file; the sandbox fence card is `preflight`
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

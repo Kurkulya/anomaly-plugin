@@ -20,6 +20,7 @@ OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 
                  'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
                  'models.cursor', 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines',
                  'prompt_excerpts', 'session_names')
+KNOWN_KEYS = PROFILE_KEYS + OPTIONAL_KEYS
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
 
@@ -78,15 +79,20 @@ class Profile:
         return ['ticket_key'] if is_set(value) and compile_ticket_key(value) is None else []
 
 
+def read_profile(home):
+    """The profile read from <home>/profile.md; OSError (no file, no access) and RecordError (not UTF-8) propagate."""
+    path = Path(home) / PROFILE_FILE
+    return Profile(values=parse_profile(read_input(path)), exists=True, path=path)
+
+
 def load_profile(home):
     path = Path(home) / PROFILE_FILE
     try:
-        text = read_input(path)
+        return read_profile(home)
     except OSError:
         return Profile(values={}, exists=False, path=path)
     except RecordError as error:
         return Profile(values={}, exists=True, path=path, unreadable=str(error))
-    return Profile(values=parse_profile(text), exists=True, path=path)
 
 
 def ticket_key_pattern(profile):
@@ -150,8 +156,8 @@ def check_setting(key, value):
     outside PROFILE_KEYS and OPTIONAL_KEYS, a value `load` reads as missing (is_set), a `ticket_key` that is not
     a regular expression, a `prompt_excerpts` or `session_names` other than `on` or `off`, a `default_host` outside the known host
     names, or a value line that is `---` or starts with `#`."""
-    if key not in PROFILE_KEYS + OPTIONAL_KEYS:
-        raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(PROFILE_KEYS + OPTIONAL_KEYS))
+    if key not in KNOWN_KEYS:
+        raise RecordError(f'profile set: unknown key {key}; the keys are ' + ', '.join(KNOWN_KEYS))
     value = value.strip()
     unquoted = frontmatter.strip_quotes(value).strip()
     if not is_set(value) or not is_set(unquoted):

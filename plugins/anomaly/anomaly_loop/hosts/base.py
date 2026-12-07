@@ -44,6 +44,15 @@ class HooksSpec:
         """Return host-specific guidance lines printed by `worklog start`."""
         return ()
 
+    def session_env(self, environ: Any) -> bool:
+        """Write the host's session environment at SessionStart; True when something was written."""
+        return False
+
+    def hook_only_findings(self, environ: Any, home: Any, home_source: str, home_exported: bool,
+                           data: Any) -> tuple[str, ...]:
+        """Sentences for the upgrade notice that only the hook process can find; none by default."""
+        return ()
+
 
 @runtime_checkable
 class TranscriptImporter(Protocol):

@@ -38,6 +38,8 @@ Without that entry the plugin still works. A write to home that the sandbox deni
 
 On native Windows, Claude Code runs commands unsandboxed, so this block does not show there.
 
+If you set the plugin `home` option to a custom folder, Claude Code gives it only to hooks. The session-start hook exports it as `ANOMALY_HOME` for later Bash calls, so skills use the same folder; the `home` row of the [Configuration](reference.md#configuration) table and [ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md) say when it does not. After an update, the first session shows an upgrade notice, and [`anomaly doctor`](reference.md#doctor) checks the install on demand.
+
 ## The profile and `/anomaly:setup`
 
 The profile is `<home>/profile.md`. It holds the facts about your environment: tracker, ticket key, branch pattern, merge request tool and models. [The template](../plugins/anomaly/templates/profile.md) explains each key.

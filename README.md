@@ -50,7 +50,13 @@ from `main` only after a release raises that field. Or turn on auto-update for t
 under `/plugin`; it is off by default.
 
 Then start a new session and confirm the installed version: `claude plugin list` shows it as the
-`Version` of `anomaly@anomaly-local`.
+`Version` of `anomaly@anomaly-local`. `anomaly --version` prints the running version too.
+
+On the first start of a new version the session-start hook shows one upgrade notice: what changed since the last
+version it saw and how many problems `anomaly doctor` finds on this install. Run `anomaly doctor` at any time to check
+the install (version, `python`, home folder, profile keys); it only reports and never edits a file. A custom `home`
+option reaches skills through an export by the hook ([ADR-0071](docs/adr/0071-session-start-hook-exports-anomaly-home.md)).
+See [doctor](docs/reference.md#doctor) and [The weekly nudge](docs/reference.md#the-weekly-nudge) for the lines and the rules.
 
 To install a tagged release, add the marketplace pinned to the tag with `claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases are signed git tags, the first is `v0.1.0`, and [CHANGELOG.md](CHANGELOG.md) lists what each one changed. CI signs each new release tag with a release-only key, and `.github/allowed_signers` holds the public half of every key that signed a release; to check one, run `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v <tag>`.
 

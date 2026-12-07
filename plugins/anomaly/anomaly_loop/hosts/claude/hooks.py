@@ -1,10 +1,13 @@
 """Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
+from pathlib import Path
+import shlex
 from typing import Any
 
 from ..base import HooksSpec
 
+ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
@@ -89,6 +92,84 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
     return payload
 
 
+def export_home(environ: Any) -> bool:
+    """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0071).
+
+    Writes only when the plugin option `home` is set, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set.
+    Returns True when the line was written; a failed write returns False and raises nothing.
+    """
+    from ... import paths
+    option_home = paths.first_value(environ.get(paths.HOME_ENV))
+    env_file = paths.first_value(environ.get(ENV_FILE_ENV))
+    if option_home is None or env_file is None or paths.first_value(environ.get(paths.ANOMALY_HOME_ENV)):
+        return False
+    try:
+        line = f'export {paths.ANOMALY_HOME_ENV}={shlex.quote(option_home)}\n'.encode('utf-8')
+        with open(env_file, 'a+b') as handle:
+            if handle.seek(0, 2) > 0:
+                handle.seek(-1, 2)
+                if handle.read(1) != b'\n':
+                    line = b'\n' + line   # a last line without a newline would join the export line
+            handle.write(line)
+    except (OSError, UnicodeError):
+        return False
+    return True
+
+
+def _home_split(home: Any, home_source: str, default_home: Any, home_exported: bool) -> str | None:
+    from ... import paths
+    if home_source != paths.PLUGIN_OPTION_SOURCE or home_exported or Path(home).resolve() == default_home.resolve():
+        return None
+    return (f'The plugin home option is {home} but skills use {default_home}: '
+            f'set {paths.ANOMALY_HOME_ENV}={home} in the env block of Claude Code settings.')
+
+
+def _old_data_folder(environ: Any, data: Any) -> str | None:
+    from ... import paths
+    value = paths.first_value(environ.get(paths.DATA_ENV))
+    if value is None:
+        return None
+    old_data = paths.expand(value)
+    if not old_data.is_dir() or old_data.resolve() == Path(data).resolve():
+        return None
+    if not any(entry.is_file() for entry in old_data.rglob('*')):
+        return None
+    return f'Old data folder {old_data} is no longer read: delete it when you like.'
+
+
+def _stray_records(home: Any, default_home: Any) -> str | None:
+    from ... import constants
+    if Path(home).resolve() == default_home.resolve():
+        return None
+    holds = ((default_home / constants.WORK_UNITS_FILE).is_file(), (default_home / constants.LENSES_FILE).is_file(),
+             (default_home / constants.ANOMALIES_DIR).is_dir(), (default_home / constants.IDEAS_DIR).is_dir())
+    if not any(holds):
+        return None
+    return (f'{default_home} also holds anomaly records (written by v0.2.0 skills): '
+            f'move them to {home} by hand if you want them counted.')
+
+
+def hook_only_findings(environ: Any, home: Any, home_source: str, home_exported: bool,
+                       data: Any) -> tuple[str, ...]:
+    """The hook-only sentences of the upgrade notice (AC-20, D-21): home split, old data folder, stray records.
+
+    `home`, `home_source` (`paths.home_with_source`) and `data` are those the `nudge` run resolved. Only the hook
+    process sees the plugin variables, so `doctor` never shows these (D-21). A check that cannot read the disk
+    gives no sentence; nothing here raises (a hook never blocks a start)."""
+    from ... import paths
+    default_home = paths.home_with_source(None, {})[0]
+    sentences = []
+    for check in (lambda: _home_split(home, home_source, default_home, home_exported),
+                  lambda: _old_data_folder(environ, data), lambda: _stray_records(home, default_home)):
+        try:
+            sentence = check()
+        except OSError:
+            continue
+        if sentence:
+            sentences.append(sentence)
+    return tuple(sentences)
+
+
 def start_notes(stage: str) -> tuple[str, ...]:
     """Return Claude-specific start notes for `stage` (`build`, `review`, or `conduct`), or `()` otherwise."""
     return START_NOTES_BY_STAGE.get(stage, ())
@@ -111,6 +192,13 @@ class ClaudeHooks(HooksSpec):
 
     def start_notes(self, stage: str) -> tuple[str, ...]:
         return start_notes(stage)
+
+    def session_env(self, environ: Any) -> bool:
+        return export_home(environ)
+
+    def hook_only_findings(self, environ: Any, home: Any, home_source: str, home_exported: bool,
+                           data: Any) -> tuple[str, ...]:
+        return hook_only_findings(environ, home, home_source, home_exported, data)
 
 
 HOOKS = ClaudeHooks()

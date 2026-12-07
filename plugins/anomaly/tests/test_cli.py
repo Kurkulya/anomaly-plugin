@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, worklog
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -668,6 +668,14 @@ class CliTest(unittest.TestCase):
         with mock.patch.object(sys, 'stdout', piped), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(['no-such-command']), 2)
         self.assertEqual(piped.encoding, 'utf-8')
+
+    def test_version_flag_prints_the_version_and_exits_zero_without_a_subcommand(self):
+        """AC-1 (D-24): `main` handles `--version` before the required-subcommand parser."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(['--version'], environ={})
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), f'anomaly {upgrade.VERSION}\n')
 
     def test_durable_output_goes_to_home_and_throwaway_state_to_data(self):
         code, _, _ = self.measure()

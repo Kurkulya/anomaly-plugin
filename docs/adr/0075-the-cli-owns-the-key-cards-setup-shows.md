@@ -34,6 +34,7 @@ The card mixes fixed text with values code computes (current value, core default
 - [ ] The template comments and the reference Meaning column stay as short second copies that can drift from the table. Owner: VK · revisit 2027-03-07.
 - [ ] One person's run is the only proof of "understood"; no second host is run. Owner: VK · revisit 2027-03-07.
 - [ ] "Accept all" can save a labelled guess the user did not read. Owner: VK · revisit 2027-03-07.
+- [ ] Suggestion detection does not recognise a self-hosted GitLab (or other self-hosted MR tool) origin, so it gives no `mr_tool` suggestion there. Owner: VK · revisit 2027-03-07.
 
 ## Revisit
 

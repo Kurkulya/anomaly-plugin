@@ -555,6 +555,11 @@ class ProfileExplainTest(unittest.TestCase):
             self.assertEqual(self.label_line(self.card('mr_tool'), 'Suggestion:'),
                              f'Suggestion: none {self.DASH} (no git repository)')
 
+    def test_an_origin_host_with_a_control_character_is_not_printed(self):
+        repo = self.git_repo('odd-host', 'ssh://git@exa\x1bmple.invalid/owner/demo.git')
+        line = self.label_line(self.card('mr_tool', repo.root), 'Suggestion:')
+        self.assertEqual(line, f'Suggestion: none {self.DASH} (origin host cannot be read)')
+
     def test_only_the_glossary_file_and_mr_tool_cards_print_a_suggestion(self):
         """AC-11 (D-14)."""
         for key in profile.KNOWN_KEYS:
@@ -616,7 +621,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.PROFILE_KEYS)
         now = {'tracker': 'a board', 'glossary_file': 'GLOSSARY.md', 'ticket_key': 'none-given-yet',
                'implementers': 'web: agent-one; ios: agent-two', 'mr_tool': f'{self.DASH} (template placeholder)',
-               'verify_ui': 'none', 'branch_pattern': self.DASH, 'commit_style': self.DASH, 'issue_source': self.DASH}
+               'verify_ui': 'none (keeps the core default)', 'branch_pattern': self.DASH, 'commit_style': self.DASH, 'issue_source': self.DASH}
         skip_keeps = {key: profile.KEY_CARDS[key].default for key in profile.PROFILE_KEYS}
         self.assertEqual(skip_keeps['glossary_file'], 'CONTEXT.md')
         self.assertEqual(skip_keeps['ticket_key'], r'[A-Z][A-Z0-9]+-\d+')

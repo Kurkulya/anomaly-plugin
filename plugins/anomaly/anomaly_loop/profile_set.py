@@ -4,9 +4,10 @@ suggestion helpers (suggest_glossary_file, suggest_mr_tool) it reads. The
 checks of a key and a value, and the rewrite of the file text, are profile.check_setting and profile.with_key; a
 library module such as `ports` imports profile, so the commands live here and a call of `ports` loads no command
 module of another command."""
+import re
 from pathlib import Path
 
-from . import denied, gh, gitrepo, glab, hosts, paths, ports
+from . import denied, gitrepo, hosts, mr, paths, ports
 from .constants import GLOSSARY_FILE_CORE, PROFILE_FILE
 from .files import RecordError, read_input, write_text
 from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, OPTIONAL_KEYS, PORT_DEFAULTS, PROFILE_KEYS, check_setting,
@@ -14,6 +15,7 @@ from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, OPTIONAL_KEYS, PORT_DEFAULTS, 
 
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
 DASH = '—'
+PLAIN_HOST = re.compile(r'[A-Za-z0-9.-]+')   # a host printed in a suggestion reason; anything else is not echoed
 
 
 def refuse_ports_problems(key, text):
@@ -89,9 +91,11 @@ def suggest_mr_tool(repo):
     if found is None:
         return None, 'no origin remote'
     host = found[0]
-    for tool, tool_host in (('gh', gh.HOST), ('glab', glab.HOST)):
-        if host == tool_host:
+    for tool, module in mr.ADAPTERS.items():
+        if host == module.HOST:
             return tool, f'origin is {host}'
+    if not PLAIN_HOST.fullmatch(host):
+        return None, 'origin host cannot be read'
     return None, f'origin is {host}: no known tool'
 
 
@@ -114,13 +118,21 @@ def now_parts(value):
     return 'unset', []
 
 
+NONE_KEEPS_DEFAULT = 'none (keeps the core default)'
+
+
+def keeps_default(key, value):
+    """True when `value` is `none` on a port key: the key then keeps its core default."""
+    return key in PORT_DEFAULTS and ports.is_none(value)
+
+
 def now_lines(key, value):
     """The `Now:` lines of a key whose profile value is `value`: the value (one indented line each for several
     lines), `not set`, `not set` with its template placeholder, or, for a port key only, `none`."""
     kind, parts = now_parts(value)
     if kind == 'set':
-        if key in PORT_DEFAULTS and ports.is_none(value):
-            return ['Now: none (keeps the core default)']
+        if keeps_default(key, value):
+            return [f'Now: {NONE_KEEPS_DEFAULT}']
         return [f'Now: {parts[0]}'] if len(parts) == 1 else ['Now:'] + [f'  {part}' for part in parts]
     if kind == 'placeholder':
         return [f'Now: not set (still the template placeholder {one_line(value)})']
@@ -144,12 +156,12 @@ def key_card(key, value, repo):
     return lines
 
 
-def now_cell(value):
-    """The `now` cell of the overview: the saved value (several lines joined with `; `), `—`, or `—` with the
-    template placeholder note."""
+def now_cell(key, value):
+    """The `now` cell of the overview: the saved value (several lines joined with `; `), `none (keeps the core
+    default)` for a port key set to `none`, `—`, or `—` with the template placeholder note."""
     kind, parts = now_parts(value)
     if kind == 'set':
-        return '; '.join(parts)
+        return NONE_KEEPS_DEFAULT if keeps_default(key, value) else '; '.join(parts)
     if kind == 'placeholder':
         return f'{DASH} (template placeholder)'
     return DASH
@@ -181,7 +193,7 @@ def overview(profile, keys, repo, suggestions, last):
     table = [head]
     for key in keys:
         card = KEY_CARDS[key]
-        table.append([key, card.meaning, now_cell(profile.values.get(key, ''))]
+        table.append([key, card.meaning, now_cell(key, profile.values.get(key, ''))]
                      + ([suggestion_cell(key, repo)] if suggestions else []) + [card.default])
     widths = [max(len(row[at]) for row in table) for at in range(len(head) - 1)]
     return [profile_line(profile)] + [

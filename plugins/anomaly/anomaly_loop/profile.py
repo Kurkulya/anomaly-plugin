@@ -310,7 +310,7 @@ KEY_CARDS = {
     'ci': KeyCard(
         'the tool that watches CI',
         'The tool that watches the CI pipeline of a commit and reads its logs. '
-        f'The only value today is {" or ".join(sorted(CI_ADAPTERS))}.',
+        'The values today: ' + ', '.join(sorted(CI_ADAPTERS)) + '.',
         'The ci command and the ship skill.', PORT_DEFAULTS['ci']),
     'feedback': KeyCard(
         'the tool that shows the explore result',

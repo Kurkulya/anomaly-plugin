@@ -710,6 +710,15 @@ class ProfileExplainTest(unittest.TestCase):
         self.assertNotIn('suggestion', '\n'.join(lines).lower())
         self.assertFalse([key for key in profile.PROFILE_KEYS if key in rows], 'no required key row')
 
+    def test_optional_with_a_key_exits_2_with_one_anomaly_line_and_prints_nothing(self):
+        """Ticket 03 review round 1: `--optional` prints the overview, so a key beside it is refused."""
+        code, out, err = run_cli('profile', 'explain', 'tracker', '--optional', '--home', self.home.as_posix(),
+                                 '--repo', str(self.plain))
+        self.assertEqual((code, out), (2, ''))
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('--optional', err)
+
 
 class ProfileSetRefusalsTest(unittest.TestCase):
     def test_set_refuses_what_the_ports_checks_and_a_marker_line_refuse_and_writes_nothing(self):

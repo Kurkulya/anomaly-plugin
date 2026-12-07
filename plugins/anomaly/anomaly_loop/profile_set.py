@@ -191,6 +191,8 @@ def overview(profile, keys, repo, suggestions, last):
 def run_explain(args, environ):
     if args.key is not None and args.key not in KEY_CARDS:
         raise RecordError(f'profile explain: unknown key {args.key}; the keys are ' + ', '.join(KNOWN_KEYS))
+    if args.key is not None and args.optional:
+        raise RecordError('profile explain: --optional prints the overview; give no key')
     repo = gitrepo.repo_for(args.repo, outside_git=True)
     profile = load_profile(paths.resolve_home(args.home, environ))
     if args.key is not None:

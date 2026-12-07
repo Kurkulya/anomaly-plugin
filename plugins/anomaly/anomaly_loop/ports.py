@@ -8,8 +8,9 @@ file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
 order inside the repo layer is in repolayer.py. The override file may also set the adapter keys,
 `models` and `user_stops` (constants.OVERRIDE_KEYS, ADR-0027): merged() lays each value it sets over the
-profile's before the ports and models resolve, so a set override value wins, and the value `none` (any case,
-override file only) puts its port on the core default with the source `override`. A map key (MAP_KEYS)
+profile's before the ports and models resolve, so a set override value wins, and an override `none` (any case)
+puts its port on the core default with the source `override`; a profile `none` keeps the core default as on an
+empty profile (ADR-0074). A map key (MAP_KEYS)
 merges per entry: a named entry replaces the profile's, `none` removes it, unnamed entries keep the profile's.
 Sources: `profile`, `core default + profile`, `override` and `core default + override`.
 
@@ -238,7 +239,7 @@ def map_entries(value, name):
 
 
 def is_none(value):
-    """Whether an override `value` is the reserved word `none` (constants.OVERRIDE_NONE, any case)."""
+    """Whether a `value` is the reserved word `none` (constants.OVERRIDE_NONE, any case)."""
     return one_line(value).lower() == OVERRIDE_NONE
 
 
@@ -333,6 +334,7 @@ def resolve_ports(values, origins=None):
                 problems.append(f'{origin or PROFILE} key {key}: {len(base)} lines without a stack, but the {name} '
                                 'port takes one adapter per stack; name the stacks (`stack: adapter`)')
                 base = base[:1]
+            base = tuple(line for line in base if not is_none(line))
             lines.append(combined(name, mode, default, base, origin=origin) if base   # no base with an origin: `none`
                          else Port(name, mode, default, OVERRIDE if origin else CORE, reset=bool(origin)))
             lines += [combined(name, mode, default, (adapter,), stack, origins.get((key, stack)))
@@ -352,10 +354,10 @@ def combined(name, mode, default, adapters, stack='', origin=None):
 
 
 def stack_lines(value):
-    """(base adapters, {stack: adapter}) of a per-stack value; values that are not set, and a base line `none`, are left out."""
+    """(base adapters, {stack: adapter}) of a per-stack value; values that are not set are left out."""
     named, other = frontmatter.nested(value)
     stacks = {stack: one_line(adapter) for stack, adapter in named.items() if is_set(adapter)}
-    return tuple(one_line(line) for line in other if is_set(line) and not is_none(line)), stacks
+    return tuple(one_line(line) for line in other if is_set(line)), stacks
 
 
 def resolve_models(values, origins=None, host=None):

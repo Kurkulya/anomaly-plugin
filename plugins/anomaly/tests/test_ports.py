@@ -800,6 +800,12 @@ class RepoLayerTest(PortsCase):
         self.assertEqual(found['implementer'], (ports.core_default('implementer')[0], 'core default'))
         self.assertEqual(found.get('implementer.web'), ('agent-x', 'override'))
 
+    def test_a_profile_none_line_beside_another_line_without_a_stack_is_still_a_problem(self):
+        self.write_profile('implementers:', '  none', '  agent-b')
+        resolution = ports.resolve(self.home, self.repo.root)
+        self.assertEqual(len(resolution.problems), 1)
+        self.assertIn('2 lines without a stack', resolution.problems[0])
+
     def test_an_unknown_override_adapter_is_an_error_naming_the_override_file(self):
         self.write_override('demo', 'mr_tool: bogus')
         with self.assertRaises(ports.RecordError) as caught:

@@ -4,7 +4,7 @@ joined by one space in the one message; a status that cannot be read adds nothin
 hooks, it adds the upgrade notice (upgrade.claim_version, upgrade.notice_line) on the first start of a new version;
 its marker LAST_SEEN_VERSION_FILE sits in the data folder beside the week marker, a separate line from the weekly one.
 
-The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
+The plugin's SessionStart hook (hooks/hooks.json, startup|resume|clear|compact) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
 experiment is due (trends.experiment_due, the same rule as the digest), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the

@@ -57,21 +57,37 @@ def subagent_bash(data: Any) -> dict[str, Any] | None:
     }
 
 
-def parse_session_id(stdin_text: str) -> str | None:
-    """Extract `session_id` from optional Claude SessionStart hook JSON on stdin, or None."""
+def _hook_data(stdin_text: str) -> dict[str, Any] | None:
+    """Parse optional Claude SessionStart hook JSON on stdin into a dict, or None."""
     if not stdin_text or not stdin_text.strip():
         return None
     try:
         data = json.loads(stdin_text)
-    except (ValueError, RecursionError):
+    except (ValueError, TypeError, RecursionError):
         return None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def parse_session_id(stdin_text: str) -> str | None:
+    """Extract `session_id` from optional Claude SessionStart hook JSON on stdin, or None."""
+    data = _hook_data(stdin_text)
+    if data is None:
         return None
     from ... import privacy
     session_id = data.get('session_id')
     if not isinstance(session_id, str) or not privacy.is_identifier(session_id):
         return None
     return session_id
+
+
+CLEAR_COMPACT_SOURCES = ('clear', 'compact')
+
+
+def parse_source(stdin_text: str) -> str | None:
+    """Extract `source` from optional Claude SessionStart hook JSON on stdin, or None."""
+    data = _hook_data(stdin_text)
+    source = data.get('source') if data is not None else None
+    return source if isinstance(source, str) else None
 
 
 def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
@@ -199,6 +215,9 @@ class ClaudeHooks(HooksSpec):
     def hook_only_findings(self, environ: Any, home: Any, home_source: str, home_exported: bool,
                            data: Any) -> tuple[str, ...]:
         return hook_only_findings(environ, home, home_source, home_exported, data)
+
+    def keeps_backfill_line(self, stdin_text: str) -> bool:
+        return parse_source(stdin_text) not in CLEAR_COMPACT_SOURCES
 
 
 HOOKS = ClaudeHooks()

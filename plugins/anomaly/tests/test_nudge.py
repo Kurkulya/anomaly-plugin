@@ -373,6 +373,16 @@ class NudgeCommandTest(NudgeCase):
                 self.assertIsNone(claude_hooks.parse_session_id(json.dumps({'session_id': bad})))
         self.assertIsNone(claude_hooks.parse_session_id('[' * 2000 + ']' * 2000))
 
+    def test_the_claude_hooks_drop_the_backfill_line_on_clear_and_compact_only(self):
+        """ADR-0073: a clear or compact source drops it; startup, resume, no source, empty and bad JSON keep it."""
+        for source in ('clear', 'compact'):
+            with self.subTest(source=source):
+                self.assertFalse(hooks.HOOKS.keeps_backfill_line(json.dumps({'source': source})))
+        for text in (json.dumps({'source': 'startup'}), json.dumps({'source': 'resume'}), json.dumps({'source': 3}),
+                     '{}', '[]', '', 'not json', '[' * 2000 + ']' * 2000):
+            with self.subTest(stdin=text[:20]):
+                self.assertTrue(hooks.HOOKS.keeps_backfill_line(text))
+
     def test_read_stdin_handles_idle_pipe_and_piped_session_id_json(self):
         r_fd, w_fd = os.pipe()
         try:
@@ -744,21 +754,38 @@ class BackfillLineTest(NudgeCase):
             self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} {notice} '
                                              f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
 
+    def test_a_clear_or_compact_start_leaves_the_backfill_line_out_and_keeps_the_weekly_line(self):
+        """ADR-0073: the nudge group also runs on clear and compact; the backfill line stays on startup and resume."""
+        self.add('big', 2, 2)
+        self.transcript('a/b')
+        weekly = f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}'
+        backfill = f'{self.NOT_REBUILT.format(1)} {weekly}'
+        for source, expected in (('clear', weekly), ('compact', weekly), ('startup', backfill), ('resume', backfill)):
+            self.marker.unlink(missing_ok=True)   # each source starts with the weekly line due
+            with self.subTest(source=source), mock.patch('sys.stdin', io.StringIO(json.dumps({'source': source}))):
+                self.assertEqual(self.message(), expected)
+
 
 class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
-    def test_one_startup_resume_group_runs_nudge_measure_and_backfill_and_one_bash_pre_tool_use_hook_sits_beside_them(self):
-        """AC-20, AC-11, D-7: SessionStart runs on startup|resume for session-id injection and weekly nudge alongside measure; PreToolUse guards subagent Bash."""
+    def test_a_nudge_only_group_runs_on_clear_and_compact_too_while_measure_and_backfill_stay_on_startup_and_resume(self):
+        """AC-1 (adhoc), AC-20, AC-11, D-7: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure and backfill stay async on startup|resume; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart', 'UserPromptSubmit'])
         self.assertIn('measure', self.config['description'])
-        self.assertEqual(len(groups), 1)
-        self.assertEqual(groups[0]['matcher'], 'startup|resume')
-        handlers = groups[0]['hooks']
-        self.assertEqual(len(handlers), 3)
-        self.assertEqual(handlers[0]['type'], 'command')
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0]['matcher'], 'startup|resume|clear|compact')
+        nudge_handlers = groups[0]['hooks']
+        self.assertEqual(len(nudge_handlers), 1)
+        self.assertEqual(nudge_handlers[0]['type'], 'command')
+        self.assertEqual(nudge_handlers[0]['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'nudge'])
+        self.assertNotIn('async', nudge_handlers[0])
+        self.assertEqual(groups[1]['matcher'], 'startup|resume')
+        background = groups[1]['hooks']
+        self.assertEqual([h['args'][1:] for h in background], [['measure', '--quiet'], ['backfill', '--quiet']])
+        self.assertTrue(all(h['type'] == 'command' and h['async'] is True for h in background))
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)
         self.assertEqual(checks[0]['matcher'], 'Bash')
@@ -771,12 +798,12 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(handler['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'nudge'])
         self.assertLessEqual(handler['timeout'], 30)
         self.assertNotIn('async', handler)
-        measure = self.config['hooks']['SessionStart'][0]['hooks'][1]
+        measure = self.config['hooks']['SessionStart'][1]['hooks'][0]
         self.assertEqual(measure['type'], 'command')
         self.assertEqual(measure['command'], 'python')
         self.assertEqual(measure['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'measure', '--quiet'])
         self.assertIs(measure['async'], True)
-        backfill = self.config['hooks']['SessionStart'][0]['hooks'][2]
+        backfill = self.config['hooks']['SessionStart'][1]['hooks'][1]
         self.assertEqual(backfill['type'], 'command')
         self.assertEqual(backfill['command'], 'python')
         self.assertEqual(backfill['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'backfill', '--quiet'])

@@ -4,7 +4,7 @@ joined by one space in the one message; a status that cannot be read adds nothin
 hooks, it adds the upgrade notice (upgrade.claim_version, upgrade.notice_line) on the first start of a new version;
 its marker LAST_SEEN_VERSION_FILE sits in the data folder beside the week marker, a separate line from the weekly one.
 
-The plugin's SessionStart hook (hooks/hooks.json, startup|resume) runs `anomaly nudge`. It says
+The plugin's SessionStart hook (hooks/hooks.json, startup|resume|clear|compact) runs `anomaly nudge`. It says
 something when an open or reopened problem has a score of NUDGE_MIN_SCORE or more, or an
 experiment is due (trends.experiment_due, the same rule as the digest), and otherwise prints
 nothing. No model is involved. The question is asked of a digest Context, so the anomalies, the
@@ -136,12 +136,15 @@ def run_nudge(args, environ):
     data = paths.resolve_data(args.data, environ, home)
     context = digest.context_from_args(args, environ, data=data)
     weekly = nudge_line(context, data / NUDGE_MARKER_FILE)
-    try:
-        failed_line = backfill.nudge_text(backfill.load_status(home))
-    except OSError:
-        failed_line = None
+    stdin_text = _read_stdin(sys.stdin)
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
+    failed_line = None
+    if host.hooks is None or host.hooks.keeps_backfill_line(stdin_text):   # ADR-0073
+        try:
+            failed_line = backfill.nudge_text(backfill.load_status(home))
+        except OSError:
+            failed_line = None
     notice = None
     home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
     if host.hooks is not None:
@@ -152,7 +155,7 @@ def run_nudge(args, environ):
             notice = upgrade.notice_line(last_seen, problems, hook_only)
     line = ' '.join(filter(None, (failed_line, notice, weekly)))
     if host.hooks is not None:
-        payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
+        payload = host.hooks.session_start(line, stdin_text)
         if payload:
             print(json.dumps(payload))
     elif line:

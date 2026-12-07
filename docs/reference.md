@@ -973,13 +973,13 @@ lists, each up to `DIGEST_TOP` (`anomaly_loop/constants.py`) entries under a bol
 anomaly nudge [--home <dir>] [--data <dir>] [--user-config <dir>] [--plugin-root <dir>]
 ```
 
-On Claude Code, `plugins/anomaly/hooks/hooks.json` runs this on `SessionStart` (`"matcher": "startup|resume"`), in
-one group with `measure` and `backfill` (the nudge first; `measure` and `backfill` start together, neither waiting for the other).
+On Claude Code, `plugins/anomaly/hooks/hooks.json` runs this on `SessionStart` (`"matcher": "startup|resume|clear|compact"`), in
+its own group ([ADR-0073](adr/0073-nudge-runs-on-clear-and-compact.md)); `measure` and `backfill` run in a second `startup|resume` group and start together, neither waiting for the other.
 In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
-At every start, whatever the week, it first adds a backfill line from the status `backfill` keeps in home
+At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`) while there are any;
 nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
@@ -1005,7 +1005,7 @@ combining `systemMessage` (the backfill line, the upgrade notice, then the weekl
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file, so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all five `command` values (the nudge,
 the `measure` and `backfill` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
 

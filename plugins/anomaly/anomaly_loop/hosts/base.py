@@ -53,6 +53,10 @@ class HooksSpec:
         """Sentences for the upgrade notice that only the hook process can find; none by default."""
         return ()
 
+    def keeps_backfill_line(self, stdin_text: str) -> bool:
+        """Whether the nudge keeps the backfill line at this session start; true by default."""
+        return True
+
 
 @runtime_checkable
 class TranscriptImporter(Protocol):

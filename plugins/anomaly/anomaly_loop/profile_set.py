@@ -66,30 +66,35 @@ def run_set(args, environ):
 
 
 def suggest_glossary_file(repo):
-    """The `Suggestion:` text for `glossary_file`: the core glossary file when it exists in `repo` (the repo
-    root, or the folder itself outside git), else `none` with the reason."""
-    where = 'repo root' if gitrepo.find_repo(repo) is not None else 'folder'
+    """The suggestion for `glossary_file` as `(value, reason)`: the core glossary file when it exists in `repo`
+    (the repo root, or the folder itself outside git), else None, each with the reason."""
     if (Path(repo) / GLOSSARY_FILE_CORE).is_file():
-        return f'{GLOSSARY_FILE_CORE} {DASH} ({GLOSSARY_FILE_CORE} exists in the {where})'
-    return f'none {DASH} (no {GLOSSARY_FILE_CORE} in the {where})'
+        return GLOSSARY_FILE_CORE, 'file found'
+    return None, f'no {GLOSSARY_FILE_CORE} in the repo'
 
 
 def suggest_mr_tool(repo):
-    """The `Suggestion:` text for `mr_tool`: the tool of the origin host (gh.HOST, glab.HOST), else `none`
-    with the reason."""
+    """The suggestion for `mr_tool` as `(value, reason)`: the tool of the origin host (gh.HOST, glab.HOST), else
+    None, each with the reason."""
     if gitrepo.find_repo(repo) is None:
-        return f'none {DASH} (no git repository)'
+        return None, 'no git repository'
     try:
         found = gitrepo.origin_host_project(repo)
     except gitrepo.GitError:
-        return f'none {DASH} (origin cannot be read)'
+        return None, 'origin cannot be read'
     if found is None:
-        return f'none {DASH} (no origin remote)'
+        return None, 'no origin remote'
     host = found[0]
     for tool, tool_host in (('gh', gh.HOST), ('glab', glab.HOST)):
         if host == tool_host:
-            return f'{tool} {DASH} (origin is {host})'
-    return f'none {DASH} (origin is {host}: no known tool)'
+            return tool, f'origin is {host}'
+    return None, f'origin is {host}: no known tool'
+
+
+def suggestion_line(suggestion):
+    """The `Suggestion:` line of a `(value, reason)` pair."""
+    value, reason = suggestion
+    return f'Suggestion: {value or "none"} {DASH} ({reason})'
 
 
 def now_lines(key, value):
@@ -118,9 +123,9 @@ def key_card(key, value, repo):
         lines.append(f'Format: {card.format}')
     lines += now_lines(key, value)
     if key == 'glossary_file':
-        lines.append(f'Suggestion: {suggest_glossary_file(repo)}')
+        lines.append(suggestion_line(suggest_glossary_file(repo)))
     if key == 'mr_tool':
-        lines.append(f'Suggestion: {suggest_mr_tool(repo)}')
+        lines.append(suggestion_line(suggest_mr_tool(repo)))
     return lines
 
 

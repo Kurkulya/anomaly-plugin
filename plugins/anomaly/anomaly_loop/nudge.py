@@ -132,7 +132,7 @@ def run_session_name(args, environ):
 
 
 def run_nudge(args, environ):
-    home = paths.resolve_home(args.home, environ)
+    home, home_source = paths.home_with_source(args.home, environ)
     data = paths.resolve_data(args.data, environ, home)
     context = digest.context_from_args(args, environ, data=data)
     weekly = nudge_line(context, data / NUDGE_MARKER_FILE)
@@ -148,7 +148,7 @@ def run_nudge(args, environ):
         last_seen = upgrade.claim_version(data / LAST_SEEN_VERSION_FILE, context.profile.exists)
         if last_seen is not None:
             problems = upgrade.problem_count(upgrade.doctor_lines(args.home, args.host, environ))
-            hook_only = host.hooks.hook_only_findings(environ, home_exported, data)
+            hook_only = host.hooks.hook_only_findings(environ, home, home_source, home_exported, data)
             notice = upgrade.notice_line(last_seen, problems, hook_only)
     line = ' '.join(filter(None, (failed_line, notice, weekly)))
     if host.hooks is not None:

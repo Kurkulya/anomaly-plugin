@@ -137,20 +137,16 @@ def _old_data_folder(environ: Any, data: Any) -> str | None:
     return f'Old data folder {old_data} is no longer read: delete it when you like.'
 
 
-def _stray_records(environ: Any, default_home: Any) -> str | None:
-    from ... import constants, paths
-    value = paths.first_value(environ.get(paths.HOME_ENV))
-    if value is None:
-        return None
-    option_home = paths.expand(value)
-    if option_home.resolve() == default_home.resolve():
+def _stray_records(home: Any, default_home: Any) -> str | None:
+    from ... import constants
+    if Path(home).resolve() == default_home.resolve():
         return None
     holds = ((default_home / constants.WORK_UNITS_FILE).is_file(), (default_home / constants.LENSES_FILE).is_file(),
              (default_home / constants.ANOMALIES_DIR).is_dir(), (default_home / constants.IDEAS_DIR).is_dir())
     if not any(holds):
         return None
     return (f'{default_home} also holds anomaly records (written by v0.2.0 skills): '
-            f'move them to {option_home} by hand if you want them counted.')
+            f'move them to {home} by hand if you want them counted.')
 
 
 def hook_only_findings(environ: Any, home: Any, home_source: str, home_exported: bool,
@@ -164,7 +160,7 @@ def hook_only_findings(environ: Any, home: Any, home_source: str, home_exported:
     default_home = paths.home_with_source(None, {})[0]
     sentences = []
     for check in (lambda: _home_split(home, home_source, default_home, home_exported),
-                  lambda: _old_data_folder(environ, data), lambda: _stray_records(environ, default_home)):
+                  lambda: _old_data_folder(environ, data), lambda: _stray_records(home, default_home)):
         try:
             sentence = check()
         except OSError:

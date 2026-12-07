@@ -209,6 +209,26 @@ class StartTest(WorklogCase):
         self.assertTrue(out.strip().endswith('· from 03'), out)
         self.assertEqual(self.files(), before)
 
+    def name_of(self, stage, *ticket):
+        return run_cli('worklog', 'name', 'workflow-build', stage, *ticket, '--home', str(self.home),
+                       '--data', str(self.data), now=EARLIER)
+
+    def test_name_prints_the_build_form_the_start_prints_for_a_build_ticket(self):
+        """Amended 2026-12-07: build with --ticket is `<unit> · build · <NN>`, one owner with `worklog start`."""
+        code, out, err = self.name_of('build', '--ticket', '03')
+        self.assertEqual((code, err), (0, ''), out)
+        sep = constants.SESSION_NAME_SEPARATOR
+        self.assertEqual(out.splitlines(), [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}build{sep}03'])
+        started = self.start_ok('workflow-build', 'build', extra=('--ticket', '03'))
+        self.assertIn(out.strip(), started)
+
+    def test_name_prints_the_bare_conduct_name_when_there_is_no_ticket(self):
+        """Amended 2026-12-07: `--ticket` is optional; conduct without it is `<unit> · conduct`."""
+        code, out, err = self.name_of('conduct')
+        self.assertEqual((code, err), (0, ''), out)
+        sep = constants.SESSION_NAME_SEPARATOR
+        self.assertEqual(out.splitlines(), [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct'])
+
     def test_name_exits_2_and_names_the_two_digit_form_when_ticket_is_not_two_digits(self):
         """AC-9."""
         for value in ('3', '003', 'ab', '3a'):

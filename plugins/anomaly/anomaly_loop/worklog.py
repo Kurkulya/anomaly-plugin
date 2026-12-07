@@ -1,6 +1,7 @@
 """worklog: one line per pipeline stage run, so the cost of one work unit can be read per stage.
 
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
+  worklog name K S --ticket NN                       print the session name of stage S starting at ticket NN; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
               [--docs FOLDER] [--ticket NN] [--mode M]
 
@@ -93,6 +94,15 @@ def register(commands, common):
     start.add_argument('--ticket', help=f'stages {TICKET_STAGES}: the ticket number NN; only an `add` with the '
                                         'same --ticket reads this start (parallel tickets of one feature)')
     start.set_defaults(handler=run_start)
+    name = actions.add_parser('name', parents=[common],
+                              help='print the session name of a conduct session that starts at a ticket '
+                                   '(writes no file)',
+                              description='Prints the session name of a session that starts at a ticket; writes no file.')
+    name.add_argument('key', help='the work-unit key, as --feature of `add`')
+    name.add_argument('stage', help='the pipeline stage, one word, as --stage of `add`')
+    name.add_argument('--ticket', required=True,
+                      help='the two-digit number NN of the first ticket the session runs')
+    name.set_defaults(handler=run_name)
 
 
 def now_text(args):
@@ -177,6 +187,17 @@ def run_start(args, environ):
         for note in host.hooks.start_notes(args.stage):
             print(note)
     addenda.print_addenda(home, args.stage)
+    return 0
+
+
+def run_name(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    privacy.check_identifier(LABEL, 'key', args.key)
+    privacy.check_identifier(LABEL, 'stage', args.stage)
+    if not records.is_ticket_number(args.ticket):
+        raise RecordError(f'{LABEL}: --ticket is the two-digit ticket number NN, got: {args.ticket!r}')
+    if profile.session_names(profile.load_profile(home)):
+        print(SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join([args.key, args.stage, f'from {args.ticket}']))
     return 0
 
 

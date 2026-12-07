@@ -3006,7 +3006,7 @@ its name.
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log
 - `risk`: print the risk areas and files a range of changes touches
 - `lens tally`: count review findings per lens (see `lens tally`)
-- `worklog add|start`: record the pipeline stages run on a piece of work
+- `worklog add|start|name`: record the pipeline stages run on a piece of work
 - `log add`: write a work unit's log.md
 - `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
 - `conduct next`: the helpers of the conduct skill

@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -296,6 +297,58 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual((code, err), (0, ''))
         payload = json.loads(out)
         self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
+
+
+class HomeExportTest(NudgeCase):
+    """The Claude `nudge` hook run exports the option home into CLAUDE_ENV_FILE (smooth-upgrade AC-11 to AC-13)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env_file = self.root / 'env.sh'
+        self.option_home = self.root / "my 'odd home"
+        write_build_skills_profile(self.option_home)
+
+    def run_claude(self, environ, *extra):
+        with mock.patch('sys.stdin', io.StringIO('')):
+            return run_cli('nudge', '--data', str(self.data), '--host', 'claude', *extra, environ=environ, now=NOW)
+
+    def environ(self, **changes):
+        base = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.option_home), 'CLAUDE_ENV_FILE': str(self.env_file)}
+        return {key: value for key, value in {**base, **changes}.items() if value is not None}
+
+    def test_it_appends_the_quoted_option_home_to_the_env_file(self):
+        """AC-11: a path with a space and a `'` survives the shell quoting; earlier lines stay."""
+        self.env_file.write_text('export EARLIER=1\n')
+        code, _, err = self.run_claude(self.environ())
+        self.assertEqual((code, err), (0, ''))
+        lines = self.env_file.read_text().splitlines()
+        self.assertEqual(lines[0], 'export EARLIER=1')
+        self.assertEqual(len(lines), 2, lines)
+        self.assertEqual(shlex.split(lines[1]), ['export', f'ANOMALY_HOME={self.option_home}'])
+
+    def test_it_appends_nothing_when_a_condition_is_not_met(self):
+        """AC-12: ANOMALY_HOME set, option unset, option an unfilled placeholder, CLAUDE_ENV_FILE unset."""
+        cases = {
+            'ANOMALY_HOME set': (self.environ(ANOMALY_HOME=str(self.option_home)), ()),
+            'option unset': (self.environ(CLAUDE_PLUGIN_OPTION_HOME=None), ('--home', str(self.option_home))),
+            'option placeholder': (self.environ(CLAUDE_PLUGIN_OPTION_HOME='${user_config.home}'),
+                                   ('--home', str(self.option_home))),
+            'env file unset': (self.environ(CLAUDE_ENV_FILE=None), ()),
+        }
+        for name, (environ, extra) in cases.items():
+            with self.subTest(name):
+                self.env_file.unlink(missing_ok=True)
+                self.run_claude(environ, *extra)
+                self.assertFalse(self.env_file.exists() and self.env_file.read_text())
+
+    def test_an_unwritable_env_file_changes_neither_the_output_nor_the_exit_code(self):
+        """AC-13: the env file sits in a folder that does not exist; the nudge line still prints, exit 0."""
+        write_anomaly_with(self.option_home, 'big', impact=2, occurrences=2)
+        missing = self.root / 'no-such-folder' / 'env.sh'
+        code, out, _ = self.run_claude(self.environ(CLAUDE_ENV_FILE=str(missing)))
+        self.assertEqual(code, 0)
+        self.assertIn('1 open problem', json.loads(out)['systemMessage'])
+        self.assertFalse(missing.exists())
 
 
 class BackfillLineTest(NudgeCase):

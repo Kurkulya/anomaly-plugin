@@ -58,6 +58,7 @@ COMMAND_MODULES = {
     'review': 'bundle',
     'scratch': 'scratch',
     'preflight': 'preflight',
+    'session-name': 'hosts.claude.session_name',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

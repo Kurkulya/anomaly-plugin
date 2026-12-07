@@ -3019,6 +3019,7 @@ its name.
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
+- `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

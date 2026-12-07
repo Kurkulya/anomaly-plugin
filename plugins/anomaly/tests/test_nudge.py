@@ -759,8 +759,9 @@ class BackfillLineTest(NudgeCase):
         self.add('big', 2, 2)
         self.transcript('a/b')
         weekly = f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}'
-        for source, expected in (('clear', weekly), ('compact', None), ('startup', self.NOT_REBUILT.format(1)),
-                                 ('resume', self.NOT_REBUILT.format(1))):
+        backfill = f'{self.NOT_REBUILT.format(1)} {weekly}'
+        for source, expected in (('clear', weekly), ('compact', weekly), ('startup', backfill), ('resume', backfill)):
+            self.marker.unlink(missing_ok=True)   # each source starts with the weekly line due
             with self.subTest(source=source), mock.patch('sys.stdin', io.StringIO(json.dumps({'source': source}))):
                 self.assertEqual(self.message(), expected)
 

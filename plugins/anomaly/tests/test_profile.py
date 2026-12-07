@@ -620,10 +620,14 @@ class ProfileExplainTest(unittest.TestCase):
         skip_keeps = {key: profile.KEY_CARDS[key].default for key in profile.PROFILE_KEYS}
         self.assertEqual(skip_keeps['glossary_file'], 'CONTEXT.md')
         self.assertEqual(skip_keeps['ticket_key'], r'[A-Z][A-Z0-9]+-\d+')
+        header = lines[1]
+        self.assertCellsInOrder(header, '', ['key', 'meaning', 'now', 'suggestion', 'skip keeps'])
         for key, row in rows.items():
             with self.subTest(key=key):
-                suggestion = self.DASH
-                self.assertCellsInOrder(row, key, [now[key], suggestion, skip_keeps[key]])
+                cells = [now[key], skip_keeps[key]] if key in ('glossary_file', 'mr_tool') else [
+                    now[key], self.DASH, skip_keeps[key]]
+                self.assertCellsInOrder(row, key, cells)
+                self.assertTrue(row[header.index('now'):].startswith(now[key]), 'the now cells are aligned')
                 self.assertTrue(row.rstrip().endswith(skip_keeps[key]), 'skip keeps is the last column')
                 meaning = row[len(key):row.find(now[key], len(key))]
                 self.assertTrue(meaning.strip(), 'a meaning cell sits between the key and now')
@@ -699,6 +703,8 @@ class ProfileExplainTest(unittest.TestCase):
         lines = self.overview('--optional')
         self.assertEqual(lines[0], f'profile: {self.home / "profile.md"}')
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
+        self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
+        self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
         self.assertEqual(len(rows), 21)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():

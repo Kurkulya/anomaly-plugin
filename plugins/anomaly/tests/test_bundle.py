@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from tests.fixtures import SID, GitFixture, run_cli, write_text
+from tests.fixtures import SID, GitFixture, denied_writes, run_cli, write_text
 from tests.test_ticket import TICKET_TEXT
 
 STARTED_TEXT = TICKET_TEXT.replace('Status: ready-for-agent',
@@ -137,6 +137,18 @@ class BuildCloseTest(BundleCase):
                 tallied, logged = self.positions(out, f'tally: {lens}', 'work unit: unit build')
                 self.assertLess(tallied, logged)
 
+    def test_denied_home_and_data_writes_run_every_step_print_no_stop_line_and_exit_0(self):
+        """AC-5 (D-3): the worklog line and the tally line are denied; each is printed as a saved-later line."""
+        with denied_writes(self.home, self.data):
+            code, out, err = self.close('--model-pick-accepted', '1', '--model-pick-rejected', '0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('stopped at', out + err)
+        self.assertIn('Status: done', self.read_ticket())
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: work unit ')]), 1)
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: lens tally ')]), 1)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
     def test_with_ticket_the_start_and_the_worklog_line_share_it_and_docs_and_open_reach_their_steps(self):
         """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and
         `worklog add`, so the line carries `ticket` and the start it consumed; `--docs` adds `doc_bytes`; an
@@ -249,6 +261,19 @@ class ReviewCloseTest(BundleCase):
                           for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('code', 2, 1), ('feature', 1, 0)])
         logged, tallied = self.positions(out, 'work unit: unit review', 'tally: code')
         self.assertLess(logged, tallied)
+
+    def test_denied_home_and_data_writes_run_every_step_print_no_stop_line_and_exit_0(self):
+        """AC-5 (D-3): the worklog line and both tally lines are denied; each is printed as a saved-later line."""
+        path = self.write_ticket()
+        with denied_writes(self.home, self.data):
+            code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:2:1', '--item', 'feature:1:0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('stopped at', out + err)
+        self.assertIn(f'\nReviewed: {self.second}\n', self.read_ticket())
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: work unit ')]), 1)
+        self.assertEqual(len([line for line in out.splitlines() if line.startswith('saved later: lens tally ')]), 2)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
 
     def test_with_ticket_after_review_start_with_ticket_the_worklog_line_carries_it_and_the_start(self):
         """Decision A (Amended 2026-10-26, user decision A at review): `--ticket` reaches `worklog start` and

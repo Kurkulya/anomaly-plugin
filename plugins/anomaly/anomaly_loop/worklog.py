@@ -11,7 +11,8 @@ light path); the date is today's, from the clock the CLI hands every handler. Fe
 session are single tokens (privacy.check_identifier, ADR-0003), so no value can add a line or a
 separator. Earlier lines are never rewritten, and a run that is repeated adds its line again: the
 file records runs. When home is inside a git repository only that file is committed (ADR-0001),
-through observe.commit_home, which prints the one `commit:` line.
+through observe.commit_home, which prints the one `commit:` line. Under a sandbox-denied home, `add` prints
+`saved later: work unit <record JSON>`, writes no marker and exits 0 (ADR-0076).
 
 The measurement fields only add to that line, and no key of an earlier line is renamed (ADR-0012):
 
@@ -224,11 +225,20 @@ def run_add(args, environ):
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
                                       ticket=args.ticket, mode=args.mode)
+    try:
+        denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
+    except OSError as error:
+        denied.saved_later(error, 'work unit', [record])
+        return 0
     if started is not None:
         # the marker first: if it fails nothing is written and the start stays; if the home write fails
         # after it the start is lost and a retry warns, but the durable file never gets a line twice
         files.append_line(start_path, {**key, 'consumed': ended})
-    path = records.append_work_unit(home, record)
+    try:
+        path = records.append_work_unit(home, record)
+    except OSError as error:
+        denied.saved_later(error, 'work unit', [record])
+        return 0
     print(f'work unit: {args.feature} {args.stage}')
     print(observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): log work unit {args.feature} {args.stage}'))
     if started is None:

@@ -42,7 +42,7 @@ If you set the plugin `home` option to a custom folder, Claude Code gives it onl
 
 ## The profile and `/anomaly:setup`
 
-The profile is `<home>/profile.md`. It holds the facts about your environment: tracker, ticket key, branch pattern, merge request tool and models. [The template](../plugins/anomaly/templates/profile.md) explains each key.
+The profile is `<home>/profile.md`. It holds the facts about your environment: tracker, ticket key, branch pattern, merge request tool and models. [The template](../plugins/anomaly/templates/profile.md) explains each key in one line; `anomaly profile explain <key>` prints the full key card (see [profile explain](reference.md#profile-explain)).
 
 Run `/anomaly:setup` to fill it. The skill first shows an overview of the nine required keys: what each key does, its current value, and a suggestion read from the repo. Then you reply `accept all`, `one by one` or a key name. In one by one, it shows a key card (what the key is, who uses it, what a skip keeps) before each question. A skip of a required port key saves `none`, which keeps the core default; a skip of `glossary_file` or `ticket_key` saves its default value. Then it lists the optional keys and lets you pick which to set.
 

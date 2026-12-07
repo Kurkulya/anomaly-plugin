@@ -9,7 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, nudge, records, upgrade
+from anomaly_loop import constants, nudge, paths, records, upgrade
+from anomaly_loop.hosts.claude import hooks
 from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
                             ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
@@ -186,10 +187,11 @@ class UpgradeNoticeTest(unittest.TestCase):
         """AC-19."""
         head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
         cases = {
-            'one': ((1, 0), f'{head} 1 problem on this install: run "anomaly doctor".'),
-            'many': ((3, 0), f'{head} 3 problems on this install: run "anomaly doctor".'),
-            'none': ((0, 0), f'{head} No problems found on this install.'),
-            'hook-only': ((0, 2), head),
+            'one': ((1, ()), f'{head} 1 problem on this install: run "anomaly doctor".'),
+            'many': ((3, ()), f'{head} 3 problems on this install: run "anomaly doctor".'),
+            'none': ((0, ()), f'{head} No problems found on this install.'),
+            'hook-only': ((0, ('first.', 'second.')), f'{head} first. second.'),
+            'problems and hook-only': ((1, ('first.',)), f'{head} 1 problem on this install: run "anomaly doctor". first.'),
         }
         for name, ((problems, hook_only), expected) in cases.items():
             with self.subTest(name):
@@ -424,6 +426,60 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual(result, (0, '', ''))
         self.assertFalse(self.version_marker.exists())
 
+    def hook_only_run(self, **changes):
+        """A Claude `nudge` run whose plugin home option names `self.home` while a temp default home holds a
+        record, and `CLAUDE_PLUGIN_DATA` names a temp old data folder holding a file; no doctor problem.
+        Returns (output, the three sentences of AC-20, home split first)."""
+        default_home = self.root / 'fake-user' / '.claude' / 'anomaly'
+        default_home.mkdir(parents=True)
+        (default_home / constants.WORK_UNITS_FILE).write_text('{}\n', encoding='utf-8')
+        old_data = self.root / 'old-data'
+        old_data.mkdir()
+        (old_data / 'marker').write_text('x', encoding='utf-8')
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(old_data), **changes}
+        sentences = (
+            f'The plugin home option is {self.home} but skills use {default_home}: '
+            f'set ANOMALY_HOME={self.home} in the env block of Claude Code settings.',
+            f'Old data folder {old_data} is no longer read: delete it when you like.',
+            f'{default_home} also holds anomaly records (written by v0.2.0 skills): '
+            f'move them to {self.home} by hand if you want them counted.',
+        )
+        with mock.patch.dict(os.environ, {'HOME': str(self.root / 'fake-user'), 'USERPROFILE': str(self.root / 'fake-user')}), \
+                mock.patch('sys.stdin', io.StringIO('')), \
+                mock.patch.object(upgrade, 'doctor_lines', return_value=[f'version: {upgrade.VERSION}']):
+            result = run_cli('nudge', '--data', str(self.data), '--host', 'claude', environ=environ, now=NOW)
+        return result, sentences
+
+    def test_the_notice_adds_the_hook_only_sentences_after_its_head_with_no_count_tail(self):
+        """AC-20, D-21: home split (no export), old data folder and stray records; D-21: no tail."""
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        (code, out, err), sentences = self.hook_only_run()
+        self.assertEqual((code, err), (0, ''))
+        message = json.loads(out)['systemMessage']
+        head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
+        self.assertTrue(message.startswith(head))
+        self.assertNotIn('problem', message)
+        positions = [message.find(sentence) for sentence in sentences]
+        self.assertNotIn(-1, positions)
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[0], len(head))
+
+    def test_the_home_split_sentence_is_absent_when_the_hook_wrote_the_export(self):
+        """AC-20: the hook wrote an export, so only the other two sentences remain."""
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        env_file = self.root / 'env.sh'
+        (code, out, err), sentences = self.hook_only_run(CLAUDE_ENV_FILE=str(env_file))
+        self.assertTrue(env_file.is_file())
+        self.assertEqual((code, err), (0, ''))
+        message = json.loads(out)['systemMessage']
+        self.assertNotIn('The plugin home option is', message)
+        self.assertIn(sentences[1], message)
+        self.assertIn(sentences[2], message)
+
+    def test_a_start_on_the_same_version_prints_neither_the_stray_records_nor_the_old_data_folder_sentence(self):
+        """AC-21: no marker change, so no notice and so no hook-only sentence."""
+        self.assertEqual(self.hook_only_run()[0], (0, '', ''))
+
 
 class HomeExportTest(NudgeCase):
     """The Claude `nudge` hook run exports the option home into CLAUDE_ENV_FILE (smooth-upgrade AC-11 to AC-13)."""
@@ -497,6 +553,56 @@ class HomeExportTest(NudgeCase):
         self.assertEqual(code, 0)
         self.assertIn('1 open problem', json.loads(out)['systemMessage'])
         self.assertFalse(missing.exists())
+
+
+class HookOnlyFindingsTest(NudgeCase):
+    """The hook-only sentences of the upgrade notice each show only under their conditions (smooth-upgrade AC-20)."""
+
+    def test_each_hook_only_sentence_has_its_only_when_conditions(self):
+        """AC-20: one negative case per condition; the full-notice case is in `NudgeCommandTest`."""
+        fake_users = {}
+        for name, record in (('user', True), ('bare-user', False)):
+            default_home = self.root / name / '.claude' / 'anomaly'
+            default_home.mkdir(parents=True)
+            if record:
+                (default_home / constants.WORK_UNITS_FILE).write_text('{}\n', encoding='utf-8')
+            fake_users[name] = default_home
+        old_data = self.root / 'old-data'
+        old_data.mkdir()
+        (old_data / 'marker').write_text('x', encoding='utf-8')
+        no_file = self.root / 'no-file'
+        no_file.mkdir()
+        full = (
+            f'The plugin home option is {self.home} but skills use {fake_users["user"]}: '
+            f'set ANOMALY_HOME={self.home} in the env block of Claude Code settings.',
+            f'Old data folder {old_data} is no longer read: delete it when you like.',
+            f'{fake_users["user"]} also holds anomaly records (written by v0.2.0 skills): '
+            f'move them to {self.home} by hand if you want them counted.',
+        )
+        base = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(old_data)}
+        cases = {
+            'all three': ({}, 'user', (0, 1, 2)),
+            'ANOMALY_HOME is set': ({'ANOMALY_HOME': str(self.home)}, 'user', (1, 2)),
+            'the option is the default home': ({'CLAUDE_PLUGIN_OPTION_HOME': str(fake_users['user'])}, 'user', (1,)),
+            'the option is an unfilled placeholder': ({'CLAUDE_PLUGIN_OPTION_HOME': '${user_config.home}'}, 'user', (1,)),
+            'the old folder is the data folder in use': ({'CLAUDE_PLUGIN_DATA': str(self.data)}, 'user', (0, 2)),
+            'the old folder holds no file': ({'CLAUDE_PLUGIN_DATA': str(no_file)}, 'user', (0, 2)),
+            'the default home holds no record': ({}, 'bare-user', (0, 1)),
+        }
+        for name, (changes, user, shown) in cases.items():
+            with self.subTest(name):
+                environ = {**base, **changes}
+                home, source = paths.home_with_source(None, environ)
+                fake = str(self.root / user)
+                with mock.patch.dict(os.environ, {'HOME': fake, 'USERPROFILE': fake}):
+                    found = hooks.hook_only_findings(environ, home, source, False, self.data)
+                expected = tuple(full[index].replace(str(fake_users['user']), str(fake_users[user])) for index in shown)
+                self.assertEqual(found, expected)
+        with self.subTest('a check that raises OSError'), \
+                mock.patch.dict(os.environ, {'HOME': str(self.root / 'user'), 'USERPROFILE': str(self.root / 'user')}), \
+                mock.patch.object(hooks, '_old_data_folder', side_effect=OSError):
+            home, source = paths.home_with_source(None, base)
+            self.assertEqual(hooks.hook_only_findings(base, home, source, False, self.data), (full[0], full[2]))
 
 
 class BackfillLineTest(NudgeCase):

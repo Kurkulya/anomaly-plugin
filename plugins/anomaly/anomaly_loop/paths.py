@@ -34,6 +34,7 @@ DEFAULT_PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_HOST = 'claude'
 ANOMALY_HOME_ENV = 'ANOMALY_HOME'
 HOME_ENV = 'CLAUDE_PLUGIN_OPTION_HOME'
+PLUGIN_OPTION_SOURCE = 'plugin option'
 ANOMALY_DATA_ENV = 'ANOMALY_DATA'
 DATA_ENV = 'CLAUDE_PLUGIN_DATA'
 HOST_ENV = 'ANOMALY_HOST'
@@ -82,7 +83,7 @@ def expand(value):
 def home_with_source(option, environ):
     """The home folder and where it came from: `--home`, `ANOMALY_HOME`, `plugin option` or `default`."""
     for source, value in (('--home', option), (ANOMALY_HOME_ENV, environ.get(ANOMALY_HOME_ENV)),
-                          ('plugin option', environ.get(HOME_ENV))):
+                          (PLUGIN_OPTION_SOURCE, environ.get(HOME_ENV))):
         found = first_value(value)
         if found is not None:
             return expand(found), source

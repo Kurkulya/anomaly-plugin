@@ -128,16 +128,19 @@ def claim_version(marker, has_profile):
     return seen
 
 
-def notice_line(last_seen, problems, hook_only=0):
+def notice_line(last_seen, problems, hook_only=()):
     """The upgrade notice (T-1): the table entries newer than `last_seen` up to VERSION, oldest first, then the
-    tail of AC-19 for `problems` doctor findings; no tail when only `hook_only` findings exist."""
+    tail of AC-19 for `problems` doctor findings (no tail when only `hook_only` sentences exist), then each
+    hook-only sentence (AC-20)."""
     seen, now = _version_key(last_seen), _version_key(VERSION)
     changes = '; '.join(VERSION_TABLE[version] for version in sorted(VERSION_TABLE, key=_version_key)
                         if seen < _version_key(version) <= now)
     head = f'anomaly: updated to {VERSION}. Changes since {last_seen}: {changes}.'
     if problems:
-        return f'{head} {plural(problems, "problem")} on this install: run "anomaly doctor".'
-    return head if hook_only else f'{head} No problems found on this install.'
+        tail = f'{plural(problems, "problem")} on this install: run "anomaly doctor".'
+    else:
+        tail = None if hook_only else 'No problems found on this install.'
+    return ' '.join(filter(None, (head, tail, *hook_only)))
 
 
 def problem_count(lines):

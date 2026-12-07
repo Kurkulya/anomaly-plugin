@@ -206,6 +206,7 @@ class StartTest(WorklogCase):
         sep = constants.SESSION_NAME_SEPARATOR
         self.assertEqual(out.splitlines(),
                          [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct{sep}{constants.SESSION_NAME_FROM}03'])
+        self.assertTrue(out.strip().endswith('· from 03'), out)
         self.assertEqual(self.files(), before)
 
     def test_name_exits_2_and_names_the_two_digit_form_when_ticket_is_not_two_digits(self):

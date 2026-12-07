@@ -2860,7 +2860,7 @@ each close and sums after the close when its caller said "last review: yes".
 ```
 anomaly worklog start <key> <stage> [--home <dir>] [--data <dir>] [--host <host>] [--ticket <NN>]
 anomaly worklog add [--home <dir>] --feature <key> --stage <stage> [--session <id>] [--data <dir>] [--docs <folder>] [--ticket <NN>] [--mode <mode>]
-anomaly worklog name <key> <stage> --ticket <NN> [--home <dir>] [--data <dir>] [--host <host>]
+anomaly worklog name <key> <stage> [--ticket <NN>] [--home <dir>] [--data <dir>] [--host <host>]
 ```
 
 Every pipeline skill run (`build`, `review`, the later stages) leaves one line, so the cost of one
@@ -2911,9 +2911,10 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   they print it too.
 - `worklog name <key> <stage> [--ticket <NN>]` prints the session name of a session that is about to
   start, in the form `worklog start` prints for the stage: build with `--ticket` is
-  `session name: <key> · build · <NN>`, another stage with `--ticket` is
+  `session name: <key> · build · <NN>`, another stage but review with `--ticket` is
   `session name: <key> · <stage> · from <NN>` (the word `from ` is `SESSION_NAME_FROM` in
-  `constants.py`), and with no `--ticket` it is `session name: <key> · <stage>`. `--ticket` is
+  `constants.py`), and with no `--ticket`, or for review (which `worklog start` also names without
+  its ticket), it is `session name: <key> · <stage>`. `--ticket` is
   optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
   session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass

@@ -19,7 +19,7 @@ anomaly ports --repo <checkout>
 anomaly check slice <work unit folder>
 anomaly risk --paths <path> --repo <checkout>
 anomaly ticket gate <ticket>
-anomaly worklog name <work unit> <conduct|build> --ticket <NN>
+anomaly worklog name <work unit> <stage> --ticket <NN>
 anomaly log add <work unit folder> --stage slice '<text>'
 anomaly worklog add --feature <work unit> --stage slice --session <session-id> --docs <work unit folder>
 ```

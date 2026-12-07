@@ -95,9 +95,8 @@ def register(commands, common):
                                         'same --ticket reads this start (parallel tickets of one feature)')
     start.set_defaults(handler=run_start)
     name = actions.add_parser('name', parents=[common],
-                              help='print the session name of a session that starts at a ticket '
-                                   '(writes no file)',
-                              description='Prints the session name of a session that starts at a ticket; writes no file.')
+                              help='print the session name of a session about to start (writes no file)',
+                              description='Prints the session name of a session about to start; writes no file.')
     name.add_argument('key', help='the work-unit key, as --feature of `add`')
     name.add_argument('stage', help='the pipeline stage, one word, as --stage of `add`')
     name.add_argument('--ticket',

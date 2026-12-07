@@ -44,7 +44,7 @@ If you set the plugin `home` option to a custom folder, Claude Code gives it onl
 
 The profile is `<home>/profile.md`. It holds the facts about your environment: tracker, ticket key, branch pattern, merge request tool and models. [The template](../plugins/anomaly/templates/profile.md) explains each key.
 
-Run `/anomaly:setup` to fill it. The skill walks the nine required keys one at a time: it says what each key does, shows its current value, suggests one read from the repo, and asks you to accept or change it. Then it lists the optional keys and lets you pick which to set.
+Run `/anomaly:setup` to fill it. The skill first shows an overview of the nine required keys: what each key does, its current value, and a suggestion read from the repo. Then you reply `accept all`, `one by one` or a key name. In one by one, it shows a key card (what the key is, who uses it, what a skip keeps) before each question. A skip of a required port key saves `none`, which keeps the core default; a skip of `glossary_file` or `ticket_key` saves its default value. Then it lists the optional keys and lets you pick which to set.
 
 `/anomaly:setup` reads the home folder by the precedence and default in the [Configuration](reference.md#configuration) table of the reference (or `--home` / the `home: placeholder unfilled, using <home>` notice when `--home` is passed).
 

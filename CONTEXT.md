@@ -35,7 +35,9 @@
 | **port** | A named extension point of the pipeline with one fixed mode (add, extend or replace) and a core default that works with an empty profile. | hook (that is a Claude Code feature) |
 | **adapter** | The environment value or tool the profile, or a repository's override file, injects into a port, such as an environment implementer agent or MR tool. | plugin, integration, host |
 | **host** | The AI runtime (`claude`, `antigravity`, `codex`, `generic`) that loads skills and runs commands, implemented under `anomaly_loop/hosts/<host>/` (`cursor` falls back to `generic`). Distinct from an **adapter** (which is a `ports.py` environment value). | adapter, provider (that is a model vendor) |
-| **core default** | What a port does when neither the override file nor the profile names an adapter, or the override file sets `none`, written in the plugin's own words. | fallback |
+| **core default** | What a port does when neither the override file nor the profile names an adapter, or the override file or the profile sets `none` on a port key, written in the plugin's own words. | fallback |
+| **key card** | The fixed text `anomaly profile explain <key>` prints for one profile key: what it is, who uses it, what a skip keeps, its format and its current value. | help text, explanation |
+| **profile overview** | The table `anomaly profile explain` prints with one row per key: meaning, current value, suggestion and what a skip keeps. | summary table |
 | **model role** | A kind of dispatch that the `models` key maps to one model, and optionally an effort. | role (alone), agent model |
 | **base branch** | The branch a work unit's integration branch is cut from: the repo layer's `base` key, else the branch `origin/HEAD` points at, else `main`. `ports` prints it as `repo base`. | a ticket's `Base:` line (that holds the **integration branch**) |
 | **ticket key** | The key line of a ticket: `Key: <KEY>` in core, or the line the `key_line` port names. It holds a tracker key or `no-ticket`. The `commit` and `branch` ports use it where their pattern holds `<key>`. Not the work-unit key. | ticket id, ticket number (that is the two-digit NN) |

@@ -172,6 +172,39 @@ The pipeline reads some of them as ports (see Ports and the repo layer). A repos
 file may set those port keys, `models` / `models.<host>:`, and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
 
+In `profile.md`, the value `none` (any case) on a port key keeps that port's core default, as on an
+empty profile, and the key counts as set, so the missing-keys line does not name it. In a map key
+(`implementers`, `test_writers`, `conventions`), a `none` line without a stack keeps the core default
+for that line, and the stack lines still apply ([ADR-0074](adr/0074-a-profile-none-keeps-the-core-default.md)).
+
+### `profile explain`
+
+`profile explain` prints the profile as text and changes nothing. It is read-only and writes no file.
+
+- `profile explain`: the **profile overview** of the nine required keys.
+- `profile explain <key>`: the **key card** of one key.
+- `profile explain --optional`: the overview of the optional keys.
+- `--repo <dir>`: the folder the suggestions read. A `--repo` that is not a folder exits 2 with one
+  `anomaly:` line and prints nothing.
+
+The overview starts with `profile: <path>`. The path is followed by `(not found: the first save makes it
+from the template)` when the file is absent, or `(cannot be read: <why>; read as empty)` for a file that
+is not UTF-8. A row of column names follows, then one aligned row per key. The columns are `key`,
+`meaning`, `now`, `suggestion` and `skip keeps`; with `--optional` they are `key`, `meaning`, `now` and
+`default` (no `suggestion` column). `now` is the saved value (several lines are joined with `; `), `—`,
+or `— (template placeholder)`. A key with no suggestion shows `—` in `suggestion`; `glossary_file` and
+`mr_tool` show their suggestion with its reason.
+
+The key card is labelled lines: `<key> (required|optional) — <meaning>`, `What:`, `Used by:`, then
+`Skip keeps:` (required key) or `Default:` (optional key), `Values:` or `Format:` when the key has
+them, and `Now:`. `Now:` shows the value, `not set`, or `not set (still the template placeholder <…>)`;
+for a port key set to `none` it shows `none (keeps the core default)`. `glossary_file` and `mr_tool`
+add a `Suggestion:` line.
+
+An unknown key exits 2 with `anomaly: profile explain: unknown key <key>; the keys are …`. A key given
+with `--optional` exits 2 with `anomaly: profile explain: --optional prints the overview; give no key`.
+Both print nothing else. The code is `plugins/anomaly/anomaly_loop/profile_set.py`.
+
 ## Ports and the repo layer
 
 The pipeline reads environment values only through **ports**, never from its own text
@@ -3266,8 +3299,13 @@ and its `reference/` files are in [SKILL.md](../plugins/anomaly/skills/tests/SKI
 
 ## The setup skill
 
-`anomaly:setup` walks the nine required profile keys one at a time (what the key does, its
-current value, a suggestion read from the repo), then the optional keys you pick, and calls
+`anomaly:setup` shows the fence card (`preflight`), then the profile overview of the nine required
+keys (`profile explain`), then one `guess:` line for each of `commit_style`, `branch_pattern` and
+`ticket_key`, read from the repo. You reply `accept all`, `one by one` or a key name. Accept all keeps
+every value already set and saves the suggestions and guesses; one by one shows the key card
+(`profile explain <key>`) before each question. A skip saves `none` for a required port key, the
+default value for `glossary_file` and `ticket_key`, and nothing for an optional key. Then it shows the
+optional overview (`profile explain --optional`), lets you pick the optional keys to set, and calls
 `profile set` once per answer. It ends with suggested instruction-file lines (`CLAUDE.md` or `AGENTS.md`) and never writes them.
 The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
 [setup.md](setup.md).

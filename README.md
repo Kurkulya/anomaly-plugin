@@ -83,7 +83,7 @@ The [setup guide](docs/setup.md) walks through install, Python, the sandbox note
 | `anomaly:observe` | Looks back over a session and records **anomalies**: things that went wrong, and wins worth keeping. |
 | `anomaly:calibrate` | The weekly review. Ranks the backlog, fixes one batch, records the batch as one experiment. |
 | `anomaly:assess` | Judges a new link, text or opinion against the recorded evidence, and keeps the verdict as an idea. |
-| `anomaly:setup` | Fills your profile one answer at a time, walking the nine required keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
+| `anomaly:setup` | Fills your profile: it shows an overview of the nine required keys with guesses read from the repo, then you accept all, go one by one with a key card for each key, or name a key. It then offers the optional keys, then ends with suggested CLAUDE.md lines for you to paste. It never writes CLAUDE.md. |
 
 On Claude Code, five hooks (`plugins/anomaly/hooks/hooks.json`) run without a model. The **weekly nudge** tells you in the first session of the week when the backlog needs you, and while records could not be rebuilt (and injects `anomaly session: <uuid>` on `startup|resume|clear|compact`). The **measure run** refreshes the metrics in the background at the start and the resume of a session. The **backfill run** starts with it, neither waits for the other, and rebuilds the records that a sandboxed command could not write. The **subagent Bash check** stops a subagent from writing files through the shell. The **session-name hook** sets the name of a pipeline session in your session list (for example `<unit> · interview`); see The session-name hook in [docs/reference.md](docs/reference.md).
 

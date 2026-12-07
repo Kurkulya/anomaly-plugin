@@ -238,7 +238,7 @@ def models_card(host):
 KEY_CARDS = {
     'tracker': KeyCard(
         'where your work items live',
-        'The tool or place that holds tickets and stories. Its adapter is the tracker port.',
+        'The tool or place that holds tickets and stories.',
         'The slice, conduct and ship skills, to read and update tickets.', PORT_DEFAULTS['tracker']),
     'glossary_file': KeyCard(
         'the file with the project vocabulary',
@@ -277,7 +277,7 @@ KEY_CARDS = {
     'build_skills': KeyCard(
         'the skills that mean build work',
         'A session that runs one of these skills counts as build work in the metrics.',
-        'The measure command and the digest.', 'none: no session counts as build', format=BY_NAMES),
+        'The measure command, for its metrics.', 'none: no session counts as build', format=BY_NAMES),
     'plugin_repo': KeyCard(
         'the plugin folder in its git checkout',
         'Needed only when the installed plugin is a git-ignored copy with no repository of its own.',
@@ -311,7 +311,7 @@ KEY_CARDS = {
         'The ci command and the ship skill.', PORT_DEFAULTS['ci']),
     'feedback': KeyCard(
         'the tool that shows the explore result',
-        'A tool or command that shows the result of the explore stage, such as an emulator or curl.',
+        'A tool or command that shows how the built work behaves, such as an emulator or curl.',
         'The explore skill.', PORT_DEFAULTS['feedback']),
     'models': KeyCard(
         'the model for each role (host claude)',
@@ -339,9 +339,9 @@ KEY_CARDS = {
     'prompt_excerpts': KeyCard(
         'keep a short excerpt of each prompt',
         'With `on`, the measure command keeps a short, redacted excerpt of each typed prompt.',
-        'The measure command and the digest, for repeated prompts.', 'off', values='on or off'),
+        'The measure command, for repeated prompts.', 'off', values='on or off'),
     'session_names': KeyCard(
         'print the session name line',
-        'With `off`, the stage starts stop printing the `session name:` line.',
-        'The stage starts and the worklog command.', 'on', values='on or off'),
+        'With `off`, skills stop printing the `session name:` line when they start.',
+        'The skills, at their start, and the worklog command.', 'on', values='on or off'),
 }

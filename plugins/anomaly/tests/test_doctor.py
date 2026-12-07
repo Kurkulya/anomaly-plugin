@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest import mock
 
 from anomaly_loop import cli, upgrade
 from anomaly_loop.profile import PROFILE_KEYS
-from tests.fixtures import write_text
+from tests.fixtures import run_cli, write_text
 
 DASH = '—'
 INSTALL = 'install Python 3.13 or later as python'
@@ -53,13 +54,9 @@ class DoctorTest(unittest.TestCase):
         """Run `doctor`; PATH has the stub folder first (or is `path`), HOME is `user`. Returns (code, lines, err)."""
         search = path if path is not None else f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
         environ = {'PATH': str(search), 'HOME': str(self.root / 'user'), **env}
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, environ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                code = cli.main(['doctor', *argv], environ=environ)
-            except SystemExit as stop:
-                code = stop.code
-        return code, out.getvalue().splitlines(), err.getvalue()
+        with mock.patch.dict(os.environ, environ):
+            code, out, err = run_cli('doctor', *argv, environ=environ)
+        return code, out.splitlines(), err
 
     def test_the_report_starts_with_the_version_from_the_version_module(self):
         """AC-3."""
@@ -68,6 +65,8 @@ class DoctorTest(unittest.TestCase):
 
     def test_python_line_per_case(self):
         """AC-4: ok, older, not found, and a probe that fails, prints nothing or times out."""
+        if sys.platform == 'win32':
+            self.skipTest('the python stub is a shell script that shutil.which does not find on native Windows')
         where = self.stubs / 'python'
         cases = {
             'new enough': ('3.13.0', f'ok: python 3.13.0 at {where}'),
@@ -127,6 +126,8 @@ class DoctorTest(unittest.TestCase):
 
     def test_profile_cases_missing_keys_no_file_unreadable_file_and_clean(self):
         """AC-7."""
+        if sys.platform == 'win32':
+            self.skipTest('the python stub is a shell script that shutil.which does not find on native Windows')
         path = self.home / 'profile.md'
         with self.subTest('missing keys'):
             self.profile('tracker: x')
@@ -176,6 +177,8 @@ class DoctorTest(unittest.TestCase):
 
     def test_exit_code_is_1_with_any_fix_line_and_0_without(self):
         """AC-9."""
+        if sys.platform == 'win32':
+            self.skipTest('the python stub is a shell script that shutil.which does not find on native Windows')
         code, lines, _ = self.doctor('--home', str(self.home))
         self.assertEqual((code, [line for line in lines if line.startswith('fix:')]), (0, []))
         self.python('3.12.0')
@@ -193,9 +196,11 @@ class DoctorTest(unittest.TestCase):
         self.doctor('--home', str(self.home))
         self.doctor('--home', str(absent))
         self.assertEqual(listing(self.root), before)
-        code, lines, _ = self.doctor('--help')
-        self.assertEqual(code, 0)
-        self.assertTrue(any('preflight' in line for line in lines), lines)
+        out = io.StringIO()   # `--help` makes cli.main raise SystemExit, which run_cli does not catch
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            cli.main(['doctor', '--help'], environ={})
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('preflight', out.getvalue())
 
 
 if __name__ == '__main__':

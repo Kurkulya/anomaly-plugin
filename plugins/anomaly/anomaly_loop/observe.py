@@ -432,7 +432,7 @@ def run_apply(args, environ):
     except OSError as error:
         if source == '-':   # standard input leaves no file to run later: the error stands
             raise
-        denied.saved_later(error, 'observe batch', [source])
+        denied.saved_later(error, 'observe batch', [str(Path(source).resolve())])
         return 0
     for line in lines:
         print(line)

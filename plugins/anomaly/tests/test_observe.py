@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -650,6 +651,20 @@ class DeniedApplyTest(ObserveCase):
                                      '--file', self.batch_path.name, now=NOW)
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+
+    def test_the_saved_later_line_names_the_absolute_path_of_a_relative_file(self):
+        """AC-4: a relative --file value is printed as the absolute path, whatever the current folder."""
+        write_batch(self.batch_path, sightings=[observed()])
+        before = os.getcwd()
+        os.chdir(self.batch_path.parent)
+        try:
+            with denied_writes(self.home):
+                code, out, err = run_cli('observe', 'apply', '--home', str(self.home),
+                                         '--file', os.path.join('.', self.batch_path.name), now=NOW)
+        finally:
+            os.chdir(before)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path.resolve()}'])
 
     @unittest.skipIf(sys.platform == 'win32', 'a file name cannot hold a newline on Windows')
     def test_a_batch_path_with_a_newline_cannot_be_one_line_so_the_denied_write_exits_2(self):

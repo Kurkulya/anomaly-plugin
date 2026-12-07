@@ -1028,7 +1028,8 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
   one from `worklog name`) replaces it as the wanted title; the earliest such name wins. It prints the
   title only when it is not the current `session_title`, and only when no title of the transcript
   (`custom-title` records) is the first name or a ticket-form name, or the current title still is the
-  first name. So a title you set by hand is never replaced.
+  first name. So a title you set by hand after anomaly's name stays; a title set before the first
+  name line is replaced.
 - **Resume.** On `SessionStart` with source `resume`, the same rule runs and the title is added to the
   `hookSpecificOutput` of the `nudge` hook as `sessionTitle`; a failure there leaves the rest of that
   output as it is.
@@ -1819,15 +1820,17 @@ Finish step in its own session, so starting it again would run Finish twice or b
   broken call is never read as a finished run. Check by hand once that the id leaves
   `claude agents --json` when conduct ends its turn (for example at a stop or a question); if it
   stays listed, the loop waits for ever, so look at the run with `claude attach <id>`.
-- **Name.** `claude --bg -n "$name"` names the session. The name is the one a hooked session gets
-  from `worklog name` (see The session-name hook): the unit folder name, ` · conduct`, and ` · from <NN>`,
-  with `<NN>` the first two digits of the first stem (`NN-slug`) of the `tickets` list of the `wave`
-  action (`conduct.py`, `wave_step`). Where the action has no `tickets` list (`fresh_session`,
-  `finish`), the name has no ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
+- **Name.** `claude --bg -n "$name"` names the session. A `wave` run gets the name a hooked
+  session gets from `worklog name` (see The session-name hook): the unit folder name, ` · conduct`,
+  and ` · from <NN>`, with `<NN>` the first two digits of the first stem (`NN-slug`) of the
+  `tickets` list of the `wave` action (`conduct.py`, `wave_step`). A `fresh_session` or `finish`
+  run has no `tickets` list and gets the `worklog start` form `<unit> · conduct`, with no
+  ` · from <NN>` part. A `--bg` run gets one prompt, so the session-name
   hook never fires there; `-n` is the only way the name reaches it. That `--bg` and `-n` work
   together is not checked yet: a person runs the call once and looks at the session list.
 - **Read.** `conduct next` runs with no `--context`. The loop acts only on
-  `schema`, `action`, `at` and `ready`, and `reason` for the message; it never reads `mr.md`.
+  `schema`, `action`, `at` and `ready`, `reason` for the message, and the first entry of `tickets`
+  (its `ticket`) for the name; it never reads `mr.md`.
 - **Go on.** `fresh_session` starts conduct again, in a new session, since conduct wrote the
   `fresh session` line before it ended. The loop keeps its `at`: a pass with the same `at` means
   the last run wrote no new line, so the loop stops instead of looping for ever (`at` is there

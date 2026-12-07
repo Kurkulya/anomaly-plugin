@@ -1,4 +1,4 @@
-"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, and start notes)."""
+"""Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
 from typing import Any

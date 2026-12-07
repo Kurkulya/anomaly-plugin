@@ -189,6 +189,18 @@ class DeniedAddTest(WorklogCase):
                 self.assertFalse(self.path.exists())
                 self.assertEqual((self.data / 'worklog-starts.jsonl').read_bytes(), before)   # no consumed marker
 
+    def test_a_record_write_denied_after_the_probe_prints_the_saved_later_line_and_keeps_the_marker(self):
+        """The probe passes, the marker is written, then the home write is denied: still no `[Errno` line."""
+        self.start_ok(now=EARLIER)
+        with denied_writes(self.home, probe=False):
+            code, out, err = self.add()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('[Errno', out)
+        self.assertEqual(len(self.saved_lines(out)), 1, out)
+        self.assertFalse(self.path.exists())
+        rows = [json.loads(line) for line in (self.data / 'worklog-starts.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([('consumed' in row) for row in rows], [False, True])
+
     def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
         """AC-7: errno 2 is not a denied write."""
         with denied_writes(self.home, number=2):

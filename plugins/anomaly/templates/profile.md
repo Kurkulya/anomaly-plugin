@@ -2,8 +2,8 @@
 # Copy this file to <home>/profile.md and replace the placeholder values.
 # Format: `key: value`. Indented lines continue the previous value.
 # A line that starts with `#` is a comment.
-# A key counts as missing when it is absent, blank or still a <placeholder>; the skills
-# still run without it.
+# A key counts as missing when it is absent, blank or still a <placeholder>; the skills still run without it.
+# The value `none` on a port key counts as set and keeps that port's core default (`anomaly profile explain <key>`).
 
 # Where work items live and how they are tracked.
 tracker: local markdown files under <repo>/.anomaly/<work-unit>/

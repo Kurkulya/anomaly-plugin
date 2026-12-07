@@ -621,7 +621,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.PROFILE_KEYS)
         now = {'tracker': 'a board', 'glossary_file': 'GLOSSARY.md', 'ticket_key': 'none-given-yet',
                'implementers': 'web: agent-one; ios: agent-two', 'mr_tool': f'{self.DASH} (template placeholder)',
-               'verify_ui': 'none', 'branch_pattern': self.DASH, 'commit_style': self.DASH, 'issue_source': self.DASH}
+               'verify_ui': 'none (keeps the core default)', 'branch_pattern': self.DASH, 'commit_style': self.DASH, 'issue_source': self.DASH}
         skip_keeps = {key: profile.KEY_CARDS[key].default for key in profile.PROFILE_KEYS}
         self.assertEqual(skip_keeps['glossary_file'], 'CONTEXT.md')
         self.assertEqual(skip_keeps['ticket_key'], r'[A-Z][A-Z0-9]+-\d+')

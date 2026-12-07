@@ -118,13 +118,21 @@ def now_parts(value):
     return 'unset', []
 
 
+NONE_KEEPS_DEFAULT = 'none (keeps the core default)'
+
+
+def keeps_default(key, value):
+    """True when `value` is `none` on a port key: the key then keeps its core default."""
+    return key in PORT_DEFAULTS and ports.is_none(value)
+
+
 def now_lines(key, value):
     """The `Now:` lines of a key whose profile value is `value`: the value (one indented line each for several
     lines), `not set`, `not set` with its template placeholder, or, for a port key only, `none`."""
     kind, parts = now_parts(value)
     if kind == 'set':
-        if key in PORT_DEFAULTS and ports.is_none(value):
-            return ['Now: none (keeps the core default)']
+        if keeps_default(key, value):
+            return [f'Now: {NONE_KEEPS_DEFAULT}']
         return [f'Now: {parts[0]}'] if len(parts) == 1 else ['Now:'] + [f'  {part}' for part in parts]
     if kind == 'placeholder':
         return [f'Now: not set (still the template placeholder {one_line(value)})']
@@ -148,12 +156,12 @@ def key_card(key, value, repo):
     return lines
 
 
-def now_cell(value):
-    """The `now` cell of the overview: the saved value (several lines joined with `; `), `—`, or `—` with the
-    template placeholder note."""
+def now_cell(key, value):
+    """The `now` cell of the overview: the saved value (several lines joined with `; `), `none (keeps the core
+    default)` for a port key set to `none`, `—`, or `—` with the template placeholder note."""
     kind, parts = now_parts(value)
     if kind == 'set':
-        return '; '.join(parts)
+        return NONE_KEEPS_DEFAULT if keeps_default(key, value) else '; '.join(parts)
     if kind == 'placeholder':
         return f'{DASH} (template placeholder)'
     return DASH
@@ -185,7 +193,7 @@ def overview(profile, keys, repo, suggestions, last):
     table = [head]
     for key in keys:
         card = KEY_CARDS[key]
-        table.append([key, card.meaning, now_cell(profile.values.get(key, ''))]
+        table.append([key, card.meaning, now_cell(key, profile.values.get(key, ''))]
                      + ([suggestion_cell(key, repo)] if suggestions else []) + [card.default])
     widths = [max(len(row[at]) for row in table) for at in range(len(head) - 1)]
     return [profile_line(profile)] + [

@@ -3025,14 +3025,14 @@ class SetupGuideDocTest(unittest.TestCase):
                             'no setup.md sentence says to paste the suggested CLAUDE.md lines')
         self.assertIn('(docs/setup.md)', (self.ROOT / 'README.md').read_text(encoding='utf-8'), 'the README does not link docs/setup.md')
 
-    def test_the_readme_says_how_to_install_a_tagged_release_that_releases_are_signed_tags_and_how_to_roll_back(self):
-        sentences = self.sentences('README.md')
+    def test_the_setup_guide_says_how_to_install_a_tagged_release_that_releases_are_signed_tags_and_how_to_roll_back(self):
+        sentences = self.sentences('docs/setup.md')
         assert_one_sentence(self, sentences, [r'\btagged release\b', r'marketplace add [\w./-]+@<tag>'],
-                            'no README sentence says how to install a tagged release with marketplace add owner/repo@ref')
+                            'no setup guide sentence says how to install a tagged release with marketplace add owner/repo@ref')
         assert_one_sentence(self, sentences, [r'\bReleases are signed git tags\b', r'\bv0\.1\.0\b', r'CHANGELOG\.md'],
-                            'no README sentence says releases are signed git tags, names v0.1.0 and links the changelog')
+                            'no setup guide sentence says releases are signed git tags, names v0.1.0 and links the changelog')
         assert_one_sentence(self, sentences, [r'\broll back\b', r'--keep-data', r'\bhome\b'],
-                            'no README sentence says the roll back keeps the plugin data with --keep-data and leaves home alone')
+                            'no setup guide sentence says the roll back keeps the plugin data with --keep-data and leaves home alone')
 
 
 class OwnTerminalLineSkillTest(unittest.TestCase):

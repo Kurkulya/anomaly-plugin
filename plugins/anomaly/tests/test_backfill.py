@@ -1178,7 +1178,20 @@ class SavedLaterTest(BackfillCase):
         self.session([call(ts(1), 'c-1', worklog_add()),
                       denied(ts(2), 'c-1', saved('work unit', unit_record()) + '\n' + DENIED)])
         self.run_ok()
-        self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
+        self.assertEqual(self.rows(), [{**unit_record(), 'call': 'c-1'}])
+
+    def test_a_close_bundle_with_a_work_unit_line_and_a_lens_tally_line_gives_the_row_and_the_tally_and_sums_the_session(self):
+        """AC-9, AC-10: a `review close` result holds both lines; both go to the one call id."""
+        record = unit_record()
+        text = saved('work unit', record) + '\n' + saved('lens tally', self.CODE_LINE)
+        self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {OTHER_SID} --ticket 05 '
+                                         '--item code:2:1'),
+                      result(ts(2), 'c-1', text)])
+        self.run_ok()
+        self.assertEqual(self.rows(), [{**record, 'call': 'c-1'}])
+        self.assertEqual(self.tally(), [{**self.CODE_LINE, 'call': 'c-1'}])
+        self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
+                          for line in self.lenses()], [(OTHER_SID, 'code', 2, 1)])
 
 
 if __name__ == '__main__':

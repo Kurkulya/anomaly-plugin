@@ -93,7 +93,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | Where / Flag | Precedence | Default |
 |---|---|---|
 | `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
-| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
+| `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
@@ -111,7 +111,7 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
 1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
-2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, and `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071) (populated on `claude` in `hosts/claude/hooks.py`).
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071), and `hook_only_findings(environ, home, home_source, home_exported, data)` (the upgrade notice's hook-only sentences) (populated on `claude` in `hosts/claude/hooks.py`).
 3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
 5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay` (populated on `claude` in `hosts/claude/replay.py`).
@@ -2897,7 +2897,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:23-27` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:24-28` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names

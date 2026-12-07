@@ -12,6 +12,7 @@ VERSION_TABLE key a `## v<version>` section of CHANGELOG.md.
              not checked: home option, old data folder   (on the Claude host only)
 The check functions return their lines, so a caller can count the `fix:` lines without printing them.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -28,7 +29,7 @@ VERSION_TABLE = {
 
 DASH = '—'
 MIN_PYTHON = (3, 13)
-PYTHON_TIMEOUT = 10   # seconds `python --version` may take before python counts as not answering
+PYTHON_TIMEOUT = 3   # seconds `python --version` may take; keep below the SessionStart hook timeout in hooks/hooks.json
 PYTHON_VERSION = re.compile(r'Python\s+((\d+)\.(\d+)\S*)')
 VERSION_TEXT = re.compile(r'\d+\.\d+\.\d+')
 INSTALL_PYTHON = f'install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later as python'
@@ -42,9 +43,22 @@ def register(commands, common):
     command.set_defaults(handler=run_doctor)
 
 
+def _only_in_current_folder(found):
+    """True when `found` sits in the current folder and that folder is not an entry of PATH: Windows searches the
+    current folder first, so a repo's own python.exe would run at session start."""
+    def norm(folder):
+        return os.path.normcase(os.path.realpath(folder))
+    here = norm(os.getcwd())
+    if norm(os.path.dirname(found) or '.') != here:
+        return False
+    return here not in [norm(entry) for entry in os.environ.get('PATH', '').split(os.pathsep) if entry]
+
+
 def check_python():
     """The lines for the `python` on PATH: ok, older than MIN_PYTHON, not found, or no answer to `--version`."""
     found = shutil.which('python')
+    if found is not None and _only_in_current_folder(found):
+        found = None
     if found is None:
         return [f'fix: python not found on PATH {DASH} {INSTALL_PYTHON}']
     unanswered = f'fix: python at {found} did not answer --version {DASH} {INSTALL_PYTHON}'

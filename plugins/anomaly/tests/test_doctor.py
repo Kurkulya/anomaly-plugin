@@ -94,6 +94,22 @@ class DoctorTest(unittest.TestCase):
             _, lines, _ = self.doctor('--home', str(self.home), path=self.empty)
             self.assertIn(f'fix: python not found on PATH {DASH} {INSTALL}', lines)
 
+    def test_a_python_in_the_current_folder_counts_only_when_that_folder_is_on_path(self):
+        """Windows searches the current folder before PATH; a repo's own python must not run at session start."""
+        here = self.root / 'repo'
+        here.mkdir()
+        found = str(here / 'python')
+        done = subprocess.CompletedProcess([found, '--version'], 0, stdout='Python 3.13.1\n', stderr='')
+        with mock.patch('os.getcwd', return_value=str(here)), mock.patch('shutil.which', return_value=found), \
+                mock.patch('subprocess.run', return_value=done) as run:
+            with self.subTest('folder not on PATH'):
+                with mock.patch.dict(os.environ, {'PATH': str(self.empty)}):
+                    self.assertEqual(upgrade.check_python(), [f'fix: python not found on PATH {DASH} {INSTALL}'])
+                run.assert_not_called()
+            with self.subTest('folder on PATH'):
+                with mock.patch.dict(os.environ, {'PATH': f'{self.empty}{os.pathsep}{here}'}):
+                    self.assertEqual(upgrade.check_python(), [f'ok: python 3.13.1 at {found}'])
+
     def test_home_line_names_the_source_that_won(self):
         """AC-5: --home, ANOMALY_HOME, plugin option, default."""
         other = self.root / 'other'

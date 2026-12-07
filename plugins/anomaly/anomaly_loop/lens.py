@@ -33,7 +33,7 @@ one of the known lenses (allowed_names): each core reviewer under its short name
 """
 import argparse
 
-from . import files, paths, ports, privacy, records
+from . import denied, files, paths, ports, privacy, records
 from .constants import LENS_BATCH_FILE, LENS_TALLY_FILE
 from .files import RecordError
 
@@ -202,7 +202,11 @@ def run_add(args, environ):
     session = records.require_session(LABEL, args.session, environ)
     lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
     data = data_folder(args, environ)
-    append_tally(data, lines)
+    try:
+        append_tally(data, lines)
+    except OSError as error:
+        denied.saved_later(error, 'lens tally', lines)
+        return 0
     for text in said:
         print(text)
     return 0

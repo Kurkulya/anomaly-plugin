@@ -8,11 +8,12 @@ import shlex
 import sys
 from pathlib import Path
 
-from . import preflight
+from . import files, preflight
 
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
+SAVED_LATER = 'saved later: '
 
 
 def is_denied(error):
@@ -21,6 +22,16 @@ def is_denied(error):
 
 def is_sandbox_denied(error):
     return sys.platform != 'win32' and is_denied(error)
+
+
+def saved_later(error, kind, records):
+    """Answer the denied record write `error` of a calm command: print one `saved later: <kind> <record JSON>` line
+    per record of `records` (the records the command built and checked; none of them was written) and return, so the
+    command exits 0. An error that is not a sandbox denial is raised again."""
+    if not is_sandbox_denied(error):
+        raise error
+    for record in records:
+        print(f'{SAVED_LATER}{kind} {files.dump(record)}')
 
 
 def require_writable(targets):

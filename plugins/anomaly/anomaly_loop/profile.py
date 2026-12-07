@@ -221,8 +221,7 @@ class KeyCard:
     format: str = ''
 
 
-PORT_DEFAULTS = {key: '; '.join(items) for _, _, key, items in PORTS}   # the core default of each port key
-PER_LINE = 'one entry per line; a save replaces every line'
+PORT_DEFAULTS = {key: ', '.join(items) for _, _, key, items in PORTS}   # the core default of each port key
 BY_NAMES = 'names separated by commas or lines'
 CORE_MODELS = "each role's core model (anomaly ports prints them)"
 

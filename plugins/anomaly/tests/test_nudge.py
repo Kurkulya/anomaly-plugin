@@ -9,7 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, nudge, records, upgrade
+from anomaly_loop import constants, nudge, paths, records, upgrade
+from anomaly_loop.hosts.claude import hooks
 from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
                             ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
@@ -443,7 +444,7 @@ class NudgeCommandTest(NudgeCase):
             f'{default_home} also holds anomaly records (written by v0.2.0 skills): '
             f'move them to {self.home} by hand if you want them counted.',
         )
-        with mock.patch.dict(os.environ, {'HOME': str(self.root / 'fake-user')}), \
+        with mock.patch.dict(os.environ, {'HOME': str(self.root / 'fake-user'), 'USERPROFILE': str(self.root / 'fake-user')}), \
                 mock.patch('sys.stdin', io.StringIO('')), \
                 mock.patch.object(upgrade, 'doctor_lines', return_value=[f'version: {upgrade.VERSION}']):
             result = run_cli('nudge', '--data', str(self.data), '--host', 'claude', environ=environ, now=NOW)
@@ -496,6 +497,52 @@ class HomeExportTest(NudgeCase):
     def environ(self, **changes):
         base = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.option_home), 'CLAUDE_ENV_FILE': str(self.env_file)}
         return {key: value for key, value in {**base, **changes}.items() if value is not None}
+
+    def test_each_hook_only_sentence_has_its_only_when_conditions(self):
+        """AC-20: one negative case per condition; the full-notice case is in `NudgeCommandTest`."""
+        fake_users = {}
+        for name, record in (('user', True), ('bare-user', False)):
+            default_home = self.root / name / '.claude' / 'anomaly'
+            default_home.mkdir(parents=True)
+            if record:
+                (default_home / constants.WORK_UNITS_FILE).write_text('{}\n', encoding='utf-8')
+            fake_users[name] = default_home
+        old_data = self.root / 'old-data'
+        old_data.mkdir()
+        (old_data / 'marker').write_text('x', encoding='utf-8')
+        no_file = self.root / 'no-file'
+        no_file.mkdir()
+        full = (
+            f'The plugin home option is {self.home} but skills use {fake_users["user"]}: '
+            f'set ANOMALY_HOME={self.home} in the env block of Claude Code settings.',
+            f'Old data folder {old_data} is no longer read: delete it when you like.',
+            f'{fake_users["user"]} also holds anomaly records (written by v0.2.0 skills): '
+            f'move them to {self.home} by hand if you want them counted.',
+        )
+        base = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(old_data)}
+        cases = {
+            'all three': ({}, 'user', (0, 1, 2)),
+            'ANOMALY_HOME is set': ({'ANOMALY_HOME': str(self.home)}, 'user', (1, 2)),
+            'the option is the default home': ({'CLAUDE_PLUGIN_OPTION_HOME': str(fake_users['user'])}, 'user', (1,)),
+            'the option is an unfilled placeholder': ({'CLAUDE_PLUGIN_OPTION_HOME': '${user_config.home}'}, 'user', (1,)),
+            'the old folder is the data folder in use': ({'CLAUDE_PLUGIN_DATA': str(self.data)}, 'user', (0, 2)),
+            'the old folder holds no file': ({'CLAUDE_PLUGIN_DATA': str(no_file)}, 'user', (0, 2)),
+            'the default home holds no record': ({}, 'bare-user', (0, 1)),
+        }
+        for name, (changes, user, shown) in cases.items():
+            with self.subTest(name):
+                environ = {**base, **changes}
+                home, source = paths.home_with_source(None, environ)
+                fake = str(self.root / user)
+                with mock.patch.dict(os.environ, {'HOME': fake, 'USERPROFILE': fake}):
+                    found = hooks.hook_only_findings(environ, home, source, False, self.data)
+                expected = tuple(full[index].replace(str(fake_users['user']), str(fake_users[user])) for index in shown)
+                self.assertEqual(found, expected)
+        with self.subTest('a check that raises OSError'), \
+                mock.patch.dict(os.environ, {'HOME': str(self.root / 'user'), 'USERPROFILE': str(self.root / 'user')}), \
+                mock.patch.object(hooks, '_old_data_folder', side_effect=OSError):
+            home, source = paths.home_with_source(None, base)
+            self.assertEqual(hooks.hook_only_findings(base, home, source, False, self.data), (full[0], full[2]))
 
     def test_it_appends_the_quoted_option_home_to_the_env_file(self):
         """AC-11: a path with a space and a `'` survives the shell quoting; earlier lines stay."""

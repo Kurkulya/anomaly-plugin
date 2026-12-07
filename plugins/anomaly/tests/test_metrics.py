@@ -466,10 +466,10 @@ class MeasureDeniedHomeTest(Base):
         self.assertTrue(err.startswith('anomaly: '), err)
         self.assertNotIn('skipped', out)
 
-    def test_quiet_prints_no_skip_line_for_a_denied_home(self):
-        """AC-6: --quiet silences the skip line like the other skip lines."""
+    def test_quiet_still_prints_the_skip_line_for_a_denied_home(self):
+        """AC-6 (D-4): no AC or D-n gives the skip line a quiet exception."""
         code, out, err = self.measure('--quiet')
-        self.assertEqual((code, out, err), (0, '', ''))
+        self.assertEqual((code, out.splitlines(), err), (0, [self.SKIP], ''))
 
     def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
         """AC-7: errno 2 from the lock."""

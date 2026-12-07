@@ -70,3 +70,43 @@ Bugs go diagnose, then build.
 The wording is the skill's: [skills/setup/SKILL.md](../plugins/anomaly/skills/setup/SKILL.md) owns the lines, so what it prints can differ from this block.
 
 A user who skips the paste keeps a plugin that Claude does not reach for.
+
+## Update, pin or roll back
+
+To update:
+
+```
+claude plugin marketplace update anomaly-local
+claude plugin update anomaly@anomaly-local
+```
+
+The installed version is the `version` field of `plugin.json`, so an update brings new commits
+from `main` only after a release raises that field. Or turn on auto-update for this marketplace
+under `/plugin`; it is off by default. Then start a new session: `claude plugin list` shows the
+`Version` of `anomaly@anomaly-local`, and `anomaly --version` prints the running version.
+
+On the first start of a new version the session-start hook shows one upgrade notice: what changed
+since the last version it saw and how many problems `anomaly doctor` finds on this install. Run
+`anomaly doctor` at any time to check the install (version, `python`, home folder, profile keys);
+it only reports and never edits a file. See [doctor](reference.md#doctor).
+
+To install a tagged release, add the marketplace pinned to the tag with
+`claude plugin marketplace add Kurkulya/anomaly-plugin@<tag>`, then install as above. Releases
+are signed git tags, the first is `v0.1.0`, and [CHANGELOG.md](../CHANGELOG.md) lists what each
+one changed. CI signs each new release tag with a release-only key, and `.github/allowed_signers`
+holds the public half of every key that signed a release; to check one, run
+`git -c gpg.ssh.allowedSignersFile=.github/allowed_signers tag -v <tag>`.
+
+To roll back to a release, for example `v0.1.0`, swap the marketplace for one pinned to the tag:
+
+```
+claude plugin uninstall anomaly@anomaly-local --keep-data
+claude plugin marketplace remove anomaly-local
+claude plugin marketplace add Kurkulya/anomaly-plugin@v0.1.0
+claude plugin install anomaly@anomaly-local
+```
+
+The roll back keeps the plugin data folder through `--keep-data` and never touches your home
+folder, so metrics, anomalies and the profile stay. Start a new session and check that
+`claude plugin list` shows `0.1.0`. To leave the pin, run the same four lines with
+`Kurkulya/anomaly-plugin` and no tag.

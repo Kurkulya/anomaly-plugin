@@ -428,12 +428,12 @@ def run_apply(args, environ):
     try:
         if checked:   # probe every target before the first write (D-3)
             denied.require_writable(batch_paths(home, checked))
-        lines = apply_batch(home, batch, args.today, checked)
     except OSError as error:
         if source == '-':   # standard input leaves no file to run later: the error stands
             raise
         denied.saved_later(error, 'observe batch', [str(Path(source).resolve())])
         return 0
+    lines = apply_batch(home, batch, args.today, checked)   # a write denied after the probe keeps exit 2: no half batch is replayed
     for line in lines:
         print(line)
     return 0

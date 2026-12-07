@@ -21,7 +21,7 @@ import json
 import sys
 
 from . import digest, hosts, paths, profile, records, trends
-from .hosts.claude import backfill, session_name
+from .hosts.claude import backfill, hooks as claude_hooks, session_name
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -141,6 +141,7 @@ def run_nudge(args, environ):
     line = ' '.join(filter(None, (failed_line, weekly)))
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
+    home_exported = host_name == paths.DEFAULT_HOST and claude_hooks.export_home(environ)   # for the upgrade notice
     if host.hooks is not None:
         payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
         if payload:

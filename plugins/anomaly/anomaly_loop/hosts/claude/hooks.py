@@ -1,10 +1,12 @@
 """Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
+import shlex
 from typing import Any
 
 from ..base import HooksSpec
 
+ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
@@ -87,6 +89,25 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
     if title:
         payload.setdefault('hookSpecificOutput', {'hookEventName': SESSION_START_EVENT})['sessionTitle'] = title
     return payload
+
+
+def export_home(environ: Any) -> bool:
+    """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0071).
+
+    Writes only when the plugin option `home` is set, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set.
+    Returns True when the line was written; a failed write returns False and raises nothing.
+    """
+    from ... import paths
+    option_home = paths.first_value(environ.get(paths.HOME_ENV))
+    env_file = paths.first_value(environ.get(ENV_FILE_ENV))
+    if option_home is None or env_file is None or paths.first_value(environ.get(paths.ANOMALY_HOME_ENV)):
+        return False
+    try:
+        with open(env_file, 'a', encoding='utf-8', newline='\n') as handle:
+            handle.write(f'export {paths.ANOMALY_HOME_ENV}={shlex.quote(option_home)}\n')
+    except OSError:
+        return False
+    return True
 
 
 def start_notes(stage: str) -> tuple[str, ...]:

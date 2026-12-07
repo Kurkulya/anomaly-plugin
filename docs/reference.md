@@ -92,7 +92,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 
 | Where / Flag | Precedence | Default |
 |---|---|---|
-| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME` | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
+| `home` (`--home`) | `--home` → `ANOMALY_HOME` → `CLAUDE_PLUGIN_OPTION_HOME`; Claude gives the plugin option to hooks only, so the `nudge` hook exports it as `ANOMALY_HOME` for Bash calls ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)) | [`paths.DEFAULT_HOME`](../plugins/anomaly/anomaly_loop/paths.py#L30) |
 | `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L93)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
@@ -991,7 +991,7 @@ combining `systemMessage` (the backfill line, then one space, then the weekly li
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
-`ANOMALY_DATA` (or OS defaults), and starts `python` from the `PATH` without a
+`ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file, so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
 shell. On a system where the command is only `python3`, change all five `command` values (the nudge,
 the `measure` and `backfill` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
 
@@ -2883,7 +2883,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   exit 2), then the **asking rule** as one `asking:` line (`ASKING_LINE` in
   `anomaly_loop/worklog.py`; ADR-0052), then `session: <uuid>` when no session env var is set, then
   any `host.hooks.start_notes(stage)` lines (on `claude`, `START_NOTES_BY_STAGE` in
-  `hosts/claude/hooks.py:21-25` emits `host note (claude):` guidance for `build`, `review`, and
+  `hosts/claude/hooks.py:23-27` emits `host note (claude):` guidance for `build`, `review`, and
   `conduct`: `build` and `review` route subagent answers through `SubagentHandback` and follow-ups/resumes
   via `SendMessage`, while `conduct` routes subagent/runner answers through `SubagentHandback` and
   relays `waiting: <agent ids> <why>` via `SendMessage` to that runner; the `conduct` note also names

@@ -989,7 +989,13 @@ On a host with hooks it then adds the upgrade notice, once per new version: it r
 `last-seen-version` in the data folder and saves `VERSION` there. With an older last seen version the line is
 `anomaly: updated to <VERSION>. Changes since <last seen>: <changes>.` (the version table entries newer than the last
 seen version, oldest first, joined by `; `), then `<n> problems on this install: run "anomaly doctor".` (`1 problem` for one;
-the `fix:` lines of `doctor`, counted, not printed) or `No problems found on this install.`. A marker that is missing,
+the `fix:` lines of `doctor`, counted, not printed) or `No problems found on this install.`; with no `fix:` line and at
+least one hook-only sentence the tail is dropped. After the tail come the hook-only sentences, one per finding, each
+present one space apart: the plugin home option split from the home the skills use, an old data folder that still holds
+files, and a default home that also holds records. Only the hook process sees the plugin variables, so `doctor` never
+prints them; their conditions and exact texts are in `hook_only_findings` in
+[`hooks.py`](../plugins/anomaly/anomaly_loop/hosts/claude/hooks.py), and a check that cannot read the disk gives no
+sentence. A marker that is missing,
 cannot be read or is not a version counts as absent: with a `profile.md` in home the notice says `Changes since 0.1.0:`, without one
 nothing prints. The same or a newer last seen version prints nothing, and a newer one is replaced by `VERSION`. A marker
 that cannot be written still prints the notice. A host with no hooks prints no notice and saves no marker.
@@ -2993,6 +2999,32 @@ once at its start and passes the card in each runner brief, the runner passes it
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
 returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
+`preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). `preflight` output goes into agent briefs, so it holds no `doctor` line.
+
+### doctor
+
+```
+anomaly doctor [--home <dir>] [--data <dir>] [--host <host>]
+anomaly --version
+```
+
+`anomaly --version` prints `anomaly <VERSION>` and exits 0. `VERSION` is a constant in
+[`upgrade.py`](../plugins/anomaly/anomaly_loop/upgrade.py) that a test keeps equal to the `plugin.json` version
+([ADR-0072](adr/0072-upgrade-notice-and-doctor.md)); the same file holds `VERSION_TABLE`, the short text of what each version changed that the upgrade notice
+joins (see [The weekly nudge](#the-weekly-nudge)).
+
+`doctor` checks the install and saves no file. It prints one line per check, in this order, and runs none of the
+`preflight` checks (write probes, tools, deny rules):
+
+- `version: <VERSION>`
+- the `python` found on `PATH`, one of: `ok: python <ver> at <path>`; `fix: python <ver> at <path> is older than 3.13 — install Python 3.13 or later as python`; `fix: python not found on PATH — install Python 3.13 or later as python`; `fix: python at <path> did not answer --version — install Python 3.13 or later as python` (a timeout, a failure or no version in the output)
+- `ok: home <path> (from: <source>)`, where `<source>` is the first that is set of `--home`, `ANOMALY_HOME`, `plugin option` (`CLAUDE_PLUGIN_OPTION_HOME`), else `default` (`paths.home_with_source`)
+- the `profile.md` in that home, one of: `fix: no profile.md at <path> — run /anomaly:setup`; `fix: profile.md at <path> cannot be read: <why> — fix or replace the file` (printed alone); `fix: profile.md has keys anomaly no longer reads: <keys> — delete them from <path>` and `fix: profile.md misses keys: <keys> — run /anomaly:setup` (either, or both, one per case); `ok: profile.md keys` when neither applies
+- `not checked: home option, old data folder — only the session-start hook sees them`, on the `claude` host only
+
+The exit code is 1 when any `fix:` line printed, else 0 (`problem_count`). The same count is the `<n> problems` of the
+upgrade notice. The checks are in `doctor_lines`, `check_python`, `check_home` and `check_profile` in
+[`upgrade.py`](../plugins/anomaly/anomaly_loop/upgrade.py).
 
 ### Denied writes
 

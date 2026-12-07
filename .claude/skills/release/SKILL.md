@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # release
 
-A release is one pull request. It sets the new number in `plugins/anomaly/.claude-plugin/plugin.json` and the root `pyproject.toml`, and adds a `## vX.Y.Z — <date>` section at the top of `CHANGELOG.md`. After the merge, the `release` job in `.github/workflows/tests.yml` signs and pushes the tag and publishes the GitHub Release (ADR-0068). This skill prepares that pull request and stops.
+A release is one pull request. It sets the new number in `plugins/anomaly/.claude-plugin/plugin.json`, the root `pyproject.toml` and `VERSION` in `plugins/anomaly/anomaly_loop/upgrade.py`, adds the entry of the new number to `VERSION_TABLE` in that file, and adds a `## vX.Y.Z — <date>` section at the top of `CHANGELOG.md`. After the merge, the `release` job in `.github/workflows/tests.yml` signs and pushes the tag and publishes the GitHub Release (ADR-0068). This skill prepares that pull request and stops.
 
 Never create, push or move a tag, and never merge: the tag is CI's job and the merge is the user's.
 
@@ -25,9 +25,9 @@ Never create, push or move a tag, and never merge: the tag is CI's job and the m
    - then `Added:`, `Changed:` and `Fixed:`, each only when it has items; each bullet links its ADR as `[ADR-NNNN](docs/adr/<file>)` when one exists;
    - plain words, one item per change, no commit hashes, no pull request numbers in the text.
    Show the whole section and wait for the user's yes or edits.
-5. **Branch and write.** Create `chore/no-ticket/release-vX.Y.Z` from `origin/main` with `git switch --no-track -c <branch> origin/main`. Set `"version"` in `plugin.json` and `version` under `[project]` in `pyproject.toml` to the new number. Insert the section above the newest `## v` heading in `CHANGELOG.md`; leave the preamble unchanged.
-6. **Check.** Run `python -m unittest discover` in `plugins/anomaly`. `VersionMatchTest` fails when the three numbers differ or the sections are not newest first; fix the files, never the test.
-7. **Open the pull request.** Commit the three files as `chore(release): vX.Y.Z`, with a body that names the deciding change. Push the branch and run `gh pr create --base main` with the title `chore(release): vX.Y.Z` and the CHANGELOG section as the body. Give the user the pull request link and say what happens after the merge: CI signs `vX.Y.Z`, pushes it and publishes the GitHub Release.
+5. **Branch and write.** Create `chore/no-ticket/release-vX.Y.Z` from `origin/main` with `git switch --no-track -c <branch> origin/main`. Set `"version"` in `plugin.json` and `version` under `[project]` in `pyproject.toml` to the new number, and set `VERSION` in `plugins/anomaly/anomaly_loop/upgrade.py` to it. Add a `VERSION_TABLE` entry in that file, keyed by the `'X.Y.Z'` version string: a lower-case phrase with no closing period, like the `0.2.0` entry, saying what the version changed; the upgrade notice joins the entries. Insert the section above the newest `## v` heading in `CHANGELOG.md`; leave the preamble unchanged.
+6. **Check.** Run `python -m unittest discover` in `plugins/anomaly`. `VersionMatchTest` (`tests/test_pipeline_files.py`) checks that the version files, `VERSION`, `VERSION_TABLE` and the CHANGELOG sections agree; fix the files, never the test.
+7. **Open the pull request.** Commit the four files (`plugin.json`, `pyproject.toml`, `upgrade.py`, `CHANGELOG.md`) as `chore(release): vX.Y.Z`, with a body that names the deciding change. Push the branch and run `gh pr create --base main` with the title `chore(release): vX.Y.Z` and the CHANGELOG section as the body. Give the user the pull request link and say what happens after the merge: CI signs `vX.Y.Z`, pushes it and publishes the GitHub Release.
 
 ## When CI did not finish a release
 

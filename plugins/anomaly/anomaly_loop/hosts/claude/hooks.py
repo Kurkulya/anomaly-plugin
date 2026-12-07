@@ -118,7 +118,7 @@ def export_home(environ: Any) -> bool:
 
 def _home_split(home: Any, home_source: str, default_home: Any, home_exported: bool) -> str | None:
     from ... import paths
-    if home_source != 'plugin option' or home_exported or Path(home).resolve() == default_home.resolve():
+    if home_source != paths.PLUGIN_OPTION_SOURCE or home_exported or Path(home).resolve() == default_home.resolve():
         return None
     return (f'The plugin home option is {home} but skills use {default_home}: '
             f'set {paths.ANOMALY_HOME_ENV}={home} in the env block of Claude Code settings.')

@@ -37,6 +37,17 @@ A denied `observe apply` is rebuilt from the `content` of the last Write before 
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
 recorded for its session is skipped). A refused batch, or one with no earlier Write, writes nothing and counts
 as not rebuilt (D-11).
+
+A calm command that met a denied write prints `saved later: <kind> <payload>` lines (denied.SAVED_LATER) and exits 0, so
+its result may have is_error true or false. Such a line is rebuilt, next to the `anomaly: [Errno N]` rule above (which
+stays for sessions from before it), only when the same Bash command holds the matching call: `work unit <record JSON>`
+from `worklog add`, `build close` or `review close` (a row with the fields of the line and `call`); `lens tally <line
+JSON>` from `lens tally add` or a close bundle (a tally line with `call`); `lens sum <session>`, the session bare, from
+`lens tally sum`; `observe batch <absolute path>` from `observe apply` (the last Write to that path, applied through
+the checks above). A session with a tally line or a sum line is summed as above. The calls of one Bash command are
+numbered like match_call numbers them (part_id); a call both rules match is rebuilt once under one `call` id, with the
+record of the line. A line whose JSON does not parse or whose record fails the record checks is a failed record and
+writes nothing.
 """
 import argparse
 import json
@@ -62,6 +73,10 @@ DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
 STOP_LINE = re.compile('^' + re.escape(constants.BUNDLE_STOP).replace(r'\{bundle\}', '.+').replace(r'\{step\}', '.+')
                        .replace(r'\{code\}', r'\d+') + '$')   # the stop line of a bundle, as constants.BUNDLE_STOP writes it
 OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
+SAVED_KINDS = ('work unit', 'lens tally', 'lens sum', 'observe batch')   # the kinds of saved-later line (D-1)
+SAVED_CALLS = {('worklog', 'add'): ('work unit',), ('build', 'close'): ('work unit', 'lens tally'),
+               ('review', 'close'): ('work unit', 'lens tally'), ('lens', 'tally', 'add'): ('lens tally',),
+               ('lens', 'tally', 'sum'): ('lens sum',), ('observe', 'apply'): ('observe batch',)}   # call -> its kinds (D-2)
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
 
@@ -134,12 +149,28 @@ def options_of(words):
     return found
 
 
-def cli_calls(command):
-    """((command, subcommand), options) of each CLI call in the shell command `command`, in both forms (D-24)."""
+def cli_words(command):
+    """The words after the CLI name of each CLI call in the shell command `command`, in both forms (D-24)."""
     for words in command_words(command) if isinstance(command, str) else []:
         for index, word in enumerate(words):
             if word.rsplit('/', 1)[-1] in CLI_NAMES and index + 2 < len(words):
-                yield (words[index + 1], words[index + 2]), options_of(words[index + 3:])
+                yield words[index + 1:]
+
+
+def cli_calls(command):
+    """((command, subcommand), options) of each CLI call in the shell command `command`, in both forms (D-24)."""
+    for rest in cli_words(command):
+        yield (rest[0], rest[1]), options_of(rest[2:])
+
+
+def saved_calls(command):
+    """The kinds of saved-later line (SAVED_KINDS) that each `worklog add`, `build close`, `review close`,
+    `lens tally add`, `lens tally sum` and `observe apply` in the shell command `command` can print, one tuple per
+    such call, in order (D-2)."""
+    for rest in cli_words(command):
+        kinds = SAVED_CALLS.get(tuple(rest[:3])) or SAVED_CALLS.get(tuple(rest[:2]))
+        if kinds:
+            yield kinds
 
 
 def match_call(command):
@@ -227,6 +258,58 @@ def is_denied_result(text):
     return bool(found) and denied.is_denied(OSError(int(found.group(1)), ''))
 
 
+def saved_lines(text):
+    """{kind: [payload, ...]} of the `saved later: <kind> <payload>` lines of the result `text` (denied.SAVED_LATER,
+    SAVED_KINDS), each list in line order."""
+    found = {}
+    for line in text.splitlines():
+        if line.startswith(denied.SAVED_LATER):
+            rest = line[len(denied.SAVED_LATER):].rstrip()
+            for kind in SAVED_KINDS:
+                if rest.startswith(f'{kind} '):
+                    found.setdefault(kind, []).append(rest[len(kind) + 1:])
+                    break
+    return found
+
+
+def saved_object(payload):
+    """The dict of the JSON `payload` of a saved-later line, or None when it does not parse or is no object."""
+    try:
+        data = json.loads(payload)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def saved_row(call_id, payload):
+    """The row of a `saved later: work unit` line, with `call_id`, or None when it does not parse or fails the
+    record checks (records.work_unit_record, and the identifier check build_row makes)."""
+    data = saved_object(payload)
+    if data is None:
+        return None
+    names = [data.get(name) for name in ('feature', 'stage', 'session')]
+    if not all(privacy.is_identifier(value) for value in names):
+        return None
+    try:
+        return records.work_unit_record(*names, data.get('date'), started=data.get('started'), ended=data.get('ended'),
+                                        doc_bytes=data.get('doc_bytes'), ticket=data.get('ticket'),
+                                        mode=data.get('mode'), call=call_id)
+    except RecordError:
+        return None
+
+
+def saved_tally(payloads):
+    """(session, runs) of the `saved later: lens tally` payloads of one call, in the shape of tally_of; `runs` is
+    None when a line does not parse, is no tally line (lens.is_run), or names another session than the first."""
+    objects = [saved_object(payload) for payload in payloads]
+    session = objects[0].get('session') if objects[0] else None
+    if not isinstance(session, str) or not all(item and item.get('session') == session and lens.is_run(item)
+                                               for item in objects):
+        return session, None
+    return session, [(item['lens'], item['accepted'], item['rejected'], item.get('revised'), item.get('serious'))
+                     for item in objects]
+
+
 def local_times(stamp):
     """(`date`, `ended`) of a transcript timestamp, in local time; None when it does not parse."""
     epoch = metrics.parse_ts(stamp)
@@ -265,8 +348,10 @@ def path_key(path):
 
 
 def denied_events(path, since=None):
-    """(call id, command, call entry, writes, result text) of each denied Bash call in the transcript `path`, in file
-    order, each id once. `writes` maps each path of a Write so far to its last `content`; use it before the next step.
+    """(call id, command, call entry, writes, result text, denied) of each Bash call in the transcript `path` whose
+    result is denied (is_denied_result, with is_error) or holds a saved-later line (saved_lines, with is_error true
+    or false), in file order, each id once; `denied` tells the first. `writes` maps each path of a Write so far to
+    its last `content`; use it before the next step.
     A call whose entry is older than `since` (an ISO time text, D-1) is left out; a call whose time does not parse is kept."""
     since_epoch = metrics.parse_ts(since)
     pending, writes, seen = {}, {}, set()
@@ -286,34 +371,56 @@ def denied_events(path, since=None):
                 for block in blocks:
                     call_id = block.get('tool_use_id')
                     text = metrics.result_text(block) if block.get('type') == 'tool_result' else ''
-                    if (block.get('type') != 'tool_result' or not block.get('is_error') or call_id in seen
-                            or call_id not in pending or not is_denied_result(text)):
+                    if block.get('type') != 'tool_result' or call_id in seen or call_id not in pending:
+                        continue
+                    old = bool(block.get('is_error')) and is_denied_result(text)
+                    if not (old or saved_lines(text)):
                         continue
                     seen.add(call_id)
                     called = metrics.parse_ts(pending[call_id][1].get('timestamp'))
                     if since_epoch is not None and called is not None and called < since_epoch:
                         continue
-                    yield call_id, *pending[call_id], writes, text
+                    yield call_id, *pending[call_id], writes, text, old
     except OSError:
         return
 
 
 def scan_transcript(path, since=None):
     """(calls, batches) of the transcript `path`, read in one pass; a call older than `since` is left out (denied_events). `calls` holds (call id, row, bundle, tally) of
-    each denied CLI call, in file order (several in one Bash call get part_id ids); `row` is None when build_row drops the call or a close bundle
+    each denied CLI call, in file order (several in one Bash call get part_id ids), and of each call with a saved-later
+    line (a lens sum call has the tally (session, []): its session is only summed); `row` is None when build_row or saved_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
     `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
     calls, batches = [], []
-    for call_id, command, call_entry, writes, text in denied_events(path, since):
-        for number, (stage, options, bundle) in enumerate(match_call(command)):
+    for call_id, command, call_entry, writes, text, old in denied_events(path, since):
+        saved, kinds, matches = saved_lines(text), list(saved_calls(command)), list(match_call(command))
+        found, extra = {}, []   # found: part id -> [row, bundle, tally] of a call match_call finds
+        for number, (stage, options, bundle) in enumerate(matches if old else []):
             part = part_id(call_id, number)
             step = stopped_step(bundle, text) if bundle else None
             keep = not bundle or step
             row = False if keep and has_work_unit(text) else build_row(part, stage, options, call_entry) if keep else None
-            calls.append((part, row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None))
-        for number, file_path in enumerate(match_apply(command)):
+            found[part] = [row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None]
+        for number, payload in enumerate(saved.get('work unit', [])[:len(matches)]):   # the line is the record (D-1)
+            part = part_id(call_id, number)
+            found[part] = [saved_row(part, payload), matches[number][2], found[part][2] if part in found else None]
+        first = next((number for number, kind in enumerate(kinds) if 'lens tally' in kind), None)   # all lines go to it
+        if first is not None and saved.get('lens tally'):
+            if 'work unit' in kinds[first]:   # a close bundle: its part id is match_call's
+                number = sum('work unit' in kind for kind in kinds[:first])
+                part = part_id(call_id, number)
+                found.setdefault(part, [False, matches[number][2], None])[2] = saved_tally(saved['lens tally'])
+            else:
+                extra.append((call_id, False, None, saved_tally(saved['lens tally'])))
+        sums = sum('lens sum' in kind for kind in kinds)
+        for number, session in enumerate(saved.get('lens sum', [])[:sums]):   # no runs to write: the session is summed
+            extra.append((part_id(call_id, number), False, None, (session, [])))
+        calls += [(part, *item) for part, item in found.items()] + extra
+        file_paths = dict(enumerate(match_apply(command))) if old else {}
+        file_paths.update(enumerate(saved.get('observe batch', [])[:sum('observe batch' in kind for kind in kinds)]))
+        for number, file_path in sorted(file_paths.items()):
             if file_path:
                 cwd = call_entry.get('cwd')
                 if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
@@ -431,7 +538,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                     entry['failed'].append(f'{call_id}#lens')
                 continue
             sessions.setdefault(session, entry)
-            if call_id not in done:
+            if lines and call_id not in done:   # a lens sum call has no runs to write
                 lens.append_tally(data, [{**line, 'call': call_id} for line in lines])
                 done.add(call_id)
                 written += len(lines)

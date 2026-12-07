@@ -2999,7 +2999,7 @@ once at its start and passes the card in each runner brief, the runner passes it
 of its working agents, a standalone `anomaly:build` runs it at its start, and `anomaly:setup`
 runs it once to show it. A working agent that a sandbox, a hook or a permission rule blocks
 returns `blocked: <command> — <reason>`, and the runner relays it as `stop: blocked: <command> — <reason>`; decide, research, tests and a standalone `anomaly:build` stop the step on it and show both routes.
-`preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). Its output goes into agent briefs, so it holds no `doctor` line.
+`preflight` answers what an agent may do here and checks nothing of the install; [`doctor`](#doctor) answers whether the install is healthy (version, `python`, home and `profile.md` keys). `preflight` output goes into agent briefs, so it holds no `doctor` line.
 
 ### doctor
 
@@ -3010,8 +3010,8 @@ anomaly --version
 
 `anomaly --version` prints `anomaly <VERSION>` and exits 0. `VERSION` is a constant in
 [`upgrade.py`](../plugins/anomaly/anomaly_loop/upgrade.py) that a test keeps equal to the `plugin.json` version
-(ADR-0072); the same file holds `VERSION_TABLE`, the short text of what each version changed that the upgrade notice
-joins (see The weekly nudge).
+([ADR-0072](adr/0072-upgrade-notice-and-doctor.md)); the same file holds `VERSION_TABLE`, the short text of what each version changed that the upgrade notice
+joins (see [The weekly nudge](#the-weekly-nudge)).
 
 `doctor` checks the install and saves no file. It prints one line per check, in this order, and runs none of the
 `preflight` checks (write probes, tools, deny rules):

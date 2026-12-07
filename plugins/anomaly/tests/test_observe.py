@@ -612,12 +612,23 @@ class DeniedApplyTest(ObserveCase):
         self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
         self.assertEqual(self.written(), [])
 
+    def test_a_home_below_a_regular_file_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: the probe fails with errno 20 (not a denial), so it is no saved-later line."""
+        write_batch(self.batch_path, sightings=[observed()])
+        blocker = self.root / 'a-file'
+        blocker.write_text('x')
+        code, out, err = run_cli('observe', 'apply', '--home', str(blocker / 'home'),
+                                 '--file', str(self.batch_path), now=NOW)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
     def test_every_target_is_probed_before_the_first_write_so_no_half_batch_is_written(self):
         """AC-4 (D-3): only the home folder itself is denied (the index, the lens and kind files); the anomaly
         folder below it is writable, and it is not written either."""
         real = preflight.writable
         with mock.patch('anomaly_loop.preflight.writable',
-                        lambda folder, kind='folder': Path(folder) != self.home and real(folder, kind)):
+                        lambda folder, kind='folder', strict=False: Path(folder) != self.home and real(folder, kind, strict)):
             code, out, err = self.apply_full()
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])

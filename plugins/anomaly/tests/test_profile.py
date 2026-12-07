@@ -400,6 +400,15 @@ class ProfileSetTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             denied.require_writable([target])
 
+    def test_require_writable_passes_a_probe_error_that_is_no_denial_on_with_its_own_errno(self):
+        """AC-7: a folder below a regular file fails the probe with ENOTDIR, which is not routed as a denial."""
+        blocker = self.home / 'a-file'
+        blocker.write_text('x', encoding='utf-8')
+        with self.assertRaises(OSError) as raised:
+            denied.require_writable([blocker / 'home' / 'x.md'])
+        self.assertEqual(raised.exception.errno, errno.ENOTDIR)
+        self.assertFalse(denied.is_sandbox_denied(raised.exception))
+
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""
         self.assertEqual(self.set('tracker', 'a board')[0], 0)   # a valid call works, so a refusal below is the check

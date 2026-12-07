@@ -39,10 +39,11 @@ def saved_later(error, kind, records):
 def require_writable(targets):
     """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
-    command that writes several files writes none of them. A target that already exists must also be writable
-    itself (os.access)."""
+    command that writes several files writes none of them. A probe that fails with an OSError raises it with its own
+    errno (strict), so only errno 1, 13 and 30 are routed as denied; an answer of False is the EACCES. A target that
+    already exists must also be writable itself (os.access)."""
     for target in targets:
-        if not preflight.writable(Path(target).parent) or (Path(target).exists() and not os.access(target, os.W_OK)):
+        if not preflight.writable(Path(target).parent, strict=True) or (Path(target).exists() and not os.access(target, os.W_OK)):
             raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 

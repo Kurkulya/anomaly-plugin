@@ -1567,7 +1567,7 @@ class HousekeepingCommandTest(CalibrateCase):
         before = path.read_bytes()
         index_path = self.home / constants.INDEX_FILE
         index_before = index_path.read_bytes() if index_path.exists() else None
-        only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'
+        only_anomalies = lambda folder, kind='folder', strict=False: Path(folder) == self.home / 'anomalies'
         with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
             code, out, err = self.cli('close', '--signature', 'lonely')
         self.assertEqual((code, err), (0, ''))

@@ -20,7 +20,7 @@ At `origin/main` `6fb8a9c4` a profile `none` is a literal value: `resolve_ports`
 
 ## Why
 
-One meaning of `none` for every port in both files a user edits. The port default stays live, so a later change of a core default reaches the user. For `glossary_file` and `ticket_key` the default is a plain value that works as written, and keeping `none` away from them leaves those skills untouched.
+In the profile, `none` on a port key, or on a map key's line without a stack, means the same as in the override file: keep the core default. A profile stack line keeps today's handling. The port default stays live, so a later change of a core default reaches the user. For `glossary_file` and `ticket_key` the default is a plain value that works as written, and keeping `none` away from them leaves those skills untouched.
 
 ## Alternatives rejected
 
@@ -32,6 +32,7 @@ One meaning of `none` for every port in both files a user edits. The port defaul
 
 - [ ] Breaking: a user who wrote `none` as a real value on a port key now gets the core default. Owner: VK · revisit 2027-03-07.
 - [ ] A user who skipped `glossary_file` or `ticket_key` keeps today's default if it later changes. Owner: VK · revisit 2027-03-07.
+- [ ] A profile stack line such as `web: none` stays a literal value and is not a reset, unlike the override file, where `web: none` removes that entry. Owner: VK · revisit 2027-03-07.
 
 ## Revisit
 

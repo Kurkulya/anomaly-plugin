@@ -95,7 +95,7 @@ def suggest_mr_tool(repo):
         if host == module.HOST:
             return tool, f'origin is {host}'
     if not PLAIN_HOST.fullmatch(host):
-        return None, 'origin host cannot be read'
+        return None, 'origin cannot be read'
     return None, f'origin is {host}: no known tool'
 
 

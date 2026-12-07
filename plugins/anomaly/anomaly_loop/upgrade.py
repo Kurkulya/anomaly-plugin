@@ -22,10 +22,12 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
+    '0.3.0': ('one data folder for every process (the old plugin data folder is no longer read), sessions get anomaly '
+              'names (session_names: off to stop), and the new `anomaly doctor` and `anomaly --version`'),
 }
 
 DASH = '—'

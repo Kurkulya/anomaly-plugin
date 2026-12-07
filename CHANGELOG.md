@@ -11,6 +11,46 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.3.0 — 2026-12-07
+
+Added:
+
+- `anomaly doctor`, which checks that the install is healthy: the version, a `python` 3.13 or later
+  on `PATH`, the home folder and where it comes from, and the keys of your `profile.md`. Each problem
+  is a `fix:` line that says what to do. `preflight` stays the sandbox check for agent briefs. See
+  [ADR-0072](docs/adr/0072-upgrade-notice-and-doctor.md).
+- `anomaly --version`.
+- An upgrade notice: the first session start after a new version shows, once, what changed since the
+  version you last saw and how many `doctor` problems this install has. See
+  [ADR-0072](docs/adr/0072-upgrade-notice-and-doctor.md).
+- The session-start hook exports `ANOMALY_HOME` from the plugin's `home` option, so Bash calls and
+  the bare `anomaly` use the same home as the hooks, also after `/clear` and a compact. The
+  `env` block workaround from v0.2.0 is no longer needed. See
+  [ADR-0071](docs/adr/0071-session-start-hook-exports-anomaly-home.md) and
+  [ADR-0073](docs/adr/0073-nudge-runs-on-clear-and-compact.md).
+- Session names: each pipeline stage start prints a name such as `<unit> · interview`, and the
+  Claude hook sets it as the session title, also for a session started from another one. See
+  [ADR-0071](docs/adr/0071-a-started-session-gets-its-name-at-start.md).
+
+Changed:
+
+- Sessions get anomaly names over any existing name; `session_names: off` in your `profile.md`
+  stops it. See [ADR-0069](docs/adr/0069-anomaly-names-a-session-once-over-any-name.md).
+- One data folder for every process: `CLAUDE_PLUGIN_DATA` is no longer read, so hooks and Bash
+  calls share the OS cache folder. Files in the old plugin data folder stay where they are and are
+  no longer read; the upgrade notice names that folder, and you can delete it. See
+  [ADR-0070](docs/adr/0070-one-data-folder-without-claude-plugin-data.md).
+- Interview rounds are plain text with no cap on questions or options. See
+  [ADR-0067](docs/adr/0067-interview-rounds-are-text-with-no-question-cap.md).
+- Low and Nit findings of a delta review round are fixed before the merge, not left open. See
+  [ADR-0066](docs/adr/0066-delta-round-lows-and-nits-are-fixed-not-left-open.md).
+- CI signs and pushes the release tag after the release pull request merges. See
+  [ADR-0068](docs/adr/0068-ci-signs-and-tags-a-release-when-the-version-changes.md).
+
+Fixed:
+
+- An ad-hoc pull request body lists only the branch's own commits.
+
 ## v0.2.0 — 2026-12-06
 
 Breaking changes (action needed):

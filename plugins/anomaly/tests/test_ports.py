@@ -777,6 +777,29 @@ class RepoLayerTest(PortsCase):
         self.assertIsNone(ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR'))
         self.assertTrue(ports.port(resolution, 'ci').is_default)
 
+    def test_the_word_none_in_the_profile_puts_every_port_key_on_its_core_default(self):
+        """AC-14: any case, as on an empty profile."""
+        empty = self.section(self.ports(), 'port')
+        keys = [key for _, _, key, _ in constants.PORTS]
+        for word in ('none', 'None', 'NONE'):
+            with self.subTest(word=word):
+                self.write_profile(*[f'{key}: {word}' for key in keys])
+                self.assertEqual(self.section(self.ports(), 'port'), empty)
+
+    def test_a_profile_none_in_mr_tool_gives_the_adapter_name_of_an_unset_mr_tool(self):
+        """AC-17: `mr` sees no adapter, not an unknown adapter named `none`."""
+        self.write_profile('mr_tool: none')
+        resolution = ports.resolve(self.home, self.repo.root)
+        self.assertIsNone(ports.adapter_name(resolution, 'mr', constants.MR_ADAPTERS, 'MR'))
+
+    def test_a_profile_none_line_without_a_stack_keeps_the_core_default_and_the_override_stacks_apply(self):
+        """AC-26 (D-18 Amended line 3)."""
+        self.write_profile('implementers: none')
+        self.write_override('demo', 'implementers:', '  web: agent-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['implementer'], (ports.core_default('implementer')[0], 'core default'))
+        self.assertEqual(found.get('implementer.web'), ('agent-x', 'override'))
+
     def test_an_unknown_override_adapter_is_an_error_naming_the_override_file(self):
         self.write_override('demo', 'mr_tool: bogus')
         with self.assertRaises(ports.RecordError) as caught:

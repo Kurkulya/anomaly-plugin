@@ -3,6 +3,7 @@ its no-write promise, run in-process through the CLI against a temporary home. `
 on PATH, like the tool stubs of `PreflightTest`."""
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -94,21 +95,37 @@ class DoctorTest(unittest.TestCase):
             _, lines, _ = self.doctor('--home', str(self.home), path=self.empty)
             self.assertIn(f'fix: python not found on PATH {DASH} {INSTALL}', lines)
 
-    def test_a_python_in_the_current_folder_counts_only_when_that_folder_is_on_path(self):
-        """Windows searches the current folder before PATH; a repo's own python must not run at session start."""
+    def test_python_is_looked_up_in_the_folders_of_path_and_an_empty_entry_is_the_current_folder(self):
+        """AC-4 (Amended): Windows searches the current folder first; a repo's own python must not run at session
+        start unless PATH names the current folder."""
+        if sys.platform == 'win32':
+            self.skipTest('the python stub is a shell script that shutil.which does not find on native Windows')
         here = self.root / 'repo'
         here.mkdir()
-        found = str(here / 'python')
-        done = subprocess.CompletedProcess([found, '--version'], 0, stdout='Python 3.13.1\n', stderr='')
-        with mock.patch('os.getcwd', return_value=str(here)), mock.patch('shutil.which', return_value=found), \
-                mock.patch('subprocess.run', return_value=done) as run:
-            with self.subTest('folder not on PATH'):
-                with mock.patch.dict(os.environ, {'PATH': str(self.empty)}):
-                    self.assertEqual(upgrade.check_python(), [f'fix: python not found on PATH {DASH} {INSTALL}'])
-                run.assert_not_called()
-            with self.subTest('folder on PATH'):
-                with mock.patch.dict(os.environ, {'PATH': f'{self.empty}{os.pathsep}{here}'}):
-                    self.assertEqual(upgrade.check_python(), [f'ok: python 3.13.1 at {found}'])
+        write_text(here / 'python', '#!/bin/sh\necho Python 3.14.0\n')
+        (here / 'python').chmod(0o755)
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(here)
+        with self.subTest('only in the current folder, which is not on PATH'):
+            with mock.patch('subprocess.run') as run:
+                self.assertEqual(self.check(self.empty), [f'fix: python not found on PATH {DASH} {INSTALL}'])
+            run.assert_not_called()
+        with self.subTest('in the current folder and in a PATH folder'):
+            self.assertEqual(self.check(self.empty, self.stubs), [f'ok: python 3.13.1 at {self.stubs / "python"}'])
+        with self.subTest('an empty PATH entry is the current folder'):
+            [line] = self.check(self.empty, '')
+            self.assertTrue(line.startswith('ok: python 3.14.0 at '), line)
+
+    def check(self, *folders):
+        with mock.patch.dict(os.environ, {'PATH': os.pathsep.join(str(folder) for folder in folders)}):
+            return upgrade.check_python()
+
+    def test_the_python_probe_times_out_before_the_session_start_nudge_hook_does(self):
+        """The host kills the nudge hook at its timeout; a probe as long would lose the one-time upgrade notice."""
+        config = json.loads((Path(__file__).resolve().parents[1] / 'hooks' / 'hooks.json').read_text(encoding='utf-8'))
+        nudge_hook = config['hooks']['SessionStart'][0]['hooks'][0]
+        self.assertLess(upgrade.PYTHON_TIMEOUT, nudge_hook['timeout'])
 
     def test_home_line_names_the_source_that_won(self):
         """AC-5: --home, ANOMALY_HOME, plugin option, default."""

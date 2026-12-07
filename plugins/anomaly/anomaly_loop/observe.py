@@ -431,7 +431,7 @@ def run_apply(args, environ):
     except OSError as error:
         if source == '-':   # standard input leaves no file to run later: the error stands
             raise
-        denied.saved_later(error, denied.SAVED_OBSERVE_BATCH,[str(Path(source).resolve())])
+        denied.saved_later(error, denied.SAVED_OBSERVE_BATCH, [str(Path(source).resolve())])
         return 0
     lines = apply_batch(home, batch, args.today, checked)   # a write denied after the probe keeps exit 2: no half batch is replayed
     for line in lines:

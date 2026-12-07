@@ -111,7 +111,7 @@ command stops with an error (`PathError`) if the data folder resolves inside `ho
 **5-plug `Host` contract (`plugins/anomaly/anomaly_loop/hosts/base.py`).** Every AI runtime integration in `anomaly_loop/hosts/<host>/` exports a pure-data `HOST` satisfying `hosts.base.Host` (zero `print()` or `sys.exit()` calls) across five plugs:
 
 1. **Packaging (`packaging: PackagingSpec`):** `skills_dir`, `agents_dir`, `strip_frontmatter_keys`, `map_frontmatter_keys`, and `extra_skills_dirs` used by `anomaly host install`.
-2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters and `start_notes(stage)` (populated on `claude` in `hosts/claude/hooks.py`).
+2. **Hooks (`hooks: HooksSpec | None`):** optional hook formatters, `start_notes(stage)`, and `session_env(environ)` (on `claude`, the `ANOMALY_HOME` export, ADR-0071) (populated on `claude` in `hosts/claude/hooks.py`).
 3. **Transcript (`transcript: TranscriptImporter | None`):** optional session scanner for `measure` (populated on `claude` in `hosts/claude/transcript.py`).
 4. **Models and capabilities (`capabilities: HostCapabilities`, `role_defaults`, `model_hint`, `valid_model()`, `env_warnings()`):** declares `subagent_resume` and `nested_subagents`, per-role default models, model validation, and host env warnings.
 5. **Replay (`replay: ReplayRunner | None`):** optional headless driver for `bench replay` (populated on `claude` in `hosts/claude/replay.py`).

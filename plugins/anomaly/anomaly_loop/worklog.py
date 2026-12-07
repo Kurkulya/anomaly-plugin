@@ -1,6 +1,7 @@
 """worklog: one line per pipeline stage run, so the cost of one work unit can be read per stage.
 
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
+  worklog name K S --ticket NN                       print the session name of stage S starting at ticket NN; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
               [--docs FOLDER] [--ticket NN] [--mode M]
 
@@ -57,7 +58,7 @@ import uuid
 
 from . import addenda, denied, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
-                        SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
+                        SESSION_NAME_FROM, SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
                         WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
@@ -93,6 +94,15 @@ def register(commands, common):
     start.add_argument('--ticket', help=f'stages {TICKET_STAGES}: the ticket number NN; only an `add` with the '
                                         'same --ticket reads this start (parallel tickets of one feature)')
     start.set_defaults(handler=run_start)
+    name = actions.add_parser('name', parents=[common],
+                              help='print the session name of a session that starts at a ticket '
+                                   '(writes no file)',
+                              description='Prints the session name of a session that starts at a ticket; writes no file.')
+    name.add_argument('key', help='the work-unit key, as --feature of `add`')
+    name.add_argument('stage', help='the pipeline stage, one word, as --stage of `add`')
+    name.add_argument('--ticket', required=True,
+                      help='the two-digit number NN of the first ticket the session runs')
+    name.set_defaults(handler=run_name)
 
 
 def now_text(args):
@@ -148,6 +158,11 @@ def started_at(rows, key):
     return started
 
 
+def session_name_line(parts):
+    """The `session name:` line for the name parts, joined with the seam separator (constants.py)."""
+    return SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join(parts)
+
+
 def run_start(args, environ):
     home = paths.resolve_home(args.home, environ)
     privacy.check_identifier(LABEL, 'key', args.key)
@@ -168,7 +183,7 @@ def run_start(args, environ):
         parts = [args.key, args.stage]
         if args.stage == WORKLOG_BUILD_STAGE and args.ticket is not None:
             parts.append(args.ticket)
-        print(SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join(parts))
+        print(session_name_line(parts))
     if paths.resolve_session(None, environ) is None:
         print(f'session: {uuid.uuid4()}')
     host_name = paths.resolve_host(args.host, environ, profile.default_host(loaded))
@@ -177,6 +192,16 @@ def run_start(args, environ):
         for note in host.hooks.start_notes(args.stage):
             print(note)
     addenda.print_addenda(home, args.stage)
+    return 0
+
+
+def run_name(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    privacy.check_identifier(LABEL, 'key', args.key)
+    privacy.check_identifier(LABEL, 'stage', args.stage)
+    records.check_ticket_number(f'{LABEL}: --ticket (two-digit)', args.ticket)
+    if profile.session_names(profile.load_profile(home)):
+        print(session_name_line([args.key, args.stage, SESSION_NAME_FROM + args.ticket]))
     return 0
 
 

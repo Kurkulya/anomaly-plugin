@@ -16,6 +16,7 @@ One plain command each, in this exact form: no chains, inline code, heredocs, or
 
 ```
 anomaly worklog start <key> conduct
+anomaly worklog name <key> conduct --ticket <NN>
 anomaly ports --repo <main>
 anomaly frontier <unit>
 anomaly ticket show <unit>/NN
@@ -47,7 +48,7 @@ anomaly preflight --repo <main>
 5. Dispatch `anomaly:facts` (`explore` role: model, effort if set) to check the wave's code claims and return only the claims that are false or moved, one line each. For a long check, say it takes minutes first; a stated tool limit cites its source and a workaround.
 6. Record each such claim with `ticket amend` (no `--after`). A claim whose fix changes scope goes to the user while the wave waits.
 7. Research the wave needs: dispatch an agent (`deep_analysis` role, effort) to write `<unit>/research/NN-slug.md`, then run `ticket amend <ticket> 'research notes: <path>'` so the ticket carries the path, not the text.
-8. Show the plan with one line per ticket: `<NN-slug> | touches: <paths of its Touches: line>`. Act on `conduct next` (from step 14, or run it now): `wave` runs its `tickets` (`parallel` uses PARALLEL.md); `ask_user` asks its `stop`, except `in_progress` resumes (confirmed in step 2); `frontier` returns to step 2; `parallel_pick` shows `tickets` and runs the pick; `context_stop` runs here (first) or step 16 (here reruns without `--context`); `finish` goes to Finish; `done` stops; `fresh_session` goes to step 15.
+8. Show the plan with one line per ticket: `<NN-slug> | touches: <paths of its Touches: line>`. Act on `conduct next` (from step 14, or run it now): `wave` runs its `tickets` (`parallel` uses PARALLEL.md); `ask_user` asks its `stop`, except `in_progress` resumes (confirmed in step 2); `frontier` returns to step 2; `parallel_pick` shows `tickets` and runs the pick; `context_stop` runs here (first) or step 16 (here reruns without `--context`); `finish` goes to Finish; `done` stops; `fresh_session` goes to step 15. Once per session, right after the first wave pick, run `worklog name <key> conduct --ticket <NN>`, with `<NN>` the two-digit prefix of the first ticket of that wave.
 
 ## Run
 

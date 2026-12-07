@@ -1621,6 +1621,19 @@ class ConductSkillTest(unittest.TestCase):
         self.assertRegex(about, r'(?i)\bparallel\b')
         self.assertRegex(about, r'(?i)\bpicks?\b')
 
+    def test_one_step_runs_worklog_name_once_after_the_first_wave_pick_and_the_command_list_has_it(self):
+        """Session-names ticket 03, AC-11, D-7: one numbered step holds `worklog name`, the wave pick, "once" and the
+        two-digit prefix of the first ticket; the command list has the `worklog name` line."""
+        text = self.text()
+        assert_one_sentence(self, rule_sentences(text.replace('`', '')),
+                            [r'worklog name', r'\bpick\b', r'\bonce\b', r'two-digit', r'first ticket'],
+                            'no conduct step runs worklog name once after the wave pick with the two-digit prefix of the first ticket',
+                            re.IGNORECASE)
+        listed = [line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]
+        self.assertEqual(len(listed), 1, 'the conduct command list has no single `worklog name` line')
+        self.assertTrue(listed[0].startswith(f'{constants.CLI_COMMAND} worklog name <key> conduct'), listed[0])
+        self.assertIn('--ticket', listed[0])
+
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):
         """Time-levers ticket 06, AC-28, conduct half: a sentence of the Start steps names `mr cleanup` and "no target";
         the command list has one `mr cleanup` line."""

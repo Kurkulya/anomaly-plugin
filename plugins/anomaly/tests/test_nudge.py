@@ -707,6 +707,22 @@ class BackfillLineTest(NudgeCase):
         lock.unlink()
         self.assertEqual(self.message(), self.SAVED)
 
+    def test_a_denied_mark_keeps_the_printed_saved_line_and_shows_it_again_at_the_next_start(self):
+        """D-6: a home that cannot be written for the mark leaves the line printed and the exit code 0."""
+        self.transcript(*self.SAVED_SESSIONS)
+        with mock.patch('anomaly_loop.hosts.claude.backfill.files.file_lock',
+                        side_effect=OSError(30, 'Read-only file system')):
+            self.assertEqual(self.message(), self.SAVED)
+        self.assertEqual(self.message(), self.SAVED)
+
+    def test_the_saved_count_is_kept_while_the_last_run_failed_and_shows_after_a_good_run(self):
+        """D-6: the failed-run line does not mark the saved count as shown."""
+        self.transcript(*self.SAVED_SESSIONS)
+        backfill.keep_failure(self.home, OSError(5, 'Input/output error'))
+        self.assertEqual(self.message(), 'anomaly: backfill failed: Input/output error')
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertEqual(self.message(), self.SAVED)
+
     def test_records_not_rebuilt_print_the_line_at_every_start_until_backfill_status_is_run(self):
         """AC-16, AC-30: the weekly marker does not limit it; the seen mark stops it; a new failure prints again."""
         self.transcript('a/b', 'c/d')

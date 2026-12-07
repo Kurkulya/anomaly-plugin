@@ -899,14 +899,15 @@ def rebuild(args, environ, home, lines):
                                     'calls': sorted({item for item in entry['calls'] if isinstance(item, str)})}
             failed = sorted({item for entry in transcripts.values() for item in entry['failed']})
             reason = commit_failure_reason(failures[0]) if failures else ''
+            current = load_status(home)
             store_status(home, {'rebuilt': total_rebuilt(transcripts),
                                 'failed': failed,
-                                'seen': [item for item in failed if item in load_status(home)['seen']],
+                                'seen': [item for item in failed if item in current['seen']],
                                 'failure': reason,
                                 'uncommitted': sorted(set(pending)),
                                 'applied': sorted(set(applied_ids)),
                                 'since': since,
-                                'unshown': load_status(home)['unshown'] + len(rows) + applied_now}, lines)
+                                'unshown': current['unshown'] + len(rows) + applied_now}, lines)
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error, lines)

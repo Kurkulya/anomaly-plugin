@@ -20,8 +20,10 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 - Never offer `/clear` between `interview`, `specify` and `slice`. The next stage needs what the
   last one found, so all three run in one window.
 - Never offer `/clear` between `interview`, `explore` and `specify` either, for the same reason.
-- After `slice`, if the host can start a session, offer a new session that runs the next command and
-  start it only on the user's yes. Otherwise offer `/clear` once, because the tickets are
+- After `slice`, if the host can start a session, run `worklog name` first (`<unit> conduct --ticket
+  <NN>` for conduct, `<unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), offer a
+  new session that runs the next command, and start it only on the user's yes, with the name (the text
+  after `session name: `) as the new session's title. Otherwise offer `/clear` once, because the tickets are
   self-contained; the model never runs it, only the user does.
 - Plan in one window up to about 150k tokens of context. Past that zone, finish the stage at hand,
   write its files and tell the user a fresh window is the safer place for the next one.

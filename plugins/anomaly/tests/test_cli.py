@@ -3219,5 +3219,26 @@ class SkillAndAgentNeutralityTest(unittest.TestCase):
                          'AI-independent feedback loop and development pipeline CLI.')
 
 
+class StartedSessionTitleTest(unittest.TestCase):
+    """Amended 2026-12-07 (ADR-0071): the two starters run `worklog name` and pass its name as the new session's
+    title. One block each, through `rule_sentences`, backticks removed."""
+
+    def test_slice_step_5_runs_worklog_name_and_passes_the_name_as_the_new_session_title(self):
+        text = (PLUGIN / 'skills' / 'slice' / 'SKILL.md').read_text(encoding='utf-8')
+        step = text.split('## After the gate', 1)[1]
+        assert_one_sentence(self, rule_sentences(step.replace('`', '')),
+                            [r'worklog name', r'new session', r'\btitle\b', r'session name: '],
+                            'no slice step 5 runs worklog name and passes its name as the new session title', re.IGNORECASE)
+        self.assertEqual(len([line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]), 1,
+                         'the slice command list has no single `worklog name` line')
+
+    def test_conduct_step_16_gives_the_chip_the_worklog_name_as_its_title(self):
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        step = text.split('\n16. ', 1)[1]
+        assert_one_sentence(self, rule_sentences(step.replace('`', '')),
+                            [r'\bchip\b', r'worklog name', r'\btitle\b', r'conduct next'],
+                            'no conduct step 16 gives the chip the worklog name as its title', re.IGNORECASE)
+
+
 if __name__ == '__main__':
     unittest.main()

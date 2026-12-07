@@ -57,15 +57,21 @@ def subagent_bash(data: Any) -> dict[str, Any] | None:
     }
 
 
-def parse_session_id(stdin_text: str) -> str | None:
-    """Extract `session_id` from optional Claude SessionStart hook JSON on stdin, or None."""
+def _hook_data(stdin_text: str) -> dict[str, Any] | None:
+    """Parse optional Claude SessionStart hook JSON on stdin into a dict, or None."""
     if not stdin_text or not stdin_text.strip():
         return None
     try:
         data = json.loads(stdin_text)
-    except (ValueError, RecursionError):
+    except (ValueError, TypeError, RecursionError):
         return None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def parse_session_id(stdin_text: str) -> str | None:
+    """Extract `session_id` from optional Claude SessionStart hook JSON on stdin, or None."""
+    data = _hook_data(stdin_text)
+    if data is None:
         return None
     from ... import privacy
     session_id = data.get('session_id')
@@ -79,11 +85,8 @@ CLEAR_COMPACT_SOURCES = ('clear', 'compact')
 
 def parse_source(stdin_text: str) -> str | None:
     """Extract `source` from optional Claude SessionStart hook JSON on stdin, or None."""
-    try:
-        data = json.loads(stdin_text)
-    except (ValueError, TypeError, RecursionError):
-        return None
-    source = data.get('source') if isinstance(data, dict) else None
+    data = _hook_data(stdin_text)
+    source = data.get('source') if data is not None else None
     return source if isinstance(source, str) else None
 
 

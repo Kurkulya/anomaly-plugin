@@ -5,7 +5,6 @@ in the result of a `worklog start`, `worklog name`, `build start` or `review sta
 transcript file named by `transcript_path` and no other (D-30). Any failure to read or parse prints nothing."""
 import json
 import re
-import sys
 from typing import Any
 
 from ... import constants
@@ -90,20 +89,3 @@ def resume_title(stdin_text: str) -> str | None:
         return title_for(data)
     except Exception:   # fail open on any error: the SessionStart output keeps its other parts (D-32)
         return None
-
-
-def register(commands, common):
-    command = commands.add_parser('session-name', parents=[common],
-                                  help='the UserPromptSubmit hook: print the session title the transcript wants '
-                                       '(reads the hook JSON on stdin)')
-    command.set_defaults(handler=run_session_name)
-
-
-def run_session_name(args, environ):
-    try:
-        output = hook_output(sys.stdin.read())
-    except Exception:   # a hook never blocks a prompt (D-32)
-        return 0
-    if output:
-        print(json.dumps(output))
-    return 0

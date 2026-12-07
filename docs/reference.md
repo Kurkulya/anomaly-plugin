@@ -2995,6 +2995,7 @@ its name.
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
 - `nudge`: print the backfill line and the once-a-week reminder as a user-only message (for the hook)
+- `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
@@ -3019,7 +3020,6 @@ its name.
 - `review start|close`: bundles of the review skill: start, close
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
-- `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

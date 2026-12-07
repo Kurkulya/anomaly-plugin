@@ -21,7 +21,7 @@ import json
 import sys
 
 from . import digest, hosts, paths, profile, records, trends
-from .hosts.claude import backfill
+from .hosts.claude import backfill, session_name
 from .constants import NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
 from .files import write_lines
 from .flags import plural
@@ -70,6 +70,10 @@ def register(commands, common):
     command = commands.add_parser('nudge', parents=[common, digest.folder_options()],
                                   help='print the backfill line and the once-a-week reminder as a user-only message (for the hook)')
     command.set_defaults(handler=run_nudge)
+    title = commands.add_parser('session-name', parents=[common],
+                                help='the UserPromptSubmit hook: print the session title the transcript wants '
+                                     '(reads the hook JSON on stdin)')
+    title.set_defaults(handler=run_session_name)
 
 
 def _read_stdin(stream):
@@ -112,6 +116,17 @@ def _read_stdin(stream):
         return stream.read()
     except Exception:
         return ''
+
+
+def run_session_name(args, environ):
+    """The `session-name` hook command: print the hook JSON of the Claude session-name rule (D-32), else nothing."""
+    try:
+        output = session_name.hook_output(sys.stdin.read())
+    except Exception:   # a hook never blocks a prompt (D-32)
+        return 0
+    if output:
+        print(json.dumps(output))
+    return 0
 
 
 def run_nudge(args, environ):

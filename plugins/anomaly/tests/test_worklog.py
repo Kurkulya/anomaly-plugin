@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, privacy, worklog
+from anomaly_loop import addenda, cli, constants, privacy, worklog
 from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
@@ -77,7 +77,7 @@ class RegistryTest(WorklogCase):
             cli.main(['worklog', '--help'], environ={})
         with self.subTest('help'):
             self.assertEqual(sorted(re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)),
-                             ['add', 'start'])
+                             ['add', 'name', 'start'])
         with self.subTest('refused'):
             assert_cli_error(self, run_cli('worklog', 'report', 'a-unit', '--home', str(self.home)),
                              'invalid choice', 'report')
@@ -190,6 +190,42 @@ class StartTest(WorklogCase):
         write_text(self.home / 'profile.md', '---\nsession_names: off\n---\n')
         out = self.start_ok('workflow-build', 'interview')
         self.assertFalse(any(line.startswith('session name:') for line in out), out)
+
+    def name(self, ticket='03', unit='workflow-build'):
+        return run_cli('worklog', 'name', unit, 'conduct', '--ticket', ticket, '--home', str(self.home),
+                       '--data', str(self.data), now=EARLIER)
+
+    def files(self):
+        return {path: path.read_bytes() for path in self.root.rglob('*') if path.is_file()}
+
+    def test_name_prints_the_conduct_session_name_with_its_start_ticket_and_writes_no_file(self):
+        """AC-8, D-3, D-16: `<unit> · conduct · from <NN>`, built from the seam constants."""
+        before = self.files()
+        code, out, err = self.name('03')
+        self.assertEqual((code, err), (0, ''), out)
+        sep = constants.SESSION_NAME_SEPARATOR
+        self.assertEqual(out.splitlines(),
+                         [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct{sep}from 03'])
+        self.assertEqual(self.files(), before)
+
+    def test_name_exits_2_and_names_the_two_digit_form_when_ticket_is_not_two_digits(self):
+        """AC-9."""
+        for value in ('3', '003', 'ab', '3a'):
+            with self.subTest(ticket=value):
+                assert_cli_error(self, self.name(value), '--ticket', 'two-digit')
+
+    def test_name_prints_nothing_with_session_names_off(self):
+        """AC-9: the profile key `session_names: off`."""
+        write_text(self.home / 'profile.md', '---\nsession_names: off\n---\n')
+        code, out, err = self.name('03')
+        self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_name_help_says_it_prints_the_session_name(self):
+        """AC-10, D-16."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['worklog', 'name', '--help'], environ={})
+        self.assertRegex(out.getvalue().lower(), r'prints?\b[^.]*session name')
 
     def test_start_prints_claude_subagent_handback_and_waiting_notes_only_for_claude_conduct_and_build(self):
         """AC-11, D-5, D-7: Claude SubagentHandback/waiting: start notes come from hosts/claude/hooks.py and print only on claude for conduct/build/review."""

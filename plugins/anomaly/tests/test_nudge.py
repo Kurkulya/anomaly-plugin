@@ -424,6 +424,60 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual(result, (0, '', ''))
         self.assertFalse(self.version_marker.exists())
 
+    def hook_only_run(self, **changes):
+        """A Claude `nudge` run whose plugin home option names `self.home` while a temp default home holds a
+        record, and `CLAUDE_PLUGIN_DATA` names a temp old data folder holding a file; no doctor problem.
+        Returns (output, the three sentences of AC-20, home split first)."""
+        default_home = self.root / 'fake-user' / '.claude' / 'anomaly'
+        default_home.mkdir(parents=True)
+        (default_home / constants.WORK_UNITS_FILE).write_text('{}\n', encoding='utf-8')
+        old_data = self.root / 'old-data'
+        old_data.mkdir()
+        (old_data / 'marker').write_text('x', encoding='utf-8')
+        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home), 'CLAUDE_PLUGIN_DATA': str(old_data), **changes}
+        sentences = (
+            f'The plugin home option is {self.home} but skills use {default_home}: '
+            f'set ANOMALY_HOME={self.home} in the env block of Claude Code settings.',
+            f'Old data folder {old_data} is no longer read: delete it when you like.',
+            f'{default_home} also holds anomaly records (written by v0.2.0 skills): '
+            f'move them to {self.home} by hand if you want them counted.',
+        )
+        with mock.patch.dict(os.environ, {'HOME': str(self.root / 'fake-user')}), \
+                mock.patch('sys.stdin', io.StringIO('')), \
+                mock.patch.object(upgrade, 'doctor_lines', return_value=[f'version: {upgrade.VERSION}']):
+            result = run_cli('nudge', '--data', str(self.data), '--host', 'claude', environ=environ, now=NOW)
+        return result, sentences
+
+    def test_the_notice_adds_the_hook_only_sentences_after_its_head_with_no_count_tail(self):
+        """AC-20, D-21: home split (no export), old data folder and stray records; D-21: no tail."""
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        (code, out, err), sentences = self.hook_only_run()
+        self.assertEqual((code, err), (0, ''))
+        message = json.loads(out)['systemMessage']
+        head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
+        self.assertTrue(message.startswith(head))
+        self.assertNotIn('problem', message)
+        positions = [message.find(sentence) for sentence in sentences]
+        self.assertNotIn(-1, positions)
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[0], len(head))
+
+    def test_the_home_split_sentence_is_absent_when_the_hook_wrote_the_export(self):
+        """AC-20: the hook wrote an export, so only the other two sentences remain."""
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        env_file = self.root / 'env.sh'
+        (code, out, err), sentences = self.hook_only_run(CLAUDE_ENV_FILE=str(env_file))
+        self.assertTrue(env_file.is_file())
+        self.assertEqual((code, err), (0, ''))
+        message = json.loads(out)['systemMessage']
+        self.assertNotIn('The plugin home option is', message)
+        self.assertIn(sentences[1], message)
+        self.assertIn(sentences[2], message)
+
+    def test_a_start_on_the_same_version_prints_neither_the_stray_records_nor_the_old_data_folder_sentence(self):
+        """AC-21: no marker change, so no notice and so no hook-only sentence."""
+        self.assertEqual(self.hook_only_run()[0], (0, '', ''))
+
 
 class HomeExportTest(NudgeCase):
     """The Claude `nudge` hook run exports the option home into CLAUDE_ENV_FILE (smooth-upgrade AC-11 to AC-13)."""

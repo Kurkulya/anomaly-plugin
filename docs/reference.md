@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -985,9 +985,17 @@ records it could not rebuild — run backfill --status` (`<m>` counts only the f
 nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
+On a host with hooks it then adds the upgrade notice, once per new version: it reads the last seen version in
+`last-seen-version` in the data folder and saves `VERSION` there. With an older last seen version the line is
+`anomaly: updated to <VERSION>. Changes since <last seen>: <changes>.` (the version table entries newer than the last
+seen version, oldest first, joined by `; `), then `<n> problems on this install: run "anomaly doctor".` (`1 problem` for one;
+the `fix:` lines of `doctor`, counted, not printed) or `No problems found on this install.`. A marker that is missing,
+cannot be read or is not a version counts as absent: with a `profile.md` in home the notice says `Changes since 0.1.0:`, without one
+nothing prints. The same or a newer last seen version prints nothing, and a newer one is replaced by `VERSION`. A marker
+that cannot be written still prints the notice. A host with no hooks prints no notice and saves no marker.
 It uses no model: `nudge` delegates formatting to `host.hooks.session_start(line, stdin_text)` when
 the active host defines `hooks` (`hosts/claude/hooks.py`). On `claude`, it emits a single JSON object
-combining `systemMessage` (the backfill line, then one space, then the weekly line, when both exist; shown to you and not added to the model's
+combining `systemMessage` (the backfill line, the upgrade notice, then the weekly line, each present one space apart; shown to you and not added to the model's
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
@@ -3046,7 +3054,7 @@ its name.
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
-- `nudge`: print the backfill line and the once-a-week reminder as a user-only message (for the hook)
+- `nudge`: print the backfill line, the upgrade notice and the once-a-week reminder as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines

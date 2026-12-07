@@ -1,0 +1,196 @@
+"""`doctor`: the neutral install checks (version, python, home and its source, profile.md keys), its exit code and
+its no-write promise, run in-process through the CLI against a temporary home. `python` is a stub script put first
+on PATH, like the tool stubs of `PreflightTest`."""
+import contextlib
+import io
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from anomaly_loop import cli, upgrade
+from anomaly_loop.profile import PROFILE_KEYS
+from tests.fixtures import write_text
+
+DASH = '—'
+INSTALL = 'install Python 3.13 or later as python'
+
+
+def listing(folder):
+    """Every path under `folder`, relative, folders included."""
+    return sorted(str(p.relative_to(folder)) for p in Path(folder).rglob('*'))
+
+
+class DoctorTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / 'home'
+        self.stubs = self.root / 'stubs'
+        self.empty = self.root / 'empty'
+        for folder in (self.home, self.stubs, self.empty):
+            folder.mkdir()
+        self.python('3.13.1')
+        self.profile(*[f'{key}: x' for key in PROFILE_KEYS])
+
+    def python(self, version):
+        path = self.stubs / 'python'
+        write_text(path, f'#!/bin/sh\necho Python {version}\n')
+        path.chmod(0o755)
+
+    def script(self, body):
+        path = self.stubs / 'python'
+        write_text(path, body)
+        path.chmod(0o755)
+
+    def profile(self, *lines):
+        write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
+
+    def doctor(self, *argv, path=None, **env):
+        """Run `doctor`; PATH has the stub folder first (or is `path`), HOME is `user`. Returns (code, lines, err)."""
+        search = path if path is not None else f'{self.stubs}{os.pathsep}{os.environ["PATH"]}'
+        environ = {'PATH': str(search), 'HOME': str(self.root / 'user'), **env}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, environ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(['doctor', *argv], environ=environ)
+            except SystemExit as stop:
+                code = stop.code
+        return code, out.getvalue().splitlines(), err.getvalue()
+
+    def test_the_report_starts_with_the_version_from_the_version_module(self):
+        """AC-3."""
+        _, lines, _ = self.doctor('--home', str(self.home))
+        self.assertEqual(lines[:1], [f'version: {upgrade.VERSION}'])
+
+    def test_python_line_per_case(self):
+        """AC-4: ok, older, not found, and a probe that fails, prints nothing or times out."""
+        where = self.stubs / 'python'
+        cases = {
+            'new enough': ('3.13.0', f'ok: python 3.13.0 at {where}'),
+            'newer': ('3.14.2', f'ok: python 3.14.2 at {where}'),
+            'older': ('3.12.9', f'fix: python 3.12.9 at {where} is older than 3.13 {DASH} {INSTALL}'),
+        }
+        for name, (version, line) in cases.items():
+            with self.subTest(name):
+                self.python(version)
+                _, lines, _ = self.doctor('--home', str(self.home))
+                self.assertIn(line, lines)
+        answer = f'fix: python at {where} did not answer --version {DASH} {INSTALL}'
+        for name, body in {'fails': '#!/bin/sh\nexit 1\n', 'no version': '#!/bin/sh\nexit 0\n'}.items():
+            with self.subTest(name):
+                self.script(body)
+                _, lines, _ = self.doctor('--home', str(self.home))
+                self.assertIn(answer, lines)
+        with self.subTest('timeout'):
+            self.python('3.13.1')
+            stop = subprocess.TimeoutExpired(cmd='python', timeout=1)
+            with mock.patch('subprocess.run', side_effect=stop):
+                _, lines, _ = self.doctor('--home', str(self.home))
+            self.assertIn(answer, lines)
+        with self.subTest('not found'):
+            _, lines, _ = self.doctor('--home', str(self.home), path=self.empty)
+            self.assertIn(f'fix: python not found on PATH {DASH} {INSTALL}', lines)
+
+    def test_home_line_names_the_source_that_won(self):
+        """AC-5: --home, ANOMALY_HOME, plugin option, default."""
+        other = self.root / 'other'
+        placeholder = '${user_config.home}'
+        cases = {
+            '--home': (('--home', str(self.home)), {'ANOMALY_HOME': str(other),
+                                                   'CLAUDE_PLUGIN_OPTION_HOME': str(other)}, self.home),
+            'ANOMALY_HOME': ((), {'ANOMALY_HOME': str(self.home), 'CLAUDE_PLUGIN_OPTION_HOME': str(other)}, self.home),
+            'plugin option': ((), {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)}, self.home),
+            'default': ((), {}, self.root / 'user' / '.claude' / 'anomaly'),
+        }
+        for source, (argv, env, home) in cases.items():
+            with self.subTest(source):
+                _, lines, _ = self.doctor(*argv, **env)
+                self.assertIn(f'ok: home {home} (from: {source})', lines)
+        with self.subTest('unfilled option falls through'):
+            _, lines, _ = self.doctor('--home', placeholder, ANOMALY_HOME=str(self.home))
+            self.assertIn(f'ok: home {self.home} (from: ANOMALY_HOME)', lines)
+
+    def test_stale_keys_are_reported_with_the_file_to_edit(self):
+        """AC-6."""
+        self.profile(*[f'{key}: x' for key in PROFILE_KEYS], 'upstream_tool: gh', 'upstream_repo: a/b')
+        _, lines, _ = self.doctor('--home', str(self.home))
+        found = [line for line in lines if line.startswith('fix: profile.md has keys anomaly no longer reads: ')]
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].endswith(f' {DASH} delete them from {self.home / "profile.md"}'), found[0])
+        self.assertIn('upstream_tool', found[0])
+        self.assertIn('upstream_repo', found[0])
+        self.assertNotIn('ok: profile.md keys', lines)
+
+    def test_profile_cases_missing_keys_no_file_unreadable_file_and_clean(self):
+        """AC-7."""
+        path = self.home / 'profile.md'
+        with self.subTest('missing keys'):
+            self.profile('tracker: x')
+            _, lines, _ = self.doctor('--home', str(self.home))
+            found = [line for line in lines if line.startswith('fix: profile.md misses keys: ')]
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0].endswith(f' {DASH} run /anomaly:setup'), found[0])
+            self.assertIn('mr_tool', found[0])
+            self.assertNotIn('tracker', found[0])
+            self.assertNotIn('ok: profile.md keys', lines)
+        with self.subTest('no file'):
+            path.unlink()
+            _, lines, _ = self.doctor('--home', str(self.home))
+            self.assertIn(f'fix: no profile.md at {path} {DASH} run /anomaly:setup', lines)
+            self.assertFalse([line for line in lines if line.startswith('fix: profile.md misses keys')])
+        with self.subTest('cannot be read'):
+            path.mkdir()
+            self.addCleanup(lambda: path.is_dir() and path.rmdir())
+            _, lines, _ = self.doctor('--home', str(self.home))
+            found = [line for line in lines if line.startswith(f'fix: profile.md at {path} cannot be read: ')]
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0].endswith(f' {DASH} fix or replace the file'), found[0])
+            self.assertFalse([line for line in lines if line.startswith('fix: profile.md misses keys')])
+            self.assertFalse([line for line in lines if line.startswith('fix: no profile.md')])
+        if path.is_dir():
+            path.rmdir()
+        with self.subTest('clean'):
+            self.profile(*[f'{key}: x' for key in PROFILE_KEYS])
+            _, lines, _ = self.doctor('--home', str(self.home))
+            self.assertIn('ok: profile.md keys', lines)
+            self.assertFalse([line for line in lines if line.startswith('fix:')])
+
+    def test_the_not_checked_line_prints_on_claude_only(self):
+        """AC-8."""
+        line = f'not checked: home option, old data folder {DASH} only the session-start hook sees them'
+        for host, printed in (('claude', True), ('codex', False), ('antigravity', False), ('generic', False)):
+            with self.subTest(host):
+                _, lines, _ = self.doctor('--home', str(self.home), ANOMALY_HOST=host)
+                self.assertEqual(line in lines, printed)
+                self.assertFalse(not printed and any('old data folder' in found for found in lines))
+
+    def test_exit_code_is_1_with_any_fix_line_and_0_without(self):
+        """AC-9."""
+        code, lines, _ = self.doctor('--home', str(self.home))
+        self.assertEqual((code, [line for line in lines if line.startswith('fix:')]), (0, []))
+        self.python('3.12.0')
+        code, lines, _ = self.doctor('--home', str(self.home))
+        self.assertEqual((code, len([line for line in lines if line.startswith('fix:')])), (1, 1))
+        self.python('3.13.0')
+        (self.home / 'profile.md').unlink()
+        code, _, _ = self.doctor('--home', str(self.home))
+        self.assertEqual(code, 1)
+
+    def test_it_writes_no_file_and_its_help_names_preflight(self):
+        """AC-10."""
+        absent = self.root / 'absent'
+        before = listing(self.root)
+        self.doctor('--home', str(self.home))
+        self.doctor('--home', str(absent))
+        self.assertEqual(listing(self.root), before)
+        code, lines, _ = self.doctor('--help')
+        self.assertEqual(code, 0)
+        self.assertTrue(any('preflight' in line for line in lines), lines)
+
+
+if __name__ == '__main__':
+    unittest.main()

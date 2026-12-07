@@ -58,7 +58,7 @@ import uuid
 
 from . import addenda, denied, files, flags, hosts, metrics, observe, paths, privacy, profile, records, trends
 from .constants import (COMMIT_SCOPE, ELAPSED_GAP_MINUTES, METRICS_FILE, NO_START_WARNING, REVIEW_MODES,
-                        SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
+                        SESSION_NAME_FROM, SESSION_NAME_PREFIX, SESSION_NAME_SEPARATOR, TICKET_TIME_FORMAT, TREND_WINDOW_DAYS,
                         WORKLOG_BUILD_STAGE, WORKLOG_REVIEW_STAGE, WORKLOG_START_FILE, WORKLOG_TICKET_STAGES)
 from .files import RecordError
 
@@ -95,7 +95,7 @@ def register(commands, common):
                                         'same --ticket reads this start (parallel tickets of one feature)')
     start.set_defaults(handler=run_start)
     name = actions.add_parser('name', parents=[common],
-                              help='print the session name of a conduct session that starts at a ticket '
+                              help='print the session name of a session that starts at a ticket '
                                    '(writes no file)',
                               description='Prints the session name of a session that starts at a ticket; writes no file.')
     name.add_argument('key', help='the work-unit key, as --feature of `add`')
@@ -158,6 +158,11 @@ def started_at(rows, key):
     return started
 
 
+def session_name_line(parts):
+    """The `session name:` line for the name parts, joined with the seam separator (constants.py)."""
+    return SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join(parts)
+
+
 def run_start(args, environ):
     home = paths.resolve_home(args.home, environ)
     privacy.check_identifier(LABEL, 'key', args.key)
@@ -178,7 +183,7 @@ def run_start(args, environ):
         parts = [args.key, args.stage]
         if args.stage == WORKLOG_BUILD_STAGE and args.ticket is not None:
             parts.append(args.ticket)
-        print(SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join(parts))
+        print(session_name_line(parts))
     if paths.resolve_session(None, environ) is None:
         print(f'session: {uuid.uuid4()}')
     host_name = paths.resolve_host(args.host, environ, profile.default_host(loaded))
@@ -194,10 +199,9 @@ def run_name(args, environ):
     home = paths.resolve_home(args.home, environ)
     privacy.check_identifier(LABEL, 'key', args.key)
     privacy.check_identifier(LABEL, 'stage', args.stage)
-    if not records.is_ticket_number(args.ticket):
-        raise RecordError(f'{LABEL}: --ticket is the two-digit ticket number NN, got: {args.ticket!r}')
+    records.check_ticket_number(f'{LABEL}: --ticket, the two-digit ticket number', args.ticket)
     if profile.session_names(profile.load_profile(home)):
-        print(SESSION_NAME_PREFIX + SESSION_NAME_SEPARATOR.join([args.key, args.stage, f'from {args.ticket}']))
+        print(session_name_line([args.key, args.stage, SESSION_NAME_FROM + args.ticket]))
     return 0
 
 

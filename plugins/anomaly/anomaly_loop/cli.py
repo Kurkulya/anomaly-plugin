@@ -34,6 +34,7 @@ COMMAND_MODULES = {
     'digest': 'digest',
     'assess': 'assess',
     'nudge': 'nudge',
+    'session-name': 'nudge',
     'calibrate': 'calibrate',
     'ticket': 'ticket',
     'ports': 'ports',

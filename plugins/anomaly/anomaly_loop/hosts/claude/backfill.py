@@ -73,10 +73,12 @@ DENIED_LINE = re.compile(r'^anomaly: \[Errno (\d+)\]', re.M)
 STOP_LINE = re.compile('^' + re.escape(constants.BUNDLE_STOP).replace(r'\{bundle\}', '.+').replace(r'\{step\}', '.+')
                        .replace(r'\{code\}', r'\d+') + '$')   # the stop line of a bundle, as constants.BUNDLE_STOP writes it
 OPERATOR_CHARS = set(';&|()<>\n')   # shlex's default punctuation_chars and the newline: a word made of these ends a simple command
-SAVED_KINDS = ('work unit', 'lens tally', 'lens sum', 'observe batch')   # the kinds of saved-later line (D-1)
-SAVED_CALLS = {('worklog', 'add'): ('work unit',), ('build', 'close'): ('work unit', 'lens tally'),
-               ('review', 'close'): ('work unit', 'lens tally'), ('lens', 'tally', 'add'): ('lens tally',),
-               ('lens', 'tally', 'sum'): ('lens sum',), ('observe', 'apply'): ('observe batch',)}   # call -> its kinds (D-2)
+WORK_UNIT, LENS_TALLY, LENS_SUM, OBSERVE_BATCH = (denied.SAVED_WORK_UNIT, denied.SAVED_LENS_TALLY, denied.SAVED_LENS_SUM,
+                                                   denied.SAVED_OBSERVE_BATCH)
+SAVED_KINDS = (WORK_UNIT, LENS_TALLY, LENS_SUM, OBSERVE_BATCH)   # the kinds of saved-later line (D-1)
+SAVED_CALLS = {('worklog', 'add'): (WORK_UNIT,), ('build', 'close'): (WORK_UNIT, LENS_TALLY),
+               ('review', 'close'): (WORK_UNIT, LENS_TALLY), ('lens', 'tally', 'add'): (LENS_TALLY,),
+               ('lens', 'tally', 'sum'): (LENS_SUM,), ('observe', 'apply'): (OBSERVE_BATCH,)}   # call -> its kinds (D-2)
 KEY_FIELDS = ('feature', 'stage', 'ticket', 'session')
 RUNNING_LINE = 'backfill: a backfill is running'   # `backfill --status` finds the lock of a run held
 
@@ -403,23 +405,23 @@ def scan_transcript(path, since=None):
             keep = not bundle or step
             row = False if keep and has_work_unit(text) else build_row(part, stage, options, call_entry) if keep else None
             found[part] = [row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None]
-        for number, payload in enumerate(saved.get('work unit', [])[:len(matches)]):   # the line is the record (D-1)
+        for number, payload in enumerate(saved.get(WORK_UNIT, [])[:len(matches)]):   # the line is the record (D-1)
             part = part_id(call_id, number)
             found[part] = [saved_row(part, payload), matches[number][2], found[part][2] if part in found else None]
-        first = next((number for number, kind in enumerate(kinds) if 'lens tally' in kind), None)   # all lines go to it
-        if first is not None and saved.get('lens tally'):
-            if 'work unit' in kinds[first]:   # a close bundle: its part id is match_call's
-                number = sum('work unit' in kind for kind in kinds[:first])
+        first = next((number for number, kind in enumerate(kinds) if LENS_TALLY in kind), None)   # all lines go to it
+        if first is not None and saved.get(LENS_TALLY):
+            if WORK_UNIT in kinds[first]:   # a close bundle: its part id is match_call's
+                number = sum(WORK_UNIT in kind for kind in kinds[:first])
                 part = part_id(call_id, number)
-                found.setdefault(part, [False, matches[number][2], None])[2] = saved_tally(saved['lens tally'])
+                found.setdefault(part, [False, matches[number][2], None])[2] = saved_tally(saved[LENS_TALLY])
             else:
-                extra.append((call_id, False, None, saved_tally(saved['lens tally'])))
-        sums = sum('lens sum' in kind for kind in kinds)
-        for number, session in enumerate(saved.get('lens sum', [])[:sums]):   # no runs to write: the session is summed
+                extra.append((call_id, False, None, saved_tally(saved[LENS_TALLY])))
+        sums = sum(LENS_SUM in kind for kind in kinds)
+        for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
             extra.append((part_id(call_id, number), False, None, (session, [])))
         calls += [(part, *item) for part, item in found.items()] + extra
         file_paths = dict(enumerate(match_apply(command))) if old else {}
-        file_paths.update(enumerate(saved.get('observe batch', [])[:sum('observe batch' in kind for kind in kinds)]))
+        file_paths.update(enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]))
         for number, file_path in sorted(file_paths.items()):
             if file_path:
                 cwd = call_entry.get('cwd')

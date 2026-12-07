@@ -14,6 +14,10 @@ DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sa
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
 SAVED_LATER = 'saved later: '
+SAVED_WORK_UNIT = 'work unit'   # the kinds of saved-later line: the writers pass them, backfill reads them
+SAVED_LENS_TALLY = 'lens tally'
+SAVED_LENS_SUM = 'lens sum'
+SAVED_OBSERVE_BATCH = 'observe batch'
 
 
 def is_denied(error):

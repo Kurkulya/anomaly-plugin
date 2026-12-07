@@ -228,7 +228,7 @@ def run_add(args, environ):
     try:
         denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
     except OSError as error:
-        denied.saved_later(error, 'work unit', [record])
+        denied.saved_later(error, denied.SAVED_WORK_UNIT, [record])
         return 0
     if started is not None:
         # the marker first: if it fails nothing is written and the start stays; if the home write fails
@@ -237,7 +237,7 @@ def run_add(args, environ):
     try:
         path = records.append_work_unit(home, record)
     except OSError as error:
-        denied.saved_later(error, 'work unit', [record])
+        denied.saved_later(error, denied.SAVED_WORK_UNIT, [record])
         return 0
     print(f'work unit: {args.feature} {args.stage}')
     print(observe.commit_home(home, [path], f'chore({COMMIT_SCOPE}): log work unit {args.feature} {args.stage}'))

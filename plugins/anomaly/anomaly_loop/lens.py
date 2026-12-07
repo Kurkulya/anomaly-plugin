@@ -205,7 +205,7 @@ def run_add(args, environ):
     try:
         append_tally(data, lines)
     except OSError as error:
-        denied.saved_later(error, 'lens tally', lines)
+        denied.saved_later(error, denied.SAVED_LENS_TALLY, lines)
         return 0
     for text in said:
         print(text)
@@ -220,7 +220,7 @@ def run_sum(args, environ):
     try:
         denied.require_writable([path])   # before the empty check: a denied folder holds no tally line of the session
     except OSError as error:
-        denied.saved_later(error, 'lens sum', [session])
+        denied.saved_later(error, denied.SAVED_LENS_SUM, [session])
         return 0
     lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), session)
     if not lenses:
@@ -229,7 +229,7 @@ def run_sum(args, environ):
     try:
         files.write_text(path, files.dump({'lenses': lenses}) + '\n')
     except OSError as error:
-        denied.saved_later(error, 'lens sum', [session])
+        denied.saved_later(error, denied.SAVED_LENS_SUM, [session])
         return 0
     print(path)
     return 0

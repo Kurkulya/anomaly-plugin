@@ -3,12 +3,14 @@ rewrite of the file text, are profile.check_setting and profile.with_key; a libr
 profile, so the command lives here and a call of `ports` loads no command module of another command."""
 from pathlib import Path
 
-from . import denied, hosts, paths, ports
-from .constants import PROFILE_FILE
+from . import denied, gh, gitrepo, glab, hosts, paths, ports
+from .constants import GLOSSARY_FILE_CORE, PROFILE_FILE
 from .files import RecordError, read_input, write_text
-from .profile import BOM, check_setting, parse_profile, with_key
+from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, PORT_DEFAULTS, PROFILE_KEYS, check_setting, is_placeholder, is_set,
+                      load_profile, one_line, parse_profile, with_key)
 
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
+DASH = '—'
 
 
 def refuse_ports_problems(key, text):
@@ -34,13 +36,18 @@ def refuse_ports_problems(key, text):
 
 def register(commands, common):
     command = commands.add_parser('profile', parents=[common],
-                                  help='write the profile, one key at a time')
+                                  help='write the profile one key at a time, or explain a key')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     set_parser = actions.add_parser('set', parents=[common],
                                     help='write one key of <home>/profile.md, made from the template on first use')
     set_parser.add_argument('key', help='a profile key')
     set_parser.add_argument('value', help='its value; a blank or <placeholder> value is refused')
     set_parser.set_defaults(handler=denied.routed(run_set))
+    explain_parser = actions.add_parser('explain', parents=[common],
+                                        help='print the key card of one profile key; writes nothing')
+    explain_parser.add_argument('key', help='a profile key')
+    explain_parser.add_argument('--repo', help=gitrepo.REPO_HELP)
+    explain_parser.set_defaults(handler=run_explain)
 
 
 def run_set(args, environ):
@@ -53,4 +60,72 @@ def run_set(args, environ):
     text = with_key(text, args.key, value)
     refuse_ports_problems(args.key, text)
     write_text(path, text)
+    return 0
+
+
+def suggest_glossary_file(repo):
+    """The `Suggestion:` text for `glossary_file`: the core glossary file when it exists in `repo` (the repo
+    root, or the folder itself outside git), else `none` with the reason."""
+    where = 'repo root' if gitrepo.find_repo(repo) is not None else 'folder'
+    if (Path(repo) / GLOSSARY_FILE_CORE).is_file():
+        return f'{GLOSSARY_FILE_CORE} {DASH} ({GLOSSARY_FILE_CORE} exists in the {where})'
+    return f'none {DASH} (no {GLOSSARY_FILE_CORE} in the {where})'
+
+
+def suggest_mr_tool(repo):
+    """The `Suggestion:` text for `mr_tool`: the tool of the origin host (gh.HOST, glab.HOST), else `none`
+    with the reason."""
+    if gitrepo.find_repo(repo) is None:
+        return f'none {DASH} (no git repository)'
+    try:
+        found = gitrepo.origin_host_project(repo)
+    except gitrepo.GitError:
+        return f'none {DASH} (origin cannot be read)'
+    if found is None:
+        return f'none {DASH} (no origin remote)'
+    host = found[0]
+    for tool, tool_host in (('gh', gh.HOST), ('glab', glab.HOST)):
+        if host == tool_host:
+            return f'{tool} {DASH} (origin is {host})'
+    return f'none {DASH} (origin is {host}: no known tool)'
+
+
+def now_lines(key, value):
+    """The `Now:` lines of a key whose profile value is `value`: the value (one indented line each for several
+    lines), `not set`, `not set` with its template placeholder, or, for a port key only, `none`."""
+    if is_set(value):
+        if key in PORT_DEFAULTS and ports.is_none(value):
+            return ['Now: none (keeps the core default)']
+        parts = [line.strip() for line in value.splitlines() if line.strip()]
+        return [f'Now: {parts[0]}'] if len(parts) == 1 else ['Now:'] + [f'  {part}' for part in parts]
+    if is_placeholder(value):
+        return [f'Now: not set (still the template placeholder {one_line(value)})']
+    return ['Now: not set']
+
+
+def key_card(key, value, repo):
+    """The lines of the key card of `key`, `value` being its profile value and `repo` the folder the suggestions read."""
+    card = KEY_CARDS[key]
+    required = key in PROFILE_KEYS
+    lines = [f'{key} ({"required" if required else "optional"}) {DASH} {card.meaning}',
+             f'What: {card.what}', f'Used by: {card.used_by}',
+             f'{"Skip keeps" if required else "Default"}: {card.default}']
+    if card.values:
+        lines.append(f'Values: {card.values}')
+    if card.format:
+        lines.append(f'Format: {card.format}')
+    lines += now_lines(key, value)
+    if key == 'glossary_file':
+        lines.append(f'Suggestion: {suggest_glossary_file(repo)}')
+    if key == 'mr_tool':
+        lines.append(f'Suggestion: {suggest_mr_tool(repo)}')
+    return lines
+
+
+def run_explain(args, environ):
+    if args.key not in KEY_CARDS:
+        raise RecordError(f'profile explain: unknown key {args.key}; the keys are ' + ', '.join(KNOWN_KEYS))
+    repo = gitrepo.repo_for(args.repo, outside_git=True)
+    profile = load_profile(paths.resolve_home(args.home, environ))
+    print('\n'.join(key_card(args.key, profile.values.get(args.key, ''), repo)))
     return 0

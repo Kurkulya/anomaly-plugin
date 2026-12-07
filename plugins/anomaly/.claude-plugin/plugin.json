@@ -1,6 +1,6 @@
 {
   "name": "anomaly",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Feedback loop for Claude Code: measure, observe and calibrate how you work, and assess new ideas",
   "userConfig": {
     "home": {

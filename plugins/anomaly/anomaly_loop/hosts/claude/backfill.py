@@ -408,7 +408,8 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     sum home refuses (a smaller count) fails as `<session>#lens`. `failures` and `uncommitted_paths` are as for
     rebuilt_batches. Only the transcripts in the set `only` are
     read (all when it is None). A denied call older than the time `since` is skipped (D-1). Returns the number of lines written."""
-    path = Path(data) / LENS_TALLY_FILE
+    data = Path(data)
+    path = data / LENS_TALLY_FILE
     done = {line.get('call') for line in files.load_lines(path)}
     per = {} if per is None else per
     scanned = {} if scanned is None else scanned
@@ -431,7 +432,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                 continue
             sessions.setdefault(session, entry)
             if call_id not in done:
-                lens.append_tally(Path(data), [{**line, 'call': call_id} for line in lines])
+                lens.append_tally(data, [{**line, 'call': call_id} for line in lines])
                 done.add(call_id)
                 written += len(lines)
     for session, entry in sessions.items():

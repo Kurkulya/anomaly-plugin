@@ -96,3 +96,5 @@
 | **harness worktree** | A git worktree that Claude Code makes for a subagent dispatched with `isolation: "worktree"`; where `preflight` prints `writable: worktrees — no`, `conduct` builds in these instead of `git worktree add` (ADR-0062). | |
 | **live install check** | Installing the plugin into a clean Claude profile from a marketplace only, with nothing on PATH, and running the `measure` skill, to prove that the skills' bare `anomaly` call is found (ADR-0064). | smoke test (that is the Antigravity one) |
 | **upgrade check** | Running `measure`, `digest`, `progress` and the `measure` skill on the old and the new version, each on its own copy of an existing home, and comparing the outputs after only the plugin path and dates are replaced; each line left over needs the branch commit that made it on purpose. | |
+| **session name** | The display name of one host session in its session list, the value `/rename` or `claude -n` sets. | session title, chat title |
+| **start ticket** | The first ticket of the first wave that conduct builds in one session; it never changes after the session is named. | current ticket, wave tickets |

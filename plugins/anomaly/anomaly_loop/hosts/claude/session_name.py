@@ -58,23 +58,24 @@ def wanted_title(session_title: Any, names: list[str], titles: set[str]) -> str 
     return wanted if not applied or session_title == first else None
 
 
-def title_for(stdin_text: str) -> tuple[dict | None, str | None]:
-    """(hook input, title to apply) for the hook input text; (None, None) when it is not usable or the transcript
-    cannot be read."""
+def title_for(data: Any) -> str | None:
+    """The title to apply for the parsed hook input `data`; None when it is not usable or the transcript cannot be read."""
     try:
-        data = json.loads(stdin_text)
         path = data.get('transcript_path') if isinstance(data, dict) else None
         if not isinstance(path, str):
-            return None, None
+            return None
         names, titles = read_transcript(path)
     except (ValueError, RecursionError, OSError):
-        return None, None
-    return data, wanted_title(data.get('session_title'), names, titles)
+        return None
+    return wanted_title(data.get('session_title'), names, titles)
 
 
 def hook_output(stdin_text: str) -> dict[str, Any] | None:
     """Claude `UserPromptSubmit` hook JSON for the hook input text, or None when nothing is printed."""
-    title = title_for(stdin_text)[1]
+    try:
+        title = title_for(json.loads(stdin_text))
+    except (ValueError, RecursionError):
+        return None
     if title is None:
         return None
     return {'hookSpecificOutput': {'hookEventName': USER_PROMPT_SUBMIT_EVENT, 'sessionTitle': title}}
@@ -86,7 +87,7 @@ def resume_title(stdin_text: str) -> str | None:
         data = json.loads(stdin_text)
         if not isinstance(data, dict) or data.get('source') != 'resume':
             return None
-        return title_for(stdin_text)[1]
+        return title_for(data)
     except Exception:   # fail open on any error: the SessionStart output keeps its other parts (D-32)
         return None
 

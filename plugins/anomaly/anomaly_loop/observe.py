@@ -351,13 +351,14 @@ def batch_paths(home, checked):
                                                                       kind_record)
 
 
-def apply_batch(home, batch, today):
+def apply_batch(home, batch, today, checked=None):
     """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
+    `checked` is the check_batch result for this batch when the caller has it (else it is made here).
     A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
     if batch.empty:
         return ['nothing to record']
     anomalies, (lines, changed, counted), (lens_records, lens_replaced, lens_lines), (kind_record, kind_line) = \
-        check_batch(home, batch, today)
+        checked or check_batch(home, batch, today)
 
     written = write_anomalies(home, today, anomalies, changed)
     if lens_replaced:
@@ -421,13 +422,17 @@ def run_list(args, environ):
 
 def run_apply(args, environ):
     home = paths.resolve_home(args.home, environ)
-    batch = parse_batch(read_batch(paths.resolve_input(args.file, args.data, environ, home)), args.today)
+    source = paths.resolve_input(args.file, args.data, environ, home)
+    batch = parse_batch(read_batch(source), args.today)
+    checked = None if batch.empty else check_batch(home, batch, args.today)   # check the batch first (D-3)
     try:
-        if not batch.empty:   # check the batch first, then probe every target before the first write (D-3)
-            denied.require_writable(batch_paths(home, check_batch(home, batch, args.today)))
-        lines = apply_batch(home, batch, args.today)
+        if checked:   # probe every target before the first write (D-3)
+            denied.require_writable(batch_paths(home, checked))
+        lines = apply_batch(home, batch, args.today, checked)
     except OSError as error:
-        denied.saved_later(error, 'observe batch', [args.file])
+        if source == '-':   # standard input leaves no file to run later: the error stands
+            raise
+        denied.saved_later(error, 'observe batch', [source])
         return 0
     for line in lines:
         print(line)

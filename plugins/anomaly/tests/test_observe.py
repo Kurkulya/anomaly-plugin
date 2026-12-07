@@ -632,6 +632,35 @@ class DeniedApplyTest(ObserveCase):
                 self.assertNotIn('[Errno', out)
                 self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
 
+    def test_a_batch_from_standard_input_has_no_path_to_save_so_the_denied_write_exits_2(self):
+        """AC-4: `--file -` leaves nothing to run later; the error goes on to the `anomaly:` line."""
+        text = json.dumps(dict(sightings=[observed()]))
+        with mock.patch('sys.stdin', io.TextIOWrapper(io.BytesIO(text.encode()))), denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', '-', now=NOW)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+        self.assertEqual(self.written(), [])
+
+    def test_the_saved_later_line_names_the_resolved_path_of_a_bare_file_name(self):
+        """AC-4: a bare name found in the data folder is printed as that folder's path."""
+        write_batch(self.batch_path, sightings=[observed()])
+        with denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--data', str(self.batch_path.parent),
+                                     '--file', self.batch_path.name, now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+
+    @unittest.skipIf(sys.platform == 'win32', 'a file name cannot hold a newline on Windows')
+    def test_a_batch_path_with_a_newline_cannot_be_one_line_so_the_denied_write_exits_2(self):
+        """AC-4: the saved-later line stays one line; a path that would break it keeps the `anomaly:` exit 2."""
+        self.batch_path = self.root / 'data' / 'ba\ntch.json'
+        with denied_writes(self.home):
+            code, out, err = self.apply_full()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
     def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
         """AC-7: errno 2 on an anomaly write."""
         with mock.patch('anomaly_loop.records.write_anomaly', side_effect=OSError(2, 'missing')):

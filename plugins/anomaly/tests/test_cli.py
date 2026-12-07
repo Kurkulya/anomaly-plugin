@@ -669,6 +669,15 @@ class CliTest(unittest.TestCase):
             self.assertEqual(cli.main(['no-such-command']), 2)
         self.assertEqual(piped.encoding, 'utf-8')
 
+    def test_version_flag_prints_the_version_and_exits_zero_without_a_subcommand(self):
+        """AC-1 (D-24): `main` handles `--version` before the required-subcommand parser."""
+        from anomaly_loop import upgrade
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(['--version'], environ={})
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), f'anomaly {upgrade.VERSION}\n')
+
     def test_durable_output_goes_to_home_and_throwaway_state_to_data(self):
         code, _, _ = self.measure()
         self.assertEqual(code, 0)

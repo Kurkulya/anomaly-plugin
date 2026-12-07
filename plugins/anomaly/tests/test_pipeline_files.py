@@ -974,6 +974,28 @@ class VersionMatchTest(unittest.TestCase):
         self.assertEqual(versions, sorted(versions, reverse=True), 'CHANGELOG.md sections are not newest first')
         self.assertEqual(len(versions), len(set(versions)), 'CHANGELOG.md holds one version twice')
 
+    def test_version_constant_equals_the_plugin_json_version(self):
+        """AC-2 (D-10)."""
+        from anomaly_loop import upgrade
+        plugin_version = json.loads((PLUGIN / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['version']
+        self.assertEqual(upgrade.VERSION, plugin_version, 'upgrade.VERSION differs from the plugin.json version')
+
+    def test_every_table_version_has_a_changelog_section_and_version_has_a_table_entry(self):
+        """AC-25 (D-6): `upgrade.VERSION_TABLE` is a dict of version -> short changes text."""
+        from anomaly_loop import upgrade
+        changelog = (PLUGIN.parent.parent / 'CHANGELOG.md').read_text(encoding='utf-8')
+        sections = set(re.findall(r'^## v(\d+\.\d+\.\d+)\b', changelog, re.MULTILINE))
+        for version in upgrade.VERSION_TABLE:
+            self.assertIn(version, sections, f'table version {version} has no "## v{version}" section in CHANGELOG.md')
+        self.assertIn(upgrade.VERSION, upgrade.VERSION_TABLE, 'VERSION has no entry in the version table')
+
+    def test_the_0_2_0_table_entry_names_the_removed_commands(self):
+        """AC-26, its 0.2.0 half (ticket 01 What to build)."""
+        from anomaly_loop import upgrade
+        text = upgrade.VERSION_TABLE['0.2.0']
+        for name in ('worklog report', 'conduct status', 'upstream', '/anomaly:pilot'):
+            self.assertIn(name, text, f'the 0.2.0 table entry does not name {name}')
+
 
 class ReleaseNotesTest(unittest.TestCase):
     """ADR-0068: the release job's notes are the CHANGELOG section of the tag, read by .github/scripts/release_notes.py."""

@@ -47,7 +47,10 @@ JSON>` from `lens tally add` or a close bundle (a tally line with `call`); `lens
 the checks above). A session with a tally line or a sum line is summed as above. The calls of one Bash command are
 numbered like match_call numbers them (part_id); a call both rules match is rebuilt once under one `call` id, with the
 record of the line. A line whose JSON does not parse or whose record fails the record checks is a failed record and
-writes nothing.
+writes nothing. Known limits: the `work unit` lines are numbered, not matched to their calls, so when an earlier call of
+the Bash command prints no such line (its row was written), a later line takes the earlier call's part id and bundle; all
+`lens tally` lines of one Bash command go to its first call that writes them, so two `lens tally add` calls with
+different sessions make a failed record.
 """
 import argparse
 import json
@@ -394,7 +397,11 @@ def scan_transcript(path, since=None):
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
     `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
-    entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads."""
+    entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads.
+    Known limits of the saved-later rule: its `work unit` lines are numbered, not matched to their calls, so when an
+    earlier matched call prints no line (its row was written), a later line gets the earlier call's part id and bundle;
+    all `lens tally` lines of one Bash command go to its first `lens tally` call, so two `lens tally add` calls with
+    different sessions make a failed record."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text, old in denied_events(path, since):
         saved, kinds, matches = saved_lines(text), list(saved_calls(command)), list(match_call(command))

@@ -316,14 +316,15 @@ def command(resolution, name):
 def resolve_ports(values, origins=None):
     """(ports, problems) from the merged values, in table order; `origins` maps a key, or a (key, stack) of a
     per-stack port, the override file set to that file (merged), any other is the profile's. An override value
-    `none` (any case) puts its port, or the line without a stack, on the core default with the source `override`."""
+    `none` (any case) puts its port, or the line without a stack, on the core default with the source `override`; a
+    profile `none` does the same with the source `core default` (ADR-0074)."""
     origins = origins or {}
     lines, problems = [], []
     for name, mode, key, default in PORTS:
         value = values.get(key, '')
         origin = origins.get(key)
-        if origin and is_none(value):
-            lines.append(Port(name, mode, default, OVERRIDE, reset=True))
+        if is_none(value):   # an override `none` is printed `override`; a profile `none` is as on an empty profile
+            lines.append(Port(name, mode, default, OVERRIDE, reset=True) if origin else Port(name, mode, default, CORE))
             continue
         if name in PER_STACK_PORTS:
             base, stacks = stack_lines(value)
@@ -351,10 +352,10 @@ def combined(name, mode, default, adapters, stack='', origin=None):
 
 
 def stack_lines(value):
-    """(base adapters, {stack: adapter}) of a per-stack value; values that are not set are left out."""
+    """(base adapters, {stack: adapter}) of a per-stack value; values that are not set, and a base line `none`, are left out."""
     named, other = frontmatter.nested(value)
     stacks = {stack: one_line(adapter) for stack, adapter in named.items() if is_set(adapter)}
-    return tuple(one_line(line) for line in other if is_set(line)), stacks
+    return tuple(one_line(line) for line in other if is_set(line) and not is_none(line)), stacks
 
 
 def resolve_models(values, origins=None, host=None):

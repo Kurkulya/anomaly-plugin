@@ -993,6 +993,12 @@ class VersionMatchTest(unittest.TestCase):
         for name in ('worklog report', 'conduct status', 'upstream', '/anomaly:pilot'):
             self.assertIn(name, text, f'the 0.2.0 table entry does not name {name}')
 
+    def test_the_0_3_0_table_entry_names_the_one_data_folder_and_the_session_names_clause(self):
+        """AC-26, its release half (smooth-upgrade ticket 08, D-5, D-9): read by the literal number, not VERSION."""
+        text = upgrade.VERSION_TABLE['0.3.0']
+        self.assertIn('one data folder', text)
+        self.assertIn('sessions get anomaly names (session_names: off to stop)', text)
+
 
 class ReleaseNotesTest(unittest.TestCase):
     """ADR-0068: the release job's notes are the CHANGELOG section of the tag, read by .github/scripts/release_notes.py."""

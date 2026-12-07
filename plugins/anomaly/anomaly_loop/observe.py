@@ -37,7 +37,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import addenda, gitrepo, index, paths, privacy, profile, records
+from . import addenda, denied, gitrepo, index, paths, privacy, profile, records
 from .constants import (COMMIT_SCOPE, DIGEST_TOP, IMPACT_RANGE, INDEX_FILE, LENSES_FILE,
                         PARAGRAPH_MAX_CHARS, SESSION_KINDS_FILE, SIGHTING_MAX_CHARS, SUMMARY_CHARS,
                         UNKNOWN_REPO)
@@ -422,6 +422,13 @@ def run_list(args, environ):
 def run_apply(args, environ):
     home = paths.resolve_home(args.home, environ)
     batch = parse_batch(read_batch(paths.resolve_input(args.file, args.data, environ, home)), args.today)
-    for line in apply_batch(home, batch, args.today):
+    try:
+        if not batch.empty:   # check the batch first, then probe every target before the first write (D-3)
+            denied.require_writable(batch_paths(home, check_batch(home, batch, args.today)))
+        lines = apply_batch(home, batch, args.today)
+    except OSError as error:
+        denied.saved_later(error, 'observe batch', [args.file])
+        return 0
+    for line in lines:
         print(line)
     return 0

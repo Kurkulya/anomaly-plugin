@@ -216,11 +216,20 @@ def run_sum(args, environ):
     session = records.require_session(LABEL, args.session, environ)
     check_names(session)
     data = data_folder(args, environ)
+    path = data / LENS_BATCH_FILE.format(session=session)
+    try:
+        denied.require_writable([path])   # before the empty check: a denied folder holds no tally line of the session
+    except OSError as error:
+        denied.saved_later(error, 'lens sum', [session])
+        return 0
     lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), session)
     if not lenses:
         raise RecordError(f'no lens runs for session {session} in {data / LENS_TALLY_FILE}: '
                           'run lens tally add after each review run')
-    path = data / LENS_BATCH_FILE.format(session=session)
-    files.write_text(path, files.dump({'lenses': lenses}) + '\n')
+    try:
+        files.write_text(path, files.dump({'lenses': lenses}) + '\n')
+    except OSError as error:
+        denied.saved_later(error, 'lens sum', [session])
+        return 0
     print(path)
     return 0

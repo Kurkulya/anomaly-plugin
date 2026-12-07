@@ -27,11 +27,12 @@ def is_sandbox_denied(error):
 def saved_later(error, kind, records):
     """Answer the denied record write `error` of a calm command: print one `saved later: <kind> <record JSON>` line
     per record of `records` (the records the command built and checked; none of them was written) and return, so the
-    command exits 0. An error that is not a sandbox denial is raised again."""
+    command exits 0. A record that is a str (a session id, a file path) is printed as it is, not JSON-quoted. An
+    error that is not a sandbox denial is raised again."""
     if not is_sandbox_denied(error):
         raise error
     for record in records:
-        print(f'{SAVED_LATER}{kind} {files.dump(record)}')
+        print(f'{SAVED_LATER}{kind} {record if isinstance(record, str) else files.dump(record)}')
 
 
 def require_writable(targets):

@@ -310,10 +310,10 @@ def denied_writes(*folders, number=30, platform='linux', probe=True):
             raise OSError(number, os.strerror(number), str(path))
         return real(path, objs)
 
-    def refuse_probe(folder, kind='folder'):
+    def refuse_probe(folder, kind='folder', strict=False):
         if any(Path(folder).is_relative_to(root) for root in roots):
             return False
-        return real_writable(folder, kind)
+        return real_writable(folder, kind, strict)
 
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch('anomaly_loop.files.append_lines', refuse))

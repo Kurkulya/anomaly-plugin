@@ -27,20 +27,29 @@ def is_sandbox_denied(error):
 def saved_later(error, kind, records):
     """Answer the denied record write `error` of a calm command: print one `saved later: <kind> <record JSON>` line
     per record of `records` (the records the command built and checked; none of them was written) and return, so the
-    command exits 0. An error that is not a sandbox denial is raised again."""
-    if not is_sandbox_denied(error):
+    command exits 0. A record that is a str (a session id, a file path) is printed as it is, not JSON-quoted. An
+    error that is not a sandbox denial is raised again, and so is one for a str record that holds a newline (it
+    would break the one-line shape)."""
+    if not is_sandbox_denied(error) or any(isinstance(record, str) and '\n' in record for record in records):
         raise error
     for record in records:
-        print(f'{SAVED_LATER}{kind} {files.dump(record)}')
+        print(f'{SAVED_LATER}{kind} {record if isinstance(record, str) else files.dump(record)}')
 
 
 def require_writable(targets):
     """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
-    command that writes several files writes none of them. A target that already exists must also be writable
-    itself (os.access)."""
+    command that writes several files writes none of them. A probe error that is not a denial (not errno 1, 13 or 30)
+    keeps its own errno (strict); a denied probe, or a probe answer of False, raises EACCES naming the target. A
+    target that already exists must also be writable itself (os.access)."""
     for target in targets:
-        if not preflight.writable(Path(target).parent) or (Path(target).exists() and not os.access(target, os.W_OK)):
+        try:
+            probed = preflight.writable(Path(target).parent, strict=True)
+        except OSError as error:
+            if is_denied(error):
+                raise PermissionError(errno.EACCES, 'not writable', str(target)) from error
+            raise
+        if not probed or (Path(target).exists() and not os.access(target, os.W_OK)):
             raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 

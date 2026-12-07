@@ -328,7 +328,7 @@ class AdoptTest(HomeCase):
         return self.run_assess('record', *self.ADOPT, *argv)
 
     def test_an_adopt_with_a_second_target_denied_writes_nothing_and_prints_the_terminal_line(self):
-        only_anomalies = lambda folder: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
+        only_anomalies = lambda folder, kind='folder', strict=False: Path(folder) == self.home / 'anomalies'   # the index folder (home) is denied
         with posix_terminal(), mock.patch.object(preflight, 'writable', side_effect=only_anomalies):
             code, out, err = self.adopt(*self.NEW, '--impact', '2', *EXPERIMENT)
         self.assertEqual((code, err), (0, ''))

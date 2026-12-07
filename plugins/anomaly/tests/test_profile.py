@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from anomaly_loop import constants, denied, frontmatter, ports, profile
-from tests.fixtures import posix_terminal, run_cli
+from tests.fixtures import GitFixture, posix_terminal, run_cli, write_text
 
 FULL = r"""---
 # comment lines are ignored
@@ -165,6 +165,12 @@ class LoadTest(unittest.TestCase):
 
     def test_nine_required_keys(self):
         self.assertEqual(len(profile.PROFILE_KEYS), 9)
+
+    def test_the_key_card_table_has_one_entry_per_profile_key_and_no_other(self):
+        """AC-13 (D-9, D-22): a key rule, never a wording pin."""
+        table = profile.KEY_CARDS
+        self.assertEqual(set(table), set(profile.PROFILE_KEYS) | set(profile.OPTIONAL_KEYS))
+        self.assertEqual(len(table), len(profile.PROFILE_KEYS) + len(profile.OPTIONAL_KEYS))
 
     def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
         host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
@@ -413,6 +419,168 @@ class ProfileSetTest(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.set(key, value)[0], 0)
                 self.assertEqual(profile.load_profile(self.home).values[key], value)
+
+
+class ProfileExplainTest(unittest.TestCase):
+    DASH = '—'
+    PORT_KEYS = tuple(key for _, _, key, _ in constants.PORTS)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / 'home'
+        self.home.mkdir()
+        self.plain = self.root / 'plain'   # a folder in no git repository
+        self.plain.mkdir()
+
+    def profile(self, *lines):
+        write_text(self.home / 'profile.md', '\n'.join(['---', *lines, '---', '']))
+
+    def explain(self, key, repo=None):
+        return run_cli('profile', 'explain', key, '--home', self.home.as_posix(), '--repo', str(repo or self.plain))
+
+    def card(self, key, repo=None):
+        code, out, err = self.explain(key, repo)
+        self.assertEqual((code, err), (0, ''), key)
+        return out.splitlines()
+
+    def label_line(self, lines, label):
+        found = [line for line in lines if line.startswith(label)]
+        self.assertEqual(len(found), 1, f'{label} in {lines}')
+        return found[0]
+
+    def git_repo(self, name, origin=None):
+        repo = GitFixture(self.root / name)
+        if origin:
+            repo.git('remote', 'add', 'origin', origin)
+        return repo
+
+    def test_a_card_has_the_head_line_and_the_labels_of_a_required_or_an_optional_key_in_order(self):
+        """AC-8 (D-14)."""
+        self.profile('tracker: a board')
+        for key, tail, absent in (('tracker', 'Skip keeps:', 'Default:'), ('ci', 'Default:', 'Skip keeps:')):
+            with self.subTest(key=key):
+                lines = self.card(key)
+                kind = 'required' if key == 'tracker' else 'optional'
+                self.assertTrue(lines[0].startswith(f'{key} ({kind}) {self.DASH} '), lines[0])
+                self.assertTrue(lines[0].split(self.DASH, 1)[1].strip(), 'a short meaning')
+                labels = [next(i for i, line in enumerate(lines) if line.startswith(label))
+                          for label in ('What:', 'Used by:', tail, 'Now:')]
+                self.assertEqual(labels, sorted(labels))
+                self.assertFalse([line for line in lines if line.startswith(absent)])
+
+    def test_values_and_format_labels_print_for_the_keys_d26_lists_and_no_other(self):
+        """AC-9 (D-26)."""
+        values = {'mr_tool': 'gh or glab', 'prompt_excerpts': 'on or off', 'session_names': 'on or off'}
+        values_only = ('default_host', 'mr_lines')
+        per_line = ('implementers', 'test_writers', 'conventions', 'models', 'models.claude', 'models.antigravity',
+                    'models.codex', 'models.cursor', 'models.generic', 'user_stops')
+        by_names = ('reviewers', 'gather', 'build_skills')
+        for key in values:
+            with self.subTest(key=key):
+                lines = self.card(key)
+                self.assertIn(values[key], self.label_line(lines, 'Values:'))
+                self.assertFalse([line for line in lines if line.startswith('Format:')])
+        for key in values_only:
+            with self.subTest(key=key):
+                self.label_line(self.card(key), 'Values:')
+        for key in per_line + by_names:
+            with self.subTest(key=key):
+                lines = self.card(key)
+                shape = self.label_line(lines, 'Format:')
+                if key in per_line:
+                    self.assertIn('replaces every line', shape)
+                self.assertFalse([line for line in lines if line.startswith('Values:')])
+        for key in ('tracker', 'ci', 'glossary_file'):
+            with self.subTest(key=key):
+                lines = self.card(key)
+                self.assertFalse([line for line in lines if line.startswith(('Values:', 'Format:'))])
+
+    def test_now_shows_the_value_not_set_the_placeholder_or_none_by_key_kind(self):
+        """AC-10 (D-14 Amended): `none (keeps the core default)` is for the 15 port keys only."""
+        self.assertEqual(len(self.PORT_KEYS), 15)
+        self.profile('tracker: a board', 'mr_tool: <glab or gh>', 'ci: none', 'build_skills: none', 'mr_lines: 900')
+        self.assertIn('Now: a board', self.card('tracker'))
+        self.assertIn('Now: 900', self.card('mr_lines'))
+        self.assertIn('Now: not set', self.card('verify_ui'))
+        placeholder = self.label_line(self.card('mr_tool'), 'Now:')
+        self.assertTrue(placeholder.startswith('Now: not set (still the template placeholder '), placeholder)
+        self.assertIn('<glab or gh>', placeholder)
+        self.assertIn('Now: none (keeps the core default)', self.card('ci'))
+        self.assertIn('Now: none', self.card('build_skills'))
+        self.assertNotIn('Now: none (keeps the core default)', self.card('build_skills'))
+        for key in self.PORT_KEYS:
+            with self.subTest(key=key):
+                self.profile(f'{key}: none')
+                self.assertIn('Now: none (keeps the core default)', self.card(key))
+
+    def test_a_multi_line_value_is_now_alone_then_one_indented_line_each(self):
+        """AC-10 (D-14)."""
+        self.profile('implementers:', '  web: agent-one', '  ios: agent-two')
+        lines = self.card('implementers')
+        at = lines.index('Now:')
+        self.assertEqual([line.strip() for line in lines[at + 1:at + 3]], ['web: agent-one', 'ios: agent-two'])
+        self.assertTrue(all(line[0].isspace() for line in lines[at + 1:at + 3]))
+
+    def test_glossary_file_suggests_the_file_when_it_exists_in_the_repo_root_or_the_folder_outside_git(self):
+        """AC-11 (D-21, Amended)."""
+        with_file = self.git_repo('with-file')
+        with_file.write('CONTEXT.md', 'words\n')
+        without_file = self.git_repo('without-file')
+        (self.plain / 'CONTEXT.md').write_text('words\n', encoding='utf-8')
+        bare = self.root / 'bare'
+        bare.mkdir()
+        for name, repo, found in (('repo with', with_file.root, True), ('repo without', without_file.root, False),
+                                  ('outside git with', self.plain, True), ('outside git without', bare, False)):
+            with self.subTest(case=name):
+                line = self.label_line(self.card('glossary_file', repo), 'Suggestion:')
+                self.assertTrue(line.startswith(f'Suggestion: {"CONTEXT.md" if found else "none"} {self.DASH} '), line)
+
+    def test_mr_tool_suggests_the_tool_of_the_origin_host_or_says_why_none(self):
+        """AC-11 (D-21, Amended): the reasons D-21 states, in the `none — <reason>` shape."""
+        cases = (('no-origin', None, f'Suggestion: none {self.DASH} (no origin remote)'),
+                 ('on-github', 'https://github.com/owner/demo.git', f'Suggestion: gh {self.DASH} '),
+                 ('on-gitlab', 'git@gitlab.com:group/demo.git', f'Suggestion: glab {self.DASH} '),
+                 ('elsewhere', 'https://example.invalid/owner/demo.git',
+                  f'Suggestion: none {self.DASH} (origin is example.invalid: no known tool)'),
+                 ('local-path', '/srv/git/demo.git', f'Suggestion: none {self.DASH} (origin cannot be read)'))
+        for name, origin, expected in cases:
+            with self.subTest(case=name):
+                line = self.label_line(self.card('mr_tool', self.git_repo(name, origin).root), 'Suggestion:')
+                self.assertTrue(line.startswith(expected), line)
+                if origin in (None, 'https://example.invalid/owner/demo.git', '/srv/git/demo.git'):
+                    self.assertEqual(line, expected)
+        with self.subTest(case='outside git'):
+            self.assertEqual(self.label_line(self.card('mr_tool'), 'Suggestion:'),
+                             f'Suggestion: none {self.DASH} (no git repository)')
+
+    def test_only_the_glossary_file_and_mr_tool_cards_print_a_suggestion(self):
+        """AC-11 (D-14)."""
+        for key in profile.KNOWN_KEYS:
+            if key in ('glossary_file', 'mr_tool'):
+                continue
+            with self.subTest(key=key):
+                self.assertFalse([line for line in self.card(key) if line.startswith('Suggestion:')])
+
+    def test_an_unknown_key_exits_2_with_the_key_list_and_prints_no_card(self):
+        """AC-12 (D-12)."""
+        code, out, err = self.explain('no_such_key')
+        self.assertEqual((code, out), (2, ''))
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        prefix = 'anomaly: profile explain: unknown key no_such_key; the keys are '
+        self.assertTrue(err.startswith(prefix), err)
+        listed = err[len(prefix):]
+        for key in profile.KNOWN_KEYS:
+            self.assertIn(key, listed)
+
+    def test_a_repo_that_is_not_a_folder_exits_2_with_one_anomaly_line_and_prints_no_card(self):
+        """AC-29 (D-12 Amended)."""
+        code, out, err = self.explain('mr_tool', self.root / 'no-such-folder')
+        self.assertEqual((code, out), (2, ''))
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertIn('--repo is not a folder', err)
 
 
 class ProfileSetRefusalsTest(unittest.TestCase):

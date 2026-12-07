@@ -117,6 +117,19 @@ class DoctorTest(unittest.TestCase):
             [line] = self.check(self.empty, '')
             self.assertTrue(line.startswith('ok: python 3.14.0 at '), line)
 
+    def test_an_empty_path_entry_is_not_the_current_folder_on_windows(self):
+        """AC-4 (Amended): Windows ignores empty PATH entries, so one must not bring back the current folder's python."""
+        here = self.root / 'repo'
+        here.mkdir()
+        write_text(here / 'python', '#!/bin/sh\necho Python 3.14.0\n')
+        (here / 'python').chmod(0o755)
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(here)
+        with mock.patch.object(upgrade, 'sys', mock.Mock(platform='win32')), mock.patch('subprocess.run') as run:
+            self.assertEqual(self.check(self.empty, ''), [f'fix: python not found on PATH {DASH} {INSTALL}'])
+        run.assert_not_called()
+
     def check(self, *folders):
         with mock.patch.dict(os.environ, {'PATH': os.pathsep.join(str(folder) for folder in folders)}):
             return upgrade.check_python()

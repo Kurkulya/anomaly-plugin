@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 
 from . import hosts, paths, profile
 from .files import RecordError, write_lines
@@ -44,9 +45,12 @@ def register(commands, common):
 
 
 def _python_on_path():
-    """The first `python` in a folder of PATH, or None. An empty entry is the current folder. Each folder is passed
-    to `shutil.which` as a path, so Windows does not add the current folder on its own to the search."""
+    """The first `python` in a folder of PATH, or None. On POSIX an empty entry is the current folder; Windows
+    ignores empty entries, so they are skipped there. Each folder is passed to `shutil.which` as a path, so Windows
+    does not add the current folder on its own to the search."""
     for folder in os.environ.get('PATH', '').split(os.pathsep):
+        if not folder and sys.platform == 'win32':
+            continue
         found = shutil.which(os.path.join(folder or os.curdir, 'python'))
         if found is not None:
             return found

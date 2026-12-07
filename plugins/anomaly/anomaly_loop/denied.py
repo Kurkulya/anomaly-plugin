@@ -43,7 +43,13 @@ def require_writable(targets):
     errno (strict), so only errno 1, 13 and 30 are routed as denied; an answer of False is the EACCES. A target that
     already exists must also be writable itself (os.access)."""
     for target in targets:
-        if not preflight.writable(Path(target).parent, strict=True) or (Path(target).exists() and not os.access(target, os.W_OK)):
+        try:
+            probed = preflight.writable(Path(target).parent, strict=True)
+        except OSError as error:
+            if is_denied(error):
+                raise PermissionError(errno.EACCES, 'not writable', str(target)) from error
+            raise
+        if not probed or (Path(target).exists() and not os.access(target, os.W_OK)):
             raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 

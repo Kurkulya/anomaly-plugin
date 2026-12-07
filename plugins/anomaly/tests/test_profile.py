@@ -409,6 +409,16 @@ class ProfileSetTest(unittest.TestCase):
         self.assertEqual(raised.exception.errno, errno.ENOTDIR)
         self.assertFalse(denied.is_sandbox_denied(raised.exception))
 
+    def test_require_writable_names_the_target_when_the_probe_is_denied(self):
+        """A denied probe raises 'not writable' naming the target, not the random probe file name."""
+        target = self.home / 'x.md'
+        with mock.patch('tempfile.mkstemp', side_effect=OSError(errno.EACCES, 'Permission denied')):
+            with self.assertRaises(PermissionError) as raised:
+                denied.require_writable([target])
+        self.assertEqual(raised.exception.errno, errno.EACCES)
+        self.assertIn('not writable', str(raised.exception))
+        self.assertIn(str(target), str(raised.exception))
+
     def test_set_refuses_a_bad_key_or_value_with_exit_2_and_a_reason_and_writes_nothing(self):
         """AC-8, D-44."""
         self.assertEqual(self.set('tracker', 'a board')[0], 0)   # a valid call works, so a refusal below is the check

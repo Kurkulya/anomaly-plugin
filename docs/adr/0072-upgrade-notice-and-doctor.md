@@ -46,4 +46,4 @@ When the table and the CHANGELOG drift, when Bash calls get the plugin variables
 
 ## Sources
 
-`b77a63d8` (main at specify); ADR-0001, ADR-0055, ADR-0061, ADR-0064, ADR-0068, ADR-0070 (draft, unit `session-names`); unit `smooth-upgrade` decisions D-1 to D-34.
+`b77a63d8` (main at specify); ADR-0001, ADR-0055, ADR-0061, ADR-0064, ADR-0068, ADR-0070; unit `smooth-upgrade` decisions D-1 to D-34.

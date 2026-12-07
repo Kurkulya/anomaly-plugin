@@ -39,7 +39,8 @@ def read_transcript(path: str) -> tuple[list[str], set[str]]:
                 command = tool_input.get('command') if isinstance(tool_input, dict) else None
                 if isinstance(block.get('id'), str) and any(pair in NAMING_CALLS for pair, _ in cli_calls(command)):
                     pending.add(block['id'])
-            elif kind == 'user' and block.get('type') == 'tool_result' and block.get('tool_use_id') in pending:
+            elif kind == 'user' and block.get('type') == 'tool_result' \
+                    and isinstance(block.get('tool_use_id'), str) and block.get('tool_use_id') in pending:
                 names += names_in(transcript.result_text(block))
     return names, titles
 

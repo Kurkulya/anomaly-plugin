@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import constants, nudge, records
+from anomaly_loop import constants, nudge, records, upgrade
 from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
                             ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
@@ -28,6 +28,9 @@ class NudgeCase(unittest.TestCase):
         write_build_skills_profile(self.home)
         self.data = self.root / 'data'
         self.marker = self.data / constants.NUDGE_MARKER_FILE
+        self.version_marker = self.data / constants.LAST_SEEN_VERSION_FILE
+        self.data.mkdir()
+        self.version_marker.write_text(upgrade.VERSION + '\n', encoding='utf-8')   # AC-18: no upgrade notice
 
     def add(self, signature, impact, occurrences, **fields):
         return write_anomaly_with(self.home, signature, impact=impact, occurrences=occurrences, **fields)
@@ -119,10 +122,94 @@ class NudgeLineTest(NudgeCase):
 
     def test_an_unreadable_marker_is_the_same_as_none(self):
         self.add('big', 2, 2)
-        self.marker.parent.mkdir(parents=True)
+        self.marker.parent.mkdir(parents=True, exist_ok=True)
         self.marker.write_bytes(b'\xff\xfe not a week')
         self.assertIsNotNone(self.line(MONDAY))
         self.assertIsNone(self.line(TUESDAY))
+
+
+class UpgradeNoticeTest(unittest.TestCase):
+    """AC-15 to AC-19, AC-23 (D-12, D-29): the marker logic and the notice text as pure functions."""
+    TABLE = {'0.1.0': 'first-entry', '0.1.5': 'second-entry', '0.2.0': 'third-entry', '0.3.0': 'fourth-entry'}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.marker = Path(tmp.name) / constants.LAST_SEEN_VERSION_FILE
+
+    def claim(self, has_profile=True):
+        return upgrade.claim_version(self.marker, has_profile)
+
+    def held(self):
+        return self.marker.read_text(encoding='utf-8').strip()
+
+    def test_an_older_last_seen_version_is_returned_and_the_marker_then_holds_the_version(self):
+        """AC-15."""
+        self.marker.write_text('0.1.5\n', encoding='utf-8')
+        self.assertEqual(self.claim(), '0.1.5')
+        self.assertEqual(self.held(), upgrade.VERSION)
+
+    def test_no_marker_with_a_profile_reports_changes_since_0_1_0_and_joins_the_newer_entries_oldest_first(self):
+        """AC-16, D-29."""
+        with mock.patch.object(upgrade, 'VERSION', '0.3.0'), mock.patch.object(upgrade, 'VERSION_TABLE', self.TABLE):
+            last_seen = self.claim()
+            self.assertEqual(last_seen, '0.1.0')
+            text = upgrade.notice_line(last_seen, 0)
+        self.assertTrue(text.startswith('anomaly: updated to 0.3.0. Changes since 0.1.0: '), text)
+        self.assertNotIn('first-entry', text)
+        positions = [text.index(entry) for entry in ('second-entry', 'third-entry', 'fourth-entry')]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_the_changes_stop_at_the_version_and_start_after_the_last_seen_one(self):
+        """D-29: entries newer than the last seen version up to VERSION."""
+        with mock.patch.object(upgrade, 'VERSION', '0.2.0'), mock.patch.object(upgrade, 'VERSION_TABLE', self.TABLE):
+            text = upgrade.notice_line('0.1.5', 0)
+        self.assertIn('third-entry', text)
+        for left_out in ('first-entry', 'second-entry', 'fourth-entry'):
+            self.assertNotIn(left_out, text)
+
+    def test_no_marker_and_no_profile_returns_nothing_and_saves_the_marker(self):
+        """AC-17."""
+        self.assertIsNone(self.claim(has_profile=False))
+        self.assertEqual(self.held(), upgrade.VERSION)
+
+    def test_the_same_version_returns_nothing_and_a_newer_one_returns_nothing_and_is_replaced(self):
+        """AC-18, D-29."""
+        self.marker.write_text(upgrade.VERSION, encoding='utf-8')
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.held(), upgrade.VERSION)
+        self.marker.write_text('99.0.0', encoding='utf-8')
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.held(), upgrade.VERSION)
+
+    def test_the_tail_counts_the_problems_says_none_found_or_is_absent_with_only_hook_only_findings(self):
+        """AC-19."""
+        head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
+        cases = {
+            'one': ((1, 0), f'{head} 1 problem on this install: run "anomaly doctor".'),
+            'many': ((3, 0), f'{head} 3 problems on this install: run "anomaly doctor".'),
+            'none': ((0, 0), f'{head} No problems found on this install.'),
+            'hook-only': ((0, 2), head),
+        }
+        for name, ((problems, hook_only), expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(upgrade.notice_line('0.1.0', problems, hook_only), expected)
+
+    def test_an_unreadable_marker_or_one_that_is_not_a_version_counts_as_no_marker(self):
+        """AC-23, D-29."""
+        for name, content in {'unreadable': b'\xff\xfe', 'not a version': b'garbage\n', 'two parts': b'0.2\n'}.items():
+            with self.subTest(name):
+                self.marker.write_bytes(content)
+                self.assertEqual(self.claim(), '0.1.0')
+                self.assertEqual(self.held(), upgrade.VERSION)
+                self.marker.write_bytes(content)
+                self.assertIsNone(self.claim(has_profile=False))
+
+    def test_a_marker_that_cannot_be_written_still_returns_the_last_seen_version(self):
+        """AC-23, D-29: a folder in the marker's place cannot be read as a version or written."""
+        self.marker.mkdir()
+        self.assertEqual(self.claim(), '0.1.0')
+        self.assertTrue(self.marker.is_dir())
 
 
 class NudgeCommandTest(NudgeCase):
@@ -297,6 +384,45 @@ class NudgeCommandTest(NudgeCase):
         self.assertEqual((code, err), (0, ''))
         payload = json.loads(out)
         self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
+
+    DOCTOR_LINES = [f'version: {upgrade.VERSION}', 'fix: one', 'fix: two', 'not checked: the home option']
+    NOTICE = (f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}. '
+              '2 problems on this install: run "anomaly doctor".')
+
+    def test_a_new_version_prints_the_notice_with_the_count_of_fix_lines_and_saves_the_marker(self):
+        """AC-15: the whole systemMessage once; only the fix: lines of doctor are counted."""
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+            code, out, err = self.run_nudge()
+            self.assertEqual((code, err), (0, ''))
+            self.assertEqual(json.loads(out), {'systemMessage': self.NOTICE})
+            self.assertEqual(self.version_marker.read_text(encoding='utf-8').strip(), upgrade.VERSION)
+            self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_a_marker_that_cannot_be_written_still_prints_the_notice_and_exits_0(self):
+        """AC-23: a folder in the marker's place."""
+        self.version_marker.unlink()
+        self.version_marker.mkdir()
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+            code, out, err = self.run_nudge()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out), {'systemMessage': self.NOTICE})
+
+    def test_no_marker_and_no_profile_prints_nothing_and_saves_the_marker(self):
+        """AC-17, D-12: a fresh install."""
+        self.version_marker.unlink()
+        (self.home / 'profile.md').unlink()
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+            self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.assertEqual(self.version_marker.read_text(encoding='utf-8').strip(), upgrade.VERSION)
+
+    def test_a_host_without_hooks_prints_no_notice_and_saves_no_marker(self):
+        """AC-24, D-19."""
+        self.version_marker.unlink()
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+            result = run_cli('nudge', '--home', str(self.home), '--data', str(self.data), '--host', 'codex', now=NOW)
+        self.assertEqual(result, (0, '', ''))
+        self.assertFalse(self.version_marker.exists())
 
 
 class HomeExportTest(NudgeCase):
@@ -492,6 +618,17 @@ class BackfillLineTest(NudgeCase):
         self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} '
                                          f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
         self.assertEqual(self.message(), self.NOT_REBUILT.format(1))
+
+    def test_the_backfill_line_then_the_upgrade_notice_then_the_weekly_line_one_space_apart(self):
+        """AC-22 (D-30)."""
+        self.add('big', 2, 2)
+        self.transcript('a/b')
+        self.version_marker.write_text('0.1.0\n', encoding='utf-8')
+        notice = (f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: '
+                  f'{upgrade.VERSION_TABLE[upgrade.VERSION]}. 1 problem on this install: run "anomaly doctor".')
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=['fix: one']):
+            self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} {notice} '
+                                             f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
 
 
 class HookFileTest(unittest.TestCase):

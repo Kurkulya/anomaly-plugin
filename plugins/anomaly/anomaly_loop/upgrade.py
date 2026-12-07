@@ -17,7 +17,8 @@ import shutil
 import subprocess
 
 from . import hosts, paths, profile
-from .files import RecordError
+from .files import RecordError, write_lines
+from .flags import plural
 
 VERSION = '0.2.0'
 
@@ -29,6 +30,7 @@ DASH = '—'
 MIN_PYTHON = (3, 13)
 PYTHON_TIMEOUT = 10   # seconds `python --version` may take before python counts as not answering
 PYTHON_VERSION = re.compile(r'Python\s+((\d+)\.(\d+)\S*)')
+VERSION_TEXT = re.compile(r'\d+\.\d+\.\d+')
 INSTALL_PYTHON = f'install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later as python'
 NOT_CHECKED = f'not checked: home option, old data folder {DASH} only the session-start hook sees them'
 
@@ -100,8 +102,51 @@ def doctor_lines(home_option, host_option, environ):
     return lines
 
 
+def _version_key(text):
+    """The numbers of a version text like `0.2.0`, or None when the text is not a version."""
+    return tuple(int(part) for part in text.split('.')) if VERSION_TEXT.fullmatch(text) else None
+
+
+def claim_version(marker, has_profile):
+    """The last seen version the upgrade notice reports changes since, or None when there is no notice (AC-15 to
+    AC-18, D-12, D-29). A marker that is missing, cannot be read or is not a version counts as no marker: with
+    a profile that is an upgrade from 0.1.0, without one a fresh install. VERSION is saved in the marker; a write
+    that fails changes nothing about the result (AC-23)."""
+    try:
+        seen = text = marker.read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        seen = text = ''
+    if _version_key(seen) is None:
+        seen = '0.1.0' if has_profile else None
+    if text != VERSION:
+        try:
+            write_lines(marker, [VERSION])
+        except OSError:
+            pass
+    if seen is None or _version_key(seen) >= _version_key(VERSION):
+        return None
+    return seen
+
+
+def notice_line(last_seen, problems, hook_only=0):
+    """The upgrade notice (T-1): the table entries newer than `last_seen` up to VERSION, oldest first, then the
+    tail of AC-19 for `problems` doctor findings; no tail when only `hook_only` findings exist."""
+    seen, now = _version_key(last_seen), _version_key(VERSION)
+    changes = '; '.join(VERSION_TABLE[version] for version in sorted(VERSION_TABLE, key=_version_key)
+                        if seen < _version_key(version) <= now)
+    head = f'anomaly: updated to {VERSION}. Changes since {last_seen}: {changes}.'
+    if problems:
+        return f'{head} {plural(problems, "problem")} on this install: run "anomaly doctor".'
+    return head if hook_only else f'{head} No problems found on this install.'
+
+
+def problem_count(lines):
+    """The number of problems in `doctor_lines`: the lines that start with `fix:`."""
+    return sum(line.startswith('fix:') for line in lines)
+
+
 def run_doctor(args, environ):
     lines = doctor_lines(args.home, args.host, environ)
     for line in lines:
         print(line)
-    return 1 if any(line.startswith('fix:') for line in lines) else 0
+    return 1 if problem_count(lines) else 0

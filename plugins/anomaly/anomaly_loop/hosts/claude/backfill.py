@@ -379,7 +379,7 @@ def denied_events(path, since=None):
                     if block.get('type') != 'tool_result' or call_id in seen or call_id not in pending:
                         continue
                     old = bool(block.get('is_error')) and is_denied_result(text)
-                    if not (old or saved_lines(text)):
+                    if not (old or denied.SAVED_LATER in text and saved_lines(text)):
                         continue
                     seen.add(call_id)
                     called = metrics.parse_ts(pending[call_id][1].get('timestamp'))

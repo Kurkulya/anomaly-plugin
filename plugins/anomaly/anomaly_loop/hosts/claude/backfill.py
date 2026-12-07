@@ -398,10 +398,7 @@ def scan_transcript(path, since=None):
     `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads.
-    Known limits of the saved-later rule: its `work unit` lines are numbered, not matched to their calls, so when an
-    earlier matched call prints no line (its row was written), a later line gets the earlier call's part id and bundle;
-    all `lens tally` lines of one Bash command go to its first `lens tally` call, so two `lens tally add` calls with
-    different sessions make a failed record."""
+    The saved-later rule has the known limits the module docstring names."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text, old in denied_events(path, since):
         saved, kinds, matches = saved_lines(text), list(saved_calls(command)), list(match_call(command))

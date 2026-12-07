@@ -76,7 +76,7 @@ def check_profile(home):
         return profile.Profile(values={}, exists=False, path=path), [
             f'fix: no profile.md at {path} {DASH} run /anomaly:setup']
     except (OSError, RecordError) as error:
-        why = getattr(error, 'strerror', None) or error
+        why = getattr(error, 'strerror', None) or str(error).removeprefix(f'{path}: ')
         return profile.Profile(values={}, exists=True, path=path, unreadable=str(why)), [
             f'fix: profile.md at {path} cannot be read: {why} {DASH} fix or replace the file']
     stale = [key for key in loaded.values if key not in profile.KNOWN_KEYS]

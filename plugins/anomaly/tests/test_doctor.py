@@ -153,6 +153,12 @@ class DoctorTest(unittest.TestCase):
             self.assertFalse([line for line in lines if line.startswith('fix: no profile.md')])
         if path.is_dir():
             path.rmdir()
+        with self.subTest('not UTF-8'):
+            path.write_bytes(b'\xff')
+            _, lines, _ = self.doctor('--home', str(self.home))
+            self.assertIn(f'fix: profile.md at {path} cannot be read: not UTF-8 text (byte 0) {DASH} '
+                          'fix or replace the file', lines)
+            self.assertFalse([line for line in lines if line.startswith('fix: profile.md misses keys')])
         with self.subTest('clean'):
             self.profile(*[f'{key}: x' for key in PROFILE_KEYS])
             _, lines, _ = self.doctor('--home', str(self.home))

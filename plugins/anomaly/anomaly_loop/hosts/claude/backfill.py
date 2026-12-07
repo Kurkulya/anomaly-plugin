@@ -431,7 +431,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                 continue
             sessions.setdefault(session, entry)
             if call_id not in done:
-                files.append_lines(path, [{**line, 'call': call_id} for line in lines])
+                lens.append_tally(Path(data), [{**line, 'call': call_id} for line in lines])
                 done.add(call_id)
                 written += len(lines)
     for session, entry in sessions.items():

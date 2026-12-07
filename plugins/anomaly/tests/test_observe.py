@@ -634,15 +634,16 @@ class DeniedApplyTest(ObserveCase):
         self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
         self.assertEqual(self.written(), [])
 
-    def test_a_denied_first_write_after_the_probe_prints_the_saved_later_line(self):
-        """AC-4 (D-1): errno 1, 13 and 30 on the first write the batch makes (the probe passes)."""
+    def test_a_denied_first_write_after_the_probe_exits_2_with_no_saved_later_line(self):
+        """AC-4 (D-3 Amended): errno 1, 13 and 30 on the first write the batch makes (the probe passes) keep the
+        `anomaly: [Errno N]` line and exit 2, so backfill never replays a half batch."""
         for number in (1, 13, 30):
             with self.subTest(errno=number), \
                     mock.patch('anomaly_loop.records.write_anomaly', side_effect=OSError(number, 'denied')):
                 code, out, err = self.apply_full()
-                self.assertEqual((code, err), (0, ''), out)
-                self.assertNotIn('[Errno', out)
-                self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith(f'anomaly: [Errno {number}]'), err)
+                self.assertEqual(self.saved_lines(out), [])
 
     def test_a_batch_from_standard_input_has_no_path_to_save_so_the_denied_write_exits_2(self):
         """AC-4: `--file -` leaves nothing to run later; the error goes on to the `anomaly:` line."""

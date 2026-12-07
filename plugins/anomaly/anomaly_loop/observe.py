@@ -428,12 +428,14 @@ def run_apply(args, environ):
     try:
         if checked:   # probe every target before the first write (D-3)
             denied.require_writable(batch_paths(home, checked))
-        lines = apply_batch(home, batch, args.today, checked)
     except OSError as error:
         if source == '-':   # standard input leaves no file to run later: the error stands
             raise
-        denied.saved_later(error, 'observe batch', [str(Path(source).resolve())])
+        denied.saved_later(error, denied.SAVED_OBSERVE_BATCH, [str(Path(source).resolve())])
         return 0
+    # a write denied after the probe keeps exit 2 with no saved-later line; backfill's Errno rule completes the batch
+    # (a sighting already counted for the session is skipped)
+    lines = apply_batch(home, batch, args.today, checked)
     for line in lines:
         print(line)
     return 0

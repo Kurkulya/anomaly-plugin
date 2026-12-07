@@ -25,6 +25,11 @@ class NudgeCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        nobody = self.root / 'nobody'
+        nobody.mkdir()
+        user_dirs = mock.patch.dict(os.environ, {'HOME': str(nobody), 'USERPROFILE': str(nobody)})
+        user_dirs.start()
+        self.addCleanup(user_dirs.stop)
         self.home = self.root / 'home'
         write_build_skills_profile(self.home)
         self.data = self.root / 'data'
@@ -595,9 +600,9 @@ class HookOnlyFindingsTest(NudgeCase):
         for name, (changes, user, shown) in cases.items():
             with self.subTest(name):
                 environ = {key: value for key, value in {**base, **changes}.items() if value is not None}
-                home, source = paths.home_with_source(None, environ)
                 fake = str(self.root / user)
                 with mock.patch.dict(os.environ, {'HOME': fake, 'USERPROFILE': fake}):
+                    home, source = paths.home_with_source(None, environ)
                     found = hooks.hook_only_findings(environ, home, source, False, self.data)
                 expected = tuple(full[index].replace(str(fake_users['user']), str(fake_users[user])) for index in shown)
                 self.assertEqual(found, expected)

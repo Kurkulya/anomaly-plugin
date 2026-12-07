@@ -1,10 +1,12 @@
 """Claude Code hook handlers and pure-data formatters (`SessionStart`, `PreToolUse`, `UserPromptSubmit`, start notes, and the session title on resume)."""
 from dataclasses import dataclass
 import json
+import shlex
 from typing import Any
 
 from ..base import HooksSpec
 
+ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
@@ -89,6 +91,30 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
     return payload
 
 
+def export_home(environ: Any) -> bool:
+    """Append `export ANOMALY_HOME=<option home>` to the file `CLAUDE_ENV_FILE` names (ADR-0071).
+
+    Writes only when the plugin option `home` is set, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set.
+    Returns True when the line was written; a failed write returns False and raises nothing.
+    """
+    from ... import paths
+    option_home = paths.first_value(environ.get(paths.HOME_ENV))
+    env_file = paths.first_value(environ.get(ENV_FILE_ENV))
+    if option_home is None or env_file is None or paths.first_value(environ.get(paths.ANOMALY_HOME_ENV)):
+        return False
+    try:
+        line = f'export {paths.ANOMALY_HOME_ENV}={shlex.quote(option_home)}\n'.encode('utf-8')
+        with open(env_file, 'a+b') as handle:
+            if handle.seek(0, 2) > 0:
+                handle.seek(-1, 2)
+                if handle.read(1) != b'\n':
+                    line = b'\n' + line   # a last line without a newline would join the export line
+            handle.write(line)
+    except (OSError, UnicodeError):
+        return False
+    return True
+
+
 def start_notes(stage: str) -> tuple[str, ...]:
     """Return Claude-specific start notes for `stage` (`build`, `review`, or `conduct`), or `()` otherwise."""
     return START_NOTES_BY_STAGE.get(stage, ())
@@ -111,6 +137,9 @@ class ClaudeHooks(HooksSpec):
 
     def start_notes(self, stage: str) -> tuple[str, ...]:
         return start_notes(stage)
+
+    def session_env(self, environ: Any) -> bool:
+        return export_home(environ)
 
 
 HOOKS = ClaudeHooks()

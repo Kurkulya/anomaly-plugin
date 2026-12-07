@@ -141,6 +141,7 @@ def run_nudge(args, environ):
     line = ' '.join(filter(None, (failed_line, weekly)))
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
+    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
     if host.hooks is not None:
         payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
         if payload:

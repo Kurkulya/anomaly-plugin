@@ -279,7 +279,7 @@ KEY_CARDS = {
     'build_skills': KeyCard(
         'the skills that mean build work',
         'A session that runs one of these skills counts as build work in the metrics.',
-        'The digest and calibrate, to sort sessions by kind.', 'none: no session counts as build', format=BY_NAMES),
+        'The digest and calibrate commands, to sort sessions by kind.', 'none: no session counts as build', format=BY_NAMES),
     'plugin_repo': KeyCard(
         'the plugin folder in its git checkout',
         'Needed only when the installed plugin is a git-ignored copy with no repository of its own.',
@@ -310,7 +310,7 @@ KEY_CARDS = {
     'ci': KeyCard(
         'the tool that watches CI',
         'The tool that watches the CI pipeline of a commit and reads its logs. '
-        f'The only value today is {" or ".join(sorted(CI_ADAPTERS))}.',
+        'The values today: ' + ', '.join(sorted(CI_ADAPTERS)) + '.',
         'The ci command and the ship skill.', PORT_DEFAULTS['ci']),
     'feedback': KeyCard(
         'the tool that shows the explore result',

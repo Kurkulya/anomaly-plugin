@@ -558,7 +558,8 @@ class ProfileExplainTest(unittest.TestCase):
     def test_an_origin_host_with_a_control_character_is_not_printed(self):
         repo = self.git_repo('odd-host', 'ssh://git@exa\x1bmple.invalid/owner/demo.git')
         line = self.label_line(self.card('mr_tool', repo.root), 'Suggestion:')
-        self.assertEqual(line, f'Suggestion: none {self.DASH} (origin host cannot be read)')
+        self.assertEqual(line, f'Suggestion: none {self.DASH} (origin cannot be read)')
+        self.assertNotIn('\x1b', line)
 
     def test_only_the_glossary_file_and_mr_tool_cards_print_a_suggestion(self):
         """AC-11 (D-14)."""

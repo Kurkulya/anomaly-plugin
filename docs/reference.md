@@ -192,8 +192,8 @@ The overview starts with `profile: <path>`. The path is followed by `(not found:
 from the template)` when the file is absent, or `(cannot be read: <why>; read as empty)` for a file that
 is not UTF-8. A row of column names follows, then one aligned row per key. The columns are `key`,
 `meaning`, `now`, `suggestion` and `skip keeps`; with `--optional` they are `key`, `meaning`, `now` and
-`default` (no `suggestion` column). `now` is the saved value (several lines are joined with `; `), `—`,
-or `— (template placeholder)`. A key with no suggestion shows `—` in `suggestion`; `glossary_file` and
+`default` (no `suggestion` column). `now` is the saved value (several lines are joined with `; `; a port key set to `none` shows
+`none (keeps the core default)`), `—`, or `— (template placeholder)`. A key with no suggestion shows `—` in `suggestion`; `glossary_file` and
 `mr_tool` show `<value> (<reason>)`, or `— (<reason>)` when there is none.
 
 The key card is labelled lines: `<key> (required|optional) — <meaning>`, `What:`, `Used by:`, then

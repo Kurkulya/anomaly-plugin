@@ -17,7 +17,7 @@ import shutil
 import subprocess
 
 from . import paths, profile
-from .files import RecordError, read_input
+from .files import RecordError
 
 VERSION = '0.2.0'
 
@@ -71,7 +71,7 @@ def check_profile(home):
     PROFILE_KEYS and OPTIONAL_KEYS is stale; the missing keys are the profile's own `missing`."""
     path = home / profile.PROFILE_FILE
     try:
-        text = read_input(path)
+        loaded = profile.read_profile(home)
     except FileNotFoundError:
         return profile.Profile(values={}, exists=False, path=path), [
             f'fix: no profile.md at {path} {DASH} run /anomaly:setup']
@@ -79,8 +79,7 @@ def check_profile(home):
         why = getattr(error, 'strerror', None) or error
         return profile.Profile(values={}, exists=True, path=path, unreadable=str(why)), [
             f'fix: profile.md at {path} cannot be read: {why} {DASH} fix or replace the file']
-    loaded = profile.Profile(values=profile.parse_profile(text), exists=True, path=path)
-    stale = [key for key in loaded.values if key not in profile.PROFILE_KEYS + profile.OPTIONAL_KEYS]
+    stale = [key for key in loaded.values if key not in profile.KNOWN_KEYS]
     lines = []
     if stale:
         lines.append(f'fix: profile.md has keys anomaly no longer reads: {", ".join(stale)} '

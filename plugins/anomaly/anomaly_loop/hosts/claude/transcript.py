@@ -27,7 +27,10 @@ from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_F
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
-WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.1, 'output': 5}
+WEIGHTS = {'input': 1, 'cache_write': 1.25, 'cache_read': 0.05, 'output': 5}
+# The cache-read weight stored rows were written with before it became 0.05. Only `recompute_old_weight`
+# uses it, to recognise those rows and weigh them again — see ADR-0076
+OLD_CACHE_READ_WEIGHT = 0.1
 USAGE_FIELDS = {'input': 'input_tokens', 'cache_write': 'cache_creation_input_tokens',
                 'cache_read': 'cache_read_input_tokens', 'output': 'output_tokens'}
 # The two cache write kinds inside `usage.cache_creation`, keyed by their PRICE_PARTS name.
@@ -172,12 +175,45 @@ def add_bucket(target, source):
         target[key] += source[key]
 
 
-def weighted(bucket):
-    return round(sum(WEIGHTS[k] * bucket[k] for k in WEIGHTS), 2)
+def weighted(bucket, weights=WEIGHTS):
+    return round(sum(weights[k] * bucket[k] for k in weights), 2)
 
 
 def with_weighted(bucket):
     return {**bucket, 'weighted': weighted(bucket)}
+
+
+def recompute_old_weight(row):
+    """Return `row` weighed with the current WEIGHTS when it was written with the old cache-read weight, else
+    `row` itself. A row is old when its stored `weighted` equals the old formula over its stored token counts
+    and differs from the new one. The row total and each `tokens_by_skill` and `tokens_by_agent` bucket are
+    weighed again; an agent's `model_weighted_by_agent` is scaled by new over old weighted of its bucket
+    (ADR-0076)."""
+    old_weights = {**WEIGHTS, 'cache_read': OLD_CACHE_READ_WEIGHT}
+    tokens = row.get('tokens')
+    if not isinstance(tokens, dict) or not isinstance(row.get('weighted'), (int, float)):
+        return row
+    total = new_bucket()
+    try:
+        for scope in tokens.values():
+            for bucket in scope.values():
+                add_bucket(total, bucket)
+        stored, new = row['weighted'], weighted(total)
+        if stored != weighted(total, old_weights) or stored == new:
+            return row
+        changed = {'weighted': new}
+        for key in ('tokens_by_skill', 'tokens_by_agent'):
+            if key in row:
+                changed[key] = {k: {**v, 'weighted': weighted(v)} for k, v in row[key].items()}
+        if 'model_weighted_by_agent' in row:
+            changed['model_weighted_by_agent'] = {}
+            for agent, value in row['model_weighted_by_agent'].items():
+                old = weighted(row['tokens_by_agent'][agent], old_weights) if agent in row['tokens_by_agent'] else 0
+                changed['model_weighted_by_agent'][agent] = (
+                    round(value * changed['tokens_by_agent'][agent]['weighted'] / old, 4) if old else value)
+    except (AttributeError, KeyError, TypeError):
+        return row
+    return {**row, **changed}
 
 
 def bucket_for(table, key):

@@ -295,7 +295,8 @@ def run_measure(args, environ):
         except OSError as error:
             if not denied.is_sandbox_denied(error):
                 raise
-            print('measure: skipped, home is read-only; the session-start hook measures')
+            if not args.quiet:
+                print('measure: skipped, home is read-only; the session-start hook measures')
             return 0
         if held:
             result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,

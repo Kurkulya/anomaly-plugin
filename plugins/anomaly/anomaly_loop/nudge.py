@@ -142,7 +142,10 @@ def run_nudge(args, environ):
     failed_line = None
     if host.hooks is None or host.hooks.keeps_backfill_line(stdin_text):   # ADR-0073
         try:
-            failed_line = backfill.nudge_text(backfill.load_status(home))
+            status = backfill.load_status(home)
+            failed_line = backfill.nudge_text(status)
+            if failed_line:
+                backfill.mark_shown(home, status)
         except OSError:
             failed_line = None
     notice = None

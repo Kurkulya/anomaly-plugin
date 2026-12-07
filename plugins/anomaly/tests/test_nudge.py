@@ -308,9 +308,9 @@ class HomeExportTest(NudgeCase):
         self.option_home = self.root / "my 'odd home"
         write_build_skills_profile(self.option_home)
 
-    def run_claude(self, environ, *extra):
+    def run_claude(self, environ, *extra, host='claude'):
         with mock.patch('sys.stdin', io.StringIO('')):
-            return run_cli('nudge', '--data', str(self.data), '--host', 'claude', *extra, environ=environ, now=NOW)
+            return run_cli('nudge', '--data', str(self.data), '--host', host, *extra, environ=environ, now=NOW)
 
     def environ(self, **changes):
         base = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.option_home), 'CLAUDE_ENV_FILE': str(self.env_file)}
@@ -340,6 +340,28 @@ class HomeExportTest(NudgeCase):
                 self.env_file.unlink(missing_ok=True)
                 self.run_claude(environ, *extra)
                 self.assertFalse(self.env_file.exists() and self.env_file.read_text())
+        with self.subTest('host is not claude'):
+            self.env_file.unlink(missing_ok=True)
+            self.run_claude(self.environ(), host='antigravity')
+            self.assertFalse(self.env_file.exists() and self.env_file.read_text())
+
+    def test_it_starts_the_export_on_its_own_line_after_a_file_without_a_final_newline(self):
+        """A last line another hook left without `\\n` does not join the export line."""
+        self.env_file.write_text('export EARLIER=1')
+        self.run_claude(self.environ())
+        lines = self.env_file.read_text().splitlines()
+        self.assertEqual(lines[0], 'export EARLIER=1')
+        self.assertEqual(len(lines), 2, lines)
+        self.assertEqual(shlex.split(lines[1]), ['export', f'ANOMALY_HOME={self.option_home}'])
+
+    def test_an_option_home_that_utf8_cannot_encode_changes_neither_the_output_nor_the_exit_code(self):
+        """AC-13: a surrogate escape in the option home fails the write; the nudge line still prints, exit 0."""
+        home = self.root / 'bad\udcffhome'
+        write_anomaly_with(home, 'big', impact=2, occurrences=2)
+        code, out, _ = self.run_claude(self.environ(CLAUDE_PLUGIN_OPTION_HOME=str(home)))
+        self.assertEqual(code, 0)
+        self.assertIn('1 open problem', json.loads(out)['systemMessage'])
+        self.assertFalse(self.env_file.exists() and self.env_file.read_text())
 
     def test_an_unwritable_env_file_changes_neither_the_output_nor_the_exit_code(self):
         """AC-13: the env file sits in a folder that does not exist; the nudge line still prints, exit 0."""

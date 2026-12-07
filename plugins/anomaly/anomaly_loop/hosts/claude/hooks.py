@@ -103,9 +103,14 @@ def export_home(environ: Any) -> bool:
     if option_home is None or env_file is None or paths.first_value(environ.get(paths.ANOMALY_HOME_ENV)):
         return False
     try:
-        with open(env_file, 'a', encoding='utf-8', newline='\n') as handle:
-            handle.write(f'export {paths.ANOMALY_HOME_ENV}={shlex.quote(option_home)}\n')
-    except OSError:
+        line = f'export {paths.ANOMALY_HOME_ENV}={shlex.quote(option_home)}\n'.encode('utf-8')
+        with open(env_file, 'a+b') as handle:
+            if handle.seek(0, 2) > 0:
+                handle.seek(-1, 2)
+                if handle.read(1) != b'\n':
+                    line = b'\n' + line   # a last line without a newline would join the export line
+            handle.write(line)
+    except (OSError, UnicodeError):
         return False
     return True
 
@@ -132,6 +137,9 @@ class ClaudeHooks(HooksSpec):
 
     def start_notes(self, stage: str) -> tuple[str, ...]:
         return start_notes(stage)
+
+    def session_env(self, environ: Any) -> bool:
+        return export_home(environ)
 
 
 HOOKS = ClaudeHooks()

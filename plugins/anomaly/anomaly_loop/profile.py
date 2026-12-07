@@ -287,7 +287,7 @@ KEY_CARDS = {
         'the AI host used when none is named',
         'A host is the AI program that runs the skills. This key picks one when no flag or variable names it.',
         'Every command, to choose the host.', 'claude',
-        values='claude, antigravity, codex, cursor or generic'),
+        values=', '.join(DEFAULT_HOST_VALUES[:-1]) + ' or ' + DEFAULT_HOST_VALUES[-1]),
     'test_writers': KeyCard(
         'the agent that writes acceptance tests, per stack',
         'A stack is one part of the code. Each stack names the agent that writes its acceptance tests.',

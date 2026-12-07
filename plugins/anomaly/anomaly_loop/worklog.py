@@ -199,7 +199,7 @@ def run_name(args, environ):
     home = paths.resolve_home(args.home, environ)
     privacy.check_identifier(LABEL, 'key', args.key)
     privacy.check_identifier(LABEL, 'stage', args.stage)
-    records.check_ticket_number(f'{LABEL}: --ticket, the two-digit ticket number', args.ticket)
+    records.check_ticket_number(f'{LABEL}: --ticket (two-digit)', args.ticket)
     if profile.session_names(profile.load_profile(home)):
         print(session_name_line([args.key, args.stage, SESSION_NAME_FROM + args.ticket]))
     return 0

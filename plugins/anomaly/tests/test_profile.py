@@ -540,7 +540,7 @@ class ProfileExplainTest(unittest.TestCase):
     def test_mr_tool_suggests_the_tool_of_the_origin_host_or_says_why_none(self):
         """AC-11 (D-21, Amended): the reasons D-21 states, in the `none — <reason>` shape."""
         cases = (('no-origin', None, f'Suggestion: none {self.DASH} (no origin remote)'),
-                 ('on-github', 'https://github.com/owner/demo.git', f'Suggestion: gh {self.DASH} '),
+                 ('on-github', 'ssh://git@github.com/owner/demo.git', f'Suggestion: gh {self.DASH} '),
                  ('on-gitlab', 'git@gitlab.com:group/demo.git', f'Suggestion: glab {self.DASH} '),
                  ('elsewhere', 'https://example.invalid/owner/demo.git',
                   f'Suggestion: none {self.DASH} (origin is example.invalid: no known tool)'),

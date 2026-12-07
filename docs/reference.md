@@ -1033,6 +1033,10 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
 - **Resume.** On `SessionStart` with source `resume`, the same rule runs and the title is added to the
   `hookSpecificOutput` of the `nudge` hook as `sessionTitle`; a failure there leaves the rest of that
   output as it is.
+- **A started session keeps its title.** A session started with a title (`start_session`, the
+  conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
+  title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
+  `worklog name` and pass the name as the title of the new session.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
 - **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
   printed, so the hook finds no name (see Profile).
@@ -2905,11 +2909,15 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   while the profile key `session_names` is not `off` (`session_names` in
   `plugins/anomaly/anomaly_loop/profile.py`). `build start` and `review start` run `worklog start`, so
   they print it too.
-- `worklog name <key> <stage> --ticket <NN>` prints the name of a session that starts at a ticket:
+- `worklog name <key> <stage> [--ticket <NN>]` prints the session name of a session that is about to
+  start, in the form `worklog start` prints for the stage: build with `--ticket` is
+  `session name: <key> · build · <NN>`, another stage with `--ticket` is
   `session name: <key> · <stage> · from <NN>` (the word `from ` is `SESSION_NAME_FROM` in
-  `constants.py`). `--ticket` is required and is two digits; key and stage are checked like `add`'s.
-  It writes no file and follows the same `session_names` rule. Conduct calls it after the ticket
-  pick, so a conduct session gets the name of its first ticket (see The session-name hook).
+  `constants.py`), and with no `--ticket` it is `session name: <key> · <stage>`. `--ticket` is
+  optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
+  follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
+  session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
+  the name as the new session's title (see The session-name hook).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.

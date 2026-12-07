@@ -19,6 +19,7 @@ anomaly ports --repo <checkout>
 anomaly check slice <work unit folder>
 anomaly risk --paths <path> --repo <checkout>
 anomaly ticket gate <ticket>
+anomaly worklog name <work unit> <conduct|build> --ticket <NN>
 anomaly log add <work unit folder> --stage slice '<text>'
 anomaly worklog add --feature <work unit> --stage slice --session <session-id> --docs <work unit folder>
 ```
@@ -64,4 +65,4 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 2. Run `worklog add`, stage `slice`.
 3. Count the tickets whose status is `ready-for-agent`, whatever their blockers, because conduct builds a chain in order; skip `ready-for-human`, `needs-info`, `wontfix` and any other status.
 4. Name the next step by that count: `/anomaly:conduct <work unit>` for 2 or more, `/anomaly:build <work unit> <NN>` for exactly 1 when `ticket gate` passes it (its ticket number), no command for none or for a single ticket that the gate holds.
-5. When step 4 names a command, if the host can start a session, propose a new session that runs that command and start it only on the user's yes, as boundaries.md says. Otherwise, with that command, offer `/clear` once, as boundaries.md says, then the command; never run `/clear`.
+5. When step 4 names a command, if the host can start a session, run `worklog name` first (`<work unit> conduct --ticket <NN>` for conduct, `<work unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), propose a new session that runs that command and start it only on the user's yes, as boundaries.md says, with the name (the text after `session name: `) as the new session's title. Otherwise, with that command, offer `/clear` once, as boundaries.md says, then the command; never run `/clear`.

@@ -1631,6 +1631,7 @@ class ConductSkillTest(unittest.TestCase):
                             re.IGNORECASE)
         listed = [line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]
         self.assertEqual(len(listed), 1, 'the conduct command list has no single `worklog name` line')
+        self.assertTrue(listed[0].startswith(f'{constants.CLI_COMMAND} worklog name <key> conduct'), listed[0])
         self.assertIn('--ticket', listed[0])
 
     def test_the_start_steps_run_mr_cleanup_with_no_target_and_the_command_list_has_the_line(self):

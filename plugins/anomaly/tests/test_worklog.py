@@ -69,7 +69,7 @@ class WorklogCase(unittest.TestCase):
 
 
 class RegistryTest(WorklogCase):
-    def test_worklog_is_registered_once_with_the_add_and_start_actions_only(self):
+    def test_worklog_is_registered_once_with_the_add_name_and_start_actions_only(self):
         """AC-1 (D-9): `worklog report` is removed."""
         self.assertEqual(cli.COMMANDS.count('worklog'), 1)
         out = io.StringIO()
@@ -205,7 +205,7 @@ class StartTest(WorklogCase):
         self.assertEqual((code, err), (0, ''), out)
         sep = constants.SESSION_NAME_SEPARATOR
         self.assertEqual(out.splitlines(),
-                         [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct{sep}from 03'])
+                         [f'{constants.SESSION_NAME_PREFIX}workflow-build{sep}conduct{sep}{constants.SESSION_NAME_FROM}03'])
         self.assertEqual(self.files(), before)
 
     def test_name_exits_2_and_names_the_two_digit_form_when_ticket_is_not_two_digits(self):

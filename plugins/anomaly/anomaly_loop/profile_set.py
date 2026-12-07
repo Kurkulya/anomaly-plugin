@@ -95,21 +95,34 @@ def suggest_mr_tool(repo):
     return None, f'origin is {host}: no known tool'
 
 
+SUGGESTERS = {'glossary_file': suggest_glossary_file, 'mr_tool': suggest_mr_tool}
+
+
 def suggestion_line(suggestion):
     """The `Suggestion:` line of a `(value, reason)` pair."""
     value, reason = suggestion
     return f'Suggestion: {value or "none"} {DASH} ({reason})'
 
 
+def now_parts(value):
+    """The state of a profile value as `(kind, parts)`: `set` with its stripped non-empty lines, `placeholder`, or
+    `unset`, the last two with no parts."""
+    if is_set(value):
+        return 'set', [line.strip() for line in value.splitlines() if line.strip()]
+    if is_placeholder(value):
+        return 'placeholder', []
+    return 'unset', []
+
+
 def now_lines(key, value):
     """The `Now:` lines of a key whose profile value is `value`: the value (one indented line each for several
     lines), `not set`, `not set` with its template placeholder, or, for a port key only, `none`."""
-    if is_set(value):
+    kind, parts = now_parts(value)
+    if kind == 'set':
         if key in PORT_DEFAULTS and ports.is_none(value):
             return ['Now: none (keeps the core default)']
-        parts = [line.strip() for line in value.splitlines() if line.strip()]
         return [f'Now: {parts[0]}'] if len(parts) == 1 else ['Now:'] + [f'  {part}' for part in parts]
-    if is_placeholder(value):
+    if kind == 'placeholder':
         return [f'Now: not set (still the template placeholder {one_line(value)})']
     return ['Now: not set']
 
@@ -126,26 +139,25 @@ def key_card(key, value, repo):
     if card.format:
         lines.append(f'Format: {card.format}')
     lines += now_lines(key, value)
-    if key == 'glossary_file':
-        lines.append(suggestion_line(suggest_glossary_file(repo)))
-    if key == 'mr_tool':
-        lines.append(suggestion_line(suggest_mr_tool(repo)))
+    if key in SUGGESTERS:
+        lines.append(suggestion_line(SUGGESTERS[key](repo)))
     return lines
 
 
 def now_cell(value):
     """The `now` cell of the overview: the saved value (several lines joined with `; `), `—`, or `—` with the
     template placeholder note."""
-    if is_set(value):
-        return '; '.join(line.strip() for line in value.splitlines() if line.strip())
-    if is_placeholder(value):
+    kind, parts = now_parts(value)
+    if kind == 'set':
+        return '; '.join(parts)
+    if kind == 'placeholder':
         return f'{DASH} (template placeholder)'
     return DASH
 
 
 def suggestion_cell(key, repo):
     """The `suggestion` cell of the overview: `<value> (<reason>)`, `— (<reason>)`, or `—` for a key with none."""
-    suggest = {'glossary_file': suggest_glossary_file, 'mr_tool': suggest_mr_tool}.get(key)
+    suggest = SUGGESTERS.get(key)
     if suggest is None:
         return DASH
     value, reason = suggest(repo)
@@ -162,11 +174,10 @@ def profile_line(profile):
     return line
 
 
-def overview(profile, keys, repo, suggestions):
+def overview(profile, keys, repo, suggestions, last):
     """The lines of the overview of `keys`: the profile line, then a header and one aligned row per key (key,
-    meaning, now, the suggestion when `suggestions`, then skip keeps for a required key or default)."""
-    required = keys == PROFILE_KEYS
-    head = ['key', 'meaning', 'now'] + (['suggestion'] if suggestions else []) + ['skip keeps' if required else 'default']
+    meaning, now, the suggestion when `suggestions`, then the default column named `last`)."""
+    head = ['key', 'meaning', 'now'] + (['suggestion'] if suggestions else []) + [last]
     table = [head]
     for key in keys:
         card = KEY_CARDS[key]
@@ -185,7 +196,7 @@ def run_explain(args, environ):
     if args.key is not None:
         print('\n'.join(key_card(args.key, profile.values.get(args.key, ''), repo)))
     elif args.optional:
-        print('\n'.join(overview(profile, OPTIONAL_KEYS, repo, suggestions=False)))
+        print('\n'.join(overview(profile, OPTIONAL_KEYS, repo, suggestions=False, last='default')))
     else:
-        print('\n'.join(overview(profile, PROFILE_KEYS, repo, suggestions=True)))
+        print('\n'.join(overview(profile, PROFILE_KEYS, repo, suggestions=True, last='skip keeps')))
     return 0

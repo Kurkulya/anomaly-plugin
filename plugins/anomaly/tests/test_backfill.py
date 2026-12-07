@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
-from anomaly_loop import constants, denied as denied_route, metrics, records
+from anomaly_loop import constants, denied as denied_route, lens, metrics, records
 from anomaly_loop.hosts.claude import backfill
 from tests.fixtures import (NOW, SID, GitFixture, assistant, observed, posix_terminal, result, run_cli, ts,
                             write_jsonl)
@@ -311,6 +311,26 @@ class LensTallyTest(BackfillCase):
         (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()   # a run that reads the transcript again
         self.run_ok()
         self.assertEqual(self.tally(), expected)
+
+    def test_lens_tally_add_and_the_backfill_both_write_their_lines_through_lens_append_tally(self):
+        """P1-11 AC3: `lens.append_tally(data, lines)` is the one writer of the tally file; the backfill lines
+        still carry `call`, the `lens tally add` lines do not."""
+        data = self.root / 'data'
+        self.session(self.review_close(items=('code:2:1',)))
+        with mock.patch.object(lens, 'append_tally', wraps=lens.append_tally) as writer:
+            self.run_ok()
+            backfilled = [list(c.args[1]) for c in writer.call_args_list]
+            self.assertEqual([c.args[0] for c in writer.call_args_list], [data])
+            writer.reset_mock()
+            code, out, err = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', 'plan', '--accepted', '1',
+                                     '--rejected', '0', '--home', str(self.home), '--data', str(data))
+            self.assertEqual((code, err), (0, ''))
+            added = [list(c.args[1]) for c in writer.call_args_list]
+            self.assertEqual([c.args[0] for c in writer.call_args_list], [data])
+        self.assertEqual(backfilled, [[{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1,
+                                        'call': 'c-r'}]])
+        self.assertEqual(added, [[{'session': SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0}]])
+        self.assertEqual(self.tally(), backfilled[0] + added[0])
 
     def test_a_bad_line_in_the_tally_file_fails_only_its_session_and_the_run_goes_on(self):
         path = self.root / 'data' / constants.LENS_TALLY_FILE

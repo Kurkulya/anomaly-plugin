@@ -30,7 +30,7 @@ DASH = '—'
 MIN_PYTHON = (3, 13)
 PYTHON_TIMEOUT = 10   # seconds `python --version` may take before python counts as not answering
 PYTHON_VERSION = re.compile(r'Python\s+((\d+)\.(\d+)\S*)')
-VERSION_TEXT = re.compile(r'\d+(\.\d+)*')
+VERSION_TEXT = re.compile(r'\d+\.\d+\.\d+')
 INSTALL_PYTHON = f'install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later as python'
 NOT_CHECKED = f'not checked: home option, old data folder {DASH} only the session-start hook sees them'
 
@@ -113,15 +113,16 @@ def claim_version(marker, has_profile):
     a profile that is an upgrade from 0.1.0, without one a fresh install. VERSION is saved in the marker; a write
     that fails changes nothing about the result (AC-23)."""
     try:
-        seen = marker.read_text(encoding='utf-8').strip()
+        seen = text = marker.read_text(encoding='utf-8').strip()
     except (OSError, ValueError):
-        seen = ''
+        seen = text = ''
     if _version_key(seen) is None:
         seen = '0.1.0' if has_profile else None
-    try:
-        write_lines(marker, [VERSION])
-    except OSError:
-        pass
+    if text != VERSION:
+        try:
+            write_lines(marker, [VERSION])
+        except OSError:
+            pass
     if seen is None or _version_key(seen) >= _version_key(VERSION):
         return None
     return seen
@@ -139,8 +140,13 @@ def notice_line(last_seen, problems, hook_only=0):
     return head if hook_only else f'{head} No problems found on this install.'
 
 
+def problem_count(lines):
+    """The number of problems in `doctor_lines`: the lines that start with `fix:`."""
+    return sum(line.startswith('fix:') for line in lines)
+
+
 def run_doctor(args, environ):
     lines = doctor_lines(args.home, args.host, environ)
     for line in lines:
         print(line)
-    return 1 if any(line.startswith('fix:') for line in lines) else 0
+    return 1 if problem_count(lines) else 0

@@ -197,7 +197,7 @@ class UpgradeNoticeTest(unittest.TestCase):
 
     def test_an_unreadable_marker_or_one_that_is_not_a_version_counts_as_no_marker(self):
         """AC-23, D-29."""
-        for name, content in {'unreadable': b'\xff\xfe', 'not a version': b'garbage\n'}.items():
+        for name, content in {'unreadable': b'\xff\xfe', 'not a version': b'garbage\n', 'two parts': b'0.2\n'}.items():
             with self.subTest(name):
                 self.marker.write_bytes(content)
                 self.assertEqual(self.claim(), '0.1.0')
@@ -407,6 +407,14 @@ class NudgeCommandTest(NudgeCase):
             code, out, err = self.run_nudge()
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out), {'systemMessage': self.NOTICE})
+
+    def test_no_marker_and_no_profile_prints_nothing_and_saves_the_marker(self):
+        """AC-17, D-12: a fresh install."""
+        self.version_marker.unlink()
+        (self.home / 'profile.md').unlink()
+        with mock.patch.object(upgrade, 'doctor_lines', return_value=self.DOCTOR_LINES):
+            self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.assertEqual(self.version_marker.read_text(encoding='utf-8').strip(), upgrade.VERSION)
 
     def test_a_host_without_hooks_prints_no_notice_and_saves_no_marker(self):
         """AC-24, D-19."""

@@ -5,10 +5,11 @@ checks of a key and a value, and the rewrite of the file text, are profile.check
 library module such as `ports` imports profile, so the commands live here and a call of `ports` loads no command
 module of another command."""
 import re
+from importlib import import_module
 from pathlib import Path
 
-from . import denied, gitrepo, hosts, mr, paths, ports
-from .constants import GLOSSARY_FILE_CORE, PROFILE_FILE
+from . import denied, gitrepo, hosts, paths, ports
+from .constants import GLOSSARY_FILE_CORE, MR_ADAPTERS, PROFILE_FILE
 from .files import RecordError, read_input, write_text
 from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, OPTIONAL_KEYS, PORT_DEFAULTS, PROFILE_KEYS, check_setting,
                       is_placeholder, is_set, load_profile, one_line, parse_profile, with_key)
@@ -91,8 +92,8 @@ def suggest_mr_tool(repo):
     if found is None:
         return None, 'no origin remote'
     host = found[0]
-    for tool, module in mr.ADAPTERS.items():
-        if host == module.HOST:
+    for tool in MR_ADAPTERS:
+        if host == import_module(f'.{tool}', __package__).HOST:
             return tool, f'origin is {host}'
     if not PLAIN_HOST.fullmatch(host):
         return None, 'origin cannot be read'

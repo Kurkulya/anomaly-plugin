@@ -4,9 +4,10 @@ suggestion helpers (suggest_glossary_file, suggest_mr_tool) it reads. The
 checks of a key and a value, and the rewrite of the file text, are profile.check_setting and profile.with_key; a
 library module such as `ports` imports profile, so the commands live here and a call of `ports` loads no command
 module of another command."""
+import re
 from pathlib import Path
 
-from . import denied, gh, gitrepo, glab, hosts, paths, ports
+from . import denied, gitrepo, hosts, mr, paths, ports
 from .constants import GLOSSARY_FILE_CORE, PROFILE_FILE
 from .files import RecordError, read_input, write_text
 from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, OPTIONAL_KEYS, PORT_DEFAULTS, PROFILE_KEYS, check_setting,
@@ -14,6 +15,7 @@ from .profile import (BOM, KEY_CARDS, KNOWN_KEYS, OPTIONAL_KEYS, PORT_DEFAULTS, 
 
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / PROFILE_FILE
 DASH = '—'
+PLAIN_HOST = re.compile(r'[A-Za-z0-9.-]+')   # a host printed in a suggestion reason; anything else is not echoed
 
 
 def refuse_ports_problems(key, text):
@@ -89,9 +91,11 @@ def suggest_mr_tool(repo):
     if found is None:
         return None, 'no origin remote'
     host = found[0]
-    for tool, tool_host in (('gh', gh.HOST), ('glab', glab.HOST)):
-        if host == tool_host:
+    for tool, module in mr.ADAPTERS.items():
+        if host == module.HOST:
             return tool, f'origin is {host}'
+    if not PLAIN_HOST.fullmatch(host):
+        return None, 'origin host cannot be read'
     return None, f'origin is {host}: no known tool'
 
 

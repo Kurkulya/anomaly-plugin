@@ -373,6 +373,16 @@ class NudgeCommandTest(NudgeCase):
                 self.assertIsNone(claude_hooks.parse_session_id(json.dumps({'session_id': bad})))
         self.assertIsNone(claude_hooks.parse_session_id('[' * 2000 + ']' * 2000))
 
+    def test_the_claude_hooks_drop_the_backfill_line_on_clear_and_compact_only(self):
+        """ADR-0073: a clear or compact source drops it; startup, resume, no source, empty and bad JSON keep it."""
+        for source in ('clear', 'compact'):
+            with self.subTest(source=source):
+                self.assertFalse(hooks.HOOKS.keeps_backfill_line(json.dumps({'source': source})))
+        for text in (json.dumps({'source': 'startup'}), json.dumps({'source': 'resume'}), json.dumps({'source': 3}),
+                     '{}', '[]', '', 'not json', '[' * 2000 + ']' * 2000):
+            with self.subTest(stdin=text[:20]):
+                self.assertTrue(hooks.HOOKS.keeps_backfill_line(text))
+
     def test_read_stdin_handles_idle_pipe_and_piped_session_id_json(self):
         r_fd, w_fd = os.pipe()
         try:
@@ -744,13 +754,23 @@ class BackfillLineTest(NudgeCase):
             self.assertEqual(self.message(), f'{self.NOT_REBUILT.format(1)} {notice} '
                                              f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}')
 
+    def test_a_clear_or_compact_start_leaves_the_backfill_line_out_and_keeps_the_weekly_line(self):
+        """ADR-0073: the nudge group also runs on clear and compact; the backfill line stays on startup and resume."""
+        self.add('big', 2, 2)
+        self.transcript('a/b')
+        weekly = f'anomaly: 1 open problem with score >= 4 (top: big (4)). {REVIEW}'
+        for source, expected in (('clear', weekly), ('compact', None), ('startup', self.NOT_REBUILT.format(1)),
+                                 ('resume', self.NOT_REBUILT.format(1))):
+            with self.subTest(source=source), mock.patch('sys.stdin', io.StringIO(json.dumps({'source': source}))):
+                self.assertEqual(self.message(), expected)
+
 
 class HookFileTest(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
     def test_a_nudge_only_group_runs_on_clear_and_compact_too_while_measure_and_backfill_stay_on_startup_and_resume(self):
-        """AC-1: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure and backfill stay async on startup|resume; PreToolUse guards subagent Bash."""
+        """AC-1 (adhoc), AC-20, AC-11, D-7: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure and backfill stay async on startup|resume; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart', 'UserPromptSubmit'])
         self.assertIn('measure', self.config['description'])

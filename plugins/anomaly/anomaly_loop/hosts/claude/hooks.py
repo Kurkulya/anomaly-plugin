@@ -74,6 +74,19 @@ def parse_session_id(stdin_text: str) -> str | None:
     return session_id
 
 
+CLEAR_COMPACT_SOURCES = ('clear', 'compact')
+
+
+def parse_source(stdin_text: str) -> str | None:
+    """Extract `source` from optional Claude SessionStart hook JSON on stdin, or None."""
+    try:
+        data = json.loads(stdin_text)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    source = data.get('source') if isinstance(data, dict) else None
+    return source if isinstance(source, str) else None
+
+
 def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any]:
     """Build Claude SessionStart hook JSON from an optional nudge message and stdin JSON."""
     payload: dict[str, Any] = {}
@@ -199,6 +212,9 @@ class ClaudeHooks(HooksSpec):
     def hook_only_findings(self, environ: Any, home: Any, home_source: str, home_exported: bool,
                            data: Any) -> tuple[str, ...]:
         return hook_only_findings(environ, home, home_source, home_exported, data)
+
+    def keeps_backfill_line(self, stdin_text: str) -> bool:
+        return parse_source(stdin_text) not in CLEAR_COMPACT_SOURCES
 
 
 HOOKS = ClaudeHooks()

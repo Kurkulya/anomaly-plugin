@@ -186,10 +186,11 @@ class UpgradeNoticeTest(unittest.TestCase):
         """AC-19."""
         head = f'anomaly: updated to {upgrade.VERSION}. Changes since 0.1.0: {upgrade.VERSION_TABLE[upgrade.VERSION]}.'
         cases = {
-            'one': ((1, 0), f'{head} 1 problem on this install: run "anomaly doctor".'),
-            'many': ((3, 0), f'{head} 3 problems on this install: run "anomaly doctor".'),
-            'none': ((0, 0), f'{head} No problems found on this install.'),
-            'hook-only': ((0, 2), head),
+            'one': ((1, ()), f'{head} 1 problem on this install: run "anomaly doctor".'),
+            'many': ((3, ()), f'{head} 3 problems on this install: run "anomaly doctor".'),
+            'none': ((0, ()), f'{head} No problems found on this install.'),
+            'hook-only': ((0, ('first.', 'second.')), f'{head} first. second.'),
+            'problems and hook-only': ((1, ('first.',)), f'{head} 1 problem on this install: run "anomaly doctor". first.'),
         }
         for name, ((problems, hook_only), expected) in cases.items():
             with self.subTest(name):

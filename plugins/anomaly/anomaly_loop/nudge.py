@@ -143,13 +143,14 @@ def run_nudge(args, environ):
     host_name = paths.resolve_host(args.host, environ, profile.default_host(context.profile))
     host = hosts.get_host(host_name)
     notice = None
+    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
     if host.hooks is not None:
         last_seen = upgrade.claim_version(data / LAST_SEEN_VERSION_FILE, context.profile.exists)
         if last_seen is not None:
             problems = upgrade.problem_count(upgrade.doctor_lines(args.home, args.host, environ))
-            notice = upgrade.notice_line(last_seen, problems)
+            hook_only = host.hooks.hook_only_findings(environ, home_exported, data)
+            notice = upgrade.notice_line(last_seen, problems, hook_only)
     line = ' '.join(filter(None, (failed_line, notice, weekly)))
-    home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
     if host.hooks is not None:
         payload = host.hooks.session_start(line, _read_stdin(sys.stdin))
         if payload:

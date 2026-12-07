@@ -2882,17 +2882,67 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [r'\bworklog start\b', r'\basking line\b'],
                             'no setup rule starts with worklog start for the asking line', re.IGNORECASE)
 
-    def test_a_rule_walks_the_nine_required_keys_one_at_a_time(self):
-        """AC-10, D-28."""
-        keys = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style', 'implementers', 'mr_tool',
-                'verify_ui', 'issue_source')
-        assert_one_sentence(self, self.sentences(), [r'\bone at a time\b', *(rf'\b{key}\b' for key in keys)],
-                            'no setup rule walks the nine required keys one at a time')
+    def test_a_rule_shows_the_profile_explain_overview_before_the_first_question(self):
+        """Setup-explains ticket 04, AC-19, D-3."""
+        assert_one_sentence(self, self.sentences(), [r'\bprofile explain\b', r'\bbefore the first question\b'],
+                            'no setup rule shows the profile explain output before the first question')
 
-    def test_a_rule_shows_the_meaning_the_current_value_and_a_suggestion_from_the_repo_for_each_key(self):
-        """AC-10, D-28."""
-        assert_one_sentence(self, self.sentences(), [r'\bwhat it does\b', r'\bcurrent value\b', r'\bsuggestion read from the repo\b'],
-                            'no setup rule shows the meaning, the current value and a suggestion read from the repo')
+    def test_a_rule_prints_one_guess_line_per_guessed_key_in_both_forms(self):
+        """Setup-explains ticket 04, AC-20, D-4."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\bcommit_style\b', r'\bbranch_pattern\b', r'\bticket_key\b',
+                             re.escape('guess: <key> = <value> — from <source>: <n> of <m> match'),
+                             re.escape('guess: <key> — none: <reason>')],
+                            'no setup rule prints one guess line per guessed key in both forms')
+
+    def test_a_rule_shows_the_accept_all_line_with_its_three_replies(self):
+        """Setup-explains ticket 04, AC-21 Amended, D-15."""
+        assert_one_sentence(self, self.sentences(),
+                            [re.escape('Accept all saves: <key> = <value>'), re.escape('It keeps: <keys>'),
+                             re.escape('Reply "accept all", "one by one", or a key name')],
+                            'no setup rule shows the Accept all saves line with the three replies')
+
+    def test_a_rule_says_what_accept_all_keeps_and_saves(self):
+        """Setup-explains ticket 04, AC-21 Amended, D-15."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\baccept all\b', r'\bkeeps\b.*\bset\b', r'\bsuggestions\b', r'\bguesses\b', r'\bnone\b.*\bport key\b',
+                             r'\bdefault value\b', r'\bglossary_file\b', r'\bticket_key\b'],
+                            'no setup rule says accept all keeps set values, saves suggestions and guesses, none for a port key and the default value for glossary_file and ticket_key',
+                            re.IGNORECASE)
+
+    def test_a_rule_shows_the_key_card_before_each_question_in_one_by_one(self):
+        """Setup-explains ticket 04, AC-22, D-3."""
+        assert_one_sentence(self, self.sentences(), [r'\bone by one\b', r'\bkey card\b', r'\bbefore each question\b'],
+                            'no setup rule shows the key card before each question in one by one')
+
+    def test_a_rule_says_what_a_skip_saves(self):
+        """Setup-explains ticket 04, AC-22 Amended, D-11."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\bskip\b', r'\bnone\b.*\brequired port key\b', r'\bdefault value\b', r'\bglossary_file\b', r'\bticket_key\b',
+                             r'\boptional key\b.*\bnothing\b|\bnothing\b.*\boptional key\b'],
+                            'no setup rule says a skip saves none for a required port key, the default value for glossary_file and ticket_key, and nothing for an optional key',
+                            re.IGNORECASE)
+
+    def test_a_rule_names_the_skip_defaults_of_glossary_file_and_ticket_key(self):
+        """Setup-explains ticket 04, AC-27, D-11 Amended."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\bskip\b', r'\bglossary_file\b', r'\bCONTEXT\.md\b', r'\bticket_key\b', re.escape(r'[A-Z][A-Z0-9]+-\d+')],
+                            'no setup rule says a skip of glossary_file saves CONTEXT.md and a skip of ticket_key saves [A-Z][A-Z0-9]+-\\d+',
+                            re.IGNORECASE)
+
+    def test_a_rule_shows_the_card_of_a_named_key_asks_that_key_only_and_shows_the_choice_again(self):
+        """Setup-explains ticket 04, AC-28, D-15 Amended."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\bnames a key\b', r'\bcard\b', r'\bthat key only\b', r'\bagain\b'],
+                            'no setup rule says a reply that names a key shows its card, asks that key only and shows the choice line again',
+                            re.IGNORECASE)
+
+    def test_a_rule_says_before_preflight_what_the_fence_card_is_and_what_writable_home_no_means(self):
+        """Setup-explains ticket 04, AC-23, D-6."""
+        assert_one_sentence(self, self.sentences(),
+                            [r'\bbefore\b.*\bpreflight\b', r'\bfence card\b', r'writable: home — no', r'\bprofile set\b', r'\bown terminal\b'],
+                            'no setup rule says before the preflight output what the fence card is and that writable: home — no means profile set asks the user to run a command in their own terminal',
+                            re.IGNORECASE)
 
     def test_a_rule_names_the_home_folder_that_holds_the_current_value(self):
         """AC-10 Amended, ADR-0055: setup reads profile.md from the home folder resolved via ANOMALY_HOME/env/default."""

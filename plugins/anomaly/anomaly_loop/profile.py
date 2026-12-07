@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import frontmatter
-from .constants import BUILD_SKILLS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, PROFILE_FILE
+from .constants import (BUILD_SKILLS, CI_ADAPTERS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, GLOSSARY_FILE_CORE,
+                        MR_ADAPTERS, MR_LINES_DEFAULT, PORTS, PROFILE_FILE)
 from .files import RecordError, read_input
+from .paths import DEFAULT_HOST
 
 PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'commit_style',
                 'implementers', 'mr_tool', 'verify_ui', 'issue_source')
@@ -204,3 +206,141 @@ def with_key(text, key, value):
         lines = [row for number, line in enumerate(lines) if number not in dropped
                  for row in (new if number == starts[-1] else [line])]
     return bom + eol.join(lines) + eol
+
+
+# ---------- the key cards: the plain-words text of every key, printed by `profile explain` ----------
+
+@dataclass(frozen=True)
+class KeyCard:
+    """The fixed text of one key. `default` is what the key keeps when it is skipped (a required key) or the
+    default (an optional key). `values` is set for a key with fixed values, `format` for a key of several lines
+    or of a list; the command prints each only when it is set."""
+    meaning: str
+    what: str
+    used_by: str
+    default: str
+    values: str = ''
+    format: str = ''
+
+
+PORT_DEFAULTS = {key: ', '.join(items) for _, _, key, items in PORTS}   # the core default of each port key
+BY_NAMES = 'names separated by commas or lines'
+CORE_MODELS = "each role's core model (anomaly ports prints them)"
+
+
+def models_card(host):
+    alias = ' The bare `models` key means `models.claude`.' if host == 'claude' else ''
+    return KeyCard(
+        f'the model for each role on the {host} host',
+        f'A role is one kind of work an agent does, such as review. This key sets its model on {host}.' + alias,
+        'The ports command and every skill that starts an agent, to pick its model.',
+        CORE_MODELS, format='one `role: model` or `role: model effort` per line; a save replaces every line')
+
+
+KEY_CARDS = {
+    'tracker': KeyCard(
+        'where your work items live',
+        'The tool or place that holds tickets and stories.',
+        'The slice, conduct and ship skills, to read and update tickets.', PORT_DEFAULTS['tracker']),
+    'glossary_file': KeyCard(
+        'the file with the project vocabulary',
+        'A file in the repo root that defines the words of the project.',
+        'The interview and specify skills and the docs checks, to keep the words the same.',
+        GLOSSARY_FILE_CORE),
+    'ticket_key': KeyCard(
+        'the pattern of one ticket key',
+        'A regular expression that matches one ticket key, such as ABC-12, in a branch name.',
+        'The measure command, for the ticket keys of each metrics row.', DEFAULT_TICKET_KEY),
+    'branch_pattern': KeyCard(
+        'how branches are named',
+        'The shape of a branch name, with a type, a key and a short slug.',
+        'The build and ship skills, when they create a branch.', PORT_DEFAULTS['branch_pattern']),
+    'commit_style': KeyCard(
+        'how commit messages are written',
+        'The shape of a commit message, such as type(scope): summary.',
+        'The build skills, when they write a commit.', PORT_DEFAULTS['commit_style']),
+    'implementers': KeyCard(
+        'the agent that writes code, per stack',
+        'A stack is one part of the code, such as web or mobile. Each stack names the agent that writes its code.',
+        'The build and conduct skills, to pick the agent for each ticket.', PORT_DEFAULTS['implementers'],
+        format='one `stack: agent` per line; a save replaces every line'),
+    'mr_tool': KeyCard(
+        'the tool that opens merge requests',
+        'An MR is a merge request. This tool opens and updates it. Without it, the MR body is only printed.',
+        'The ship skill and the mr command.', PORT_DEFAULTS['mr_tool'], values=' or '.join(sorted(MR_ADAPTERS))),
+    'verify_ui': KeyCard(
+        'the tool that checks a user interface',
+        'A skill or tool that walks through the screens a ticket changes.',
+        'The build and review skills, for tickets with user interface criteria.', PORT_DEFAULTS['verify_ui']),
+    'issue_source': KeyCard(
+        'where requirements come from',
+        'The place of the requirements, and whether the loop may only read it or also write to it.',
+        'The interview and specify skills, to read the requirements.', PORT_DEFAULTS['issue_source']),
+    'build_skills': KeyCard(
+        'the skills that mean build work',
+        'A session that runs one of these skills counts as build work in the metrics.',
+        'The digest and calibrate commands, to sort sessions by kind.', 'none: no session counts as build', format=BY_NAMES),
+    'plugin_repo': KeyCard(
+        'the plugin folder in its git checkout',
+        'Needed only when the installed plugin is a git-ignored copy with no repository of its own.',
+        'The checks that need the plugin repository.', "the plugin's own folder and repository"),
+    'default_host': KeyCard(
+        'the AI host used when none is named',
+        'A host is the AI program that runs the skills. This key picks one when no flag or variable names it.',
+        'Every command, to choose the host.', DEFAULT_HOST,
+        values=', '.join(DEFAULT_HOST_VALUES[:-1]) + ' or ' + DEFAULT_HOST_VALUES[-1]),
+    'test_writers': KeyCard(
+        'the agent that writes acceptance tests, per stack',
+        'A stack is one part of the code. Each stack names the agent that writes its acceptance tests.',
+        'The build and conduct skills.', PORT_DEFAULTS['test_writers'],
+        format='one `stack: agent` per line; a save replaces every line'),
+    'conventions': KeyCard(
+        'the conventions doc, per stack',
+        'A doc of your own rules, read after the repo docs. Each stack names its path.',
+        'The build and review skills.', PORT_DEFAULTS['conventions'],
+        format='one `stack: path` per line; a save replaces every line'),
+    'reviewers': KeyCard(
+        'the reviewers added to the plugin ones',
+        'Agents that review a change beside the three reviewers of the plugin.',
+        'The review skill.', PORT_DEFAULTS['reviewers'], format=BY_NAMES),
+    'gather': KeyCard(
+        'the context skills added to reading the repo',
+        'Skills that collect more context before a task starts.',
+        'The interview, specify and build skills.', PORT_DEFAULTS['gather'], format=BY_NAMES),
+    'ci': KeyCard(
+        'the tool that watches CI',
+        'The tool that watches the CI pipeline of a commit and reads its logs. '
+        'The values today: ' + ', '.join(sorted(CI_ADAPTERS)) + '.',
+        'The ci command and the ship skill.', PORT_DEFAULTS['ci']),
+    'feedback': KeyCard(
+        'the tool that shows the explore result',
+        'A tool or command that shows how the built work behaves, such as an emulator or curl.',
+        'The explore skill.', PORT_DEFAULTS['feedback']),
+    'models': models_card('claude'),
+    **{f'models.{host}': models_card(host) for host in DEFAULT_HOST_VALUES},
+    'user_stops': KeyCard(
+        'the user stops set to auto or ask',
+        'A user stop is a point where a skill waits for you. `auto` goes on alone; `ask` waits for you.',
+        'The conduct and build skills.', "each stop's core value (anomaly ports prints them)",
+        format='one `name: auto` or `name: ask` per line; a save replaces every line'),
+    'key_line': KeyCard(
+        'the name of the ticket line that holds the key',
+        'Each ticket has a line that holds its key. This key names that line.',
+        'The ticket command and the checks of tickets.', PORT_DEFAULTS['key_line']),
+    'adr_folder': KeyCard(
+        'the folder for ADR drafts',
+        'An ADR is a short record of one decision. This is the repo folder its drafts are moved to.',
+        'The ship skill and the check stories command.', PORT_DEFAULTS['adr_folder']),
+    'mr_lines': KeyCard(
+        'the size budget of one MR, in changed lines',
+        'A bigger MR is marked "over budget", and the slice skill proposes a split.',
+        'The slice and conduct skills.', str(MR_LINES_DEFAULT), values='a positive whole number'),
+    'prompt_excerpts': KeyCard(
+        'keep a short excerpt of each prompt',
+        'With `on`, the measure command keeps a short, redacted excerpt of each typed prompt.',
+        'The measure command, for repeated prompts.', 'off', values='on or off'),
+    'session_names': KeyCard(
+        'print the session name line',
+        'With `off`, skills stop printing the `session name:` line when they start.',
+        'The skills, at their start, and the worklog command.', 'on', values='on or off'),
+}

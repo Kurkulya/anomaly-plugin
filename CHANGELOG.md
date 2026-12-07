@@ -11,6 +11,36 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.4.0 — 2026-12-07
+
+Breaking changes (action needed):
+
+- A profile value `none` on a port key now keeps that port's core
+  default, as it already did in the repo override file. Before, it was
+  read as a literal adapter name, so `mr_tool: none` failed. If your
+  `profile.md` sets a port key to `none`, check that the core default
+  is what you want: `anomaly ports` shows it. `glossary_file: none` and
+  `ticket_key: none` keep their old meaning. See
+  [ADR-0074](docs/adr/0074-a-profile-none-keeps-the-core-default.md).
+
+Added:
+
+- `anomaly profile explain`: with no key, an overview of the nine
+  required keys (what each does, the value now, a suggestion read from
+  the repo, and what a skip keeps); `--optional` for the 21 optional
+  keys; `<key>` for one key card. See
+  [ADR-0075](docs/adr/0075-the-cli-owns-the-key-cards-setup-shows.md).
+
+Changed:
+
+- `anomaly:setup` explains what it asks: it shows the overview before
+  the first question, offers its guesses with their reasons, and shows
+  the key card for each key. A skipped port key saves `none`. See
+  [ADR-0075](docs/adr/0075-the-cli-owns-the-key-cards-setup-shows.md).
+- The README is a short start page: install, setup, how the workflow
+  goes with one line per skill, and how to start. Pinning a release and
+  rolling back moved to the [setup guide](docs/setup.md).
+
 ## v0.3.0 — 2026-12-07
 
 Added:

@@ -1111,6 +1111,11 @@ class InterviewSkillTest(unittest.TestCase):
         self.assertEqual(paragraphs[5:6], [''])
         self.assertRegex(paragraphs[6], r'^\U0001F517 \*\*Conflicts:\*\* ')
 
+    def test_a_divider_line_opens_each_question_card(self):
+        """AC-23 (D-20): one rule bullet, not the template's single ━ line before the first card."""
+        self.assert_sentence('no sentence of the interview skill says a ━ line opens each question card',
+                             r'━', r'\bopens\b', r'each question card')
+
     def test_a_plugin_term_is_explained_the_first_time_a_question_uses_it(self):
         """AC-27 (D-12 row 2)."""
         self.assert_sentence('no sentence says to explain a plugin term (Amended line, seam, frontier) the first time a question uses it',

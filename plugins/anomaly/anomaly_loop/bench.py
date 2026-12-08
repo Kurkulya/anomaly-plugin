@@ -5,9 +5,9 @@ The defect list is JSON: `{"fixture": <name>, "defects": [...], "decoys": [...]}
 `id`, a `min_severity` (Blocker, High or Medium), and `places` (`{"file", "lines": [first, last]}`,
 the file as the reviewed repository has it, the lines as the changed file has them) and/or a
 `rule` id (rules mode). It may carry a `category` (an OWASP 2021 label such as `A03`, or a list of
-them, security), `unverified: true` (found only by a finding marked unverified) and a `class` (text, the
-defect class; never used for matching). A decoy is
-correct code that looks wrong: an `id`, `places` and/or a `rule`.
+them, security), `unverified: true` (found only by a finding marked unverified) and a `class` (text,
+the defect class; never used for matching). A decoy is correct code that looks wrong: an `id`,
+`places` and/or a `rule`.
 
 A finding line is the one every agent prints (AC-55):
 `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`; the line is split
@@ -361,10 +361,10 @@ def matches(item, finding):
 def score_run(fixture, findings):
     """The Run of these findings against the fixture."""
     found, at_min, category_right = [], [], []
+    counted = [finding for finding in findings if RANK[finding.severity] <= RANK[BENCH_FOUND_FLOOR]]
     for defect in fixture.defects:
-        hits = [finding for finding in findings
-                if RANK[finding.severity] <= RANK[BENCH_FOUND_FLOOR] and matches(defect, finding)
-                and (finding.state == 'unverified' or not defect.unverified)]
+        hits = [finding for finding in counted
+                if matches(defect, finding) and (finding.state == 'unverified' or not defect.unverified)]
         if not hits:
             continue
         found.append(defect.id)
@@ -378,7 +378,6 @@ def score_run(fixture, findings):
             decoy = next((item.id for item in fixture.decoys if matches(item, finding)), '')
             false_high.append(FalseHigh(finding, decoy))
     missed = tuple(defect.id for defect in fixture.defects if defect.id not in found)
-    counted = [finding for finding in findings if RANK[finding.severity] <= RANK[BENCH_FOUND_FLOOR]]
     true_findings = sum(1 for finding in counted if any(matches(defect, finding) for defect in fixture.defects))
     return Run(tuple(found), tuple(at_min), tuple(category_right), missed, tuple(false_high), true_findings,
                len(counted))

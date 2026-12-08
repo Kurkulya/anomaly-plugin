@@ -710,7 +710,7 @@ class BackfillLineTest(NudgeCase):
     def test_a_denied_mark_keeps_the_printed_saved_line_and_shows_it_again_at_the_next_start(self):
         """D-6: a home that cannot be written for the mark leaves the line printed and the exit code 0."""
         self.transcript(*self.SAVED_SESSIONS)
-        with mock.patch('anomaly_loop.hosts.claude.backfill.files.file_lock',
+        with mock.patch('anomaly_loop.hosts.claude.backfill.mark_shown',
                         side_effect=OSError(30, 'Read-only file system')):
             self.assertEqual(self.message(), self.SAVED)
         self.assertEqual(self.message(), self.SAVED)

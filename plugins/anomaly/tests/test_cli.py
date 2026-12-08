@@ -1001,10 +1001,9 @@ class PlanReviewerTest(unittest.TestCase):
 
     def test_an_invented_path_finding_quotes_the_search_that_found_nothing(self):
         """AC-9 (D-11): check 2 of plan-tickets.md holds one sentence: an invented-path finding quotes its search."""
-        assert_one_sentence(self, rule_sentences(self.text(self.TICKETS).replace('`', '')),
-                            [r'Invented paths', r'\bquotes?\b', r'\bsearch', r'found nothing'],
-                            'check 2 of plan-tickets.md does not say an invented-path finding quotes the search that found nothing',
-                            re.IGNORECASE)
+        assert_one_sentence_of_text(self, self.text(self.TICKETS),
+                                    [r'Invented paths', r'\bquotes?\b', r'\bsearch', r'found nothing'],
+                                    'check 2 of plan-tickets.md does not say an invented-path finding quotes the search that found nothing')
 
     def test_the_clean_check_line_shape_of_the_plan_agent_stays(self):
         """AC-10 (D-11): the clean-check line of agents/plan.md keeps its shape."""

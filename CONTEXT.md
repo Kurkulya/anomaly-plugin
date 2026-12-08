@@ -50,8 +50,11 @@
 | **rule ledger** | Per skill, every rule of the old text with its evidence and a verdict (keep, merge, drop, pending verdict); the input to a rewrite brief. | |
 | **finding line** | One line of a reviewer agent's output in the shape `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed\|unverified>`, severity from `FINDING_SEVERITIES` (in `anomaly_loop/constants.py`). `bench score` reads these; anything else in the output is prose. | anomaly |
 | **planted defect** | A fault put on purpose into a seeded-defect fixture (`tests/bench/<agent>/`), listed in its `defects.json` with a place or a rule id and a minimum severity. A reviewer **finds** it with a finding of at least `BENCH_FOUND_FLOOR` in its place (plus or minus `BENCH_WINDOW` lines) or quoting its rule id. | seeded bug |
-| **decoy** | Correct code in a fixture that looks wrong. A High on a decoy counts as a false High. | false positive (that is the result) |
+| **decoy** | Correct code (or, in the plan fixture, correct text) in a fixture that looks wrong. A High on a decoy counts as a false High. | false positive (that is the result) |
 | **false High** | A Blocker or High finding that matches no planted defect; one that matches a decoy is named. | |
+| **recall** | The share of a fixture's planted defects that a run found. | coverage, hit rate |
+| **precision** | The share of a run's findings of Medium or higher that match a planted defect. | accuracy |
+| **defect class** | One kind of fault a lens must catch, named once per lens and planted once per fixture. | rule (that is a line of an agent file), category (that is the OWASP label of a security finding) |
 | **seam ledger** | A work unit's `seams.md` (`.anomaly/<work-unit>/seams.md`): one line per seam, `- <name> · <owner file> · replaces <old way> (ticket NN)`, naming the single owner of a rule, helper or constant; a second copy of an owned seam is a review High. Kept true after each merge by `seams prune` and `seams add`. | owner list, registry |
 | **term line** | A `T-n:` line in `decisions.md`: one settled term, its meaning and the words to avoid, waiting for the ticket that writes it into the glossary. | glossary entry (for the line) |
 | **red commit** | The commit that holds the acceptance test of a ticket with a `behaviour` AC alone, before any code commit; recorded as `Red: <sha> · <test path>`, one path for each test file. `check pre-merge` requires each test file to be unchanged since it, unless a `Red-changed:` line says why. A ticket with no `behaviour` AC has none. | test commit |

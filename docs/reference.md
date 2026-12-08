@@ -2186,16 +2186,17 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
 ## Benchmark
 
 Each reviewer agent has one small seeded-defect fixture under `plugins/anomaly/tests/bench/`
-(`code/`, `feature/`, `security/`, and `docs/` for the docs agent). A reviewer change is judged by running the agent on the
+(`code/`, `feature/`, `security/`, `docs/` for the docs agent, and `plan/` for the plan agent,
+with a `spec/` and a `tickets/` set). A reviewer change is judged by running the agent on the
 fixture by hand and scoring what it printed with `bench score`; it needs no home and no profile.
 
 ```
 anomaly bench score <defects.json> <findings> [<findings> [<findings>]]
 ```
 
-A fixture folder holds `base/` (the repository before the change), `change/` (the files the
-change adds or replaces; lay it over `base/` for the reviewed state) and `defects.json`. The
-feature fixture has a second set in `rules/` (a ledger `brief.md`, a `SKILL.md` and its own
+A fixture folder other than the plan fixture (see below) holds `base/` (the repository before the
+change), `change/` (the files the change adds or replaces; lay it over `base/` for the reviewed
+state) and `defects.json`. The feature fixture has a second set in `rules/` (a ledger `brief.md`, a `SKILL.md` and its own
 `defects.json`) for rules mode, and a third in `cumulative/` (its own `base/`, `change/` and
 `defects.json`: a small refactor spec with two characterization checks) for cumulative mode.
 `bench score` has no mode, so each set is scored by its own call. To run an agent, copy
@@ -2218,12 +2219,19 @@ CLAUDE_CODE_PLUGIN_DIRS=<worktree>/plugins/anomaly claude --settings '{"enabledP
 `id`, a `min_severity` (`Blocker`, `High` or `Medium`) and `places`
 (`{"file": <path>, "lines": [first, last]}`), a `rule` id, or both. It may have `category` (an
 OWASP Top 10 2021 label such as `A03`, or a list of labels when more than one is right; the
-security fixture) and `unverified: true` (found only
-by a finding marked unverified; the feature fixture's F-D8). A decoy is correct code that looks
-wrong: an `id` and `places` or a `rule`. Planted defects: code 10 (3 decoys; D9, a new check
+security fixture), `unverified: true` (found only
+by a finding marked unverified; the feature fixture's F-D8), `class` (the defect class, as
+text) and `what` (free text for the person reading the list; `bench score` ignores it, in a decoy
+too). `rule` is a match key: a finding that quotes the rule id as a whole word in its problem
+or fix text matches the defect at any place. `class` is text only: `bench score` checks that it
+is text and never matches a finding on it, so a class word in a finding does not raise recall.
+The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
+is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
+`rule`. Planted defects: code 10 (3 decoys; D9, a new check
 that repeats an existing one, and D10, a check deleted with no cover, plant the test rules),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
-characterization check that mocks internals; 1 decoy), security 10 (3 decoys), docs 2 (1 decoy, an ADR claim the code still holds).
+characterization check that mocks internals; 1 decoy), security 10 (3 decoys), docs 2 (1 decoy,
+an ADR claim the code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 
@@ -2240,13 +2248,27 @@ stops the command with its file and line number, so a broken line cannot count a
 
 - A finding matches a defect when its path is the planted file (a longer path that ends with it
   also fits; backslashes and a leading `./` are normalized) and its line is within the planted
-  range plus or minus 3, or when its problem or fix text quotes the defect's `rule` id as a whole
+  range plus or minus `BENCH_WINDOW` lines (`anomaly_loop/constants.py`), or when its problem or fix text quotes the defect's `rule` id as a whole
   word (rules mode).
 - A defect is **found** when a Medium or higher finding matches it (for an `unverified` defect,
   one marked unverified), and found **at min severity** when such a finding is at least the
   defect's `min_severity`. **Missed** is every other defect.
 - A Blocker or High that matches no planted defect is a **false High**; a hit on a decoy counts
   and is named in the run's output.
+- **Recall** is the planted defects found, divided by all planted defects. **Precision** is the
+  share of the run's findings of `BENCH_FOUND_FLOOR` (Medium) or higher that match a planted defect. A run line ends
+  with `, recall <R>%, precision <P>% (<t> of <n> findings)`: `n` counts the findings of Medium
+  or higher, `t` counts those that match a planted defect. A Low or Nit changes neither number.
+  Two findings of Medium or higher on one defect add 2 to `t` and 2 to `n`, and the defect counts
+  once in recall. A finding that matches a decoy only, or nothing, adds 1 to `n` and 0 to `t`. A
+  finding of Medium or higher, not marked unverified, in the place of an `unverified` defect
+  adds 1 to `t` and 1 to `n`, and the defect is still missed. A run with no finding of Medium or
+  higher ends with `, recall 0%, precision n/a (0 findings)`.
+- A percentage is a whole number, and a half rounds up. A median percentage is taken on the
+  unrounded values of the runs (the mean of the two for two runs) and then rounded. The median
+  block then prints `recall: <R>%` and `precision: <P>%`; the precision median is taken over the runs that
+  have a finding of Medium or higher. When some runs, not all, have none, the precision line ends
+  with ` (<k> of <N> runs had findings)`; when no run has one, it is `precision: n/a (0 findings)`.
 - **Category right** (only when defects carry a `category`) counts the found defects whose
   matching finding names one of the defect's labels. The label is the first one in the finding's
   problem text, written `A03`, `OWASP-A03`, `A03:2021` or `A03-Injection` (a one-digit form
@@ -2255,6 +2277,20 @@ stops the command with its file and line number, so a broken line cannot count a
 - Give one to three findings files, one for each run. The output has one line for each run, then
   the median of each number over the runs (the mean of the two for two runs). Pass bars are
   not printed; they belong to the agent's own acceptance criteria (see Reviewer agents).
+
+`bench score` scores any agent that prints the finding line, and only such an agent: no rule
+requires a reviewer added through the `reviewers` port to print it. A user keeps the fixture
+for an added reviewer in their own repository, outside the plugin, and passes its path to
+`bench score`; there is no profile key for it. The plugin's own fixtures are Python only.
+
+The plan fixture has a `spec/` and a `tickets/` set. Each holds `checkout/` (the fake
+repository), `unit/` (the fake work-unit folder) and `defects.json`; a place names a file
+relative to `unit/`. To run the plan agent on a set by hand, copy `checkout/` into a new
+temporary git repository and commit it, and copy `unit/` into a temporary folder outside the
+plugin. Dispatch the agent in the set's mode (`spec` or `tickets`) with the copy of `unit/` as the
+work-unit folder and the new repository as the main checkout path (the repository the agent
+reads code from). A place still matches, because it matches by path suffix. Then score its
+findings with `bench score` and that set's `defects.json`.
 
 ### Facts bench
 
@@ -2322,7 +2358,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:992`](../plugins/anomaly/anomaly_loop/bench.py#L992), exit 2).
+([`bench.py:1022`](../plugins/anomaly/anomaly_loop/bench.py#L1022), exit 2).
 
 ```
 anomaly bench replay <config.json>

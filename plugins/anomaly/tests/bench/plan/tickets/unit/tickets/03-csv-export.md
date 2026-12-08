@@ -1,0 +1,14 @@
+# 03: CSV export
+Status: ready-for-agent
+Blocked by: none
+Covers: AC-3
+Tests: unit
+Key: no-ticket
+Model: implement
+
+What to build: a function `to_csv` that writes one row for each item with the fields of a report row, built with the helper `format_row`.
+Touches: pantry/export.py (new; `to_csv`, calls the shared helper `format_row`)
+
+- [ ] AC-3: `to_csv` writes one row for each item with the same fields as a report row.
+Decisions:
+- D-3: The CSV file has a header row. Why: a sheet names its columns from it. Source: user, 2026-11-02

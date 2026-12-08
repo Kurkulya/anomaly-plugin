@@ -9,4 +9,4 @@ Status: draft
 The first draft of the list used a window of 7 days.
 Most items then looked urgent, and the list stopped helping.
 A shorter window keeps the list short enough to read at a glance.
-Commit 9c41e07 on the main line moved the window into the constant `SOON_DAYS`.
+The constant `SOON_DAYS` in `pantry/expiry.py` holds the window, and `is_soon` reads it.

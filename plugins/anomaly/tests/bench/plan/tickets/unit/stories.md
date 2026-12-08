@@ -20,7 +20,7 @@ Rules for all stories: dates are local dates; the CSV rule and the sort rule may
 - AC-6: `notify_lines` returns one line for each item that is due for a reminder.
 
 ## 6. As a cook, I want labels on the shelf, so that I see the danger at the shelf.
-- AC-7: A label carries the mark `SOON` on each item that is due for a mark.
+- AC-7: A label carries the mark `SOON` on each item that is due for a reminder.
 
 ## 7. As a cook, I want the oldest items first, so that I use them first.
 - AC-8: `sort_key` puts the row with the oldest expiry first.
@@ -33,3 +33,9 @@ Rules for all stories: dates are local dates; the CSV rule and the sort rule may
 
 ## 10. As a cook, I want the CSV in a known order, so that two files can be compared.
 - AC-11: `to_csv` writes its rows in the order of the report.
+
+## 11. As a cook, I want rows with one expiry in a fixed order, so that two reports compare.
+- AC-12: `sort_rows` lists rows with the same expiry in the order of their names.
+
+## 12. As a cook, I want to know that a name is too long, so that I shorten it.
+- AC-13: `is_too_long` is true for a name of more than 24 characters and false for a name of 24 or fewer.

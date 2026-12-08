@@ -1,7 +1,7 @@
 # Expiry list for the pantry
 Sources: user, 2026-11-02 · Gathered: 2026-11-02
 Why: Nobody notices an item that is about to expire until it is thrown away.
-Rules for all stories: dates are local dates; the date rule and the sort rule of the report may clash somewhere, no case found yet.
+Rules for all stories: dates are local dates. Probe, 2026-11-02: `soon_lines` (pantry/report.py:7) run on three items with 0, 3 and 4 days left gave a line for the first two and none for the third; AC-1 uses these cases.
 
 ## 1. As a cook, I want a list of items that expire soon, so that I use them first.
 - AC-1 [behaviour]: `soon_lines` returns one line for each item with 0 to 3 days left and no line for any other item.

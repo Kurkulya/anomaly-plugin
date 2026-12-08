@@ -3,7 +3,7 @@
 - D-3: The CSV file has a header row. Why: a sheet names its columns from it. Source: user, 2026-11-02
 - D-4: An item is low when 3 or fewer are left (it was 2). Why: a week of use needs 3. Source: user, 2026-11-02
 - D-5: An item is due for a reminder when it has 3 days or fewer left (`days_left <= 3`). Why: a cook needs time to plan. Source: user, 2026-11-03
-- D-6: An item is due for a label mark when it has fewer than 3 days left (`days_left < 3`). Why: the mark is for what is urgent. Source: user, 2026-11-03
+- D-6: An item is due for a reminder when it has fewer than 3 days left (`days_left < 3`). Why: the mark is for what is urgent. Source: user, 2026-11-03
 - D-7: Rows are listed by oldest expiry first (they were listed by name). Why: the oldest is used first. Source: user, 2026-11-03
 - D-8: The version comes from one constant in `pantry/__init__.py`. Why: one place to change. Source: user, 2026-11-03
 - D-9: A name is cut at 24 characters (it was 30). Why: the report fits a narrow terminal. Source: user, 2026-11-03
@@ -11,3 +11,6 @@
 - D-11: A reminder line ends with the days left. Why: the number is the reason for the line. Source: user, 2026-11-03
 - D-12: A label shows the item name on its first line. Why: the shelf is read from the left. Source: user, 2026-11-03
 - D-13: A label is at most 30 characters wide. Why: the label paper is narrow. Source: user, 2026-11-03
+- D-14: An item with no expiry date gets no reminder line. Why: there is nothing to count down. Source: user, 2026-11-03
+- D-15: An item with no expiry date has no mark. Why: there is nothing to count down. Source: user, 2026-11-03
+- D-16: Rows with the same expiry are listed by name. Why: two reports then list the rows in the same order. Source: user, 2026-11-03

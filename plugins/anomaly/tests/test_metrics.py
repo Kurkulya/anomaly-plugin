@@ -467,7 +467,7 @@ class MeasureDeniedHomeTest(Base):
         self.assertNotIn('skipped', out)
 
     def test_quiet_prints_no_skip_line_for_a_denied_home(self):
-        """AC-6: --quiet silences the skip line like the other skip lines."""
+        """AC-6 (amended 2026-12-07): --quiet prints nothing under a denied home."""
         code, out, err = self.measure('--quiet')
         self.assertEqual((code, out, err), (0, '', ''))
 

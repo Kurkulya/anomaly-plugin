@@ -32,7 +32,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 9, 3),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 9, 3),
 )
-PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/ or beside it
+PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
 
 
 def finding(severity, path, line, problem='a problem', state='observed', fix='a fix'):
@@ -570,13 +570,8 @@ class RealFixtureTest(ScoreCase):
         for name, path, planted, decoys in FIXTURES:
             with self.subTest(name):
                 spec = self.load(path)
-                lines = fixture_run(spec, 'High' if name in PLAN_SETS else None)
-                code, out, err = self.score(path, self.write_run(*lines))
+                code, out, err = self.score(path, self.write_run(*fixture_run(spec)))
                 self.assertEqual(code, 0, err)
-                if name in PLAN_SETS:
-                    run_line = next(line for line in out.splitlines() if line.startswith('run 1:'))
-                    self.assertTrue(run_line.endswith(f'recall 100%, precision 100% ({planted} of {planted} findings)'),
-                                    run_line)
                 self.assertEqual(out.splitlines()[0], f'fixture {name}: {flags.plural(planted, "planted defect")}, '
                                                       f'{flags.plural(decoys, "decoy")}')
                 result = block(out)
@@ -629,6 +624,16 @@ class RealFixtureTest(ScoreCase):
         full, half = fixture_run(spec), fixture_run(spec)[:4]
         runs = [self.write_run(*lines, name=f'r{n}.txt') for n, lines in enumerate((half, full, half), 1)]
         self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 10')
+
+    def test_a_run_of_one_high_per_planted_defect_of_a_plan_list_has_recall_and_precision_of_100_percent(self):
+        for name, path, planted, _ in FIXTURES:
+            if name in PLAN_SETS:
+                with self.subTest(name):
+                    code, out, err = self.score(path, self.write_run(*fixture_run(self.load(path), 'High')))
+                    self.assertEqual(code, 0, err)
+                    run_line = next(line for line in out.splitlines() if line.startswith('run 1:'))
+                    self.assertTrue(run_line.endswith(f'recall 100%, precision 100% ({planted} of {planted} findings)'),
+                                    run_line)
 
 
 def head_file(root, relative):

@@ -1237,6 +1237,21 @@ class SavedLaterTest(BackfillCase):
         self.assertEqual(self.home_files(), [])
         self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
 
+    def test_a_bare_file_name_matches_a_saved_path_in_the_data_folder_and_no_other_folder(self):
+        """paths.resolve_input sends a bare name that is no file in the working folder to the data folder."""
+        for name, rebuilt in (('data folder', True), ('another folder', False)):
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                saved_path = str(self.root / 'data' / 'batch.json') if rebuilt else '/elsewhere/batch.json'
+                self.session([write_call(ts(1), 'w-1', saved_path, batch_text(observed('slow-check'))),
+                              result(ts(1, second=30), 'w-1', 'written'),
+                              call(ts(2), 'a-1', apply_call('batch.json'), cwd='/w'),
+                              result(ts(3), 'a-1', saved('observe batch', saved_path))])
+                self.run_ok()
+                self.assertEqual(self.home_files() != [], rebuilt)
+                self.assertEqual('backfill: 1 failed records not rebuilt' in self.status_out(), not rebuilt)
+
     def test_a_saved_work_unit_line_in_a_result_that_shows_the_written_row_adds_no_row(self):
         """The call succeeded (`work unit:` line); a saved-later line in its output is only text."""
         self.session([call(ts(1), 'c-1', unit_add()),

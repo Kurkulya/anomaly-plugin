@@ -739,8 +739,14 @@ class FenceCardHandoffTest(unittest.TestCase):
         """AC-23, D-18: build step 6 and review step 10."""
         for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
-                self.assert_sentence(name, (r'lens tally sum', r'saved later: lens sum', r'observe apply', r'\bnot\b'),
-                                     'no block with lens tally sum, saved later: lens sum, observe apply and not')
+                self.assert_sentence(name, (r'lens tally sum', r'observe apply is not run after a saved later: lens sum line'),
+                                     'no block with lens tally sum and observe apply is not run after a saved later: lens sum line')
+
+    def test_measure_says_a_read_only_home_skip_line_is_no_failure_and_is_not_run_again(self):
+        """D-9, Restates (calm-writes ticket 05): the measure skill says that a skip line for a read-only home is no
+        failure, and that the command is not run again."""
+        self.assert_sentence('skills/measure/SKILL.md', (r'home is read-only', r'no failure', r'do not run it again'),
+                             'no block with home is read-only, no failure and do not run it again')
 
     def test_build_and_review_stop_and_ask_for_any_other_close_failure(self):
         for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):

@@ -722,12 +722,29 @@ class FenceCardHandoffTest(unittest.TestCase):
         self.assert_sentence('skills/build/UI-CHECK.md', (r'\bbuild passes you\b', r'fence card', r'\btext\b', r'never saved'),
                              'no sentence with build passes you, the fence card, text and never saved')
 
-    def test_build_and_review_defer_a_close_stopped_only_by_a_denied_write_and_stop_for_any_other_failure(self):
-        """AC-28, D-30 (ticket 07): each skill has one sentence for the deferral line and one for the kept stop."""
+    def test_build_and_review_hold_no_deferred_to_backfill_rule(self):
+        """AC-20, D-9 (calm-writes ticket 05): the old deferral rule is gone from both skills."""
         for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
             with self.subTest(name=name):
-                self.assert_sentence(name, (r'denied write', r'errno 1\|13\|30', r'print once', r'record deferred to backfill: <bundle>', r'go on'),
-                                     'no sentence with a denied write, the errno line, print once, the deferral line and go on')
+                self.assertNotIn('record deferred to backfill', ' '.join(self.sentences(name)))
+
+    def test_each_skill_and_brief_says_a_saved_later_line_is_no_failure_and_the_command_is_never_run_again_outside_the_sandbox(self):
+        """AC-20, D-9: one block of each of the four files."""
+        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md', 'skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
+            with self.subTest(name=name):
+                self.assert_sentence(name, (r'saved later:', r'no failure', r'never run again', r'outside the sandbox'),
+                                     'no block with saved later:, no failure, never run again and outside the sandbox')
+
+    def test_the_block_that_runs_lens_tally_sum_runs_no_observe_apply_after_a_saved_later_lens_sum_line(self):
+        """AC-23, D-18: build step 6 and review step 10."""
+        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(name=name):
+                self.assert_sentence(name, (r'lens tally sum', r'saved later: lens sum', r'observe apply', r'\bnot\b'),
+                                     'no block with lens tally sum, saved later: lens sum, observe apply and not')
+
+    def test_build_and_review_stop_and_ask_for_any_other_close_failure(self):
+        for name in ('skills/build/SKILL.md', 'skills/review/SKILL.md'):
+            with self.subTest(name=name):
                 self.assert_sentence(name, (r'any other close failure', r'stop and ask'),
                                      'no sentence with any other close failure and stop and ask')
 
@@ -763,11 +780,12 @@ class BlockedStopTest(unittest.TestCase):
             with self.subTest(file=name):
                 self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
 
-    def test_a_close_bundle_stopped_only_by_a_denied_write_is_no_stop(self):
+    def test_the_blocked_line_of_the_briefs_has_no_close_bundle_exception(self):
+        """AC-20, D-9 (calm-writes ticket 05): the blocked rule stays, its denied-write clause goes."""
         for name in ('skills/build/BRIEFS.md', 'skills/review/BRIEFS.md'):
             with self.subTest(file=name):
-                self.assert_sentence(name, (*self.BLOCKED, r'except a close bundle stopped only by a denied write', r'no stop'),
-                                     'no sentence with the blocked rule and the close-bundle exception')
+                self.assert_sentence(name, self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')
+                self.assertNotIn('except a close bundle stopped only by a denied write', ' '.join(self.sentences(name)))
 
     def test_the_survey_agent_returns_the_blocked_line_with_the_work_state_and_no_other_route(self):
         self.assert_sentence('agents/survey.md', self.BLOCKED, 'no sentence with the blocked rule, the blocked line, the work state and no other route')

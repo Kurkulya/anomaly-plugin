@@ -610,15 +610,19 @@ def work_unit_record(feature, stage, session, day, *, started=None, ended=None, 
     return record
 
 
+def work_units_path(home):
+    return Path(home) / WORK_UNITS_FILE
+
+
 def append_work_unit(home, record):
     """Add the line to home's work-units file and return that file's path (for the commit)."""
-    path = Path(home) / WORK_UNITS_FILE
+    path = work_units_path(home)
     append_line(path, record)
     return path
 
 
 def load_work_units(home):
-    return load_lines(Path(home) / WORK_UNITS_FILE)
+    return load_lines(work_units_path(home))
 
 
 def session_kind_record(session_id, kind, set_on):

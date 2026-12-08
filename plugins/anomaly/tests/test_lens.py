@@ -9,9 +9,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import cli, lens, records
-from tests.fixtures import NOW, SID, assert_cli_error, run_cli, write_text
+from tests.fixtures import NOW, SID, assert_cli_error, denied_writes, run_cli, write_text
 
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
 TODAY = NOW.date().isoformat()
@@ -274,6 +275,116 @@ class AddTest(LensCase):
         self.assertEqual(self.tally_path.read_bytes(), before)
         assert_cli_error(self, self.add_items('code:3:1', extra=('--revised', '1')), '--item', '--revised')
         self.assertEqual(self.tally_path.read_bytes(), before)
+
+
+class DeniedAddTest(LensCase):
+    """The calm route of `lens tally add` under a denied data folder (calm-writes ticket 01, D-1, D-10, D-14)."""
+    SAVED = 'saved later: lens tally '
+
+    def saved_lines(self, out):
+        return [line for line in out.splitlines() if line.startswith('saved later: ')]
+
+    def test_a_denied_data_write_prints_one_saved_later_line_per_lens_and_writes_nothing(self):
+        """AC-2: errno 1, 13 and 30."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.data, number=number):
+                code, out, err = self.add_items('code:3:1', 'feature:2:0:1')
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertNotIn('[Errno', out)
+                saved = self.saved_lines(out)
+                self.assertEqual(len(saved), 2, out)
+                self.assertTrue(all(line.startswith(self.SAVED) for line in saved), saved)
+                rows = [json.loads(line[len(self.SAVED):]) for line in saved]
+                self.assertEqual(rows, [dict(session=SID, lens='code', accepted=3, rejected=1),
+                                        dict(session=SID, lens='feature', accepted=2, rejected=0, revised=1)])
+                self.assertFalse(self.tally_path.exists())
+
+    def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: errno 2 is not a denied write."""
+        with denied_writes(self.data, number=2):
+            code, out, err = self.add_items('code:3:1')
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_every_oserror_on_win32_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7 (D-10): Windows has no sandbox."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.data, number=number, platform='win32'):
+                code, out, err = self.add_items('code:3:1')
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertEqual(self.saved_lines(out), [])
+
+    def test_an_invalid_batch_under_a_denied_data_folder_keeps_the_refusal_and_prints_no_saved_later_line(self):
+        """AC-8: one bad item among valid ones refuses the whole call."""
+        with denied_writes(self.data):
+            result = self.add_items('code:3:1', 'naming:1:0')
+            assert_cli_error(self, result, 'known lens')
+            self.assertEqual(self.saved_lines(result[1]), [])
+
+
+class DeniedSumTest(LensCase):
+    """The calm route of `lens tally sum` under a denied data folder (calm-writes ticket 02, D-1, D-10, D-17)."""
+
+    def saved_lines(self, out):
+        return [line for line in out.splitlines() if line.startswith('saved later: ')]
+
+    def assert_saved_later(self, result):
+        code, out, err = result
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('[Errno', out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: lens sum {SID}'])
+        self.assertFalse((self.data / f'lens-batch-{SID}.json').exists())
+        self.assertEqual([path.name for path in self.data.glob('*') if path.name != 'lens-tally.jsonl'], [])
+
+    def test_a_denied_data_folder_prints_the_saved_later_line_and_writes_no_batch(self):
+        """AC-3: the line holds the bare session id, not JSON-quoted."""
+        self.add_ok('code', 3, 1)
+        with denied_writes(self.data):
+            self.assert_saved_later(self.sum())
+
+    def test_a_denied_data_folder_with_no_tally_line_of_the_session_still_prints_the_saved_later_line(self):
+        """AC-3 (D-17): the probe runs before the empty check, so no `no lens runs` refusal."""
+        self.add_ok('code', 3, 1, session=OTHER_SID)
+        with denied_writes(self.data):
+            self.assert_saved_later(self.sum())
+
+    def test_a_denied_batch_write_after_the_probe_prints_the_saved_later_line(self):
+        """AC-3: errno 1, 13 and 30 on the write itself (the probe passes)."""
+        self.add_ok('code', 3, 1)
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.data, number=number, probe=False), \
+                    mock.patch('anomaly_loop.files.write_text', side_effect=OSError(number, 'denied')):
+                self.assert_saved_later(self.sum())
+
+    def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: errno 2 on the batch write."""
+        self.add_ok('code', 3, 1)
+        with mock.patch('anomaly_loop.files.write_text', side_effect=OSError(2, 'missing')):
+            code, out, err = self.sum()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_every_oserror_on_win32_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7 (D-10): Windows has no sandbox."""
+        self.add_ok('code', 3, 1)
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.data, number=number, platform='win32'), \
+                    mock.patch('anomaly_loop.files.write_text', side_effect=OSError(number, 'denied')):
+                code, out, err = self.sum()
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertEqual(self.saved_lines(out), [])
+
+    def test_invalid_arguments_under_a_denied_data_folder_keep_the_refusal_and_print_no_saved_later_line(self):
+        """AC-8: no session."""
+        self.add_ok('code', 3, 1)
+        with denied_writes(self.data):
+            result = run_cli('lens', 'tally', 'sum', *self.options(), environ={})
+        assert_cli_error(self, result, 'session')
+        self.assertEqual(self.saved_lines(result[1]), [])
 
 
 class SumTest(LensCase):

@@ -13,10 +13,11 @@ Backward-compatible Claude transcript helpers (`summarize_session`, `list_sessio
 `normalize_shape`, `redact`, `MAX_TRIGRAMS`, etc.) are re-exported from
 `anomaly_loop.hosts.claude.transcript`.
 """
+import contextlib
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import constants, hosts, paths, profile
+from . import constants, denied, hosts, paths, profile
 from .constants import METRICS_FILE, METRICS_LOCK_FILE, PROMPT_CACHE_DAYS, PROMPT_CACHE_FILE, STATE_FILE
 from .files import dump, file_lock, load_lines, write_lines
 from .hosts.claude.transcript import (
@@ -286,7 +287,17 @@ def run_measure(args, environ):
         raise paths.PathError(f'transcript folder not found: {projects}')
     out_path = home / METRICS_FILE
     lock_path = home / METRICS_LOCK_FILE
-    with file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS, constants.METRICS_LOCK_STALE_SECONDS) as held:
+    with contextlib.ExitStack() as stack:
+        try:   # the calm route covers the home only: the probe and the lock, not the scan
+            denied.require_writable([out_path, lock_path])
+            held = stack.enter_context(file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
+                                                 constants.METRICS_LOCK_STALE_SECONDS))
+        except OSError as error:
+            if not denied.is_sandbox_denied(error):
+                raise
+            if not args.quiet:
+                print('measure: skipped, home is read-only; the session-start hook measures')
+            return 0
         if held:
             result = scan(projects=projects, out_path=out_path, state_path=data / STATE_FILE,
                           cache_path=data / PROMPT_CACHE_FILE, full=args.full,

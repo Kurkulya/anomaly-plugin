@@ -142,9 +142,15 @@ def run_nudge(args, environ):
     failed_line = None
     if host.hooks is None or host.hooks.keeps_backfill_line(stdin_text):   # ADR-0073
         try:
-            failed_line = backfill.nudge_text(backfill.load_status(home))
+            status = backfill.load_status(home)
+            failed_line = backfill.nudge_text(status)
         except OSError:
             failed_line = None
+        if failed_line:
+            try:
+                backfill.mark_shown(home, status)
+            except OSError:   # the line shows again at the next start
+                pass
     notice = None
     home_exported = host.hooks is not None and host.hooks.session_env(environ)   # read by the upgrade notice (ADR-0071, D-23)
     if host.hooks is not None:

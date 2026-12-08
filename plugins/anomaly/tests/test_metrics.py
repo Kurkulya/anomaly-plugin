@@ -1,9 +1,11 @@
 import json
+import os
 import re
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import constants, metrics
 from tests.fixtures import SID, TICKET_KEY, assistant, result, run_cli, ts, user, write_jsonl
@@ -415,6 +417,83 @@ class MeasureLockTest(Base):
         code, out, err, before, after = self.held_run('--quiet')
         self.assertEqual((code, out, err), (0, '', ''))
         self.assertEqual(after, before)
+
+
+class MeasureDeniedHomeTest(Base):
+    """`measure` with a read-only home (calm-writes ticket 02, D-4, D-10): it skips with one line and exits 0."""
+    SKIP = 'measure: skipped, home is read-only; the session-start hook measures'
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.root / 'home'
+        self.home.mkdir()
+        self.session([assistant(ts(0), 'm1')])
+        os.chmod(self.home, 0o555)
+        if os.access(self.home, os.W_OK):
+            os.chmod(self.home, 0o755)
+            self.tmp.cleanup()
+            self.skipTest('this system lets a read-only folder be written')
+
+    def tearDown(self):
+        os.chmod(self.home, 0o755)
+        super().tearDown()
+
+    def measure(self, *extra):
+        return run_cli('measure', '--home', str(self.home), '--data', str(self.root / 'data'),
+                       '--projects', str(self.projects), *extra)
+
+    def test_a_denied_home_prints_the_skip_line_exits_0_and_writes_nothing(self):
+        """AC-6"""
+        code, out, err = self.measure()
+        self.assertEqual((code, out.splitlines(), err), (0, [self.SKIP], ''))
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertFalse((self.root / 'data').exists())
+
+    def test_errno_1_13_and_30_from_the_lock_print_the_skip_line_and_exit_0(self):
+        """AC-6 (D-4): the home is denied at the lock."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), \
+                    mock.patch('anomaly_loop.metrics.file_lock', side_effect=OSError(number, 'denied')):
+                code, out, err = self.measure()
+                self.assertEqual((code, out.splitlines(), err), (0, [self.SKIP], ''))
+
+    def test_a_denied_read_inside_the_scan_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: the calm route covers the home only; a denied scan is not a read-only home."""
+        os.chmod(self.home, 0o755)
+        with mock.patch('anomaly_loop.metrics.scan', side_effect=PermissionError(13, 'denied')):
+            code, out, err = self.measure()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('skipped', out)
+
+    def test_quiet_prints_no_skip_line_for_a_denied_home(self):
+        """AC-6 (amended 2026-12-07): --quiet prints nothing under a denied home."""
+        code, out, err = self.measure('--quiet')
+        self.assertEqual((code, out, err), (0, '', ''))
+
+    def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: errno 2 from the lock."""
+        with mock.patch('anomaly_loop.metrics.file_lock', side_effect=OSError(2, 'missing')):
+            code, out, err = run_cli('measure', '--home', str(self.root / 'other-home'),
+                                     '--data', str(self.root / 'data'), '--projects', str(self.projects))
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('skipped', out)
+
+    def test_every_oserror_on_win32_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7 (D-10): Windows has no sandbox."""
+        with mock.patch('sys.platform', 'win32'):
+            code, out, err = self.measure()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertNotIn('skipped', out)
+
+    def test_invalid_arguments_under_a_denied_home_keep_the_refusal_and_print_no_skip_line(self):
+        """AC-8: a missing transcript folder."""
+        missing = self.root / 'no-such-projects'
+        code, out, err = run_cli('measure', '--home', str(self.home), '--data', str(self.root / 'data'),
+                                 '--projects', str(missing))
+        self.assertEqual((code, out, err), (2, '', f'anomaly: transcript folder not found: {missing}\n'))
 
 
 class SummarizeRowsTest(unittest.TestCase):

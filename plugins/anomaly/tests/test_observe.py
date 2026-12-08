@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -8,9 +9,9 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, constants, observe, records
-from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, observed, run_cli, write_anomaly_text, write_batch,
-                            write_experiment_anomaly, write_text)
+from anomaly_loop import addenda, constants, observe, preflight, records
+from tests.fixtures import (NOW, SID, GitFixture, anomaly_text, denied_writes, observed, run_cli, write_anomaly_text,
+                            write_batch, write_experiment_anomaly, write_text)
 
 TODAY = NOW.date().isoformat()
 OTHER_SID = '22222222-aaaa-bbbb-cccc-000000000002'
@@ -587,6 +588,148 @@ class ListTest(ObserveCase):
         line = next(line for line in out.splitlines() if line.startswith('open-one'))
         self.assertNotIn('Second paragraph', line)
         self.assertLess(len(line), 300)
+
+
+class DeniedApplyTest(ObserveCase):
+    """The calm route of `observe apply` under a denied home (calm-writes ticket 02, D-1, D-3, D-10)."""
+
+    def saved_lines(self, out):
+        return [line for line in out.splitlines() if line.startswith('saved later: ')]
+
+    def apply_full(self):
+        return self.apply(observed(), lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)],
+                          kind=dict(session=SID, kind='build'))
+
+    def written(self):
+        return sorted(path.name for path in self.home.rglob('*')) if self.home.exists() else []
+
+    def test_a_denied_home_prints_the_saved_later_line_with_the_batch_path_and_writes_no_file(self):
+        """AC-4 (D-1): the path is printed bare, not JSON-quoted."""
+        with denied_writes(self.home):
+            code, out, err = self.apply_full()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('[Errno', out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+        self.assertEqual(self.written(), [])
+
+    def test_a_home_below_a_regular_file_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: the probe fails with errno 20 (not a denial), so it is no saved-later line."""
+        write_batch(self.batch_path, sightings=[observed()])
+        blocker = self.root / 'a-file'
+        blocker.write_text('x')
+        code, out, err = run_cli('observe', 'apply', '--home', str(blocker / 'home'),
+                                 '--file', str(self.batch_path), now=NOW)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_every_target_is_probed_before_the_first_write_so_no_half_batch_is_written(self):
+        """AC-4 (D-3): only the home folder itself is denied (the index, the lens and kind files); the anomaly
+        folder below it is writable, and it is not written either."""
+        real = preflight.writable
+        with mock.patch('anomaly_loop.preflight.writable',
+                        lambda folder, kind='folder', strict=False: Path(folder) != self.home and real(folder, kind, strict)):
+            code, out, err = self.apply_full()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+        self.assertEqual(self.written(), [])
+
+    def test_a_denied_first_write_after_the_probe_exits_2_with_no_saved_later_line(self):
+        """AC-4 (D-3 Amended): errno 1, 13 and 30 on the first write the batch makes (the probe passes) keep the
+        `anomaly: [Errno N]` line and exit 2, so backfill never replays a half batch."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), \
+                    mock.patch('anomaly_loop.records.write_anomaly', side_effect=OSError(number, 'denied')):
+                code, out, err = self.apply_full()
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith(f'anomaly: [Errno {number}]'), err)
+                self.assertEqual(self.saved_lines(out), [])
+
+    def test_a_batch_from_standard_input_has_no_path_to_save_so_the_denied_write_exits_2(self):
+        """AC-4: `--file -` leaves nothing to run later; the error goes on to the `anomaly:` line."""
+        text = json.dumps(dict(sightings=[observed()]))
+        with mock.patch('sys.stdin', io.TextIOWrapper(io.BytesIO(text.encode()))), denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', '-', now=NOW)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+        self.assertEqual(self.written(), [])
+
+    def test_the_saved_later_line_names_the_resolved_path_of_a_bare_file_name(self):
+        """AC-4: a bare name found in the data folder is printed as that folder's path."""
+        write_batch(self.batch_path, sightings=[observed()])
+        with denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--data', str(self.batch_path.parent),
+                                     '--file', self.batch_path.name, now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path}'])
+
+    def test_the_saved_later_line_names_the_absolute_path_of_a_relative_file(self):
+        """AC-4: a relative --file value is printed as the absolute path, whatever the current folder."""
+        write_batch(self.batch_path, sightings=[observed()])
+        before = os.getcwd()
+        os.chdir(self.batch_path.parent)
+        try:
+            with denied_writes(self.home):
+                code, out, err = run_cli('observe', 'apply', '--home', str(self.home),
+                                         '--file', os.path.join('.', self.batch_path.name), now=NOW)
+        finally:
+            os.chdir(before)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {os.path.abspath(self.batch_path)}'])
+
+    @unittest.skipIf(sys.platform == 'win32', 'a symlink needs rights on Windows')
+    def test_the_saved_later_line_keeps_a_symlinked_folder_as_written(self):
+        """AC-4: backfill finds the batch by the path of the Write, so the line must not follow the link."""
+        write_batch(self.batch_path, sightings=[observed()])
+        link = self.root / 'link'
+        link.symlink_to(self.batch_path.parent)
+        with denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home),
+                                     '--file', str(link / self.batch_path.name), now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {link / self.batch_path.name}'])
+
+    @unittest.skipIf(sys.platform == 'win32', 'a file name cannot hold a newline on Windows')
+    def test_a_batch_path_with_a_newline_cannot_be_one_line_so_the_denied_write_exits_2(self):
+        """AC-4: the saved-later line stays one line; a path that would break it keeps the `anomaly:` exit 2."""
+        self.batch_path = self.root / 'data' / 'ba\ntch.json'
+        with denied_writes(self.home):
+            code, out, err = self.apply_full()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: errno 2 on an anomaly write."""
+        with mock.patch('anomaly_loop.records.write_anomaly', side_effect=OSError(2, 'missing')):
+            code, out, err = self.apply_full()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_every_oserror_on_win32_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7 (D-10): Windows has no sandbox."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.home, number=number, platform='win32'):
+                code, out, err = self.apply_full()
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertEqual(self.saved_lines(out), [])
+                self.assertEqual(self.written(), [])
+
+    def test_an_invalid_batch_or_a_missing_file_under_a_denied_home_keeps_the_refusal_and_prints_no_saved_later_line(self):
+        """AC-8: the batch is checked before the probe."""
+        with denied_writes(self.home):
+            code, out, err = self.apply(observed('a-first'), observed('no-fix', fix=''))
+            self.assertEqual(code, 2, (out, err))
+            self.assertTrue(err.startswith('anomaly: ') and 'no-fix' in err, err)
+            self.assertEqual(self.saved_lines(out), [])
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home),
+                                     '--file', str(self.root / 'no-such-batch.json'), now=NOW)
+            self.assertEqual(code, 2, (out, err))
+            self.assertTrue(err.startswith('anomaly: '), err)
+            self.assertEqual(self.saved_lines(out), [])
 
 
 class SaveAnomaliesTest(unittest.TestCase):

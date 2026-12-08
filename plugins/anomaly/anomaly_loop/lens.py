@@ -33,7 +33,7 @@ one of the known lenses (allowed_names): each core reviewer under its short name
 """
 import argparse
 
-from . import files, paths, ports, privacy, records
+from . import denied, files, paths, ports, privacy, records
 from .constants import LENS_BATCH_FILE, LENS_TALLY_FILE
 from .files import RecordError
 
@@ -202,7 +202,11 @@ def run_add(args, environ):
     session = records.require_session(LABEL, args.session, environ)
     lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
     data = data_folder(args, environ)
-    append_tally(data, lines)
+    try:
+        append_tally(data, lines)
+    except OSError as error:
+        denied.saved_later(error, denied.SAVED_LENS_TALLY, lines)
+        return 0
     for text in said:
         print(text)
     return 0
@@ -212,11 +216,20 @@ def run_sum(args, environ):
     session = records.require_session(LABEL, args.session, environ)
     check_names(session)
     data = data_folder(args, environ)
+    path = data / LENS_BATCH_FILE.format(session=session)
+    try:
+        denied.require_writable([path])   # before the empty check: a denied folder holds no tally line of the session
+    except OSError as error:
+        denied.saved_later(error, denied.SAVED_LENS_SUM, [session])
+        return 0
     lenses = sum_runs(files.load_lines(data / LENS_TALLY_FILE), session)
     if not lenses:
         raise RecordError(f'no lens runs for session {session} in {data / LENS_TALLY_FILE}: '
                           'run lens tally add after each review run')
-    path = data / LENS_BATCH_FILE.format(session=session)
-    files.write_text(path, files.dump({'lenses': lenses}) + '\n')
+    try:
+        files.write_text(path, files.dump({'lenses': lenses}) + '\n')
+    except OSError as error:
+        denied.saved_later(error, denied.SAVED_LENS_SUM, [session])
+        return 0
     print(path)
     return 0

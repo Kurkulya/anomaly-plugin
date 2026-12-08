@@ -639,7 +639,8 @@ read as `claude`. Every row must carry the 6 mandatory core fields (`host`, `ses
 `last_ts`, `wall_min`, `active_min`); malformed rows missing any core field are dropped on scan,
 and unobserved host capabilities are written as `None` (never `0` or `{}`). Nothing goes to a
 model, and a row holds only counts, normalized shapes and identifiers, never the text of your work.
-On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:278`](../plugins/anomaly/anomaly_loop/metrics.py#L278)).
+On a host without a transcript importer (`antigravity`, `codex`, `generic`), `measure` skips cleanly and reports that the host lacks a transcript importer (silent with `--quiet`; [`metrics.py:283`](../plugins/anomaly/anomaly_loop/metrics.py#L283), inside `run_measure`, [`metrics.py:275`](../plugins/anomaly/anomaly_loop/metrics.py#L275)).
+Under a denied home it skips too and prints `measure: skipped, home is read-only; the session-start hook measures` (nothing with `--quiet`; [`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)); the skill reports it as no failure.
 The scan is incremental; `measure --full` rereads everything (also needed after `ticket_key`
 changes). The skill is `anomaly:measure`; run it first on hosts with an importer, because the
 digest and `calibrate` read these rows (`calibrate` runs it for you).
@@ -739,10 +740,14 @@ without the fields add 0, and the line is left out when both sums are 0.
 python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <dir>] [--quiet] [--status]
 ```
 
-Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `review close` or
-`observe apply` call fails and its record is lost. `backfill` rebuilds those records from the
+Under a Bash sandbox, home or the data folder is read-only, so a `worklog add`, `build close`, `review close`, `lens tally add`, `lens tally sum` or
+`observe apply` call cannot write its record: it prints a `saved later:` line and exits 0 (see Denied writes), or, in a session from before that, fails with `anomaly: [Errno N]`. `backfill` rebuilds those records from the
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
-`call` id) and each denied observe batch. The plugin runs it with `measure` at session start and
+`call` id) and each denied observe batch. It matches a call by two rules: the old one, the
+last `anomaly:` line of a failed result is `anomaly: [Errno N]` (it stays for older sessions, and it completes an
+`observe apply` batch whose write was denied after the probe); the new one, a `saved later:` line, which counts only when the
+same Bash command holds the matching call (`worklog add`, `build close` or `review close` for `work unit`; `lens tally add` or a close bundle for
+`lens tally`; `lens tally sum` for `lens sum`; `observe apply` for `observe batch`). A call both rules match is rebuilt once. A saved line is checked against its call: a `work unit` row must have the feature, stage, ticket and session of the call, an `observe batch` path must be the call's own `--file` (a bare file name also takes its path in the data folder), and a `lens sum` session must pass the name check and have tally runs; a line that fails is a failed record, and a result that shows the written row (`work unit:`) is not read for `work unit` lines. A batch with no earlier Write is rebuilt from the session's tally lines when its path is the lens batch file of the data folder (the one `lens tally sum` wrote); any other path with no Write is a failed record. Two known limits of the new rule: the saved `work unit` lines are numbered in line order, not matched to their calls, and all the `lens tally` lines of one Bash command go to its first tally call. The plugin runs it with `measure` at session start and
 resume, neither waiting for the other (see The weekly nudge for the hook groups). What counts as a denied call, which fields a
 row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged since the last good run (their sizes and mtimes are kept in the data folder, never committed) are in the docstring of
 [`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py). That module holds the Claude logic (transcript reading, row rebuild) and returns its lines as data; the command module `plugins/anomaly/anomaly_loop/backfill.py` keeps the arguments and all the printing. The reasons are in
@@ -750,7 +755,7 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id.
+in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:989`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L989)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L992)) and shows the failed line, so those rows are never shown as saved.
 
 ### observe
 
@@ -1015,9 +1020,12 @@ has a score of 4 or more, or an experiment is due (a batch experiment counts onc
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
-(the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit, or `anomaly: backfill found <m> failed
-records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`) while there are any;
-nothing when no record failed. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
+(the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
+records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L750));
+nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L768), which the nudge calls in its own `try` ([`nudge.py:151`](../plugins/anomaly/anomaly_loop/nudge.py#L151)):
+it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
 On a host with hooks it then adds the upgrade notice, once per new version: it reads the last seen version in
@@ -3083,6 +3091,17 @@ a command line that holds a character a person could not paste safely. The line 
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
+The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
+
+| Command | The line |
+| --- | --- |
+| `worklog add` (and the bundle step) | `saved later: work unit <record JSON>` |
+| `lens tally add` (and the bundle step) | `saved later: lens tally <line JSON>`, one line per tally line |
+| `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
+| `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
+
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later. An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
+
 ## Bundle commands
 
 ```
@@ -3108,7 +3127,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
-raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. If only a denied write (a line `anomaly: [Errno 1|13|30]`, the set of `denied.py` `DENIED_ERRNOS`) at `worklog add` or `lens tally add` stopped it, the skill prints once `record deferred to backfill: <bundle>` and goes on; after any other failure, a denied write at `ticket result` or `ticket reviewed` too, it stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
+raises an error counts as exit 2, with the same `anomaly: <message>` line as when it runs alone. A `build close` or `review close` that stopped after a step that writes is not run again. A denied write at `worklog add` or `lens tally add` no longer stops a bundle: the step prints its `saved later:` line and exits 0 (see Denied writes, [ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md)), the skill counts that line as no failure and never runs the command again outside the sandbox. After any other failure, a denied write at `ticket result` or `ticket reviewed` too (a line `anomaly: [Errno N]`), the skill stops and asks (build's [Close](../plugins/anomaly/skills/build/SKILL.md), review's [step 8](../plugins/anomaly/skills/review/SKILL.md)).
 `ticket result`'s options reach it as given. `build start`, `build close`, `review start` and
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls

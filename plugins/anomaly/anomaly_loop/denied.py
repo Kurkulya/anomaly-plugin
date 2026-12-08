@@ -1,18 +1,23 @@
 """The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
-exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
-On POSIX the line starts with `cd <quoted current folder> && `. Any other OSError, and every OSError on native Windows
-(no sandbox there), keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
+exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more. A calm
+command (saved_later, ADR-0076) prints a `saved later: <kind> <record>` line instead, which backfill rebuilds; exit 0.
+Any other OSError, and every OSError on native Windows (no sandbox there), keeps the `anomaly: <message>` line and exit 2."""
 import errno
 import os
 import shlex
 import sys
 from pathlib import Path
 
-from . import preflight
+from . import files, preflight
 
 DENIED_ERRNOS = (errno.EPERM, errno.EACCES, errno.EROFS)   # 1, 13, 30: Linux sandbox writes fail with EROFS, which PermissionError does not cover
 ENTRY = Path(__file__).resolve().parent.parent / 'scripts' / 'anomaly.py'
 PREFIX = 'run in your own terminal: '
+SAVED_LATER = 'saved later: '
+SAVED_WORK_UNIT = 'work unit'   # the kinds of saved-later line: the writers pass them, backfill reads them
+SAVED_LENS_TALLY = 'lens tally'
+SAVED_LENS_SUM = 'lens sum'
+SAVED_OBSERVE_BATCH = 'observe batch'
 
 
 def is_denied(error):
@@ -23,13 +28,32 @@ def is_sandbox_denied(error):
     return sys.platform != 'win32' and is_denied(error)
 
 
+def saved_later(error, kind, records):
+    """Answer the denied record write `error` of a calm command: print one `saved later: <kind> <record JSON>` line
+    per record of `records` (the records the command built and checked; none of them was written) and return, so the
+    command exits 0. A record that is a str (a session id, a file path) is printed as it is, not JSON-quoted. An
+    error that is not a sandbox denial is raised again, and so is one for a str record that holds a newline (it
+    would break the one-line shape)."""
+    if not is_sandbox_denied(error) or any(isinstance(record, str) and '\n' in record for record in records):
+        raise error
+    for record in records:
+        print(f'{SAVED_LATER}{kind} {record if isinstance(record, str) else files.dump(record)}')
+
+
 def require_writable(targets):
     """Probe the folder of every path in `targets` (preflight.writable, the owner of the write probe) before a
     command writes the first one; a denied folder raises the EACCES that `routed` answers with the terminal line, so a
-    command that writes several files writes none of them. A target that already exists must also be writable
-    itself (os.access)."""
+    command that writes several files writes none of them. A probe error that is not a denial (not errno 1, 13 or 30)
+    keeps its own errno (strict); a denied probe, or a probe answer of False, raises EACCES naming the target. A
+    target that already exists must also be writable itself (os.access)."""
     for target in targets:
-        if not preflight.writable(Path(target).parent) or (Path(target).exists() and not os.access(target, os.W_OK)):
+        try:
+            probed = preflight.writable(Path(target).parent, strict=True)
+        except OSError as error:
+            if is_denied(error):
+                raise PermissionError(errno.EACCES, 'not writable', str(target)) from error
+            raise
+        if not probed or (Path(target).exists() and not os.access(target, os.W_OK)):
             raise PermissionError(errno.EACCES, 'not writable', str(target))
 
 

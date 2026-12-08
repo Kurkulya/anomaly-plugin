@@ -3015,8 +3015,9 @@ class SetupGuideDocTest(unittest.TestCase):
 
     def test_the_setup_guide_covers_the_sandbox_note_the_setup_skill_and_the_claude_md_lines(self):
         sentences = self.sentences('docs/setup.md')
-        assert_one_sentence(self, sentences, [r'sandbox\.filesystem\.allowWrite', r'\bhome folder\b', r'settings\.json'],
-                            'no setup.md sentence says to add the home folder to sandbox.filesystem.allowWrite in settings.json')
+        assert_one_sentence(self, sentences, [r'\bsaved later:', r'\bbackfill hook\b', r'\bwrites them\b'],
+                            'no setup.md sentence says the session-start backfill hook writes the saved-later records')
+        self.assertFalse([item for item in sentences if 'allowWrite' in item], 'setup.md must not advise allowWrite')
         assert_one_sentence(self, sentences, [r'\bnative Windows\b', r'\bunsandboxed\b'],
                             'no setup.md sentence says native Windows runs unsandboxed')
         assert_one_sentence(self, sentences, [r'/anomaly:setup', r'\bhome\b', r'--home', r'unfilled'],

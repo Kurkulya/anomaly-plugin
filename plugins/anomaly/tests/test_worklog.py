@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import addenda, cli, constants, privacy, worklog
-from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, metrics_row, run_cli, value_in,
+from tests.fixtures import (NOW, SID, GitFixture, assert_cli_error, denied_writes, metrics_row, run_cli, value_in,
                             write_experiment_anomaly, write_metrics_rows, write_text)
 
 TODAY = NOW.date().isoformat()
@@ -159,6 +159,73 @@ class AddTest(WorklogCase):
                 with self.subTest(key=key, value=value):
                     assert_cli_error(self, self.add(**{key: value}), key)
         self.assertFalse(self.home.exists())
+
+
+class DeniedAddTest(WorklogCase):
+    """The calm route of `worklog add` under a denied home (calm-writes ticket 01, D-1, D-10, D-14)."""
+    SAVED = 'saved later: work unit '
+
+    def saved_lines(self, out):
+        return [line for line in out.splitlines() if line.startswith('saved later: ')]
+
+    def test_a_denied_home_write_prints_one_saved_later_line_with_the_record_and_writes_nothing(self):
+        """AC-1: the home probe is denied (EACCES); the line holds the record, `doc_bytes` included with `--docs`."""
+        write_text(self.root / 'docs' / 'spec.md', 'x' * 12)
+        self.start_ok(now=EARLIER)
+        before = (self.data / 'worklog-starts.jsonl').read_bytes()
+        with denied_writes(self.home):
+            code, out, err = self.add(extra=('--docs', str(self.root / 'docs')))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('[Errno', out)
+        saved = self.saved_lines(out)
+        self.assertEqual(len(saved), 1, out)
+        self.assertTrue(saved[0].startswith(self.SAVED), saved)
+        record = json.loads(saved[0][len(self.SAVED):])
+        self.assertEqual({key: record.get(key) for key in ('feature', 'stage', 'session', 'date', 'ended',
+                                                           'doc_bytes')},
+                         dict(feature='workflow-build', stage='build', session=SID, date=TODAY, ended=ENDED,
+                              doc_bytes=12))
+        self.assertFalse(self.path.exists())
+        self.assertEqual((self.data / 'worklog-starts.jsonl').read_bytes(), before)   # no consumed marker
+
+    def test_a_record_write_denied_after_the_probe_prints_the_saved_later_line_and_keeps_the_marker(self):
+        """errno 1, 13 and 30: the probe passes, the marker is written, then the home write is denied: no `[Errno` line."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number):
+                self.start_ok(now=EARLIER)
+                with denied_writes(self.home, number=number, probe=False):
+                    code, out, err = self.add()
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertNotIn('[Errno', out)
+                self.assertEqual(len(self.saved_lines(out)), 1, out)
+                self.assertFalse(self.path.exists())
+                rows = [json.loads(line) for line in (self.data / 'worklog-starts.jsonl').read_text(encoding='utf-8').splitlines()]
+                self.assertIn('consumed', rows[-1])
+
+    def test_another_errno_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7: errno 2 is not a denied write."""
+        with denied_writes(self.home, number=2):
+            code, out, err = self.add()
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+
+    def test_every_oserror_on_win32_keeps_the_anomaly_line_and_exit_2(self):
+        """AC-7 (D-10): Windows has no sandbox."""
+        for number in (1, 13, 30):
+            with self.subTest(errno=number), denied_writes(self.home, number=number, platform='win32'):
+                code, out, err = self.add()
+                self.assertEqual(code, 2, (out, err))
+                self.assertTrue(err.startswith('anomaly: '), err)
+                self.assertEqual(self.saved_lines(out), [])
+
+    def test_invalid_arguments_under_a_denied_home_keep_the_refusal_and_print_no_saved_later_line(self):
+        """AC-8: a bad token and a `--docs` path that is not a folder."""
+        with denied_writes(self.home):
+            assert_cli_error(self, self.add(feature='two words'), 'feature')
+            result = self.add(extra=('--docs', str(self.root / 'missing')))
+            assert_cli_error(self, result, '--docs')
+            self.assertEqual(self.saved_lines(result[1]), [])
 
 
 class StartTest(WorklogCase):

@@ -2222,7 +2222,8 @@ CLAUDE_CODE_PLUGIN_DIRS=<worktree>/plugins/anomaly claude --settings '{"enabledP
 OWASP Top 10 2021 label such as `A03`, or a list of labels when more than one is right; the
 security fixture), `unverified: true` (found only
 by a finding marked unverified; the feature fixture's F-D8), `class` (the defect class, as
-text) and `what` (free text for the person reading the list; `bench score` ignores it, in a decoy too). `rule` is a match key: a finding that quotes the rule id as a whole word in its problem
+text) and `what` (free text for the person reading the list; `bench score` ignores it, in a decoy
+too). `rule` is a match key: a finding that quotes the rule id as a whole word in its problem
 or fix text matches the defect at any place. `class` is text only: `bench score` checks that it
 is text and never matches a finding on it, so a class word in a finding does not raise recall.
 The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
@@ -2230,7 +2231,8 @@ is correct code (for the plan fixture, correct text) that looks wrong: an `id` a
 `rule`. Planted defects: code 10 (3 decoys; D9, a new check
 that repeats an existing one, and D10, a check deleted with no cover, plant the test rules),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
-characterization check that mocks internals; 1 decoy), security 10 (3 decoys), docs 2 (1 decoy, an ADR claim the code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
+characterization check that mocks internals; 1 decoy), security 10 (3 decoys), docs 2 (1 decoy,
+an ADR claim the code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 

@@ -328,6 +328,8 @@ class StartTest(WorklogCase):
         self.assertIn('waiting:', conduct_out)
         self.assertIn('EnterWorktree', conduct_out)
         self.assertIn('ExitWorktree', conduct_out)
+        self.assertRegex(conduct_out, r'(?i)as a message')
+        self.assertRegex(conduct_out, r'(?i)no news')
         observe_out = '\n'.join(self.start_ok('workflow-build', 'observe', extra=('--host', 'claude')))
         self.assertNotIn('SubagentHandback', observe_out)
         self.assertNotIn('waiting:', observe_out)

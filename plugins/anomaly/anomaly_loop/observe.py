@@ -34,6 +34,7 @@ single tokens (privacy.is_identifier), so no value can add a line or a separator
 Anything refused is reworded by the writer (the skill's auto mode drops it instead), never silently altered.
 """
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -431,7 +432,7 @@ def run_apply(args, environ):
     except OSError as error:
         if source == '-':   # standard input leaves no file to run later: the error stands
             raise
-        denied.saved_later(error, denied.SAVED_OBSERVE_BATCH, [str(Path(source).resolve())])
+        denied.saved_later(error, denied.SAVED_OBSERVE_BATCH, [os.path.abspath(source)])
         return 0
     # a write denied after the probe keeps exit 2 with no saved-later line; backfill's Errno rule completes the batch
     # (a sighting already counted for the session is skipped)

@@ -676,7 +676,19 @@ class DeniedApplyTest(ObserveCase):
         finally:
             os.chdir(before)
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {self.batch_path.resolve()}'])
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {os.path.abspath(self.batch_path)}'])
+
+    @unittest.skipIf(sys.platform == 'win32', 'a symlink needs rights on Windows')
+    def test_the_saved_later_line_keeps_a_symlinked_folder_as_written(self):
+        """AC-4: backfill finds the batch by the path of the Write, so the line must not follow the link."""
+        write_batch(self.batch_path, sightings=[observed()])
+        link = self.root / 'link'
+        link.symlink_to(self.batch_path.parent)
+        with denied_writes(self.home):
+            code, out, err = run_cli('observe', 'apply', '--home', str(self.home),
+                                     '--file', str(link / self.batch_path.name), now=NOW)
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.saved_lines(out), [f'saved later: observe batch {link / self.batch_path.name}'])
 
     @unittest.skipIf(sys.platform == 'win32', 'a file name cannot hold a newline on Windows')
     def test_a_batch_path_with_a_newline_cannot_be_one_line_so_the_denied_write_exits_2(self):

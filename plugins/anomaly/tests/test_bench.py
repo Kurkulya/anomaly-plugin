@@ -74,6 +74,13 @@ class ScoreCase(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return block(out)
 
+    def run_end(self, defects, *lines, decoys=(), **extra):
+        """What the line of run 1 prints after its `false High <k>` part."""
+        code, out, err = self.score(self.write_list(defects, decoys, **extra), self.write_run(*lines))
+        self.assertEqual(code, 0, err)
+        run_line = next(line for line in out.splitlines() if line.startswith('run 1:'))
+        return re.search(r'false High \d+(.*)$', run_line).group(1)
+
     def assert_error(self, result, *fragments):
         assert_cli_error(self, result, *fragments)
 
@@ -91,7 +98,7 @@ class FoundTest(ScoreCase):
     def test_a_finding_in_the_planted_range_is_found_at_the_min_severity(self):
         result = self.scored([defect('D1')], finding('High', 'a.py', 11))
         self.assertEqual(result, {'found': '1 of 1', 'found at min severity': '1 of 1',
-                                  'missed': '0 of 1', 'false High': '0'})
+                                  'missed': '0 of 1', 'false High': '0', 'recall': '100%', 'precision': '100%'})
 
     def test_the_window_is_three_lines_on_each_side_of_the_range(self):
         window = constants.BENCH_WINDOW
@@ -213,6 +220,46 @@ class UnverifiedTest(ScoreCase):
                                  '1 of 1')
 
 
+class RecallPrecisionTest(ScoreCase):
+    TWO = [defect('D1'), defect('D2', lines=(30, 30))]
+
+    def test_a_run_line_ends_with_recall_and_precision_of_the_findings_of_medium_or_higher(self):
+        end = self.run_end(self.TWO, finding('High', 'a.py', 11), finding('Medium', 'other.py', 1))
+        self.assertEqual(end, ', recall 50%, precision 50% (1 of 2 findings)')
+
+    def test_a_low_or_a_nit_changes_neither_count_on_a_planted_defect_or_off_it(self):
+        end = self.run_end(self.TWO, finding('High', 'a.py', 11), finding('Low', 'a.py', 12),
+                           finding('Nit', 'a.py', 10), finding('Low', 'other.py', 1), finding('Nit', 'other.py', 2))
+        self.assertEqual(end, ', recall 50%, precision 100% (1 of 1 findings)')
+
+    def test_two_findings_on_one_defect_are_two_true_findings_and_one_found_defect(self):
+        end = self.run_end(self.TWO, finding('High', 'a.py', 10), finding('Medium', 'a.py', 12))
+        self.assertEqual(end, ', recall 50%, precision 100% (2 of 2 findings)')
+
+    def test_a_finding_on_a_decoy_only_or_on_nothing_is_a_false_finding(self):
+        decoy = {'id': 'X1', 'places': [{'file': 'c.py', 'lines': [30, 35]}]}
+        end = self.run_end(self.TWO, finding('High', 'a.py', 11), finding('Medium', 'c.py', 33),
+                           finding('Medium', 'z.py', 1), decoys=[decoy])
+        self.assertEqual(end, ', recall 50%, precision 33% (1 of 3 findings)')
+
+    def test_a_finding_in_the_place_of_an_unverified_defect_counts_as_true_and_the_defect_is_still_missed(self):
+        planted = [defect('F-D8', min_severity='Medium', unverified=True)]
+        code, out, err = self.score(self.write_list(planted),
+                                    self.write_run(finding('Medium', 'a.py', 11, state='observed')))
+        self.assertEqual(code, 0, err)
+        self.assertIn('run 1: found 0, found at min severity 0, missed 1 (F-D8), false High 0, '
+                      'recall 0%, precision 100% (1 of 1 findings)', out.splitlines())
+
+    def test_a_run_without_a_finding_of_medium_or_higher_has_no_precision(self):
+        end = self.run_end(self.TWO, finding('Low', 'a.py', 11), 'fine: the rest')
+        self.assertEqual(end, ', recall 0%, precision n/a (0 findings)')
+
+    def test_a_finding_that_quotes_the_class_of_a_defect_and_names_another_place_does_not_match_it(self):
+        planted = [defect('D1', **{'class': 'null-deref'})]
+        end = self.run_end(planted, finding('High', 'b.py', 5, problem='a null-deref on this path'))
+        self.assertEqual(end, ', recall 0%, precision 0% (0 of 1 findings)')
+
+
 class RuleModeTest(ScoreCase):
     RULES = [{'id': 'F-R1', 'rule': 'K02', 'min_severity': 'High'},
              {'id': 'F-R2', 'rule': 'K1', 'min_severity': 'Medium'}]
@@ -255,6 +302,12 @@ class CategoryTest(ScoreCase):
         result = self.scored(self.PLANTED, finding('Blocker', 'a.py', 11, problem='A03 Injection: SQL from a field'),
                              finding('High', 'b.py', 11, problem='A02 Cryptographic Failures: wrong label'))
         self.assertEqual((result['found'], result['category right']), ('2 of 2', '1 of 2'))
+
+    def test_the_category_line_stays_last_after_recall_and_precision(self):
+        code, out, err = self.score(self.write_list(self.PLANTED),
+                                    self.write_run(finding('Blocker', 'a.py', 11, problem='A03 Injection')))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[-3:], ['recall: 50%', 'precision: 100%', 'category right: 1 of 2'])
 
     def test_a_list_without_categories_prints_no_category_line(self):
         self.assertNotIn('category right', self.scored([defect('D1')], finding('High', 'a.py', 11)))
@@ -331,11 +384,42 @@ class MedianTest(ScoreCase):
         self.assertEqual(code, 0, err)
         lines = out.splitlines()
         self.assertEqual(lines[0], 'fixture demo: 5 planted defects, 0 decoys')
-        self.assertIn('run 1: found 2, found at min severity 2, missed 3 (D2, D3, D4), false High 0', lines)
-        self.assertIn('run 2: found 5, found at min severity 5, missed 0, false High 1', lines)
-        self.assertEqual(block(out), {'found': '3 of 5', 'found at min severity': '3 of 5',
-                                      'missed': '2 of 5', 'false High': '1'})
-        self.assertIn('median of 3 runs', lines)
+        self.assertIn('run 1: found 2, found at min severity 2, missed 3 (D2, D3, D4), false High 0, '
+                      'recall 40%, precision 100% (2 of 2 findings)', lines)
+        self.assertIn('run 2: found 5, found at min severity 5, missed 0, false High 1, '
+                      'recall 100%, precision 83% (5 of 6 findings)', lines)
+        self.assertIn('run 3: found 3, found at min severity 3, missed 2 (D3, D4), false High 2, '
+                      'recall 60%, precision 60% (3 of 5 findings)', lines)
+        self.assertEqual(lines[lines.index('median of 3 runs') + 1:],
+                         ['found: 3 of 5', 'found at min severity: 3 of 5', 'missed: 2 of 5', 'false High: 1',
+                          'recall: 60%', 'precision: 83%'])
+
+    def test_a_half_in_the_median_of_two_runs_rounds_up(self):
+        """Runs of 50% and 75% precision give 62.5%; the runs' recall of 20% and 60% gives 40%."""
+        defects = [defect(f'D{n}', file=f'f{n}.py') for n in range(5)]
+        first = self.write_run(finding('High', 'f0.py', 11), finding('High', 'other.py', 1), name='run1.txt')
+        second = self.write_run(*[finding('High', f'f{n}.py', 11) for n in range(3)],
+                                finding('High', 'other.py', 1), name='run2.txt')
+        code, out, err = self.score(self.write_list(defects, [], 'five'), first, second)
+        self.assertEqual(code, 0, err)
+        self.assertEqual((block(out)['recall'], block(out)['precision']), ('40%', '63%'))
+
+    def test_the_precision_median_skips_runs_without_a_finding_and_says_how_many_had_one(self):
+        defects = [defect('D1'), defect('D2', lines=(30, 30))]
+        runs = [self.write_run(finding('High', 'a.py', 11), name='run1.txt'),
+                self.write_run(finding('High', 'a.py', 11), finding('High', 'other.py', 1), name='run2.txt'),
+                self.write_run('fine: nothing to report', name='run3.txt')]
+        code, out, err = self.score(self.write_list(defects), *runs)
+        self.assertEqual(code, 0, err)
+        self.assertIn('run 3: found 0, found at min severity 0, missed 2 (D1, D2), false High 0, '
+                      'recall 0%, precision n/a (0 findings)', out.splitlines())
+        self.assertEqual((block(out)['recall'], block(out)['precision']), ('50%', '75% (2 of 3 runs had findings)'))
+
+    def test_no_run_with_a_finding_prints_precision_n_a(self):
+        runs = [self.write_run('fine', name='run1.txt'), self.write_run(finding('Low', 'a.py', 11), name='run2.txt')]
+        code, out, err = self.score(self.write_list([defect('D1')]), *runs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual((block(out)['recall'], block(out)['precision']), ('0%', 'n/a (0 findings)'))
 
     def test_the_median_is_not_the_mean(self):
         self.assertEqual(block(self.runs(0, 0, 5)[1])['found'], '0 of 5')
@@ -387,6 +471,13 @@ class ErrorTest(ScoreCase):
                 path = self.root / 'case.json'
                 write_text(path, json.dumps(content))
                 self.assert_error(self.score(path, self.write_run('x')), 'case.json')
+
+    def test_a_defect_class_that_is_not_text_names_the_file_and_the_defect(self):
+        for name, value in (('a number', 5), ('a list', ['null-deref'])):
+            with self.subTest(name):
+                path = self.root / 'case.json'
+                write_text(path, json.dumps({'fixture': 'demo', 'defects': [defect('D7', **{'class': value})]}))
+                self.assert_error(self.score(path, self.write_run('x')), 'case.json', 'D7')
 
     def test_a_finding_line_of_the_wrong_shape_names_the_file_and_the_line_number(self):
         run = self.write_run('fine', '- [High] a.py:11 - one dash only - fix: x - observed')
@@ -1355,7 +1446,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:992 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1022 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

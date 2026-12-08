@@ -15,7 +15,7 @@ At commit `52982409`, conduct pushes after each merge (`plugins/anomaly/skills/c
 - `USER_STOPS` gains `('outward_confirm', 'ask')`.
 - First push of a unit: show the branch and commit subjects, wait for a yes. Later pushes: no stop.
 - `mr put` and `mr ready`: show the exact title and body, wait for a yes.
-- `auto` skips every stop. A bench replay home must set it to `auto`, as for every stop (`plugins/anomaly/anomaly_loop/bench.py:645`).
+- `auto` skips every stop. A bench replay home must set it to `auto`, as for every stop (`plugins/anomaly/anomaly_loop/bench.py:674`).
 - The CLI enforces the stop too: with `outward_confirm` at `ask`, `mr put` and `mr ready` refuse (exit 2, one `anomaly:` line that names `--confirmed`) unless the call carries `--confirmed`, which ship passes only after the user's yes. A `put` that only prints and a `ready` that writes only the `Ready:` line reach no tool and need no flag. At `auto` no flag is needed.
 
 ## Why

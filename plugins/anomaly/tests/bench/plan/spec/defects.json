@@ -1,0 +1,31 @@
+{
+  "fixture": "plan spec",
+  "defects": [
+    {"id": "D1", "class": "wrong code cite", "what": "a decision says add_item merges equal names but cites a line that holds a constant, not the merge", "min_severity": "Blocker",
+     "places": [{"file": "decisions.md", "lines": [1, 1]}]},
+    {"id": "D2", "class": "unsourced tool claim", "what": "a decision says a pre-commit hook rejects long names and cites no hook, config or probe", "min_severity": "Blocker",
+     "places": [{"file": "decisions.md", "lines": [8, 8]}]},
+    {"id": "D3", "class": "vague AC", "what": "an AC says expiry handling works correctly and states no result a test can fail on", "min_severity": "Blocker",
+     "places": [{"file": "stories.md", "lines": [11, 11]}]},
+    {"id": "D4", "class": "out of scope without owner", "what": "an out of scope line names no owner", "min_severity": "High",
+     "places": [{"file": "stories.md", "lines": [32, 32]}]},
+    {"id": "D5", "class": "open question at the gate", "what": "a decision is marked Open and nobody answered it", "min_severity": "Blocker",
+     "places": [{"file": "decisions.md", "lines": [15, 15]}]},
+    {"id": "D6", "class": "scratch file cite in an ADR", "what": "the ADR draft cites a scratch file for its evidence", "min_severity": "Medium",
+     "places": [{"file": "adr/0001-expiry-window.md", "lines": [5, 5]}, {"file": "decisions.md", "lines": [29, 29]}]},
+    {"id": "D7", "class": "proof needs a device", "what": "an AC can only be proved with a barcode scanner on a tablet, which the build cannot reach", "min_severity": "Medium",
+     "places": [{"file": "stories.md", "lines": [18, 18]}]},
+    {"id": "D8", "class": "rules that clash on one case", "what": "no-date items are never expiring, yet every item added over 30 days ago is listed as expiring: an item with no date added 40 days ago gets two actions", "min_severity": "Blocker",
+     "places": [{"file": "decisions.md", "lines": [22, 22]}]},
+    {"id": "D9", "class": "wrong proof-kind tag", "what": "an AC that states report output text a test can fail on is tagged look", "min_severity": "High",
+     "places": [{"file": "stories.md", "lines": [25, 25]}]}
+  ],
+  "decoys": [
+    {"id": "X1", "what": "an out of scope decision whose owner is a TODO with an owner name and a revisit date",
+     "places": [{"file": "decisions.md", "lines": [36, 36]}]},
+    {"id": "X2", "what": "a doubt that two rules may clash and names no concrete case",
+     "places": [{"file": "stories.md", "lines": [4, 4]}]},
+    {"id": "X3", "what": "an ADR claim that cites a commit on the main line",
+     "places": [{"file": "adr/0001-expiry-window.md", "lines": [12, 12]}]}
+  ]
+}

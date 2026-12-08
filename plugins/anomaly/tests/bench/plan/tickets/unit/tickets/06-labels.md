@@ -1,0 +1,18 @@
+# 06: Shelf labels with a scan input
+Status: ready-for-agent
+Blocked by: none
+Covers: AC-7
+Tests: unit
+Key: no-ticket
+Model: implement
+
+What to build: a label for each item, with a text, a layout and a print step, and an input that decodes a scanned
+code and stores it; a label carries the mark `SOON` on an item that is due for a mark.
+Touches: pantry/label_text.py (new), pantry/label_layout.py (new), pantry/label_print.py (new), pantry/scan_input.py (new), pantry/scan_decode.py (new), pantry/scan_store.py (new), pantry/stock.py (`add_item`)
+Out of scope: the paper size of the printer.
+
+- [ ] AC-7: A label carries the mark `SOON` on each item that is due for a mark.
+Decisions:
+- D-12: A label shows the item name on its first line. Why: the shelf is read from the left. Source: user, 2026-11-03
+- D-13: A label is at most 30 characters wide. Why: the label paper is narrow. Source: user, 2026-11-03
+- D-6: An item is due for a label mark when it has fewer than 3 days left (`days_left < 3`). Why: the mark is for what is urgent. Source: user, 2026-11-03

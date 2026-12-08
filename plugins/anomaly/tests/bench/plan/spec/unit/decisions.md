@@ -8,7 +8,7 @@
 - D-8: The pre-commit hook rejects a commit that makes an item name longer than 24 characters. Why: a long name breaks the report layout.
 - D-9: The expiry date is kept as a date, not as text. Why: the days left are computed from it. Source: user, 2026-11-02
 - D-10: An item with no count is not kept. Why: an empty line is noise. Source: user, 2026-11-02
-- D-11: A list has at most 50 lines. Why: one screen is enough. Source: user, 2026-11-02
+- D-11: The stock file is read once when the program starts. Why: the list is small. Source: user, 2026-11-02
 - D-12: The report ends with a blank line. Why: the next prompt starts clean. Source: user, 2026-11-02
 - D-13: Items are kept in one file for each household. Why: one house, one list. Source: user, 2026-11-02
 - D-14: The file is plain JSON. Why: it can be read by hand. Source: user, 2026-11-02

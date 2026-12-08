@@ -2194,10 +2194,9 @@ fixture by hand and scoring what it printed with `bench score`; it needs no home
 anomaly bench score <defects.json> <findings> [<findings> [<findings>]]
 ```
 
-A fixture folder holds `base/` (the repository before the change), `change/` (the files the
-change adds or replaces; lay it over `base/` for the reviewed state) and `defects.json` (the plan
-fixture: see below). The
-feature fixture has a second set in `rules/` (a ledger `brief.md`, a `SKILL.md` and its own
+A fixture folder other than the plan fixture (see below) holds `base/` (the repository before the
+change), `change/` (the files the change adds or replaces; lay it over `base/` for the reviewed
+state) and `defects.json`. The feature fixture has a second set in `rules/` (a ledger `brief.md`, a `SKILL.md` and its own
 `defects.json`) for rules mode, and a third in `cumulative/` (its own `base/`, `change/` and
 `defects.json`: a small refactor spec with two characterization checks) for cumulative mode.
 `bench score` has no mode, so each set is scored by its own call. To run an agent, copy
@@ -2257,7 +2256,7 @@ stops the command with its file and line number, so a broken line cannot count a
 - A Blocker or High that matches no planted defect is a **false High**; a hit on a decoy counts
   and is named in the run's output.
 - **Recall** is the planted defects found, divided by all planted defects. **Precision** is the
-  share of the run's findings of Medium or higher that match a planted defect. A run line ends
+  share of the run's findings of `BENCH_FOUND_FLOOR` (Medium) or higher that match a planted defect. A run line ends
   with `, recall <R>%, precision <P>% (<t> of <n> findings)`: `n` counts the findings of Medium
   or higher, `t` counts those that match a planted defect. A Low or Nit changes neither number.
   Two findings of Medium or higher on one defect add 2 to `t` and 2 to `n`, and the defect counts

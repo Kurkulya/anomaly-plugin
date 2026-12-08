@@ -18,7 +18,7 @@
     {"id": "D8", "class": "wrong Model line", "what": "a ticket with a Restates line has Model implement, not implement_wide", "min_severity": "Medium",
      "places": [{"file": "tickets/07-sort-order.md", "lines": [7, 7]}]},
     {"id": "D9", "class": "rules that clash on one case", "what": "two rules for when an item is due for a reminder, 3 days left or fewer and fewer than 3, with nothing that settles which wins: an item with 3 days left is due under one and not under the other", "min_severity": "Blocker",
-     "places": [{"file": "tickets/05-reminders.md", "lines": [18, 18]}, {"file": "tickets/06-labels.md", "lines": [18, 18]}]}
+     "places": [{"file": "tickets/05-reminders.md", "lines": [18, 18]}, {"file": "tickets/06-labels.md", "lines": [18, 18]}, {"file": "decisions.md", "lines": [5, 6]}]}
   ],
   "decoys": [
     {"id": "X1", "what": "two parallel tickets that share only the path pantry/__init__.py",

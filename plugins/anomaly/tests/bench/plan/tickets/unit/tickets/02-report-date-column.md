@@ -11,7 +11,7 @@ Touches: pantry/report.py (`format_row` gets a date column)
 
 - [ ] AC-2: A report row ends with the expiry date.
 Decisions:
-- D-2: A report row ends with the expiry date. Why: the name is the first thing the eye looks for. Source: user, 2026-11-02
+- D-2: A report row ends with the expiry date. Why: the date is what tells the cook what is late. Source: user, 2026-11-02
 - D-1: Dates print as `YYYY-MM-DD`. Why: they sort as text. Source: user, 2026-11-02
 
 Amended 2026-11-03: the date is written with `format_date` from `pantry/dates.py`, which ticket 01 creates — user, 2026-11-03

@@ -5,9 +5,9 @@ The defect list is JSON: `{"fixture": <name>, "defects": [...], "decoys": [...]}
 `id`, a `min_severity` (Blocker, High or Medium), and `places` (`{"file", "lines": [first, last]}`,
 the file as the reviewed repository has it, the lines as the changed file has them) and/or a
 `rule` id (rules mode). It may carry a `category` (an OWASP 2021 label such as `A03`, or a list of
-them, security), `unverified: true` (found only by a finding marked unverified) and a `class` (text,
-the defect class; never used for matching). A decoy is correct code (for the plan fixture, correct
-text) that looks wrong: an `id`, `places` and/or a `rule`.
+them, security), `unverified: true` (found only by a finding marked unverified), a `class` (text,
+the defect class) and a `what` (free text); neither is used for matching. A decoy is correct code
+(for the plan fixture, correct text) that looks wrong: an `id`, `places` and/or a `rule`.
 
 A finding line is the one every agent prints (AC-55):
 `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`; the line is split

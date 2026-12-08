@@ -1064,6 +1064,28 @@ class SavedLaterTest(BackfillCase):
                 call(ts(2), 'a-1', apply_call(path)),
                 result(ts(3), 'a-1', saved('observe batch', path), is_error=is_error)]
 
+    def unshown(self):
+        stored = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+        return stored.get('unshown')
+
+    def test_the_status_unshown_counts_rows_and_batches_of_both_match_rules_not_tally_lines_and_is_added_once_per_record(self):
+        """AC-19, AC-18 (D-6, D-8): a saved-later row, an `[Errno N]` row and a batch make 3; a tally line and a
+        sum line add nothing; a second run adds nothing; a run with one new record adds 1."""
+        lens.append_tally(self.root / 'data', [self.CODE_LINE])
+        self.session([call(ts(1), 'c-1', worklog_add()), result(ts(2), 'c-1', saved('work unit', unit_record())),
+                      call(ts(3), 'c-t', self.TALLY_CALL), result(ts(4), 'c-t', saved('lens tally', self.CODE_LINE)),
+                      call(ts(5), 'c-s', self.SUM_CALL), result(ts(6), 'c-s', saved('lens sum', OTHER_SID)),
+                      call(ts(7), 'c-old', worklog_add(ticket='02')), denied(ts(8), 'c-old'),
+                      *self.applied_batch()])
+        self.run_ok()
+        self.assertEqual(self.unshown(), 3)
+        self.rerun()
+        self.assertEqual(self.unshown(), 3)
+        self.session([call(ts(1), 'c-new', worklog_add(ticket='03')),
+                      result(ts(2), 'c-new', saved('work unit', unit_record(ticket='03')))], sid=OTHER_SID)
+        self.run_ok()
+        self.assertEqual(self.unshown(), 4)
+
     def test_a_work_unit_line_gives_its_row_with_a_call_id_for_each_command_kind_and_each_is_error(self):
         """AC-9: the row has the fields of the line (started, ended and doc_bytes too) and `call`."""
         commands = (worklog_add(), f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID}',

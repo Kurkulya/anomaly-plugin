@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import constants, nudge, paths, records, upgrade
-from anomaly_loop.hosts.claude import hooks
+from anomaly_loop.hosts.claude import backfill, hooks
 from tests.fixtures import (NOW, SID, GitFixture, assistant, context, metrics_row, posix_terminal, result, run_cli,
                             ts, write_anomaly_with, write_build_skills_profile, write_jsonl, write_metrics_rows)
 
@@ -682,10 +682,46 @@ class BackfillLineTest(NudgeCase):
         self.assertEqual((code, err), (0, ''))
         return out
 
-    def test_rebuilt_rows_add_no_line(self):
-        """AC-15."""
-        self.transcript(SID)
+    SAVED = 'anomaly: backfill saved 3 records from sandboxed sessions'
+    SAVED_SESSIONS = (SID, 'bbbb0000-aaaa-bbbb-cccc-000000000002', 'cccc0000-aaaa-bbbb-cccc-000000000003')
+
+    def test_three_rebuilt_rows_print_the_saved_line_once(self):
+        """AC-16, AC-18 (D-6): the saved line, then no saved text at the next start."""
+        self.transcript(*self.SAVED_SESSIONS)
+        self.assertEqual(self.message(), self.SAVED)
         self.assertIsNone(self.message())
+
+    def test_saved_and_failed_records_print_one_line_and_the_next_start_prints_the_failed_line_alone(self):
+        """AC-17, AC-18 (D-6): both counts in one line; the saved count is shown once, the failed line keeps its rule."""
+        self.transcript(*self.SAVED_SESSIONS, 'a/b', 'c/d')
+        self.assertEqual(self.message(), f'{self.SAVED}; 2 failed records it could not rebuild — run backfill --status')
+        self.assertEqual(self.message(), self.NOT_REBUILT.format(2))
+
+    def test_a_start_while_the_backfill_lock_is_held_does_not_lose_the_saved_count(self):
+        """D-6, ticket 04 'What to build': the mark that the count was shown never overwrites a running backfill's
+        count; only the next start after the lock is released is asserted."""
+        self.transcript(*self.SAVED_SESSIONS)
+        lock = self.home / backfill.LOCK_FILE
+        lock.write_text('another run', encoding='utf-8')
+        self.run_nudge()
+        lock.unlink()
+        self.assertEqual(self.message(), self.SAVED)
+
+    def test_a_denied_mark_keeps_the_printed_saved_line_and_shows_it_again_at_the_next_start(self):
+        """D-6: a home that cannot be written for the mark leaves the line printed and the exit code 0."""
+        self.transcript(*self.SAVED_SESSIONS)
+        with mock.patch('anomaly_loop.hosts.claude.backfill.mark_shown',
+                        side_effect=OSError(30, 'Read-only file system')):
+            self.assertEqual(self.message(), self.SAVED)
+        self.assertEqual(self.message(), self.SAVED)
+
+    def test_the_saved_count_is_kept_while_the_last_run_failed_and_shows_after_a_good_run(self):
+        """D-6: the failed-run line does not mark the saved count as shown."""
+        self.transcript(*self.SAVED_SESSIONS)
+        backfill.keep_failure(self.home, OSError(5, 'Input/output error'))
+        self.assertEqual(self.message(), 'anomaly: backfill failed: Input/output error')
+        self.assertEqual(self.backfill()[0], 0)
+        self.assertEqual(self.message(), self.SAVED)
 
     def test_records_not_rebuilt_print_the_line_at_every_start_until_backfill_status_is_run(self):
         """AC-16, AC-30: the weekly marker does not limit it; the seen mark stops it; a new failure prints again."""

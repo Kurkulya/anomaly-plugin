@@ -631,7 +631,9 @@ def batch_key(projects, path, number):
 # ---------- the status in home (D-33, D-38) ----------
 
 def load_status(home):
-    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied, since}, `uncommitted` being the observe
+    """The status of home: {rebuilt, failed, seen, failure, uncommitted, applied, since, unshown}, `unshown` being the
+    count (an int) of the rebuilt records (work-unit rows and observe batches) the start message has not shown yet,
+    `uncommitted` being the observe
     files (relative to home) of a batch whose commit failed, `applied` the sorted call ids of the observe batches
     applied, `since` the ISO time (UTC) of the first run, '' before it (D-1),
     `failed` and `seen` being sorted ids (a call
@@ -639,7 +641,7 @@ def load_status(home):
     `rebuilt` and `failed` are the sums over the per-transcript state of load_stamps. A missing or damaged
     file is all zero. Any other OSError (a denied read) is raised."""
     status = {'rebuilt': 0, 'failed': [], 'seen': [], 'failure': '', 'uncommitted': [], 'applied': [],
-              'since': ''}
+              'since': '', 'unshown': 0}
     try:
         stored = json.loads((Path(home) / BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
@@ -668,14 +670,33 @@ def status_lines(status):
 
 def nudge_text(status):
     """The nudge line of the status, or None: the failure while the last run failed, else the count of the
-    failed records that are not in the seen ids, while there are any (D-34)."""
+    rebuilt records not shown yet (`unshown`) and the count of the failed records that are not in the seen ids
+    (D-34), each while there are any, in one line when both are (D-6)."""
     if status['failure']:
         return f'anomaly: backfill failed: {status["failure"]}'
     new = set(status['failed']) - set(status['seen'])
+    saved = f'anomaly: backfill saved {status["unshown"]} records from sandboxed sessions'
+    if status['unshown'] > 0 and new:
+        return f'{saved}; {len(new)} failed records it could not rebuild — run backfill --status'
+    if status['unshown'] > 0:
+        return saved
     if new:
         return (f'anomaly: backfill found {len(new)} failed records it could not rebuild '
                 '— run backfill --status')
     return None
+
+
+def mark_shown(home, status):
+    """Mark the `unshown` count of `status` as shown after nudge_text printed it: nothing when the last run failed
+    or the count is 0. Written only under the backfill lock, as run_status does, so it never overwrites a count a
+    running backfill is adding; when the lock is held nothing is written and the line shows at the next start.
+    The count is lowered by the shown value from the reloaded status, so a count added since the first read stays."""
+    if status['failure'] or status['unshown'] == 0:
+        return
+    with files.file_lock(Path(home) / LOCK_FILE, 0, constants.METRICS_LOCK_STALE_SECONDS) as held:
+        if held:
+            current = load_status(home)
+            store_status(home, {**current, 'unshown': max(0, current['unshown'] - status['unshown'])})
 
 
 def uncommitted(home, path):
@@ -864,8 +885,9 @@ def rebuild(args, environ, home, lines):
                 failures.append(line)
                 line = None
             pending = list(names) if leftover_failed else []
-            rebuilt_batches(projects, home, args.today, failures, only=changed, per=per, scanned=scanned,
-                            uncommitted_paths=pending, applied_ids=applied_ids, since=since, lines=lines)
+            applied_now, _ = rebuilt_batches(projects, home, args.today, failures, only=changed, per=per,
+                                             scanned=scanned, uncommitted_paths=pending, applied_ids=applied_ids,
+                                             since=since, lines=lines)
             rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since, lines)
             transcripts = {}
             for path, stamp in stamps.items():
@@ -877,13 +899,15 @@ def rebuild(args, environ, home, lines):
                                     'calls': sorted({item for item in entry['calls'] if isinstance(item, str)})}
             failed = sorted({item for entry in transcripts.values() for item in entry['failed']})
             reason = commit_failure_reason(failures[0]) if failures else ''
+            current = load_status(home)
             store_status(home, {'rebuilt': total_rebuilt(transcripts),
                                 'failed': failed,
-                                'seen': [item for item in failed if item in load_status(home)['seen']],
+                                'seen': [item for item in failed if item in current['seen']],
                                 'failure': reason,
                                 'uncommitted': sorted(set(pending)),
                                 'applied': sorted(set(applied_ids)),
-                                'since': since}, lines)
+                                'since': since,
+                                'unshown': current['unshown'] + len(rows) + applied_now}, lines)
             store_stamps(data, home, transcripts)
         except (RecordError, OSError) as error:
             keep_failure(home, error, lines)

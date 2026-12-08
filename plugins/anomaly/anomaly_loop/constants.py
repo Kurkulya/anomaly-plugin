@@ -84,7 +84,7 @@ PROFILE_FILE = 'profile.md'
 WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {feature, stage, session, date, ended}
                                         # plus started, doc_bytes, ticket and mode when they apply
 USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
-BACKFILL_STATUS_FILE = 'backfill-status.json'   # one {rebuilt, failed, seen, failure} object, rewritten by `backfill` only when it changes
+BACKFILL_STATUS_FILE = 'backfill-status.json'   # one {rebuilt, failed, seen, failure, unshown} object (unshown: the rebuilt records the start message has not shown yet), rewritten by `backfill` only when it changes
 PLUGIN_CODE = ('skills', 'hosts', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode

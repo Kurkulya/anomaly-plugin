@@ -2249,7 +2249,7 @@ stops the command with its file and line number, so a broken line cannot count a
 
 - A finding matches a defect when its path is the planted file (a longer path that ends with it
   also fits; backslashes and a leading `./` are normalized) and its line is within the planted
-  range plus or minus 3, or when its problem or fix text quotes the defect's `rule` id as a whole
+  range plus or minus `BENCH_WINDOW` lines (`anomaly_loop/constants.py`), or when its problem or fix text quotes the defect's `rule` id as a whole
   word (rules mode).
 - A defect is **found** when a Medium or higher finding matches it (for an `unverified` defect,
   one marked unverified), and found **at min severity** when such a finding is at least the

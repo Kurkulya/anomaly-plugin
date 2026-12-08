@@ -2201,9 +2201,9 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='audit-2026-12 AC-7: the one-of-four-hand-backs sentence names the verify wait as the one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bfour hand-backs\b', r'(?i)\bexception\b', r'(?i)\bverify\b'],
                                 'runner.md: the sentence that a run ends only with one of the four hand-backs does not name the verify wait as the exception')
-        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and hands back waiting only if the verify has not exited'):
+        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and sends or hands back waiting only if the verify has not exited'):
             assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
-                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
+                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and sends or hands back waiting after ui_check ends, only if the verify has not exited')
         with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
                                 'runner.md: the foreground rule does not name build\'s full verify as its one exception')

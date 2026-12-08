@@ -44,13 +44,19 @@ stays for sessions from before it), only when the same Bash command holds the ma
 from `worklog add`, `build close` or `review close` (a row with the fields of the line and `call`); `lens tally <line
 JSON>` from `lens tally add` or a close bundle (a tally line with `call`); `lens sum <session>`, the session bare, from
 `lens tally sum`; `observe batch <absolute path>` from `observe apply` (the last Write to that path, applied through
-the checks above). A session with a tally line or a sum line is summed as above. The calls of one Bash command are
+the checks above). A session with a tally line or a sum line is summed as above; a sum line whose session name the CLI
+would refuse, or whose session has no tally run, is a failed record (`<session>#lens`). The calls of one Bash command are
 numbered like match_call numbers them (part_id); a call both rules match is rebuilt once under one `call` id, with the
 record of the line. A line whose JSON does not parse or whose record fails the record checks is a failed record and
-writes nothing. Known limits: the `work unit` lines are numbered, not matched to their calls, so when an earlier call of
-the Bash command prints no such line (its row was written), a later line takes the earlier call's part id and bundle; all
-`lens tally` lines of one Bash command go to its first call that writes them, so two `lens tally add` calls with
-different sessions make a failed record.
+writes nothing; so is a `work unit` line whose feature, stage, ticket or session is not the call's own, and an
+`observe batch` path that is not the call's own `--file` (both made absolute with normpath, never realpath). A result
+that holds a `work unit:` line has its row written, so its `work unit` lines are not read. A batch with no earlier
+Write is rebuilt from the session's tally lines (lens.sum_runs) only when its path is the data folder's lens batch
+file (constants.LENS_BATCH_FILE); any other path with no Write is a failed record. Known limits: the `work unit`
+lines are numbered, not matched to their calls, so when an earlier call of the Bash command prints no such line (its
+row was written), a later line takes the earlier call's part id and bundle, and when any call of the command wrote its
+row (a `work unit:` line) a saved line of another call is not read; all `lens tally` lines of one Bash command go to
+its first call that writes them, so two `lens tally add` calls with different sessions make a failed record.
 """
 import argparse
 import json
@@ -286,11 +292,16 @@ def saved_object(payload):
     return data if isinstance(data, dict) else None
 
 
-def saved_row(call_id, payload):
-    """The row of a `saved later: work unit` line, with `call_id`, or None when it does not parse or fails the
-    record checks (records.work_unit_record, and the identifier check build_row makes)."""
+def saved_row(call_id, payload, stage, options, entry):
+    """The row of a `saved later: work unit` line, with `call_id`, or None when it does not parse, fails the
+    record checks (records.work_unit_record, and the identifier check build_row makes), or has another feature,
+    stage, ticket or session than its call (`stage`, `options` and the call `entry`, as build_row reads them)."""
     data = saved_object(payload)
     if data is None:
+        return None
+    if (data.get('feature'), data.get('stage'), data.get('ticket'), data.get('session')) != (
+            text_option(options, 'feature'), stage, text_option(options, 'ticket'),
+            text_option(options, 'session') or entry.get('sessionId')):
         return None
     names = [data.get(name) for name in ('feature', 'stage', 'session')]
     if not all(privacy.is_identifier(value) for value in names):
@@ -395,9 +406,10 @@ def scan_transcript(path, since=None):
     each denied CLI call, in file order (several in one Bash call get part_id ids), and of each call with a saved-later
     line (a lens sum call has the tally (session, []): its session is only summed); `row` is None when build_row or saved_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
-    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text) of each denied `observe apply`: the
+    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text, file path) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
-    entry's `cwd`), or None when there is none (D-11). Only the last Write per path is held while it reads.
+    entry's `cwd`), or None when there is none (D-11); a saved `observe batch` path other than the call's own
+    `--file` gives (id, None, None), a failed record. Only the last Write per path is held while it reads.
     The saved-later rule has the known limits the module docstring names."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text, old in denied_events(path, since):
@@ -409,9 +421,11 @@ def scan_transcript(path, since=None):
             keep = not bundle or step
             row = False if keep and has_work_unit(text) else build_row(part, stage, options, call_entry) if keep else None
             found[part] = [row, bundle, tally_of(bundle, options, step, call_entry, text) if keep else None]
-        for number, payload in enumerate(saved.get(WORK_UNIT, [])[:len(matches)]):   # the line is the record (D-1)
-            part = part_id(call_id, number)
-            found[part] = [saved_row(part, payload), matches[number][2], found[part][2] if part in found else None]
+        for number, payload in enumerate([] if has_work_unit(text) else saved.get(WORK_UNIT, [])[:len(matches)]):
+            part = part_id(call_id, number)   # the line is the record (D-1), when it matches its call and no row was written
+            stage, options, bundle = matches[number]
+            found[part] = [saved_row(part, payload, stage, options, call_entry), bundle,
+                           found[part][2] if part in found else None]
         first = next((number for number, kind in enumerate(kinds) if LENS_TALLY in kind), None)   # all lines go to it
         if first is not None and saved.get(LENS_TALLY):
             if WORK_UNIT in kinds[first]:   # a close bundle: its part id is match_call's
@@ -424,16 +438,34 @@ def scan_transcript(path, since=None):
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
             extra.append((part_id(call_id, number), False, None, (session, [])))
         calls += [(part, *item) for part, item in found.items()] + extra
-        file_paths = dict(enumerate(match_apply(command))) if old else {}
-        file_paths.update(enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]))
+        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in match_apply(command)]
+        file_paths = dict(enumerate(own)) if old else {}
+        for number, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+            if number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
+                file_paths[number] = own[number]   # the line names the call's own --file, no other path (ADR-0076)
+            else:
+                batches.append((part_id(call_id, number), None, None))   # another path: a failed record
+                file_paths.pop(number, None)
         for number, file_path in sorted(file_paths.items()):
             if file_path:
-                cwd = call_entry.get('cwd')
-                if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
-                    flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
-                    file_path = flavor.normpath(flavor.join(cwd, file_path))
-                batches.append((part_id(call_id, number), writes.get(path_key(file_path))))
+                batches.append((part_id(call_id, number), writes.get(path_key(file_path)), file_path))
     return calls, batches
+
+
+def absolute_path(file_path, cwd):
+    """`file_path` as the call's `--file` names it, a relative one joined to the call's `cwd` (normpath, no symlink
+    followed); an absolute path stays as written."""
+    if not (posixpath.isabs(file_path) or ntpath.isabs(file_path)) and isinstance(cwd, str):
+        flavor = ntpath if ntpath.splitdrive(cwd)[0] or '\\' in cwd else posixpath
+        return flavor.normpath(flavor.join(cwd, file_path))
+    return file_path
+
+
+def norm_path(path):
+    """`path` in comparison form: normpath of its own flavour (ntpath for a drive or a backslash, which also folds
+    case and slashes), never realpath."""
+    flavor = ntpath if ntpath.splitdrive(path)[0] or '\\' in path else posixpath
+    return flavor.normcase(flavor.normpath(path))
 
 
 def scanned_transcript(scanned, path, since=None):
@@ -550,7 +582,7 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
                 written += len(lines)
     for session, entry in sessions.items():
         try:
-            batch = observe.parse_batch({'lenses': lens.sum_runs(files.load_lines(path), session)}, today)
+            batch = lens_batch(data, session, today)
             apply_new(home, batch, today, failures, uncommitted_paths, lines)
         except RecordError:
             if f'{session}#lens' not in entry['failed']:
@@ -558,13 +590,38 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
     return written
 
 
+def lens_batch(data, session, today):
+    """The observe batch of the lens lines of `session`, parsed from the runs in the tally file of the data folder
+    `data`: what `lens tally sum` writes to its batch file (lens.run_sum, checked the same way). A refused session name,
+    or no run of the session, raises RecordError, as the command does."""
+    lens.check_names(session)
+    lenses = lens.sum_runs(files.load_lines(Path(data) / LENS_TALLY_FILE), session)
+    if not lenses:
+        raise RecordError(f'no lens runs for session {session} in {Path(data) / LENS_TALLY_FILE}')
+    return observe.parse_batch({'lenses': lenses}, today)
+
+
+def lens_batch_of_file(data, file_path, today):
+    """lens_batch for the batch file `file_path`, only when it is the lens batch file of the data folder `data`
+    (constants.LENS_BATCH_FILE, which `lens tally sum` wrote through the CLI, so no Write holds it); any other
+    path, or no data folder, raises RecordError. No file is read from disk but the tally file."""
+    prefix, suffix = constants.LENS_BATCH_FILE.split('{session}')
+    flavor = ntpath if ntpath.splitdrive(file_path or '')[0] or '\\' in (file_path or '') else posixpath
+    name = flavor.basename(file_path or '')
+    session = name[len(prefix):len(name) - len(suffix)] if name.startswith(prefix) and name.endswith(suffix) else ''
+    if data is None or not session or norm_path(file_path) != norm_path(str(Path(data) / name)):
+        raise RecordError('no earlier Write to the batch file')
+    return lens_batch(data, session, today)
+
+
 def apply_new(home, batch, today, failures=None, uncommitted_paths=None, lines=None):
-    """Apply `batch` through observe.apply_batch (it makes its own commit) when it would record something new; a
-    failed commit line goes to `lines` as an `err` line and to the list `failures`, its paths (relative to home) to `uncommitted_paths`.
+    """Apply `batch` through observe.apply_batch (it makes its own commit) when it would record something new, and
+    return True; return False when it records nothing. A failed commit line goes to `lines` as an `err` line and to
+    the list `failures`, its paths (relative to home) to `uncommitted_paths`.
     A refused batch raises RecordError as in apply_batch."""
     checked = observe.check_batch(home, batch, today)
     if not records_something(checked):
-        return
+        return False
     for line in observe.apply_batch(home, batch, today):
         if line.startswith('commit: failed'):
             note(lines, 'err', line)
@@ -572,6 +629,7 @@ def apply_new(home, batch, today, failures=None, uncommitted_paths=None, lines=N
                 failures.append(line)
             if uncommitted_paths is not None:
                 uncommitted_paths += [path.relative_to(home).as_posix() for path in observe.batch_paths(home, checked)]
+    return True
 
 
 def records_something(checked):
@@ -582,7 +640,7 @@ def records_something(checked):
 
 
 def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None, per=None, scanned=None,
-                    uncommitted_paths=None, applied_ids=None, since=None, lines=None):
+                    uncommitted_paths=None, applied_ids=None, since=None, lines=None, data=None):
     """Apply each denied `observe apply` batch of every transcript under `projects` through observe.parse_batch
     and observe.apply_batch (each makes its own commit); a batch that records nothing new (a second run) is
     counted and not applied, since apply_batch would rewrite INDEX.md with today's date and commit it (AC-12).
@@ -592,8 +650,10 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
     each, as for rebuilt_rows; so does `scanned`, the transcripts already read. The paths of a batch whose commit
     failed are added, relative to home, to the list `uncommitted_paths`. A batch whose call id is in the list
     `applied_ids` is counted and not applied again (D-11); the id of each batch applied is added to it. A denied
-    call older than the time `since` is skipped (D-1).
-    Returns (batches applied, batches not rebuilt: refused, not JSON, or with no earlier Write)."""
+    call older than the time `since` is skipped (D-1). A batch with no earlier Write is rebuilt from the tally
+    lines in the data folder `data` when its file is that folder's lens batch file (lens_batch_of_file).
+    Returns (batches applied: those that recorded something, batches not rebuilt: refused, not JSON, or with no
+    earlier Write and no lens batch file)."""
     applied = not_rebuilt = 0
     per = {} if per is None else per
     scanned = {} if scanned is None else scanned
@@ -602,16 +662,16 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, (call_id, text) in enumerate(scanned_transcript(scanned, path, since)[1]):
+        for number, (call_id, text, file_path) in enumerate(scanned_transcript(scanned, path, since)[1]):
             if call_id in applied_ids:
                 entry['rebuilt'] += 1
                 continue
             try:
                 if text is None:
-                    raise RecordError('no earlier Write to the batch file')
-                batch = observe.parse_batch(json.loads(text), today)
-                apply_new(home, batch, today, failures, uncommitted_paths, lines)
-                applied += 1
+                    batch = lens_batch_of_file(data, file_path, today)
+                else:
+                    batch = observe.parse_batch(json.loads(text), today)
+                applied += apply_new(home, batch, today, failures, uncommitted_paths, lines)
                 applied_ids.append(call_id)
                 entry['rebuilt'] += 1
             except (RecordError, ValueError):
@@ -887,7 +947,7 @@ def rebuild(args, environ, home, lines):
             pending = list(names) if leftover_failed else []
             applied_now, _ = rebuilt_batches(projects, home, args.today, failures, only=changed, per=per,
                                              scanned=scanned, uncommitted_paths=pending, applied_ids=applied_ids,
-                                             since=since, lines=lines)
+                                             since=since, lines=lines, data=data)
             rebuilt_tallies(projects, home, data, args.today, changed, per, scanned, failures, pending, since, lines)
             transcripts = {}
             for path, stamp in stamps.items():

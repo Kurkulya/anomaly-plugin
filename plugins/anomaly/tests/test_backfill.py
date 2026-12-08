@@ -1033,6 +1033,11 @@ def unit_record(ticket='05', **changes):
                                     values.pop('day'), **values)
 
 
+def unit_add(ticket='05'):
+    """The `worklog add` call whose saved-later line is unit_record(ticket)."""
+    return worklog_add(session=OTHER_SID, ticket=ticket)
+
+
 class SavedLaterTest(BackfillCase):
     """AC-9 to AC-15 (D-1, D-2, D-5): backfill rebuilds from the `saved later:` lines of a Bash result, with
     is_error true or false, only when the Bash command of the result holds the matching `anomaly` call."""
@@ -1072,30 +1077,31 @@ class SavedLaterTest(BackfillCase):
         """AC-19, AC-18 (D-6, D-8): a saved-later row, an `[Errno N]` row and a batch make 3; a tally line and a
         sum line add nothing; a second run adds nothing; a run with one new record adds 1."""
         lens.append_tally(self.root / 'data', [self.CODE_LINE])
-        self.session([call(ts(1), 'c-1', worklog_add()), result(ts(2), 'c-1', saved('work unit', unit_record())),
+        self.session([call(ts(1), 'c-1', unit_add()), result(ts(2), 'c-1', saved('work unit', unit_record())),
                       call(ts(3), 'c-t', self.TALLY_CALL), result(ts(4), 'c-t', saved('lens tally', self.CODE_LINE)),
                       call(ts(5), 'c-s', self.SUM_CALL), result(ts(6), 'c-s', saved('lens sum', OTHER_SID)),
-                      call(ts(7), 'c-old', worklog_add(ticket='02')), denied(ts(8), 'c-old'),
+                      call(ts(7), 'c-old', unit_add(ticket='02')), denied(ts(8), 'c-old'),
                       *self.applied_batch()])
         self.run_ok()
         self.assertEqual(self.unshown(), 3)
         self.rerun()
         self.assertEqual(self.unshown(), 3)
-        self.session([call(ts(1), 'c-new', worklog_add(ticket='03')),
+        self.session([call(ts(1), 'c-new', unit_add(ticket='03')),
                       result(ts(2), 'c-new', saved('work unit', unit_record(ticket='03')))], sid=OTHER_SID)
         self.run_ok()
         self.assertEqual(self.unshown(), 4)
 
     def test_a_work_unit_line_gives_its_row_with_a_call_id_for_each_command_kind_and_each_is_error(self):
         """AC-9: the row has the fields of the line (started, ended and doc_bytes too) and `call`."""
-        commands = (worklog_add(), f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID}',
-                    f'anomaly review close --feature demo --session {OTHER_SID} --ticket 05')
-        for number, command in enumerate(commands):
+        commands = ((unit_add(), 'build'),
+                    (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --ticket 05', 'build'),
+                    (f'anomaly review close --feature demo --session {OTHER_SID} --ticket 05', 'review'))
+        for command, stage in commands:
             for is_error in (False, True):
                 with self.subTest(command=command, is_error=is_error):
                     self.tmp.cleanup()
                     self.setUp()
-                    record = unit_record()
+                    record = unit_record(stage=stage)
                     self.session([call(ts(1), 'c-1', command),
                                   result(ts(2), 'c-1', saved('work unit', record), is_error=is_error)])
                     self.run_ok()
@@ -1151,7 +1157,7 @@ class SavedLaterTest(BackfillCase):
 
     def test_a_second_run_adds_no_row_tally_line_or_batch_twice(self):
         """AC-13: the transcripts are read again; rows, tally lines, lens file and sighting count stay as they were."""
-        self.session([call(ts(1), 'c-1', worklog_add()), result(ts(2), 'c-1', saved('work unit', unit_record())),
+        self.session([call(ts(1), 'c-1', unit_add()), result(ts(2), 'c-1', saved('work unit', unit_record())),
                       call(ts(3), 'c-t', self.TALLY_CALL), result(ts(4), 'c-t', saved('lens tally', self.CODE_LINE)),
                       *self.applied_batch()])
         self.run_ok()
@@ -1165,8 +1171,8 @@ class SavedLaterTest(BackfillCase):
         """AC-14: nothing is written and the status counts one failed record."""
         prefix = denied_route.SAVED_LATER
         cases = {
-            'work unit, JSON that does not parse': (worklog_add(), f'{prefix}work unit {{"feature": "demo"'),
-            'work unit, record check': (worklog_add(), saved('work unit', {**unit_record(), 'date': '2026-13-45'})),
+            'work unit, JSON that does not parse': (unit_add(),f'{prefix}work unit {{"feature": "demo"'),
+            'work unit, record check': (unit_add(), saved('work unit', {**unit_record(), 'date': '2026-13-45'})),
             'lens tally, JSON that does not parse': (self.TALLY_CALL, f'{prefix}lens tally {{"session": '),
             'lens tally, unknown lens': (self.TALLY_CALL, saved('lens tally', {**self.CODE_LINE, 'lens': 'nosuch'})),
         }
@@ -1190,21 +1196,21 @@ class SavedLaterTest(BackfillCase):
     def test_the_several_calls_of_one_bash_command_get_part_ids_for_their_saved_later_lines(self):
         """AC-9 (part_id): the first call keeps the tool_use id, the next is `<id>#2`."""
         first, second = unit_record(ticket='03'), unit_record(ticket='04')
-        self.session([call(ts(1), 'c-1', worklog_add(ticket='03') + '\n' + worklog_add(ticket='04')),
+        self.session([call(ts(1), 'c-1', unit_add(ticket='03') + '\n' + unit_add(ticket='04')),
                       result(ts(2), 'c-1', saved('work unit', first) + '\n' + saved('work unit', second))])
         self.run_ok()
         self.assertEqual(self.rows(), [{**first, 'call': 'c-1'}, {**second, 'call': 'c-1#2'}])
 
     def test_a_call_that_both_rules_match_is_rebuilt_once_under_one_call_id(self):
         """D-2, D-5: a result with the saved-later line and a last `anomaly: [Errno N]` line."""
-        self.session([call(ts(1), 'c-1', worklog_add()),
+        self.session([call(ts(1), 'c-1', unit_add()),
                       denied(ts(2), 'c-1', saved('work unit', unit_record()) + '\n' + DENIED)])
         self.run_ok()
         self.assertEqual(self.rows(), [{**unit_record(), 'call': 'c-1'}])
 
     def test_a_close_bundle_with_a_work_unit_line_and_a_lens_tally_line_gives_the_row_and_the_tally_and_sums_the_session(self):
         """AC-9, AC-10: a `review close` result holds both lines; both go to the one call id."""
-        record = unit_record()
+        record = unit_record(stage='review')
         text = saved('work unit', record) + '\n' + saved('lens tally', self.CODE_LINE)
         self.session([call(ts(1), 'c-1', f'anomaly review close --feature demo --session {OTHER_SID} --ticket 05 '
                                          '--item code:2:1'),
@@ -1214,6 +1220,69 @@ class SavedLaterTest(BackfillCase):
         self.assertEqual(self.tally(), [{**self.CODE_LINE, 'call': 'c-1'}])
         self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
                           for line in self.lenses()], [(OTHER_SID, 'code', 2, 1)])
+
+    def test_a_batch_path_through_a_symlinked_folder_is_found_by_the_path_as_written(self):
+        """ADR-0076: the saved-later line keeps the link, and the Write was made to the same path."""
+        self.session(self.applied_batch(path='/scratch/link/batch.json'))
+        self.run_ok()
+        self.assertEqual(self.anomaly().occurrences, 1)
+
+    def test_a_saved_batch_path_that_is_not_the_files_of_the_call_is_not_applied_and_counts_as_failed(self):
+        """A result text must not point the apply at another Write of the transcript."""
+        other = '/scratch/other.json'
+        self.session([write_call(ts(1), 'w-1', other, batch_text(observed('slow-check'))),
+                      result(ts(1, second=30), 'w-1', 'written'),
+                      call(ts(2), 'a-1', apply_call()), result(ts(3), 'a-1', saved('observe batch', other))])
+        self.run_ok()
+        self.assertEqual(self.home_files(), [])
+        self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
+
+    def test_a_saved_work_unit_line_in_a_result_that_shows_the_written_row_adds_no_row(self):
+        """The call succeeded (`work unit:` line); a saved-later line in its output is only text."""
+        self.session([call(ts(1), 'c-1', unit_add()),
+                      result(ts(2), 'c-1', 'work unit: demo build\n' + saved('work unit', unit_record()))])
+        self.run_ok()
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.status_out(), '')
+
+    def test_a_saved_work_unit_row_that_differs_from_the_call_options_is_not_written_and_counts_as_failed(self):
+        """The row of the line must have the feature, stage, ticket and session of its call."""
+        cases = {'feature': unit_record(feature='other'), 'stage': unit_record(stage='review'),
+                 'ticket': unit_record(ticket='06'), 'session': unit_record(session=SID)}
+        for name, record in cases.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([call(ts(1), 'c-1', unit_add()), result(ts(2), 'c-1', saved('work unit', record))])
+                self.run_ok()
+                self.assertEqual(self.rows(), [])
+                self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
+
+    def test_a_lens_sum_line_for_a_session_with_no_tally_runs_is_a_failed_record(self):
+        """The CLI refuses a sum with no runs; so does backfill, instead of dropping the session."""
+        self.session([call(ts(1), 'c-s', self.SUM_CALL), result(ts(2), 'c-s', saved('lens sum', OTHER_SID))])
+        self.run_ok()
+        self.assertEqual(self.lenses(), [])
+        self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
+
+    def test_a_second_apply_of_an_already_recorded_batch_does_not_raise_unshown(self):
+        """Two calls apply the same batch: the second records nothing, so only one record is unshown."""
+        self.session([*self.applied_batch(), call(ts(4), 'a-2', apply_call()),
+                      result(ts(5), 'a-2', saved('observe batch', BATCH_PATH))])
+        self.run_ok()
+        self.assertEqual(self.anomaly().occurrences, 1)
+        self.assertEqual(self.unshown(), 1)
+
+    def test_the_lens_batch_file_of_lens_tally_sum_is_rebuilt_from_the_tally_lines_of_its_session(self):
+        """The batch has no Write: `lens tally sum` wrote it. Backfill sums the session's tally lines instead."""
+        lens.append_tally(self.root / 'data', [self.CODE_LINE])
+        path = str(self.root / 'data' / constants.LENS_BATCH_FILE.format(session=OTHER_SID))
+        self.session([call(ts(1), 's-1', self.SUM_CALL), result(ts(2), 's-1', path),
+                      call(ts(3), 'a-1', apply_call(path)), result(ts(4), 'a-1', saved('observe batch', path))])
+        self.run_ok()
+        self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
+                          for line in self.lenses()], [(OTHER_SID, 'code', 2, 1)])
+        self.assertNotIn('failed', self.status_out())
 
 
 if __name__ == '__main__':

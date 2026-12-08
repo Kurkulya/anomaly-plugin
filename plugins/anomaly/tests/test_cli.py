@@ -2302,8 +2302,8 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         runner), fixed after the answer, and the answer is written as an Amended line."""
         paragraph = next((s for s in self.sentences(self.BRIEFS['BRIEFS.md']) if s.startswith('Loaded at dispatch')), '')
         self.assertTrue(paragraph, 'BRIEFS.md has no first paragraph starting "Loaded at dispatch"')
-        self.assert_sentence([paragraph], (r'\bfinding\b', r'\bfix\b', r'\badds? or changes?\b', r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b',
-                                           r'\bnot sent to a fixer\b', r'\bquestion to the user\b', r'\bstop:', r'\bafter the answer\b', r'\banswer\b.*\bAmended line\b'),
+        self.assert_sentence([paragraph], (r'\bfinding whose fix\b', r'\badds? or changes?\b', r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b',
+                                           r'\bnot sent to a fixer\b.*\bquestion to the user\b.*\bstop:', r'\bafter the answer\b.*\bAmended line\b'),
                              'the first paragraph of BRIEFS.md does not say a finding whose fix adds or changes an unstated behaviour is not sent to a fixer '
                              'but becomes a question to the user, fixed after the answer, with the answer written as an Amended line')
 

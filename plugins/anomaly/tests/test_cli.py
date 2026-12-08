@@ -2296,6 +2296,37 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         self.assert_sentence(rule_sentences(bullet), (r'\b(?:each|every) agent\b', r'\bone follow-up\b', r'\bround\b', r'\bevery fix\b', r'\bper line\b'),
                              'no sentence of the runner\'s waiting: bullet says each agent gets one follow-up per round with every fix known, never one per line')
 
+    def test_the_build_brief_first_paragraph_sends_a_finding_whose_fix_adds_an_unstated_behaviour_to_the_user_not_a_fixer(self):
+        """Audit-2026-12 ticket 02, AC-17 (D-7): in the first paragraph, a review finding whose fix adds or changes a behaviour no
+        AC, D-n or Amended line states is not sent to a fixer: it becomes a question to the user (a `stop:` question in a
+        runner), fixed after the answer, and the answer is written as an Amended line."""
+        paragraph = next((s for s in self.sentences(self.BRIEFS['BRIEFS.md']) if s.startswith('Loaded at dispatch')), '')
+        self.assertTrue(paragraph, 'BRIEFS.md has no first paragraph starting "Loaded at dispatch"')
+        self.assert_sentence([paragraph], (r'\bfinding\b', r'\bfix\b', r'\badds? or changes?\b', r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b',
+                                           r'\bnot sent to a fixer\b', r'\bquestion to the user\b', r'\bstop:', r'\bafter the answer\b', r'\banswer\b.*\bAmended line\b'),
+                             'the first paragraph of BRIEFS.md does not say a finding whose fix adds or changes an unstated behaviour is not sent to a fixer '
+                             'but becomes a question to the user, fixed after the answer, with the answer written as an Amended line')
+
+    def test_the_build_brief_ticket_bullet_tells_the_docs_ac_implementer_to_link_the_owner_of_a_fact_and_never_copy_it(self):
+        """Audit-2026-12 ticket 02, AC-18 (D-8): the Ticket bullet tells the implementer of a `docs` AC to link the owner of a
+        fact and never copy it: a value, name, path or rule that code or another doc owns is cited by path."""
+        bullet = next((s for s in self.sentences(self.BRIEFS['BRIEFS.md']) if s.startswith('Ticket:')), '')
+        self.assertTrue(bullet, 'BRIEFS.md has no Ticket: bullet')
+        self.assert_sentence([bullet], (r'\bdocs AC\b', r'\blink\b', r'\bowner\b', r'\bnever cop(?:y|ies)\b', r'\bvalue\b', r'\bname\b', r'\bpath\b', r'\brule\b',
+                                        r'\bcode\b', r'\banother doc\b', r'\bcited by path\b'),
+                             'the Ticket bullet of BRIEFS.md does not tell the implementer of a docs AC to link the owner of a fact and never copy it '
+                             '(a value, name, path or rule that code or another doc owns is cited by path)')
+
+    def test_the_build_brief_defines_touched_tests_as_changed_or_added_files_plus_test_files_naming_a_changed_file(self):
+        """Audit-2026-12 ticket 02, AC-19 (D-9, T-1): touched tests are the test files the agent changed or added, plus every
+        test file that names a file the agent changed, found by a grep of the test folder for each changed file's name; a
+        changed skill, agent or doc file counts."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']),
+                             (r'\btouched tests\b', r'\bchanged or added\b', r'\bnames? a file\b', r'\bgrep\b', r'\btest folder\b', r'\bfile.s name\b',
+                              r'\bskill\b', r'\bagent\b', r'\bdoc\b', r'\bcounts?\b'),
+                             'no block of BRIEFS.md defines touched tests: the test files the agent changed or added plus every test file that names a changed '
+                             "file, found by a grep of the test folder for each changed file's name; a changed skill, agent or doc file counts")
+
 
 class CalibrateUsageSkillTest(unittest.TestCase):
     """Judge ticket 03 (AC-19): the weekly steps of the calibrate skill (section 1) run `calibrate usage` and ask the

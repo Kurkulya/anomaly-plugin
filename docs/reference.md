@@ -740,7 +740,7 @@ without the fields add 0, and the line is left out when both sums are 0.
 python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <dir>] [--quiet] [--status]
 ```
 
-Under a Bash sandbox, home is read-only, so a `worklog add`, `build close`, `review close`, `lens tally add`, `lens tally sum` or
+Under a Bash sandbox, home or the data folder is read-only, so a `worklog add`, `build close`, `review close`, `lens tally add`, `lens tally sum` or
 `observe apply` call cannot write its record: it prints a `saved later:` line and exits 0 (see Denied writes), or, in a session from before that, fails with `anomaly: [Errno N]`. `backfill` rebuilds those records from the
 session transcripts, outside the sandbox: one `work-units.jsonl` row per denied call (with its
 `call` id) and each denied observe batch. It matches a call by two rules: the old one, the

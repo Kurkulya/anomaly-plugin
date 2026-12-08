@@ -406,10 +406,11 @@ def scan_transcript(path, since=None):
     each denied CLI call, in file order (several in one Bash call get part_id ids), and of each call with a saved-later
     line (a lens sum call has the tally (session, []): its session is only summed); `row` is None when build_row or saved_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
-    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text, file path) of each denied `observe apply`: the
+    `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text, file path, bare name) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
     entry's `cwd`), or None when there is none (D-11); a saved `observe batch` path other than the call's own
-    `--file` gives (id, None, None), a failed record. Only the last Write per path is held while it reads.
+    `--file` gives (id, None, None, None), a failed record; a bare `--file` name (paths.resolve_input) also takes a saved
+    path of that name, and `bare` is then the name, which rebuilt_batches checks against the data folder. Only the last Write per path is held while it reads.
     The saved-later rule has the known limits the module docstring names."""
     calls, batches = [], []
     for call_id, command, call_entry, writes, text, old in denied_events(path, since):
@@ -438,18 +439,34 @@ def scan_transcript(path, since=None):
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
             extra.append((part_id(call_id, number), False, None, (session, [])))
         calls += [(part, *item) for part, item in found.items()] + extra
-        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in match_apply(command)]
-        file_paths = dict(enumerate(own)) if old else {}
+        given = list(match_apply(command))
+        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in given]
+        file_paths, in_data = (dict(enumerate(own)) if old else {}), {}
         for number, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+            name = given[number] if number < len(given) else None
             if number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
                 file_paths[number] = own[number]   # the line names the call's own --file, no other path (ADR-0076)
+            elif name and is_bare_name(name) and folder_name(saved_path)[1] == name:
+                file_paths[number], in_data[number] = saved_path, name   # rebuilt_batches checks the folder is the data folder
             else:
-                batches.append((part_id(call_id, number), None, None))   # another path: a failed record
+                batches.append((part_id(call_id, number), None, None, None))   # another path: a failed record
                 file_paths.pop(number, None)
         for number, file_path in sorted(file_paths.items()):
             if file_path:
-                batches.append((part_id(call_id, number), writes.get(path_key(file_path)), file_path))
+                batches.append((part_id(call_id, number), writes.get(path_key(file_path)), file_path, in_data.get(number)))
     return calls, batches
+
+
+def is_bare_name(name):
+    """True for a `--file` value that paths.resolve_input may send to the data folder: no folder part, and not `-`,
+    empty, `.` or `..`."""
+    return name not in ('-', '', '.', '..') and posixpath.basename(name) == name and ntpath.basename(name) == name
+
+
+def folder_name(path):
+    """(folder, file name) of `path`, split in its own flavour (ntpath for a drive or a backslash)."""
+    flavor = ntpath if ntpath.splitdrive(path)[0] or '\\' in path else posixpath
+    return flavor.split(path)
 
 
 def absolute_path(file_path, cwd):
@@ -662,11 +679,13 @@ def rebuilt_batches(projects, home, today, failures=None, failed=None, only=None
         if only is not None and path not in only:
             continue
         entry = entry_of(per, projects, path)
-        for number, (call_id, text, file_path) in enumerate(scanned_transcript(scanned, path, since)[1]):
+        for number, (call_id, text, file_path, bare) in enumerate(scanned_transcript(scanned, path, since)[1]):
             if call_id in applied_ids:
                 entry['rebuilt'] += 1
                 continue
             try:
+                if bare and (data is None or norm_path(folder_name(file_path)[0]) != norm_path(str(data))):
+                    raise RecordError('the batch file of a bare name is not in the data folder')
                 if text is None:
                     batch = lens_batch_of_file(data, file_path, today)
                 else:

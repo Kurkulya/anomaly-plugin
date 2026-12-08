@@ -22,13 +22,13 @@ A marketplace install needs `python` 3.13 on the PATH under that name (ADR-0064)
 
 The `home` folder holds your durable data: anomalies, metrics and the profile. The default is in the `home` row of the [Configuration](reference.md#configuration) table of the reference.
 
-On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so the first write to the home folder fails with `EPERM`, for example `profile set` during `/anomaly:setup`.
+On macOS, Linux and WSL2, a sandboxed Bash command cannot write outside the working directory, so a write to the home folder is denied (`EPERM`). What the plugin does then is described below.
 
 The plugin works under the sandbox with no setting changed. Record writes print `saved later:` lines, and the session-start backfill hook writes them.
 
 A record write to home or the data folder that the sandbox denies (`worklog add`, `lens tally add`, `lens tally sum`, `observe apply`) prints a `saved later: <kind> <record>` line and exits 0: it is no failure, and the command is never run again outside the sandbox. `measure` prints `measure: skipped, home is read-only; the session-start hook measures`. Any other denied write to home (for example `assess record`, `calibrate`, `profile set`) prints one line, `run in your own terminal: cd <current folder> && <command>`: run that line yourself once. On native Windows there is no sandbox, so a denied write there is an `anomaly:` error with exit 2. The work-unit rows and observe batches that a sandboxed call could not write are rebuilt from the session transcripts by `backfill` at the next session start (see [backfill](reference.md#backfill)). `/anomaly:setup` and `/anomaly:conduct` also run `preflight`, which prints what the sandbox allows in the repo (see [preflight](reference.md#preflight)).
 
-On native Windows, Claude Code runs commands unsandboxed, so this block does not show there.
+On native Windows, Claude Code runs commands unsandboxed, so this sandbox behaviour does not apply there.
 
 If you set the plugin `home` option to a custom folder, Claude Code gives it only to hooks. The session-start hook exports it as `ANOMALY_HOME` for later Bash calls, so skills use the same folder; the `home` row of the [Configuration](reference.md#configuration) table and [ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md) say when it does not. After an update, the first session shows an upgrade notice, and [`anomaly doctor`](reference.md#doctor) checks the install on demand.
 

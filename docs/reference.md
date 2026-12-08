@@ -357,7 +357,9 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 
 `risk_patterns` is a list of fnmatch globs matched against the changed paths (repository-relative,
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
-them to its core patterns. The core patterns have no data-access area; a repo with scoped data
+them to its core patterns. The core patterns have no data-access area (SQL and migration files
+already match the `input parsing and execution` area,
+`plugins/anomaly/anomaly_loop/constants.py:358`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 

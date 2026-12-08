@@ -15,7 +15,7 @@ ADR-0044 put build's full verify in the background and told the runner to hand b
 - **The verify wait.** After the background start of build's full verify, the runner sends the waiting line with the host's message tool and ends its turn. It makes no hand-back for it.
 - **The hand-back.** It is kept for the branch tip, the close summary and a `stop:`. The rule that a run ends only with one of the four hand-backs gets this one exception.
 - **Conduct.** A verify waiting line that arrives as a message is no news, as the handed-back one was.
-- **Other hosts.** The runner text says "with the host's message tool if available, else hand back the line". No host value is added.
+- **Other hosts.** The runner text uses the if available, else form: the host's message tool if available, else a hand-back of the line. No host value is added.
 - **The agent waiting line** stays a hand-back.
 
 ## Why

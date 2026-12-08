@@ -43,7 +43,6 @@ TITLES = {'01': 'Alpha adds the widget list', '02': 'Bravo renames the widget fl
           '03': 'Charlie documents the widget'}
 DIFF_WORD = 'zephyrquartz'      # only in the content of a tracked source file
 INNER_WORD = 'quokkarefactor'   # only in the subject of a commit inside a merged branch
-HEX_ID = re.compile(r'\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b')
 ATTRIBUTION = ('co-authored-by', 'generated with')
 TRAILER = 'Co-Authored-By: Helper <helper@example.invalid>'
 PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
@@ -295,14 +294,13 @@ class BodyTest(UnitCase):
         self.assertNotIn('git log', result[2])
         self.assertFalse((folder / 'mr-body.md').exists())
 
-    def test_a_merge_subject_loses_a_commit_id_like_a_ticket_item(self):
-        """AC-15: a 7-character id in the subject of a merge."""
+    def test_a_merge_subject_keeps_a_commit_id_like_a_ticket_item(self):
+        """AC-15, AC-16 (D-6): a 7-character id in the subject of a merge stays as written."""
         short = '1a2b3c4'
         folder = self.unit()
         self.side_merge('hexed', f'chore({KEY}): merge {short} work')
         _, body = self.body_of(folder)
-        self.assertIn(f'- chore({KEY}): merge work', sections(body)['how to review'])
-        self.assertNotIn(short, body)
+        self.assertIn(f'- chore({KEY}): merge {short} work', sections(body)['how to review'])
 
     def test_a_merge_subject_with_a_privacy_problem_is_refused_naming_how_to_review_and_writes_no_file(self):
         """AC-15: an email address, then a URL with a query string (the merge is amended between the two)."""
@@ -360,18 +358,15 @@ class BodyTest(UnitCase):
         lines = (folder / 'mr-body.md').read_text(encoding='utf-8').splitlines()
         self.assertEqual(lines[2], expected, lines)
 
-    def test_the_body_holds_no_commit_id_table_row_or_attribution_line(self):
-        """AC-36: the Result lines hold merge ids and the merge commits carry a trailer; none gets in."""
+    def test_the_body_holds_no_table_row_or_attribution_line(self):
+        """AC-36: the merge commits carry a trailer; none gets in."""
         title, body = self.body_of(self.unit())
         for text in (title, body):
-            for merge in self.merges:
-                self.assertNotIn(merge[:7], text)
-            self.assertIsNone(HEX_ID.search(text), text)
             self.assertFalse([line for line in text.splitlines() if line.count('|') >= 2], text)
             self.assertFalse([name for name in ATTRIBUTION if name in text.lower()], text)
 
-    def test_a_commit_id_or_a_pipe_in_an_open_item_or_a_breaking_line_is_scrubbed(self):
-        """AC-36: the full merge id, a 7-character id and `a|b` are written into an open item and a breaking line."""
+    def test_a_commit_id_stays_and_a_pipe_is_scrubbed_in_an_open_item_or_a_breaking_line(self):
+        """AC-16, AC-36: the full merge id, a 7-character id and `a|b` are written into an open item and a breaking line."""
         short = '1a2b3c4'
         folder = self.unit(open_items=(f'retry MERGE and {short} fails', 'a|b stays'),
                            breaking=(f'drops MERGE and {short} for a|b',))
@@ -379,9 +374,9 @@ class BodyTest(UnitCase):
         self.assertIn('retry', body)
         self.assertIn('drops', body)
         self.assertIn('a/b', body)
+        self.assertIn(f'retry {self.merges[0]} and {short} fails', body)
+        self.assertIn(f'drops {self.merges[0]} and {short} for a/b', body)
         for text in (title, body):
-            self.assertNotIn(self.merges[0][:7], text)
-            self.assertNotIn(short, text)
             self.assertNotIn('|', text)
 
     def test_each_open_line_of_the_finish_file_is_a_finish_line_of_still_open_after_the_ticket_items(self):
@@ -410,18 +405,16 @@ class BodyTest(UnitCase):
         self.assertEqual(sections(body)['breaking changes'],
                          [*(f'- {line}' for line in BREAKING), '- first finish break', '- second finish break'], body)
 
-    def test_a_finish_item_loses_a_commit_id_and_a_pipe_like_a_ticket_item(self):
-        """AC-9: the full merge id, a 7-character id and `a|b` are written into a finish open and breaking item."""
+    def test_a_finish_item_keeps_a_commit_id_and_loses_a_pipe_like_a_ticket_item(self):
+        """AC-9, AC-16: the full merge id, a 7-character id and `a|b` are written into a finish open and breaking item."""
         short = '1a2b3c4'
         folder = self.unit()
         self.finish(folder, '--open', f'retry {self.merges[0]} and {short} fails', '--breaking', f'drops {short} for a|b')
         title, body = self.body_of(folder)
         found = sections(body)
-        self.assertIn('- retry and fails (finish)', found['still open'])
-        self.assertIn('- drops for a/b', found['breaking changes'])
+        self.assertIn(f'- retry {self.merges[0]} and {short} fails (finish)', found['still open'])
+        self.assertIn(f'- drops {short} for a/b', found['breaking changes'])
         for text in (title, body):
-            self.assertNotIn(self.merges[0][:7], text)
-            self.assertNotIn(short, text)
             self.assertNotIn('|', text)
 
     def test_an_item_a_hand_edit_wrote_as_a_bold_label_is_not_written_again_and_is_listed_once(self):
@@ -554,21 +547,16 @@ class BodyTest(UnitCase):
         self.assertEqual(sorted(p.name for p in ticket.parent.iterdir()),
                          ['01-alpha.md', '02-bravo.md', '03-charlie.md'])
 
-    def test_a_body_over_2_5_kb_prints_a_warning_and_is_still_written(self):
-        """AC-36."""
+    def test_a_body_over_2_5_kb_is_written_its_path_printed_and_no_warning_line_printed(self):
+        """AC-14 (D-5)."""
         breaking = [f'change number {n} that every caller of the widget api has to absorb before it upgrades'
                     for n in range(30)]
         folder = self.unit(breaking=breaking)
         out, err = self.make(folder)
-        self.assertIn('warning', (out + err).lower())
         self.assertGreater((folder / 'mr-body.md').stat().st_size, 2560)
-
-    def test_a_small_body_prints_no_warning(self):
-        """AC-36."""
-        folder = self.unit()
-        out, err = self.make(folder)
-        self.assertLess((folder / 'mr-body.md').stat().st_size, 2500)
+        self.assertEqual(Path(out.strip()), folder / 'mr-body.md')
         self.assertNotIn('warning', (out + err).lower())
+        self.assertEqual(err, '')
 
     def test_the_title_is_type_key_summary_and_under_70_characters(self):
         """AC-36: a long heading, Why and ticket title force a cut."""
@@ -631,10 +619,13 @@ class FactTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(mr.plain(text), '')
 
-    def test_a_word_of_digits_only_is_not_a_commit_id(self):
-        """AC-36: a commit id holds a digit and a letter a-f; a long count stays."""
-        self.assertEqual(mr.plain('raise the limit to 10000000 rows'), 'raise the limit to 10000000 rows')
-        self.assertEqual(mr.plain('fixed in 1a2b3c4 today'), 'fixed in today')
+    def test_plain_keeps_a_commit_id_and_still_turns_a_pipe_into_a_slash_and_folds_to_one_line(self):
+        """AC-16 (D-6): ids come back as written; a count of digits stays too."""
+        for text in ('merged in at 1a2b3c4; the docs pass follows', 'docs pass (merge 1a2b3c4 and 9f8e7d6)',
+                     'raise the limit to 10000000 rows'):
+            with self.subTest(text=text):
+                self.assertEqual(mr.plain(text), text)
+        self.assertEqual(mr.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')
 
     def test_a_summary_that_is_only_punctuation_has_no_title(self):
         """AC-36."""
@@ -705,12 +696,11 @@ class AdhocBodyTest(AdhocCase):
         self.assertNotIn('git log', result[2])
         self.assertFalse(self.body_file().exists())
 
-    def test_the_light_path_body_holds_no_commit_id_table_row_or_attribution_line(self):
+    def test_the_light_path_body_holds_no_table_row_or_attribution_line(self):
         """AC-36: a commit of the branch carries a trailer; it stays out."""
         self.make(self.ticket)
         title, body = self.read(self.body_file())
         for text in (title, body):
-            self.assertIsNone(HEX_ID.search(text), text)
             self.assertFalse([line for line in text.splitlines() if line.count('|') >= 2], text)
             self.assertFalse([name for name in ATTRIBUTION if name in text.lower()], text)
 

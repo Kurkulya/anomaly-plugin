@@ -965,7 +965,8 @@ class SessionFallbackTest(WorklogCase):
         self.assertTrue(token)
         privacy.check_file_token('worklog', 'session', token)
 
-        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID'):
+        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID',
+                        'CLAUDE_CODE_SESSION_ID'):
             with self.subTest(env_key=env_key):
                 code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
                                          '--data', str(self.data), environ={env_key: SID}, now=EARLIER)

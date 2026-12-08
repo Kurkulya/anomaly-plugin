@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186.
     ACTOR_BUDGETS = {
         'main': {'budget': 168300, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,17 +60,17 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 45000, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 46000, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
         'reviewer': {'budget': 47902, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
-        'implementer': {'budget': 12307, 'files': [PLUGIN / name for name in (
+        'implementer': {'budget': 12707, 'files': [PLUGIN / name for name in (
             'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
             'skills/conduct/DOCS-PASS.md')]},
-        'fix': {'budget': 6886, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
+        'fix': {'budget': 7186, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
         'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
         'helpers': {'budget': 8385, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md')]},
     }

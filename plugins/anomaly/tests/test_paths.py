@@ -338,6 +338,17 @@ class SessionTest(PathsBase):
             }),
             'from-claude',
         )
+        self.assertEqual(
+            paths.resolve_session(None, {'CLAUDE_CODE_SESSION_ID': 'from-claude-code'}),
+            'from-claude-code',
+        )
+        self.assertEqual(
+            paths.resolve_session(None, {
+                'CLAUDE_SESSION_ID': 'from-claude',
+                'CLAUDE_CODE_SESSION_ID': 'from-claude-code',
+            }),
+            'from-claude',
+        )
 
     def test_unset_blank_or_unfilled_returns_none(self):
         self.assertIsNone(paths.resolve_session(None, {}))

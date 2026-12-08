@@ -39,7 +39,7 @@ The reviewer acceptance rate in the work-unit records says how many findings the
 ## Accepted risks
 
 - Precision counts findings and recall counts defects, so the two fractions have different numerators. The run line prints `(<t> of <n> findings)` to show it.
-- With about 10 planted defects, one missed defect moves recall by about 10 points. Repeat runs are a later decision — owner: TODO(VK, revisit 2027-03-01) (the run count, roadmap row P2-03).
+- With about 10 planted defects, one missed defect moves recall by about 10 points. Repeat runs are a later decision: TODO(VK, revisit 2026-12-22): set the run count (P2-03).
 - Scores from before this change hold no recall or precision and cannot be compared.
 
 ## Sources

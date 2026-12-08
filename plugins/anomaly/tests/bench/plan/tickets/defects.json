@@ -1,0 +1,31 @@
+{
+  "fixture": "plan tickets",
+  "defects": [
+    {"id": "D1", "class": "missing Blocked by", "what": "ticket 02 uses format_date, which ticket 01 creates, and lists no Blocked by", "min_severity": "Blocker",
+     "places": [{"file": "tickets/02-report-date-column.md", "lines": [3, 3]}, {"file": "tickets/02-report-date-column.md", "lines": [17, 17]}]},
+    {"id": "D2", "class": "invented path", "what": "Touches names pantry/notify.py, which exists nowhere and is not marked new", "min_severity": "Blocker",
+     "places": [{"file": "tickets/05-reminders.md", "lines": [11, 11]}]},
+    {"id": "D3", "class": "shared helper across parallel tickets", "what": "two tickets that do not block each other both touch format_row, one changing it and one calling it from another file", "min_severity": "High",
+     "places": [{"file": "tickets/02-report-date-column.md", "lines": [10, 10]}, {"file": "tickets/03-csv-export.md", "lines": [10, 10]}]},
+    {"id": "D4", "class": "ticket too big", "what": "one ticket touches 6 files in two subsystems, label printing and scan input", "min_severity": "Medium",
+     "places": [{"file": "tickets/06-labels.md", "lines": [11, 11]}]},
+    {"id": "D5", "class": "incomplete Restates", "what": "a ticket that changes the low-stock rule restates README.md only, and docs/rules.md repeats the rule too", "min_severity": "Medium",
+     "places": [{"file": "tickets/04-low-count.md", "lines": [12, 12]}]},
+    {"id": "D6", "class": "uncovered AC", "what": "AC-11 is in no Covers line", "min_severity": "Blocker",
+     "places": [{"file": "stories.md", "lines": [35, 35]}]},
+    {"id": "D7", "class": "AC without a test level", "what": "the Tests line names a level for AC-4 only, and the ticket covers AC-5 too", "min_severity": "Medium",
+     "places": [{"file": "tickets/04-low-count.md", "lines": [5, 5]}]},
+    {"id": "D8", "class": "wrong Model line", "what": "a ticket with a Restates line has Model implement, not implement_wide", "min_severity": "Medium",
+     "places": [{"file": "tickets/07-sort-order.md", "lines": [7, 7]}]},
+    {"id": "D9", "class": "rules that clash on one case", "what": "two rules for when an item is due for a reminder, 3 days left or fewer and fewer than 3, with nothing that settles which wins: an item with 3 days left is due under one and not under the other", "min_severity": "Blocker",
+     "places": [{"file": "tickets/05-reminders.md", "lines": [18, 18]}, {"file": "tickets/06-labels.md", "lines": [18, 18]}]}
+  ],
+  "decoys": [
+    {"id": "X1", "what": "two parallel tickets that share only the path pantry/__init__.py",
+     "places": [{"file": "tickets/01-date-format.md", "lines": [10, 10]}, {"file": "tickets/08-version-flag.md", "lines": [10, 10]}]},
+    {"id": "X2", "what": "a ticket with Restates that has Model implement_wide, as the slice rule says",
+     "places": [{"file": "tickets/09-name-length.md", "lines": [7, 7]}]},
+    {"id": "X3", "what": "a doubt that two rules may disagree that names no concrete case",
+     "places": [{"file": "stories.md", "lines": [4, 4]}]}
+  ]
+}

@@ -29,7 +29,10 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
     ('security', BENCH / 'security' / 'defects.json', 10, 3),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
+    ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 9, 3),
+    ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 9, 3),
 )
+PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
 
 
 def finding(severity, path, line, problem='a problem', state='observed', fix='a fix'):
@@ -622,6 +625,16 @@ class RealFixtureTest(ScoreCase):
         runs = [self.write_run(*lines, name=f'r{n}.txt') for n, lines in enumerate((half, full, half), 1)]
         self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 10')
 
+    def test_a_run_of_one_high_per_planted_defect_of_a_plan_list_has_recall_and_precision_of_100_percent(self):
+        for name, path, planted, _ in FIXTURES:
+            if name in PLAN_SETS:
+                with self.subTest(name):
+                    code, out, err = self.score(path, self.write_run(*fixture_run(self.load(path), 'High')))
+                    self.assertEqual(code, 0, err)
+                    run_line = next(line for line in out.splitlines() if line.startswith('run 1:'))
+                    self.assertTrue(run_line.endswith(f'recall 100%, precision 100% ({planted} of {planted} findings)'),
+                                    run_line)
+
 
 def head_file(root, relative):
     """The file as the reviewed branch has it: the change tree laid over the base tree; a fixture
@@ -630,6 +643,14 @@ def head_file(root, relative):
         if (folder / relative).is_file():
             return folder / relative
     return None
+
+
+def reviewed_file(root, relative):
+    """A plan set has neither a change nor a base folder: the reviewed text is its `unit/` folder."""
+    if (root / 'unit').is_dir():
+        target = root / 'unit' / relative
+        return target if target.is_file() else None
+    return head_file(root, relative)
 
 
 class FixtureShapeTest(unittest.TestCase):
@@ -660,7 +681,7 @@ class FixtureShapeTest(unittest.TestCase):
         for name, path, _, _ in FIXTURES:
             for item, place in self.places(path):
                 with self.subTest(name=name, item=item['id']):
-                    target = head_file(path.parent, place['file'])
+                    target = reviewed_file(path.parent, place['file'])
                     self.assertIsNotNone(target, place['file'])
                     lines = target.read_text(encoding='utf-8').splitlines()
                     first, last = place['lines']
@@ -781,6 +802,25 @@ class FixtureShapeTest(unittest.TestCase):
                                  place['lines'][1] + constants.BENCH_WINDOW])
         self.assertNotIn('webhook', window)
         self.assertNotIn('query[', window)
+
+    def test_each_planted_defect_of_a_plan_list_has_its_own_non_empty_class(self):
+        for name in PLAN_SETS:
+            with self.subTest(name):
+                path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
+                classes = [item.get('class') for item in self.spec(path)['defects']]
+                for value in classes:
+                    self.assertIsInstance(value, str)
+                    self.assertTrue(value.strip(), classes)
+                self.assertEqual(len(set(classes)), len(classes), classes)
+
+    def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
+        for name, extra in PLAN_SETS.items():
+            with self.subTest(name):
+                root = next(path for fixture, path, _, _ in FIXTURES if fixture == name).parent
+                self.assertTrue(any(path.is_file() for path in (root / 'checkout').rglob('*')), 'checkout/')
+                for needed in ('stories.md', 'decisions.md'):
+                    self.assertTrue((root / 'unit' / needed).is_file(), needed)
+                self.assertTrue(any(path.is_file() for path in (root / 'unit' / extra).rglob('*')), f'unit/{extra}/')
 
 
 class DocsFixtureTest(ScoreCase):

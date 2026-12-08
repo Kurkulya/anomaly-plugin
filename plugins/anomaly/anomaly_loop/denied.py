@@ -1,7 +1,7 @@
 """The route of a denied home write (D-17): a write the sandbox or the file mode refuses prints one line with the
-exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more.
-On POSIX the line starts with `cd <quoted current folder> && `. Any other OSError, and every OSError on native Windows
-(no sandbox there), keeps the `anomaly: <message>` line and exit 2 (cli.main)."""
+exact command, for a person to run in their own terminal, and the command exits 0 having written nothing more. A calm
+command (saved_later, ADR-0076) prints a `saved later: <kind> <record>` line instead, which backfill rebuilds; exit 0.
+Any other OSError, and every OSError on native Windows (no sandbox there), keeps the `anomaly: <message>` line and exit 2."""
 import errno
 import os
 import shlex

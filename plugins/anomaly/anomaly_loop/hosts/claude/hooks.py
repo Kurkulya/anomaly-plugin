@@ -18,7 +18,7 @@ BUILD_START_NOTES = (
 CONDUCT_START_NOTES = (
     'host note (claude): subagents and runners return answers through SubagentHandback; '
     'when a runner returns `waiting: <agent ids> <why>`, relay any incoming SubagentHandback from those agent IDs '
-    'verbatim via SendMessage to that runner, and treat `waiting: <command id> verify` as no news until close '
+    'verbatim via SendMessage to that runner, and treat `waiting: <command id> verify`, handed back or arriving as a message, as no news until close '
     'summary or `stop:`; the host\'s enter-worktree tool is `EnterWorktree` and its exit-worktree tool is `ExitWorktree`.',
 )
 START_NOTES_BY_STAGE = {

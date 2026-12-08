@@ -2191,12 +2191,19 @@ class BuildStopsTest(unittest.TestCase):
         runner = PLUGIN / 'agents' / 'runner.md'
         self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
         sentences = rule_sentences(runner.read_text(encoding='utf-8').replace('`', ''))
-        with self.subTest(rule='verify-in-background AC-2: a started full verify is handed back as waiting: <command id> verify and ends the run'):
-            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bend(?:s)? (?:your|its) run\b'],
-                                'runner.md: no one sentence hands back `waiting: <command id> verify` right after the start and ends the run')
-        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and hands back waiting only if the verify has not exited'):
+        with self.subTest(rule='audit-2026-12 AC-6: after the start the runner sends waiting: <command id> verify with the host message tool if it has one and ends its turn with no hand-back'):
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bmessage tool\b',
+                                                  r'(?i)\bif (?:available|it has one)\b', r'(?i)\bno hand-back\b'],
+                                'runner.md: no one sentence sends `waiting: <command id> verify` right after the start with the message tool if available and ends the turn with no hand-back')
+        with self.subTest(rule='audit-2026-12 AC-6: with no message tool the runner hands the verify waiting line back as before'):
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\b(?:no message tool|else)\b', r'(?i)\bhand(?:s)? (?:back|the line back|that line back)\b'],
+                                'runner.md: no one sentence hands `waiting: <command id> verify` back when there is no message tool')
+        with self.subTest(rule='audit-2026-12 AC-7: the one-of-four-hand-backs sentence names the verify wait as the one exception'):
+            assert_one_sentence(self, sentences, [r'(?i)\bfour hand-backs\b', r'(?i)\bexception\b', r'(?i)\bverify\b'],
+                                'runner.md: the sentence that a run ends only with one of the four hand-backs does not name the verify wait as the exception')
+        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and sends or hands back waiting only if the verify has not exited'):
             assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
-                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
+                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and sends or hands back waiting after ui_check ends, only if the verify has not exited')
         with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
                                 'runner.md: the foreground rule does not name build\'s full verify as its one exception')
@@ -2799,6 +2806,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(doc, [r'waiting:', r'no news', r'close summary'], 'RUNNER.md: no sentence takes waiting: as no news')
         self.one(doc, [r'no close summary', r'stops the wave'], 'RUNNER.md: no sentence stops the wave on a run with no summary')
         self.one(doc, [r'auto: runner → inline', r'reason'], 'RUNNER.md: no sentence logs the inline fallback with its reason')
+
+    def test_the_conduct_runner_step_takes_the_verify_waiting_line_as_a_message_and_as_no_news(self):
+        """audit-2026-12 AC-8: step 4 of RUNNER.md says the verify waiting line may arrive as a message and stays no news."""
+        self.one(self.sentences('skills/conduct/RUNNER.md'), [r'waiting: <command id> verify|command id', r'as a message', r'no news'],
+                 'RUNNER.md: no sentence says the verify waiting line may arrive as a message and stays no news')
 
     def test_the_main_window_writes_amended_fact_lines_unasked_only_after_the_check_and_asks_decision_lines_once(self):
         sentences = self.sentences('skills/review/AMENDED.md')

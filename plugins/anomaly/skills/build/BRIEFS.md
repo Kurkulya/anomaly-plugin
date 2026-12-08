@@ -20,5 +20,6 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Codegen: after a merge that touched its inputs, run <the `command codegen` line> (pending verdict).
 - Merge conflict at close: merge <integration tip> into your branch, run your touched tests, and report the new tip.
 - Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message text; follow-ups reach you by agent ID. Keep your report to at most 200 words (each change with `file:line`, test and gate results, and open questions); put anything longer in `<scratchpad>/report-<NN>.md` and name the file.
-- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route, except a close bundle stopped only by a denied write, which is no stop.
+- Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route.
+- A `saved later:` line is no failure, and the command is never run again outside the sandbox.
 - Fix round: fix these review findings in the diff `<integration>...<ticket tip>`: <findings>. Every fix brief carries the partial-staging recipe, in a worktree or not: write the hunks to a patch file with the Write tool, run `git apply --cached <patch file>`, then check `git diff --cached`.

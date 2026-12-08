@@ -193,7 +193,7 @@ def plain(text):
     starts as an attribution line."""
     if ATTRIBUTION.match(text):
         return ''
-    return ' '.join(re.sub(r'\(\s*\)', '', text.replace('|', '/')).split())
+    return ' '.join(text.replace('|', '/').split())
 
 
 def facts(texts):

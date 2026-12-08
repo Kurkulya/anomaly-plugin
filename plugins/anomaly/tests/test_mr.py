@@ -295,7 +295,7 @@ class BodyTest(UnitCase):
         self.assertFalse((folder / 'mr-body.md').exists())
 
     def test_a_merge_subject_keeps_a_commit_id_like_a_ticket_item(self):
-        """AC-15, AC-16 (D-6): a 7-character id in the subject of a merge stays as written."""
+        """AC-16 (D-6): a 7-character id in the subject of a merge stays as written."""
         short = '1a2b3c4'
         folder = self.unit()
         self.side_merge('hexed', f'chore({KEY}): merge {short} work')
@@ -555,7 +555,6 @@ class BodyTest(UnitCase):
         out, err = self.make(folder)
         self.assertGreater((folder / 'mr-body.md').stat().st_size, 2560)
         self.assertEqual(Path(out.strip()), folder / 'mr-body.md')
-        self.assertNotIn('warning', (out + err).lower())
         self.assertEqual(err, '')
 
     def test_the_title_is_type_key_summary_and_under_70_characters(self):
@@ -622,7 +621,7 @@ class FactTest(unittest.TestCase):
     def test_plain_keeps_a_commit_id_and_still_turns_a_pipe_into_a_slash_and_folds_to_one_line(self):
         """AC-16 (D-6): ids come back as written; a count of digits stays too."""
         for text in ('merged in at 1a2b3c4; the docs pass follows', 'docs pass (merge 1a2b3c4 and 9f8e7d6)',
-                     'raise the limit to 10000000 rows'):
+                     'raise the limit to 10000000 rows', 'call init() first'):
             with self.subTest(text=text):
                 self.assertEqual(mr.plain(text), text)
         self.assertEqual(mr.plain('fixed in 1a2b3c4 | a|b\n  today'), 'fixed in 1a2b3c4 / a/b today')

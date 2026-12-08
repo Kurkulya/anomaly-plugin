@@ -1446,7 +1446,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:992 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1023 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

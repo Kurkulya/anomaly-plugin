@@ -5,7 +5,8 @@ The defect list is JSON: `{"fixture": <name>, "defects": [...], "decoys": [...]}
 `id`, a `min_severity` (Blocker, High or Medium), and `places` (`{"file", "lines": [first, last]}`,
 the file as the reviewed repository has it, the lines as the changed file has them) and/or a
 `rule` id (rules mode). It may carry a `category` (an OWASP 2021 label such as `A03`, or a list of
-them, security) and `unverified: true` (found only by a finding marked unverified). A decoy is
+them, security), `unverified: true` (found only by a finding marked unverified) and a `class` (text, the
+defect class; never used for matching). A decoy is
 correct code that looks wrong: an `id`, `places` and/or a `rule`.
 
 A finding line is the one every agent prints (AC-55):
@@ -26,7 +27,12 @@ Scoring (AC-14), per run:
   only as `OWASP-A3` or `A3:2021`, because a bare `A1` is as likely a cell) or public category
   name (`Injection`) there, whichever stands first.
 - false High: a Blocker or High that matches no planted defect; one that matches a decoy is named.
-With several runs each number is the median over the runs (the mean of the two for two runs).
+- recall: found ÷ planted defects, a whole percentage (a half rounds up).
+- precision: of the run's findings of Medium or higher, the share that match a planted defect (two on
+  one defect are both true; a Low or Nit is not counted; `n/a` with none), printed with `(<t> of <n> findings)`.
+With several runs each number is the median over the runs (the mean of the two for two runs); the
+precision median skips runs with no finding of Medium or higher, and a median percentage is taken on
+the unrounded values.
 
 `bench facts` scores the answers of 1 to 3 runs of a reader agent against a facts list
 (`tests/bench/facts/facts.json`): `{"fixture": <name>, "questions": [...], "facts": [...],
@@ -166,6 +172,7 @@ class Item:
     min_severity: str = ''
     category: tuple = ()
     unverified: bool = False
+    defect_class: str = ''   # the `class` field; shown nowhere and never matched
 
 
 @dataclass(frozen=True)
@@ -230,6 +237,8 @@ class Run:
     category_right: tuple
     missed: tuple
     false_high: tuple
+    true_findings: int   # findings of Medium or higher that match a planted defect
+    findings: int        # findings of Medium or higher
 
 
 def category_of(text):
@@ -291,7 +300,9 @@ def parse_item(source, kind, number, raw, planted):
     category = tuple(category)
     if not isinstance(raw.get('unverified', False), bool):
         raise RecordError(f'{source}: {where}: unverified is true or false')
-    return Item(raw['id'], places, rule, severity, category, raw.get('unverified', False))
+    if not isinstance(raw.get('class', ''), str):
+        raise RecordError(f'{source}: {where}: class is text')
+    return Item(raw['id'], places, rule, severity, category, raw.get('unverified', False), raw.get('class', ''))
 
 
 def load_fixture(source):
@@ -367,7 +378,15 @@ def score_run(fixture, findings):
             decoy = next((item.id for item in fixture.decoys if matches(item, finding)), '')
             false_high.append(FalseHigh(finding, decoy))
     missed = tuple(defect.id for defect in fixture.defects if defect.id not in found)
-    return Run(tuple(found), tuple(at_min), tuple(category_right), missed, tuple(false_high))
+    counted = [finding for finding in findings if RANK[finding.severity] <= RANK[BENCH_FOUND_FLOOR]]
+    true_findings = sum(1 for finding in counted if any(matches(defect, finding) for defect in fixture.defects))
+    return Run(tuple(found), tuple(at_min), tuple(category_right), missed, tuple(false_high), true_findings,
+               len(counted))
+
+
+def percent(value):
+    """A percentage as a whole number; a half rounds up (not round(): that rounds a half to even)."""
+    return math.floor(value + 0.5)
 
 
 def render(fixture, runs):
@@ -378,8 +397,12 @@ def render(fixture, runs):
              f'{flags.plural(len(fixture.decoys), "decoy")}']
     for position, run in enumerate(runs, start=1):
         missed = f'missed {len(run.missed)}' + (f' ({", ".join(run.missed)})' if run.missed else '')
+        precision = ('precision n/a (0 findings)' if not run.findings
+                     else f'precision {percent(100 * run.true_findings / run.findings)}% '
+                          f'({run.true_findings} of {run.findings} findings)')
         lines.append(f'run {position}: found {len(run.found)}, found at min severity {len(run.at_min)}, '
-                     f'{missed}, false High {len(run.false_high)}')
+                     f'{missed}, false High {len(run.false_high)}, '
+                     f'recall {percent(100 * len(run.found) / total)}%, {precision}')
         for hit in run.false_high:
             lines.append(f'  false High: {hit.finding.path}:{hit.finding.line}'
                          + (f' (decoy {hit.decoy})' if hit.decoy else ''))
@@ -392,6 +415,13 @@ def render(fixture, runs):
     lines.append(f'found at min severity: {middle("at_min")} of {total}')
     lines.append(f'missed: {middle("missed")} of {total}')
     lines.append(f'false High: {middle("false_high")}')
+    lines.append(f'recall: {percent(median(100 * len(run.found) / total for run in runs))}%')
+    with_findings = [100 * run.true_findings / run.findings for run in runs if run.findings]
+    if not with_findings:
+        lines.append('precision: n/a (0 findings)')
+    else:
+        had = (f' ({len(with_findings)} of {len(runs)} runs had findings)' if len(with_findings) < len(runs) else '')
+        lines.append(f'precision: {percent(median(with_findings))}%{had}')
     if any(defect.category for defect in fixture.defects):
         lines.append(f'category right: {middle("category_right")} of {total}')
     return lines
@@ -947,7 +977,8 @@ def register(commands, common):
                                                 'frozen tickets headless under a plugin snapshot')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
-                               help='found, found at min severity, missed and false High of 1 to 3 runs (the median)')
+                               help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
+                                    '(the median)')
     score.add_argument('defects', help="the fixture's defect list (defects.json)")
     score.add_argument('findings', nargs='+',
                        help='one file of finding lines for each run, one to three (- reads standard input)')

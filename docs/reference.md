@@ -96,7 +96,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
-| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
+| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
 | `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` | `~/.claude/projects` |
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
@@ -2967,7 +2967,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   like every identifier the loop stores ([ADR-0003](adr/0003-privacy-refuses-not-redacts.md)), so a value
   cannot add a line or a separator. Earlier lines are never rewritten; a run that is repeated adds
   its line again, because the file records runs. When `--session` is omitted, `records.require_session`
-  resolves from `ANOMALY_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, or `CLAUDE_SESSION_ID` (and exits 2 if unset).
+  resolves from `ANOMALY_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `CLAUDE_SESSION_ID` or `CLAUDE_CODE_SESSION_ID` (and exits 2 if unset).
 - It prints `work unit: <feature> <stage>` and one `commit:` line. When `home` is inside a git
   repository only `work-units.jsonl` is committed, as
   `chore(anomaly): log work unit <feature> <stage>`; other changes in the repository stay as they

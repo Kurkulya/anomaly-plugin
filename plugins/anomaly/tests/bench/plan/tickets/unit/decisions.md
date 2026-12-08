@@ -1,5 +1,5 @@
 - D-1: Dates print as `YYYY-MM-DD`. Why: they sort as text. Source: user, 2026-11-02
-- D-2: A report row ends with the expiry date. Why: the name is the first thing the eye looks for. Source: user, 2026-11-02
+- D-2: A report row ends with the expiry date. Why: the date is what tells the cook what is late. Source: user, 2026-11-02
 - D-3: The CSV file has a header row. Why: a sheet names its columns from it. Source: user, 2026-11-02
 - D-4: An item is low when 3 or fewer are left (it was 2). Why: a week of use needs 3. Source: user, 2026-11-02
 - D-5: An item is due for a reminder when it has 3 days or fewer left (`days_left <= 3`). Why: a cook needs time to plan. Source: user, 2026-11-03

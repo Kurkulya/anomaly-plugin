@@ -1585,6 +1585,14 @@ class ShipSkillTest(unittest.TestCase):
                             'no sentence says ship fetches and compares with `origin/<base>` before it calls a branch '
                             'merged or unmerged')
 
+    def test_ship_step_3_shows_no_body_size_warning_and_never_edits_the_body_file(self):
+        """Audit-2026-12 ticket 04, AC-15 (D-5): the `mr body` step holds `never edit the body file` and no `warning:`
+        or `2.5 KB` token, by key tokens in one step block."""
+        steps = [s for s in rule_sentences(self.text().replace('`', '')) if re.search(r'(?i)never edit the body file', s)]
+        self.assertEqual(len(steps), 1, 'no single step says never edit the body file')
+        self.assertIn('mr body', steps[0])
+        self.assertNotRegex(steps[0], r'(?i)warning|2\.5 KB')
+
     def test_ship_stops_before_mr_ready_when_the_mergeable_state_is_unknown(self):
         """Plugin-hardening ticket 02, AC-18 (D-41) and its Amended line (2026-12-02), by key tokens in one sentence."""
         assert_one_sentence(self, self.sentences(),

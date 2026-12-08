@@ -26,7 +26,7 @@ ADR-0044 put build's full verify in the background and told the runner to hand b
 ## Alternatives rejected
 
 - No waiting line at all: on the probed host the caller is told by the host that the agent waits, but conduct's rule for a run that ends with none of its lines relies on the line, and other hosts may say nothing.
-- A host value for the message tool: a host declares two capability values today; a third for one sentence is more than the "if it has one" form needs.
+- A host value for the message tool: a host declares two capability values today; a third for one sentence is more than the "if available, else" form needs.
 
 ## Open
 

@@ -12,7 +12,7 @@ session are single tokens (privacy.check_identifier, ADR-0003), so no value can 
 separator. Earlier lines are never rewritten, and a run that is repeated adds its line again: the
 file records runs. When home is inside a git repository only that file is committed (ADR-0001),
 through observe.commit_home, which prints the one `commit:` line. Under a sandbox-denied home, `add` prints
-`saved later: work unit <record JSON>`, writes no marker and exits 0 (ADR-0076).
+`saved later: work unit <record JSON>` and exits 0 (ADR-0076): no marker when the probe is denied, the marker kept when only the later record write is.
 
 The measurement fields only add to that line, and no key of an earlier line is renamed (ADR-0012):
 

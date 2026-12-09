@@ -2399,8 +2399,8 @@ Exit codes:
   `--agent`), no headless runner for the host, an unknown set or mode, `--runs` out of range, no
   agent file, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
   hold two code blocks.
-- A run that raises: its finished rows are written as `crashed`; a RecordError or OSError exits 2,
-  any other error is raised.
+- A run that raises: its finished rows are written as `crashed`; an error the CLI handles
+  (RecordError, GitError, PathError, OSError) exits 2 with an `anomaly:` line, any other error is raised.
 
 ### Facts bench
 

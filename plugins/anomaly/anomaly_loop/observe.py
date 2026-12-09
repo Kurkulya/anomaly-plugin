@@ -26,7 +26,8 @@ written, plus the index, are committed.
 
 A session counts once per anomaly and once per lens: a second sighting from the same session is
 skipped, and a later lens record of the session replaces its line when none of accepted, rejected,
-revised, serious and the ten severity counts is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
+revised, serious and the ten severity counts is smaller and one is larger (the session's newest cumulative sum, ADR-0021); the
+severity counts are compared only when the record has a well-formed `severity` key, else its flat counts decide. The same
 counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch,
 unless `observe apply --lower` is given: then a record with a smaller count (others may be larger) replaces the line.
 
@@ -223,7 +224,7 @@ def severity_counts(line):
 
 def lens_change(stored, record):
     """'smaller', 'same' or 'larger': the record's accepted, rejected, revised, serious and ten severity counts against
-    the stored line's. A missing value (a missing or malformed `severity` key is ten zeros), or a stored one that is no
+    the stored line's. A missing value (a stored line's missing or malformed key is ten zeros), or a stored one that is no
     count, counts as 0; one smaller value makes it 'smaller'. The severity counts are compared only when the record has
     a well-formed key."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)

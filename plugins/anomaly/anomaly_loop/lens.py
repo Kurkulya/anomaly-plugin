@@ -13,10 +13,10 @@ the session's totals so far, which replace the session's line in home (ADR-0021)
 home (the tally is throwaway until it is summed); `review`, passed by `--review`, names the review the line
 belongs to (review_mark, ADR-0082) and a line without it has no mark; `revised` (accepted findings whose fix differed
 from the one the reviewer proposed, never more than accepted) and `serious` (accepted findings that were
-Blocker or High, never more than accepted) are each added only when passed. A `--severity` (repeatable, one per lens and round) adds `severity`:
-{"first": [B,H,M,L,N], "fix": [B,H,M,L,N]} to the line of its lens, a round not passed as five zeros; it is for a
-lens that has an item and is no `interview`, `model_pick` or `model_pick_wide`, and the ten counts equal accepted plus
-rejected (severity_by_lens; ADR-0087; severity_well_formed checks a stored key). With
+Blocker or High, never more than accepted) are each added only when passed. A `--severity` (repeatable, one per
+lens and round) adds `severity`: {"first": [B,H,M,L,N], "fix": [B,H,M,L,N]} to the line of its lens, a round not
+passed as five zeros; it is for a lens that has exactly one item and is no `interview`, `model_pick` or
+`model_pick_wide`, and the ten counts equal accepted plus rejected (severity_by_lens; ADR-0087; severity_well_formed checks a stored key). With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
 one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
 with ":" uses the `--lens` form (an item splits on every ":"). `sum`
@@ -171,7 +171,9 @@ def severity_by_lens(label, runs, severity):
         if name in NO_SEVERITY_LENSES:
             raise RecordError(f'{label}: --severity {name}:{round_name}: {name} has no severities')
         if name not in totals:
-            raise RecordError(f'{label}: --severity names lens {name}, which has no --item or --lens')
+            raise RecordError(f'{label}: --severity names lens {name}, which has no item')
+        if [run[0] for run in runs].count(name) > 1:
+            raise RecordError(f'{label}: --severity names lens {name}, which has more than one item')
         rounds = found.setdefault(name, {})
         if round_name in rounds:
             raise RecordError(f'{label}: --severity names lens {name} twice for round {round_name}')

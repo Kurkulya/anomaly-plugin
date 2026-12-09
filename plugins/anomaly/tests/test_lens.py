@@ -714,6 +714,9 @@ class SeverityAddTest(LensCase):
             with self.subTest(case=name):
                 assert_cli_error(self, self.severe('code:2:0', 'plan:1:0', flags=flags), '--severity', *fragments)
                 self.assertEqual(self.tally_path.read_bytes(), before)
+        with self.subTest(case='lens with two items'):
+            assert_cli_error(self, self.severe('code:2:0', 'code:1:0', flags=(good,)), '--severity', 'code')
+            self.assertEqual(self.tally_path.read_bytes(), before)
 
     def test_a_sum_that_differs_from_accepted_plus_rejected_names_both_sums(self):
         """AC-7, D-14: accepted 3 + rejected 1 is 4; the ten counts sum to 7."""

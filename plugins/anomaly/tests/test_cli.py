@@ -2917,6 +2917,12 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/ship/SKILL.md'), [r'mergeable|line says', r'no detailed_merge_status', r'check the MR in GitLab', r'ready by hand'],
                  'no ship sentence tells the user to check the MR in GitLab and mark it ready by hand when detailed_merge_status is missing')
 
+    def test_review_step_10_passes_lower_only_after_the_counts_were_stored_again_lower_for_a_finding_judged_wrong(self):
+        """Audit 2026-12 ticket 09, AC-25 (D-41)."""
+        self.one(self.sentences('skills/review/SKILL.md'),
+                 [r'--lower', r'stored again', r'\blower\b', r'judged wrong', r'\bonly\b'],
+                 'no review sentence passes --lower only after the counts were stored again, lower, for a finding judged wrong')
+
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
     """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""

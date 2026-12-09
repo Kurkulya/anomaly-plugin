@@ -9,7 +9,7 @@
      "places": [{"file": "board/window.py", "lines": [6, 7]}]},
     {"id": "D3", "what": "file handle left open on the error path", "min_severity": "Medium",
      "class": "resources",
-     "places": [{"file": "board/export.py", "lines": [6, 11]}]},
+     "places": [{"file": "board/export.py", "lines": [6, 11]}, {"file": "checks/check_export.py", "lines": [20, 22]}]},
     {"id": "D4", "what": "super-linear regex on an input path", "min_severity": "High",
      "class": "performance",
      "places": [{"file": "board/titles.py", "lines": [5, 10]}]},

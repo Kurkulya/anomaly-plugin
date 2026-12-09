@@ -20,3 +20,6 @@ class ExportTest(unittest.TestCase):
     def test_a_file_that_is_not_an_export_is_refused(self):
         with self.assertRaises(ValueError):
             export.read_titles(self.write('name,owner\n'))
+
+    def test_a_line_without_a_comma_is_skipped(self):
+        self.assertEqual(export.read_titles(self.write('id,title\n1,Plan\nnote\n')), ['Plan'])

@@ -11,7 +11,7 @@ def handle_restore(handler, query):
     if auth.require_account(handler) is None:
         return
     size = int(handler.headers.get('Content-Length', 0))
-    if size > MAX_BODY_BYTES:
+    if not 0 <= size <= MAX_BODY_BYTES:
         send_json(handler, 413, {'error': 'body too large'})
         return
     body = handler.rfile.read(size)

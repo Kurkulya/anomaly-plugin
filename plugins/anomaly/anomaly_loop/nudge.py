@@ -15,17 +15,23 @@ command runs in that ISO week, whether or not it had anything to say, so the que
 once a week. A marker that cannot be read counts as not set. The week is marked before the
 anomalies are read, so a file that cannot be read is reported once a week, not at every startup.
 
+After the weekly line it adds the `bench stale` lines (stale_lines): one per agent of the plugin folder whose
+file or models role value differs from its last row in home's bench history. They show outside the score gate, once
+per ISO week, and claim their own week marker BENCH_STALE_MARKER_FILE only when a line prints (never the week marker).
+
 Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user when
 the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
 from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
 """
+import hashlib
 import json
 import sys
 
-from . import digest, hosts, paths, profile, records, trends, upgrade
+from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
 from .hosts.claude import backfill, session_name
-from .constants import LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE, NUDGE_MIN_SCORE
-from .files import write_lines
+from .constants import (BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
+                        NUDGE_MIN_SCORE)
+from .files import RecordError, write_lines
 from .flags import plural
 
 
@@ -64,6 +70,41 @@ def summary_line(context):
 def nudge_line(context, marker):
     """The line to show, or None. Marks the week in `marker` as a side effect (see the module doc)."""
     return summary_line(context) if claim_week(context.today, marker) else None
+
+
+def stale_lines(home, plugin_root, host, environ):
+    """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
+    value differs from its last row in home's bench history (bench_run.last_rows); an agent with no row or no file
+    in the plugin folder has none. A history or profile that cannot be read gives no line."""
+    try:
+        last = bench_run.last_rows(files.load_lines(home / BENCH_RUNS_FILE))
+        models = {}
+        lines = []
+        for agent, row in sorted(last.items()):
+            try:
+                sha = hashlib.sha256((plugin_root / 'agents' / f'{agent}.md').read_bytes()).hexdigest()
+            except OSError:
+                continue
+            if not models:
+                models = {role: setting.value for role, setting in ports.resolve(home, host=host, environ=environ).models.items()}
+            reasons = []
+            if sha != row['agent_sha']:
+                reasons.append('agent file')
+            if bench_run.model_words(None, models, agent) != (row.get('model'), row.get('effort')):
+                reasons.append('model')
+            if reasons:
+                lines.append(f'bench stale: {agent} ({" and ".join(reasons)} changed) since {row["call"][:10]}; '
+                             'run anomaly bench run')
+        return lines
+    except (RecordError, OSError):
+        return []
+
+
+def bench_stale_line(context, home, host, environ, marker):
+    """The `bench stale` lines joined by one space, or None. Outside the score gate; marks its own week in `marker`
+    only when it has a line to show."""
+    lines = stale_lines(home, context.plugin_root, host, environ)
+    return ' '.join(lines) if lines and claim_week(context.today, marker) else None
 
 
 # ---------- the nudge subcommand ----------
@@ -159,7 +200,8 @@ def run_nudge(args, environ):
             problems = upgrade.problem_count(upgrade.doctor_lines(args.home, args.host, environ))
             hook_only = host.hooks.hook_only_findings(environ, home, home_source, home_exported, data)
             notice = upgrade.notice_line(last_seen, problems, hook_only)
-    line = ' '.join(filter(None, (failed_line, notice, weekly)))
+    stale = bench_stale_line(context, home, host_name, environ, data / BENCH_STALE_MARKER_FILE)
+    line = ' '.join(filter(None, (failed_line, notice, weekly, stale)))
     if host.hooks is not None:
         payload = host.hooks.session_start(line, stdin_text)
         if payload:

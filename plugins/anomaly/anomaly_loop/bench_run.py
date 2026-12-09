@@ -163,6 +163,32 @@ def plugin_state(plugin):
     return (head.stdout.strip() if head.returncode == 0 else None), dirty
 
 
+def model_words(value, models, agent):
+    """(model word, effort word or None): `value` split at the spaces, or, with no `value`, the models role value of
+    `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
+    model, *effort = (value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
+    return model, effort[0] if effort else None
+
+
+def last_rows(history):
+    """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
+    (datetime.fromisoformat) across all sets, with no capped or crashed row in the call; a row with no `agent_sha`
+    or no readable call time is skipped."""
+    bad = {row.get('call') for row in history if row.get('capped') or row.get('crashed')}
+    latest = {}
+    for row in history:
+        agent, call = row.get('agent'), row.get('call')
+        if call in bad or not isinstance(agent, str) or not row.get('agent_sha'):
+            continue
+        try:
+            when = datetime.fromisoformat(call)
+        except (TypeError, ValueError):
+            continue
+        if agent not in latest or when > latest[agent][0]:
+            latest[agent] = when, row
+    return {agent: row for agent, (_, row) in latest.items()}
+
+
 class JobPlan(NamedTuple):
     """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
     plugin: Path
@@ -205,8 +231,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
-    model, *effort = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
-    effort = effort[0] if effort else None
+    model, effort = model_words(model, models, agent)
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
                      if row.get('set') == label and row.get('agent') == agent and row.get('model') == model

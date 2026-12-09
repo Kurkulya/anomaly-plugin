@@ -96,6 +96,7 @@ REVIEW_MODES = ('ticket', 'delta', 'cumulative', 'combined', 'rules', 'spec', 't
 
 STATE_FILE = 'measure-state.json'
 NUDGE_MARKER_FILE = 'nudge-week'
+BENCH_STALE_MARKER_FILE = 'bench-stale-week'
 LAST_SEEN_VERSION_FILE = 'last-seen-version'
 PROMPT_CACHE_FILE = Path('cache') / 'prompts.jsonl'
 LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious][, call]} line per reviewer, its counts over its rounds; `call` is the id of the denied call a backfill rebuilt it from

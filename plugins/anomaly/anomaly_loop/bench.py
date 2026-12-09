@@ -692,10 +692,16 @@ def make_scratch(replay):
         with tarfile.open(archive) as tar:
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
-    gitrepo.run(scratch, 'add', '--all', '--force')
-    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
-        gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
+    scratch_commit(scratch, SCRATCH_MESSAGE)
     return scratch
+
+
+def scratch_commit(repo, message):
+    """Commit everything in the scratch repository `repo` with SCRATCH_CONFIG and `core.hooksPath` at a new empty
+    temporary folder, so no hook runs."""
+    gitrepo.run(repo, 'add', '--all', '--force')
+    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
+        gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
 
 
 def kill_tree(process):
@@ -973,7 +979,7 @@ def replay_result(a_runs, b_runs):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot')
+                                                'frozen tickets headless under a plugin snapshot, or run one plugin set headless')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
@@ -992,6 +998,17 @@ def register(commands, common):
                                 help='run frozen tickets once headless in a scratch repository and record the run')
     replay.add_argument('config', help='the replay config (JSON)')
     replay.set_defaults(handler=run_replay)
+    from . import bench_run   # here, not at the top: bench_run imports this module
+    run = actions.add_parser('run', parents=[common],
+                             help='run one plugin bench set headless and print its bench score lines')
+    run.add_argument('set', help='the set name (code, security, feature, feature-rules, feature-cumulative, docs, '
+                                 'plan-spec or plan-tickets)')
+    run.add_argument('--max-usd', type=float, help='the dollar cap of the run')
+    run.add_argument('--max-minutes', type=float, help='the wall-time cap of the run, in minutes')
+    run.add_argument('--model', help="the run's model (default: the model role of the agent)")
+    run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
+    run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
+    run.set_defaults(handler=bench_run.run_command)
 
 
 def run_score(args, environ):

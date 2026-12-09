@@ -3197,7 +3197,7 @@ its name.
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
-- `bench score|facts|replay`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot
+- `bench score|facts|replay|run`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run one plugin set headless
 - `check pre-merge|pre-push|stories|slice|subagent-bash`: check the invariants the pipeline enforces
 - `seams prune|add`: keep a seam ledger true after a merge (pending verdict)
 - `ci watch|log`: watch the CI pipeline of a commit, or read its failure log

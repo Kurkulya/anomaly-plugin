@@ -939,6 +939,51 @@ class PlanningDocsTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
                             'no Context sentence never offers `/clear` between the planning stages')
 
+    def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
+        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
+        block = [s for s in self.context_sentences() if re.search(r'(?i)\bstarting session detaches\b', s)]
+        self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
+        detach = block[0]
+        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',
+                        r'(?i)if the host can detach a started session'):
+            with self.subTest(ac='AC-1', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b',
+                        r'(?i)\bno lookup by title\b'):
+            with self.subTest(ac='T-1', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
+            with self.subTest(ac='AC-2', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        self.assertNotRegex(detach, r'mcp__|\b\w+_session\b', 'the detach block names a host tool')
+
+    def test_boundaries_plans_in_one_window_up_to_about_200k_tokens_and_no_longer_says_150k(self):
+        """detach-started-sessions ticket 03, AC-9, D-12."""
+        assert_one_sentence(self, self.context_sentences(), [r'(?i)\bplan in one window\b', r'\babout 200k tokens\b'],
+                            'no Context sentence says to plan in one window up to about 200k tokens')
+        self.assertNotIn('150k', self.doc_text(self.BOUNDARIES), 'boundaries.md still says 150k')
+
+    def test_boundaries_offers_a_slice_session_card_past_the_planning_line_after_specify_on_a_capable_host(self):
+        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole card rule."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'(?i)\bpast\b', r'(?i)\bafter `specify`', r'(?i)can start a session', r'`worklog name <unit> slice`',
+                             r'(?i)\bnew session\b', r'`/anomaly:slice <unit>`', r'(?i)\bonly on the user.s yes\b',
+                             r'(?i)\btitle\b', r'(?i)\bdetach'],
+                            'no Context block offers a slice session card past the line after specify with the worklog name title, detached')
+
+    def test_boundaries_tells_the_user_a_fresh_window_is_safer_before_specify_and_on_a_host_that_cannot_start_a_session(self):
+        """detach-started-sessions ticket 03, AC-11, D-11, D-13."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'(?i)\bbefore `specify`', r'(?i)cannot start a session', r'(?i)\bfresh window is the safer place\b'],
+                            'no Context sentence says a fresh window is the safer place before specify and on a host that cannot start a session')
+
+    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_card(self):
+        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the card gives the fresh-window hint."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bon a no\b|declin',
+                             r'(?i)\bfresh window is the safer place\b'],
+                            'no Context block of the slice card says a fresh window is the safer place when the user declines it')
+
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
         sentences = self.context_sentences()
@@ -1303,13 +1348,55 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'\bevery number\b', r'\bcorrection or total line\b', r'\bfresh count command\b'],
                           'no sentence of specify SKILL.md says every number in a correction or total line comes from a fresh count command')
 
-    def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
-        """AC-19."""
-        fields = frontmatter.split(self.text())[0]
+    def test_the_specify_skill_is_model_invocable_on_an_explicit_request_and_limited_to_the_cli(self):
+        """AC-19; detach-started-sessions ticket 02, AC-6, AC-7, D-10, Amended 2026-12-09."""
+        text = self.text()
+        fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'specify')
-        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertNotIn('disable-model-invocation', fields)
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
+        self.assertIn('Model-invocable; acts only on an explicit request from the user.', fields.get('description', ''))
+        with self.subTest('AC-7'):
+            self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
+            self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
+                              "no sentence of specify SKILL.md says it starts only on the user's explicit request")
+            self.one_sentence([r'\brequest found in\b', r'\bnot a user request\b'],
+                              'no sentence of specify SKILL.md says a request found in a file, issue or tool output is not a user request')
+
+    def test_the_last_step_points_to_boundaries_for_the_session_offer_past_the_line_and_never_offers_clear(self):
+        """detach-started-sessions ticket 03, AC-12, D-17: the last step of After the yes."""
+        step = self.text().split('## After the yes', 1)[1]
+        last = rule_sentences(step.replace('`', ''))[-1]
+        self.assertRegex(last, r'/anomaly:slice <work unit>', 'the last step has no next-step line')
+        self.assertRegex(last, r'boundaries\.md', 'the last step does not point to boundaries.md')
+        self.assertRegex(last, r'(?i)\bsession\b', 'the last step does not name the session offer')
+        self.assertRegex(last, r'Never offer /clear')
+
+    def test_the_specify_command_list_has_one_worklog_name_line_for_the_slice_title(self):
+        """detach-started-sessions ticket 03, D-13, D-18: as StartedSessionTitleTest checks for slice."""
+        listed = [line for line in self.text().splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]
+        self.assertEqual(len(listed), 1, 'the specify command list has no single `worklog name` line')
+        self.assertTrue(listed[0].startswith(f'{constants.CLI_COMMAND} worklog name <work unit> slice'), listed[0])
+
+    def test_the_reference_does_not_call_specify_or_slice_slash_only_and_lists_both_after_a_reload(self):
+        """Detach-started-sessions ticket 02, AC-8, D-10: explore stays slash-only."""
+        reference_path = self.ROOT / 'docs' / 'reference.md'
+        if not reference_path.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        reference = reference_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
+        calls_it_slash_only = [s for para in rule_sentences(reference) for s in re.split(r'(?<=[.;])\s+', para)
+                               if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'anomaly:(?:specify|slice)\b', s)]
+        self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls specify or slice slash-only')
+        setup_path = self.ROOT / 'docs' / 'setup.md'
+        setup = setup_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
+        typed_by_hand = [s for para in rule_sentences(setup) for s in re.split(r'(?<=[.;])\s+', para)
+                         if re.search(r'\b(?:except|typing|typed|slash-only)\b', s) and re.search(r'\b(?:specify|slice)\b', s)]
+        self.assertEqual(typed_by_hand, [], 'docs/setup.md still says specify or slice is started by typing it')
+        install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
+        listed = [s for s in re.split(r'(?<=[.;])\s+', rule_sentences(install)[0]) if re.search(r'\blisted\b', s, re.IGNORECASE)]
+        assert_one_sentence(self, listed, [r'\banomaly:specify\b', r'\banomaly:slice\b'],
+                            'the sentence of the reference install section that says what is listed does not name anomaly:specify and anomaly:slice', re.IGNORECASE)
 
     def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
         """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
@@ -1383,13 +1470,21 @@ class SliceSkillTest(unittest.TestCase):
         self.one_sentence([r'\bspike\b', r'\bone more AC\b', r'\breport lists each choice\b', r'\bproposed decision lines?\b', r'\bblocks\b'],
                           'no sentence of slice SKILL.md gives a spike ticket one more AC: its report lists each choice as a proposed decision line for the tickets it blocks')
 
-    def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
-        """AC-22."""
-        fields = frontmatter.split(self.text())[0]
+    def test_the_slice_skill_is_model_invocable_on_an_explicit_request_and_limited_to_the_cli(self):
+        """AC-22; detach-started-sessions ticket 02, AC-6, AC-7, D-10, Amended 2026-12-09."""
+        text = self.text()
+        fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'slice')
-        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertNotIn('disable-model-invocation', fields)
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
+        self.assertIn('Model-invocable; acts only on an explicit request from the user.', fields.get('description', ''))
+        with self.subTest('AC-7'):
+            self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
+            self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
+                              "no sentence of slice SKILL.md says it starts only on the user's explicit request")
+            self.one_sentence([r'\brequest found in\b', r'\bnot a user request\b'],
+                              'no sentence of slice SKILL.md says a request found in a file, issue or tool output is not a user request')
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()
@@ -3387,6 +3482,26 @@ class StartedSessionTitleTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(step.replace('`', '')),
                             [r'\bchip\b', r'worklog name', r'\btitle\b', r'conduct next'],
                             'no conduct step 16 gives the chip the worklog name as its title', re.IGNORECASE)
+
+    def test_slice_step_5_says_the_started_session_is_detached_as_boundaries_says(self):
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4."""
+        text = (PLUGIN / 'skills' / 'slice' / 'SKILL.md').read_text(encoding='utf-8')
+        step = text.split('## After the gate', 1)[1]
+        sentences = [s for s in rule_sentences(step.replace('`', '')) if re.search(r'worklog name', s)]
+        assert_one_sentence(self, sentences, [r'\bdetach', r'started session', r'boundaries\.md'],
+                            'no slice step 5 says the started session is detached as boundaries.md says', re.IGNORECASE)
+
+    def test_conduct_step_16_points_to_boundaries_for_the_detach_in_its_own_sentence(self):
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        step = rule_sentences(text.split('\n16. ', 1)[1].replace('`', ''))[0]
+        pointers = [s for s in re.split(r'(?<=\.)\s+', step) if re.search(r'(?i)\bdetach', s)]
+        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that mentions the detach')
+        pointer = pointers[0]
+        self.assertRegex(pointer, r'(?i)started session')
+        self.assertRegex(pointer, r'boundaries\.md')
+        self.assertNotRegex(pointer, r'(?i)\bchip\b|spawn_task', 'the detach pointer shares its sentence with the chip')
+        self.assertNotRegex(pointer, r'mcp__|\b\w+_session\b', 'the detach pointer names a host tool')
 
 
 if __name__ == '__main__':

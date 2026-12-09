@@ -66,8 +66,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
-`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
+Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -1128,7 +1128,10 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
 - **A started session keeps its title.** A session started with a title (`start_session`, the
   conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
-  `worklog name` and pass the name as the title of the new session.
+  `worklog name` and pass the name as the title of the new session. The starting session then detaches
+  the started session; the detach bullet of
+  [boundaries.md](../plugins/anomaly/docs/boundaries.md) owns that rule (ADR-0083), and the same file
+  owns the context line past which specify offers a session for slice.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
 - **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
   printed, so the hook finds no name (see Profile).
@@ -3060,7 +3063,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
   session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
-  the name as the new session's title (see The session-name hook).
+  the name as the new session's title and detach the started session (see The session-name hook).
+  Specify passes `<key> slice` the same way for its session card (see The specify skill).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.
@@ -3347,15 +3351,18 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The specify skill
 
-`/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
+`/anomaly:specify <work unit>` starts only on your explicit request. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
 ([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
 [ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
+Past the context line in [boundaries.md](../plugins/anomaly/docs/boundaries.md), `specify` can offer a
+new session for `slice`; that file owns the rule.
+
 ## The slice skill
 
-`/anomaly:slice <work unit>` is slash-only. It cuts `stories.md` and `decisions.md` into the
+`/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 

@@ -2,7 +2,7 @@
 
 import re
 
-_PLAIN = re.compile(r'^(\w+\s?)+$')
+_PLAIN = re.compile(r'^(\w+ ?)+$')
 
 
 def is_plain(title):

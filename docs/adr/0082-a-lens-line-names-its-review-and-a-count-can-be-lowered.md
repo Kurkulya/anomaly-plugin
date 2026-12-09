@@ -32,4 +32,4 @@ ADR-0021 keeps one line per session and lens in home and replaces it only by lar
 ## Open
 
 - [ ] The review skill must say when `--lower` is used, or the model may add it by habit. Owner: VK · revisit 2027-03-08.
-- [ ] Severity and round on a lens line are planned separately and touch the same writer. Owner: VK · revisit 2027-03-08.
+- [x] Severity and round on a lens line are planned separately and touch the same writer. Owner: VK · revisit 2027-03-08. Closed by ADR-0087.

@@ -3,16 +3,20 @@ and hand one batch per session to `observe apply`.
 
   lens tally add --session S --lens L --accepted N --rejected N [--revised N] [--serious N]   store one lens's counts over its rounds
   lens tally add --session S --item L:N:N[:N[:N]] [--item L:N:N[:N[:N]] ...]                  store several lenses' counts in one call
+  lens tally add ... [--severity L:first|fix:B,H,M,L,N ...]                                   add the findings by severity and round
   lens tally sum --session S                                                                  sum a session's runs into one batch
 
 `observe` keeps one lens line per lens per session (observe.record_lenses), so a review that runs
 several times in a session cannot hand it each run: the runs are stored apart and each sum holds
 the session's totals so far, which replace the session's line in home (ADR-0021).
-`add` appends {session, lens, accepted, rejected[, review]} to `lens-tally.jsonl` in the data folder, never in
+`add` appends {session, lens, accepted, rejected[, severity][, review]} to `lens-tally.jsonl` in the data folder, never in
 home (the tally is throwaway until it is summed); `review`, passed by `--review`, names the review the line
 belongs to (review_mark, ADR-0082) and a line without it has no mark; `revised` (accepted findings whose fix differed
 from the one the reviewer proposed, never more than accepted) and `serious` (accepted findings that were
-Blocker or High, never more than accepted) are each added only when passed. With
+Blocker or High, never more than accepted) are each added only when passed. A `--severity` (repeatable, one per lens and round) adds `severity`:
+{"first": [B,H,M,L,N], "fix": [B,H,M,L,N]} to the line of its lens, a round not passed as five zeros; it is for a
+lens that has an item and is no `interview`, `model_pick` or `model_pick_wide`, and the ten counts equal accepted plus
+rejected (severity_by_lens; ADR-0087; severity_well_formed checks a stored key). With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
 one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
 with ":" uses the `--lens` form (an item splits on every ":"). `sum`
@@ -38,7 +42,7 @@ one of the known lenses (allowed_names): each core reviewer under its short name
 import argparse
 
 from . import denied, files, paths, ports, privacy, records
-from .constants import LENS_BATCH_FILE, LENS_TALLY_FILE
+from .constants import FINDING_SEVERITIES, LENS_BATCH_FILE, LENS_TALLY_FILE
 from .files import RecordError
 
 LABEL = 'lens tally'
@@ -48,6 +52,8 @@ INTERVIEW_LENS = 'interview'   # the interview's recommendations (accepted, reje
 MODEL_PICK_LENS = 'model_pick'   # build's verdict on an `implement` ticket's model pick (accepted, rejected) is no port reviewer's either
 MODEL_PICK_WIDE_LENS = 'model_pick_wide'   # the same verdict on an `implement_wide` ticket, kept apart from `model_pick`
 OPTIONAL_COUNTS = tuple(records.PART_OF_ACCEPTED)   # revised and serious, each a subset of accepted, stored only when passed
+SEVERITY_ROUNDS = ('first', 'fix')   # the two rounds of a line's `severity` key, in the order stored
+NO_SEVERITY_LENSES = (INTERVIEW_LENS, MODEL_PICK_LENS, MODEL_PICK_WIDE_LENS)   # only reviewer lenses rank findings by severity (ADR-0087)
 
 
 def is_run(row):
@@ -135,6 +141,64 @@ def item_option(text):
     return (parts[0], *counts)
 
 
+def severity_option(text):
+    """The argparse type of `--severity`: (lens, round, counts) from `lens:<first|fix>:B,H,M,L,N`, the five counts in
+    the order of FINDING_SEVERITIES, each read by records.count_option; the lens is checked by severity_by_lens."""
+    parts = text.split(':')
+    if len(parts) != 3:
+        raise argparse.ArgumentTypeError(f'lens:{"|".join(SEVERITY_ROUNDS)}:B,H,M,L,N, got: {text}')
+    name, round_name, counts = parts
+    if round_name not in SEVERITY_ROUNDS:
+        raise argparse.ArgumentTypeError(f'{text}: the round is {" or ".join(SEVERITY_ROUNDS)}, got: {round_name}')
+    counts = counts.split(',')
+    if len(counts) != len(FINDING_SEVERITIES):
+        raise argparse.ArgumentTypeError(f'{text}: {len(FINDING_SEVERITIES)} counts in the order '
+                                         f'{", ".join(FINDING_SEVERITIES)}, got {len(counts)}')
+    try:
+        return name, round_name, [records.count_option(count) for count in counts]
+    except argparse.ArgumentTypeError as error:
+        raise argparse.ArgumentTypeError(f'{text}: {error}') from None
+
+
+def severity_by_lens(label, runs, severity):
+    """{lens: {first: [...], fix: [...]}} of the parsed `--severity` values (severity_option), checked against `runs`
+    (each (lens, accepted, rejected, ...)): a lens with a run, not `interview`, `model_pick` or `model_pick_wide`, one
+    value per lens and round, and the ten counts of a lens summing to its accepted plus rejected (RecordError naming
+    both sums). A round not passed is five zeros. `label` starts each message."""
+    totals = {name: accepted + rejected for name, accepted, rejected, *_ in runs}
+    found = {}
+    for name, round_name, counts in severity:
+        if name in NO_SEVERITY_LENSES:
+            raise RecordError(f'{label}: --severity {name}:{round_name}: {name} has no severities')
+        if name not in totals:
+            raise RecordError(f'{label}: --severity names lens {name}, which has no --item or --lens')
+        rounds = found.setdefault(name, {})
+        if round_name in rounds:
+            raise RecordError(f'{label}: --severity names lens {name} twice for round {round_name}')
+        rounds[round_name] = counts
+    for name, rounds in found.items():
+        have = sum(sum(counts) for counts in rounds.values())
+        if have != totals[name]:
+            raise RecordError(f'{label}: --severity counts of lens {name} sum to {have}, not accepted plus rejected '
+                              f'{totals[name]}')
+    return {name: {round_name: rounds.get(round_name, [0] * len(FINDING_SEVERITIES)) for round_name in SEVERITY_ROUNDS}
+            for name, rounds in found.items()}
+
+
+def severity_well_formed(line):
+    """True when the `severity` key of the stored line has both rounds and no other, five counts of 0 or more in each,
+    and ten counts that sum to the line's accepted plus rejected (D-22, ADR-0087); the one check every reader calls."""
+    severity = line.get('severity')
+    if not isinstance(severity, dict) or set(severity) != set(SEVERITY_ROUNDS):
+        return False
+    if not (records.is_count(line.get('accepted')) and records.is_count(line.get('rejected'))):
+        return False
+    if not all(isinstance(counts, list) and len(counts) == len(FINDING_SEVERITIES)
+               and all(records.is_count(count) for count in counts) for counts in severity.values()):
+        return False
+    return sum(sum(counts) for counts in severity.values()) == line['accepted'] + line['rejected']
+
+
 def runs_to_add(args):
     """(lens, accepted, rejected, revised or None, serious or None) per lens of one `add` call: each `--item`, or
     the one lens of `--lens`, `--accepted`, `--rejected`, `--revised` and `--serious`. Both forms in one call, or
@@ -176,6 +240,11 @@ def register(commands, common):
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, instead of --lens, --accepted, --rejected, --revised and '
                           '--serious (repeatable); one bad item writes none; a lens name with ":" uses the --lens form')
+    add.add_argument('--severity', action='append', type=severity_option,
+                     metavar='LENS:first|fix:BLOCKER,HIGH,MEDIUM,LOW,NIT',
+                     help='the raised findings of one lens in one round by severity (repeatable, one per lens and '
+                          'round; stored as `severity` with the other round as five zeros); the ten counts of a lens '
+                          'sum to its accepted plus rejected; not for interview, model_pick or model_pick_wide')
     add.add_argument('--review', help='the review the lines belong to, as review_mark: <feature>#<ticket> or '
                                       '<feature>:<mode> (stored as `review`; without it the lines carry no mark)')
     add.set_defaults(handler=run_add)
@@ -196,13 +265,15 @@ def review_mark(feature, ticket=None, mode=None, of=None):
     return None if mode is None else f'{feature}:{mode}'
 
 
-def tally_runs(home, session, runs, review=None):
+def tally_runs(home, session, runs, review=None, severity=None):
     """(lines, said) of `runs`, each (lens, accepted, rejected, revised or None, serious or None): the tally line to
     store and the text to print for each, every run checked before any is returned (RecordError). A `review` mark
-    (review_mark) is stored on each line; None stores no mark. The one owner of what `add` stores; `backfill` calls it
-    to rebuild a denied call."""
+    (review_mark) is stored on each line; None stores no mark. `severity`, the parsed `--severity` values
+    (severity_option), adds a `severity` key (severity_by_lens) to the line of each lens it names; None adds none. The
+    one owner of what `add` stores; `backfill` calls it to rebuild a denied call."""
     if review is not None:
         privacy.check_text(LABEL, 'review', review, privacy.IDENTIFIER_MAX_CHARS * 2)
+    by_lens = severity_by_lens(LABEL, runs, severity or ())
     lines, said = [], []
     for name, accepted, rejected, *optional in runs:
         check_names(session, name)
@@ -214,6 +285,8 @@ def tally_runs(home, session, runs, review=None):
                 records.check_part_of_accepted(LABEL, accepted, count, key)
                 line[key] = count
                 text += f', {key} {count}'
+        if name in by_lens:
+            line['severity'] = by_lens[name]
         if review is not None:
             line['review'] = review
         lines.append(line)
@@ -229,7 +302,7 @@ def append_tally(data, lines):
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
     session = records.require_session(LABEL, args.session, environ)
-    lines, said = tally_runs(home, session, runs_to_add(args), args.review)   # every run is checked before the one write
+    lines, said = tally_runs(home, session, runs_to_add(args), args.review, args.severity)   # every run is checked before the one write
     data = data_folder(args, environ)
     try:
         append_tally(data, lines)

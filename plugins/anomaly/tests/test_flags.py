@@ -415,6 +415,60 @@ class LensRatesTest(FlagsCase):
         self.assertEqual(flags.lens_rates(self.context),
                          ['## Lenses', '- code-review: 1 of 2 accepted (50%) in 1 session'])
 
+    def add_severity(self, session, lens, first, fix, severity=None):
+        """A lens line whose accepted count is the sum of the ten severity counts (D-22); `severity` overrides the key."""
+        total = sum(first) + sum(fix)
+        key = {'first': first, 'fix': fix} if severity is None else severity
+        records.append_lens(self.home, dict(records.lens_record(session, '2026-10-01', lens, total, 0), severity=key))
+
+    def lines_by_lens(self):
+        return {line.split(':')[0][2:]: line for line in flags.lens_rates(self.context)[1:]}
+
+    def test_fix_round_tail_for_code_feature_security_and_plan_after_the_serious_tail(self):
+        """AC-17, AC-18: the Low/Nit share of fix-round findings, the percent rounded as the accepted percent is."""
+        self.add_severity('s1', 'code', [0, 1, 0, 0, 0], [0, 0, 0, 2, 1])
+        self.add_severity('s2', 'code', [0, 0, 0, 0, 0], [0, 1, 0, 0, 0])
+        self.add_severity('s3', 'feature', [0, 0, 0, 0, 0], [0, 1, 0, 1, 0])
+        self.add_severity('s4', 'security', [0, 0, 0, 0, 0], [1, 0, 0, 0, 2])
+        self.add_severity('s5', 'plan', [0, 0, 0, 0, 0], [0, 0, 0, 0, 1])
+        records.append_lens(self.home, dict(records.lens_record('s6', '2026-10-01', 'code', 2, 0), serious=1))
+        lines = self.lines_by_lens()
+        self.assertTrue(lines['code'].endswith(
+            '; 1 serious of 2 accepted; fix rounds: 3 of 4 Low/Nit (75%) in 2 sessions'), lines['code'])
+        self.assertTrue(lines['feature'].endswith('; fix rounds: 1 of 2 Low/Nit (50%) in 1 session'), lines['feature'])
+        self.assertTrue(lines['security'].endswith('; fix rounds: 2 of 3 Low/Nit (67%) in 1 session'),
+                        lines['security'])
+        self.assertTrue(lines['plan'].endswith('; fix rounds: 1 of 1 Low/Nit (100%) in 1 session'), lines['plan'])
+
+    def test_s_counts_only_lines_with_a_well_formed_key_and_the_word_follows_s(self):
+        """AC-18, D-19: old lines and malformed keys add to the accepted counts but not to S."""
+        self.add_severity('s1', 'code', [0, 0, 0, 0, 0], [0, 0, 0, 1, 0])
+        self.add_severity('s2', 'code', [0, 0, 0, 0, 0], [0, 0, 0, 0, 1])
+        self.add('s3', 'code', 2, 0)
+        self.add_severity('s4', 'code', [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], severity={'first': [0] * 5, 'fix': [9] * 5})
+        line = self.lines_by_lens()['code']
+        self.assertTrue(line.startswith('- code: 4 of 4 accepted (100%) in 4 sessions'), line)
+        self.assertTrue(line.endswith('; fix rounds: 2 of 2 Low/Nit (100%) in 2 sessions'), line)
+
+    def test_well_formed_keys_without_a_fix_round_finding_print_zero_findings(self):
+        """AC-19: the word rule holds for S = 1 and S > 1."""
+        self.add_severity('s1', 'code', [0, 1, 0, 0, 0], [0, 0, 0, 0, 0])
+        self.add_severity('s2', 'feature', [0, 0, 1, 0, 0], [0, 0, 0, 0, 0])
+        self.add_severity('s3', 'feature', [0, 0, 0, 1, 0], [0, 0, 0, 0, 0])
+        lines = self.lines_by_lens()
+        self.assertTrue(lines['code'].endswith('; fix rounds: 0 findings in 1 session'), lines['code'])
+        self.assertTrue(lines['feature'].endswith('; fix rounds: 0 findings in 2 sessions'), lines['feature'])
+
+    def test_old_lines_only_or_a_malformed_key_print_no_fix_round_tail(self):
+        """AC-20, AC-13: a malformed key counts as absent; the line's other counts still sum."""
+        self.add('s1', 'code', 3, 1)
+        self.add_severity('s2', 'security', [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], severity={'first': [1, 0, 0, 0, 0]})
+        records.append_lens(self.home, dict(records.lens_record('s3', '2026-10-01', 'security', 2, 0),
+                                            severity={'first': [1, 0, 0, 0, 0], 'fix': [0, 0, 0, 0, 0]}))
+        self.assertEqual(flags.lens_rates(self.context), [
+            '## Lenses', '- code: 3 of 4 accepted (75%) in 1 session',
+            '- security: 2 of 2 accepted (100%) in 2 sessions'])
+
 
 class UnusedSkillsTest(FlagsCase):
     OLD_LINE = '- demo:old: no use in 56 days (in the plugin since 2026-07-01); propose removal'

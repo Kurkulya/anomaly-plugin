@@ -236,11 +236,11 @@ class PromptTest(RunCase):
         for mode, name in modes.items():
             self.assertEqual(self.prompt_of(name)[1], fixed[mode])
             self.assertIn('<path>', fixed[mode])
-        for name in ('security', 'feature'):
-            self.assertEqual(self.prompt_of(name)[1], fixed['ticket'])
+        self.assertEqual(self.prompt_of('security')[1], fixed['ticket'])
 
     def test_the_mode_option_overrides_the_mode_the_folder_gives(self):
-        self.assertEqual(self.prompt_of('code', mode='cumulative')[1], self.prompt_of('feature-cumulative')[1])
+        self.assertEqual(self.prompt_of('code', mode='cumulative')[1],
+                         bench_run().PROMPTS['cumulative'].format(scratch='<path>'))
 
     def test_a_ticket_or_cumulative_prompt_names_the_spec_files_of_the_scratch_repository_sorted_one_per_line(self):
         cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md']),

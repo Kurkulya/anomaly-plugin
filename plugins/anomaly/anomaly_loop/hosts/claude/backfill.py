@@ -34,8 +34,9 @@ tally add` is read although its result holds `work unit:`. Each such session is 
 recorded in home like an `observe apply` batch of lenses. A call whose lens `lens tally add` refuses writes no
 tally and counts as not rebuilt (key `<id>#lens`). A `severity` key (from the flags, or from a `saved later:` line
 below) that is malformed (lens.severity_well_formed), whose flag does not parse, or that tally_runs refuses (a wrong sum)
-is dropped and the line's counts are rebuilt without it, so the key never fails the call; a call with no `--severity`
-rebuilds as before.
+is dropped and the line's counts are rebuilt without it, so the key never fails the call; a bad `--severity` flag
+drops every severity key of that call while the counts stay, and a saved line's bad key drops only that line's key; a
+call with no `--severity` rebuilds as before.
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already

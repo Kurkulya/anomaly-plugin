@@ -40,9 +40,10 @@ problems. Pairs that share a record are
 printed as one group, with every reason that joined it, at most FLAGS_SHOW groups.
 
 Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl; a lens with
-`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one; then `; fix rounds: L+N of F Low/Nit (P%) in S sessions` (or `0 findings`
-in place of the share when F is 0), summed over its lines whose `severity` key is well-formed (lens.severity_well_formed),
-and no such tail when no line has one.
+`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one; then
+`; fix rounds: L+N of F Low/Nit (P%) in K sessions` (or `0 findings` in place of the share when F is
+0), summed over its lines whose `severity` key is well-formed (lens.severity_well_formed), and no
+such tail when no line has one.
 
 Unused plugin skills: a skill folder of this plugin (a folder with a SKILL.md) qualifies
 when it has been in the plugin for the whole UNUSED_DAYS window (its first commit is on or before

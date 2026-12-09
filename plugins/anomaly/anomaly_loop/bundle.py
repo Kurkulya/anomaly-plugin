@@ -16,6 +16,7 @@ from . import cli, constants, gitrepo, lens, privacy, records, worklog
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
                   ('--fix-rounds', 'fix_rounds'), ('--changed-lines', 'changed_lines'))
+OF_CHOICES = ('spec', 'tickets', 'cumulative', 'combined')   # the reviews a delta close with no ticket can belong to
 TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog add`'
 
 
@@ -104,6 +105,8 @@ def register(commands, common):
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, as `lens tally add --item` (repeatable)')
     end.add_argument('--ticket', dest='ticket_number', type=ticket_text, help=TICKET_HELP)
+    end.add_argument('--of', choices=OF_CHOICES,
+                     help='the review a `--mode delta` close with --item and no --ticket belongs to (required then)')
     end.add_argument('--repo', help=gitrepo.REPO_HELP)
     end.set_defaults(handler=run_review_close)
 
@@ -180,10 +183,12 @@ def run_build_close(args, environ):
     result = [*passed(args, RESULT_OPTIONS), *[f'--ac={ac}' for ac in args.ac or ()],
               *passed(args, [('--repo', 'repo')])]
     steps = [step(args, 'ticket result', ['ticket', 'result'], result, [args.ticket])]
+    review = lens.review_mark(args.feature, args.ticket_number)
     for name, dest in picks:
         if getattr(args, f'{dest}_accepted') is not None:
             steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
                               [f'--session={session}', f'--lens={name}',
+                               *([f'--review={review}'] if review else []),
                                *passed(args, [('--accepted', f'{dest}_accepted'),
                                               ('--rejected', f'{dest}_rejected')])]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
@@ -208,6 +213,10 @@ def run_review_close(args, environ):
         privacy.check_file_token('review close', 'session', session)
     else:
         privacy.check_identifier('review close', 'session', session)
+    if args.item and args.mode == 'delta' and args.ticket_number is None and args.of is None:
+        raise cli.UsageError('review close: a --mode delta close with --item and no --ticket needs '
+                             f'--of {"|".join(OF_CHOICES)}')
+    review = lens.review_mark(args.feature, args.ticket_number, args.mode, args.of)
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed
@@ -218,5 +227,6 @@ def run_review_close(args, environ):
                        *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')])]))
     if args.item:
         steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
-                          [f'--session={session}', *[f'--item={item}' for item in args.item]]))
+                          [f'--session={session}', *([f'--review={review}'] if review else []),
+                           *[f'--item={item}' for item in args.item]]))
     return run_steps(args, environ, 'review close', steps)

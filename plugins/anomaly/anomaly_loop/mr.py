@@ -27,8 +27,8 @@ lines: the Why, then `Work in progress` (one line when there is no Why); no merg
 An ad-hoc ticket body has Why (the ticket's `What to build:`, its first letter a capital too) and What changed (the
 subjects of the non-merge commits on the current branch that are not on `origin/<base>` when that ref exists).
 
-A body holds no commit id, no table row and no attribution line (`plain`). A body over 2.5 KB prints one
-`warning:` line and is still written. The file path is printed. The title or a body line with a privacy
+A body keeps the commit ids its facts hold and has no table row and no attribution line (`plain`). A body of
+any size is written without a warning. The file path is printed. The title or a body line with a privacy
 problem (`privacy.privacy_problems`) is an error that names its section (`check_privacy`); no file is written.
 A `finish.md` that is a symlink or a hard link is refused.
 
@@ -112,7 +112,6 @@ ADAPTER_ERRORS = tuple(module.ERROR for module in ADAPTERS.values())
 TITLE_LINE = re.compile(r'Title:[ \t]*(\S.*?)[ \t]*')
 MR_NUMBER = re.compile(r'.*/(\d+)/?')    # the end of a link: .../pull/7 or .../-/merge_requests/7
 TITLE_MAX_CHARS = 70                     # a title is under this
-BODY_WARN_BYTES = 2560                   # 2.5 KB
 DEFAULT_TYPE = 'feat'
 BRANCH_TYPES = ('feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert')
 NO_KEY = 'no-ticket'
@@ -120,7 +119,6 @@ WIP_LINE = 'Work in progress'
 NO_CI_LINE = 'no CI ran'                 # said when the `ci` port is on its core default
 COUNTED = ('suites', 'type_checks', 'reviewer_passes', 'high')   # the Metrics counts the Tested section sums (ticket.METRIC_COUNTS keys)
 ATTRIBUTION = re.compile(r'\s*(?:co-authored-by:|generated with\b)', re.I)   # the start of an attribution line
-COMMIT_ID = re.compile(rf'\b(?:{privacy.COMMIT_ID.pattern})\b')
 BREAKING_LINE = re.compile(r'\s*[-*+]\s+(?:D-\d+:\s*)?Breaking:\s*(\S.*?)\s*$')   # `- Breaking: x` or `- D-n: Breaking: x`
 DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source of a `- D-n:` line, not part of the fact
 NO_OPEN = re.compile(r'none\.?', re.I)
@@ -191,13 +189,11 @@ def register(commands, common):
 
 
 def plain(text):
-    """A fact as the body shows it: one line, no commit id (a hex word with a digit and a letter a-f, in the
-    shapes of privacy.COMMIT_ID), no `|` (so no table row); '' for a text that starts as an attribution line."""
+    """A fact as the body shows it: one line, its commit ids kept, no `|` (so no table row); '' for a text that
+    starts as an attribution line."""
     if ATTRIBUTION.match(text):
         return ''
-    text = COMMIT_ID.sub(lambda found: '' if re.search(r'\d', found.group()) and re.search(r'[a-f]', found.group())
-                         else found.group(), text)
-    return ' '.join(re.sub(r'\(\s*\)', '', text.replace('|', '/')).split())
+    return ' '.join(text.replace('|', '/').split())
 
 
 def facts(texts):
@@ -417,11 +413,8 @@ def run_body(args, environ):
         parts = adhoc_parts(target, repo, resolution, key_line)
     text, body = render(*parts, args.draft)
     check_privacy('mr body', parts[0], body)
-    size = len(body.encode('utf-8'))
     files.write_text(found.body, text)
     print(found.body)
-    if size > BODY_WARN_BYTES:
-        print(f'warning: the body is {size} bytes, over 2.5 KB ({BODY_WARN_BYTES}); shorten it', file=sys.stderr)
     return 0
 
 

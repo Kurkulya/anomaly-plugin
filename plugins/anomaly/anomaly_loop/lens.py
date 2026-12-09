@@ -8,21 +8,25 @@ and hand one batch per session to `observe apply`.
 `observe` keeps one lens line per lens per session (observe.record_lenses), so a review that runs
 several times in a session cannot hand it each run: the runs are stored apart and each sum holds
 the session's totals so far, which replace the session's line in home (ADR-0021).
-`add` appends {session, lens, accepted, rejected} to `lens-tally.jsonl` in the data folder, never in
-home (the tally is throwaway until it is summed); `revised` (accepted findings whose fix differed
+`add` appends {session, lens, accepted, rejected[, review]} to `lens-tally.jsonl` in the data folder, never in
+home (the tally is throwaway until it is summed); `review`, passed by `--review`, names the review the line
+belongs to (review_mark, ADR-0082) and a line without it has no mark; `revised` (accepted findings whose fix differed
 from the one the reviewer proposed, never more than accepted) and `serious` (accepted findings that were
 Blocker or High, never more than accepted) are each added only when passed. With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
 one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
 with ":" uses the `--lens` form (an item splits on every ":"). `sum`
-adds up the runs of one session per lens, in the order the lenses first appeared, and writes
+adds up the runs of one session per lens, in the order the lenses first appeared (of the lines of one lens with the same
+`review` mark only the last counts, so a second close of one review does not count its lens twice), and writes
 {"lenses": [...]} (the lens entries observe.py reads: session, lens, accepted, rejected, and revised or
 serious when at least one run of that lens had it; a run without it counts 0 there) to
 `lens-batch-<session>.json` in the data folder; it prints that path and nothing else, and the review
 skill then runs `observe apply --file <path>`. A session with no runs is an error (a mistyped session
 id must not look like an empty review). The tally is never rewritten, so summing again gives the
-same batch, or larger totals after a new run: observe writes nothing for the same totals and
-replaces the session's line with larger ones.
+same batch after the same lines; a new line of a new review gives larger totals, and a second line of
+a review already in the tally replaces that review's earlier line in the sum, so the totals can also
+shrink. observe writes nothing for the same totals, replaces the session's line with larger ones, and
+refuses a batch with a smaller one unless `--lower` is passed.
 
 Session and lens names are single tokens (privacy.check_identifier, ADR-0003). The session also names
 the batch file, so it holds no ":" either (privacy.check_file_token), in `add` as in `sum`. A lens is
@@ -55,20 +59,27 @@ def is_run(row):
 
 
 def sum_runs(rows, session):
-    """One {session, lens, accepted, rejected[, revised][, serious]} per lens: the counts of every run of
+    """One {session, lens, accepted, rejected[, revised][, serious]} per lens: the counts of the runs of
     `session` added up, in the order the lenses first appear; `revised` and `serious` are each there when a
-    run of that lens had it. Lines of other sessions, and lines that are no run, are skipped."""
-    totals = {}
+    kept run of that lens had it. Of the lines of one lens that carry the same `review` mark only the last
+    is kept (a second close of one review replaces its first); a line with no mark, or a mark that is not
+    text, is always kept. Lines of other sessions, and lines that are no run, are skipped."""
+    kept = {}
     for row in rows:
         if row.get('session') == session and is_run(row):
-            total = totals.setdefault(row['lens'], {'session': session, 'lens': row['lens'], 'accepted': 0,
-                                                    'rejected': 0})
+            mark = row.get('review')
+            kept.setdefault(row['lens'], {})[mark if isinstance(mark, str) else object()] = row
+    totals = []
+    for name, runs in kept.items():
+        total = {'session': session, 'lens': name, 'accepted': 0, 'rejected': 0}
+        for row in runs.values():
             total['accepted'] += row['accepted']
             total['rejected'] += row['rejected']
             for key in OPTIONAL_COUNTS:
                 if key in row:
                     total[key] = total.get(key, 0) + row[key]
-    return list(totals.values())
+        totals.append(total)
+    return totals
 
 
 def lens_name(reviewer):
@@ -165,6 +176,8 @@ def register(commands, common):
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, instead of --lens, --accepted, --rejected, --revised and '
                           '--serious (repeatable); one bad item writes none; a lens name with ":" uses the --lens form')
+    add.add_argument('--review', help='the review the lines belong to, as review_mark: <feature>#<ticket> or '
+                                      '<feature>:<mode> (stored as `review`; without it the lines carry no mark)')
     add.set_defaults(handler=run_add)
     total = steps.add_parser('sum', parents=[common],
                              help="sum a session's runs into one batch file for `observe apply`; prints its path")
@@ -172,10 +185,24 @@ def register(commands, common):
     total.set_defaults(handler=run_sum)
 
 
-def tally_runs(home, session, runs):
+def review_mark(feature, ticket=None, mode=None, of=None):
+    """The review a lens line belongs to (ADR-0082): `<feature>#<ticket>` with a ticket, else `<feature>:<mode>`, where a
+    `delta` mode takes its `of` value (spec, tickets, cumulative or combined) as the mode; None when there is no ticket
+    and no mode, or a delta mode without `of`. The one owner of the mark; `review close`, `build close` and
+    `backfill` call it."""
+    if ticket is not None:
+        return f'{feature}#{ticket}'
+    mode = of if mode == 'delta' else mode
+    return None if mode is None else f'{feature}:{mode}'
+
+
+def tally_runs(home, session, runs, review=None):
     """(lines, said) of `runs`, each (lens, accepted, rejected, revised or None, serious or None): the tally line to
-    store and the text to print for each, every run checked before any is returned (RecordError). The one owner of
-    what `add` stores; `backfill` calls it to rebuild a denied call."""
+    store and the text to print for each, every run checked before any is returned (RecordError). A `review` mark
+    (review_mark) is stored on each line; None stores no mark. The one owner of what `add` stores; `backfill` calls it
+    to rebuild a denied call."""
+    if review is not None:
+        privacy.check_text(LABEL, 'review', review, privacy.IDENTIFIER_MAX_CHARS * 2)
     lines, said = [], []
     for name, accepted, rejected, *optional in runs:
         check_names(session, name)
@@ -187,6 +214,8 @@ def tally_runs(home, session, runs):
                 records.check_part_of_accepted(LABEL, accepted, count, key)
                 line[key] = count
                 text += f', {key} {count}'
+        if review is not None:
+            line['review'] = review
         lines.append(line)
         said.append(text)
     return lines, said
@@ -200,7 +229,7 @@ def append_tally(data, lines):
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
     session = records.require_session(LABEL, args.session, environ)
-    lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
+    lines, said = tally_runs(home, session, runs_to_add(args), args.review)   # every run is checked before the one write
     data = data_folder(args, environ)
     try:
         append_tally(data, lines)

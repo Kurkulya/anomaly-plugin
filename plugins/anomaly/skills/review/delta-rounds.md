@@ -6,4 +6,4 @@ On the caller's request, run after every fix round, docs-only included (delta ro
 
 For a conflict-merge round (the caller merged the integration tip into the ticket branch), run `anomaly:code` warm via follow-up when `host subagent_resume = true` (from `ports`), or as a fresh agent when `host subagent_resume = false`, on `<old tip>..<new tip>`, naming the conflicted files whose merge resolution it reviews; the tip-merge rule does not apply.
 
-Every delta and conflict-merge round runs `review start` with no `--range` (no `risk`) before its dispatch and `review close --mode delta` after.
+Every delta and conflict-merge round runs `review start` with no `--range` (no `risk`) before its dispatch and `review close --mode delta` (with `--of` for a plan, whole-branch or light-path review) after.

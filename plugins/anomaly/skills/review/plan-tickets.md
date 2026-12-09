@@ -11,4 +11,5 @@ For `anomaly:plan` in `tickets` mode only. Inputs: the work unit's `tickets/` fo
 7. `Tests:` level per AC. Every AC has a `Tests:` level: unit, integration, e2e, UI walkthrough, real-data probe, or mutation probe. A missing level is Medium.
 8. `Model:` follows the slice rule. Set `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns (in `seams.md` or the slice seam row → ticket table), else `implement` (a missing line is `implement`). A line that breaks the rule is Medium.
 9. Unsettled rule pairs. Two rules from two tickets, or from a ticket and its brief, whose interaction is unsettled are a Blocker only when the finding names one concrete case where the two rules give different actions. A doubt that names no concrete case is not a Blocker.
-10. Report with specifics, propose no other plan, and say so when a check is clean. This gate runs last; only a Blocker stops it and the rest go in the handoff.
+10. `Touches:` complete. For each path, symbol, command name and literal value a ticket changes, run a grep of the tests, fixtures and callers; a hit that must be edited and is not listed in `Touches:` is Medium. A hit that needs no edit is fine.
+11. Report with specifics, propose no other plan, and say so when a check is clean. This gate runs last; only a Blocker stops it and the rest go in the handoff.

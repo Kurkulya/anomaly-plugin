@@ -28,7 +28,8 @@ The status also keeps `since`, the time of the first run: a denied call older th
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
 `lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
 `lens tally add`, without a pick whose `tally:` line its result holds), through lens.tally_runs, with the same
-`call: <tool_use_id>` field; a rerun skips every id already in the tally file. A review close stopped at `lens
+`call: <tool_use_id>` field and the `review` mark of the call's own `--feature`, `--ticket`, `--mode` and `--of`
+(lens.review_mark; none without them); a rerun skips every id already in the tally file. A review close stopped at `lens
 tally add` is read although its result holds `work unit:`. Each such session is then summed (lens.sum_runs) and
 recorded in home like an `observe apply` batch of lenses. A call whose lens `lens tally add` refuses writes no
 tally and counts as not rebuilt (key `<id>#lens`).
@@ -206,11 +207,12 @@ def stopped_step(bundle, text):
 
 
 def tally_of(bundle, options, step, entry, text=''):
-    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs), `runs`
+    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs, review), `runs`
     being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
-    parse); None when it had no tally to write or had written it. `review close` runs `lens tally add` after
-    `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did, and not
-    for a pick whose `tally: <lens> ` line the result `text` holds (that step succeeded)."""
+    parse) and `review` the mark of the call's own --feature, --ticket, --mode and --of (lens.review_mark); None
+    when it had no tally to write or had written it. `review close` runs `lens tally add` after `worklog add`, so a
+    stop at either lost it; `build close` runs it first, so only a stop at it did, and not for a pick whose
+    `tally: <lens> ` line the result `text` holds (that step succeeded)."""
     if bundle == 'review close' and step in ROW_STEPS:
         items, make = [item for item in options.repeated.get('item', []) if isinstance(item, str)], lens.item_option
     elif bundle == 'build close' and step == 'lens tally add':
@@ -224,10 +226,13 @@ def tally_of(bundle, options, step, entry, text=''):
     if not items:
         return None
     session = text_option(options, 'session') or entry.get('sessionId')
+    feature = text_option(options, 'feature')
+    review = lens.review_mark(feature, text_option(options, 'ticket'), text_option(options, 'mode'),
+                              text_option(options, 'of')) if feature else None
     try:
-        return session, [make(item) for item in items]
+        return session, [make(item) for item in items], review
     except argparse.ArgumentTypeError:
-        return session, None
+        return session, None, review
 
 
 def pick_run(pick):
@@ -237,10 +242,11 @@ def pick_run(pick):
 
 
 def match_apply(command):
-    """The `--file` path (or None) of each `observe apply` in the shell command `command`, in order."""
+    """(the `--file` path or None, whether `--lower` is given) of each `observe apply` in the shell command `command`,
+    in order."""
     for pair, rest in cli_calls(command):
         if pair == ('observe', 'apply'):
-            yield text_option(rest, 'file')
+            yield text_option(rest, 'file'), bool(rest.get('lower'))
 
 
 def part_id(call_id, number):
@@ -315,15 +321,21 @@ def saved_row(call_id, payload, stage, options, entry):
 
 
 def saved_tally(payloads):
-    """(session, runs) of the `saved later: lens tally` payloads of one call, in the shape of tally_of; `runs` is
-    None when a line does not parse, is no tally line (lens.is_run), or names another session than the first."""
+    """(session, runs, review) of the `saved later: lens tally` payloads of one call, in the shape of tally_of;
+    `runs` is None when a line does not parse, is no tally line (lens.is_run), names another session than the
+    first, or holds a `review` that is no text or differs from the others; `review` is the one mark the lines
+    hold, else None."""
     objects = [saved_object(payload) for payload in payloads]
     session = objects[0].get('session') if objects[0] else None
     if not isinstance(session, str) or not all(item and item.get('session') == session and lens.is_run(item)
                                                for item in objects):
-        return session, None
+        return session, None, None
+    marks = [item.get('review') for item in objects]
+    review = marks[0]
+    if any(mark != review for mark in marks) or review is not None and not isinstance(review, str):
+        return session, None, None
     return session, [(item['lens'], item['accepted'], item['rejected'], item.get('revised'), item.get('serious'))
-                     for item in objects]
+                     for item in objects], review
 
 
 def local_times(stamp):
@@ -437,12 +449,16 @@ def scan_transcript(path, since=None):
                 extra.append((call_id, False, None, saved_tally(saved[LENS_TALLY])))
         sums = sum(LENS_SUM in kind for kind in kinds)
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
-            extra.append((part_id(call_id, number), False, None, (session, [])))
+            extra.append((part_id(call_id, number), False, None, (session, [], None)))
         calls += [(part, *item) for part, item in found.items()] + extra
-        given = list(match_apply(command))
-        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in given]
+        applies = list(match_apply(command))
+        given = [file_path for file_path, _ in applies]
+        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path and not lower else None
+               for file_path, lower in applies]
         file_paths, in_data = (dict(enumerate(own)) if old else {}), {}
-        for number, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+        plain = [number for number, (_, lower) in enumerate(applies) if not lower]   # a `--lower` call prints no line
+        for line, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+            number = plain[line] if line < len(plain) else len(applies) + line - len(plain)
             name = given[number] if number < len(given) else None
             if number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
                 file_paths[number] = own[number]   # the line names the call's own --file, no other path (ADR-0076)
@@ -584,10 +600,10 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
             if tally is None:
                 continue
             try:
-                session, runs = tally
+                session, runs, review = tally
                 if runs is None:
                     raise RecordError('lens tally: an argument does not parse')
-                lines, _ = lens.tally_runs(home, session, runs)
+                lines, _ = lens.tally_runs(home, session, runs, review)
             except RecordError:
                 if f'{call_id}#lens' not in entry['failed']:
                     entry['failed'].append(f'{call_id}#lens')
@@ -995,4 +1011,134 @@ def rebuild(args, environ, home, lines):
         note(lines, 'out', f'backfill: {len(rows)} work units rebuilt')
         if line:
             note(lines, 'out', line)
+    return 0
+
+
+# ---------- the repair of rows stored under a random session id (ADR-0081) ----------
+
+BOM = '\ufeff'   # a byte order mark that leads a work-units file is kept in front of its first line
+
+
+def called_session_ids(path):
+    """Each value of a `--session` option of an `anomaly` call in a Bash command of the transcript `path`."""
+    for entry in metrics.iter_entries(path):
+        if entry.get('type') != 'assistant':
+            continue
+        for block in metrics.content_blocks(entry.get('message')):
+            tool_input = block.get('input')
+            if block.get('type') == 'tool_use' and block.get('name') == 'Bash' and isinstance(tool_input, dict):
+                for _, options in cli_calls(tool_input.get('command')):
+                    yield from (value for value in options.repeated.get('session', []) if isinstance(value, str))
+
+
+def transcript_sessions(projects):
+    """(known, holders) of the transcripts under `projects`: `known` is the set of their sessions (a session is its
+    main transcript file's stem); `holders` maps each id that a `--session` option names to the set of sessions
+    whose transcripts hold such a call, a subagent transcript counting for its parent session."""
+    known, holders = set(), {}
+    for _, main, subs in metrics.list_sessions(projects):
+        known.add(main.stem)
+        for path in (main, *subs):
+            for session in called_session_ids(path):
+                holders.setdefault(session, set()).add(main.stem)
+    return known, holders
+
+
+def work_units_text(home):
+    """The text of the work-units file of `home` (a leading byte order mark kept); '' when there is no file."""
+    path = records.work_units_path(home)
+    return files.read_input(path, keep_bom=True) if path.exists() else ''
+
+
+def repair_plan(sessions, home):
+    """(text, pieces, moves, unknown) of the work-units file of `home`: its text, the text split at each LF, the
+    mappable rows as {index in pieces: the session to move the row to}, and the number of rows under an unknown
+    session id (the session of no transcript). `sessions` is transcript_sessions' answer. A row is mappable when the
+    transcripts of exactly one session hold an `anomaly` call with `--session <its id>`."""
+    known, holders = sessions
+    text = work_units_text(home)
+    pieces, moves, unknown = text.split('\n'), {}, 0
+    for index, piece in enumerate(pieces):
+        try:
+            row = json.loads(piece.removeprefix(BOM))
+        except ValueError:
+            continue
+        session = row.get('session') if isinstance(row, dict) else None
+        if isinstance(session, str) and session not in known:
+            unknown += 1
+            if len(holders.get(session, ())) == 1:
+                target = next(iter(holders[session]))
+                if not privacy.is_identifier(target):
+                    continue   # a transcript file stem that is no valid session id cannot be mapped to
+                moves[index] = target
+    return text, pieces, moves, unknown
+
+
+def repair_backup_path(home, now):
+    """The backup copy of the work-units file, next to it, named with the date and time `now` of the run."""
+    return Path(home) / f'{WORK_UNITS_FILE}.{now:%Y%m%d-%H%M%S}.bak'
+
+
+def write_repair(home, sessions, plan, now, lines):
+    """Write the backup copy of the work-units file, then the file with the `session` of each mappable row set (every
+    other line byte for byte), then commit it in one commit; a commit failure goes to `lines` as an `err` line.
+    `plan` is repair_plan's answer. `worklog add` does not take the lock, so the file is read again after the backup
+    is written and the plan is made again when its text changed: the backup then holds the text that is replaced, and
+    when no row is left to move the backup is removed and nothing else is written. The file is read once more right
+    before the write: when its text differs from the text the rows are set in, the backup is removed, nothing is
+    written and a RecordError says so: a row appended before that last read is never lost, but one appended between
+    it and the rename of files.write_text still is. Returns (backup path, number of rows
+    moved); (None, 0) when nothing was written."""
+    text, pieces, moves, _ = plan
+    backup = repair_backup_path(home, now)
+    files.write_text(backup, text)
+    if work_units_text(home) != text:
+        text, pieces, moves, _ = repair_plan(sessions, home)
+        if not moves:
+            backup.unlink()
+            return None, 0
+        files.write_text(backup, text)
+    for index, session in moves.items():
+        bom = BOM if pieces[index].startswith(BOM) else ''
+        pieces[index] = bom + files.dump({**json.loads(pieces[index].removeprefix(BOM)), 'session': session})
+    if work_units_text(home) != text:
+        backup.unlink()
+        raise RecordError('backfill: work-units.jsonl changed while the repair ran; nothing was written, run it again')
+    files.write_text(records.work_units_path(home), '\n'.join(pieces))
+    line = observe.commit_home(home, [records.work_units_path(home)], f'chore({COMMIT_SCOPE}): repair work-unit sessions')
+    if line.startswith('commit: failed'):
+        note(lines, 'err', line)
+    return backup, len(moves)
+
+
+def run_repair(args, environ, lines):
+    """`backfill --repair-sessions`: the dry run line, or with `--write` the repair and its line."""
+    home = paths.resolve_home(args.home, environ)
+    projects = paths.resolve_projects(args.projects, environ)
+    if not projects.is_dir():
+        raise paths.PathError(f'transcript folder not found: {projects}')
+    sessions = transcript_sessions(projects)   # the slow scan comes before the work-units file is read
+    if not args.write:
+        _, _, moves, unknown = repair_plan(sessions, home)
+        if not moves:
+            note(lines, 'out', 'repair: nothing to repair')
+        else:
+            note(lines, 'out', f'repair: {unknown} work-unit rows under unknown session ids; {len(moves)} can be '
+                               f'mapped, {unknown - len(moves)} cannot be mapped (dry run, nothing written)')
+        return 0
+    lock_path = home / LOCK_FILE
+    with files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS, constants.METRICS_LOCK_STALE_SECONDS) as held:
+        if not held:
+            note(lines, 'out', f'backfill: skipped, another run holds {lock_path}')
+            return 0
+        plan = repair_plan(sessions, home)   # the lock keeps a backfill run from appending rows meanwhile
+        if not plan[2]:
+            note(lines, 'out', 'repair: nothing to repair')
+            return 0
+        backup, moved = write_repair(home, sessions, plan, args.now, lines)
+    if not moved:
+        note(lines, 'out', 'repair: nothing to repair')
+        return 0
+    note(lines, 'out', f'repair: {moved} work-unit rows moved to their session '
+                       f'(delete the backup once the repair looks right); backup: {backup}')
     return 0

@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186.
     ACTOR_BUDGETS = {
         'main': {'budget': 168300, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,17 +60,17 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 45000, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 46000, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
         'reviewer': {'budget': 47902, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
-        'implementer': {'budget': 12307, 'files': [PLUGIN / name for name in (
+        'implementer': {'budget': 12707, 'files': [PLUGIN / name for name in (
             'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
             'skills/conduct/DOCS-PASS.md')]},
-        'fix': {'budget': 6886, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
+        'fix': {'budget': 7186, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
         'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
         'helpers': {'budget': 8385, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md')]},
     }
@@ -450,6 +450,11 @@ class SkillFileTest(unittest.TestCase):
                             'no review sentence gives a diff of 40 lines or fewer in 2 or fewer files, counting only source, config and script files, combined mode')
         assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)\b(?:over|more than|above|exceed\w*)\b', r'\b40\b', r'(?i)docs-only'],
                             'no review sentence gives a diff over either limit that is not docs-only ticket mode')
+
+    def test_review_close_step_says_a_delta_close_of_a_plan_or_whole_branch_review_passes_of(self):
+        """Audit-2026-12 ticket 07, AC-21 (D-44): one sentence names `--of`, its three values and the delta close."""
+        assert_one_sentence_of_text(self, self.review_text(), [r'--of\b', r'\bdelta\b', r'\bspec\b', r'\btickets\b', r'\bcumulative\b', r'\bcombined\b', r'(?i)light.path'],
+                                    'no review sentence says a delta close of a plan, whole-branch or light-path review passes --of spec, tickets, cumulative or combined')
 
     def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
         """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md's Review step names the small-diff case where it
@@ -986,9 +991,9 @@ class PlanReviewerTest(unittest.TestCase):
         self.items(self.SPEC, ['Code claims', 'Tool claims', 'Testable ACs', 'Out of scope', 'Open questions'])
 
     def test_tickets_mode_checks_the_seven_slice_checks(self):
-        """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, AC coverage, Tests level."""
+        """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, Touches complete, AC coverage, Tests level."""
         self.items(self.TICKETS, ['Ordering', 'Invented paths', 'Hidden dependencies between parallel tickets', 'Sizing',
-                                  '`Restates:` complete', 'AC coverage', '`Tests:` level per AC'])
+                                  '`Restates:` complete', '`Touches:` complete', 'AC coverage', '`Tests:` level per AC'])
 
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
         """AC-15: one numbered check item names the `Model:` line, the rule's two triggers, `seams.md` and the
@@ -998,6 +1003,13 @@ class PlanReviewerTest(unittest.TestCase):
                                               r'`implement`(?!_)'],
                             'no sentence of plan-tickets.md checks the `Model:` line against the slice rule')
         assert_one_sentence(self, sentences, [r'\bbreaks the rule\b', r'\bMedium\b'], 'no sentence of plan-tickets.md reports a `Model:` break as Medium')
+
+    def test_tickets_mode_runs_the_touches_grep_and_reports_an_unlisted_hit_as_medium(self):
+        """Audit-2026-12 ticket 05, AC-10, D-4: one numbered check before the Report step, which stays last."""
+        text = self.text(self.TICKETS)
+        assert_one_sentence(self, rule_sentences(text), [re.escape('`Touches:`') + r' complete', r'\bgrep\b', r'\btests\b', r'\bfixtures\b', r'\bcallers\b', r'\bnot listed\b', r'\bMedium\b'],
+                            'no sentence of plan-tickets.md runs the `Touches:` grep and reports a hit that must be edited and is not listed as Medium')
+        self.assertRegex(text, re.compile(r'^\d+\. `Touches:` complete\b.*?^\d+\. Report\b', re.M | re.S), 'the `Touches:` complete check is not before the Report step')
 
     def test_an_invented_path_finding_quotes_the_search_that_found_nothing(self):
         """AC-9 (D-11): check 2 of plan-tickets.md holds one sentence: an invented-path finding quotes its search."""
@@ -1360,6 +1372,17 @@ class SliceSkillTest(unittest.TestCase):
         self.one_sentence([r'\bfound nowhere\b', r'\bstop\b', r'\boffer /anomaly:specify\b'],
                           'no sentence of slice SKILL.md says a unit found nowhere stops and offers /anomaly:specify')
 
+    def test_touches_lists_every_file_a_grep_of_the_changed_names_shows_must_be_edited(self):
+        """Audit-2026-12 ticket 05, AC-9, D-4."""
+        self.one_sentence([r'\bgrep', r'\btests\b', r'\bfixtures\b', r'\bcallers\b', r'\bpath\b', r'\bsymbol\b', r'\bcommand name\b',
+                           r'\bliteral value\b', r'\bTouches:', r'\bevery file\b', r'\bneeds? no edit\b'],
+                          'no sentence of slice SKILL.md greps the tests, fixtures and callers for what the ticket changes, lists every file to edit in Touches: and leaves out a hit that needs no edit')
+
+    def test_a_spike_ticket_gets_one_more_ac_that_lists_its_choices_as_proposed_decision_lines(self):
+        """Audit-2026-12 ticket 05, AC-11, D-36, D-39, Amended 2026-12-08."""
+        self.one_sentence([r'\bspike\b', r'\bone more AC\b', r'\breport lists each choice\b', r'\bproposed decision lines?\b', r'\bblocks\b'],
+                          'no sentence of slice SKILL.md gives a spike ticket one more AC: its report lists each choice as a proposed decision line for the tickets it blocks')
+
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-22."""
         fields = frontmatter.split(self.text())[0]
@@ -1594,6 +1617,14 @@ class ShipSkillTest(unittest.TestCase):
                              r'(?i)\bmerged\b'],
                             'no sentence says ship fetches and compares with `origin/<base>` before it calls a branch '
                             'merged or unmerged')
+
+    def test_ship_step_3_shows_no_body_size_warning_and_never_edits_the_body_file(self):
+        """Audit-2026-12 ticket 04, AC-15 (D-5): the `mr body` step holds `never edit the body file` and no `warning:`
+        or `2.5 KB` token, by key tokens in one step block."""
+        steps = [s for s in rule_sentences(self.text().replace('`', '')) if re.search(r'(?i)never edit the body file', s)]
+        self.assertEqual(len(steps), 1, 'no single step says never edit the body file')
+        self.assertIn('mr body', steps[0])
+        self.assertNotRegex(steps[0], r'(?i)warning|2\.5 KB')
 
     def test_ship_stops_before_mr_ready_when_the_mergeable_state_is_unknown(self):
         """Plugin-hardening ticket 02, AC-18 (D-41) and its Amended line (2026-12-02), by key tokens in one sentence."""
@@ -2201,12 +2232,19 @@ class BuildStopsTest(unittest.TestCase):
         runner = PLUGIN / 'agents' / 'runner.md'
         self.assertTrue(runner.is_file(), 'agents/runner.md is missing')
         sentences = rule_sentences(runner.read_text(encoding='utf-8').replace('`', ''))
-        with self.subTest(rule='verify-in-background AC-2: a started full verify is handed back as waiting: <command id> verify and ends the run'):
-            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bend(?:s)? (?:your|its) run\b'],
-                                'runner.md: no one sentence hands back `waiting: <command id> verify` right after the start and ends the run')
-        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and hands back waiting only if the verify has not exited'):
+        with self.subTest(rule='audit-2026-12 AC-6: after the start the runner sends waiting: <command id> verify with the host message tool if it has one and ends its turn with no hand-back'):
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\bright after\b', r'(?i)\bmessage tool\b',
+                                                  r'(?i)\bif (?:available|it has one)\b', r'(?i)\bno hand-back\b'],
+                                'runner.md: no one sentence sends `waiting: <command id> verify` right after the start with the message tool if available and ends the turn with no hand-back')
+        with self.subTest(rule='audit-2026-12 AC-6: with no message tool the runner hands the verify waiting line back as before'):
+            assert_one_sentence(self, sentences, [re.escape('waiting: <command id> verify'), r'(?i)\b(?:no message tool|else)\b', r'(?i)\bhand(?:s)? (?:back|the line back|that line back)\b'],
+                                'runner.md: no one sentence hands `waiting: <command id> verify` back when there is no message tool')
+        with self.subTest(rule='audit-2026-12 AC-7: the one-of-four-hand-backs sentence names the verify wait as the one exception'):
+            assert_one_sentence(self, sentences, [r'(?i)\bfour hand-backs\b', r'(?i)\bexception\b', r'(?i)\bverify\b'],
+                                'runner.md: the sentence that a run ends only with one of the four hand-backs does not name the verify wait as the exception')
+        with self.subTest(rule='verify-in-background AC-1: with ui_check the runner starts both in one message and sends or hands back waiting only if the verify has not exited'):
             assert_one_sentence(self, sentences, [r'ui_check', r'(?i)\bone message\b', r'(?i)\bafter ui_check ends\b', r'(?i)\bhas not exited\b'],
-                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and hands back waiting after ui_check ends, only if the verify has not exited')
+                                'runner.md: no one sentence says that with ui_check the runner starts both in one message and sends or hands back waiting after ui_check ends, only if the verify has not exited')
         with self.subTest(rule='verify-in-background AC-2: the foreground rule names build\'s full verify as its one exception'):
             assert_one_sentence(self, sentences, [r'(?i)\bforeground\b', r'(?i)\bseveral in one message\b', r'(?i)\bfull verify\b', r'(?i)\bone exception\b'],
                                 'runner.md: the foreground rule does not name build\'s full verify as its one exception')
@@ -2305,6 +2343,37 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
         self.assertTrue(bullet, 'runner.md has no waiting: hand-back bullet')
         self.assert_sentence(rule_sentences(bullet), (r'\b(?:each|every) agent\b', r'\bone follow-up\b', r'\bround\b', r'\bevery fix\b', r'\bper line\b'),
                              'no sentence of the runner\'s waiting: bullet says each agent gets one follow-up per round with every fix known, never one per line')
+
+    def test_the_build_brief_first_paragraph_sends_a_finding_whose_fix_adds_an_unstated_behaviour_to_the_user_not_a_fixer(self):
+        """Audit-2026-12 ticket 02, AC-17 (D-7): in the first paragraph, a review finding whose fix adds or changes a behaviour no
+        AC, D-n or Amended line states is not sent to a fixer: it becomes a question to the user (a `stop:` question in a
+        runner), fixed after the answer, and the answer is written as an Amended line."""
+        paragraph = next((s for s in self.sentences(self.BRIEFS['BRIEFS.md']) if s.startswith('Loaded at dispatch')), '')
+        self.assertTrue(paragraph, 'BRIEFS.md has no first paragraph starting "Loaded at dispatch"')
+        self.assert_sentence([paragraph], (r'\bfinding whose fix\b', r'\badds? or changes?\b', r'\bbehaviou?r\b', r'\bAC\b(?!-)', r'\bD-n\b', r'\bAmended\b',
+                                           r'\bnot sent to a fixer\b.*\bquestion to the user\b.*\bstop:', r'\bafter the answer\b.*\bAmended line\b'),
+                             'the first paragraph of BRIEFS.md does not say a finding whose fix adds or changes an unstated behaviour is not sent to a fixer '
+                             'but becomes a question to the user, fixed after the answer, with the answer written as an Amended line')
+
+    def test_the_build_brief_ticket_bullet_tells_the_docs_ac_implementer_to_link_the_owner_of_a_fact_and_never_copy_it(self):
+        """Audit-2026-12 ticket 02, AC-18 (D-8): the Ticket bullet tells the implementer of a `docs` AC to link the owner of a
+        fact and never copy it: a value, name, path or rule that code or another doc owns is cited by path."""
+        bullet = next((s for s in self.sentences(self.BRIEFS['BRIEFS.md']) if s.startswith('Ticket:')), '')
+        self.assertTrue(bullet, 'BRIEFS.md has no Ticket: bullet')
+        self.assert_sentence([bullet], (r'\bdocs AC\b', r'\blink\b', r'\bowner\b', r'\bnever cop(?:y|ies)\b', r'\bvalue\b', r'\bname\b', r'\bpath\b', r'\brule\b',
+                                        r'\bcode\b', r'\banother doc\b', r'\bcited by path\b'),
+                             'the Ticket bullet of BRIEFS.md does not tell the implementer of a docs AC to link the owner of a fact and never copy it '
+                             '(a value, name, path or rule that code or another doc owns is cited by path)')
+
+    def test_the_build_brief_defines_touched_tests_as_changed_or_added_files_plus_test_files_naming_a_changed_file(self):
+        """Audit-2026-12 ticket 02, AC-19 (D-9, T-1): touched tests are the test files the agent changed or added, plus every
+        test file that names a file the agent changed, found by a grep of the test folder for each changed file's name; a
+        changed skill, agent or doc file counts."""
+        self.assert_sentence(self.sentences(self.BRIEFS['BRIEFS.md']),
+                             (r'\btouched tests\b', r'\bchanged or added\b', r'\bnames? a file\b', r'\bgrep\b', r'\btest folder\b', r'\bfile.s name\b',
+                              r'\bskill\b', r'\bagent\b', r'\bdoc\b', r'\bcounts?\b'),
+                             'no block of BRIEFS.md defines touched tests: the test files the agent changed or added plus every test file that names a changed '
+                             "file, found by a grep of the test folder for each changed file's name; a changed skill, agent or doc file counts")
 
 
 class CalibrateUsageSkillTest(unittest.TestCase):
@@ -2779,6 +2848,11 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(doc, [r'no close summary', r'stops the wave'], 'RUNNER.md: no sentence stops the wave on a run with no summary')
         self.one(doc, [r'auto: runner → inline', r'reason'], 'RUNNER.md: no sentence logs the inline fallback with its reason')
 
+    def test_the_conduct_runner_step_takes_the_verify_waiting_line_as_a_message_and_as_no_news(self):
+        """audit-2026-12 AC-8: step 4 of RUNNER.md says the verify waiting line may arrive as a message and stays no news."""
+        self.one(self.sentences('skills/conduct/RUNNER.md'), [r'waiting: <command id> verify|command id', r'as a message', r'no news'],
+                 'RUNNER.md: no sentence says the verify waiting line may arrive as a message and stays no news')
+
     def test_the_main_window_writes_amended_fact_lines_unasked_only_after_the_check_and_asks_decision_lines_once(self):
         sentences = self.sentences('skills/review/AMENDED.md')
         self.one(sentences, [r'amend_facts', r'\bask\b', r'every line', r'decision line'], 'AMENDED.md: no sentence makes every line a decision line at ask')
@@ -2852,6 +2926,12 @@ class RuleSentencePinsTest(unittest.TestCase):
         """D-41 Amended 2026-12-02: the `mergeable:` line names no detailed_merge_status."""
         self.one(self.sentences('skills/ship/SKILL.md'), [r'mergeable|line says', r'no detailed_merge_status', r'check the MR in GitLab', r'ready by hand'],
                  'no ship sentence tells the user to check the MR in GitLab and mark it ready by hand when detailed_merge_status is missing')
+
+    def test_review_step_10_passes_lower_only_after_the_counts_were_stored_again_lower_for_a_finding_judged_wrong(self):
+        """Audit 2026-12 ticket 09, AC-25 (D-41)."""
+        self.one(self.sentences('skills/review/SKILL.md'),
+                 [r'--lower', r'stored again', r'again, lower', r'judged wrong', r'\bonly\b'],
+                 'no review sentence passes --lower only after the counts were stored again, lower, for a finding judged wrong')
 
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):

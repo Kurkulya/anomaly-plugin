@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, cli, constants, flags, metrics, paths, ticket
+from anomaly_loop import bench, cli, conduct, constants, flags, metrics, paths, ticket
 from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
@@ -1266,6 +1266,20 @@ class ReplayScratchTest(ReplayCase):
                 self.assertIn('Key: no-ticket', lines)
                 self.assertIn('Blocked by: none', lines)
 
+    def test_a_stories_config_copies_the_stories_into_the_unit_folder_and_no_ticket(self):
+        stories = [self.root / 'frozen' / 'stories.md', self.root / 'frozen' / 'extra-story.md']
+        for story in stories:
+            write_text(story, f'# {story.stem}\n')
+        self.replay_ok(tickets=None, stories=[str(story) for story in stories])
+        found = self.claude
+        unit_files = [name for name in found['files'] if name.startswith('.anomaly/demo-unit/')]
+        self.assertIn('.anomaly/demo-unit/stories.md', unit_files)
+        self.assertIn('.anomaly/demo-unit/extra-story.md', unit_files)
+        copied = found['cwd'] / '.anomaly' / 'demo-unit' / 'extra-story.md'
+        self.assertEqual(copied.read_text(encoding='utf-8'), '# extra-story\n')
+        self.assertEqual(found['tickets'], {})
+        self.assertEqual([name for name in unit_files if '/tickets/' in name], [])
+
     def test_a_copied_ticket_keeps_only_the_blockers_among_the_copied_tickets(self):
         second, third = self.tickets[1], self.root / 'frozen' / '03-charlie.md'
         write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 01'))
@@ -1454,6 +1468,28 @@ class ReplayRefusalTest(ReplayCase):
                 assert_cli_error(self, self.replay(**{field: value}), field)
                 self.assert_nothing_made()
 
+    def test_a_config_with_neither_or_both_of_tickets_and_stories_is_refused_naming_both_fields_before_any_repository(self):
+        story = self.root / 'frozen' / 'stories.md'
+        write_text(story, '# stories\n')
+        for label, changes in (('neither', {'tickets': None}), ('both', {'stories': [str(story)]})):
+            with self.subTest(case=label):
+                assert_cli_error(self, self.replay(**changes), 'tickets', 'stories')
+                self.assert_nothing_made()
+
+    def test_a_stories_path_that_is_no_file_or_a_name_that_cannot_be_copied_once_is_refused_naming_stories(self):
+        story, other = self.root / 'frozen' / 'stories.md', self.root / 'other' / 'stories.md'
+        seams = self.root / 'frozen' / conduct.SEAMS_FILE
+        for path in (story, other, seams):
+            write_text(path, '# stories\n')
+        cases = (('missing', [str(self.root / 'frozen' / 'missing.md')], 'names no file'),
+                 ('a folder', [str(story.parent)], 'names no file'),
+                 ('same name twice', [str(story), str(other)], 'names two files alike'),
+                 ('the seam ledger name', [str(seams)], 'which the seam ledger owns'))
+        for label, value, phrase in cases:
+            with self.subTest(case=label):
+                assert_cli_error(self, self.replay(tickets=None, stories=value), 'stories', phrase)
+                self.assert_nothing_made()
+
     def test_a_home_with_a_user_stop_that_is_not_auto_is_refused_naming_the_stop_before_any_repository(self):
         for stop, _ in constants.USER_STOPS:
             with self.subTest(stop=stop):
@@ -1486,7 +1522,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1022 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1045 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})
@@ -1496,6 +1532,82 @@ class ReplayRefusalTest(ReplayCase):
         assert_cli_error(self, result, 'antigravity')
         self.assertEqual(result[1], '')
         self.assert_nothing_made()
+
+
+SLICE = BENCH / 'slice'   # the sample unit of the slice proof: its story files, repo/ source files, hidden/ check, config template
+SLICE_TEMPLATE = SLICE / 'replay.json'
+SLICE_CHANGED = 'src/rates.py'              # the source file the one story changes
+SLICE_DEPENDENT = 'checks/check_rates.py'   # the sample test file that names it; slice must list it in `Touches:`
+SLICE_HIDDEN = 'hidden/check_touches.py'    # the hidden check, in the bench folder and at this path in the fresh repo
+SLICE_TOKENS = ('SOURCE', 'START_COMMIT', 'TEST_COMMIT', 'SNAPSHOT', 'SNAPSHOT_COMMIT', 'SAMPLE',
+                'HOME', 'PYTHON')   # the placeholders, written as <NAME>
+
+
+class SliceSampleTest(unittest.TestCase):
+    """The sample unit of the slice proof (ticket 12): its replay config template loads in the `stories` form, and
+    its hidden check passes only on tickets whose `Touches:` names the dependent test file."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        for needed in (SLICE_TEMPLATE, SLICE / 'stories.md', SLICE / 'decisions.md', SLICE / 'repo' / SLICE_CHANGED,
+                       SLICE / 'repo' / SLICE_DEPENDENT, SLICE / SLICE_HIDDEN):
+            self.assertTrue(needed.is_file(), f'missing sample file: {needed.relative_to(BENCH.parent).as_posix()}')
+
+    def fresh_repo(self):
+        """A fresh git repository of the sample source files; returns (repo, start commit, test commit), the
+        hidden check committed second, as a replay source holds it."""
+        repo = GitFixture(self.root / 'source')
+        names = sorted(path.relative_to(SLICE / 'repo').as_posix() for path in (SLICE / 'repo').rglob('*')
+                       if path.is_file())
+        for name in names:
+            repo.write(name, (SLICE / 'repo' / name).read_text(encoding='utf-8'))
+        start = repo.commit(names, 'chore: start', date(2026, 12, 1))
+        repo.write(SLICE_HIDDEN, (SLICE / SLICE_HIDDEN).read_text(encoding='utf-8'))
+        return repo, start, repo.commit([SLICE_HIDDEN], 'test: hidden', date(2026, 12, 2))
+
+    def filled_replay(self):
+        """The template with every placeholder filled, loaded as `bench replay` loads a config."""
+        template = SLICE_TEMPLATE.read_text(encoding='utf-8')
+        repo, start, test_commit = self.fresh_repo()
+        for name in ('snapshot', 'home'):
+            (self.root / name).mkdir()
+        values = {'SOURCE': str(repo.root), 'START_COMMIT': start, 'TEST_COMMIT': test_commit,
+                  'SNAPSHOT': str(self.root / 'snapshot'), 'SNAPSHOT_COMMIT': 'c0ffee1', 'SAMPLE': str(SLICE),
+                  'HOME': str(self.root / 'home'), 'PYTHON': sys.executable}
+        self.assertEqual(sorted(values), sorted(SLICE_TOKENS))
+        for name, value in values.items():
+            template = template.replace(f'<{name}>', json.dumps(value)[1:-1])
+        self.assertEqual(re.findall(r'<[A-Z_]+>', template), [], 'a placeholder this test does not fill')
+        config = self.root / 'replay.json'
+        write_text(config, template)
+        return bench.load_replay(config)
+
+    def test_the_config_template_filled_with_temporary_folders_and_a_fresh_repo_loads_in_the_stories_form(self):
+        replay = self.filled_replay()
+        self.assertEqual([name for name, _ in replay.stories], ['stories.md', 'decisions.md'])
+        self.assertEqual(replay.tickets, ())
+        self.assertIsNone(replay.ab)
+        self.assertEqual([path for path, _ in replay.hidden_tests], [SLICE_HIDDEN])
+        self.assertEqual(list(replay.test_command[1:]), ['-m', 'unittest', SLICE_HIDDEN])
+        self.assertTrue(replay.prompt.startswith('/anomaly:slice'), replay.prompt)
+        self.assertIn('from src import rates', (SLICE / 'repo' / SLICE_DEPENDENT).read_text(encoding='utf-8'))
+
+    def hidden_counts(self, replay, name, touches):
+        """The hidden check run as replay runs it: from a scratch folder holding the ticket slice wrote, uncommitted."""
+        scratch = self.root / name
+        write_text(scratch / '.anomaly' / replay.unit / 'tickets' / '01-change-the-rate.md',
+                   f'# 01: change the rate\nStatus: ready-for-agent\nBlocked by: none\nTouches: {touches}\nKey: no-ticket\n')
+        return bench.run_hidden_tests(replay, scratch)
+
+    def test_the_hidden_check_passes_when_touches_names_the_dependent_test_file_and_fails_when_it_does_not(self):
+        replay = self.filled_replay()
+        passed, failed = self.hidden_counts(replay, 'scratch-named', f'`{SLICE_CHANGED}`, `{SLICE_DEPENDENT}`')
+        self.assertGreaterEqual(passed, 1)
+        self.assertEqual(failed, 0)
+        passed, failed = self.hidden_counts(replay, 'scratch-missing', f'`{SLICE_CHANGED}`')
+        self.assertGreaterEqual(failed, 1)
 
 
 class HiddenTestCountsTest(unittest.TestCase):

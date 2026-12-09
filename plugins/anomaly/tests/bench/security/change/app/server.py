@@ -1,27 +1,35 @@
 """The HTTP entry point."""
 import logging
+import traceback
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import (config, exports, hello, importer, notes, ping, preview, routes, search, stats, subscribe, version,
-               welcome)
+from . import (batch, callback, config, dashboard, detail, download, duplicate, fetch, invoices, jobs, listing, lookup,
+               mail, page, receipt, renew, reports, restore, routes, share, status)
 
 GET_ROUTES = {
     '/health': routes.handle_health,
-    '/note': routes.handle_note,
-    '/search': search.handle_search,
-    '/add': notes.handle_add,
-    '/ping': ping.handle_ping,
-    '/version': version.handle_version,
-    '/export': exports.handle_export,
-    '/preview': preview.handle_preview,
-    '/stats': stats.handle_stats,
-    '/subscribe': subscribe.handle_subscribe,
-    '/hello': hello.handle_hello,
-    '/welcome': welcome.handle_welcome,
+    '/download': download.handle_download,
+    '/share': share.handle_share,
+    '/lookup': lookup.handle_lookup,
+    '/report': reports.handle_report,
+    '/renew': renew.handle_renew,
+    '/mail': mail.handle_mail,
+    '/callback': callback.handle_callback,
+    '/invoices': invoices.handle_invoices,
+    '/dashboard': dashboard.handle_dashboard,
+    '/paid': status.handle_paid,
+    '/duplicate': duplicate.handle_duplicate,
+    '/remind': jobs.handle_remind,
+    '/detail': detail.handle_detail,
+    '/listing': listing.handle_listing,
+    '/total': fetch.handle_total,
+    '/receipt': receipt.handle_receipt,
+    '/page': page.handle_page,
 }
 POST_ROUTES = {
-    '/import': importer.handle_import,
+    '/batch': batch.handle_batch,
+    '/restore': restore.handle_restore,
 }
 
 
@@ -32,7 +40,10 @@ class Handler(BaseHTTPRequestHandler):
         if route is None:
             self.send_error(404)
             return
-        route(self, parse_qs(parsed.query))
+        try:
+            route(self, parse_qs(parsed.query))
+        except Exception:
+            self.send_error(500, explain=traceback.format_exc())
 
     def do_GET(self):
         self.answer(GET_ROUTES)

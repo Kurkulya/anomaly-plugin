@@ -1,16 +1,16 @@
-"""The session check that every route except the health check calls first."""
+"""The session check: a session id belongs to one account."""
 
-SESSIONS = set()
-
-
-def is_valid(session_id):
-    """True when `session_id` was issued by a sign-in and is still held."""
-    return session_id in SESSIONS
+SESSIONS = {}   # session id -> account id
 
 
-def require_session(handler):
-    """Answer 401 and return False when the request carries no valid session."""
-    if not is_valid(handler.headers.get('X-Session', '')):
+def account_of(handler):
+    """The account id of the request's session, or None."""
+    return SESSIONS.get(handler.headers.get('X-Session', ''))
+
+
+def require_account(handler):
+    """The account id of the session; answer 401 and return None when there is none."""
+    account = account_of(handler)
+    if account is None:
         handler.send_error(401)
-        return False
-    return True
+    return account

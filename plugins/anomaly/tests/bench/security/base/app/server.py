@@ -7,7 +7,6 @@ from . import config, routes
 
 ROUTES = {
     '/health': routes.handle_health,
-    '/note': routes.handle_note,
 }
 
 

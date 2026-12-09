@@ -781,6 +781,30 @@ class BadModelsCliTest(unittest.TestCase):
         self.assertFalse((root / 'data').exists())
 
 
+class DefaultModelCliTest(unittest.TestCase):
+    def test_a_repo_override_of_a_model_role_in_the_current_folder_does_not_change_the_default_model_of_a_run(self):
+        from anomaly_loop.hosts.claude import replay
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'home' / 'repos').mkdir(parents=True)
+        (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review_code: opus high\n---\n', encoding='utf-8')
+        (root / 'home' / 'repos' / 'work.md').write_text('---\nmodels:\n  review_code: sonnet\n---\n', encoding='utf-8')
+        (root / 'work').mkdir()
+        previous = Path.cwd()
+        os.chdir(root / 'work')
+        self.addCleanup(os.chdir, previous)
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        runner = FakeRunner()
+        with mock.patch.object(replay.REPLAY, 'run', runner.run), mock.patch.object(tempfile, 'tempdir', str(root)):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertEqual(code, 0, err)
+        row, = (json.loads(line) for line in (root / 'home' / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines())
+        self.assertEqual((row['model'], row['effort']), ('opus', 'high'))
+        self.assertEqual((runner.calls[0]['model'], runner.calls[0]['effort']), ('opus', 'high'))
+
+
 class SequenceRunner(FakeRunner):
     """A fake runner whose Nth call answers with the Nth text."""
 
@@ -794,8 +818,8 @@ class SequenceRunner(FakeRunner):
 
 
 class ChooseSetsTest(RunCase):
-    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner and the
-    models come from a faked port resolution, so no profile and no real `claude` is involved."""
+    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner comes
+    from a faked port resolution and the models from a faked profile, so no profile and no real `claude` is involved."""
 
     def command(self, runner, **changes):
         from anomaly_loop import ports
@@ -804,12 +828,12 @@ class ChooseSetsTest(RunCase):
                 'host': 'claude', 'data': str(self.data)}
         args.update(changes)
         resolution = types.SimpleNamespace(
-            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
-            models={role: types.SimpleNamespace(value=value) for role, value in MODELS.items()})
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
         out = self.output = io.StringIO()
         with mock.patch.object(ports, 'resolve', return_value=resolution), \
-                mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(out):
+                mock.patch.object(ports, 'checked', return_value=resolution), \
+                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = bench_run().run_command(types.SimpleNamespace(**args), {})
         return code, out.getvalue().splitlines()
 

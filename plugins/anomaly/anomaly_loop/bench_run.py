@@ -402,7 +402,7 @@ def run_command(args, environ):
     call = datetime.now().astimezone().isoformat(timespec='seconds')
     refused, capped = [], []
     options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
-               'models': {role: setting.value for role, setting in resolution.models.items()}, 'mode': args.mode,
+               'models': ports.profile_models(home, resolution.host_name), 'mode': args.mode,
                'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
                'runs': args.runs}
     for name, fixture_dir in jobs:

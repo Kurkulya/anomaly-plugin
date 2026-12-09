@@ -18,7 +18,7 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 ## Context
 
 - Never offer `/clear` between `interview`, `specify` and `slice`. The next stage needs what the
-  last one found, so all three run in one window.
+  last one found, so all three run in one window, up to the context line below.
 - Never offer `/clear` between `interview`, `explore` and `specify` either, for the same reason.
 - After `slice`, if the host can start a session, run `worklog name` first (`<unit> conduct --ticket
   <NN>` for conduct, `<unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), offer a

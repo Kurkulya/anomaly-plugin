@@ -3357,12 +3357,8 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
 [ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
-Planning stays in one window up to the context line in
-[boundaries.md](../plugins/anomaly/docs/boundaries.md). Past that line, after `specify`, the skill offers
-a new session that runs `/anomaly:slice <unit>` and starts it only on your yes; the starting session
-detaches it (see The session-name hook). Before `specify`, on a host that cannot start a session, or
-when you decline the card, it tells you a fresh window is the safer place. It never offers `/clear`.
-That file owns the whole rule.
+Past the context line in [boundaries.md](../plugins/anomaly/docs/boundaries.md), `specify` can offer a
+new session for `slice`; that file owns the rule.
 
 ## The slice skill
 

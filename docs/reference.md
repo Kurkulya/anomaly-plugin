@@ -2374,9 +2374,10 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 
 ### Replay bench
 
-`bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
-records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
-tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
+`bench replay` runs a frozen set of tickets (or of stories, for a planning skill) once, headless,
+under a pinned plugin snapshot, and records the run; with a second snapshot it runs an A/B replay
+and prints the result. The frozen tickets, the snapshots and the bench home stay outside this
+repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
 ([`bench.py:1045`](../plugins/anomaly/anomaly_loop/bench.py#L1045), exit 2).
@@ -2999,7 +3000,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   cannot add a line or a separator. Earlier lines are not rewritten by `worklog add`
   (only `backfill --repair-sessions --write` changes the `session` of a row, see backfill); a run that is repeated adds
   its line again, because the file records runs. When `--session` is omitted, `records.require_session`
-  resolves from `ANOMALY_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, `CLAUDE_SESSION_ID` or `CLAUDE_CODE_SESSION_ID` (and exits 2 if unset).
+  resolves it as the `session` row of the shared options table does, in [`paths.py`](../plugins/anomaly/anomaly_loop/paths.py) (and exits 2 if unset).
 - It prints `work unit: <feature> <stage>` and one `commit:` line. When `home` is inside a git
   repository only `work-units.jsonl` is committed, as
   `chore(anomaly): log work unit <feature> <stage>`; other changes in the repository stay as they

@@ -720,6 +720,19 @@ class CompareTest(RunCase):
         self.assertEqual((list(lines), len(refused)), ([], 1))
 
 
+class LastRowsTest(unittest.TestCase):
+    """`last_rows` (ticket 06): the base row of an agent for the weekly `bench stale` line."""
+
+    def test_a_crashed_call_a_row_with_no_agent_sha_and_a_naive_call_stamp_are_skipped_with_no_exception(self):
+        row = {'agent': 'code', 'agent_sha': 'sha', 'capped': False, 'crashed': False}
+        good = {**row, 'call': '2026-11-01T09:00:00+00:00', 'agent_sha': 'good'}
+        history = [good,
+                   {**row, 'call': '2026-11-05T09:00:00+00:00', 'crashed': True},
+                   {**row, 'call': '2026-11-06T09:00:00+00:00', 'agent_sha': None},
+                   {**row, 'call': '2026-11-07T09:00:00'}]
+        self.assertEqual(bench_run().last_rows(history), {'code': good})
+
+
 class RunFolderTest(RunCase):
     def test_only_the_raw_answer_stays_in_the_data_folder_after_a_rules_run(self):
         self.run_set('feature-rules', FakeRunner())

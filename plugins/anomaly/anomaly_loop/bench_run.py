@@ -170,19 +170,31 @@ def model_words(value, models, agent):
     return model, effort[0] if effort else None
 
 
+def clean_calls(rows):
+    """call key -> its `rows`, for the calls with no capped or crashed row: only such a call is the base of a compare
+    or the last row of an agent."""
+    calls = {}
+    for row in rows:
+        calls.setdefault(row.get('call'), []).append(row)
+    return {call: group for call, group in calls.items()
+            if not any(past.get('capped') or past.get('crashed') for past in group)}
+
+
 def last_rows(history):
     """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
     (datetime.fromisoformat) across all sets, with no capped or crashed row in the call; a row with no `agent_sha`
-    or no readable call time is skipped."""
-    bad = {row.get('call') for row in history if row.get('capped') or row.get('crashed')}
+    or no readable or no timezone call time is skipped."""
+    clean = clean_calls(history)
     latest = {}
     for row in history:
         agent, call = row.get('agent'), row.get('call')
-        if call in bad or not isinstance(agent, str) or not row.get('agent_sha'):
+        if call not in clean or not isinstance(agent, str) or not row.get('agent_sha'):
             continue
         try:
             when = datetime.fromisoformat(call)
         except (TypeError, ValueError):
+            continue
+        if when.tzinfo is None:
             continue
         if agent not in latest or when > latest[agent][0]:
             latest[agent] = when, row
@@ -254,12 +266,7 @@ def call_ids(fixture, rows):
 def compare_with_last(fixture, history, stamp, rows):
     """(the `vs last` line, the lost ids or None) of the written `rows` of this call against `history`: the base is
     the uncapped call of the same set, agent, mode, fixture_sha and prompt_sha with the greatest call key."""
-    calls = {}
-    for past in history:
-        if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')):
-            calls.setdefault(past.get('call'), []).append(past)
-    uncapped = {key: group for key, group in calls.items()
-                if not any(past.get('capped') or past.get('crashed') for past in group)}
+    uncapped = clean_calls(past for past in history if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')))
     same = [key for key, group in uncapped.items()
             if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
     if not same:

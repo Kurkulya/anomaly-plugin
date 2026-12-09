@@ -1008,7 +1008,7 @@ def register(commands, common):
     run.add_argument('--runs', type=int, default=1,
                      help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
     run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "
-                                     "(default: the set's agent)")
+                                     "(required with --fixture; a plugin set defaults to its own agent)")
     run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "
                                        "of its defects.json; a fixture with a layout other than base/ and change/ "
                                        "needs --mode")

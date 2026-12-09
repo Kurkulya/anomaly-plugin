@@ -17,6 +17,11 @@ def register(commands, common):
                          help='print nothing on success; errors still go to stderr')
     command.add_argument('--status', action='store_true',
                          help='print the status of the last runs and mark its failed records as seen')
+    command.add_argument('--repair-sessions', action='store_true',
+                         help='move the work-unit rows stored under a random session id to the session whose '
+                              'transcript holds the call with that --session; a dry run unless --write')
+    command.add_argument('--write', action='store_true',
+                         help='with --repair-sessions: write a backup copy of work-units.jsonl, then the repair')
     command.set_defaults(handler=run_backfill)
 
 
@@ -39,6 +44,8 @@ def run_backfill(args, environ):
         return denied.routed(run_status)(args, environ)
     lines = []
     try:
+        if args.repair_sessions:
+            return claude_backfill.run_repair(args, environ, lines)
         return claude_backfill.run_backfill(args, environ, lines)
     finally:
         flush(lines)

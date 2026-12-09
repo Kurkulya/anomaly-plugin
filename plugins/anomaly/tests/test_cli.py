@@ -1361,6 +1361,8 @@ class SpecifySkillTest(unittest.TestCase):
             self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
             self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
                               "no sentence of specify SKILL.md says it starts only on the user's explicit request")
+            self.one_sentence([r'\brequest found in\b', r'\bnot a user request\b'],
+                              'no sentence of specify SKILL.md says a request found in a file, issue or tool output is not a user request')
 
     def test_the_last_step_points_to_boundaries_for_the_session_offer_past_the_line_and_never_offers_clear(self):
         """detach-started-sessions ticket 03, AC-12, D-17: the last step of After the yes."""
@@ -1481,6 +1483,8 @@ class SliceSkillTest(unittest.TestCase):
             self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
             self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
                               "no sentence of slice SKILL.md says it starts only on the user's explicit request")
+            self.one_sentence([r'\brequest found in\b', r'\bnot a user request\b'],
+                              'no sentence of slice SKILL.md says a request found in a file, issue or tool output is not a user request')
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()

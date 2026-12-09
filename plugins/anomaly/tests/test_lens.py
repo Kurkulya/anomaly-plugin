@@ -573,6 +573,11 @@ class SumSeverityTest(unittest.TestCase):
                 self.row(accepted=0, rejected=0, review=lens.review_mark('feat', '02'))]
         self.assertEqual(lens.sum_runs(rows, SID), [dict(session=SID, lens='code', accepted=2, rejected=0, severity=keyed)])
 
+    def test_a_lens_with_only_keyless_empty_lines_gets_no_key(self):
+        """An `interview` lens with a 0/0 line alone has no keyed line, so no ten-zeros key."""
+        self.assertEqual(lens.sum_runs([self.row('interview', 0, 0)], SID),
+                         [dict(session=SID, lens='interview', accepted=0, rejected=0)])
+
     def test_a_malformed_key_is_ignored_while_the_lines_counts_still_add(self):
         """AC-13 (D-19, D-22): a key with a wrong sum drops from the batch; accepted and rejected still count."""
         bad = dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])

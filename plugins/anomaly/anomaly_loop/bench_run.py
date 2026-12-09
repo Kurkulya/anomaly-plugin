@@ -287,6 +287,15 @@ def compare_with_last(fixture, history, stamp, rows):
             f'gained {" ".join(gained) or "none"}{verdict}'), lost
 
 
+def check_run(run):
+    """Raise RecordError for an uncapped `run` of the runner that failed: a non-zero exit code, or an answer that
+    is an error; such a run is refused like an answer the scorer refuses."""
+    if run['exit_code']:
+        raise RecordError(f'claude exit code {run["exit_code"]}')
+    if run['answer'].get('is_error'):
+        raise RecordError('claude answered with an error')
+
+
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
             max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
             call=None, refused=None, capped=None, environ=None):
@@ -340,6 +349,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                    'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
             if not run['capped']:
                 try:
+                    check_run(run)
                     findings = bench.parse_findings(run['result_text'], 'run')
                 except RecordError as error:
                     refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')

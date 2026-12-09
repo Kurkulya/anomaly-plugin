@@ -69,8 +69,9 @@ def names_reachable(prompt):
 class FakeRunner:
     """The host's headless runner: records its arguments and what the scratch copy held at the call."""
 
-    def __init__(self, result_text=FINDING, capped=False, error=None):
+    def __init__(self, result_text=FINDING, capped=False, error=None, exit_code=0, is_error=False):
         self.result_text, self.capped, self.error, self.calls = result_text, capped, error, []
+        self.exit_code, self.is_error = exit_code, is_error
 
     def run(self, **kwargs):
         scratch = Path(kwargs['scratch'])
@@ -82,8 +83,9 @@ class FakeRunner:
                            'last_body': git(scratch, 'log', '-1', '--format=%b').strip()})
         if self.error:
             raise self.error
-        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': 0, 'timed_out': False, 'capped': self.capped,
-                'session_id': 's', 'result_text': self.result_text, 'answer': {'result': self.result_text}}
+        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': self.exit_code, 'timed_out': False,
+                'capped': self.capped, 'session_id': 's', 'result_text': self.result_text,
+                'answer': {'result': self.result_text, 'is_error': self.is_error}}
 
 
 class RunCase(unittest.TestCase):
@@ -824,6 +826,19 @@ class ChooseSetsTest(RunCase):
         self.assertRegex(refused[0].replace(raw[0].name, ''), r'\b1\b')
         rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
         self.assertEqual([row['run'] for row in rows], [2])
+
+    def failed_run(self, reason, **runner_options):
+        code, lines = self.command(FakeRunner(**runner_options), set='code')
+        self.assertEqual(code, 1)
+        raw, = (self.data / path for path in files_of(self.data))
+        self.assertEqual(lines, [f'bench run: code run 1 refused: {reason}; raw answer {raw}'])
+        self.assertFalse((self.home / 'bench-runs.jsonl').exists())
+
+    def test_a_run_with_a_non_zero_exit_code_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude exit code 1', exit_code=1)
+
+    def test_a_run_whose_answer_is_an_error_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude answered with an error', is_error=True)
 
     def test_a_refused_line_is_on_stderr_even_when_a_later_set_raises_a_record_error(self):
         class Raising(FakeRunner):

@@ -10,7 +10,7 @@ data   throwaway state (scan state, prompt cache): option --data, env ANOMALY_DA
 host   active AI runtime: option --host, env ANOMALY_HOST, live AI env vars, profile default_host,
        then claude.
 session   active session id: option --session, env ANOMALY_SESSION_ID,
-          env ANTIGRAVITY_CONVERSATION_ID, env CLAUDE_SESSION_ID, else None.
+          env ANTIGRAVITY_CONVERSATION_ID, env CLAUDE_SESSION_ID, env CLAUDE_CODE_SESSION_ID, else None.
 user config   the user's Claude Code folder: option, env ANOMALY_USER_CONFIG, then ~/.claude.
 plugin root   this plugin's folder: option, env CLAUDE_PLUGIN_ROOT, then the folder that holds
               this package.
@@ -19,8 +19,8 @@ A leading ~ is expanded here, because a userConfig default is not known to be ex
 Claude Code. A value that is only an unfilled placeholder such as ${user_config.home} counts
 as unset, because a skill can reach the shell with its placeholders left as literal text.
 
-TODO(VK, revisit 2026-11-15): check whether Claude Code expands ~ in a userConfig default; if it
-does, drop the plugin's own expansion — see ADR-0001
+TODO(VK, revisit 2027-03-09): the plugins reference is silent on ~ in a userConfig default (checked
+2026-12-09); once it documents the expansion, drop the plugin's own — see ADR-0001
 """
 import os
 import re
@@ -50,6 +50,7 @@ SESSION_ENVS = (
     'ANOMALY_SESSION_ID',
     'ANTIGRAVITY_CONVERSATION_ID',
     'CLAUDE_SESSION_ID',
+    'CLAUDE_CODE_SESSION_ID',
 )
 PROJECTS_ENV = 'ANOMALY_PROJECTS'
 USER_CONFIG_ENV = 'ANOMALY_USER_CONFIG'

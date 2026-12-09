@@ -99,7 +99,7 @@ NUDGE_MARKER_FILE = 'nudge-week'
 BENCH_STALE_MARKER_FILE = 'bench-stale-week'
 LAST_SEEN_VERSION_FILE = 'last-seen-version'
 PROMPT_CACHE_FILE = Path('cache') / 'prompts.jsonl'
-LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious][, call]} line per reviewer, its counts over its rounds; `call` is the id of the denied call a backfill rebuilt it from
+LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious][, review][, call]} line per reviewer, its counts over its rounds; `review` names the review it belongs to (lens.review_mark); `call` is the id of the denied call a backfill rebuilt it from
 LENS_BATCH_FILE = 'lens-batch-{session}.json'   # the observe batch `lens tally sum` writes for a session
 WORKLOG_START_FILE = 'worklog-starts.jsonl'   # append-only: a {feature, stage, [ticket,] started} line per `worklog start`,
                                               # a {feature, stage, [ticket,] consumed} line when `worklog add` has read it

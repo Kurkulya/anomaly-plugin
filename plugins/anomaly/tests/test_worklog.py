@@ -328,6 +328,8 @@ class StartTest(WorklogCase):
         self.assertIn('waiting:', conduct_out)
         self.assertIn('EnterWorktree', conduct_out)
         self.assertIn('ExitWorktree', conduct_out)
+        self.assertRegex(conduct_out, r'(?i)as a message')
+        self.assertRegex(conduct_out, r'(?i)no news')
         observe_out = '\n'.join(self.start_ok('workflow-build', 'observe', extra=('--host', 'claude')))
         self.assertNotIn('SubagentHandback', observe_out)
         self.assertNotIn('waiting:', observe_out)
@@ -965,7 +967,8 @@ class SessionFallbackTest(WorklogCase):
         self.assertTrue(token)
         privacy.check_file_token('worklog', 'session', token)
 
-        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID'):
+        for env_key in ('ANOMALY_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID', 'CLAUDE_SESSION_ID',
+                        'CLAUDE_CODE_SESSION_ID'):
             with self.subTest(env_key=env_key):
                 code, out, err = run_cli('worklog', 'start', 'feat-a', 'build', '--home', str(self.home),
                                          '--data', str(self.data), environ={env_key: SID}, now=EARLIER)

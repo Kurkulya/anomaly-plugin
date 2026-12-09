@@ -45,13 +45,15 @@ not used. Per run: the expected facts found, the ones missed, and each decoy hit
 the median of the counts.
 
 `bench replay` runs one frozen ticket set headless. Its config is a JSON object with every key of
-REPLAY_FIELDS; a missing or invalid key, or a home whose resolved user stops are not all `auto` (or whose
-`user_stops` key has a problem), is refused before any repository is made. It makes a scratch repository
+REPLAY_FIELDS and exactly one of `tickets` and `stories`; a missing or invalid key, or a home whose
+resolved user stops are not all `auto` (or whose `user_stops` key has a problem), is refused before any
+repository is made. It makes a scratch repository
 on branch `main` whose one commit is a `git archive` of `start`, writes an empty `.anomaly/<unit>/seams.md`
 (a frozen unit's ledger names helpers of later tickets), copies the `tickets` into `.anomaly/<unit>/tickets/` as
 `ready-for-agent` (uncommitted) without the REPLAY_DROPPED_LINES, with every AC box unticked and with only
 the `Blocked by:` entries among the copied tickets (by the `NN-` number of a copied file name; a value that
-is rewritten keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is), runs
+is rewritten keeps only the numbers, `none` when no entry is left; an unreadable value is kept as it is), or
+the `stories` files into `.anomaly/<unit>/` under their own names, with no ticket, runs
 `claude -p` once (the prompt on standard input) with the `snapshot` plugin, `--permission-mode auto`,
 `--max-budget-usd` and the config's `home` in paths.HOME_ENV, and writes the run record
 (REPLAY_RECORD_FILE in `home`): the snapshot commit, the run's start and end, claude's exit code, the
@@ -119,8 +121,9 @@ ANSWER = re.compile(r'^\s*-\s+(?P<path>[^\s`*]+):(?P<line>\d+)\s+—\s+(?P<fact>
 LOOKS_LIKE_ANSWER = re.compile(r'^\s*-\s+[`*]*[^\s`*]+[`*]*:\d+\S*\s+—')
 ANSWER_SHAPE = ('- <path>:<line> <dash> <fact>, with a bare path and one line number (no backticks, no range, '
                 'no bold), where <dash> is an em dash (U+2014)')
-REPLAY_FIELDS = ('source', 'start', 'unit', 'tickets', 'snapshot', 'snapshot_commit', 'home', 'prompt',
+REPLAY_FIELDS = ('source', 'start', 'unit', 'snapshot', 'snapshot_commit', 'home', 'prompt',
                  'max_budget_usd', 'hidden_tests', 'test_commit', 'test_command')
+REPLAY_INPUT_FIELDS = ('tickets', 'stories')   # a config holds exactly one of these, each a list of files
 REPLAY_RECORD_FILE = 'replay-run.json'   # the run record, a JSON object in the config's home
 REPLAY_AB_FIELDS = ('snapshot_b', 'snapshot_commit_b', 'spike_usd', 'spike_minutes',
                     'spike_flag_limits_login')   # a config with any of these is an A/B config and needs all of them
@@ -562,6 +565,7 @@ class Replay:
     test_commit: str
     test_command: tuple
     ab: AbReplay = None      # None for a one-run config
+    stories: tuple = ()      # (file name, text) per stories file of a `stories` config; tickets is () then
 
 
 def ready_ticket(config, path, copied):
@@ -598,7 +602,8 @@ def load_replay(config):
     except ValueError as error:
         raise RecordError(f'{config}: not JSON ({error})') from None
     if not isinstance(data, dict):
-        raise RecordError(f'{config}: the replay config is a JSON object with {", ".join(REPLAY_FIELDS)}')
+        raise RecordError(f'{config}: the replay config is a JSON object with {", ".join(REPLAY_FIELDS)} '
+                          f'and one of {" and ".join(REPLAY_INPUT_FIELDS)}')
     for field in REPLAY_FIELDS:
         if field not in data:
             raise RecordError(f'{config}: the replay config has no {field}')
@@ -628,9 +633,24 @@ def load_replay(config):
     unit = text_of('unit')
     if not records.is_slug(unit):
         raise refused('unit', f'is lowercase words joined by - (letters and digits), got: {unit}')
-    ticket_paths = texts_of('tickets')
-    copied = {match[1] for path in ticket_paths if (match := REPLAY_TICKET_FILE.fullmatch(paths.expand(path).name))}
-    tickets = tuple(ready_ticket(config, path, copied) for path in ticket_paths)
+    given = [field for field in REPLAY_INPUT_FIELDS if field in data]
+    if len(given) != 1:
+        raise RecordError(f'{config}: the replay config has exactly one of {" and ".join(REPLAY_INPUT_FIELDS)}')
+    input_paths = texts_of(given[0])
+    copied = {match[1] for path in input_paths if (match := REPLAY_TICKET_FILE.fullmatch(paths.expand(path).name))}
+    tickets = tuple(ready_ticket(config, path, copied) for path in input_paths) if given == ['tickets'] else ()
+    stories = ()
+    if given == ['stories']:
+        expanded = [paths.expand(path) for path in input_paths]
+        names = [path.name for path in expanded]
+        for path in expanded:
+            if not path.is_file():
+                raise refused('stories', f'names no file: {path}')
+        if len(set(names)) != len(names):
+            raise refused('stories', 'names two files alike; each file name is copied once')
+        if conduct.SEAMS_FILE in names:
+            raise refused('stories', f'names a file {conduct.SEAMS_FILE}, which the seam ledger owns')
+        stories = tuple((name, files.read_input(paths.expand(path))) for name, path in zip(names, input_paths))
     snapshot = paths.expand(text_of('snapshot'))
     if not snapshot.is_dir():
         raise refused('snapshot', f'is not a folder: {snapshot}')
@@ -675,7 +695,7 @@ def load_replay(config):
             raise refused('spike_flag_limits_login', f'is true or false, got: {limits!r}')
         ab = AbReplay(snapshot_b, snapshot_commit_b, spike_usd, spike_minutes, limits)
     return Replay(source, start, unit, tickets, snapshot, snapshot_commit, home, prompt, str(budget), tuple(hidden),
-                  test_commit, test_command, ab)
+                  test_commit, test_command, ab, stories)
 
 
 def require_auto_stops(home):
@@ -825,7 +845,8 @@ def write_record(path, record):
 
 
 def build_run(replay, path, environ, timeout=None, runner=None):
-    """The one-run steps up to the run record: a scratch repository with the ready tickets and an empty seam
+    """The one-run steps up to the run record: a scratch repository with the ready tickets (or the `stories`
+    files in `.anomaly/<unit>/` under their own names, with no ticket) and an empty seam
     ledger, the headless host replay run, and the run record written to `path` without test counts, so a paid run's
     data survives a test command that cannot start. Returns (scratch, its start commit, the run's session id, record)."""
     if runner is None:
@@ -834,6 +855,8 @@ def build_run(replay, path, environ, timeout=None, runner=None):
     first = gitrepo.resolve_commit(scratch, 'HEAD')
     for name, text in replay.tickets:
         files.write_text(scratch / '.anomaly' / replay.unit / 'tickets' / name, text)
+    for name, text in replay.stories:
+        files.write_text(scratch / '.anomaly' / replay.unit / name, text)
     files.write_text(scratch / '.anomaly' / replay.unit / conduct.SEAMS_FILE, '')
     run = runner.run(scratch=scratch, snapshot=replay.snapshot, home=replay.home, prompt=replay.prompt,
                      max_budget_usd=replay.max_budget_usd, timeout=timeout, run_limited=run_limited)

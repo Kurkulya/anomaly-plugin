@@ -304,9 +304,10 @@ class LensTallyTest(BackfillCase):
     def test_a_denied_review_close_with_two_items_gives_both_lens_tallies_and_a_rerun_adds_nothing(self):
         self.session(self.review_close())
         self.run_ok()
-        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r'},
+        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r',
+                     'review': 'demo#03'},
                     {'session': OTHER_SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0, 'serious': 1,
-                     'revised': 0, 'call': 'c-r'}]
+                     'revised': 0, 'call': 'c-r', 'review': 'demo#03'}]
         self.assertEqual(self.tally(), expected)
         (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()   # a run that reads the transcript again
         self.run_ok()
@@ -328,7 +329,7 @@ class LensTallyTest(BackfillCase):
             added = [list(c.args[1]) for c in writer.call_args_list]
             self.assertEqual([c.args[0] for c in writer.call_args_list], [data])
         self.assertEqual(backfilled, [[{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1,
-                                        'call': 'c-r'}]])
+                                        'call': 'c-r', 'review': 'demo#03'}]])
         self.assertEqual(added, [[{'session': SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0}]])
         self.assertEqual(self.tally(), backfilled[0] + added[0])
 
@@ -360,16 +361,24 @@ class LensTallyTest(BackfillCase):
                                  environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out, err), (0, '', ''))
 
+    def test_a_denied_delta_review_close_with_of_and_no_ticket_gives_a_tally_marked_feature_and_the_of_value(self):
+        """AC-21, D-44."""
+        close = (f'anomaly review close --feature demo --session {OTHER_SID} --mode delta --of spec --item plan:1:0')
+        self.session([call(ts(1), 'c-d', close), denied(ts(2), 'c-d', stopped('review close', 'lens tally add'))])
+        self.run_ok()
+        self.assertEqual([(line['lens'], line.get('review')) for line in self.tally()], [('plan', 'demo:spec')])
+
     def test_a_build_close_denied_at_lens_tally_add_gives_its_model_pick_tallies_and_one_denied_at_worklog_add_none(self):
         """`build close` runs `lens tally add` before `worklog add`: a stop at `worklog add` means the tally was written."""
         close = (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --branch feat/x '
-                 '--model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
+                 '--ticket 05 --model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
                  '--model-pick-wide-rejected 1')
         self.session([call(ts(1), 'c-b1', close), denied(ts(2), 'c-b1', stopped('build close', 'lens tally add')),
                       call(ts(3), 'c-b2', close), denied(ts(4), 'c-b2', stopped('build close', 'worklog add'))])
         self.run_ok()
-        self.assertEqual([(line['lens'], line['accepted'], line['rejected'], line['call']) for line in self.tally()],
-                         [('model_pick', 1, 0, 'c-b1'), ('model_pick_wide', 2, 1, 'c-b1')])
+        self.assertEqual([(line['lens'], line['accepted'], line['rejected'], line['call'], line.get('review'))
+                          for line in self.tally()],
+                         [('model_pick', 1, 0, 'c-b1', 'demo#05'), ('model_pick_wide', 2, 1, 'c-b1', 'demo#05')])
 
     def test_a_close_with_a_lens_that_is_not_known_writes_no_tally_but_keeps_its_row_and_counts_one_failed_record(self):
         self.session(self.review_close(items=('code:1:0', 'nosuchlens:1:0')))
@@ -477,6 +486,29 @@ class ObserveBatchTest(BackfillCase):
                 code, _, _ = self.backfill()
                 self.assertEqual(code, 0)
                 self.assertEqual(self.home_files(), [])
+
+    def test_a_denied_observe_apply_with_lower_is_never_replayed_and_is_not_a_failed_batch(self):
+        """A denied `--lower` apply gives the user exit 2; a replay without `--lower` would refuse the smaller count."""
+        self.session([write_call(ts(1), 'w-1', BATCH_PATH, batch_text(observed())),
+                      call(ts(2), 'a-1', f'{apply_call()} --lower'), denied(ts(3), 'a-1')])
+        code, _, _ = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.home_files(), [])
+        stored = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(stored.get('failed', []), [])
+
+    def test_a_saved_batch_line_of_a_plain_apply_after_a_lower_apply_in_one_bash_call_replays_that_batch(self):
+        """A `--lower` call prints no saved line, so the line of the second call is the first one printed."""
+        path_a, path_b = '/scratch/a.json', '/scratch/b.json'
+        command = f'{apply_call(path_a)} --lower && {apply_call(path_b)}'
+        self.session([write_call(ts(1), 'w-a', path_a, batch_text(observed('slow-check'))),
+                      write_call(ts(1, second=10), 'w-b', path_b, batch_text(observed('other-check'))),
+                      call(ts(2), 'a-1', command),
+                      result(ts(3), 'a-1', saved('observe batch', path_b))])
+        code, _, _ = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertTrue(records.anomaly_path(self.home, 'other-check').exists())
+        self.assertFalse(records.anomaly_path(self.home, 'slow-check').exists())
 
     def test_a_batch_whose_sighting_is_already_recorded_for_its_session_records_none_twice(self):
         """AC-9: once recorded by the real `observe apply`, once by an earlier backfill run."""
@@ -600,6 +632,191 @@ class CommitTest(BackfillCase):
         self.assertEqual((code, out), (0, ''))
         self.assertIn('commit: failed', err)
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
+
+
+class RepairSessionsTest(BackfillCase):
+    """AC-3 to AC-5 (D-13, D-24, D-26, D-31, D-45): `backfill --repair-sessions` moves the work-unit rows stored
+    under a random session id to the session of the transcript that holds the call with that `--session`."""
+    RANDOM_SUB, RANDOM_OTHER, RANDOM_NONE, RANDOM_TWO = 'rand-sub', 'rand-other', 'rand-none', 'rand-two'
+
+    def repair(self, *extra):
+        return run_cli('backfill', '--repair-sessions', '--home', str(self.home), '--data', str(self.root / 'data'),
+                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.now)
+
+    def home_files(self):
+        return {str(path.relative_to(self.home)): path.read_bytes()
+                for path in sorted(self.home.rglob('*')) if path.is_file()}
+
+    def commits(self, repo):
+        return int(repo.git('rev-list', '--count', 'HEAD').strip())
+
+    def test_a_dry_run_changes_no_file_and_a_write_moves_only_the_rows_one_session_holds_and_a_rerun_changes_nothing(self):
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        row = '{"feature": "demo",  "stage": "build", "session": "%s", "date": "2026-10-01", "ended": "2026-10-01 10:00"}\n'
+        lines = [row % sid for sid in (SID, self.RANDOM_SUB, self.RANDOM_OTHER, self.RANDOM_NONE, self.RANDOM_TWO)]
+        work_units = ''.join(lines)
+        lenses = '{"session": "%s",  "lens": "code"}\n' % self.RANDOM_SUB
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, work_units)
+        repo.write('anomaly-home/' + constants.LENSES_FILE, lenses)
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE, 'anomaly-home/' + constants.LENSES_FILE],
+                    'chore: start', datetime(2026, 10, 1).date())
+        # SID holds its own row, the id of its subagent and the id two sessions hold; OTHER_SID holds its own id and
+        # the id two sessions hold.
+        self.session([call(ts(1), 'c-1', worklog_add(session=self.RANDOM_TWO))])
+        self.subagent('agent-1', [call(ts(2), 'c-2', worklog_add(session=self.RANDOM_SUB))])
+        self.session([call(ts(3), 'c-3', worklog_add(session=self.RANDOM_OTHER)),
+                      call(ts(4), 'c-4', worklog_add(session=self.RANDOM_TWO))], sid=OTHER_SID)
+        before, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+
+        code, out, err = self.repair()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out.splitlines(), ['repair: 4 work-unit rows under unknown session ids; 2 can be mapped, '
+                                            '2 cannot be mapped (dry run, nothing written)'])
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (before, head))
+
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        prefix, separator, backup = out.strip().partition('; backup: ')
+        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session '
+                                                '(delete the backup once the repair looks right)', '; backup: '))
+        self.assertEqual(Path(backup).read_bytes(), work_units.encode('utf-8'))
+        moved = [json.loads(line) for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
+        self.assertEqual([item['session'] for item in moved],
+                         [SID, SID, OTHER_SID, self.RANDOM_NONE, self.RANDOM_TWO])
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes().splitlines(keepends=True)
+        for index in (0, 3, 4):
+            self.assertEqual(written[index], lines[index].encode('utf-8'))
+        self.assertEqual(self.commits(repo), count + 1)
+        self.assertEqual((self.home / constants.LENSES_FILE).read_text('utf-8'), lenses)
+
+        after, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (after, head))
+
+
+class RepairEdgesTest(BackfillCase):
+    """The edges of `backfill --repair-sessions` (ADR-0081): the lock, no file, the option check, a byte order mark,
+    the backup name and a row appended while the run works."""
+    repair = RepairSessionsTest.repair
+    home_files = RepairSessionsTest.home_files
+    ROW = '{"feature":"demo","stage":"build","session":"%s","date":"2026-10-01","ended":"2026-10-01 10:00"}\n'
+
+    def rows_file(self, text):
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(text.encode('utf-8'))
+
+    def test_a_row_whose_holding_transcript_stem_is_no_valid_session_id_is_not_moved_and_cannot_be_mapped(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))], sid='bad session')
+        self.session([call(ts(2), 'c-2', worklog_add(session='rand-b'))])
+        self.rows_file((self.ROW % 'rand-a') + (self.ROW % 'rand-b'))
+        code, out, err = self.repair()
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('2 work-unit rows under unknown session ids; 1 can be mapped, 1 cannot be mapped', out)
+        self.repair('--write')
+        moved = [json.loads(line)['session'] for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
+        self.assertEqual(moved, ['rand-a', SID])
+
+    def test_a_write_that_finds_the_lock_held_says_so_exits_0_and_changes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        self.rows_file(self.ROW % 'rand-a')
+        (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
+        before = self.home_files()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('backfill: skipped, another run holds '), out)
+        self.assertEqual(self.home_files(), before)
+
+    def test_with_no_work_units_file_the_repair_has_nothing_to_repair_and_writes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        for extra in ((), ('--write',)):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.repair(*extra), (0, 'repair: nothing to repair\n', ''))
+                self.assertEqual(self.home_files() if self.home.exists() else {}, {})
+
+    def test_write_without_repair_sessions_is_a_usage_error(self):
+        code, out, err = run_cli('backfill', '--write', '--home', str(self.home), now=self.now)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--write needs --repair-sessions', err)
+
+    def test_a_row_led_by_a_byte_order_mark_is_moved_and_keeps_its_mark_and_the_backup_is_named_by_the_clock(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        text = '\ufeff' + self.ROW % 'rand-a'
+        self.rows_file(text)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes()
+        self.assertTrue(written.startswith('\ufeff'.encode('utf-8')))
+        self.assertEqual(json.loads(written.decode('utf-8-sig'))['session'], SID)
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.name, f'{constants.WORK_UNITS_FILE}.20260901-000000.bak')
+        self.assertEqual(backup.read_bytes(), text.encode('utf-8'))
+
+    def test_a_row_appended_while_the_run_works_is_kept_and_planned_too(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a')),
+                      call(ts(2), 'c-2', worklog_add(session='rand-late'))])
+        self.rows_file(self.ROW % 'rand-a')
+        real, appended = backfill.repair_plan, []
+
+        def plan_then_append(sessions, home):
+            plan = real(sessions, home)
+            if not appended:
+                appended.append(True)
+                with open(self.home / constants.WORK_UNITS_FILE, 'a', encoding='utf-8', newline='') as handle:
+                    handle.write(self.ROW % 'rand-late')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session (delete the backup once the repair looks right); backup: '), out)
+        self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)
+
+    def test_a_row_appended_after_the_plan_is_made_again_stops_the_write_with_exit_2_and_changes_nothing_else(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        self.rows_file(self.ROW % 'rand-a')
+        real, appended = backfill.repair_plan, []
+
+        def plan_then_append(sessions, home):
+            plan = real(sessions, home)
+            if len(appended) < 2:   # the first append makes the run plan again, the second comes after that plan
+                appended.append(True)
+                with open(self.home / constants.WORK_UNITS_FILE, 'a', encoding='utf-8', newline='') as handle:
+                    handle.write(self.ROW % f'rand-late-{len(appended)}')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('changed while the repair ran', err)
+        self.assertEqual([row['session'] for row in self.rows()], ['rand-a', 'rand-late-1', 'rand-late-2'])
+        self.assertEqual(sorted(self.home_files()), [constants.WORK_UNITS_FILE])
+
+    def test_a_file_that_loses_its_mappable_rows_while_the_run_works_has_nothing_to_repair_and_no_backup(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, self.ROW % 'rand-a')
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE], 'chore: start', datetime(2026, 10, 1).date())
+        head = repo.git('rev-parse', 'HEAD')
+        real, rewritten = backfill.repair_plan, []
+
+        def plan_then_rewrite(sessions, home):
+            plan = real(sessions, home)
+            if not rewritten:
+                rewritten.append(True)
+                (self.home / constants.WORK_UNITS_FILE).write_text(self.ROW % 'rand-none', encoding='utf-8', newline='')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_rewrite):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.endswith('.bak')], [])
+        self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
 
 
 class LockTest(BackfillCase):
@@ -1120,6 +1337,22 @@ class SavedLaterTest(BackfillCase):
                 self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
                                   for line in self.lenses()],
                                  [(OTHER_SID, 'code', 2, 1), (OTHER_SID, 'plan', 1, 0)])
+
+    def test_a_saved_tally_line_that_holds_a_review_mark_keeps_it_on_the_rebuilt_line(self):
+        """AC-21: the payload `lens tally add` printed holds `review`; the rebuilt line carries it."""
+        line = {**self.CODE_LINE, 'review': 'demo#03'}
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', saved('lens tally', line))])
+        self.run_ok()
+        self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
+
+    def test_saved_tally_lines_that_hold_different_review_marks_are_a_failed_record_and_write_nothing(self):
+        """AC-21: the lines of one call name two reviews, so no tally is rebuilt."""
+        text = '\n'.join([saved('lens tally', {**self.CODE_LINE, 'review': 'demo#03'}),
+                          saved('lens tally', {**self.PLAN_LINE, 'review': 'demo#04'})])
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', text)])
+        self.run_ok()
+        self.assertEqual((self.tally(), self.lenses()), ([], []))
+        self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
 
     def test_a_lens_sum_line_sums_its_session_bare_into_homes_lens_file(self):
         """AC-10: the session is printed bare, not JSON-quoted; its tally lines are already in the data folder."""

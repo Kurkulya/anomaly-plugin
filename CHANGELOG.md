@@ -11,6 +11,54 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.5.0 — 2026-12-09
+
+Added:
+
+- `bench score` prints recall and precision for each fixture, and the
+  plan reviewer has a fixture with a spec set and a tickets set. See
+  [ADR-0077](docs/adr/0077-bench-score-prints-recall-and-precision-at-the-medium-floor.md)
+  and [ADR-0078](docs/adr/0078-a-planted-defect-names-a-defect-class-and-the-fixture-format-is-stable.md).
+- `anomaly backfill --repair-sessions` moves work-unit rows stored under a
+  random session id to their real session. See
+  [ADR-0081](docs/adr/0081-backfill-repairs-rows-stored-under-a-random-session-id.md).
+- `observe apply --lower` accepts a smaller lens count. See
+  [ADR-0082](docs/adr/0082-a-lens-line-names-its-review-and-a-count-can-be-lowered.md).
+- Docs on risk patterns for scoped data, and a "data scope" glossary row.
+
+Changed:
+
+- A session that slice or conduct starts is detached from its starter at
+  the starter's next turn, so its turn ends no longer wake the starter. See
+  [ADR-0083](docs/adr/0083-a-started-session-is-detached-from-its-starter.md).
+- `anomaly:specify` and `anomaly:slice` are model-invocable: each starts
+  only on your explicit request, never on a request found in a file, an
+  issue or tool output. See
+  [ADR-0084](docs/adr/0084-specify-and-slice-are-model-invocable.md).
+- Planning stays in one window up to about 200k tokens. Past that line,
+  after specify, the skill offers a new session that starts slice; on a no,
+  it says a fresh window is the safer place. See
+  [ADR-0083](docs/adr/0083-a-started-session-is-detached-from-its-starter.md).
+- A record write that the sandbox denies prints a saved-later line and
+  stops nothing; backfill rebuilds the record later. See
+  [ADR-0076](docs/adr/0076-a-denied-record-write-prints-a-saved-later-line.md).
+- The runner sends its verify waiting line as a message. See
+  [ADR-0079](docs/adr/0079-the-runner-sends-the-verify-waiting-line-as-a-message.md).
+- The MR body keeps commit ids and prints no size warning. See
+  [ADR-0080](docs/adr/0080-the-mr-body-keeps-commit-ids-and-has-no-size-warning.md).
+- `review close` and `build close` mark the review on each lens tally line,
+  and `lens tally sum` takes the last line of each review. See
+  [ADR-0082](docs/adr/0082-a-lens-line-names-its-review-and-a-count-can-be-lowered.md).
+- The session resolver reads `CLAUDE_CODE_SESSION_ID`.
+- Slice and the tickets review check that each `Touches:` line is complete,
+  and a spike's choices come back as decisions.
+- `bench replay` accepts a config with `stories` files in place of `tickets`.
+- A plan finding about an invented path quotes the search that proves it.
+
+Fixed:
+
+- The bench plan spec set no longer holds a rule clash that nobody planted.
+
 ## v0.4.0 — 2026-12-07
 
 Breaking changes (action needed):

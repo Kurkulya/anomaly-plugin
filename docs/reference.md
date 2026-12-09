@@ -66,8 +66,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
-`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
+Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -96,7 +96,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `data` (`--data`) | `--data` → `ANOMALY_DATA` | OS cache outside `home` ([`paths._default_data_dir`](../plugins/anomaly/anomaly_loop/paths.py#L104)) |
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
-| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
+| `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
 | `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` | `~/.claude/projects` |
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
@@ -484,7 +484,7 @@ Everything under `home`:
 | `metrics.jsonl` | one row per session, upserted by `(host, session_id)` (legacy rows without `host` read as `claude`); 6 mandatory core fields (`host`, `session_id`, `first_ts`, `last_ts`, `wall_min`, `active_min`), with unobserved host capabilities written as `None` |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/hosts/claude/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
-| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
+| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place, and with `--lower` one with a smaller count does ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
@@ -742,7 +742,7 @@ without the fields add 0, and the line is left out when both sums are 0.
 ### backfill
 
 ```
-python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <dir>] [--quiet] [--status]
+python plugins/anomaly/scripts/anomaly.py backfill [--home <dir>] [--projects <dir>] [--quiet] [--status] [--repair-sessions [--write]]
 ```
 
 Under a Bash sandbox, home or the data folder is read-only, so a `worklog add`, `build close`, `review close`, `lens tally add`, `lens tally sum` or
@@ -760,7 +760,32 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:989`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L989)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L992)) and shows the failed line, so those rows are never shown as saved.
+in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1005`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1005)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1008)) and shows the failed line, so those rows are never shown as saved.
+
+`backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
+session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
+`--write` without `--repair-sessions` is a usage error (exit 2). It prints one line, on standard output (when the commit of the rewritten file fails, it also prints the line `commit: failed (<error>); the files are written` from `observe.commit_home` on standard error):
+
+- the dry run: `repair: <N> work-unit rows under unknown session ids; <M> can be mapped, <K> cannot be mapped (dry run, nothing written)`;
+- with `--write`: `repair: <M> work-unit rows moved to their session (delete the backup once the repair looks right); backup: <path>`;
+- when no row can be mapped, in either mode: `repair: nothing to repair`.
+
+When `work-units.jsonl` changes between the last read and the write of `--write` (`worklog add` takes no lock),
+the repair removes its backup, writes nothing and stops with exit 2:
+`anomaly: backfill: work-units.jsonl changed while the repair ran; nothing was written, run it again`.
+
+A row counts in `<K>` (cannot be mapped) when no transcript holds a call with its `--session`, when
+more than one session's transcripts hold one, or when the one that does has a transcript file stem
+that is not a valid session id (`privacy.is_identifier`,
+[ADR-0003](adr/0003-privacy-refuses-not-redacts.md)); the repair never writes such a stem as a session.
+
+`--write` takes the backfill lock (a held lock prints `backfill: skipped, another run holds <lock>` and
+exits 0), writes a backup copy of `work-units.jsonl` next to it, rewrites only the `session` of the
+mapped rows, and commits the file in one commit; the backup is not committed. The name of the backup
+is owned by `repair_backup_path` in
+[`backfill.py`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py), the repair by `repair_plan` and
+`write_repair` there. It is the one case where `work-units.jsonl` rows are rewritten
+([`worklog.py`](../plugins/anomaly/anomaly_loop/worklog.py) states the exception).
 
 ### observe
 
@@ -797,7 +822,7 @@ The judgement is the skill's; the writing is a script. Two subcommands, used by 
 
 ```
 anomaly observe list  [--home <dir>]
-anomaly observe apply [--home <dir>] --file <batch.json | ->
+anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
 ```
 
 - `observe list` prints the count line `anomalies: 6 (4 open, 2 closed)`, with ` (K stale)` after
@@ -813,9 +838,15 @@ anomaly observe apply [--home <dir>] --file <batch.json | ->
   file. A session counts once per anomaly: a second sighting from it is skipped. A session keeps
   one line per lens in `lenses.jsonl`: a later lens record whose accepted, rejected, `revised` and
   `serious` are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
-  replaced (...)`); the same totals write nothing, and any smaller value (a missing `revised` or
-  `serious` counts as 0) refuses the batch, naming the session and the lens. So repeating a batch changes
-  nothing. New lens lines are appended, and a kind override goes to `session-kinds.jsonl`.
+  replaced (...)`); the same totals write nothing (`skipped: lens <name> already logged for this session`),
+  and any smaller value (a missing `revised` or `serious` counts as 0) refuses the batch, naming the
+  session and the lens, exit 2. So repeating a batch changes nothing. With `--lower`, a record in which
+  at least one count is smaller (the others may be larger) replaces the line in place and prints
+  `lens: <name> lowered to <counts>`; the other three outcomes stay as above. The review skill says when
+  `--lower` is used (see the [review skill](../plugins/anomaly/skills/review/SKILL.md)). With `--lower` a home that is not
+  writable is not a `saved later:` case: the command exits 2 with an `anomaly:` line and saves nothing
+  for later, so it is run again by hand and `backfill` never replays a lowering. New lens lines are
+  appended, and a kind override goes to `session-kinds.jsonl`.
 - The index is regenerated, and when `home` is inside a git repository only the paths that
   were written (and `INDEX.md`) are committed, as `chore(anomaly): log <what>`; other changes in
   the repository stay as they are. A failed commit leaves the files written and says so.
@@ -1031,9 +1062,9 @@ at most once per ISO week, and claim their own week marker (the file `BENCH_STAL
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
-([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L750));
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L766));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L768), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L784), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1102,7 +1133,10 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
 - **A started session keeps its title.** A session started with a title (`start_session`, the
   conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
-  `worklog name` and pass the name as the title of the new session.
+  `worklog name` and pass the name as the title of the new session. The starting session then detaches
+  the started session; the detach bullet of
+  [boundaries.md](../plugins/anomaly/docs/boundaries.md) owns that rule (ADR-0083), and the same file
+  owns the context line past which specify offers a session for slice.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
 - **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
   printed, so the hook finds no name (see Profile).
@@ -2075,7 +2109,7 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   - How to review: the line `Review the commits one at a time, in order:`, then one
     `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that
     is not on the base, oldest first (`mr.review_subjects`). The base is the local ref `origin/<repo base>`
-    when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
+    when it exists (no fetch), else the repo base. The line adds no commit id of its own. It is left out when there
     is no such commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
@@ -2085,10 +2119,9 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   exists, else the base), oldest first, merge commits left out). When neither names a commit, the body is an
   error naming What changed and the base. The repo base is the one `ports` prints (`repo base`).
   `--docs-gate` is refused, since the body has no Tested section.
-- The body holds no commit id, no table row and no attribution line: a hex word (the id shapes of
-  `privacy.COMMIT_ID`) that has a digit and a letter a-f loses that word, a `|` becomes `/`, and a
-  fact that starts with `Co-Authored-By:` or `Generated with` is dropped. A body over 2.5 KB (2560 bytes, not counting the Title line) prints one `warning:` line on
-  standard error and is still written.
+- The body keeps the commit ids its facts hold, and has no table row and no attribution line: a `|`
+  becomes `/`, and a fact that starts with `Co-Authored-By:` or `Generated with` is dropped. A body of
+  any size is written without a warning ([`mr.py`](../plugins/anomaly/anomaly_loop/mr.py), `plain`).
 - Facts come only from the ticket files, the AC file, `decisions.md`, `finish.md` and the merge
   commit subjects of the branch, or, for an ad-hoc ticket, the subjects of its non-merge commits;
   the diff is never read. A `finish.md` that is a symlink or a hard link is refused, as `mr finish` refuses it.
@@ -2467,21 +2500,25 @@ later unit. The sonnet decoy hits are X4 and X5, rejected call sites in answer l
 
 ### Replay bench
 
-`bench replay` runs a frozen set of tickets once, headless, under a pinned plugin snapshot, and
-records the run; with a second snapshot it runs an A/B replay and prints the result. The frozen
-tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
+`bench replay` runs a frozen set of tickets (or of stories, for a planning skill) once, headless,
+under a pinned plugin snapshot, and records the run; with a second snapshot it runs an A/B replay
+and prints the result. The frozen tickets, the snapshots and the bench home stay outside this
+repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1062`](../plugins/anomaly/anomaly_loop/bench.py#L1062), exit 2).
+([`bench.py:1085`](../plugins/anomaly/anomaly_loop/bench.py#L1085), exit 2).
 
 ```
 anomaly bench replay <config.json>
 ```
 
-The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`):
+The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/bench.py`) and exactly one of
+`tickets` and `stories` (a config with neither or both is refused, before any repository is made):
 
 - `source`: the root folder of the source git repository; `start`: the commit the run starts from.
-- `unit`: the work unit's name (lowercase words joined by `-`); `tickets`: the ticket files to copy.
+- `unit`: the work unit's name (lowercase words joined by `-`); `tickets`: the ticket files to copy into
+  `.anomaly/<unit>/tickets/`, or `stories`: the stories files to copy into `.anomaly/<unit>/` under their
+  own file names, with no ticket (each a file, with distinct names, none `seams.md`).
 - `snapshot`: the plugin folder `claude` loads; `snapshot_commit`: its plugin commit, a lowercase hex
   commit id.
 - `home`: the bench home; `prompt`: the text `claude -p` gets; `max_budget_usd`: a number above 0.
@@ -2655,14 +2692,14 @@ implementer's tools (fourteen agents in all). It pins no model and keeps the sam
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
 | `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, in the actor budgets of `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, `Touches:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
 | `anomaly:survey` | one read-only research or probe task a skill hands it: web searches and fetches, repository reads; tools Read, Grep, Glob, WebSearch and WebFetch (no Bash, no Write); model role `survey`; returns findings for the output path in its reply so the caller writes files or runs shell commands, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
-| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify`, `stop: no Agent tool`, or (told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`) the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value and the fence card text `conduct` passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` (sent as a message where the host has a message tool), `stop: no Agent tool`, or (told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`) the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value and the fence card text `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
@@ -3009,8 +3046,8 @@ touches and the files that touch them. It reads the range with git and writes no
 ### lens tally
 
 ```
-anomaly lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] [--serious <n>] [--data <dir>]
-anomaly lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... [--data <dir>]
+anomaly lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] [--serious <n>] [--review <mark>] [--data <dir>]
+anomaly lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... [--review <mark>] [--data <dir>]
 anomaly lens tally sum --session <id> [--data <dir>]
 ```
 
@@ -3019,10 +3056,11 @@ several times in a session (a delta round after a fix, a second ticket). The rev
 each reviewer's counts over its rounds with `lens tally add`, once when that reviewer is done,
 and, after the session's last review, sums them with `lens tally sum` and runs one
 `observe apply --file <path>`, so home holds the session's totals per lens; a later sum of the
-session replaces that line. `build` adds its `model_pick` or `model_pick_wide` line at
+session replaces that line (a smaller one only with `observe apply --lower`). `build` adds its `model_pick` or `model_pick_wide` line at
 each close and sums after the close when its caller said "last review: yes".
 
-- `lens tally add` appends `{session, lens, accepted, rejected}` to `lens-tally.jsonl` in the data
+- `lens tally add` appends `{session, lens, accepted, rejected}` (plus `review` when `--review` is
+  given) to `lens-tally.jsonl` in the data
   folder and prints `tally: <lens> accepted <n>, rejected <n>`. The tally is throwaway state and
   is never written into home. The session and lens are single words (letters, digits and
   `. _ : -`; [ADR-0003](adr/0003-privacy-refuses-not-redacts.md)), and the session holds no
@@ -3052,17 +3090,25 @@ each close and sums after the close when its caller said "last review: yes".
   `anomaly_loop/records.py`). It is stored, summed and compared like `revised`, and each added count
   is named on the `tally:` line (`, revised <n>`, `, serious <n>`). The digest prints it per lens
   (see The digest: flags).
-- The call is not idempotent: a run that is added twice (a retried call) is counted twice, so the
-  review skill adds each reviewer's counts once, when that reviewer is done. The file only grows and nothing prunes it; the lines of old sessions are
+- The call is not idempotent: a run with no `review` mark that is added twice (a retried call) is
+  counted twice, so the review skill adds each reviewer's counts once, when that reviewer is done; a
+  marked retry replaces its earlier line in the sum (`sum_runs` in `anomaly_loop/lens.py` owns the
+  rule). The file only grows and nothing prunes it; the lines of old sessions are
   harmless, and the file may be deleted when no session is waiting for its sum.
+- `--review <mark>` stores the review a line belongs to as `review`; without it the line carries no
+  mark. The mark's shape is owned by `review_mark` in
+  [`lens.py`](../plugins/anomaly/anomaly_loop/lens.py); `review close` and `build close` pass it when `lens.review_mark` gives one (a `--ticket`, or for `review close` a `--mode`).
 - `lens tally sum` adds up the runs of one session per lens (in the order the lenses first
-  appeared) and writes `{"lenses": [{"session", "lens", "accepted", "rejected"}, ...]}`, plus
+  appeared), taking of the lines of one lens with the same `review` mark only the last (a line with
+  no mark is always kept), and writes `{"lenses": [{"session", "lens", "accepted", "rejected"}, ...]}`, plus
   `revised` or `serious` for a lens that had it in a run, the lens
   entries of an `observe apply` batch, to `lens-batch-<session>.json` in the data folder. It prints
   that path and nothing else. A session with no stored runs is an error, so a mistyped session id
-  is not mistaken for an empty review. The tally is never rewritten: summing again gives the same
-  batch, or larger totals after a new run, and `observe apply` writes nothing for the same totals
-  and replaces the session's line with larger ones.
+  is not mistaken for an empty review. The tally file only grows: summing again gives the same
+  batch after the same lines; a new line of a new review gives larger totals, and a second line of a
+  review already in the tally replaces that review's earlier line in the sum, so the totals can also
+  shrink. `observe apply` writes nothing for the same totals, replaces the session's line with larger
+  ones, and refuses a smaller one unless `--lower` is passed.
 
 ### worklog
 
@@ -3080,9 +3126,10 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `.md` on the light path. The date is today's, and `ended` is the time now (`YYYY-MM-DD HH:MM`,
   the form of a ticket's `Metrics:` line). Feature, stage and session are single words, checked
   like every identifier the loop stores ([ADR-0003](adr/0003-privacy-refuses-not-redacts.md)), so a value
-  cannot add a line or a separator. Earlier lines are never rewritten; a run that is repeated adds
+  cannot add a line or a separator. Earlier lines are not rewritten by `worklog add`
+  (only `backfill --repair-sessions --write` changes the `session` of a row, see backfill); a run that is repeated adds
   its line again, because the file records runs. When `--session` is omitted, `records.require_session`
-  resolves from `ANOMALY_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`, or `CLAUDE_SESSION_ID` (and exits 2 if unset).
+  resolves it as the `session` row of the shared options table does, in [`paths.py`](../plugins/anomaly/anomaly_loop/paths.py) (and exits 2 if unset).
 - It prints `work unit: <feature> <stage>` and one `commit:` line. When `home` is inside a git
   repository only `work-units.jsonl` is committed, as
   `chore(anomaly): log work unit <feature> <stage>`; other changes in the repository stay as they
@@ -3104,7 +3151,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   the skill text stays host-neutral), then the addenda of the
   skill named by the stage and of the agents it dispatches (see Addenda files). Key and stage are checked like `add`'s. `worklog add`
   reads that time into `started` and appends a `consumed` line to the same file before it writes the
-  work-unit line (the file is never rewritten), so one start measures one `add`: two starts in a row
+  work-unit line (the file is not rewritten by `worklog`), so one start measures one `add`: two starts in a row
   keep the later one, and an `add` after that with no new `start` has no start time. A start that
   no `add` ever read (an abandoned one) is still read by the next `add` for the same key, stage and
   ticket, however long ago it was made. With no start record (or no data folder) the line is
@@ -3127,7 +3174,8 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   optional and two digits when given; key and stage are checked like `add`'s. It writes no file and
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
   session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
-  the name as the new session's title (see The session-name hook).
+  the name as the new session's title and detach the started session (see The session-name hook).
+  Specify passes `<key> slice` the same way for its session card (see The specify skill).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.
@@ -3242,7 +3290,7 @@ a command line that holds a character a person could not paste safely. The line 
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
-The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
+The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` (except with `--file -` or `--lower`, below) do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
 
 | Command | The line |
 | --- | --- |
@@ -3251,7 +3299,7 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later. An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
 
 ## Bundle commands
 
@@ -3260,7 +3308,7 @@ anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
 anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
 anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
-anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--repo <dir>]
+anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--of <review>] [--repo <dir>]
 ```
 
 `build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
@@ -3274,7 +3322,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, only when `--item` is given |
+| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -3283,7 +3331,8 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 `review close` take an optional `--ticket <NN>`, and `build close` an optional `--docs <folder>`;
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
 run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
-a malformed `--item`, before any step runs; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
+a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`
+(`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
 
 ## Command line
 
@@ -3413,15 +3462,18 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The specify skill
 
-`/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
+`/anomaly:specify <work unit>` starts only on your explicit request. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
 ([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
 [ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
+Past the context line in [boundaries.md](../plugins/anomaly/docs/boundaries.md), `specify` can offer a
+new session for `slice`; that file owns the rule.
+
 ## The slice skill
 
-`/anomaly:slice <work unit>` is slash-only. It cuts `stories.md` and `decisions.md` into the
+`/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 

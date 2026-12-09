@@ -12,7 +12,7 @@ claude plugin marketplace add Kurkulya/anomaly-plugin
 claude plugin install anomaly@anomaly-local
 ```
 
-Then run `/reload-plugins` in a session, or start a new session. The skill list shows the `anomaly:*` skills, except explore, specify and slice: you start those by typing them.
+Then run `/reload-plugins` in a session, or start a new session. The skill list shows the `anomaly:*` skills, except explore: you start it by typing it.
 
 ## Python
 

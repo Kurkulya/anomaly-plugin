@@ -1341,7 +1341,7 @@ class SpecifySkillTest(unittest.TestCase):
             self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
         reference = reference_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
         calls_it_slash_only = [s for para in rule_sentences(reference) for s in re.split(r'(?<=[.;])\s+', para)
-                               if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'/anomaly:(?:specify|slice)\b', s)]
+                               if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'anomaly:(?:specify|slice)\b', s)]
         self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls specify or slice slash-only')
         install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
         listed = [s for s in re.split(r'(?<=[.;])\s+', rule_sentences(install)[0]) if re.search(r'\blisted\b', s, re.IGNORECASE)]

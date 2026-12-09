@@ -8,8 +8,9 @@ and hand one batch per session to `observe apply`.
 `observe` keeps one lens line per lens per session (observe.record_lenses), so a review that runs
 several times in a session cannot hand it each run: the runs are stored apart and each sum holds
 the session's totals so far, which replace the session's line in home (ADR-0021).
-`add` appends {session, lens, accepted, rejected} to `lens-tally.jsonl` in the data folder, never in
-home (the tally is throwaway until it is summed); `revised` (accepted findings whose fix differed
+`add` appends {session, lens, accepted, rejected[, review]} to `lens-tally.jsonl` in the data folder, never in
+home (the tally is throwaway until it is summed); `review`, passed by `--review`, names the review the line
+belongs to (review_mark, ADR-0082) and a line without it has no mark; `revised` (accepted findings whose fix differed
 from the one the reviewer proposed, never more than accepted) and `serious` (accepted findings that were
 Blocker or High, never more than accepted) are each added only when passed. With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
@@ -165,6 +166,8 @@ def register(commands, common):
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
                      help='one lens and its counts, instead of --lens, --accepted, --rejected, --revised and '
                           '--serious (repeatable); one bad item writes none; a lens name with ":" uses the --lens form')
+    add.add_argument('--review', help='the review the lines belong to, as review_mark: <feature>#<ticket> or '
+                                      '<feature>:<mode> (stored as `review`; without it the lines carry no mark)')
     add.set_defaults(handler=run_add)
     total = steps.add_parser('sum', parents=[common],
                              help="sum a session's runs into one batch file for `observe apply`; prints its path")
@@ -172,10 +175,23 @@ def register(commands, common):
     total.set_defaults(handler=run_sum)
 
 
-def tally_runs(home, session, runs):
+def review_mark(feature, ticket=None, mode=None, of=None):
+    """The review a lens line belongs to (ADR-0082): `<feature>#<ticket>` with a ticket, else `<feature>:<mode>`, where a
+    `delta` mode takes its `of` value (spec, tickets or cumulative) as the mode; None when there is no ticket and no
+    mode, or a delta mode without `of`. The one owner of the mark; `review close`, `build close` and `backfill` call it."""
+    if ticket is not None:
+        return f'{feature}#{ticket}'
+    mode = of if mode == 'delta' else mode
+    return None if mode is None else f'{feature}:{mode}'
+
+
+def tally_runs(home, session, runs, review=None):
     """(lines, said) of `runs`, each (lens, accepted, rejected, revised or None, serious or None): the tally line to
-    store and the text to print for each, every run checked before any is returned (RecordError). The one owner of
-    what `add` stores; `backfill` calls it to rebuild a denied call."""
+    store and the text to print for each, every run checked before any is returned (RecordError). A `review` mark
+    (review_mark) is stored on each line; None stores no mark. The one owner of what `add` stores; `backfill` calls it
+    to rebuild a denied call."""
+    if review is not None:
+        privacy.check_text(LABEL, 'review', review, privacy.IDENTIFIER_MAX_CHARS * 2)
     lines, said = [], []
     for name, accepted, rejected, *optional in runs:
         check_names(session, name)
@@ -187,6 +203,8 @@ def tally_runs(home, session, runs):
                 records.check_part_of_accepted(LABEL, accepted, count, key)
                 line[key] = count
                 text += f', {key} {count}'
+        if review is not None:
+            line['review'] = review
         lines.append(line)
         said.append(text)
     return lines, said
@@ -200,7 +218,7 @@ def append_tally(data, lines):
 def run_add(args, environ):
     home = paths.resolve_home(args.home, environ)
     session = records.require_session(LABEL, args.session, environ)
-    lines, said = tally_runs(home, session, runs_to_add(args))   # every run is checked before the one write
+    lines, said = tally_runs(home, session, runs_to_add(args), args.review)   # every run is checked before the one write
     data = data_folder(args, environ)
     try:
         append_tally(data, lines)

@@ -1,0 +1,14 @@
+{
+  "source": "<SOURCE>",
+  "start": "<START_COMMIT>",
+  "unit": "rates-sample",
+  "stories": ["<SAMPLE>/stories.md", "<SAMPLE>/decisions.md"],
+  "snapshot": "<SNAPSHOT>",
+  "snapshot_commit": "<SNAPSHOT_COMMIT>",
+  "home": "<HOME>",
+  "prompt": "/anomaly:slice rates-sample\nThe numbered list of tickets is approved as you draft it: write the tickets now and ask no question.",
+  "max_budget_usd": 5,
+  "hidden_tests": ["hidden/check_touches.py"],
+  "test_commit": "<TEST_COMMIT>",
+  "test_command": ["<PYTHON>", "-m", "unittest", "hidden/check_touches.py"]
+}

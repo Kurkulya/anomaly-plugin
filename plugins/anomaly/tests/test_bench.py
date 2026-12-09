@@ -795,8 +795,8 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('urlopen', window)
         self.assertNotIn('query[', window)
 
-    def test_each_planted_defect_of_a_plan_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'security'):
+    def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
+        for name in (*PLAN_SETS, 'code', 'security'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]

@@ -90,8 +90,9 @@ def sum_runs(rows, session):
                 if key in row:
                     total[key] = total.get(key, 0) + row[key]
         if all(severity_well_formed(row) for row in runs.values()):
-            total['severity'] = {name: [sum(counts) for counts in zip(*(row['severity'][name] for row in runs.values()))]
-                                 for name in SEVERITY_ROUNDS}
+            total['severity'] = {round_name: [sum(counts) for counts in zip(*(row['severity'][round_name]
+                                                                               for row in runs.values()))]
+                                 for round_name in SEVERITY_ROUNDS}
         totals.append(total)
     return totals
 

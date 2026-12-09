@@ -362,12 +362,23 @@ class LensTest(ObserveCase):
         code, out, err = self.apply(lenses=[smaller])
         self.assertEqual(code, 2, out)
         self.assertTrue(err.startswith('anomaly: '), err)
-        self.assertIn('severity', err)
+        self.assertIn('severity count', err)
+        self.assertIn('severity first [0, 2, 0, 0, 0] fix [0, 0, 0, 0, 0]', err)
         self.assertEqual((self.home / 'lenses.jsonl').read_bytes(), before)
         code, out, err = self.apply(lenses=[smaller], lower=True)
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.lenses(), [dict(session_id=SID, date=TODAY, lens='reviewer-a', accepted=2, rejected=0,
                                               severity=smaller['severity'])])
+
+    def test_a_larger_record_without_a_severity_key_replaces_a_line_that_has_one(self):
+        """p1-17 D-16 (Amended): a record with no key compares on its flat counts only, so a lens whose kept lines are
+        mixed (no key from the sum, D-22) is not refused; the new line has no key."""
+        stored = dict(session=SID, lens='reviewer-a', accepted=2, rejected=0,
+                      severity=dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0]))
+        self.apply(lenses=[stored])
+        code, out, err = self.apply(lenses=[dict(session=SID, lens='reviewer-a', accepted=3, rejected=0)])
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lenses(), [dict(session_id=SID, date=TODAY, lens='reviewer-a', accepted=3, rejected=0)])
 
     def test_a_malformed_severity_key_is_ignored_and_the_lines_counts_are_written(self):
         """p1-17 AC-13, D-19, D-22: ten counts that sum to 5 on a line of 2 are malformed."""

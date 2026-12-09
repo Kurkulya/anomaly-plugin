@@ -126,8 +126,7 @@ def parse_lens(item, number, today):
     item = expect_object(item, label, LENS_KEYS)
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
-    line = {'accepted': item.get('accepted'), 'rejected': item.get('rejected'), 'severity': item.get('severity')}
-    severity = item['severity'] if lens.severity_well_formed(line) else None   # a malformed key is dropped (D-19, D-22)
+    severity = item['severity'] if lens.severity_well_formed(item) else None   # a malformed key is dropped (D-19, D-22)
     return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
                                item.get('rejected'), label=label, severity=severity,
                                **{key: item.get(key) for key in records.PART_OF_ACCEPTED})
@@ -225,10 +224,12 @@ def severity_counts(line):
 def lens_change(stored, record):
     """'smaller', 'same' or 'larger': the record's accepted, rejected, revised, serious and ten severity counts against
     the stored line's. A missing value (a missing or malformed `severity` key is ten zeros), or a stored one that is no
-    count, counts as 0; one smaller value makes it 'smaller'."""
+    count, counts as 0; one smaller value makes it 'smaller'. The severity counts are compared only when the record has
+    a well-formed key."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)
              for key in ('accepted', 'rejected', *records.PART_OF_ACCEPTED)]
-    pairs += zip(severity_counts(record), severity_counts(stored))
+    if lens.severity_well_formed(record):   # a record without a key compares on its flat counts only (D-16, Amended)
+        pairs += zip(severity_counts(record), severity_counts(stored))
     if any(new < old for new, old in pairs):
         return 'smaller'
     return 'larger' if any(new > old for new, old in pairs) else 'same'
@@ -246,6 +247,9 @@ def record_lenses(home, lens_records, lower=False):
     for record in lens_records:
         name, key = record['lens'], (record['session_id'], record['lens'])
         optional = ''.join(f', {part} {record[part]}' for part in records.PART_OF_ACCEPTED if part in record)
+        if 'severity' in record:
+            first, fix = (record['severity'][round_name] for round_name in lens.SEVERITY_ROUNDS)
+            optional += f', severity first {first} fix {fix}'
         counts = f'(accepted {record["accepted"]}, rejected {record["rejected"]}{optional})'
         if not record['accepted'] and not record['rejected']:
             lines.append(f'skipped: lens {name} has no accepted or rejected findings')

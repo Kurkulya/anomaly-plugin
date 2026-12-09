@@ -25,7 +25,7 @@ adds up the runs of one session per lens, in the order the lenses first appeared
 `review` mark only the last counts, so a second close of one review does not count its lens twice), and writes
 {"lenses": [...]} (the lens entries observe.py reads: session, lens, accepted, rejected, and revised or
 serious when at least one run of that lens had it; a run without it counts 0 there; `severity`, its lists added per
-round, only when every kept line of that lens has a well-formed key, so a malformed key is ignored and its counts still add) to
+round, only when every kept line of that lens has a well-formed key or no key with no findings (ten zeros), so a malformed key is ignored and its counts still add) to
 `lens-batch-<session>.json` in the data folder; it prints that path and nothing else, and the review
 skill then runs `observe apply --file <path>`. A session with no runs is an error (a mistyped session
 id must not look like an empty review). The tally is never rewritten, so summing again gives the
@@ -73,8 +73,9 @@ def sum_runs(rows, session):
     is kept (a second close of one review replaces its first); a line with no mark, or a mark that is not
     text, is always kept. Lines of other sessions, and lines that are no run, are skipped. A `severity` key is no
     part of is_run: a malformed one never rejects a line. `severity` is there when every kept line of the lens has a
-    well-formed key (severity_well_formed): the lists add per round, position by position; a lens with a kept line
-    that has no key or a malformed one gets none, as a partial sum would not equal accepted plus rejected (D-22)."""
+    well-formed key (severity_well_formed) or no key with accepted plus rejected 0, which counts as ten zeros: the
+    lists add per round, position by position; a lens with a kept line that has a malformed key, or no key and
+    findings, gets none, as a partial sum would not equal accepted plus rejected (D-22)."""
     kept = {}
     for row in rows:
         if row.get('session') == session and is_run(row):
@@ -89,9 +90,10 @@ def sum_runs(rows, session):
             for key in OPTIONAL_COUNTS:
                 if key in row:
                     total[key] = total.get(key, 0) + row[key]
-        if all(severity_well_formed(row) for row in runs.values()):
-            total['severity'] = {round_name: [sum(counts) for counts in zip(*(row['severity'][round_name]
-                                                                               for row in runs.values()))]
+        if all(severity_well_formed(row) or keyless_zero(row) for row in runs.values()):
+            total['severity'] = {round_name: [sum(counts) for counts in zip(*(
+                row['severity'][round_name] if 'severity' in row else [0] * len(FINDING_SEVERITIES)
+                for row in runs.values()))]
                                  for round_name in SEVERITY_ROUNDS}
         totals.append(total)
     return totals
@@ -210,6 +212,11 @@ def severity_well_formed(line):
     return sum(sum(counts) for counts in severity.values()) == line['accepted'] + line['rejected']
 
 
+def keyless_zero(line):
+    """True for a run line with no `severity` key and no findings (accepted plus rejected 0): sum_runs counts it as ten zeros."""
+    return 'severity' not in line and line['accepted'] + line['rejected'] == 0
+
+
 def runs_to_add(args):
     """(lens, accepted, rejected, revised or None, serious or None) per lens of one `add` call: each `--item`, or
     the one lens of `--lens`, `--accepted`, `--rejected`, `--revised` and `--serious`. Both forms in one call, or
@@ -298,6 +305,8 @@ def tally_runs(home, session, runs, review=None, severity=None):
                 text += f', {key} {count}'
         if name in by_lens:
             line['severity'] = by_lens[name]
+            first, fix = (by_lens[name][round_name] for round_name in SEVERITY_ROUNDS)
+            text += f', severity first {first} fix {fix}'
         if review is not None:
             line['review'] = review
         lines.append(line)

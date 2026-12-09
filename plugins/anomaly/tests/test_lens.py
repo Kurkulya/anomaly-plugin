@@ -566,6 +566,13 @@ class SumSeverityTest(unittest.TestCase):
                 rows = [self.row(accepted=2, rejected=0, severity=good, review=lens.review_mark('feat', '01')), other]
                 self.assertEqual(lens.sum_runs(rows, SID), [dict(session=SID, lens='code', accepted=3, rejected=0)])
 
+    def test_a_keyless_line_with_no_findings_counts_as_zeros_beside_a_keyed_line(self):
+        """A keyless 0/0 line adds ten zeros; the keyed line's lists stay the key."""
+        keyed = dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0])
+        rows = [self.row(accepted=2, rejected=0, severity=keyed, review=lens.review_mark('feat', '01')),
+                self.row(accepted=0, rejected=0, review=lens.review_mark('feat', '02'))]
+        self.assertEqual(lens.sum_runs(rows, SID), [dict(session=SID, lens='code', accepted=2, rejected=0, severity=keyed)])
+
     def test_a_malformed_key_is_ignored_while_the_lines_counts_still_add(self):
         """AC-13 (D-19, D-22): a key with a wrong sum drops from the batch; accepted and rejected still count."""
         bad = dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])
@@ -715,6 +722,9 @@ class SeverityAddTest(LensCase):
         code, out, err = self.severe('code:3:1:1:2', 'feature:1:0',
                                      flags=('code:first:1,1,1,0,0', 'code:fix:0,0,0,1,0'))
         self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(out.splitlines(), [
+            'tally: code accepted 3, rejected 1, revised 1, serious 2, severity first [1, 1, 1, 0, 0] fix [0, 0, 0, 1, 0]',
+            'tally: feature accepted 1, rejected 0'])
         self.assertEqual(self.tally_lines(), [
             dict(session=SID, lens='code', accepted=3, rejected=1, revised=1, serious=2,
                  severity=dict(first=[1, 1, 1, 0, 0], fix=[0, 0, 0, 1, 0])),

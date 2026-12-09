@@ -1,0 +1,438 @@
+"""`bench run <set>`: builds the scratch copy of a bench set the way a hand run does, starts the set's agent once
+through the host's headless runner (ADR-0055: only a host with a `replay` plug has one), keeps the raw answer in
+the data folder and prints the `bench score` lines for it. The set folders are the ones under `tests/bench/`; a
+set's name is its folder with `/` written as `-`.
+
+Three layouts, found from the folder: `base/` and `change/` (two commits; the messages of `commits.md` when the
+set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and
+`brief.md` with `SKILL.md` (rules mode, copied, no repository)."""
+import hashlib
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import NamedTuple
+
+from . import bench, files, gitrepo, paths, profile
+from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE
+from .files import RecordError
+from .upgrade import VERSION
+
+BENCH_FOLDER = ('tests', 'bench')            # under the plugin folder the CLI itself runs from
+SETS = {                                     # set name -> (folder under tests/bench, the agent that reviews it)
+    'code': ('code', 'code'),
+    'security': ('security', 'security'),
+    'feature': ('feature', 'feature'),
+    'feature-rules': ('feature/rules', 'feature'),
+    'feature-cumulative': ('feature/cumulative', 'feature'),
+    'docs': ('docs', 'docs'),
+    'plan-spec': ('plan/spec', 'plan'),
+    'plan-tickets': ('plan/tickets', 'plan'),
+}
+FOLDER_MODES = {'plan/spec': 'spec', 'plan/tickets': 'tickets', 'feature/rules': 'rules',
+                'feature/cumulative': 'cumulative', 'docs': 'docs'}   # every other folder is ticket mode
+MODES = ('ticket', 'rules', 'cumulative', 'docs', 'spec', 'tickets')
+AGENT_ROLES = {'code': 'review_code', 'feature': 'review_feature', 'security': 'review_security'}
+DEFAULT_ROLE = 'review'                      # plan, docs and any other agent, a user's included
+REPO_FOLDER = 'repo'                         # the scratch repository, inside the scratch folder
+INPUTS_FOLDER = 'inputs'                     # beside the repository: the unit copy, or brief.md and SKILL.md
+UNIT_FOLDER = 'unit'                         # the unit copy, in the input folder, outside the repository
+MODE_NEEDS = {'spec': ('checkout/', 'unit/'), 'tickets': ('checkout/', 'unit/'),
+              'rules': ('brief.md', 'SKILL.md'), 'ticket': ('base/', 'change/'),
+              'cumulative': ('base/', 'change/'), 'docs': ('base/', 'change/')}   # what a set needs for a mode that reads more than the repository
+RAW_FOLDER = 'bench-run'                     # in the data folder: the raw answer of each run
+BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of a set with no commits.md
+COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
+SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
+SPEC_FILE = re.compile(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md')
+AGENT_NAME = re.compile(r'[\w-]+')           # an agent name is one file name: `agents/<name>.md`
+
+COMMON = ('Main checkout: {scratch}\n'
+          'Return every answer through your host hand-back tool if available, else as your final message.')
+PROMPTS = {
+    'ticket': ('Mode: ticket. Range: HEAD~1..HEAD, explicit. Tip: HEAD.\n' + COMMON + '\n'
+               'Read files at the tip with git show. Word limit: 500 words.'),
+    'cumulative': ('Mode: cumulative. Range: HEAD~1..HEAD, explicit. Tip: HEAD.\n' + COMMON + '\n'
+                   'Read files at the tip with git show. Word limit: 500 words.'),
+    'rules': ('Mode: rules. Brief:\n{brief}\nNew SKILL.md:\n{skill}\n'
+              'Word limit: 500 words. The budget of each file is the one the brief sets.'),
+    'docs': ('Mode: docs.\n' + COMMON + '\n'
+             'Range: the whole history of this repository, every commit. adr folder: docs/adr. '
+             'Word limit: 300 words.'),
+    'spec': ('Mode: spec. Work-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
+    'tickets': ('Mode: tickets. Work-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
+}
+
+
+def mode_of(folder):
+    return FOLDER_MODES.get(folder, 'ticket')
+
+
+def commit_messages(folder):
+    """(first message, second message): the two code blocks of `commits.md` when the set has one."""
+    commits = folder / 'commits.md'
+    if not commits.is_file():
+        return BASE_MESSAGE, CHANGE_MESSAGE
+    blocks = COMMIT_BLOCK.findall(commits.read_text(encoding='utf-8'))
+    if len(blocks) != 2:
+        raise RecordError(f'{commits}: expected 2 commit messages in code blocks, found {len(blocks)}')
+    return blocks[0].strip(), blocks[1].strip()
+
+
+def remove_tree(folder):
+    """Delete `folder`; a read-only file (git's object files on Windows) is made writable and removed again."""
+    def writable(function, path, error):
+        os.chmod(path, stat.S_IWRITE)
+        function(path)
+    shutil.rmtree(folder, onexc=writable)
+
+
+def build_scratch(folder, holder):
+    """The scratch copy of the set `folder` in the new folder `holder`, and the files the prompt names beside it
+    (the unit, or `brief.md` and `SKILL.md`) in `holder`'s input folder; returns the prompt fields (paths)."""
+    repo = holder / REPO_FOLDER
+    inputs = holder / INPUTS_FOLDER
+    fields = {'scratch': repo}
+    if (folder / 'base').is_dir() and (folder / 'change').is_dir():
+        shutil.copytree(folder / 'base', repo)
+        gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
+        first, second = commit_messages(folder)
+        bench.scratch_commit(repo, first)
+        shutil.copytree(folder / 'change', repo, dirs_exist_ok=True)
+        bench.scratch_commit(repo, second)
+    elif (folder / 'checkout').is_dir() and (folder / 'unit').is_dir():
+        shutil.copytree(folder / 'checkout', repo)
+        gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
+        bench.scratch_commit(repo, bench.SCRATCH_MESSAGE)
+        shutil.copytree(folder / 'unit', inputs / UNIT_FOLDER)
+        fields['unit'] = inputs / UNIT_FOLDER
+    elif (folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file():
+        repo.mkdir()
+        inputs.mkdir()
+        for name in ('brief.md', 'SKILL.md'):
+            shutil.copy2(folder / name, inputs / name)
+        fields.update(brief=inputs / 'brief.md', skill=inputs / 'SKILL.md')
+    else:
+        raise RecordError(f'{folder}: not a bench set (no base/ and change/, no checkout/ and unit/, '
+                          'no brief.md and SKILL.md)')
+    return fields
+
+
+def spec_files(repo):
+    """The `specs/*/spec.md` and `tickets/*.md` paths of the scratch repository at HEAD, sorted."""
+    listed = gitrepo.run(repo, 'ls-tree', '-r', '--name-only', 'HEAD').stdout.splitlines()
+    return sorted(path for path in listed if SPEC_FILE.fullmatch(path))
+
+
+def text_sha(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def has_set_layout(folder):
+    """True when `folder` has one of the three set layouts `build_scratch` builds from."""
+    return (((folder / 'base').is_dir() and (folder / 'change').is_dir())
+            or ((folder / 'checkout').is_dir() and (folder / 'unit').is_dir())
+            or ((folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file()))
+
+
+def folder_sha(folder):
+    """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes; a subfolder
+    that is itself a set (holds its own defects.json and a set layout) is left out."""
+    nested = [found.parent for found in folder.rglob('defects.json')
+              if found.parent != folder and has_set_layout(found.parent)]
+    digest = hashlib.sha256()
+    for path in sorted(path for path in folder.rglob('*')
+                       if path.is_file() and not any(parent in nested for parent in path.parents)):
+        data = path.read_bytes()
+        digest.update(f'{path.relative_to(folder).as_posix()}\0{len(data)}\0'.encode('utf-8') + data)
+    return digest.hexdigest()
+
+
+def plugin_state(plugin):
+    """(git sha, dirty) of the plugin folder: sha None outside a git checkout (or with no commit), dirty True when
+    the folder has uncommitted changes."""
+    repo = gitrepo.find_repo(plugin)
+    if repo is None:
+        return None, False
+    head = gitrepo.run(repo, 'rev-parse', 'HEAD', check=False)
+    spec, = gitrepo.relative_specs(repo, [plugin])
+    dirty = bool(gitrepo.run(repo, 'status', '--porcelain', '--', spec).stdout.strip())
+    return (head.stdout.strip() if head.returncode == 0 else None), dirty
+
+
+def role_value(value, models, agent):
+    """`value`, or, with no `value`, the models role value of `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
+    return value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]
+
+
+def model_words(value, models, agent):
+    """(model word, effort word or None): `role_value` split at the spaces."""
+    model, *effort = role_value(value, models, agent).split()
+    return model, effort[0] if effort else None
+
+
+def call_time(call):
+    """The datetime (datetime.fromisoformat) of a call key, or None when it is missing, unreadable or has no
+    timezone."""
+    try:
+        when = datetime.fromisoformat(call)
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def clean_calls(rows):
+    """call key -> its `rows`, for the calls with no capped or crashed row: only such a call is the base of a compare
+    or the last row of an agent. A row with no call time (call_time) is skipped."""
+    calls = {}
+    for row in rows:
+        if call_time(row.get('call')) is not None:
+            calls.setdefault(row['call'], []).append(row)
+    return {call: group for call, group in calls.items()
+            if not any(past.get('capped') or past.get('crashed') for past in group)}
+
+
+def last_rows(history):
+    """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
+    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`,
+    no call time (call_time) or an agent that is not an AGENT_NAME is skipped."""
+    groups = {}
+    for row in history:
+        if isinstance(row.get('agent'), str) and AGENT_NAME.fullmatch(row['agent']):
+            groups.setdefault((row.get('set'), row['agent']), []).append(row)
+    latest = {}
+    for group in groups.values():
+        clean = clean_calls(group)
+        for row in group:
+            when = call_time(row.get('call'))
+            if when is None or row['call'] not in clean or not row.get('agent_sha'):
+                continue
+            if row['agent'] not in latest or when > latest[row['agent']][0]:
+                latest[row['agent']] = when, row
+    return {agent: row for agent, (_, row) in latest.items()}
+
+
+class JobPlan(NamedTuple):
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
+    plugin: Path
+    agent: str
+    agent_file: Path
+    folder: Path
+    fixture: object
+    label: str
+    mode: str
+    model: str
+    effort: str | None
+    max_usd: float
+    max_minutes: float
+
+
+def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=None, agent=None,
+             max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None):
+    """Read-only: the refusals of one job in their order, then what the run needs: its label, agent, model word,
+    effort, mode, folders and fixture, and its caps. A missing cap comes from the first uncapped priced row of the
+    same set, agent and model, times REPLAY_CAP_FACTOR; with none, the job is refused."""
+    if runner is None:
+        raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
+    if fixture_dir is None and name not in SETS:
+        raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(SETS)}')
+    if mode is not None and mode not in MODES:
+        raise RecordError(f'bench run: unknown mode {mode}; the modes are: {", ".join(MODES)}')
+    if not 1 <= runs <= BENCH_MAX_RUNS:
+        raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
+    set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
+    agent = agent or set_agent
+    if not AGENT_NAME.fullmatch(agent):
+        raise RecordError(f'bench run: bad agent name {agent}')
+    plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
+    agent_file = plugin / 'agents' / f'{agent}.md'
+    if not agent_file.is_file():
+        raise RecordError(f'bench run: no agent file {agent_file}')
+    folder = (Path(fixture_dir) if fixture_dir is not None
+              else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
+    link = next((path for path in sorted(folder.rglob('*')) if path.is_symlink()), None)
+    if link is not None:
+        raise RecordError(f'bench run: {name} holds a symlink: {link.relative_to(folder).as_posix()}')
+    fixture = bench.load_fixture(str(folder / 'defects.json'))
+    label = fixture.name if fixture_dir is not None else name
+    mode = mode or mode_of(set_folder)
+    needs = MODE_NEEDS.get(mode)
+    if needs and not all((folder / need).exists() for need in needs):
+        raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
+    value = role_value(model, models, agent)
+    if len(value.split()) > 2:
+        raise RecordError(f'bench run: model {value} has more than two words')
+    model, effort = model_words(value, models, agent)
+    if max_usd is None or max_minutes is None:
+        past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
+                     if row.get('set') == label and row.get('agent') == agent and row.get('model') == model
+                     and row.get('capped') is False and row.get('usd') is not None), None)
+        if past is not None:
+            max_usd = bench.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
+            if max_minutes is None:
+                max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
+    if max_usd is None or max_minutes is None:
+        raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
+    return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes)
+
+
+def call_ids(fixture, rows):
+    """The planted ids, in defects.json order, found in at least half of `rows` (a tie counts)."""
+    return [defect.id for defect in fixture.defects
+            if 2 * sum(defect.id in (row.get('found_ids') or []) for row in rows) >= len(rows)]
+
+
+def compare_with_last(fixture, history, stamp, rows):
+    """(the `vs last` line, the lost ids or None) of the written `rows` of this call against `history`: the base is
+    the uncapped call of the same set, agent, mode, fixture_sha and prompt_sha with the greatest call key."""
+    uncapped = clean_calls(
+        past for past in history if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')))
+    same = [key for key, group in uncapped.items()
+            if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
+    if not same:
+        if not uncapped:
+            return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
+        latest = max(uncapped, key=call_time)
+        word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
+        return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
+    base = max(same, key=call_time)
+    old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
+    lost = [found for found in old if found not in new]
+    gained = [found for found in new if found not in old]
+    first = uncapped[base][0]
+    model = f' ({first["model"]})' if first.get('model') != stamp['model'] else ''
+    verdict = '' if len(lost) == 0 else ' (within noise)' if len(lost) == 1 else ' — regression'
+    return (f'vs last {base[:10]} {(first.get("sha") or "no-git")[:8]}{model}: lost {" ".join(lost) or "none"}, '
+            f'gained {" ".join(gained) or "none"}{verdict}'), lost
+
+
+def check_run(run):
+    """Raise RecordError for an uncapped `run` of the runner that failed: a non-zero exit code, or an answer that
+    is an error; such a run is refused like an answer the scorer refuses."""
+    if run['exit_code']:
+        raise RecordError(f'claude exit code {run["exit_code"]}')
+    if run['answer'].get('is_error'):
+        raise RecordError('claude answered with an error')
+
+
+def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
+            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
+            call=None, refused=None, capped=None, environ=None):
+    """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
+    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
+    one capped line when any run was capped. Unless capped, the last returned line is the `vs last` line of
+    `compare_with_last` (none when every run was refused); a capped call appends its capped line to `capped` (a list)
+    and makes no compare. When a run raises, the rows of the runs that finished are still written, with `lost` None
+    and `crashed` True, and the error is raised again; every other row has `crashed` False, and a call with a
+    crashed row is never the base of a later compare.
+    `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
+    refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
+    the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
+    Refusals (RecordError) are those of `job_plan` and come before anything is built or run. The scratch copy is
+    deleted whatever the run did."""
+    plan = job_plan(name, host=host, runner=runner, plugin=plugin, home=home, models=models, mode=mode, model=model,
+                    agent=agent, max_usd=max_usd, max_minutes=max_minutes, bench_dir=bench_dir, runs=runs,
+                    fixture_dir=fixture_dir)
+    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes = plan
+    refused = [] if refused is None else refused
+    capped = [] if capped is None else capped
+    call = call or datetime.now().astimezone().isoformat(timespec='seconds')
+    sha, dirty = plugin_state(plugin)
+    ticket_key = profile.ticket_key_pattern(profile.load_profile(home))
+    projects = paths.resolve_projects(None, os.environ if environ is None else environ)
+    stamp = {'call': call, 'host': host, 'set': label, 'agent': agent, 'model': model, 'effort': effort,
+             'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
+             'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
+    scored = []
+    rows = []
+    any_capped = False
+    try:
+        for number in range(1, runs + 1):
+            holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
+            try:
+                fields = build_scratch(folder, holder)
+                prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
+                named = spec_files(fields['scratch']) if mode in SPEC_MODES else []
+                if named:
+                    prompt += '\n' + '\n'.join(named)
+                run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
+                                 max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
+                                 agent=agent, plugin_off=True, model=model, effort=effort)
+            finally:
+                remove_tree(holder)
+            raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
+            files.write_text(raw, run['result_text'])
+            row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
+                   'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
+                   'lost': None, 'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
+                   'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
+            if not run['capped']:
+                try:
+                    check_run(run)
+                    findings = bench.parse_findings(run['result_text'], 'run')
+                except RecordError as error:
+                    refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
+                    print(refused[-1], file=sys.stderr)
+                    continue
+                result = bench.score_run(fixture, findings)
+                scored.append(result)
+                row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
+                           found_ids=list(result.found), recall=bench.recall(result, fixture),
+                           precision=bench.precision(result))
+            rows.append(row)
+            any_capped = any_capped or run['capped']
+    except BaseException:
+        for row in rows:
+            files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': None, 'crashed': True})
+        raise
+    line, lost = None, None
+    if any_capped:
+        line = f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare'
+        capped.append(line)
+    elif rows:
+        line, lost = compare_with_last(fixture, files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp, rows)
+    for row in rows:
+        files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost, 'crashed': False})
+    if any_capped:
+        return [line]
+    return [*bench.render(fixture, scored), line] if rows else []
+
+
+def run_command(args, environ):
+    from . import ports
+    if args.all and args.set:
+        raise RecordError('bench run: --all and a set name together; choose one')
+    if args.all and args.fixture:
+        raise RecordError('bench run: --all and --fixture together; choose one')
+    if args.set and args.fixture:
+        raise RecordError('bench run: a set name and --fixture together; choose one')
+    if args.agent and not (args.set or args.all or args.fixture):
+        raise RecordError('bench run: --agent needs a set name, --all or --fixture')
+    if args.fixture and not args.agent:
+        raise RecordError('bench run: --fixture needs --agent')
+    if not (args.set or args.all or args.fixture):
+        for name in SETS:
+            print(name)
+        return 0
+    resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
+    home = resolution.home
+    jobs = ([(name, None) for name in SETS] if args.all
+            else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
+    call = datetime.now().astimezone().isoformat(timespec='seconds')
+    refused, capped = [], []
+    options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
+               'models': ports.profile_models(home, resolution.host_name), 'mode': args.mode,
+               'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
+               'runs': args.runs}
+    for name, fixture_dir in jobs:
+        job_plan(name, fixture_dir=fixture_dir, **options)
+    for name, fixture_dir in jobs:
+        lines = run_set(name, data=paths.resolve_data(args.data, environ, home), fixture_dir=fixture_dir, call=call,
+                        refused=refused, capped=capped, environ=environ, **options)
+        for line in lines:
+            print(line)
+    return 1 if refused or capped else 0

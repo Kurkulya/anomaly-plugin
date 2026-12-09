@@ -1,0 +1,1127 @@
+"""`bench run <set>`: builds a set's scratch copy, starts the agent once through the host's headless runner
+and prints the `bench score` lines (p2-16-bench-run ticket 01). The unit tests inject a fake runner or a fake
+`run_limited`; the one CLI test fakes the `claude` process, so no real `claude` ever starts."""
+import contextlib
+import hashlib
+import importlib
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from anomaly_loop import bench, paths
+from anomaly_loop.files import RecordError
+from tests.fixtures import BENCH, TICKET_KEY, assistant, run_cli, ts, write_jsonl
+
+REAL_POPEN = subprocess.Popen
+SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
+FINDING = '- [High] shelf/paging.py:13 — off by one — fix: use < — observed'
+DOCS_SUBJECTS = ['docs(notes): add the notes store and its two ADRs',
+                 'refactor(notes): replace the per-call file read with an in-memory cache']
+AGENTS = ('code', 'feature', 'security', 'plan', 'docs', 'mine')
+MODELS = {'review': 'm-review', 'review_code': 'm-code', 'review_feature': 'm-feature', 'review_security': 'm-security'}
+
+
+def bench_run():
+    return importlib.import_module('anomaly_loop.bench_run')
+
+
+def git(folder, *args):
+    done = subprocess.run(['git', *args], cwd=folder, capture_output=True, text=True, encoding='utf-8')
+    return done.stdout
+
+
+def tree(folder, base='HEAD'):
+    return set(git(folder, 'ls-tree', '-r', '--name-only', base).split())
+
+
+def files_of(folder):
+    return {path.relative_to(folder).as_posix() for path in Path(folder).rglob('*') if path.is_file()}
+
+
+def paths_in(prompt):
+    """The existing files and folders the prompt names, by their words."""
+    found = []
+    for word in re.split(r'\s+', prompt):
+        word = word.strip('.,:;\'"`()[]')
+        if word and (Path(word).is_absolute() and Path(word).exists()):
+            found.append(Path(word))
+    return found
+
+
+def names_reachable(prompt):
+    names = set()
+    for path in paths_in(prompt):
+        names.add(path.name)
+        if path.is_dir():
+            names.update(child.name for child in path.iterdir())
+    return names
+
+
+class FakeRunner:
+    """The host's headless runner: records its arguments and what the scratch copy held at the call."""
+
+    def __init__(self, result_text=FINDING, capped=False, error=None, exit_code=0, is_error=False):
+        self.result_text, self.capped, self.error, self.calls = result_text, capped, error, []
+        self.exit_code, self.is_error = exit_code, is_error
+
+    def run(self, **kwargs):
+        scratch = Path(kwargs['scratch'])
+        self.calls.append({**kwargs, 'head': tree(scratch), 'before': tree(scratch, 'HEAD~1'),
+                           'prompt_paths': [str(path) for path in paths_in(kwargs['prompt'])],
+                           'names': names_reachable(kwargs['prompt']),
+                           'unit_dirs': [path for path in paths_in(kwargs['prompt']) if (path / 'stories.md').is_file()],
+                           'subjects': git(scratch, 'log', '--reverse', '--format=%s').splitlines(),
+                           'last_body': git(scratch, 'log', '-1', '--format=%b').strip()})
+        if self.error:
+            raise self.error
+        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': self.exit_code, 'timed_out': False,
+                'capped': self.capped, 'session_id': 's', 'result_text': self.result_text,
+                'answer': {'result': self.result_text, 'is_error': self.is_error}}
+
+
+class RunCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.scratch_root = self.root / 'scratch'
+        self.scratch_root.mkdir()
+        patch = mock.patch.object(tempfile, 'tempdir', str(self.scratch_root))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.data, self.home, self.plugin = self.root / 'data', self.root / 'home', self.root / 'plugin'
+        (self.plugin / 'agents').mkdir(parents=True)
+        for name in AGENTS:
+            (self.plugin / 'agents' / f'{name}.md').write_text(f'# {name}\n', encoding='utf-8')
+
+    def run_set(self, name, runner, **changes):
+        options = {'host': 'claude', 'runner': runner, 'plugin': self.plugin, 'data': self.data, 'home': self.home,
+                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0, 'environ': {}}
+        options.update(changes)
+        return bench_run().run_set(name, **options)
+
+    def refused(self, name, runner, *fragments, **changes):
+        with self.assertRaises(RecordError) as caught:
+            self.run_set(name, runner, **changes)
+        for fragment in fragments:
+            self.assertIn(fragment, str(caught.exception))
+        if runner is not None:
+            self.assertEqual(runner.calls, [])
+        return str(caught.exception)
+
+
+class ScratchLayoutTest(RunCase):
+    def test_a_base_and_change_set_is_two_commits_the_second_laid_over_the_first(self):
+        runner = FakeRunner()
+        self.run_set('code', runner)
+        call = runner.calls[0]
+        base, change = files_of(BENCH / 'code' / 'base'), files_of(BENCH / 'code' / 'change')
+        self.assertEqual(call['before'], base)
+        self.assertEqual(call['head'], base | change)
+
+    def test_the_docs_set_takes_its_two_commit_messages_from_commits_md_base_first(self):
+        runner = FakeRunner()
+        self.run_set('docs', runner)
+        call = runner.calls[0]
+        self.assertEqual(call['subjects'], DOCS_SUBJECTS)
+        self.assertEqual(call['last_body'], 'A second read of the same file now costs nothing.')
+        self.assertEqual(call['before'], files_of(BENCH / 'docs' / 'base'))
+
+    def test_a_checkout_and_unit_set_commits_the_checkout_and_copies_the_unit_to_a_folder_outside_it(self):
+        runner = FakeRunner()
+        self.run_set('plan-spec', runner)
+        call = runner.calls[0]
+        self.assertEqual(call['head'], files_of(BENCH / 'plan' / 'spec' / 'checkout'))
+        unit = call['unit_dirs']
+        self.assertTrue(unit, call['prompt'])
+        self.assertFalse(Path(call['scratch']).resolve() in Path(unit[0]).resolve().parents)
+
+    def test_a_rules_set_copies_brief_md_and_skill_md_for_the_prompt(self):
+        runner = FakeRunner()
+        self.run_set('feature-rules', runner)
+        self.assertTrue({'brief.md', 'SKILL.md'} <= runner.calls[0]['names'], runner.calls[0]['prompt'])
+
+
+class ScratchCleanupTest(RunCase):
+    def assert_scratch_gone(self, runner):
+        self.assertEqual(len(runner.calls), 1)
+        self.assertFalse(Path(runner.calls[0]['scratch']).exists())
+
+    def test_the_scratch_copy_is_deleted_after_a_run(self):
+        runner = FakeRunner()
+        self.run_set('code', runner)
+        self.assert_scratch_gone(runner)
+
+    def test_the_scratch_copy_is_deleted_when_the_run_fails(self):
+        runner = FakeRunner(error=RecordError('cannot run claude: boom'))
+        with self.assertRaises(RecordError):
+            self.run_set('code', runner)
+        self.assert_scratch_gone(runner)
+
+    def test_the_scratch_copy_is_deleted_when_the_run_was_capped(self):
+        runner = FakeRunner(capped=True)
+        self.run_set('code', runner)
+        self.assert_scratch_gone(runner)
+
+
+class RunnerCallTest(RunCase):
+    def test_the_agent_starts_headless_with_its_name_the_plugin_folder_and_the_installed_plugin_off(self):
+        runner = FakeRunner()
+        self.run_set('feature-rules', runner)
+        call = runner.calls[0]
+        self.assertIn(call['agent'], ('feature', 'anomaly:feature'))
+        self.assertEqual(Path(call['snapshot']), self.plugin)
+        self.assertTrue(call['plugin_off'])
+
+    def test_the_runner_command_has_agent_plugin_dir_model_the_caps_and_a_setting_that_turns_the_plugin_off(self):
+        commands = []
+
+        def fake_limited(command, folder, timeout, env=None, text=None):
+            commands.append((list(command), timeout))
+            return subprocess.CompletedProcess(command, 0, json.dumps({'result': FINDING}), ''), False
+
+        from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
+        self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=2.5, max_minutes=1.5,
+                     model='m-x high')
+        command, timeout = commands[0]
+
+        def option(name):
+            return command[command.index(name) + 1]
+
+        self.assertIn(option('--agent'), ('code', 'anomaly:code'))
+        self.assertEqual(Path(option('--plugin-dir')), self.plugin)
+        self.assertEqual(option('--model'), 'm-x')
+        self.assertEqual(option('--effort'), 'high')
+        self.assertEqual(float(option('--max-budget-usd')), 2.5)
+        self.assertEqual(timeout, 90)
+        enabled = json.loads(option('--settings'))['enabledPlugins']
+        self.assertTrue(enabled and not any(enabled.values()), enabled)
+
+    def test_the_runner_builds_the_old_replay_command_when_given_no_agent_and_no_plugin_off(self):
+        commands = []
+
+        def fake_limited(command, folder, timeout, env=None, text=None):
+            commands.append(list(command))
+            return subprocess.CompletedProcess(command, 0, '{}', ''), False
+
+        from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
+        ClaudeReplayRunner().run(scratch=self.root, snapshot=self.plugin, home=self.home, prompt='go',
+                                 max_budget_usd='5', run_limited=fake_limited)
+        self.assertEqual(commands[0][1:], ['-p', '--output-format', 'json', '--plugin-dir', str(self.plugin),
+                                           '--permission-mode', 'auto', '--max-budget-usd', '5'])
+
+
+class PromptTest(RunCase):
+    def prompt_of(self, name, **changes):
+        runner = FakeRunner()
+        self.run_set(name, runner, **changes)
+        call = runner.calls[0]
+        text = call['prompt']
+        for path in sorted({str(call['scratch']), *call['prompt_paths']}, key=len, reverse=True):
+            text = text.replace(path, '<path>')
+        return call['prompt'], text
+
+    def test_each_mode_has_one_fixed_prompt_with_the_run_paths_filled_in(self):
+        modes = {'ticket': 'code', 'rules': 'feature-rules', 'cumulative': 'feature-cumulative', 'docs': 'docs',
+                 'spec': 'plan-spec', 'tickets': 'plan-tickets'}
+        fixed = {mode: self.prompt_of(name)[1] for mode, name in modes.items()}
+        self.assertEqual(len(set(fixed.values())), len(modes), fixed)
+        for mode, name in modes.items():
+            self.assertEqual(self.prompt_of(name)[1], fixed[mode])
+            self.assertIn('<path>', fixed[mode])
+        self.assertEqual(self.prompt_of('security')[1], fixed['ticket'])
+
+    def test_the_mode_option_overrides_the_mode_the_folder_gives(self):
+        self.assertEqual(self.prompt_of('code', mode='cumulative')[1],
+                         bench_run().PROMPTS['cumulative'].format(scratch='<path>'))
+
+    def test_a_ticket_or_cumulative_prompt_names_the_spec_files_of_the_scratch_repository_sorted_one_per_line(self):
+        cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md'], 'ticket'),
+                 ('feature-cumulative', ['specs/split-total/spec.md'], 'cumulative'))
+        for name, expected, mode in cases:
+            with self.subTest(set=name):
+                lines = self.prompt_of(name)[0].splitlines()
+                self.assertEqual(self.prompt_of(name)[1].removesuffix('\n' + '\n'.join(expected)),
+                                 self.prompt_of('code', mode=mode)[1])
+                named = [[position for position, line in enumerate(lines) if line.strip().endswith(path)]
+                         for path in expected]
+                self.assertTrue(all(len(position) == 1 for position in named), (named, lines))
+                positions = [position[0] for position in named]
+                self.assertEqual(positions, sorted(positions))
+        with self.subTest(set='code'):
+            prompt = self.prompt_of('code')[0]
+            self.assertNotIn('spec.md', prompt)
+            self.assertNotIn('tickets/', prompt)
+
+
+class ScoreTest(RunCase):
+    def test_the_raw_output_is_kept_in_the_data_folder_and_scored_by_bench_score_code(self):
+        text = f'RAWMARK prose\n{FINDING}\n'
+        lines = self.run_set('code', FakeRunner(result_text=text))
+        kept = [path for path in files_of(self.data) if 'RAWMARK' in (self.data / path).read_text(encoding='utf-8')]
+        self.assertTrue(kept, files_of(self.data))
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        run = bench.score_run(fixture, bench.parse_findings(text, 'run'))
+        self.assertEqual(list(lines)[:-1], bench.render(fixture, [run]))
+
+
+class RefusalTest(RunCase):
+    def test_a_host_without_a_headless_runner_is_told_to_run_the_set_by_hand_and_nothing_runs(self):
+        message = self.refused('code', None, host='codex')
+        self.assertEqual(message, 'bench run: no headless runner for host codex; run the set by hand (docs/reference.md)')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+        self.assertFalse(self.data.exists() and files_of(self.data))
+
+    def test_an_unknown_set_is_refused_with_the_list_of_sets(self):
+        runner = FakeRunner()
+        message = self.refused('nope', runner, 'nope')
+        for name in SETS:
+            self.assertIn(name, message)
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_plugin_folder_without_the_agents_file_is_refused_with_the_path_named(self):
+        (self.plugin / 'agents' / 'code.md').unlink()
+        self.refused('code', FakeRunner(), str(self.plugin / 'agents' / 'code.md'))
+
+    def test_an_agent_name_that_is_not_word_characters_and_dashes_is_refused_before_its_path_is_built(self):
+        (self.plugin / 'x.md').write_text('# x\n', encoding='utf-8')
+        for agent in ('../x', 'a/b', 'a b'):
+            with self.subTest(agent=agent):
+                self.refused('code', FakeRunner(), f'bench run: bad agent name {agent}', agent=agent)
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_set_folder_holding_a_symlink_is_refused_naming_it_before_any_run(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        try:
+            (fixture_dir / 'base' / 'link.py').symlink_to(fixture_dir / 'defects.json')
+        except OSError:
+            self.skipTest('this machine cannot make a symlink')
+        message = self.refused('mine-fixture', FakeRunner(), fixture_dir=str(fixture_dir), agent='mine')
+        self.assertEqual(message, 'bench run: mine-fixture holds a symlink: base/link.py')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+        linked = self.root / 'linked-fixture'
+        shutil.copytree(BENCH / 'code', linked)
+        (self.root / 'elsewhere.json').write_text((linked / 'defects.json').read_text(encoding='utf-8'), encoding='utf-8')
+        (linked / 'defects.json').unlink()
+        (linked / 'defects.json').symlink_to(self.root / 'elsewhere.json')
+        message = self.refused('linked-fixture', FakeRunner(), fixture_dir=str(linked), agent='mine')
+        self.assertEqual(message, 'bench run: linked-fixture holds a symlink: defects.json')
+
+    def test_a_model_with_more_than_two_words_is_refused_whether_it_comes_from_the_option_or_the_role(self):
+        self.refused('code', FakeRunner(), 'bench run: model opus high x has more than two words', model='opus high x')
+        self.refused('code', FakeRunner(), 'bench run: model a b c has more than two words',
+                     models={**MODELS, 'review_code': 'a b c'})
+
+    def test_a_run_without_max_usd_and_max_minutes_is_refused_with_both_flags_named(self):
+        message = self.refused('code', FakeRunner(), max_usd=None, max_minutes=None)
+        self.assertEqual(message, 'bench run: a run of code needs --max-usd and --max-minutes')
+
+
+class ModelAndPluginTest(RunCase):
+    def model_of(self, name, **changes):
+        runner = FakeRunner()
+        self.run_set(name, runner, **changes)
+        return runner.calls[0]['model']
+
+    def test_the_model_is_the_role_the_pipeline_dispatches_the_agent_with(self):
+        for name, role in (('code', 'review_code'), ('feature', 'review_feature'), ('feature-rules', 'review_feature'),
+                           ('security', 'review_security'), ('plan-spec', 'review'), ('docs', 'review')):
+            with self.subTest(set=name):
+                self.assertEqual(self.model_of(name), MODELS[role])
+        with self.subTest(set='a user agent'):
+            self.assertEqual(self.model_of('code', agent='mine'), MODELS['review'])
+
+    def test_the_model_option_overrides_the_role(self):
+        self.assertEqual(self.model_of('code', model='m-x'), 'm-x')
+
+    def test_the_plugin_folder_is_the_one_the_cli_runs_from_unless_the_plugin_option_names_another(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, plugin=None)
+        self.assertEqual(Path(runner.calls[0]['snapshot']), paths.DEFAULT_PLUGIN_ROOT)
+        self.run_set('code', runner)
+        self.assertEqual(Path(runner.calls[1]['snapshot']), self.plugin)
+
+
+class BenchRunCliTest(unittest.TestCase):
+    def test_bench_run_on_the_fake_claude_prints_the_bench_score_lines(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        reply = json.dumps({'type': 'result', 'subtype': 'success', 'session_id': 's', 'result': FINDING + '\n'})
+
+        class FakeProcess:
+            returncode = 0
+
+            def __init__(self, command):
+                self.args = command
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def communicate(self, text=None, timeout=None):
+                return reply, ''
+
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                return FakeProcess(command)
+            return REAL_POPEN(command, *args, **kwargs)
+
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        with mock.patch('subprocess.Popen', popen), mock.patch.object(tempfile, 'tempdir', str(root)):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertEqual(code, 0, err)
+        self.assertIn('fixture code: 10 planted defects, 3 decoys', out)
+        self.assertIn('found: 1 of 10', out)
+        self.assertIn('median of 1 run', out)
+
+
+class ModeLayoutRefusalTest(RunCase):
+    def test_a_mode_that_reads_more_than_the_repository_is_refused_for_a_set_without_it(self):
+        self.refused('code', FakeRunner(), 'mode spec needs a set with checkout/ and unit/', mode='spec')
+        self.refused('code', FakeRunner(), 'mode rules needs a set with brief.md and SKILL.md', mode='rules')
+        self.refused('feature-rules', FakeRunner(), 'mode ticket needs a set with base/ and change/', mode='ticket')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+
+class ModelEffortTest(RunCase):
+    def test_a_role_value_with_an_effort_word_gives_only_the_model_word_to_the_runner(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, models={**MODELS, 'review_code': 'm-code high'})
+        self.assertEqual(runner.calls[0]['model'], 'm-code')
+        self.assertEqual(runner.calls[0]['effort'], 'high')
+
+    def test_a_model_argument_with_an_effort_word_gives_only_the_model_word_to_the_runner(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, model='m-x high')
+        self.assertEqual(runner.calls[0]['model'], 'm-x')
+        self.assertEqual(runner.calls[0]['effort'], 'high')
+
+    def test_a_model_with_no_effort_word_gives_the_runner_no_effort(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, model='m-x')
+        self.assertIsNone(runner.calls[0].get('effort'))
+
+
+class HistoryRowTest(RunCase):
+    """Each run appends one row to `bench-runs.jsonl` in the anomaly home (ticket 03)."""
+    KEYS = {'date', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'run', 'runs',
+            'found', 'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'capped',
+            'mode', 'prompt_sha', 'agent_sha', 'call', 'crashed'}
+    HEX = re.compile(r'[0-9a-f]{64}')
+
+    def rows(self):
+        history = self.home / 'bench-runs.jsonl'
+        if not history.exists():
+            return []
+        return [json.loads(line) for line in history.read_text(encoding='utf-8').splitlines()]
+
+    def test_a_run_appends_one_row_with_every_key_and_the_values_the_run_gives(self):
+        from anomaly_loop import upgrade
+        self.run_set('code', FakeRunner())
+        rows = self.rows()
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(set(row), self.KEYS)
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = bench.score_run(fixture, bench.parse_findings(FINDING, 'run'))
+        self.assertEqual((row['set'], row['host'], row['agent'], row['model'], row['mode']),
+                         ('code', 'claude', 'code', 'm-code', 'ticket'))
+        self.assertEqual((row['run'], row['runs'], row['capped']), (1, 1, False))
+        self.assertEqual(row['plugin'], upgrade.VERSION)
+        self.assertEqual((row['found'], row['missed'], row['false_high']),
+                         (len(scored.found), len(scored.missed), len(scored.false_high)))
+        self.assertEqual(row['found_ids'], list(scored.found))
+        self.assertIsNotNone(row['recall'])
+        self.assertIsNotNone(row['precision'])
+        self.assertAlmostEqual(row['minutes'], 1.5)
+        self.assertEqual(row['date'], '2026-12-09T10:00:00+00:00')
+        self.assertIsNone(row['effort'])
+        self.assertIsNone(row['lost'])
+        self.assertIsNone(row['usd'])
+        for key in ('fixture_sha', 'prompt_sha', 'agent_sha'):
+            self.assertRegex(row[key], self.HEX)
+        self.assertEqual(row['prompt_sha'], hashlib.sha256(bench_run().PROMPTS['ticket'].encode('utf-8')).hexdigest())
+        self.assertEqual(row['agent_sha'],
+                         hashlib.sha256((self.plugin / 'agents' / 'code.md').read_bytes()).hexdigest())
+        self.run_set('code', FakeRunner(), models={**MODELS, 'review_code': 'm-code high'})
+        self.assertEqual(self.rows()[1]['effort'], 'high')
+
+    def test_the_row_set_key_is_the_label_of_a_users_fixture(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        self.run_set(str(fixture_dir), FakeRunner(), agent='mine', fixture_dir=str(fixture_dir))
+        self.assertEqual(self.rows()[0]['set'], 'my own set')
+
+    def test_fixture_sha_follows_the_files_of_the_set_folder_not_their_place(self):
+        def fixture_sha(place, change=None):
+            folder = self.root / place
+            shutil.copytree(BENCH / 'code', folder / 'code')
+            if change:
+                target = next((folder / 'code' / 'change').rglob('*.py'))
+                target.write_bytes(target.read_bytes() + change)
+            self.run_set('code', FakeRunner(), bench_dir=folder)
+            return self.rows()[-1]['fixture_sha']
+
+        first, same, other = fixture_sha('one'), fixture_sha('two'), fixture_sha('three', b'\n# changed\n')
+        self.assertEqual(first, same)
+        self.assertNotEqual(first, other)
+
+    def test_fixture_sha_of_a_set_ignores_the_files_of_a_set_folder_nested_in_it(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'feature', folder / 'feature')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        nested = folder / 'feature' / 'rules' / 'brief.md'
+        nested.write_bytes(nested.read_bytes() + b'\nchanged\n')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        self.assertEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_fixture_sha_counts_a_defects_json_file_inside_the_code_of_the_set(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'code', folder / 'code')
+        inside = folder / 'code' / 'base' / 'defects.json'
+        inside.write_bytes(b'[]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        inside.write_bytes(b'[ ]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        self.assertNotEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_usd_is_the_list_price_dollars_of_the_run_session_transcript(self):
+        projects = self.root / 'projects'
+        write_jsonl(projects / 'project' / 's.jsonl',
+                    [assistant(ts(1), 's-1', model='claude-opus-5-5', inp=1000, out=1000)])
+        self.run_set('code', FakeRunner(), environ={paths.PROJECTS_ENV: str(projects)})
+        expected = bench.session_dollars('s', projects, TICKET_KEY)
+        self.assertIsNotNone(expected)
+        self.assertEqual(self.rows()[0]['usd'], expected)
+
+    def test_sha_is_null_outside_git_and_dirty_follows_uncommitted_files_in_a_git_plugin_folder(self):
+        self.run_set('code', FakeRunner())
+        self.assertIsNone(self.rows()[0]['sha'])
+        git(self.plugin, 'init', '-q')
+        bench.scratch_commit(self.plugin, 'chore: plugin')
+        head = git(self.plugin, 'rev-parse', 'HEAD').strip()
+        self.run_set('code', FakeRunner())
+        self.assertEqual((self.rows()[1]['sha'], self.rows()[1]['dirty']), (head, False))
+        (self.plugin / 'uncommitted.txt').write_text('x', encoding='utf-8')
+        self.run_set('code', FakeRunner())
+        self.assertEqual((self.rows()[2]['sha'], self.rows()[2]['dirty']), (head, True))
+
+    def test_runs_3_writes_3_rows_that_share_call_and_number_their_run_1_to_3(self):
+        self.run_set('code', FakeRunner(), runs=3)
+        rows = self.rows()
+        self.assertEqual([row['run'] for row in rows], [1, 2, 3])
+        self.assertEqual({row['runs'] for row in rows}, {3})
+        self.assertEqual(len({row['call'] for row in rows}), 1)
+        self.assertTrue(rows[0]['call'])
+
+    def test_a_capped_run_writes_its_row_with_null_scores_and_its_answer_is_not_parsed(self):
+        self.run_set('code', FakeRunner(capped=True, result_text=''))
+        rows = self.rows()
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]['capped'])
+        for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
+            self.assertIsNone(rows[0][key], key)
+
+
+class CapTest(RunCase):
+    """Default caps from the history and the capped line (ticket 04). The capped row with null scores, the deleted
+    scratch copy and the rows of a `runs=3` call are covered by HistoryRowTest and ScratchCleanupTest above."""
+
+    def seed(self, **changes):
+        row = {'set': 'code', 'agent': 'code', 'model': 'm-code', 'host': 'codex', 'mode': 'rules', 'capped': False,
+               'usd': 0.75, 'minutes': 5.0}
+        row.update(changes)
+        return row
+
+    def write_history(self, *rows):
+        write_jsonl(self.home / 'bench-runs.jsonl', rows)
+
+    def caps_of(self, runner):
+        call = runner.calls[0]
+        return call['max_budget_usd'], call['timeout']
+
+    def test_the_default_caps_are_the_factor_times_the_first_matching_uncapped_row_in_file_order(self):
+        self.write_history(self.seed(set='security', usd=9.0, minutes=90.0), self.seed(agent='feature', usd=9.0, minutes=90.0),
+                           self.seed(model='other', usd=9.0, minutes=90.0), self.seed(capped=True, usd=9.0, minutes=90.0),
+                           self.seed(usd=None, minutes=90.0), self.seed(), self.seed(usd=0.1, minutes=1.0))
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=None, max_minutes=None)
+        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+
+    def test_max_usd_overrides_only_the_dollar_cap_and_max_minutes_only_the_minutes(self):
+        self.write_history(self.seed())
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=3, max_minutes=None)
+        self.assertEqual(self.caps_of(runner), ('3', bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=None, max_minutes=20)
+        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
+
+    def test_a_missing_flag_with_no_matching_uncapped_priced_row_is_still_refused(self):
+        self.write_history(self.seed(model='other'), self.seed(capped=True), self.seed(usd=None))
+        text = 'bench run: a run of code needs --max-usd and --max-minutes'
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=None), text)
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=20), text)
+
+    def test_a_capped_run_gives_the_capped_line_with_the_caps_in_g_format_and_no_score_lines(self):
+        self.write_history(self.seed(usd=0.8312, minutes=6.34))
+        timeouts = []
+
+        def fake_limited(command, folder, timeout, env=None, text=None):
+            timeouts.append(timeout)
+            return subprocess.CompletedProcess(command, -9, '', ''), True
+
+        from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
+        lines = self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=None, max_minutes=None)
+        self.assertEqual(list(lines), ['code: capped at $1.6624 / 12.68 min — no score, no compare'])
+        self.assertAlmostEqual(timeouts[0], bench.REPLAY_CAP_FACTOR * 6.34 * 60)
+        row = json.loads((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()[-1])
+        self.assertTrue(row['capped'])
+        for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
+            self.assertIsNone(row[key], key)
+        lines = self.run_set('code', FakeRunner(capped=True), max_usd=3, max_minutes=20)
+        self.assertEqual(list(lines), ['code: capped at $3 / 20 min — no score, no compare'])
+
+    def test_one_capped_run_in_three_gives_one_capped_line_and_no_score_lines_and_all_three_rows(self):
+        class CappedSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = len(self.calls) == 1
+                return super().run(**kwargs)
+
+        lines = self.run_set('code', CappedSecond(), runs=3, max_usd=3, max_minutes=20)
+        self.assertEqual(list(lines), ['code: capped at $3 / 20 min — no score, no compare'])
+        rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([(row['run'], row['capped']) for row in rows], [(1, False), (2, True), (3, False)])
+
+
+class CompareTest(RunCase):
+    """The `vs last` line and the `lost` row key (ticket 05). History rows are written into the temp home from a
+    template row of a real run, so their `fixture_sha` and `prompt_sha` match the run under test."""
+    NOW = '2027-01-01T00:00:00+00:00'
+    OLD, NEWER = '2026-12-01T10:00:00+00:00', '2026-12-05T10:00:00+00:00'
+
+    def setUp(self):
+        super().setUp()
+        self.run_set('code', FakeRunner())
+        self.history = self.home / 'bench-runs.jsonl'
+        self.row = json.loads(self.history.read_text(encoding='utf-8').splitlines()[0])
+        self.row['sha'] = '1a2b3c4d5e6f7a8b'
+        self.history.unlink()
+
+    def call_rows(self, call, *ids_per_run, **changes):
+        return [{**self.row, 'call': call, 'date': call, 'run': number, 'runs': len(ids_per_run), 'found_ids': ids,
+                 'capped': False, **changes} for number, ids in enumerate(ids_per_run, 1)]
+
+    def capped_row(self, call, number, runs):
+        return {**self.row, 'call': call, 'date': call, 'run': number, 'runs': runs, 'capped': True, 'found_ids': None}
+
+    def rows(self):
+        return [json.loads(line) for line in self.history.read_text(encoding='utf-8').splitlines()]
+
+    def compare(self, *seeded, runner=None, **changes):
+        write_jsonl(self.history, [row for rows in seeded for row in rows])
+        lines = list(self.run_set('code', runner or FakeRunner(), call=self.NOW, **changes))
+        vs = [line for line in lines if line.startswith('vs last')]
+        self.assertEqual(len(vs), 1, lines)
+        self.assertEqual(lines[-1], vs[0])
+        return vs[0]
+
+    def test_a_set_with_no_earlier_call_prints_the_first_row_line(self):
+        self.assertEqual(self.compare(), 'vs last: none (first row for code, code)')
+
+    def test_the_line_names_lost_and_gained_ids_in_defects_json_order_and_the_first_8_characters_of_the_sha(self):
+        cases = [(['D1'], 'vs last 2026-12-01 1a2b3c4d: lost none, gained none'),
+                 (['D1', 'D3'], 'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)'),
+                 (['D3', 'D1', 'D5'], 'vs last 2026-12-01 1a2b3c4d: lost D3 D5, gained none — regression'),
+                 (['D5', 'D3'], 'vs last 2026-12-01 1a2b3c4d: lost D3 D5, gained D1 — regression')]
+        for ids, expected in cases:
+            with self.subTest(ids=ids):
+                self.assertEqual(self.compare(self.call_rows(self.OLD, ids)), expected)
+
+    def test_a_base_row_with_no_sha_prints_no_git_and_a_gain_with_nothing_lost(self):
+        base = self.call_rows(self.OLD, [], sha=None)
+        self.assertEqual(self.compare(base), 'vs last 2026-12-01 no-git: lost none, gained D1')
+
+    def test_a_base_of_another_model_is_compared_and_names_its_model(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], model='sonnet')
+        self.assertEqual(self.compare(base), 'vs last 2026-12-01 1a2b3c4d (sonnet): lost D3, gained none (within noise)')
+
+    def test_the_base_is_the_matching_call_with_the_greatest_call_key(self):
+        older, newer = self.call_rows(self.OLD, ['D1', 'D3', 'D5']), self.call_rows(self.NEWER, ['D1', 'D3'])
+        self.assertEqual(self.compare(newer, older),
+                         'vs last 2026-12-05 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_a_call_with_a_capped_run_is_never_the_base(self):
+        older = self.call_rows(self.OLD, ['D1', 'D3'])
+        newer = [*self.call_rows(self.NEWER, ['D1', 'D3', 'D5'])[:1], self.capped_row(self.NEWER, 2, 2)]
+        newer[0]['runs'] = 2
+        self.assertEqual(self.compare(older, newer),
+                         'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_a_row_that_differs_in_set_agent_or_mode_is_not_a_base(self):
+        others = [self.call_rows(self.NEWER, ['D1', 'D3'], **{key: 'other'}) for key in ('set', 'agent', 'mode')]
+        self.assertEqual(self.compare(*others), 'vs last: none (first row for code, code)')
+
+    def test_a_changed_fixture_or_prompt_prints_the_date_of_the_latest_uncapped_call_of_the_set(self):
+        cases = [({'fixture_sha': 'other'}, 'fixture'), ({'prompt_sha': 'other'}, 'prompt'),
+                 ({'fixture_sha': 'other', 'prompt_sha': 'other'}, 'fixture')]
+        for changes, word in cases:
+            with self.subTest(changes=changes):
+                older = self.call_rows(self.OLD, ['D1'], **changes)
+                newer = self.call_rows(self.NEWER, ['D1'], **changes)
+                capped = [self.capped_row('2026-12-07T10:00:00+00:00', 1, 1)]
+                self.assertEqual(self.compare(older, newer, capped),
+                                 f'vs last: none ({word} changed since 2026-12-05; no compare)')
+
+    def test_an_id_counts_for_a_call_when_found_in_at_least_half_of_its_rows_so_2_of_3_counts_and_1_of_3_does_not(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], ['D1'], ['D5'])
+        runner = SequenceRunner([FINDING, FINDING, 'no findings'])
+        self.assertEqual(self.compare(base, runner=runner, runs=3),
+                         'vs last 2026-12-01 1a2b3c4d: lost none, gained none')
+        self.assertEqual([row['lost'] for row in self.rows()[3:]], [[], [], []])
+
+    def test_a_tie_counts_so_an_id_found_in_1_of_2_runs_is_part_of_the_call(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], ['D1'])
+        runner = SequenceRunner([FINDING, 'no findings'])
+        self.assertEqual(self.compare(base, runner=runner, runs=2),
+                         'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_every_row_of_the_call_holds_the_lost_ids_and_a_call_with_no_compare_holds_null(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3', 'D5'])
+        self.compare(base, runner=FakeRunner(), runs=2)
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [['D3', 'D5'], ['D3', 'D5']])
+        self.assertEqual(self.compare(), 'vs last: none (first row for code, code)')
+        self.assertEqual([row['lost'] for row in self.rows()], [None])
+        self.compare(self.call_rows(self.OLD, ['D1'], fixture_sha='other'))
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [None])
+
+    def test_a_call_with_a_capped_run_prints_the_capped_line_and_no_compare_and_its_rows_hold_null(self):
+        class CappedSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = len(self.calls) == 1
+                return super().run(**kwargs)
+
+        write_jsonl(self.history, self.call_rows(self.OLD, ['D1', 'D3', 'D5']))
+        lines = list(self.run_set('code', CappedSecond(), runs=3, call=self.NOW))
+        self.assertEqual(lines, ['code: capped at $1 / 1 min — no score, no compare'])
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [None, None, None])
+
+    def test_a_run_that_raises_on_run_2_keeps_the_rows_of_the_finished_runs_marked_crashed_and_is_never_a_base(self):
+        class CrashSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.error = RuntimeError('boom') if len(self.calls) == 1 else None
+                return super().run(**kwargs)
+
+        with self.assertRaises(RuntimeError):
+            self.run_set('code', CrashSecond(), runs=2, call=self.OLD)
+        rows = self.rows()
+        self.assertEqual([(row['run'], row['crashed'], row['lost']) for row in rows], [(1, True, None)])
+        lines = list(self.run_set('code', FakeRunner(), call=self.NOW))
+        self.assertEqual(lines[-1], 'vs last: none (first row for code, code)')
+        self.assertIs(self.rows()[-1]['crashed'], False)
+
+    def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):
+        earlier, later = '2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        history = [*self.call_rows(earlier, ['D1', 'D3']), *self.call_rows(later, ['D1'])]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
+
+    def test_a_row_with_no_call_or_a_call_time_with_no_timezone_is_skipped_and_never_raises(self):
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        no_call = {key: value for key, value in self.call_rows(self.NEWER, ['D1'])[0].items() if key != 'call'}
+        naive = self.call_rows('2026-12-06T10:00:00', ['D1'])
+        history = [*self.call_rows(self.OLD, ['D1', 'D3']), no_call, *naive]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-12-01 1a2b3c4d: lost none, gained none', []))
+        changed = {**stamp, 'prompt_sha': 'other'}
+        line, lost = bench_run().compare_with_last(fixture, history, changed, [{'found_ids': ['D1']}])
+        self.assertEqual((line, lost), ('vs last: none (prompt changed since 2026-12-01; no compare)', None))
+
+    def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
+        write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))
+        refused = []
+        lines = self.run_set('code', FakeRunner(result_text=''), call=self.NOW, refused=refused)
+        self.assertEqual((list(lines), len(refused)), ([], 1))
+
+
+class LastRowsTest(unittest.TestCase):
+    """`last_rows` (ticket 06): the base row of an agent for the weekly `bench stale` line."""
+
+    def test_a_crashed_call_a_row_with_no_agent_sha_and_a_naive_call_stamp_are_skipped_with_no_exception(self):
+        row = {'agent': 'code', 'agent_sha': 'sha', 'capped': False, 'crashed': False}
+        good = {**row, 'call': '2026-11-01T09:00:00+00:00', 'agent_sha': 'good'}
+        history = [good,
+                   {**row, 'call': '2026-11-05T09:00:00+00:00', 'crashed': True},
+                   {**row, 'call': '2026-11-06T09:00:00+00:00', 'agent_sha': None},
+                   {**row, 'call': '2026-11-07T09:00:00'}]
+        self.assertEqual(bench_run().last_rows(history), {'code': good})
+
+    def test_a_capped_set_of_a_call_drops_only_its_own_agent_and_not_the_clean_rows_of_another_agent_of_that_call(self):
+        call = '2026-11-05T09:00:00+00:00'
+        row = {'agent_sha': 'sha', 'capped': False, 'crashed': False, 'call': call}
+        code = {**row, 'set': 'code', 'agent': 'code'}
+        capped = {**row, 'set': 'feature', 'agent': 'feature', 'capped': True}
+        earlier = {**row, 'set': 'feature', 'agent': 'feature', 'call': '2026-11-01T09:00:00+00:00'}
+        self.assertEqual(bench_run().last_rows([code, capped, earlier]), {'code': code, 'feature': earlier})
+
+
+class RunFolderTest(RunCase):
+    def test_only_the_raw_answer_stays_in_the_data_folder_after_a_rules_run(self):
+        self.run_set('feature-rules', FakeRunner())
+        kept = files_of(self.data)
+        self.assertEqual(len(kept), 1, kept)
+        self.assertTrue(next(iter(kept)).endswith('.txt'), kept)
+
+    def test_remove_tree_makes_a_read_only_file_writable_and_removes_it(self):
+        folder = self.root / 'repo'
+        (folder / '.git').mkdir(parents=True)
+        locked = folder / '.git' / 'pack'
+        locked.write_text('x', encoding='utf-8')
+        os.chmod(locked, stat.S_IREAD)
+        real_unlink = os.unlink
+
+        def unlink(path, *, dir_fd=None):
+            if not os.stat(path, dir_fd=dir_fd).st_mode & stat.S_IWRITE:
+                raise PermissionError(path)
+            real_unlink(path, dir_fd=dir_fd)
+
+        with mock.patch('os.unlink', unlink):
+            bench_run().remove_tree(folder)
+        self.assertFalse(folder.exists())
+
+
+class BadModelsCliTest(unittest.TestCase):
+    def test_a_bad_models_line_is_refused_and_nothing_runs(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'home').mkdir()
+        (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review: opus bogus\n---\n', encoding='utf-8')
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with mock.patch('subprocess.Popen', popen):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertNotEqual(code, 0)
+        self.assertIn('review', err)
+        self.assertFalse((root / 'data').exists())
+
+
+class DefaultModelCliTest(unittest.TestCase):
+    def test_a_repo_override_of_a_model_role_in_the_current_folder_does_not_change_the_default_model_of_a_run(self):
+        from anomaly_loop.hosts.claude import replay
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'home' / 'repos').mkdir(parents=True)
+        (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review_code: opus high\n---\n', encoding='utf-8')
+        (root / 'home' / 'repos' / 'work.md').write_text('---\nmodels:\n  review_code: sonnet\n---\n', encoding='utf-8')
+        (root / 'work').mkdir()
+        previous = Path.cwd()
+        os.chdir(root / 'work')
+        self.addCleanup(os.chdir, previous)
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        runner = FakeRunner()
+        with mock.patch.object(replay.REPLAY, 'run', runner.run), mock.patch.object(tempfile, 'tempdir', str(root)):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertEqual(code, 0, err)
+        row, = (json.loads(line) for line in (root / 'home' / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines())
+        self.assertEqual((row['model'], row['effort']), ('opus', 'high'))
+        self.assertEqual((runner.calls[0]['model'], runner.calls[0]['effort']), ('opus', 'high'))
+
+
+class SequenceRunner(FakeRunner):
+    """A fake runner whose Nth call answers with the Nth text."""
+
+    def __init__(self, texts):
+        super().__init__()
+        self.texts = list(texts)
+
+    def run(self, **kwargs):
+        self.result_text = self.texts[len(self.calls)]
+        return super().run(**kwargs)
+
+
+class ChooseSetsTest(RunCase):
+    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner comes
+    from a faked port resolution and the models from a faked profile, so no profile and no real `claude` is involved."""
+
+    def command(self, runner, **changes):
+        from anomaly_loop import ports
+        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
+                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
+                'host': 'claude', 'data': str(self.data)}
+        args.update(changes)
+        resolution = types.SimpleNamespace(
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
+        out = self.output = io.StringIO()
+        with mock.patch.object(ports, 'resolve', return_value=resolution), \
+                mock.patch.object(ports, 'checked', return_value=resolution), \
+                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = bench_run().run_command(types.SimpleNamespace(**args), {})
+        return code, out.getvalue().splitlines()
+
+    def test_a_refused_answer_prints_one_refused_line_writes_no_row_and_the_call_goes_on_and_exits_non_zero(self):
+        runner = SequenceRunner(['', FINDING])
+        code, lines = self.command(runner, set='code', runs=2)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(runner.calls), 2)
+        raw = [Path(path) for path in files_of(self.data) if (self.data / path).read_text(encoding='utf-8') == '']
+        self.assertEqual(len(raw), 1, files_of(self.data))
+        refused = [line for line in lines if raw[0].name in line]
+        self.assertEqual(len(refused), 1, lines)
+        self.assertIn('code', refused[0])
+        self.assertRegex(refused[0].replace(raw[0].name, ''), r'\b1\b')
+        rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([row['run'] for row in rows], [2])
+
+    def failed_run(self, reason, **runner_options):
+        code, lines = self.command(FakeRunner(**runner_options), set='code')
+        self.assertEqual(code, 1)
+        raw, = (self.data / path for path in files_of(self.data))
+        self.assertEqual(lines, [f'bench run: code run 1 refused: {reason}; raw answer {raw}'])
+        self.assertFalse((self.home / 'bench-runs.jsonl').exists())
+
+    def test_a_run_with_a_non_zero_exit_code_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude exit code 1', exit_code=1)
+
+    def test_a_run_whose_answer_is_an_error_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude answered with an error', is_error=True)
+
+    def test_a_refused_line_is_on_stderr_even_when_a_later_set_raises_a_record_error(self):
+        class Raising(FakeRunner):
+            def run(self, **kwargs):
+                if self.calls:
+                    self.calls.append(kwargs)
+                    raise RecordError('boom')
+                return super().run(**kwargs)
+
+        runner = Raising(result_text='')
+        with self.assertRaises(RecordError):
+            self.command(runner, all=True)
+        self.assertEqual(len(runner.calls), 2)
+        refused = [line for line in self.output.getvalue().splitlines() if 'refused' in line]
+        self.assertEqual(len(refused), 1, self.output.getvalue())
+
+    def test_all_runs_the_eight_plugin_sets_in_the_order_of_the_list(self):
+        runner = FakeRunner()
+        code, lines = self.command(runner, all=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 8)
+        self.assertEqual([line[len('fixture '):].split(':')[0] for line in lines if line.startswith('fixture ')],
+                         ['code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode', 'docs',
+                          'plan spec', 'plan tickets'])
+
+    def test_an_all_call_with_one_set_lacking_a_cap_is_refused_naming_it_before_any_run_and_writes_no_row(self):
+        write_jsonl(self.home / 'bench-runs.jsonl', [{'set': 'code', 'agent': 'code', 'model': 'm-code', 'capped': False,
+                                                      'usd': 0.75, 'minutes': 5.0}])
+        runner = SequenceRunner([FINDING] * len(SETS))
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, all=True, max_usd=None, max_minutes=None)
+        self.assertEqual(str(caught.exception), 'bench run: a run of security needs --max-usd and --max-minutes')
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(len((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()), 1)
+
+    def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
+        texts = [FINDING, 'no findings', FINDING]
+        runner = SequenceRunner(texts)
+        code, lines = self.command(runner, set='code', runs=3)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 3)
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = [bench.score_run(fixture, bench.parse_findings(text, 'run')) for text in texts]
+        self.assertEqual(lines[:-1], bench.render(fixture, scored))
+
+    def reseed(self, **changes):
+        history = self.home / 'bench-runs.jsonl'
+        rows = [{**json.loads(line), 'call': '2026-12-01T10:00:00+00:00', **changes}
+                for line in history.read_text(encoding='utf-8').splitlines()]
+        write_jsonl(history, rows)
+
+    def test_a_regression_exits_0(self):
+        self.command(FakeRunner(), set='code')
+        self.reseed(found_ids=['D1', 'D3', 'D5'])
+        code, lines = self.command(FakeRunner(), set='code')
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-1], 'vs last 2026-12-01 no-git: lost D3 D5, gained none — regression')
+
+    def test_in_an_all_call_one_capped_set_stops_no_other_compare_and_the_call_exits_1(self):
+        class CappedFirst(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = not self.calls
+                return super().run(**kwargs)
+
+        self.command(FakeRunner(), all=True)
+        self.reseed()
+        code, lines = self.command(CappedFirst(), all=True)
+        self.assertEqual(code, 1)
+        self.assertIn('code: capped at $1 / 1 min — no score, no compare', lines)
+        self.assertEqual(len([line for line in lines if line.startswith('vs last')]), 7)
+        self.assertEqual(len([line for line in lines if line == 'vs last 2026-12-01 no-git: lost none, gained none']), 7)
+
+    def test_runs_above_the_cap_is_refused_with_the_cap_named_and_nothing_runs(self):
+        from anomaly_loop import constants
+        runner = FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, set='code', runs=constants.BENCH_MAX_RUNS + 1)
+        self.assertIn(str(constants.BENCH_MAX_RUNS), str(caught.exception))
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_users_agent_runs_on_a_users_fixture_named_by_the_fixture_value_of_its_defects_json(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        runner = FakeRunner()
+        code, lines = self.command(runner, agent='mine', fixture=str(fixture_dir))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 1)
+        self.assertIn(runner.calls[0]['agent'], ('mine', 'anomaly:mine'))
+        self.assertEqual(runner.calls[0]['head'], files_of(fixture_dir / 'base') | files_of(fixture_dir / 'change'))
+        self.assertTrue(lines[0].startswith('fixture my own set:'), lines)
+        self.assertTrue(any(path.startswith('bench-run/my own set-') for path in files_of(self.data)),
+                        files_of(self.data))
+
+    def test_a_fixture_value_with_a_slash_names_its_raw_answer_file_with_a_safe_name(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my/own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        code, lines = self.command(FakeRunner(), agent='mine', fixture=str(fixture_dir))
+        self.assertEqual(code, 0)
+        self.assertTrue(lines[0].startswith('fixture my/own set:'), lines)
+        raw = [path for path in files_of(self.data) if path.startswith('bench-run/')]
+        self.assertEqual(len(raw), 1, raw)
+        self.assertTrue(raw[0].startswith('bench-run/my-own set-') and '/' not in raw[0][len('bench-run/'):], raw)
+
+    def test_runs_below_one_is_refused_and_nothing_runs(self):
+        from anomaly_loop import constants
+        for runs in (0, -1):
+            with self.subTest(runs=runs):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, set='code', runs=runs)
+                self.assertEqual(str(caught.exception), f'bench run takes 1 to {constants.BENCH_MAX_RUNS} runs')
+                self.assertEqual(runner.calls, [])
+
+    def test_fixture_without_agent_is_refused_and_nothing_runs(self):
+        runner = FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, fixture=str(self.root / 'mine-fixture'))
+        self.assertEqual(str(caught.exception), 'bench run: --fixture needs --agent')
+        self.assertEqual(runner.calls, [])
+
+    def test_agent_runs_on_a_set_name_or_on_all(self):
+        runner = FakeRunner()
+        code, _ = self.command(runner, set='code', agent='mine')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 1)
+        self.assertIn(runner.calls[0]['agent'], ('mine', 'anomaly:mine'))
+        with self.subTest(all=True):
+            runner = FakeRunner()
+            code, _ = self.command(runner, all=True, agent='mine')
+            self.assertEqual(code, 0)
+            self.assertEqual(len(runner.calls), 8)
+            self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+
+    def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
+        cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
+                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
+                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, 'a set name and --fixture'),
+                 ({'agent': 'mine'}, '--agent needs a set name, --all or --fixture')]
+        for changes, words in cases:
+            with self.subTest(changes=changes):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, **changes)
+                self.assertIn(words, str(caught.exception))
+                self.assertEqual(runner.calls, [])
+
+
+class ListSetsCliTest(unittest.TestCase):
+    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
+                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+            with mock.patch('subprocess.Popen', popen):
+                code, out, err = run_cli('bench', 'run', environ=environ)
+            self.assertEqual(code, 0, err)
+            for name in SETS:
+                self.assertIn(name, out)
+            self.assertFalse((Path(tmp) / 'data').exists())
+
+
+class DocsTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[3]
+
+    def read(self, name):
+        path = self.ROOT / name
+        if not path.is_file():
+            self.skipTest(f'no {name} two folders above the plugin: an installed copy, not the repository')
+        return path.read_text(encoding='utf-8')
+
+    def test_the_reference_has_a_bench_run_section_naming_its_flags_row_keys_and_vs_last_lines(self):
+        """AC-26, AC-27: the section names every flag, every row key and the three `vs last` lines; the glossary's
+        A/B replay row no longer lists "bench run" as a word to avoid."""
+        found = re.search(r'^### Bench run\n.*?(?=^#{2,3} |\Z)', self.read('docs/reference.md'), re.M | re.S)
+        self.assertIsNotNone(found, 'docs/reference.md has no "### Bench run" section')
+        from tests.test_cli import rule_sentences
+        blocks = rule_sentences(found[0])
+        for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
+                     '--mode'):
+            lead = '`--max-usd`, ' if flag == '--max-minutes' else ''
+            self.assertTrue(any(re.match(rf'{lead}`{flag}[` ]', block) for block in blocks),
+                            f'no flag bullet of the bench run section starts with {flag}')
+        keys = next((block for block in blocks if block.startswith('A row of the bench history holds these keys')), '')
+        self.assertTrue(keys, 'the bench run section has no row-key paragraph')
+        for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
+                    'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
+                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed'):
+            self.assertIn(f'`{key}`', keys.split('The score keys')[0], f'the row-key list lacks `{key}`')
+        for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
+            self.assertTrue(any(token in block and block.startswith('```') for block in blocks),
+                            f'no code block of the bench run section holds {token}')
+        for token in ('within noise', 'regression'):
+            self.assertTrue(any(token in block and block.startswith('The third:') for block in blocks),
+                            f'the third `vs last` bullet lacks {token}')
+        row = next(line for line in self.read('CONTEXT.md').splitlines() if line.startswith('| **A/B replay**'))
+        avoid = row.rstrip().rstrip('|').rsplit('|', 1)[1]
+        self.assertNotIn('bench run', avoid)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -85,6 +85,7 @@ WORK_UNITS_FILE = 'work-units.jsonl'   # one line per pipeline stage run: {featu
                                         # plus started, doc_bytes, ticket and mode when they apply
 USAGE_FILE = 'usage.jsonl'   # one {date, usd_7d, usage_pct} line per `calibrate usage --pct`
 BACKFILL_STATUS_FILE = 'backfill-status.json'   # one {rebuilt, failed, seen, failure, unshown} object (unshown: the rebuilt records the start message has not shown yet), rewritten by `backfill` only when it changes
+BENCH_RUNS_FILE = 'bench-runs.jsonl'   # one row per `bench run` run of one set
 PLUGIN_CODE = ('skills', 'hosts', 'anomaly_loop')   # the plugin folders whose commits since an experiment's `commit` verify counts
 WORKLOG_BUILD_STAGE = 'build'   # the stage whose line, written after the merge, marks a ticket as merged
 WORKLOG_REVIEW_STAGE = 'review'   # the one stage whose line may carry a review mode
@@ -95,6 +96,7 @@ REVIEW_MODES = ('ticket', 'delta', 'cumulative', 'combined', 'rules', 'spec', 't
 
 STATE_FILE = 'measure-state.json'
 NUDGE_MARKER_FILE = 'nudge-week'
+BENCH_STALE_MARKER_FILE = 'bench-stale-week'
 LAST_SEEN_VERSION_FILE = 'last-seen-version'
 PROMPT_CACHE_FILE = Path('cache') / 'prompts.jsonl'
 LENS_TALLY_FILE = 'lens-tally.jsonl'   # one {session, lens, accepted, rejected[, revised][, serious][, review][, call]} line per reviewer, its counts over its rounds; `review` names the review it belongs to (lens.review_mark); `call` is the id of the denied call a backfill rebuilt it from

@@ -391,6 +391,16 @@ def percent(value):
     return math.floor(value + 0.5)
 
 
+def recall(run, fixture):
+    """The recall percentage of one run: its found defects of the fixture's planted ones."""
+    return percent(100 * len(run.found) / len(fixture.defects))
+
+
+def precision(run):
+    """The precision percentage of one run, or None when it has no findings."""
+    return percent(100 * run.true_findings / run.findings) if run.findings else None
+
+
 def render(fixture, runs):
     """The output lines: the fixture, one line for each run (false Highs indented under it), then the
     median of each count."""
@@ -399,12 +409,12 @@ def render(fixture, runs):
              f'{flags.plural(len(fixture.decoys), "decoy")}']
     for position, run in enumerate(runs, start=1):
         missed = f'missed {len(run.missed)}' + (f' ({", ".join(run.missed)})' if run.missed else '')
-        precision = ('precision n/a (0 findings)' if not run.findings
-                     else f'precision {percent(100 * run.true_findings / run.findings)}% '
-                          f'({run.true_findings} of {run.findings} findings)')
+        shown = ('precision n/a (0 findings)' if not run.findings
+                 else f'precision {precision(run)}% '
+                      f'({run.true_findings} of {run.findings} findings)')
         lines.append(f'run {position}: found {len(run.found)}, found at min severity {len(run.at_min)}, '
                      f'{missed}, false High {len(run.false_high)}, '
-                     f'recall {percent(100 * len(run.found) / total)}%, {precision}')
+                     f'recall {recall(run, fixture)}%, {shown}')
         for hit in run.false_high:
             lines.append(f'  false High: {hit.finding.path}:{hit.finding.line}'
                          + (f' (decoy {hit.decoy})' if hit.decoy else ''))
@@ -712,10 +722,16 @@ def make_scratch(replay):
         with tarfile.open(archive) as tar:
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
-    gitrepo.run(scratch, 'add', '--all', '--force')
-    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
-        gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
+    scratch_commit(scratch, SCRATCH_MESSAGE)
     return scratch
+
+
+def scratch_commit(repo, message):
+    """Commit everything in the scratch repository `repo` with SCRATCH_CONFIG and `core.hooksPath` at a new empty
+    temporary folder, so no hook runs."""
+    gitrepo.run(repo, 'add', '--all', '--force')
+    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
+        gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
 
 
 def kill_tree(process):
@@ -996,7 +1012,7 @@ def replay_result(a_runs, b_runs):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot')
+                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
@@ -1015,6 +1031,30 @@ def register(commands, common):
                                 help='run frozen tickets once headless in a scratch repository and record the run')
     replay.add_argument('config', help='the replay config (JSON)')
     replay.set_defaults(handler=run_replay)
+    from . import bench_run   # here, not at the top: bench_run imports this module
+    run = actions.add_parser('run', parents=[common],
+                             help='run plugin bench sets, or a user fixture, headless and print their bench score lines')
+    run.add_argument('set', nargs='?', help='the set name (code, security, feature, feature-rules, '
+                                            'feature-cumulative, docs, plan-spec or plan-tickets); with no set and '
+                                            'no --all the sets are listed and nothing runs')
+    run.add_argument('--all', action='store_true', help='run every plugin set, in the order of the list')
+    run.add_argument('--runs', type=int, default=1,
+                     help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
+    run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "
+                                     "(required with --fixture; a plugin set defaults to its own agent)")
+    run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "
+                                       "of its defects.json; a fixture with a layout other than base/ and change/ "
+                                       "needs --mode")
+    run.add_argument('--max-usd', type=float,
+                     help=f'the dollar cap of the run (default: {REPLAY_CAP_FACTOR:g} times the dollars of the first '
+                          'uncapped priced run of the set, agent and model in bench-runs.jsonl)')
+    run.add_argument('--max-minutes', type=float,
+                     help=f'the wall-time cap of the run, in minutes (default: {REPLAY_CAP_FACTOR:g} times the '
+                          'minutes of that run)')
+    run.add_argument('--model', help="the run's model (default: the model role of the agent)")
+    run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
+    run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")
+    run.set_defaults(handler=bench_run.run_command)
 
 
 def run_score(args, environ):

@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -508,6 +509,147 @@ class NudgeCommandTest(NudgeCase):
     def test_a_start_on_the_same_version_prints_neither_the_stray_records_nor_the_old_data_folder_sentence(self):
         """AC-21: no marker change, so no notice and so no hook-only sentence."""
         self.assertEqual(self.hook_only_run()[0], (0, '', ''))
+
+
+class BenchStaleLineTest(NudgeCase):
+    """The `bench stale` line (p2-16 ticket 06, AC-23, AC-24): the plugin folder's agent files and the profile's models
+    are compared with the last row of `bench-runs.jsonl` in home."""
+    CALL = '2026-11-30T09:00:00+00:00'
+    STALE = 'bench stale: {agent} ({reason}) since 2026-11-30; run anomaly bench run'
+
+    def setUp(self):
+        super().setUp()
+        self.plugin = self.root / 'plugin'
+        self.profile(review_code='opus high', review='sonnet')
+
+    def profile(self, **roles):
+        lines = ''.join(f'  {role}: {model}\n' for role, model in roles.items())
+        (self.home / 'profile.md').write_text(f'---\nbuild_skills: implement\nmodels:\n{lines}---\n', encoding='utf-8')
+
+    def agent(self, name, text='first'):
+        path = self.plugin / 'agents' / f'{name}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def row(self, agent, sha, model='opus', effort='high', call=CALL, **changes):
+        return {'call': call, 'host': 'claude', 'set': agent, 'agent': agent, 'model': model, 'effort': effort,
+                'agent_sha': sha, 'capped': False, 'crashed': False, **changes}
+
+    def history(self, *rows):
+        write_jsonl(self.home / constants.BENCH_RUNS_FILE, rows)
+
+    def run_nudge(self, now=NOW):
+        return run_cli('nudge', '--home', str(self.home), '--data', str(self.data), '--plugin-root', str(self.plugin),
+                       now=now)
+
+    def message(self, now=NOW):
+        code, out, err = self.run_nudge(now)
+        self.assertEqual((code, err), (0, ''))
+        return json.loads(out)['systemMessage'] if out else ''
+
+    def test_a_changed_agent_file_prints_the_line_with_the_date_of_the_last_uncapped_call_one_line_per_agent_sorted(self):
+        old = self.agent('code', 'first')
+        docs_old = self.agent('docs', 'first')
+        self.agent('code', 'second')
+        self.agent('docs', 'second')
+        self.history(self.row('docs', docs_old, model='sonnet', effort=None),
+                     self.row('code', old),
+                     self.row('code', 'other-sha', call='2026-12-05T09:00:00+00:00', capped=True))
+        self.assertEqual(self.message(),
+                         ' '.join(self.STALE.format(agent=agent, reason='agent file changed') for agent in ('code', 'docs')))
+
+    def test_a_changed_model_word_or_effort_word_prints_the_model_changed_line(self):
+        sha = self.agent('code')
+        self.history(self.row('code', sha, model='sonnet'))
+        self.assertEqual(self.message(), self.STALE.format(agent='code', reason='model changed'))
+        self.history(self.row('code', sha, effort='low'))
+        self.assertEqual(self.message(NOW + timedelta(days=7)),self.STALE.format(agent='code', reason='model changed'))
+
+    def test_a_changed_file_and_a_changed_model_print_one_line_with_both_reasons(self):
+        self.agent('code', 'second')
+        self.history(self.row('code', 'old-sha', model='sonnet'))
+        self.assertEqual(self.message(), self.STALE.format(agent='code', reason='agent file and model changed'))
+
+    def test_an_unchanged_agent_and_an_agent_with_no_row_print_nothing(self):
+        sha = self.agent('code')
+        self.agent('docs')
+        self.history(self.row('code', sha))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_the_line_shows_once_per_iso_week_and_again_in_the_next_one(self):
+        self.agent('code', 'second')
+        self.history(self.row('code', 'old-sha'))
+        line = self.STALE.format(agent='code', reason='agent file changed')
+        self.assertEqual(self.message(), line)
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.assertEqual(self.message(NOW + timedelta(days=7)), line)
+
+    def test_a_start_after_the_line_showed_this_week_does_not_read_the_history(self):
+        self.agent('code', 'second')
+        self.history(self.row('code', 'old-sha'))
+        self.assertIn('bench stale', self.message())
+        with mock.patch.object(nudge.bench_run, 'last_rows', side_effect=AssertionError('history read')):
+            self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_a_history_that_cannot_be_read_gives_no_stale_line_and_the_rest_of_the_nudge_goes_on(self):
+        self.agent('code', 'second')
+        self.add('big', 2, 2)
+        self.history(self.row('code', 'old-sha'))
+        with (self.home / constants.BENCH_RUNS_FILE).open('ab') as history:
+            history.write(b'\xff\n')   # not UTF-8: files.load_lines raises RecordError
+        text = self.message()
+        self.assertIn('1 open problem', text)
+        self.assertNotIn('bench stale', text)
+
+    def test_a_row_of_another_host_is_ignored_and_a_row_of_the_nudge_host_counts(self):
+        old = self.agent('code', 'first')
+        self.agent('code', 'second')
+        self.history(self.row('code', old, host='codex'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.history(self.row('code', old),
+                     self.row('code', 'second-sha', host='codex', call='2026-12-05T09:00:00+00:00'))
+        self.assertEqual(self.message(NOW + timedelta(days=7)),
+                         self.STALE.format(agent='code', reason='agent file changed'))
+
+    def test_a_repo_override_of_models_in_the_current_folder_is_ignored(self):
+        sha = self.agent('code')
+        self.history(self.row('code', sha))
+        work = self.root / 'work'
+        work.mkdir()
+        (self.home / 'repos').mkdir()
+        (self.home / 'repos' / 'work.md').write_text('---\nmodels:\n  review_code: sonnet\n---\n', encoding='utf-8')
+        previous = Path.cwd()
+        os.chdir(work)
+        self.addCleanup(os.chdir, previous)
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_a_bad_models_value_compares_as_its_host_default_so_an_agent_on_the_default_has_no_model_line(self):
+        sha = self.agent('code')
+        self.profile(review_code='opus bogus')
+        self.history(self.row('code', sha, model='opus', effort=None))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.agent('code', 'second')
+        self.assertEqual(self.message(NOW + timedelta(days=7)),
+                         self.STALE.format(agent='code', reason='agent file changed'))
+
+    def test_a_row_whose_agent_is_not_a_file_name_is_skipped_and_never_reads_outside_the_agents_folder(self):
+        (self.plugin / 'agents').mkdir(parents=True)
+        (self.plugin / 'x.md').write_text('outside the agents folder', encoding='utf-8')
+        self.history(self.row('../x', 'old-sha'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_an_agent_with_a_row_and_no_file_in_the_plugin_folder_prints_nothing(self):
+        self.agent('docs')
+        self.history(self.row('code', 'old-sha'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_the_line_shows_with_no_problem_at_the_score_gate_even_after_the_week_was_claimed_by_a_quiet_start(self):
+        sha = self.agent('code')
+        self.history(self.row('code', sha))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.agent('code', 'edited in the middle of the week')
+        self.assertEqual(self.message(), self.STALE.format(agent='code', reason='agent file changed'))
 
 
 class HomeExportTest(NudgeCase):

@@ -10,6 +10,7 @@ from ... import paths
 from ...files import RecordError
 
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
+INSTALLED_PLUGINS = ('anomaly@anomaly-local',)   # the installed plugin ids `plugin_off` turns off in `--settings`
 CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 
 
@@ -62,8 +63,15 @@ class ClaudeReplayRunner:
         max_budget_usd: str,
         timeout: float | None = None,
         run_limited: Any = None,
+        agent: str | None = None,
+        plugin_off: bool = False,
+        model: str | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
-        """Run `claude -p` once in `scratch` and return pure result metadata without stdout/exit."""
+        """Run `claude -p` once in `scratch` and return pure result metadata without stdout/exit. `agent` adds
+        `--agent`, `model` adds `--model`, `effort` adds `--effort`, and `plugin_off` adds `--settings` that turns
+        the installed plugin off (`INSTALLED_PLUGINS`); with none of them the command is the one `bench replay`
+        has always built."""
         if run_limited is None:
             from ...bench import run_limited as default_run_limited
             run_limited = default_run_limited
@@ -79,6 +87,14 @@ class ClaudeReplayRunner:
             '--max-budget-usd',
             str(max_budget_usd),
         ]
+        if agent is not None:
+            command += ['--agent', agent]
+        if model is not None:
+            command += ['--model', model]
+        if effort is not None:
+            command += ['--effort', effort]
+        if plugin_off:
+            command += ['--settings', json.dumps({'enabledPlugins': {name: False for name in INSTALLED_PLUGINS}})]
         env = build_env(home)
         start = clock()
         try:

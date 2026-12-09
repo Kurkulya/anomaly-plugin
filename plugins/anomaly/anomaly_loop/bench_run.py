@@ -258,7 +258,11 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             call=None, refused=None, capped=None, environ=None):
     """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
     return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
-    one capped line when any run was capped.
+    one capped line when any run was capped. Unless capped, the last returned line is the `vs last` line of
+    `compare_with_last` (none when every run was refused); a capped call appends its capped line to `capped` (a list)
+    and makes no compare. When a run raises, the rows of the runs that finished are still written, with `lost` None
+    and `crashed` True, and the error is raised again; every other row has `crashed` False, and a call with a
+    crashed row is never the base of a later compare.
     `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
     refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
     the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.

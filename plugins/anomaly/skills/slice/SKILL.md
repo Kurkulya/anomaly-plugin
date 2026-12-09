@@ -30,7 +30,7 @@ anomaly worklog add --feature <work unit> --stage slice --session <session-id> -
 2. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch, and use their words. Read the code through the `gather` port; run one search per ticket to check whether it is already built.
 3. When the stories or decisions list the rows of a ledger (rules, seams, migrations), make the row → ticket table first, with one owning ticket per row.
 4. Draft the slices.
-   - Put a prefactor or a spike first (with `explore.md`, after the look ticket 01: see KINDS.md); tickets that need it are blocked by it.
+   - Put a prefactor or a spike first (with `explore.md`, after the look ticket 01: see KINDS.md); tickets that need it are blocked by it. A spike ticket gets one more AC: its report lists each choice the spike made as a proposed `decision` line for the tickets it blocks, so the user answers them in one batch before such a ticket starts.
    - Make each slice vertical, through every layer, and checkable alone.
    - For a wide refactor, expand, migrate in batches, then contract.
    - In a docs repo, make each slice one complete change with its `Tests:` check.
@@ -47,6 +47,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - Set `Status:` only to `ready-for-agent`, or `ready-for-human` with its reason for work only a person can do.
 - Add `Gate:` when a date or an outside step blocks the ticket.
 - A ticket that changes a rule gets `Restates:`, listing the files that repeat it, found by grepping for each wording of the rule (its key terms, synonyms, and id) in skills, agents, docs, and the README.
+- `Touches:` is complete: for each path, symbol, command name and literal value the ticket changes, grep the tests, fixtures and callers, and list every file the change must edit; leave out a hit that needs no edit.
 - Set `Model:` to `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns in `seams.md` or in the seam row → ticket table of step 3; else `implement`.
 - `Out of scope:` names the sibling ticket that owns the next thing.
 - Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it. Name an ADR draft in its `Touches:`, not a `T-n` line (the glossary file is left to the finish docs pass). `Touches:` names `README.md` or the glossary file only when a `docs` AC makes it the deliverable; `check slice` warns on one with no `docs` AC.

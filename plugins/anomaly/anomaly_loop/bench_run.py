@@ -36,7 +36,8 @@ REPO_FOLDER = 'repo'                         # the scratch repository, inside th
 INPUTS_FOLDER = 'inputs'                     # beside the repository: the unit copy, or brief.md and SKILL.md
 UNIT_FOLDER = 'unit'                         # the unit copy, in the input folder, outside the repository
 MODE_NEEDS = {'spec': ('checkout/', 'unit/'), 'tickets': ('checkout/', 'unit/'),
-              'rules': ('brief.md', 'SKILL.md')}   # what a set needs for a mode that reads more than the repository
+              'rules': ('brief.md', 'SKILL.md'), 'ticket': ('base/', 'change/'),
+              'cumulative': ('base/', 'change/'), 'docs': ('base/', 'change/')}   # what a set needs for a mode that reads more than the repository
 RAW_FOLDER = 'bench-run'                     # in the data folder: the raw answer of each run
 BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of a set with no commits.md
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
@@ -137,7 +138,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
-    model = model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)].split()[0]
+    model = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()[0]
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
     try:
         fields = build_scratch(folder, holder)

@@ -336,6 +336,7 @@ class ModeLayoutRefusalTest(RunCase):
     def test_a_mode_that_reads_more_than_the_repository_is_refused_for_a_set_without_it(self):
         self.refused('code', FakeRunner(), 'mode spec needs a set with checkout/ and unit/', mode='spec')
         self.refused('code', FakeRunner(), 'mode rules needs a set with brief.md and SKILL.md', mode='rules')
+        self.refused('feature-rules', FakeRunner(), 'mode ticket needs a set with base/ and change/', mode='ticket')
         self.assertEqual(list(self.scratch_root.iterdir()), [])
 
 
@@ -344,6 +345,11 @@ class ModelEffortTest(RunCase):
         runner = FakeRunner()
         self.run_set('code', runner, models={**MODELS, 'review_code': 'm-code high'})
         self.assertEqual(runner.calls[0]['model'], 'm-code')
+
+    def test_a_model_argument_with_an_effort_word_gives_only_the_model_word_to_the_runner(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, model='m-x high')
+        self.assertEqual(runner.calls[0]['model'], 'm-x')
 
 
 class RunFolderTest(RunCase):

@@ -19,8 +19,8 @@ A leading ~ is expanded here, because a userConfig default is not known to be ex
 Claude Code. A value that is only an unfilled placeholder such as ${user_config.home} counts
 as unset, because a skill can reach the shell with its placeholders left as literal text.
 
-TODO(VK, revisit 2026-11-15): check whether Claude Code expands ~ in a userConfig default; if it
-does, drop the plugin's own expansion — see ADR-0001
+TODO(VK, revisit 2027-03-09): the plugins reference is silent on ~ in a userConfig default (checked
+2026-12-09); once it documents the expansion, drop the plugin's own — see ADR-0001
 """
 import os
 import re

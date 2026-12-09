@@ -22,7 +22,7 @@
     {"id": "D7", "what": "an added check proves again what an existing check already proves", "min_severity": "Medium",
      "class": "duplicate test",
      "places": [{"file": "checks/check_durations.py", "lines": [10, 11]}]},
-    {"id": "D8", "what": "check deleted with no cover: nothing proves a long label is cut any more", "min_severity": "Blocker",
+    {"id": "D8", "what": "the only check of the label cut branch is removed, so clipping a long label is no longer proven", "min_severity": "Blocker",
      "class": "deleted test with no cover",
      "places": [{"file": "checks/check_labels.py", "lines": [11, 13]}]},
     {"id": "D9", "what": "second copy of the ledger-owned label key helper", "min_severity": "High",

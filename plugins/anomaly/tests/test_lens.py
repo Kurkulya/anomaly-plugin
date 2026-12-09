@@ -867,20 +867,19 @@ class SeverityReferenceTest(unittest.TestCase):
     """AC-21: docs/reference.md and the CONTEXT.md lens row describe the severity key, the flag, the sum check and the digest tail."""
     ROOT = Path(__file__).resolve().parents[3]
 
-    def sentences(self, name):
-        from tests.test_cli import rule_sentences
-        return rule_sentences((self.ROOT / name).read_bytes().decode('utf-8').replace('`', ''))
-
-    def assert_one_block(self, sentences, patterns):
-        self.assertTrue(any(all(re.search(pattern, sentence) for pattern in patterns) for sentence in sentences),
-                        f'no one block holds {patterns}')
+    def reference(self):
+        return (self.ROOT / 'docs' / 'reference.md').read_bytes().decode('utf-8')
 
     def test_reference_names_the_severity_key_the_flag_and_the_sum_check_in_one_block(self):
-        self.assert_one_block(self.sentences('docs/reference.md'),
-                              [r'--severity\b', r'\bseverity key\b', r'\bfirst\b.*\bfix\b', r'accepted plus rejected'])
+        from tests.test_cli import assert_one_sentence_of_text
+        assert_one_sentence_of_text(self, self.reference(),
+                                    [r'--severity\b', r'\bseverity key\b', r'\bfirst\b.*\bfix\b', r'accepted plus rejected'],
+                                    'no one block of docs/reference.md names the --severity flag, the severity key and the sum check')
 
     def test_reference_names_the_fix_rounds_tail_in_the_digest_block(self):
-        self.assert_one_block(self.sentences('docs/reference.md'), [r'## Lenses', r'fix rounds:', r'Low/Nit'])
+        from tests.test_cli import assert_one_sentence_of_text
+        assert_one_sentence_of_text(self, self.reference(), [r'## Lenses', r'fix rounds:', r'Low/Nit'],
+                                    'no one block of docs/reference.md names the Lenses heading and the fix rounds tail')
 
     def test_the_lens_row_of_the_glossary_names_severity_and_round(self):
         rows = [row for row in (self.ROOT / 'CONTEXT.md').read_text(encoding='utf-8').splitlines()

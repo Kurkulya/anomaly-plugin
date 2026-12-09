@@ -2197,6 +2197,7 @@ Each reviewer agent has one small seeded-defect fixture under `plugins/anomaly/t
 (`code/`, `feature/`, `security/`, `docs/` for the docs agent, and `plan/` for the plan agent,
 with a `spec/` and a `tickets/` set). A reviewer change is judged by running the agent on the
 fixture by hand and scoring what it printed with `bench score`; it needs no home and no profile.
+`bench run` (see [Bench run](#bench-run)) starts the agent for you, scores it and keeps a history.
 
 ```
 anomaly bench score <defects.json> <findings> [<findings> [<findings>]]
@@ -2298,7 +2299,106 @@ temporary git repository and commit it, and copy `unit/` into a temporary folder
 plugin. Dispatch the agent in the set's mode (`spec` or `tickets`) with the copy of `unit/` as the
 work-unit folder and the new repository as the main checkout path (the repository the agent
 reads code from). A place still matches, because it matches by path suffix. Then score its
-findings with `bench score` and that set's `defects.json`.
+findings with `bench score` and that set's `defects.json`. `bench run` does these steps for you
+(see [Bench run](#bench-run)).
+
+### Bench run
+
+```
+anomaly bench run [<set> | --all | --fixture <dir> --agent <name>] [--runs N] [--model <model> [<effort>]]
+                  [--max-usd N] [--max-minutes N] [--plugin <dir>] [--mode <mode>]
+```
+
+`bench run` starts one agent headless on one fixture set, scores its answer like `bench score`
+and writes one row per run to the **bench history**, `bench-runs.jsonl` in the anomaly home. It
+does the hand-run steps above: the scratch repository, the prompt, the run and the score. It
+needs the headless runner of the host; for a host with none, it stops with exit 2 and you run the
+set by hand. With no set, no `--all` and no `--fixture`, it
+prints the set names and exits 0, and starts nothing.
+
+Flags:
+
+- `<set>`: one of `code`, `security`, `feature`, `feature-rules`, `feature-cumulative`, `docs`,
+  `plan-spec`, `plan-tickets`. A plugin set runs its own agent (`feature-*` run `feature`, `plan-*`
+  run `plan`).
+- `--all`: every plugin set, in the order of that list. Do not combine it with a set or `--fixture`.
+- `--runs N`: 1 to `BENCH_MAX_RUNS` (3) runs, default 1. The output scores their median. The
+  `run` of a row is 1 to N.
+- `--agent <name>`: the agent file `<plugin>/agents/<name>.md`. Required with `--fixture`.
+- `--fixture <dir>`: a fixture of your own, with the layouts below, run by `--agent`. Its set name
+  is the `fixture` value of its `defects.json`. A layout other than `base/` and `change/` needs
+  `--mode`.
+- `--max-usd`, `--max-minutes`: the caps of one run. Default: `REPLAY_CAP_FACTOR` (2) times the
+  dollars, or the minutes, of the first uncapped priced row of the same set, agent and model. With
+  no such row, the run needs both flags.
+- `--model`: the model, with an optional effort word (`<model> <effort>`; the effort goes to
+  `claude --effort`). Default: the `models` value of the agent's role: `review_code`,
+  `review_feature` or `review_security` for `code`, `feature` and `security`, `review` for every other agent.
+- `--plugin`: the plugin folder to run. Default: the folder the CLI runs from.
+- `--mode`: `ticket`, `rules`, `cumulative`, `docs`, `spec` or `tickets`. Default: the set's folder
+  gives it (`feature/rules` is `rules`, `feature/cumulative` is `cumulative`, `docs` is `docs`,
+  `plan/spec` is `spec`, `plan/tickets` is `tickets`, every other folder is `ticket`).
+
+Set layouts (a fixture of your own uses the same three):
+
+- `base/` and `change/`: two commits in a new repository, the base then the change laid over it.
+  The messages come from `commits.md` (two code blocks) when the set has it, else `chore: base` and
+  `chore: change`.
+- `checkout/` and `unit/`: `checkout/` is committed; `unit/` is copied outside the repository, and
+  the prompt names it as the work-unit folder.
+- `brief.md` and `SKILL.md`: rules mode, with no repository; the prompt names both files.
+
+A mode that needs a layout the set lacks is refused (`spec` and `tickets` need `checkout/` and
+`unit/`; `rules` needs `brief.md` and `SKILL.md`; `ticket`, `cumulative` and `docs` need `base/`
+and `change/`). The scratch copy is deleted after each run. The raw answer of each run is kept in
+the `bench-run` folder of the data folder.
+
+A row of the bench history holds these keys: `call` (the start time of the command, shared by the
+rows of one call), `host`, `set`, `agent`, `model`, `effort` (null when none), `plugin` (the
+plugin version), `sha` (null outside git), `dirty`, `fixture_sha` (a hash of the set folder; a
+nested set is left out), `runs`, `mode`, `prompt_sha`, `agent_sha`, `date`, `run`, `capped`,
+`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes` and
+`crashed`. The score keys (`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`) are
+null in a capped row. `lost` is null when the call has no compare, else a list (empty when none is
+lost); every row of a call holds the same `lost`. `crashed` is true on the rows written before a run
+raised. A run whose answer the scorer refuses writes no row.
+
+After the `bench score` lines of the median, a call that was not capped prints one `vs last` line.
+Its base is the latest call (by `call` time) of the same set, agent, mode, `fixture_sha` and
+`prompt_sha`, of any model, that has no capped and no crashed row. A call's found defects are those
+found in at least half of its rows (a tie counts). A **lost defect** is one the base found and this
+call did not.
+
+```
+vs last: none (first row for <set>, <agent>)
+vs last: none (fixture|prompt changed since <date>; no compare)
+vs last <date> <sha8|no-git>[ (<old model>)]: lost none|<ids>, gained none|<ids>[ (within noise)| — regression]
+```
+
+- The first line: no clean call of the set, agent and mode yet.
+- The second: such calls exist, but the latest one has another `fixture_sha` (the word is `fixture`)
+  or another `prompt_sha` (the word is `prompt`); `<date>` is its day.
+- The third: `<date>` and `<sha8>` are the base's day and the first 8 characters of its `sha`
+  (`no-git` when it has none); `(<old model>)` shows only when the base used another model. One lost
+  defect adds ` (within noise)`; more than one adds ` — regression`; none adds nothing.
+
+A capped call prints `<set>: capped at $<max-usd> / <max-minutes> min — no score, no compare`
+instead; its rows are written, with no compare. A run whose answer is refused prints `bench run:
+<set> run <n> refused: <error>; raw answer <file>` to standard error, and the call goes on with the
+next run.
+
+The `bench stale` line of the session start, which tells you an agent changed since its last row,
+is described in [The weekly nudge](#the-weekly-nudge).
+
+Exit codes:
+
+- 0: the runs finished (a regression included), or the set names were printed.
+- 1: a run was refused or capped.
+- 2: a refusal before anything runs, for every job of the call: a flag clash (`--all` with a set or
+  `--fixture`, a set with `--fixture`, `--agent` alone, `--fixture` without `--agent`), no headless
+  runner for the host, an unknown set or mode, `--runs` out of range, no agent file, a mode the set
+  cannot serve, or no caps. A run that raises is written as `crashed` rows and the error is
+  raised again.
 
 ### Facts bench
 
@@ -2588,7 +2688,8 @@ and a found secret value is never printed. Core skill and agent files carry no i
 because hosts load every Markdown file under `agents/` as an agent (`anomaly host install <host>` transforms frontmatter per host).
 
 Pass bars, set by the workflow-build spec in the local work folder: the median of three hand
-runs through `bench score`, with at most 1 false High per run.
+runs through `bench score` (or `bench run --runs 3`, see [Bench run](#bench-run)), with at most 1
+false High per run.
 
 | Agent | Fixture | Bar |
 |---|---|---|

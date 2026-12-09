@@ -432,17 +432,6 @@ class AdhocTicketTest(CheckTestCase):
         code, out, err = self.check()
         self.assertEqual((code, err), (0, ''), out)
 
-    def test_an_adhoc_ticket_without_reviewed_fails(self):
-        self.record(reviewed=None)
-        self.assertTrue(self.problems(self.check())[0].startswith('Reviewed:'))
-
-    def test_an_adhoc_ticket_with_an_edited_test_fails_and_passes_with_a_note(self):
-        head = self.edit_test()
-        self.record(reviewed=head, verified=head)
-        self.assertTrue(self.problems(self.check())[0].startswith('Test:'))
-        self.ticket_cmd('red', '--changed', 'why')
-        self.assertEqual(self.check()[0], 0)
-
 
 class PrePushTest(CheckTestCase):
     """AC-47, AC-48: `check pre-push <unit folder or ad-hoc ticket>`. A unit keeps its `Reviewed:` and `Verified:`

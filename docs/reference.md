@@ -1019,8 +1019,7 @@ summed over only the lines that have a `serious` count, so older lines do not lo
 in `anomaly_loop/flags.py`). A lens with lines that have a well-formed `severity` key adds
 `; fix rounds: <L> of <T> Low/Nit (<P>%) in <n> sessions` (the fix-round findings of Low or Nit
 severity over all fix-round findings, summed over only those lines), or `; fix rounds: 0 findings in
-<n> sessions` when the fix rounds held none; `sessions` reads `session` when n is 1, as on the line
-above.
+<n> sessions` when the fix rounds held none; `sessions` reads `session` when n is 1.
 
 **Unused plugin skills.** A skill of this plugin with no use in the last 56 days is proposed for
 removal (`flags.unused_skills` reads `context.all_metrics_rows` across all hosts, skipping rows

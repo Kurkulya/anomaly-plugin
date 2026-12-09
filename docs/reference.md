@@ -1026,7 +1026,7 @@ count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
 After the weekly line it adds `bench stale: <agent> (agent file changed|model changed|agent file and model changed) since <date>; run anomaly bench run`, one line per agent of the plugin folder (`--plugin-root`), sorted by agent name,
 when the hash of the agent file differs from the `agent_sha` of the agent's last row in the bench history in home (the file `BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`), or the agent's `models` role value differs from that row's `model` word or `effort` word (null when none).
-The check reads only the rows whose `host` is the nudge's host (a row of another host does not count) and takes the `models` value from the home profile alone, with no repo override layer. The last row of an agent is the row of its latest call (by call time, across all sets) that has no capped or crashed row; `<date>` is that call's day. A row with no `agent_sha`, an agent with no row and an agent with no file in the plugin folder give no line. Rows carry no plugin path, so the rows of a `bench run --plugin <dir>` run, or of another copy of the plugin, count too and can show a stale line. These lines show outside the score gate and
+The check reads only the rows whose `host` is the nudge's host (a row of another host does not count) and takes the `models` value from the home profile alone, with no repo override layer. The last row of an agent is the row of its latest call (by call time, across all sets) that has no capped or crashed row of the same set and agent (a capped set does not hide the clean rows of another agent of that call); `<date>` is that call's day. A row with no `agent_sha`, no call time with a timezone or an agent that is not a plain name (word characters and dashes only), an agent with no row and an agent with no file in the plugin folder give no line. Rows carry no plugin path, so the rows of a `bench run --plugin <dir>` run, or of another copy of the plugin, count too and can show a stale line. These lines show outside the score gate and
 at most once per ISO week, and claim their own week marker (the file `BENCH_STALE_MARKER_FILE` in `constants.py`) in the data folder, only when they print a line, so a quiet start does not hide an agent change made later in the week; a start in a week already marked reads no history. A history file that cannot be read gives no line.
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
@@ -2334,7 +2334,8 @@ Flags:
   no such row, the run needs both flags.
 - `--model`: the model, with an optional effort word (`"<model> <effort>"`: the two words go in one
   quoted value; the effort goes to `claude --effort`). Default: the `models` value of the agent's role: `review_code`,
-  `review_feature` or `review_security` for `code`, `feature` and `security`, `review` for every other agent.
+  `review_feature` or `review_security` for `code`, `feature` and `security`, `review` for every other agent;
+  it comes from the home profile alone, with no repo override layer, so the folder you run in does not change it.
 - `--plugin`: the plugin folder to run. Default: the folder the CLI runs from.
 - `--mode`: `ticket`, `rules`, `cumulative`, `docs`, `spec` or `tickets`. Default: the set's folder
   gives it (`feature/rules` is `rules`, `feature/cumulative` is `cumulative`, `docs` is `docs`,
@@ -2386,7 +2387,8 @@ vs last <date> <sha8|no-git>[ (<old model>)]: lost none|<ids>, gained none|<ids>
 A capped call prints `<set>: capped at $<max-usd> / <max-minutes> min — no score, no compare`
 instead; its rows are written, with no compare. A run whose answer is refused prints `bench run:
 <set> run <n> refused: <error>; raw answer <file>` to standard error, and the call goes on with the
-next run.
+next run; a `claude` run that exits non-zero or answers with an error gets the same line (`claude exit
+code <n>` or `claude answered with an error` as the error) and writes no row.
 
 The `bench stale` line of the session start, which tells you an agent changed since its last row,
 is described in [The weekly nudge](#the-weekly-nudge).
@@ -2398,7 +2400,8 @@ Exit codes:
 - 2: a refusal (`anomaly:` message): before any run, for every job of the call, a flag clash
   (`--all` with a set or `--fixture`, a set with `--fixture`, `--agent` alone, `--fixture` without
   `--agent`), no headless runner for the host, an unknown set or mode, `--runs` out of range, no
-  agent file, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
+  agent file, a bad agent name (not word characters and dashes), a set folder that holds a symlink,
+  a model of more than two words, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
   hold two code blocks.
 - A run that raises: its finished rows are written as `crashed`; an error the CLI handles
   (RecordError, GitError, PathError, OSError) exits 2 with an `anomaly:` line, any other error is raised.

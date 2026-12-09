@@ -976,6 +976,13 @@ class PlanningDocsTest(unittest.TestCase):
                             [r'(?i)\bbefore `specify`', r'(?i)cannot start a session', r'(?i)\bfresh window is the safer place\b'],
                             'no Context sentence says a fresh window is the safer place before specify and on a host that cannot start a session')
 
+    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_card(self):
+        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the card gives the fresh-window hint."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bno\b|declin',
+                             r'(?i)\bfresh window is the safer place\b'],
+                            'no Context block of the slice card says a fresh window is the safer place when the user declines it')
+
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
         sentences = self.context_sentences()

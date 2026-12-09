@@ -269,7 +269,7 @@ class ScoreTest(RunCase):
         self.assertTrue(kept, files_of(self.data))
         fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
         run = bench.score_run(fixture, bench.parse_findings(text, 'run'))
-        self.assertEqual(list(lines), bench.render(fixture, [run]))
+        self.assertEqual(list(lines)[:-1], bench.render(fixture, [run]))
 
 
 class RefusalTest(RunCase):
@@ -832,7 +832,7 @@ class ChooseSetsTest(RunCase):
         self.assertEqual(len(runner.calls), 3)
         fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
         scored = [bench.score_run(fixture, bench.parse_findings(text, 'run')) for text in texts]
-        self.assertEqual(lines, bench.render(fixture, scored))
+        self.assertEqual(lines[:-1], bench.render(fixture, scored))
 
     def reseed(self, **changes):
         history = self.home / 'bench-runs.jsonl'

@@ -1266,6 +1266,18 @@ class ReplayScratchTest(ReplayCase):
                 self.assertIn('Key: no-ticket', lines)
                 self.assertIn('Blocked by: none', lines)
 
+    def test_a_stories_config_copies_the_stories_into_the_unit_folder_and_no_ticket(self):
+        stories = [self.root / 'frozen' / 'stories.md', self.root / 'frozen' / 'extra-story.md']
+        for story in stories:
+            write_text(story, f'# {story.stem}\n')
+        self.replay_ok(tickets=None, stories=[str(story) for story in stories])
+        found = self.claude
+        unit_files = [name for name in found['files'] if name.startswith('.anomaly/demo-unit/')]
+        self.assertIn('.anomaly/demo-unit/stories.md', unit_files)
+        self.assertIn('.anomaly/demo-unit/extra-story.md', unit_files)
+        self.assertEqual(found['tickets'], {})
+        self.assertEqual([name for name in unit_files if '/tickets/' in name], [])
+
     def test_a_copied_ticket_keeps_only_the_blockers_among_the_copied_tickets(self):
         second, third = self.tickets[1], self.root / 'frozen' / '03-charlie.md'
         write_text(second, REPLAY_TICKET.format(n='02', status='in-progress').replace('Blocked by: none', 'Blocked by: 01'))
@@ -1452,6 +1464,14 @@ class ReplayRefusalTest(ReplayCase):
         for field, value in invalid:
             with self.subTest(field=field, value=value):
                 assert_cli_error(self, self.replay(**{field: value}), field)
+                self.assert_nothing_made()
+
+    def test_a_config_with_neither_or_both_of_tickets_and_stories_is_refused_naming_both_fields_before_any_repository(self):
+        story = self.root / 'frozen' / 'stories.md'
+        write_text(story, '# stories\n')
+        for label, changes in (('neither', {'tickets': None}), ('both', {'stories': [str(story)]})):
+            with self.subTest(case=label):
+                assert_cli_error(self, self.replay(**changes), 'tickets', 'stories')
                 self.assert_nothing_made()
 
     def test_a_home_with_a_user_stop_that_is_not_auto_is_refused_naming_the_stop_before_any_repository(self):

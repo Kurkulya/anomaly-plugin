@@ -862,3 +862,29 @@ class SeverityDocsTest(unittest.TestCase):
         self.assertRegex(boxes[1], r'^- \[[xX]\]')
         self.assertIn('ADR-0087', boxes[1])
 
+
+class SeverityReferenceTest(unittest.TestCase):
+    """AC-21: docs/reference.md and the CONTEXT.md lens row describe the severity key, the flag, the sum check and the digest tail."""
+    ROOT = Path(__file__).resolve().parents[3]
+
+    def reference(self):
+        return (self.ROOT / 'docs' / 'reference.md').read_bytes().decode('utf-8')
+
+    def test_reference_names_the_severity_key_the_flag_and_the_sum_check_in_one_block(self):
+        from tests.test_cli import assert_one_sentence_of_text
+        assert_one_sentence_of_text(self, self.reference(),
+                                    [r'--severity\b', r'\bseverity key\b', r'\bfirst\b.*\bfix\b', r'accepted plus rejected'],
+                                    'no one block of docs/reference.md names the --severity flag, the severity key and the sum check')
+
+    def test_reference_names_the_fix_rounds_tail_in_the_digest_block(self):
+        from tests.test_cli import assert_one_sentence_of_text
+        assert_one_sentence_of_text(self, self.reference(), [r'## Lenses', r'fix rounds:', r'Low/Nit'],
+                                    'no one block of docs/reference.md names the Lenses heading and the fix rounds tail')
+
+    def test_the_lens_row_of_the_glossary_names_severity_and_round(self):
+        rows = [row for row in (self.ROOT / 'CONTEXT.md').read_text(encoding='utf-8').splitlines()
+                if row.startswith('| **lens** |')]
+        self.assertEqual(len(rows), 1)
+        self.assertRegex(rows[0], r'severity')
+        self.assertRegex(rows[0], r'\bround\b')
+

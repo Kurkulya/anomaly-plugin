@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.5.0'
+VERSION = '0.5.1'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -31,6 +31,7 @@ VERSION_TABLE = {
     '0.4.0': 'setup explains each profile key, and a profile none keeps the core default',
     '0.5.0': ('started sessions are detached, specify and slice are model-invocable, and denied record writes '
               'are saved later'),
+    '0.5.1': 'the new `anomaly bench run` records bench runs, and the security and code bench sets are rewritten',
 }
 
 DASH = '—'

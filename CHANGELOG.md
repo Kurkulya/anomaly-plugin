@@ -11,6 +11,31 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.5.1 — 2026-12-09
+
+Added:
+
+- `anomaly bench run` runs a reviewer or plan bench set headless, scores
+  it, and appends one row per run to `bench-runs.jsonl` in the anomaly
+  home. It lists the sets, runs `--all` of them or a set up to 3 times
+  (`--runs`, scored by the median), runs your own fixture with `--agent`
+  and `--fixture`, and caps each run in dollars and minutes (by default
+  twice the first priced run of the same set). It compares each call with
+  the last row and prints the planted defects it lost or gained. See
+  [ADR-0085](docs/adr/0085-bench-run-headless-history-and-caps.md).
+- The weekly nudge adds a `bench stale` line for each agent whose file or
+  model changed since its last bench run.
+
+Changed:
+
+- The security and code bench sets are rewritten with one planted defect
+  per check group of the agent: security has 18 planted defects and 6
+  decoys, code has 13 and 4, with the data-scope classes among them. A
+  guard test ties each check group to a planted defect. The pass bars in
+  `docs/reference.md` count only the classes outside data scope, and older
+  scores of these two sets do not compare with new ones. See
+  [ADR-0086](docs/adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md).
+
 ## v0.5.0 — 2026-12-09
 
 Added:

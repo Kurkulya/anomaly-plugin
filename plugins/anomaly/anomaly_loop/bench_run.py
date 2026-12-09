@@ -166,12 +166,14 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
             call=None, refused=None, environ=None):
     """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
-    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run).
+    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
+    one capped line when any run was capped. A missing cap comes from the first uncapped priced row of the same
+    set, agent and model, times REPLAY_CAP_FACTOR.
     `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
     refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
     the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
     Refusals (RecordError) come before anything is built or run: a host with no runner, an unknown set, an unknown
-    mode, too many runs, a plugin folder without the agent's file, a missing cap. The scratch copy is deleted
+    mode, too many runs, a plugin folder without the agent's file, a cap that neither a flag nor the history gives. The scratch copy is deleted
     whatever the run did."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
@@ -187,8 +189,6 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     agent_file = plugin / 'agents' / f'{agent}.md'
     if not agent_file.is_file():
         raise RecordError(f'bench run: no agent file {agent_file}')
-    if max_usd is None or max_minutes is None:
-        raise RecordError('bench run: a run needs --max-usd and --max-minutes')
     folder = (Path(fixture_dir) if fixture_dir is not None
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
@@ -199,6 +199,16 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
     model, *effort = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
     effort = effort[0] if effort else None
+    if max_usd is None or max_minutes is None:
+        past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
+                     if row.get('set') == label and row.get('agent') == agent and row.get('model') == model
+                     and row.get('capped') is False and row.get('usd') is not None), None)
+        if past is not None:
+            max_usd = bench.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
+            if max_minutes is None and past.get('minutes') is not None:
+                max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
+    if max_usd is None or max_minutes is None:
+        raise RecordError('bench run: a run needs --max-usd and --max-minutes')
     refused = [] if refused is None else refused
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
     sha, dirty = plugin_state(plugin)
@@ -208,6 +218,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
              'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
              'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
     scored = []
+    any_capped = False
     for number in range(1, runs + 1):
         holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
         try:
@@ -240,6 +251,9 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                        found_ids=list(result.found), recall=bench.recall(result, fixture),
                        precision=bench.precision(result))
         files.append_line(Path(home) / BENCH_RUNS_FILE, row)
+        any_capped = any_capped or run['capped']
+    if any_capped:
+        return [f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare']
     return bench.render(fixture, scored) if scored else []
 
 

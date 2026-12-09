@@ -1022,8 +1022,8 @@ def register(commands, common):
     run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "
                                        "of its defects.json; a fixture with a layout other than base/ and change/ "
                                        "needs --mode")
-    run.add_argument('--max-usd', type=float, help='the dollar cap of the run')
-    run.add_argument('--max-minutes', type=float, help='the wall-time cap of the run, in minutes')
+    run.add_argument('--max-usd', type=float, help='the dollar cap of the run (default: twice the dollars of the first uncapped run of the set, agent and model in bench-runs.jsonl)')
+    run.add_argument('--max-minutes', type=float, help='the wall-time cap of the run, in minutes (default: twice the minutes of that run)')
     run.add_argument('--model', help="the run's model (default: the model role of the agent)")
     run.add_argument('--plugin', help='the plugin folder to run (default: the one the CLI runs from)')
     run.add_argument('--mode', choices=bench_run.MODES, help="the prompt mode (default: the set's folder gives it)")

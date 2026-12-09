@@ -291,7 +291,8 @@ class RefusalTest(RunCase):
         self.refused('code', FakeRunner(), str(self.plugin / 'agents' / 'code.md'))
 
     def test_a_run_without_max_usd_and_max_minutes_is_refused_with_both_flags_named(self):
-        self.refused('code', FakeRunner(), '--max-usd', '--max-minutes', max_usd=None, max_minutes=None)
+        message = self.refused('code', FakeRunner(), max_usd=None, max_minutes=None)
+        self.assertEqual(message, 'bench run: a run of code needs --max-usd and --max-minutes')
 
 
 class ModelAndPluginTest(RunCase):
@@ -543,8 +544,9 @@ class CapTest(RunCase):
 
     def test_a_missing_flag_with_no_matching_uncapped_priced_row_is_still_refused(self):
         self.write_history(self.seed(model='other'), self.seed(capped=True), self.seed(usd=None))
-        self.refused('code', FakeRunner(), '--max-usd', '--max-minutes', max_usd=None, max_minutes=None)
-        self.refused('code', FakeRunner(), '--max-usd', '--max-minutes', max_usd=None, max_minutes=20)
+        text = 'bench run: a run of code needs --max-usd and --max-minutes'
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=None), text)
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=20), text)
 
     def test_a_capped_run_gives_the_capped_line_with_the_caps_in_g_format_and_no_score_lines(self):
         self.write_history(self.seed(usd=0.8312, minutes=6.34))
@@ -692,6 +694,16 @@ class ChooseSetsTest(RunCase):
         self.assertEqual([line[len('fixture '):].split(':')[0] for line in lines if line.startswith('fixture ')],
                          ['code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode', 'docs',
                           'plan spec', 'plan tickets'])
+
+    def test_an_all_call_with_one_set_lacking_a_cap_is_refused_naming_it_before_any_run_and_writes_no_row(self):
+        write_jsonl(self.home / 'bench-runs.jsonl', [{'set': 'code', 'agent': 'code', 'model': 'm-code', 'capped': False,
+                                                      'usd': 0.75, 'minutes': 5.0}])
+        runner = SequenceRunner([FINDING] * len(SETS))
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, all=True, max_usd=None, max_minutes=None)
+        self.assertEqual(str(caught.exception), 'bench run: a run of security needs --max-usd and --max-minutes')
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(len((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()), 1)
 
     def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
         texts = [FINDING, 'no findings', FINDING]

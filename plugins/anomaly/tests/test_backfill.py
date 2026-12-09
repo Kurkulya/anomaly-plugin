@@ -313,6 +313,35 @@ class LensTallyTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.tally(), expected)
 
+    def test_a_denied_review_close_with_item_and_severity_flags_rebuilds_the_line_with_the_key_and_a_rerun_adds_nothing(self):
+        """AC-12 (D-6, D-11): the repeated --severity flags of the call give the `severity` key of its lens."""
+        flags = '--item code:2:1 --severity code:first:1,0,1,0,0 --severity code:fix:0,1,0,0,0'
+        self.session([call(ts(1), 'c-r', f'anomaly review close --feature demo --session {OTHER_SID} --ticket 03 {flags}'),
+                      denied(ts(2), 'c-r', stopped('review close', 'worklog add'))])
+        self.run_ok()
+        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r',
+                     'review': 'demo#03', 'severity': {'first': [1, 0, 1, 0, 0], 'fix': [0, 1, 0, 0, 0]}}]
+        self.assertEqual(self.tally(), expected)
+        (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()
+        self.run_ok()
+        self.assertEqual(self.tally(), expected)
+
+    def test_a_denied_review_close_with_a_wrong_sum_or_an_unparsed_severity_flag_rebuilds_the_counts_without_the_key(self):
+        """D-19, D-22: the call never becomes a failed record over its severity key."""
+        for flag in ('code:first:1,0,0,0,0', 'code:first:1,0,1'):   # a wrong sum; a flag that does not parse
+            with self.subTest(flag=flag):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([call(ts(1), 'c-r', f'anomaly review close --feature demo --session {OTHER_SID} '
+                                                 f'--ticket 03 --item code:2:1 --severity {flag}'),
+                              denied(ts(2), 'c-r', stopped('review close', 'worklog add'))])
+                self.run_ok()
+                self.assertEqual(self.tally(), [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1,
+                                                 'call': 'c-r', 'review': 'demo#03'}])
+                code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
+                                         environ={'ANOMALY_PROJECTS': str(self.projects)})
+                self.assertNotIn('failed records', out)
+
     def test_lens_tally_add_and_the_backfill_both_write_their_lines_through_lens_append_tally(self):
         """P1-11 AC3: `lens.append_tally(data, lines)` is the one writer of the tally file; the backfill lines
         still carry `call`, the `lens tally add` lines do not."""
@@ -1337,6 +1366,33 @@ class SavedLaterTest(BackfillCase):
                 self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
                                   for line in self.lenses()],
                                  [(OTHER_SID, 'code', 2, 1), (OTHER_SID, 'plan', 1, 0)])
+
+    def test_a_saved_tally_line_with_a_well_formed_severity_key_rebuilds_with_it(self):
+        """AC-12 (D-6, D-22): the key of the `saved later: lens tally` payload is on the rebuilt line."""
+        line = {**self.CODE_LINE, 'severity': {'first': [1, 0, 1, 0, 0], 'fix': [0, 1, 0, 0, 0]}}
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', saved('lens tally', line))])
+        self.run_ok()
+        self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
+        self.rerun()
+        self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
+
+    def test_a_saved_tally_line_with_a_malformed_or_wrong_sum_severity_key_rebuilds_its_counts_without_the_key(self):
+        """AC-13 (D-19, D-22): the bad key is dropped, the counts stay, and the call is no failed record."""
+        bad = {'wrong sum': {'first': [1, 0, 0, 0, 0], 'fix': [0, 0, 0, 0, 0]},
+               'one round': {'first': [1, 0, 1, 0, 1]},
+               'four counts': {'first': [1, 0, 1, 0], 'fix': [0, 1, 0, 0, 0]},
+               'not a map': 'high'}
+        for name, key in bad.items():
+            with self.subTest(name):
+                self.tmp.cleanup()
+                self.setUp()
+                self.session([call(ts(1), 'c-t', self.TALLY_CALL),
+                              result(ts(2), 'c-t', saved('lens tally', {**self.CODE_LINE, 'severity': key}))])
+                self.run_ok()
+                self.assertEqual(self.tally(), [{**self.CODE_LINE, 'call': 'c-t'}])
+                self.assertEqual([(line['lens'], line['accepted'], line['rejected']) for line in self.lenses()],
+                                 [('code', 2, 1)])
+                self.assertNotIn('failed records', self.status_out())
 
     def test_a_saved_tally_line_that_holds_a_review_mark_keeps_it_on_the_rebuilt_line(self):
         """AC-21: the payload `lens tally add` printed holds `review`; the rebuilt line carries it."""

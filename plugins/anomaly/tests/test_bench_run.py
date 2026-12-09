@@ -384,7 +384,7 @@ class BenchRunCliTest(unittest.TestCase):
         with mock.patch('subprocess.Popen', popen), mock.patch.object(tempfile, 'tempdir', str(root)):
             code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
         self.assertEqual(code, 0, err)
-        self.assertIn('fixture code: 10 planted defects, 3 decoys', out)
+        self.assertIn('fixture code: 13 planted defects, 4 decoys', out)
         self.assertIn('found: 1 of 10', out)
         self.assertIn('median of 1 run', out)
 

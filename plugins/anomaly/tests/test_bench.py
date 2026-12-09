@@ -18,12 +18,12 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import bench, cli, conduct, constants, flags, metrics, paths, ticket
-from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
+from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
-    ('code', BENCH / 'code' / 'defects.json', 10, 3),
+    ('code', BENCH / 'code' / 'defects.json', 13, 4),
     ('feature', BENCH / 'feature' / 'defects.json', 8, 3),
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
@@ -799,7 +799,7 @@ class FixtureShapeTest(unittest.TestCase):
                     self.assertTrue(value.strip(), classes)
                 self.assertEqual(len(set(classes)), len(classes), classes)
 
-    def test_the_security_data_scope_plants_carry_category_a01_and_the_severity_of_their_class(self):
+    def test_the_data_scope_plants_carry_the_severity_of_their_class_and_the_security_ones_category_a01(self):
         """D-15: class 1 Blocker, classes 2 to 6 High, class 7 Medium, all A01. The `class` text of a
         data-scope plant starts with `data-scope class N`, so this reads N from it and pins each plant's
         category and severity to its class."""
@@ -811,6 +811,51 @@ class FixtureShapeTest(unittest.TestCase):
         for number, item in scoped.items():
             expected = 'Blocker' if number == 1 else 'High' if number < 7 else 'Medium'
             self.assertEqual((item['category'], item['min_severity']), ('A01', expected), item)
+        # The code set plants data-scope class 8 beside its other classes, at Medium (D-15).
+        code = [item for item in self.spec(BENCH / 'code' / 'defects.json')['defects']
+                if item.get('class', '').startswith(f'{prefix}8')]
+        self.assertEqual([item['min_severity'] for item in code], ['Medium'], code)
+
+    def test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted(self):
+        """D-9: the agent files and the fixtures keep step. A key of an agent file that the map lacks fails
+        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13).
+        Check 2 of agents/code.md and the secrets line of agents/security.md are named exclusions."""
+        security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
+        code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
+        every_run = security.split('## In every run')[1].split('\n## ')[0]
+        checks = code.split('## Checks, in this order')[1].split('\n## ')[0]
+        keys = {'security': set(re.findall(r'^\| (A\d\d) ', security, re.M))
+                | {label.lower() for label in re.findall(r'^- ([^:\n]+):', every_run, re.M)},
+                'code': set(re.findall(r'^(\d+)\. ', checks, re.M))}
+        excluded = {'security': {'secrets'}, 'code': {'2'}}
+        class_map = {
+            'security': {
+                'A01': ['A01 broken access control'], 'A02': ['A02 cryptographic failures'],
+                'A03': ['A03 injection'], 'A04': ['A04 insecure design'],
+                'A05': ['A05 security misconfiguration'], 'A06': ['A06 vulnerable and outdated components'],
+                'A07': ['A07 identification and authentication failures'],
+                'A08': ['A08 software and data integrity failures'],
+                'A09': ['A09 security logging and monitoring failures'],
+                'A10': ['A10 server-side request forgery'], 'database safety': ['database safety'],
+                'data scope': [f'data-scope class {number}: {text}' for number, text in (
+                    (1, 'scope taken from the request'), (2, 'unscoped read'),
+                    (3, 'update keyed on a business field'), (4, 'insert with no scope stamp'),
+                    (5, 'row policy as the only control'), (6, 'scope lost on a background job'),
+                    (7, 'forbidden where not found belongs'))]},
+            'code': {
+                '1': ['repo written rule'], '3': ['correctness'], '4': ['resources'], '5': ['performance'],
+                '6': ['types and contracts'],
+                '7': ['missing test', 'duplicate test', 'deleted test with no cover'],
+                '8': ['second copy of an owned seam'], '9': ['design smell'], '10': ['new dependency'],
+                '11': ['suppressed linter or type error'],
+                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']}}
+        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json')):
+            with self.subTest(lens=lens):
+                mapped = set(class_map[lens])
+                self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')
+                planted = {item.get('class') for item in self.spec(path)['defects']}
+                wanted = {name for names in class_map[lens].values() for name in names}
+                self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
 
     def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')

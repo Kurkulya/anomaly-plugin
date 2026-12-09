@@ -1,0 +1,2 @@
+- D-1: The rate is the constant `RATE` in `src/rates.py`; no other file holds it. Why: one place to change. Source: user, 2026-12-09
+- D-2: The test files of the sample are the files under `checks/`; each names the source file it checks. Why: a change to a source file must update the check that names it. Source: user, 2026-12-09

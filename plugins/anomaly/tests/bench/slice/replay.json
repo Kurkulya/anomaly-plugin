@@ -1,0 +1,19 @@
+{
+  "source": "<SOURCE>",
+  "start": "<START_COMMIT>",
+  "unit": "rates-sample",
+  "stories": ["<SAMPLE>/stories.md", "<SAMPLE>/decisions.md"],
+  "snapshot": "<SNAPSHOT_A>",
+  "snapshot_commit": "<COMMIT_A>",
+  "snapshot_b": "<SNAPSHOT_B>",
+  "snapshot_commit_b": "<COMMIT_B>",
+  "spike_usd": <SPIKE_USD>,
+  "spike_minutes": <SPIKE_MINUTES>,
+  "spike_flag_limits_login": <SPIKE_LIMITS_LOGIN>,
+  "home": "<HOME>",
+  "prompt": "Run /anomaly:slice rates-sample. The numbered list of tickets is approved as you draft it: write the tickets now and ask no question.",
+  "max_budget_usd": 5,
+  "hidden_tests": ["hidden/check_touches.py"],
+  "test_commit": "<TEST_COMMIT>",
+  "test_command": ["<PYTHON>", "-m", "unittest", "hidden/check_touches.py"]
+}

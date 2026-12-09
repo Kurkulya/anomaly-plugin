@@ -15,15 +15,14 @@ Revisit: when a second host gets a headless runner, when the history must be sha
 - Headless start: the run uses the runner in `plugins/anomaly/anomaly_loop/hosts/claude/replay.py`, the one `bench replay` already uses. The runner gains `--agent <name>` and a setting that turns the installed plugin off, so the run uses only the plugin folder it was given. Only the `claude` host has a runner; another host prints that it has no headless runner.
 - Plugin folder: the run uses the folder the CLI itself runs from. `--plugin <dir>` overrides it, and a user's own agent is run this way. Each row records which copy ran: the plugin version, the git sha (or none) and a flag for uncommitted changes.
 - History: one row per run, in `bench-runs.jsonl` in the anomaly home (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`). The row keys are listed in the Bench run section of [docs/reference.md](../reference.md); this ADR does not copy them. A capped run has null scores.
-- Caps: every run has a dollar cap and a wall-time limit, and both can be overridden. The defaults come from the last uncapped measured run of the same set and agent, times `REPLAY_CAP_FACTOR` (`plugins/anomaly/anomaly_loop/bench.py`), as the A/B replay does. A run that either limit ends is recorded as capped. A first run has no measured run, so it needs both flags.
+- Caps: every run has a dollar cap and a wall-time limit, and both can be overridden. The defaults come from the first uncapped row with a price of the same set, agent and model in the history (`job_plan` in `plugins/anomaly/anomaly_loop/bench_run.py`), times `REPLAY_CAP_FACTOR` (`plugins/anomaly/anomaly_loop/bench.py`), as the A/B replay does. A run that either limit ends is recorded as capped. A first run of a set, agent and model has no such row, so it needs both flags.
 - Model source: the default model of a run is the agent's role value from the `models` port. It is read with `ports.profile_models` (`plugins/anomaly/anomaly_loop/ports.py`), which reads the home profile and no repo layer. The weekly stale check reads it the same way. `--model` still overrides it.
 
 ## Exception to ADR-0027
 
-[ADR-0027](0027-repo-override-file-sets-port-adapters.md) lets a repo override file set `models`, and every command resolves the ports through the folder it runs in. That still holds everywhere else. Bench run and the stale check are the exception, for three reasons:
+[ADR-0027](0027-repo-override-file-sets-port-adapters.md) lets a repo override file set `models`, and every command resolves the ports through the folder it runs in. That still holds everywhere else. Bench run and the stale check are the exception, for two reasons:
 
 - A row says "this model scored this much". If the model came from the folder the run started in, two runs of one set could use two models by accident, and the compare would mix them.
-- The nudge hook has no repo to read: it has no repo.
 - The stale check compares the current model with the last row's model. If it read a repo override, it would print a false "model changed" line whenever the folder differs from the one that made the row.
 
 ADR-0027 is not edited. A reader of the `models` key in ADR-0027 should read this ADR for these two callers.
@@ -35,14 +34,14 @@ ADR-0027 is not edited. A reader of the `models` key in ADR-0027 should read thi
 - The history is durable, because it lives in the home and not in the data folder, which is a cache ([ADR-0070](0070-one-data-folder-without-claude-plugin-data.md)). `fixture_sha` in the row stops a compare between two versions of one fixture.
 - Cost: the history is per machine. Rows from another machine are not seen, and a compare uses only the rows of the home it runs in.
 - Cost: the cap defaults come from one measured run per set, so a larger change to an agent can hit a cap and read as a failure (D-18 of the bench run decisions). The user can override both limits.
-- Cost: a first run of a set and agent needs both flags, which is one manual step.
+- Cost: a first run of a set, agent and model needs both flags, which is one manual step.
 - Cost: a repo that sets a model in its override file does not change the bench run model. The user passes `--model` for that.
 - The dollar flag may not limit a subscription login (comment in `bench.py`), so the wall-time limit is what stops those runs.
 
 ## Alternatives rejected
 
 - Run the agent as an in-session subagent: it had only Read on 2026-10-10, so it could not use its real tools.
-- Read the model through the repo override layer, as ADR-0027 does elsewhere: a row would depend on the folder the run starts from, the nudge hook has no repo, and the stale check would report false "model changed" lines.
+- Read the model through the repo override layer, as ADR-0027 does elsewhere: a row would depend on the folder the run starts from, and the stale check would report false "model changed" lines.
 
 ## Accepted risks
 

@@ -693,6 +693,17 @@ class RepairEdgesTest(BackfillCase):
         self.home.mkdir(parents=True, exist_ok=True)
         (self.home / constants.WORK_UNITS_FILE).write_bytes(text.encode('utf-8'))
 
+    def test_a_row_whose_holding_transcript_stem_is_no_valid_session_id_is_not_moved_and_cannot_be_mapped(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))], sid='bad session')
+        self.session([call(ts(2), 'c-2', worklog_add(session='rand-b'))])
+        self.rows_file((self.ROW % 'rand-a') + (self.ROW % 'rand-b'))
+        code, out, err = self.repair()
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('2 work-unit rows under unknown session ids; 1 can be mapped, 1 cannot be mapped', out)
+        self.repair('--write')
+        moved = [json.loads(line)['session'] for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
+        self.assertEqual(moved, ['rand-a', SID])
+
     def test_a_write_that_finds_the_lock_held_says_so_exits_0_and_changes_no_file(self):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
         self.rows_file(self.ROW % 'rand-a')

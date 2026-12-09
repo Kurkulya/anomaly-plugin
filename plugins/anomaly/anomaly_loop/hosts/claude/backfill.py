@@ -1067,7 +1067,12 @@ def repair_plan(sessions, home):
         if isinstance(session, str) and session not in known:
             unknown += 1
             if len(holders.get(session, ())) == 1:
-                moves[index] = next(iter(holders[session]))
+                target = next(iter(holders[session]))
+                try:
+                    privacy.check_identifier('backfill', 'session', target)
+                except RecordError:
+                    continue   # a transcript file stem that is no valid session id cannot be mapped to
+                moves[index] = target
     return text, pieces, moves, unknown
 
 

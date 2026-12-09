@@ -359,7 +359,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:358`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:359`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -1023,12 +1023,16 @@ In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
 `nudge-week` in the data folder the first time it runs, even when there was nothing to say.
+After the weekly line it adds `bench stale: <agent> (agent file changed|model changed|agent file and model changed) since <date>; run anomaly bench run`, one line per agent of the plugin folder (`--plugin-root`), sorted by agent name,
+when the hash of the agent file differs from the `agent_sha` of the agent's last row in the bench history in home (the file `BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`), or the agent's `models` role value differs from that row's `model` word or `effort` word (null when none).
+The check reads only the rows whose `host` is the nudge's host (a row of another host does not count) and takes the `models` value from the home profile alone, with no repo override layer. The last row of an agent is the row of its latest call (by call time, across all sets) that has no capped or crashed row; `<date>` is that call's day. A row with no `agent_sha`, an agent with no row and an agent with no file in the plugin folder give no line. Rows carry no plugin path, so the rows of a `bench run --plugin <dir>` run, or of another copy of the plugin, count too and can show a stale line. These lines show outside the score gate and
+at most once per ISO week, and claim their own week marker (the file `BENCH_STALE_MARKER_FILE` in `constants.py`) in the data folder, only when they print a line, so a quiet start does not hide an agent change made later in the week; a start in a week already marked reads no history. A history file that cannot be read gives no line.
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
 ([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L750));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L768), which the nudge calls in its own `try` ([`nudge.py:151`](../plugins/anomaly/anomaly_loop/nudge.py#L151)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L768), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -1048,7 +1052,7 @@ nothing prints. The same or a newer last seen version prints nothing, and a newe
 that cannot be written still prints the notice. A host with no hooks prints no notice and saves no marker.
 It uses no model: `nudge` delegates formatting to `host.hooks.session_start(line, stdin_text)` when
 the active host defines `hooks` (`hosts/claude/hooks.py`). On `claude`, it emits a single JSON object
-combining `systemMessage` (the backfill line, the upgrade notice, then the weekly line, each present one space apart; shown to you and not added to the model's
+combining `systemMessage` (the backfill line, the upgrade notice, the weekly line, then the `bench stale` lines, each present one space apart; shown to you and not added to the model's
 context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <session_id>"` when hook
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and

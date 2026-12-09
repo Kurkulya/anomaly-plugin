@@ -1,8 +1,8 @@
 """`ports`: the one injection point of the pipeline (ADR-0007). It resolves the profile and the repo
 layer into the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR budget.
 
-resolve() returns that structure and render() turns it into lines; other commands call resolve(),
-port() and command(), never the printer. resolve() reads the profile and the repo layer's git facts
+resolve() returns that structure and render() turns it into lines; other commands call resolve(), port(),
+command() and profile_models(), never the printer. resolve() reads the profile and the repo layer's git facts
 and override file; the repository files only when a command is asked for, so a broken repository
 file cannot break a caller that needs only ports or risk patterns.
 Precedence: repo layer > profile adapters > core defaults; the profile holds no commands, and the
@@ -516,3 +516,13 @@ def run_ports(args, environ):
     for line in shown:
         print(line)
     return 0
+
+
+def profile_models(home, host_name):
+    """The model role values of `host_name` from the profile in `home` alone, as a role-to-value mapping: no
+    repository layer is read (resolve() adds it); a bad models value resolves as its host default."""
+    values, origins = merged(profile.load_profile(home).values, repolayer.RepoLayer(
+        root=Path(), name='', name_source='', override_path=Path(), override_found=False, app={}, risk_patterns=()),
+        host_name=host_name)
+    return {role: setting.value
+            for role, setting in resolve_models(values, origins, host=hosts.get_host(host_name))[0].items()}

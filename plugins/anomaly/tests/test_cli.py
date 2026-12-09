@@ -948,7 +948,8 @@ class PlanningDocsTest(unittest.TestCase):
                         r'(?i)if the host can detach a started session'):
             with self.subTest(ac='AC-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
-        for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b'):
+        for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b',
+                        r'(?i)\bno lookup by title\b'):
             with self.subTest(ac='T-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
@@ -1385,6 +1386,11 @@ class SpecifySkillTest(unittest.TestCase):
         calls_it_slash_only = [s for para in rule_sentences(reference) for s in re.split(r'(?<=[.;])\s+', para)
                                if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'anomaly:(?:specify|slice)\b', s)]
         self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls specify or slice slash-only')
+        setup_path = self.ROOT / 'docs' / 'setup.md'
+        setup = setup_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
+        typed_by_hand = [s for para in rule_sentences(setup) for s in re.split(r'(?<=[.;])\s+', para)
+                         if re.search(r'\bexcept\b', s) and re.search(r'\b(?:specify|slice)\b', s)]
+        self.assertEqual(typed_by_hand, [], 'docs/setup.md still says specify or slice is started by typing it')
         install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
         listed = [s for s in re.split(r'(?<=[.;])\s+', rule_sentences(install)[0]) if re.search(r'\blisted\b', s, re.IGNORECASE)]
         assert_one_sentence(self, listed, [r'\banomaly:specify\b', r'\banomaly:slice\b'],

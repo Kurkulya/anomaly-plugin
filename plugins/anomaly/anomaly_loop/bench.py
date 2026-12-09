@@ -979,7 +979,7 @@ def replay_result(a_runs, b_runs):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot')
+                                                'frozen tickets headless under a plugin snapshot, or run one plugin set headless')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '

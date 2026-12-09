@@ -27,7 +27,7 @@ A session counts once per anomaly and once per lens: a second sighting from the 
 skipped, and a later lens record of the session replaces its line when none of accepted, rejected,
 revised and serious is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
 counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch,
-unless `observe apply --lower` is given: then a record with one smaller count replaces the line.
+unless `observe apply --lower` is given: then a record with a smaller count (others may be larger) replaces the line.
 
 Free text (sighting, summary, fix, target, scope) is the writer's own process wording: one short
 line that privacy.privacy_problems finds nothing in. Repository, session and lens names are
@@ -439,7 +439,7 @@ def run_apply(args, environ):
         if checked:   # probe every target before the first write (D-3)
             denied.require_writable(batch_paths(home, checked))
     except OSError as error:
-        if source == '-':   # standard input leaves no file to run later: the error stands
+        if source == '-' or args.lower:   # no file to run later, or a replay without --lower would lose the lowering: the error stands
             raise
         denied.saved_later(error, denied.SAVED_OBSERVE_BATCH, [os.path.abspath(source)])
         return 0

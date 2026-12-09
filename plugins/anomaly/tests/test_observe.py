@@ -687,6 +687,15 @@ class DeniedApplyTest(ObserveCase):
         self.assertEqual(self.saved_lines(out), [])
         self.assertEqual(self.written(), [])
 
+    def test_a_denied_home_with_lower_exits_2_and_saves_nothing_for_later(self):
+        """Audit 2026-12 ticket 09: backfill replays a saved batch without --lower, so the lowering would be lost."""
+        with denied_writes(self.home):
+            code, out, err = self.apply(lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)], lower=True)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+        self.assertEqual(self.written(), [])
+
     def test_the_saved_later_line_names_the_resolved_path_of_a_bare_file_name(self):
         """AC-4: a bare name found in the data folder is printed as that folder's path."""
         write_batch(self.batch_path, sightings=[observed()])

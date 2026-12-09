@@ -2920,7 +2920,7 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_review_step_10_passes_lower_only_after_the_counts_were_stored_again_lower_for_a_finding_judged_wrong(self):
         """Audit 2026-12 ticket 09, AC-25 (D-41)."""
         self.one(self.sentences('skills/review/SKILL.md'),
-                 [r'--lower', r'stored again', r'\blower\b', r'judged wrong', r'\bonly\b'],
+                 [r'--lower', r'stored again', r'again, lower', r'judged wrong', r'\bonly\b'],
                  'no review sentence passes --lower only after the counts were stored again, lower, for a finding judged wrong')
 
 

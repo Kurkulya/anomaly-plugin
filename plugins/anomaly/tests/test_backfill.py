@@ -678,7 +678,8 @@ class RepairSessionsTest(BackfillCase):
         code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
         prefix, separator, backup = out.strip().partition('; backup: ')
-        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session', '; backup: '))
+        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session '
+                                                '(delete the backup once the repair looks right)', '; backup: '))
         self.assertEqual(Path(backup).read_bytes(), work_units.encode('utf-8'))
         moved = [json.loads(line) for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
         self.assertEqual([item['session'] for item in moved],
@@ -770,10 +771,30 @@ class RepairEdgesTest(BackfillCase):
         with mock.patch.object(backfill, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session; backup: '), out)
+        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session (delete the backup once the repair looks right); backup: '), out)
         self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
         backup = Path(out.strip().partition('; backup: ')[2])
         self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)
+
+    def test_a_row_appended_after_the_plan_is_made_again_stops_the_write_with_exit_2_and_changes_nothing_else(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        self.rows_file(self.ROW % 'rand-a')
+        real, appended = backfill.repair_plan, []
+
+        def plan_then_append(sessions, home):
+            plan = real(sessions, home)
+            if len(appended) < 2:   # the first append makes the run plan again, the second comes after that plan
+                appended.append(True)
+                with open(self.home / constants.WORK_UNITS_FILE, 'a', encoding='utf-8', newline='') as handle:
+                    handle.write(self.ROW % f'rand-late-{len(appended)}')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('changed while the repair ran', err)
+        self.assertEqual([row['session'] for row in self.rows()], ['rand-a', 'rand-late-1', 'rand-late-2'])
+        self.assertEqual(sorted(self.home_files()), [constants.WORK_UNITS_FILE])
 
     def test_a_file_that_loses_its_mappable_rows_while_the_run_works_has_nothing_to_repair_and_no_backup(self):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])

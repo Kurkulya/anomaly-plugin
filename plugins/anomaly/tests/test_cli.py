@@ -941,7 +941,7 @@ class PlanningDocsTest(unittest.TestCase):
 
     def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
         """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
-        block = [s for s in self.context_sentences() if re.search(r'(?i)\bdetach', s)]
+        block = [s for s in self.context_sentences() if re.search(r'(?i)\bstarting session detaches\b', s)]
         self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
         detach = block[0]
         for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',

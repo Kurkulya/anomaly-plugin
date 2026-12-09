@@ -26,7 +26,7 @@ id must not look like an empty review). The tally is never rewritten, so summing
 same batch after the same lines; a new line of a new review gives larger totals, and a second line of
 a review already in the tally replaces that review's earlier line in the sum, so the totals can also
 shrink. observe writes nothing for the same totals, replaces the session's line with larger ones, and
-refuses a batch with a smaller one.
+refuses a batch with a smaller one unless `--lower` is passed.
 
 Session and lens names are single tokens (privacy.check_identifier, ADR-0003). The session also names
 the batch file, so it holds no ":" either (privacy.check_file_token), in `add` as in `sum`. A lens is

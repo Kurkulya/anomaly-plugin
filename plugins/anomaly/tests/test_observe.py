@@ -25,9 +25,10 @@ class ObserveCase(unittest.TestCase):
         self.home = self.root / 'home'
         self.batch_path = self.root / 'data' / 'batch.json'
 
-    def apply(self, *sightings, now=NOW, **batch):
+    def apply(self, *sightings, now=NOW, lower=False, **batch):
         write_batch(self.batch_path, sightings=list(sightings), **batch)
-        return run_cli('observe', 'apply', '--home', str(self.home), '--file', str(self.batch_path), now=now)
+        flags = ['--lower'] if lower else []
+        return run_cli('observe', 'apply', '--home', str(self.home), '--file', str(self.batch_path), *flags, now=now)
 
     def anomaly(self, signature='slow-check'):
         return records.read_anomaly(records.anomaly_path(self.home, signature))
@@ -319,6 +320,37 @@ class LensTest(ObserveCase):
                 self.assertEqual((self.home / 'lenses.jsonl').read_bytes(), lenses_before)
                 self.assertEqual((self.home / 'INDEX.md').read_bytes(), index_before)
                 self.assertFalse(records.anomaly_path(self.home, 'slow-check').exists())
+
+    def test_lower_replaces_the_session_line_in_place_for_a_smaller_record_and_for_a_mix_of_smaller_and_larger(self):
+        """AC-23 (D-41, Amended 2026-12-08): one smaller count is lowering, also beside a larger one."""
+        damaged = 'not json'
+        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=2, revised=1)
+        for change, shown in ((dict(accepted=2), '(accepted 2, rejected 2, revised 1)'),
+                              (dict(accepted=5, rejected=1), '(accepted 5, rejected 1, revised 1)')):
+            with self.subTest(change=change):
+                shutil.rmtree(self.home, ignore_errors=True)
+                self.apply(lenses=[stored, dict(session=OTHER_SID, lens='reviewer-a', accepted=2, rejected=0)])
+                path = self.home / 'lenses.jsonl'
+                first, other = path.read_bytes().decode('utf-8').split('\n')[:2]
+                write_text(path, '\n'.join([first, damaged, other]) + '\n')
+                code, out, err = self.apply(lenses=[{**stored, **change}], lower=True)
+                self.assertEqual((code, err), (0, ''), out)
+                lines = path.read_bytes().decode('utf-8').split('\n')
+                self.assertEqual(lines[1:], [damaged, other, ''])
+                self.assertEqual(json.loads(lines[0]), dict(session_id=SID, date=TODAY, lens='reviewer-a',
+                                                            **{key: value for key, value in {**stored, **change}.items()
+                                                               if key not in ('session', 'lens')}))
+                self.assertIn(f'lens: reviewer-a lowered to {shown}', out.splitlines())
+
+    def test_an_equal_record_for_a_logged_lens_is_skipped_without_lower(self):
+        """AC-24: the line names the lens; the stored line stays as it is."""
+        stored = dict(session=SID, lens='reviewer-a', accepted=3, rejected=1, revised=1)
+        self.apply(lenses=[stored])
+        before = (self.home / 'lenses.jsonl').read_bytes()
+        code, out, err = self.apply(lenses=[stored])
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertIn('skipped: lens reviewer-a already logged for this session', out.splitlines())
+        self.assertEqual((self.home / 'lenses.jsonl').read_bytes(), before)
 
     def test_a_logged_lens_with_no_decisions_is_still_skipped_not_refused_as_smaller(self):
         """AC-5: the zero-count skip comes first, so 0 and 0 under a stored 3 and 1 is a skip."""
@@ -650,6 +682,15 @@ class DeniedApplyTest(ObserveCase):
         text = json.dumps(dict(sightings=[observed()]))
         with mock.patch('sys.stdin', io.TextIOWrapper(io.BytesIO(text.encode()))), denied_writes(self.home):
             code, out, err = run_cli('observe', 'apply', '--home', str(self.home), '--file', '-', now=NOW)
+        self.assertEqual(code, 2, (out, err))
+        self.assertTrue(err.startswith('anomaly: '), err)
+        self.assertEqual(self.saved_lines(out), [])
+        self.assertEqual(self.written(), [])
+
+    def test_a_denied_home_with_lower_exits_2_and_saves_nothing_for_later(self):
+        """Audit 2026-12 ticket 09: backfill replays a saved batch without --lower, so the lowering would be lost."""
+        with denied_writes(self.home):
+            code, out, err = self.apply(lenses=[dict(session=SID, lens='reviewer-a', accepted=1, rejected=0)], lower=True)
         self.assertEqual(code, 2, (out, err))
         self.assertTrue(err.startswith('anomaly: '), err)
         self.assertEqual(self.saved_lines(out), [])

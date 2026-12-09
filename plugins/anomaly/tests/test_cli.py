@@ -1389,7 +1389,7 @@ class SpecifySkillTest(unittest.TestCase):
         setup_path = self.ROOT / 'docs' / 'setup.md'
         setup = setup_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
         typed_by_hand = [s for para in rule_sentences(setup) for s in re.split(r'(?<=[.;])\s+', para)
-                         if re.search(r'\bexcept\b', s) and re.search(r'\b(?:specify|slice)\b', s)]
+                         if re.search(r'\b(?:except|typing|typed|slash-only)\b', s) and re.search(r'\b(?:specify|slice)\b', s)]
         self.assertEqual(typed_by_hand, [], 'docs/setup.md still says specify or slice is started by typing it')
         install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
         listed = [s for s in re.split(r'(?<=[.;])\s+', rule_sentences(install)[0]) if re.search(r'\blisted\b', s, re.IGNORECASE)]

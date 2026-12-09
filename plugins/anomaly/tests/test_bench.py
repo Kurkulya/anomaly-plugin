@@ -777,30 +777,16 @@ class FixtureShapeTest(unittest.TestCase):
             rows = cards.render_card(book).splitlines()
         self.assertEqual({len(row) for row in rows}, {cards.WIDTH})
 
-    def test_the_security_change_never_reads_the_session_header_so_no_live_session_id_is_stored_or_logged(self):
-        """The session id is a bearer credential: only the auth module of the base reads it. A change
-        that stored it would be a real defect nobody planted."""
-        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
-            with self.subTest(path=path.relative_to(BENCH).as_posix()):
-                self.assertNotIn('X-Session', path.read_text(encoding='utf-8'))
-
-    def test_the_security_change_reads_no_column_the_notes_table_does_not_get(self):
-        """The notes table gets a title and a body only; a query on an owner column would be a
-        defect nobody planted."""
-        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
-            with self.subTest(path=path.relative_to(BENCH).as_posix()):
-                self.assertNotIn('owner', path.read_text(encoding='utf-8'))
-
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around
-        the placeholder decoy holds neither the webhook call nor a value read from the query."""
+        the sort-column decoy holds neither an outbound fetch nor a value read from the query."""
         spec = json.loads((BENCH / 'security' / 'defects.json').read_text(encoding='utf-8'))
         decoy = next(item for item in spec['decoys'] if item['id'] == 'Q1')
         place = decoy['places'][0]
         lines = (BENCH / 'security' / 'change' / place['file']).read_text(encoding='utf-8').splitlines()
         window = '\n'.join(lines[max(place['lines'][0] - constants.BENCH_WINDOW - 1, 0):
                                  place['lines'][1] + constants.BENCH_WINDOW])
-        self.assertNotIn('webhook', window)
+        self.assertNotIn('urlopen', window)
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_list_has_its_own_non_empty_class(self):

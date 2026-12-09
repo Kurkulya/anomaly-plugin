@@ -1011,7 +1011,7 @@ def rebuild(args, environ, home, lines):
 
 # ---------- the repair of rows stored under a random session id (ADR-0081) ----------
 
-BOM = '﻿'   # a byte order mark that leads a work-units file is kept in front of its first line
+BOM = '\ufeff'   # a byte order mark that leads a work-units file is kept in front of its first line
 
 
 def called_session_ids(path):
@@ -1074,13 +1074,20 @@ def repair_backup_path(home, now):
 def write_repair(home, sessions, plan, now, lines):
     """Write the backup copy of the work-units file, then the file with the `session` of each mappable row set (every
     other line byte for byte), then commit it in one commit; a commit failure goes to `lines` as an `err` line.
-    `plan` is repair_plan's answer. `worklog add` does not take the lock, so the file is read again just before the
-    write and the plan is made again when its text changed. Returns (backup path, number of rows moved)."""
+    `plan` is repair_plan's answer. `worklog add` does not take the lock, so the file is read again after the backup
+    is written and the plan is made again when its text changed: the backup then holds the text that is replaced, and
+    when no row is left to move the backup is removed and nothing else is written. A row appended in the short time
+    between that read and the write is lost. Returns (backup path, number of rows moved); (None, 0) when nothing was
+    written."""
     text, pieces, moves, _ = plan
-    if work_units_text(home) != text:
-        text, pieces, moves, _ = repair_plan(sessions, home)
     backup = repair_backup_path(home, now)
     files.write_text(backup, text)
+    if work_units_text(home) != text:
+        text, pieces, moves, _ = repair_plan(sessions, home)
+        if not moves:
+            backup.unlink()
+            return None, 0
+        files.write_text(backup, text)
     for index, session in moves.items():
         bom = BOM if pieces[index].startswith(BOM) else ''
         pieces[index] = bom + files.dump({**json.loads(pieces[index].removeprefix(BOM)), 'session': session})
@@ -1116,5 +1123,8 @@ def run_repair(args, environ, lines):
             note(lines, 'out', 'repair: nothing to repair')
             return 0
         backup, moved = write_repair(home, sessions, plan, args.now, lines)
+    if not moved:
+        note(lines, 'out', 'repair: nothing to repair')
+        return 0
     note(lines, 'out', f'repair: {moved} work-unit rows moved to their session; backup: {backup}')
     return 0

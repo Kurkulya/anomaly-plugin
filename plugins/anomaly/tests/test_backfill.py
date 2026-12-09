@@ -708,12 +708,12 @@ class RepairEdgesTest(BackfillCase):
 
     def test_a_row_led_by_a_byte_order_mark_is_moved_and_keeps_its_mark_and_the_backup_is_named_by_the_clock(self):
         self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
-        text = '﻿' + self.ROW % 'rand-a'
+        text = '\ufeff' + self.ROW % 'rand-a'
         self.rows_file(text)
         code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
         written = (self.home / constants.WORK_UNITS_FILE).read_bytes()
-        self.assertTrue(written.startswith('﻿'.encode('utf-8')))
+        self.assertTrue(written.startswith('\ufeff'.encode('utf-8')))
         self.assertEqual(json.loads(written.decode('utf-8-sig'))['session'], SID)
         backup = Path(out.strip().partition('; backup: ')[2])
         self.assertEqual(backup.name, f'{constants.WORK_UNITS_FILE}.20260901-000000.bak')
@@ -740,6 +740,28 @@ class RepairEdgesTest(BackfillCase):
         self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
         backup = Path(out.strip().partition('; backup: ')[2])
         self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)
+
+    def test_a_file_that_loses_its_mappable_rows_while_the_run_works_has_nothing_to_repair_and_no_backup(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, self.ROW % 'rand-a')
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE], 'chore: start', datetime(2026, 10, 1).date())
+        head = repo.git('rev-parse', 'HEAD')
+        real, rewritten = backfill.repair_plan, []
+
+        def plan_then_rewrite(sessions, home):
+            plan = real(sessions, home)
+            if not rewritten:
+                rewritten.append(True)
+                (self.home / constants.WORK_UNITS_FILE).write_text(self.ROW % 'rand-none', encoding='utf-8', newline='')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_rewrite):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.endswith('.bak')], [])
+        self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
 
 
 class LockTest(BackfillCase):

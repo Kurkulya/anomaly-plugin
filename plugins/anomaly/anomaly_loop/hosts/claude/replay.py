@@ -66,10 +66,12 @@ class ClaudeReplayRunner:
         agent: str | None = None,
         plugin_off: bool = False,
         model: str | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
         """Run `claude -p` once in `scratch` and return pure result metadata without stdout/exit. `agent` adds
-        `--agent`, `model` adds `--model`, and `plugin_off` adds `--settings` that turns the installed plugin off
-        (`INSTALLED_PLUGINS`); with none of them the command is the one `bench replay` has always built."""
+        `--agent`, `model` adds `--model`, `effort` adds `--effort`, and `plugin_off` adds `--settings` that turns
+        the installed plugin off (`INSTALLED_PLUGINS`); with none of them the command is the one `bench replay`
+        has always built."""
         if run_limited is None:
             from ...bench import run_limited as default_run_limited
             run_limited = default_run_limited
@@ -89,6 +91,8 @@ class ClaudeReplayRunner:
             command += ['--agent', agent]
         if model is not None:
             command += ['--model', model]
+        if effort is not None:
+            command += ['--effort', effort]
         if plugin_off:
             command += ['--settings', json.dumps({'enabledPlugins': {name: False for name in INSTALLED_PLUGINS}})]
         env = build_env(home)

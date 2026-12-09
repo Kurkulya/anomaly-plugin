@@ -177,8 +177,9 @@ def register(commands, common):
 
 def review_mark(feature, ticket=None, mode=None, of=None):
     """The review a lens line belongs to (ADR-0082): `<feature>#<ticket>` with a ticket, else `<feature>:<mode>`, where a
-    `delta` mode takes its `of` value (spec, tickets, cumulative or combined) as the mode; None when there is no ticket and no
-    mode, or a delta mode without `of`. The one owner of the mark; `review close`, `build close` and `backfill` call it."""
+    `delta` mode takes its `of` value (spec, tickets, cumulative or combined) as the mode; None when there is no ticket
+    and no mode, or a delta mode without `of`. The one owner of the mark; `review close`, `build close` and
+    `backfill` call it."""
     if ticket is not None:
         return f'{feature}#{ticket}'
     mode = of if mode == 'delta' else mode

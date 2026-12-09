@@ -2353,7 +2353,9 @@ and writes one row per run to the **bench history**, `bench-runs.jsonl` in the a
 does the hand-run steps above: the scratch repository, the prompt, the run and the score. It
 needs the headless runner of the host; for a host with none, it stops with exit 2 and you run the
 set by hand. With no set, no `--all` and no `--fixture`, it
-prints the set names and exits 0, and starts nothing.
+prints the set names and exits 0, and starts nothing. The prompt of a `rules`, `spec` or `tickets`
+run names the mode doc of the `review` skill as an absolute path in the plugin folder
+(`MODE_DOCS` in [`bench_run.py`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 
 Flags:
 

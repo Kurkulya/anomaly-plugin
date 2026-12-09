@@ -817,7 +817,8 @@ class FixtureShapeTest(unittest.TestCase):
 
     def test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted(self):
         """D-9: the agent files and the fixtures keep step. A key of an agent file that the map lacks fails
-        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13).
+        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13); a
+        planted `class` the map lacks fails, and so does a map key that no agent check has.
         Check 2 of agents/code.md and the secrets line of agents/security.md are named exclusions."""
         security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
         code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
@@ -855,6 +856,8 @@ class FixtureShapeTest(unittest.TestCase):
                 planted = {item.get('class') for item in self.spec(path)['defects']}
                 wanted = {name for names in class_map[lens].values() for name in names}
                 self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
+                self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
+                self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
 
     def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')

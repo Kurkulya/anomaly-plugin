@@ -759,7 +759,7 @@ in the data folder (from its `--item` or model-pick arguments, each `call` id on
 
 `backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
 session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
-`--write` without `--repair-sessions` is a usage error (exit 2). It prints one line, on standard output:
+`--write` without `--repair-sessions` is a usage error (exit 2). It prints one line, on standard output (when the commit of the rewritten file fails, it also prints the line `commit: failed (<error>); the files are written` from `observe.commit_home` on standard error):
 
 - the dry run: `repair: <N> work-unit rows under unknown session ids; <M> can be mapped, <K> cannot be mapped (dry run, nothing written)`;
 - with `--write`: `repair: <M> work-unit rows moved to their session; backup: <path>`;
@@ -2088,7 +2088,7 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
   - How to review: the line `Review the commits one at a time, in order:`, then one
     `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that
     is not on the base, oldest first (`mr.review_subjects`). The base is the local ref `origin/<repo base>`
-    when it exists (no fetch), else the repo base. No commit id is printed. It is left out when there
+    when it exists (no fetch), else the repo base. The line adds no commit id of its own. It is left out when there
     is no such commit. When neither names a commit, the body is an error naming How to review and the base.
 - `--draft` writes a two-line body: the Why, then `Work in progress`. With no Why, the draft is the one
   line `Work in progress`. It reads no merge commit. It works for an ad-hoc ticket too.
@@ -2967,7 +2967,7 @@ each close and sums after the close when its caller said "last review: yes".
   harmless, and the file may be deleted when no session is waiting for its sum.
 - `--review <mark>` stores the review a line belongs to as `review`; without it the line carries no
   mark. The mark's shape is owned by `review_mark` in
-  [`lens.py`](../plugins/anomaly/anomaly_loop/lens.py); `review close` and `build close` pass it.
+  [`lens.py`](../plugins/anomaly/anomaly_loop/lens.py); `review close` and `build close` pass it when `lens.review_mark` gives one (a `--ticket`, or for `review close` a `--mode`).
 - `lens tally sum` adds up the runs of one session per lens (in the order the lenses first
   appeared), taking of the lines of one lens with the same `review` mark only the last (a line with
   no mark is always kept), and writes `{"lenses": [{"session", "lens", "accepted", "rejected"}, ...]}`, plus
@@ -3159,7 +3159,7 @@ a command line that holds a character a person could not paste safely. The line 
 `calibrate` action but `plan` and `usage`) first probes the folder of every target (`preflight`'s
 write probe, and `os.access` for a target that already exists); when one is denied it writes nothing and prints the line.
 
-The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
+The record commands `worklog add`, `lens tally add`, `lens tally sum` and `observe apply` (except with `--file -` or `--lower`, below) do a **calm write** instead ([ADR-0076](adr/0076-a-denied-record-write-prints-a-saved-later-line.md); `denied.saved_later` in `denied.py` owns the line): they check the record first, and when the sandbox denies the write they print one `saved later: <kind> <record>` line per record and exit 0. The kinds, with what follows them:
 
 | Command | The line |
 | --- | --- |
@@ -3168,7 +3168,7 @@ The record commands `worklog add`, `lens tally add`, `lens tally sum` and `obser
 | `lens tally sum` | `saved later: lens sum <session>`, the session as it is; no batch path is printed, so no `observe apply` follows |
 | `observe apply` | `saved later: observe batch <absolute path of the batch file>`, made absolute without following symlinks |
 
-A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later. An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
+A saved-later line is no failure, and the command is never run again outside the sandbox: `backfill` rebuilds the record from the transcript at the next session start (see backfill). A non-denial errno keeps `anomaly: [Errno N]` and exit 2 in every caller, `assess` and `calibrate` included (`denied.require_writable` and `saved_later` raise it again); so does `observe apply --file -`, which leaves no file to run later, and so does `observe apply --lower`, because a replay of the saved batch without `--lower` would lose the lowering (`run_apply` in [`observe.py`](../plugins/anomaly/anomaly_loop/observe.py)). An `observe apply` write that is denied after the probe passed also keeps `anomaly: [Errno N]` and exit 2, and the Errno rule of backfill completes the batch. `measure` prints `measure: skipped, home is read-only; the session-start hook measures` and exits 0 when the probe of its files or its lock is denied, and nothing with `--quiet` ([`metrics.py:299`](../plugins/anomaly/anomaly_loop/metrics.py#L299)).
 
 ## Bundle commands
 
@@ -3177,7 +3177,7 @@ anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
 anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
 anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
-anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--of <spec|tickets|cumulative|combined>] [--repo <dir>]
+anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--of <review>] [--repo <dir>]
 ```
 
 `build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
@@ -3191,7 +3191,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item and the `--review` mark (from `lens.review_mark`), only when `--item` is given |
+| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -3201,7 +3201,7 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
 run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`
-(`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to, and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
+(`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
 
 ## Command line
 

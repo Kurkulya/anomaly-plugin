@@ -1086,7 +1086,8 @@ def write_repair(home, sessions, plan, now, lines):
     is written and the plan is made again when its text changed: the backup then holds the text that is replaced, and
     when no row is left to move the backup is removed and nothing else is written. The file is read once more right
     before the write: when its text differs from the text the rows are set in, the backup is removed, nothing is
-    written and a RecordError says so, so a row appended meanwhile is never lost. Returns (backup path, number of rows
+    written and a RecordError says so: a row appended before that last read is never lost, but one appended between
+    it and the rename of files.write_text still is. Returns (backup path, number of rows
     moved); (None, 0) when nothing was written."""
     text, pieces, moves, _ = plan
     backup = repair_backup_path(home, now)

@@ -755,7 +755,7 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1000`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1000)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1003)) and shows the failed line, so those rows are never shown as saved.
+in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1005`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1005)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1008)) and shows the failed line, so those rows are never shown as saved.
 
 `backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
 session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
@@ -764,6 +764,10 @@ session whose transcript holds the call with that `--session`. It is a dry run u
 - the dry run: `repair: <N> work-unit rows under unknown session ids; <M> can be mapped, <K> cannot be mapped (dry run, nothing written)`;
 - with `--write`: `repair: <M> work-unit rows moved to their session (delete the backup once the repair looks right); backup: <path>`;
 - when no row can be mapped, in either mode: `repair: nothing to repair`.
+
+When `work-units.jsonl` changes between the last read and the write of `--write` (`worklog add` takes no lock),
+the repair removes its backup, writes nothing and stops with exit 2:
+`anomaly: backfill: work-units.jsonl changed while the repair ran; nothing was written, run it again`.
 
 A row counts in `<K>` (cannot be mapped) when no transcript holds a call with its `--session`, when
 more than one session's transcripts hold one, or when the one that does has a transcript file stem
@@ -1049,9 +1053,9 @@ count); otherwise nothing. The week is marked in
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
-([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L761));
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L766));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L779), which the nudge calls in its own `try` ([`nudge.py:151`](../plugins/anomaly/anomaly_loop/nudge.py#L151)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L784), which the nudge calls in its own `try` ([`nudge.py:151`](../plugins/anomaly/anomaly_loop/nudge.py#L151)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.

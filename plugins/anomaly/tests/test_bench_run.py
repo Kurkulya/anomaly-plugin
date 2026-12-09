@@ -474,6 +474,39 @@ class ChooseSetsTest(RunCase):
         self.assertIn(runner.calls[0]['agent'], ('mine', 'anomaly:mine'))
         self.assertEqual(runner.calls[0]['head'], files_of(fixture_dir / 'base') | files_of(fixture_dir / 'change'))
         self.assertTrue(lines[0].startswith('fixture my own set:'), lines)
+        self.assertTrue(any(path.startswith('bench-run/my own set-') for path in files_of(self.data)),
+                        files_of(self.data))
+
+    def test_runs_below_one_is_refused_and_nothing_runs(self):
+        from anomaly_loop import constants
+        for runs in (0, -1):
+            with self.subTest(runs=runs):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, set='code', runs=runs)
+                self.assertEqual(str(caught.exception), f'bench run takes 1 to {constants.BENCH_MAX_RUNS} runs')
+                self.assertEqual(runner.calls, [])
+
+    def test_fixture_without_agent_is_refused_and_nothing_runs(self):
+        runner = FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, fixture=str(self.root / 'mine-fixture'))
+        self.assertEqual(str(caught.exception), 'bench run: --fixture needs --agent')
+        self.assertEqual(runner.calls, [])
+
+    def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
+        cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
+                 ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
+                 ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, 'a set name and --fixture'),
+                 ({'agent': 'mine'}, '--agent and no --fixture'),
+                 ({'set': 'code', 'agent': 'mine'}, '--agent and no --fixture')]
+        for changes, words in cases:
+            with self.subTest(changes=changes):
+                runner = FakeRunner()
+                with self.assertRaises(RecordError) as caught:
+                    self.command(runner, **changes)
+                self.assertIn(words, str(caught.exception))
+                self.assertEqual(runner.calls, [])
 
 
 class ListSetsCliTest(unittest.TestCase):

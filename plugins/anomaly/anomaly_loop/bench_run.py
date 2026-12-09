@@ -127,8 +127,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(SETS)}')
     if mode is not None and mode not in MODES:
         raise RecordError(f'bench run: unknown mode {mode}; the modes are: {", ".join(MODES)}')
-    if runs > BENCH_MAX_RUNS:
-        raise RecordError(f'bench run: --runs {runs} is above the cap of {BENCH_MAX_RUNS} runs')
+    if not 1 <= runs <= BENCH_MAX_RUNS:
+        raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
     set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
     agent = agent or set_agent
     plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
@@ -140,6 +140,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     folder = (Path(fixture_dir) if fixture_dir is not None
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
+    label = fixture.name if fixture_dir is not None else name
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
@@ -156,13 +157,23 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                              agent=agent, plugin_off=True, model=model)
         finally:
             remove_tree(holder)
-        files.write_text(Path(data) / RAW_FOLDER / f'{name}-{holder.name}.txt', run['result_text'])
+        files.write_text(Path(data) / RAW_FOLDER / f'{label}-{holder.name}.txt', run['result_text'])
         scored.append(bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run')))
     return bench.render(fixture, scored)
 
 
 def run_command(args, environ):
     from . import ports
+    if args.all and args.set:
+        raise RecordError('bench run: --all and a set name together; choose one')
+    if args.all and args.fixture:
+        raise RecordError('bench run: --all and --fixture together; choose one')
+    if args.set and args.fixture:
+        raise RecordError('bench run: a set name and --fixture together; choose one')
+    if args.agent and not args.fixture:
+        raise RecordError('bench run: --agent and no --fixture; --agent runs on a --fixture')
+    if args.fixture and not args.agent:
+        raise RecordError('bench run: --fixture needs --agent')
     if not (args.set or args.all or args.fixture):
         for name in SETS:
             print(name)
@@ -170,7 +181,7 @@ def run_command(args, environ):
     resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     home = resolution.home
     jobs = ([(name, None) for name in SETS] if args.all
-            else [(Path(args.fixture).name, args.fixture)] if args.fixture else [(args.set, None)])
+            else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
     for name, fixture_dir in jobs:
         lines = run_set(name, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
                         data=paths.resolve_data(args.data, environ, home), home=home,

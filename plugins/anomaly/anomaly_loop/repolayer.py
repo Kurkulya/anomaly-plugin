@@ -88,6 +88,12 @@ class RepoLayer:
     unknown: tuple = ()     # the override file's keys that are not KNOWN_KEYS, in file order
     git_root: Path = None   # the git root, or None outside git
 
+    @classmethod
+    def empty(cls):
+        """A layer that sets nothing: for a caller that merges the profile with no repository."""
+        return cls(root=Path(), name='', name_source='', override_path=Path(), override_found=False, app={},
+                   risk_patterns=())
+
     @cached_property
     def base(self):
         """The base branch as a Setting (base_branch). Git is asked on first use, so a reader of the

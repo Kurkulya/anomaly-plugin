@@ -521,8 +521,6 @@ def run_ports(args, environ):
 def profile_models(home, host_name):
     """The model role values of `host_name` from the profile in `home` alone, as a role-to-value mapping: no
     repository layer is read (resolve() adds it); a bad models value resolves as its host default."""
-    values, origins = merged(profile.load_profile(home).values, repolayer.RepoLayer(
-        root=Path(), name='', name_source='', override_path=Path(), override_found=False, app={}, risk_patterns=()),
-        host_name=host_name)
+    values, origins = merged(profile.load_profile(home).values, repolayer.RepoLayer.empty(), host_name=host_name)
     return {role: setting.value
             for role, setting in resolve_models(values, origins, host=hosts.get_host(host_name))[0].items()}

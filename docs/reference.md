@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L47)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -2323,13 +2323,13 @@ Flags:
   `plan-spec`, `plan-tickets`. A plugin set runs its own agent (`feature-*` run `feature`, `plan-*`
   run `plan`).
 - `--all`: every plugin set, in the order of that list. Do not combine it with a set or `--fixture`.
-- `--runs N`: 1 to `BENCH_MAX_RUNS` (3) runs, default 1. The output scores their median. The
+- `--runs N`: 1 to `BENCH_MAX_RUNS` runs, default 1. The output scores their median. The
   `run` of a row is 1 to N.
 - `--agent <name>`: the agent file `<plugin>/agents/<name>.md`. Required with `--fixture`.
 - `--fixture <dir>`: a fixture of your own, with the layouts below, run by `--agent`. Its set name
   is the `fixture` value of its `defects.json`. A layout other than `base/` and `change/` needs
   `--mode`.
-- `--max-usd`, `--max-minutes`: the caps of one run. Default: `REPLAY_CAP_FACTOR` (2) times the
+- `--max-usd`, `--max-minutes`: the caps of one run. Default: `REPLAY_CAP_FACTOR` times the
   dollars, or the minutes, of the first uncapped priced row of the same set, agent and model. With
   no such row, the run needs both flags.
 - `--model`: the model, with an optional effort word (`"<model> <effort>"`: the two words go in one
@@ -2469,7 +2469,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1022`](../plugins/anomaly/anomaly_loop/bench.py#L1022), exit 2).
+([`bench.py:1062`](../plugins/anomaly/anomaly_loop/bench.py#L1062), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -3298,7 +3298,7 @@ its name.
 - `observe list|apply`: record sightings, lens stats and session kinds
 - `digest`: print the calibrate digest for home
 - `assess check|record`: check an input against earlier ideas, or record an idea
-- `nudge`: print the backfill line, the upgrade notice and the once-a-week reminder as a user-only message (for the hook)
+- `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines

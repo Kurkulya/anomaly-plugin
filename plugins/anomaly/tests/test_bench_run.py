@@ -69,8 +69,9 @@ def names_reachable(prompt):
 class FakeRunner:
     """The host's headless runner: records its arguments and what the scratch copy held at the call."""
 
-    def __init__(self, result_text=FINDING, capped=False, error=None):
+    def __init__(self, result_text=FINDING, capped=False, error=None, exit_code=0, is_error=False):
         self.result_text, self.capped, self.error, self.calls = result_text, capped, error, []
+        self.exit_code, self.is_error = exit_code, is_error
 
     def run(self, **kwargs):
         scratch = Path(kwargs['scratch'])
@@ -82,8 +83,9 @@ class FakeRunner:
                            'last_body': git(scratch, 'log', '-1', '--format=%b').strip()})
         if self.error:
             raise self.error
-        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': 0, 'timed_out': False, 'capped': self.capped,
-                'session_id': 's', 'result_text': self.result_text, 'answer': {'result': self.result_text}}
+        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': self.exit_code, 'timed_out': False,
+                'capped': self.capped, 'session_id': 's', 'result_text': self.result_text,
+                'answer': {'result': self.result_text, 'is_error': self.is_error}}
 
 
 class RunCase(unittest.TestCase):
@@ -289,6 +291,29 @@ class RefusalTest(RunCase):
     def test_a_plugin_folder_without_the_agents_file_is_refused_with_the_path_named(self):
         (self.plugin / 'agents' / 'code.md').unlink()
         self.refused('code', FakeRunner(), str(self.plugin / 'agents' / 'code.md'))
+
+    def test_an_agent_name_that_is_not_word_characters_and_dashes_is_refused_before_its_path_is_built(self):
+        (self.plugin / 'x.md').write_text('# x\n', encoding='utf-8')
+        for agent in ('../x', 'a/b', 'a b'):
+            with self.subTest(agent=agent):
+                self.refused('code', FakeRunner(), f'bench run: bad agent name {agent}', agent=agent)
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_set_folder_holding_a_symlink_is_refused_naming_it_before_any_run(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        try:
+            (fixture_dir / 'base' / 'link.py').symlink_to(fixture_dir / 'defects.json')
+        except OSError:
+            self.skipTest('this machine cannot make a symlink')
+        message = self.refused('mine-fixture', FakeRunner(), fixture_dir=str(fixture_dir), agent='mine')
+        self.assertEqual(message, 'bench run: code holds a symlink: base/link.py')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_model_with_more_than_two_words_is_refused_whether_it_comes_from_the_option_or_the_role(self):
+        self.refused('code', FakeRunner(), 'bench run: model opus high x has more than two words', model='opus high x')
+        self.refused('code', FakeRunner(), 'bench run: model a b c has more than two words',
+                     models={**MODELS, 'review_code': 'a b c'})
 
     def test_a_run_without_max_usd_and_max_minutes_is_refused_with_both_flags_named(self):
         message = self.refused('code', FakeRunner(), max_usd=None, max_minutes=None)
@@ -713,6 +738,18 @@ class CompareTest(RunCase):
         line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
         self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
 
+    def test_a_row_with_no_call_or_a_call_time_with_no_timezone_is_skipped_and_never_raises(self):
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        no_call = {key: value for key, value in self.call_rows(self.NEWER, ['D1'])[0].items() if key != 'call'}
+        naive = self.call_rows('2026-12-06T10:00:00', ['D1'])
+        history = [*self.call_rows(self.OLD, ['D1', 'D3']), no_call, *naive]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-12-01 1a2b3c4d: lost none, gained none', []))
+        changed = {**stamp, 'prompt_sha': 'other'}
+        line, lost = bench_run().compare_with_last(fixture, history, changed, [{'found_ids': ['D1']}])
+        self.assertEqual((line, lost), ('vs last: none (prompt changed since 2026-12-01; no compare)', None))
+
     def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
         write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))
         refused = []
@@ -731,6 +768,14 @@ class LastRowsTest(unittest.TestCase):
                    {**row, 'call': '2026-11-06T09:00:00+00:00', 'agent_sha': None},
                    {**row, 'call': '2026-11-07T09:00:00'}]
         self.assertEqual(bench_run().last_rows(history), {'code': good})
+
+    def test_a_capped_set_of_a_call_drops_only_its_own_agent_and_not_the_clean_rows_of_another_agent_of_that_call(self):
+        call = '2026-11-05T09:00:00+00:00'
+        row = {'agent_sha': 'sha', 'capped': False, 'crashed': False, 'call': call}
+        code = {**row, 'set': 'code', 'agent': 'code'}
+        capped = {**row, 'set': 'feature', 'agent': 'feature', 'capped': True}
+        earlier = {**row, 'set': 'feature', 'agent': 'feature', 'call': '2026-11-01T09:00:00+00:00'}
+        self.assertEqual(bench_run().last_rows([code, capped, earlier]), {'code': code, 'feature': earlier})
 
 
 class RunFolderTest(RunCase):
@@ -779,6 +824,30 @@ class BadModelsCliTest(unittest.TestCase):
         self.assertFalse((root / 'data').exists())
 
 
+class DefaultModelCliTest(unittest.TestCase):
+    def test_a_repo_override_of_a_model_role_in_the_current_folder_does_not_change_the_default_model_of_a_run(self):
+        from anomaly_loop.hosts.claude import replay
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'home' / 'repos').mkdir(parents=True)
+        (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review_code: opus high\n---\n', encoding='utf-8')
+        (root / 'home' / 'repos' / 'work.md').write_text('---\nmodels:\n  review_code: sonnet\n---\n', encoding='utf-8')
+        (root / 'work').mkdir()
+        previous = Path.cwd()
+        os.chdir(root / 'work')
+        self.addCleanup(os.chdir, previous)
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        runner = FakeRunner()
+        with mock.patch.object(replay.REPLAY, 'run', runner.run), mock.patch.object(tempfile, 'tempdir', str(root)):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertEqual(code, 0, err)
+        row, = (json.loads(line) for line in (root / 'home' / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines())
+        self.assertEqual((row['model'], row['effort']), ('opus', 'high'))
+        self.assertEqual((runner.calls[0]['model'], runner.calls[0]['effort']), ('opus', 'high'))
+
+
 class SequenceRunner(FakeRunner):
     """A fake runner whose Nth call answers with the Nth text."""
 
@@ -792,8 +861,8 @@ class SequenceRunner(FakeRunner):
 
 
 class ChooseSetsTest(RunCase):
-    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner and the
-    models come from a faked port resolution, so no profile and no real `claude` is involved."""
+    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner comes
+    from a faked port resolution and the models from a faked profile, so no profile and no real `claude` is involved."""
 
     def command(self, runner, **changes):
         from anomaly_loop import ports
@@ -802,12 +871,12 @@ class ChooseSetsTest(RunCase):
                 'host': 'claude', 'data': str(self.data)}
         args.update(changes)
         resolution = types.SimpleNamespace(
-            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
-            models={role: types.SimpleNamespace(value=value) for role, value in MODELS.items()})
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner))
         out = self.output = io.StringIO()
         with mock.patch.object(ports, 'resolve', return_value=resolution), \
-                mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(out):
+                mock.patch.object(ports, 'checked', return_value=resolution), \
+                mock.patch.object(ports, 'profile_models', return_value=dict(MODELS)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = bench_run().run_command(types.SimpleNamespace(**args), {})
         return code, out.getvalue().splitlines()
 
@@ -824,6 +893,19 @@ class ChooseSetsTest(RunCase):
         self.assertRegex(refused[0].replace(raw[0].name, ''), r'\b1\b')
         rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
         self.assertEqual([row['run'] for row in rows], [2])
+
+    def failed_run(self, reason, **runner_options):
+        code, lines = self.command(FakeRunner(**runner_options), set='code')
+        self.assertEqual(code, 1)
+        raw, = (self.data / path for path in files_of(self.data))
+        self.assertEqual(lines, [f'bench run: code run 1 refused: {reason}; raw answer {raw}'])
+        self.assertFalse((self.home / 'bench-runs.jsonl').exists())
+
+    def test_a_run_with_a_non_zero_exit_code_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude exit code 1', exit_code=1)
+
+    def test_a_run_whose_answer_is_an_error_is_refused_like_a_refused_answer_and_writes_no_row(self):
+        self.failed_run('claude answered with an error', is_error=True)
 
     def test_a_refused_line_is_on_stderr_even_when_a_later_set_raises_a_record_error(self):
         class Raising(FakeRunner):

@@ -49,6 +49,7 @@ BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
 SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
 SPEC_FILE = re.compile(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md')
+AGENT_NAME = re.compile(r'[\w-]+')           # an agent name is one file name: `agents/<name>.md`
 
 COMMON = ('Main checkout: {scratch}\n'
           'Return every answer through your host hand-back tool if available, else as your final message.')
@@ -163,41 +164,55 @@ def plugin_state(plugin):
     return (head.stdout.strip() if head.returncode == 0 else None), dirty
 
 
+def role_value(value, models, agent):
+    """`value`, or, with no `value`, the models role value of `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
+    return value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]
+
+
 def model_words(value, models, agent):
-    """(model word, effort word or None): `value` split at the spaces, or, with no `value`, the models role value of
-    `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
-    model, *effort = (value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
+    """(model word, effort word or None): `role_value` split at the spaces."""
+    model, *effort = role_value(value, models, agent).split()
     return model, effort[0] if effort else None
+
+
+def call_time(call):
+    """The datetime (datetime.fromisoformat) of a call key, or None when it is missing, unreadable or has no
+    timezone."""
+    try:
+        when = datetime.fromisoformat(call)
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
 
 
 def clean_calls(rows):
     """call key -> its `rows`, for the calls with no capped or crashed row: only such a call is the base of a compare
-    or the last row of an agent."""
+    or the last row of an agent. A row with no call time (call_time) is skipped."""
     calls = {}
     for row in rows:
-        calls.setdefault(row.get('call'), []).append(row)
+        if call_time(row.get('call')) is not None:
+            calls.setdefault(row['call'], []).append(row)
     return {call: group for call, group in calls.items()
             if not any(past.get('capped') or past.get('crashed') for past in group)}
 
 
 def last_rows(history):
     """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
-    (datetime.fromisoformat) across all sets, with no capped or crashed row in the call; a row with no `agent_sha`
-    or no readable or no timezone call time is skipped."""
-    clean = clean_calls(history)
-    latest = {}
+    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`,
+    no call time (call_time) or an agent that is not an AGENT_NAME is skipped."""
+    groups = {}
     for row in history:
-        agent, call = row.get('agent'), row.get('call')
-        if call not in clean or not isinstance(agent, str) or not row.get('agent_sha'):
-            continue
-        try:
-            when = datetime.fromisoformat(call)
-        except (TypeError, ValueError):
-            continue
-        if when.tzinfo is None:
-            continue
-        if agent not in latest or when > latest[agent][0]:
-            latest[agent] = when, row
+        if isinstance(row.get('agent'), str) and AGENT_NAME.fullmatch(row['agent']):
+            groups.setdefault((row.get('set'), row['agent']), []).append(row)
+    latest = {}
+    for group in groups.values():
+        clean = clean_calls(group)
+        for row in group:
+            when = call_time(row.get('call'))
+            if when is None or row['call'] not in clean or not row.get('agent_sha'):
+                continue
+            if row['agent'] not in latest or when > latest[row['agent']][0]:
+                latest[row['agent']] = when, row
     return {agent: row for agent, (_, row) in latest.items()}
 
 
@@ -231,6 +246,8 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
     set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
     agent = agent or set_agent
+    if not AGENT_NAME.fullmatch(agent):
+        raise RecordError(f'bench run: bad agent name {agent}')
     plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
     agent_file = plugin / 'agents' / f'{agent}.md'
     if not agent_file.is_file():
@@ -239,10 +256,16 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
     label = fixture.name if fixture_dir is not None else name
+    link = next((path for path in sorted(folder.rglob('*')) if path.is_symlink()), None)
+    if link is not None:
+        raise RecordError(f'bench run: {label} holds a symlink: {link.relative_to(folder).as_posix()}')
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
+    value = role_value(model, models, agent)
+    if len(value.split()) > 2:
+        raise RecordError(f'bench run: model {value} has more than two words')
     model, effort = model_words(model, models, agent)
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
@@ -273,10 +296,10 @@ def compare_with_last(fixture, history, stamp, rows):
     if not same:
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
-        latest = max(uncapped, key=datetime.fromisoformat)
+        latest = max(uncapped, key=call_time)
         word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
-    base = max(same, key=datetime.fromisoformat)
+    base = max(same, key=call_time)
     old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
     lost = [found for found in old if found not in new]
     gained = [found for found in new if found not in old]
@@ -285,6 +308,15 @@ def compare_with_last(fixture, history, stamp, rows):
     verdict = '' if len(lost) == 0 else ' (within noise)' if len(lost) == 1 else ' — regression'
     return (f'vs last {base[:10]} {(first.get("sha") or "no-git")[:8]}{model}: lost {" ".join(lost) or "none"}, '
             f'gained {" ".join(gained) or "none"}{verdict}'), lost
+
+
+def check_run(run):
+    """Raise RecordError for an uncapped `run` of the runner that failed: a non-zero exit code, or an answer that
+    is an error; such a run is refused like an answer the scorer refuses."""
+    if run['exit_code']:
+        raise RecordError(f'claude exit code {run["exit_code"]}')
+    if run['answer'].get('is_error'):
+        raise RecordError('claude answered with an error')
 
 
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
@@ -340,6 +372,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                    'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
             if not run['capped']:
                 try:
+                    check_run(run)
                     findings = bench.parse_findings(run['result_text'], 'run')
                 except RecordError as error:
                     refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
@@ -392,7 +425,7 @@ def run_command(args, environ):
     call = datetime.now().astimezone().isoformat(timespec='seconds')
     refused, capped = [], []
     options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
-               'models': {role: setting.value for role, setting in resolution.models.items()}, 'mode': args.mode,
+               'models': ports.profile_models(home, resolution.host_name), 'mode': args.mode,
                'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
                'runs': args.runs}
     for name, fixture_dir in jobs:

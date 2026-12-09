@@ -2469,7 +2469,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1022`](../plugins/anomaly/anomaly_loop/bench.py#L1022), exit 2).
+([`bench.py:1062`](../plugins/anomaly/anomaly_loop/bench.py#L1062), exit 2).
 
 ```
 anomaly bench replay <config.json>

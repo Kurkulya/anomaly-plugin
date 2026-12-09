@@ -988,7 +988,7 @@ class PlanReviewerTest(unittest.TestCase):
     def test_tickets_mode_checks_the_seven_slice_checks(self):
         """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, AC coverage, Tests level."""
         self.items(self.TICKETS, ['Ordering', 'Invented paths', 'Hidden dependencies between parallel tickets', 'Sizing',
-                                  '`Restates:` complete', 'AC coverage', '`Tests:` level per AC'])
+                                  '`Restates:` complete', '`Touches:` complete', 'AC coverage', '`Tests:` level per AC'])
 
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
         """AC-15: one numbered check item names the `Model:` line, the rule's two triggers, `seams.md` and the
@@ -998,6 +998,13 @@ class PlanReviewerTest(unittest.TestCase):
                                               r'`implement`(?!_)'],
                             'no sentence of plan-tickets.md checks the `Model:` line against the slice rule')
         assert_one_sentence(self, sentences, [r'\bbreaks the rule\b', r'\bMedium\b'], 'no sentence of plan-tickets.md reports a `Model:` break as Medium')
+
+    def test_tickets_mode_runs_the_touches_grep_and_reports_an_unlisted_hit_as_medium(self):
+        """Audit-2026-12 ticket 05, AC-10, D-4: one numbered check before the Report step, which stays last."""
+        text = self.text(self.TICKETS)
+        assert_one_sentence(self, rule_sentences(text), [re.escape('`Touches:`') + r' complete', r'\bgrep\b', r'\bnot listed\b', r'\bMedium\b'],
+                            'no sentence of plan-tickets.md runs the `Touches:` grep and reports a hit that must be edited and is not listed as Medium')
+        self.assertRegex(text, re.compile(r'^\d+\. `Touches:` complete\b.*?^\d+\. Report\b', re.M | re.S), 'the `Touches:` complete check is not before the Report step')
 
     def test_the_new_files_do_not_name_the_environment_plan_reviewers(self):
         """ADR-0006: plan-audit and plan-sanity are not copied and not named."""
@@ -1349,6 +1356,17 @@ class SliceSkillTest(unittest.TestCase):
         """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""
         self.one_sentence([r'\bfound nowhere\b', r'\bstop\b', r'\boffer /anomaly:specify\b'],
                           'no sentence of slice SKILL.md says a unit found nowhere stops and offers /anomaly:specify')
+
+    def test_touches_lists_every_file_a_grep_of_the_changed_names_shows_must_be_edited(self):
+        """Audit-2026-12 ticket 05, AC-9, D-4."""
+        self.one_sentence([r'\bgrep', r'\btests\b', r'\bfixtures\b', r'\bcallers\b', r'\bpath\b', r'\bsymbol\b', r'\bcommand name\b',
+                           r'\bliteral value\b', r'\bTouches:', r'\bevery file\b', r'\bneeds? no edit\b'],
+                          'no sentence of slice SKILL.md greps the tests, fixtures and callers for what the ticket changes, lists every file to edit in Touches: and leaves out a hit that needs no edit')
+
+    def test_a_spike_ticket_gets_one_more_ac_that_lists_its_choices_as_proposed_decision_lines(self):
+        """Audit-2026-12 ticket 05, AC-11, D-36, D-39, Amended 2026-12-08."""
+        self.one_sentence([r'\bspike\b', r'\bone more AC\b', r'\breport lists each choice\b', r'\bproposed decision lines?\b', r'\bblocks\b'],
+                          'no sentence of slice SKILL.md gives a spike ticket one more AC: its report lists each choice as a proposed decision line for the tickets it blocks')
 
     def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
         """AC-22."""

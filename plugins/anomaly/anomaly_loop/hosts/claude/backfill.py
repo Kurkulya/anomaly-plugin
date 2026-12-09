@@ -210,8 +210,9 @@ def tally_of(bundle, options, step, entry, text=''):
     """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs, review), `runs`
     being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
     parse) and `review` the mark of the call's own --feature, --ticket, --mode and --of (lens.review_mark); None
-    when it had no tally to write or had written it. `review close` runs `lens tally add` after `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did, and not
-    for a pick whose `tally: <lens> ` line the result `text` holds (that step succeeded)."""
+    when it had no tally to write or had written it. `review close` runs `lens tally add` after `worklog add`, so a
+    stop at either lost it; `build close` runs it first, so only a stop at it did, and not for a pick whose
+    `tally: <lens> ` line the result `text` holds (that step succeeded)."""
     if bundle == 'review close' and step in ROW_STEPS:
         items, make = [item for item in options.repeated.get('item', []) if isinstance(item, str)], lens.item_option
     elif bundle == 'build close' and step == 'lens tally add':
@@ -319,9 +320,10 @@ def saved_row(call_id, payload, stage, options, entry):
 
 
 def saved_tally(payloads):
-    """(session, runs, review) of the `saved later: lens tally` payloads of one call, in the shape of tally_of; `runs` is
-    None when a line does not parse, is no tally line (lens.is_run), names another session than the first, or holds a
-    `review` that is no text or differs from the others; `review` is the one mark the lines hold, else None."""
+    """(session, runs, review) of the `saved later: lens tally` payloads of one call, in the shape of tally_of;
+    `runs` is None when a line does not parse, is no tally line (lens.is_run), names another session than the
+    first, or holds a `review` that is no text or differs from the others; `review` is the one mark the lines
+    hold, else None."""
     objects = [saved_object(payload) for payload in payloads]
     session = objects[0].get('session') if objects[0] else None
     if not isinstance(session, str) or not all(item and item.get('session') == session and lens.is_run(item)

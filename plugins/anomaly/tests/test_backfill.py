@@ -1137,6 +1137,15 @@ class SavedLaterTest(BackfillCase):
         self.run_ok()
         self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
 
+    def test_saved_tally_lines_that_hold_different_review_marks_are_a_failed_record_and_write_nothing(self):
+        """AC-21: the lines of one call name two reviews, so no tally is rebuilt."""
+        text = '\n'.join([saved('lens tally', {**self.CODE_LINE, 'review': 'demo#03'}),
+                          saved('lens tally', {**self.PLAN_LINE, 'review': 'demo#04'})])
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', text)])
+        self.run_ok()
+        self.assertEqual((self.tally(), self.lenses()), ([], []))
+        self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
+
     def test_a_lens_sum_line_sums_its_session_bare_into_homes_lens_file(self):
         """AC-10: the session is printed bare, not JSON-quoted; its tally lines are already in the data folder."""
         lens.append_tally(self.root / 'data', [self.CODE_LINE])

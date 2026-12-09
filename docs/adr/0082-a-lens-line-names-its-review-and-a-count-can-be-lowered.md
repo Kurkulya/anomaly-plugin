@@ -12,7 +12,7 @@ ADR-0021 keeps one line per session and lens in home and replaces it only by lar
 
 ## Decision
 
-- **The mark.** A tally line that `review close` writes names its review: the feature with the ticket number when the close has `--ticket`, else the feature with the mode. A `--mode delta` close with an `--item` and no `--ticket` names its review with `--of <spec|tickets|cumulative>` and is refused without it. `build close` marks its `model_pick` lines with the feature and the ticket. A line that `backfill` rebuilds from such a call carries the same mark.
+- **The mark.** A tally line that `review close` writes names its review: the feature with the ticket number when the close has `--ticket`, else the feature with the mode. A `--mode delta` close with an `--item` and no `--ticket` names its review with `--of <spec|tickets|cumulative|combined>` and is refused without it. `build close` marks its `model_pick` lines with the feature and the ticket. A line that `backfill` rebuilds from such a call carries the same mark.
 - **The sum.** Per lens, `lens tally sum` takes the last line of each review and adds across reviews. A line with no mark is added as before.
 - **Lowering.** A review's counts are stored again, lower; the sum takes that last line. `observe apply --file <path> --lower` then accepts a record in which at least one count is smaller (the others may be larger), replaces the session's line in place and prints `lens: <name> lowered to <counts>`. The review skill says when `--lower` is used.
 - **Without `--lower`** nothing changes: smaller is refused, equal is skipped, larger replaces.

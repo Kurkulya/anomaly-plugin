@@ -247,10 +247,9 @@ class PromptTest(RunCase):
                 self.assertIn(str(named), self.prompt_of(modes[mode], plugin=PLUGIN)[0].split())
 
     def test_a_relative_plugin_folder_still_gives_an_absolute_mode_doc_path(self):
-        relative = os.path.relpath(PLUGIN)
-        self.assertFalse(Path(relative).is_absolute())
+        relative = PLUGIN.name
         for name in ('feature-rules', 'plan-spec', 'plan-tickets'):
-            with self.subTest(set=name):
+            with self.subTest(set=name), contextlib.chdir(PLUGIN.parent):
                 lines = self.prompt_of(name, plugin=relative)[0].splitlines()
                 doc = [line.removeprefix('Mode doc: ') for line in lines if line.startswith('Mode doc: ')]
                 self.assertEqual(len(doc), 1, lines)

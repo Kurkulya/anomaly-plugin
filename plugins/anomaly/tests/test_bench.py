@@ -853,7 +853,7 @@ class FixtureShapeTest(unittest.TestCase):
             with self.subTest(lens=lens):
                 mapped = set(class_map[lens])
                 self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')
-                planted = {item.get('class') for item in self.spec(path)['defects']}
+                planted = {item.get('class', '') for item in self.spec(path)['defects']}
                 wanted = {name for names in class_map[lens].values() for name in names}
                 self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')

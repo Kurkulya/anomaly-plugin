@@ -1,4 +1,3 @@
-import re
 import unittest
 from pathlib import Path
 
@@ -10,7 +9,7 @@ class TouchesCheck(unittest.TestCase):
         lines = [line
                  for ticket in sorted(Path('.anomaly').glob('*/tickets/*.md'))
                  for line in ticket.read_text(encoding='utf-8').splitlines()
-                 if re.match(r'Touches:', line)]
+                 if line.startswith('Touches:')]
         self.assertTrue(any(DEPENDENT in line for line in lines), f'no Touches: line names {DEPENDENT}')
 
 

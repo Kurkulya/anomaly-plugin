@@ -702,7 +702,7 @@ class CompareTest(RunCase):
         rows = self.rows()
         self.assertEqual([(row['run'], row['crashed'], row['lost']) for row in rows], [(1, True, None)])
         lines = list(self.run_set('code', FakeRunner(), call=self.NOW))
-        self.assertTrue(lines[-1].startswith('vs last: none ('), lines[-1])
+        self.assertEqual(lines[-1], 'vs last: none (first row for code, code)')
         self.assertIs(self.rows()[-1]['crashed'], False)
 
     def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):

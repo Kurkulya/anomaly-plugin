@@ -233,9 +233,10 @@ def compare_with_last(fixture, history, stamp, rows):
     for past in history:
         if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')):
             calls.setdefault(past.get('call'), []).append(past)
-    uncapped = {key: group for key, group in calls.items() if not any(past.get('capped') for past in group)}
+    uncapped = {key: group for key, group in calls.items()
+                if not any(past.get('capped') or past.get('crashed') for past in group)}
     same = [key for key, group in uncapped.items()
-            if not any(past.get('crashed') for past in group) and group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
+            if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
     if not same:
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None

@@ -49,6 +49,7 @@ BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
 SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
 SPEC_FILE = re.compile(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md')
+AGENT_NAME = re.compile(r'[\w-]+')           # an agent name is one file name: `agents/<name>.md`
 
 COMMON = ('Main checkout: {scratch}\n'
           'Return every answer through your host hand-back tool if available, else as your final message.')
@@ -163,10 +164,14 @@ def plugin_state(plugin):
     return (head.stdout.strip() if head.returncode == 0 else None), dirty
 
 
+def role_value(value, models, agent):
+    """`value`, or, with no `value`, the models role value of `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
+    return value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]
+
+
 def model_words(value, models, agent):
-    """(model word, effort word or None): `value` split at the spaces, or, with no `value`, the models role value of
-    `agent` (AGENT_ROLES, else DEFAULT_ROLE)."""
-    model, *effort = (value or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
+    """(model word, effort word or None): `role_value` split at the spaces."""
+    model, *effort = role_value(value, models, agent).split()
     return model, effort[0] if effort else None
 
 
@@ -241,6 +246,8 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
     set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
     agent = agent or set_agent
+    if not AGENT_NAME.fullmatch(agent):
+        raise RecordError(f'bench run: bad agent name {agent}')
     plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
     agent_file = plugin / 'agents' / f'{agent}.md'
     if not agent_file.is_file():
@@ -249,10 +256,16 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
     label = fixture.name if fixture_dir is not None else name
+    link = next((path for path in sorted(folder.rglob('*')) if path.is_symlink()), None)
+    if link is not None:
+        raise RecordError(f'bench run: {label} holds a symlink: {link.relative_to(folder).as_posix()}')
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
+    value = role_value(model, models, agent)
+    if len(value.split()) > 2:
+        raise RecordError(f'bench run: model {value} has more than two words')
     model, effort = model_words(model, models, agent)
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)

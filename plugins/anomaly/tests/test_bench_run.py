@@ -292,6 +292,29 @@ class RefusalTest(RunCase):
         (self.plugin / 'agents' / 'code.md').unlink()
         self.refused('code', FakeRunner(), str(self.plugin / 'agents' / 'code.md'))
 
+    def test_an_agent_name_that_is_not_word_characters_and_dashes_is_refused_before_its_path_is_built(self):
+        (self.plugin / 'x.md').write_text('# x\n', encoding='utf-8')
+        for agent in ('../x', 'a/b', 'a b'):
+            with self.subTest(agent=agent):
+                self.refused('code', FakeRunner(), f'bench run: bad agent name {agent}', agent=agent)
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_set_folder_holding_a_symlink_is_refused_naming_it_before_any_run(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        try:
+            (fixture_dir / 'base' / 'link.py').symlink_to(fixture_dir / 'defects.json')
+        except OSError:
+            self.skipTest('this machine cannot make a symlink')
+        message = self.refused('mine-fixture', FakeRunner(), fixture_dir=str(fixture_dir), agent='mine')
+        self.assertEqual(message, 'bench run: code holds a symlink: base/link.py')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_model_with_more_than_two_words_is_refused_whether_it_comes_from_the_option_or_the_role(self):
+        self.refused('code', FakeRunner(), 'bench run: model opus high x has more than two words', model='opus high x')
+        self.refused('code', FakeRunner(), 'bench run: model a b c has more than two words',
+                     models={**MODELS, 'review_code': 'a b c'})
+
     def test_a_run_without_max_usd_and_max_minutes_is_refused_with_both_flags_named(self):
         message = self.refused('code', FakeRunner(), max_usd=None, max_minutes=None)
         self.assertEqual(message, 'bench run: a run of code needs --max-usd and --max-minutes')

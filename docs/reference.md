@@ -839,7 +839,7 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
   one line per lens in `lenses.jsonl`: a later lens record whose accepted, rejected, `revised` and
   `serious` (and its ten `severity` counts, when its `severity` key is well formed) are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
   replaced (...)`); the same totals write nothing (`skipped: lens <name> already logged for this session`),
-  and any smaller value (a missing `revised` or `serious` counts as 0) refuses the batch, naming the
+  and any smaller value (a missing `revised`, `serious` or `severity` counts as 0) refuses the batch, naming the
   session and the lens, exit 2. So repeating a batch changes nothing. With `--lower`, a record in which
   at least one count is smaller (the others may be larger) replaces the line in place and prints
   `lens: <name> lowered to <counts>`; the other three outcomes stay as above. The review skill says when

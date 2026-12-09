@@ -1,13 +1,12 @@
 ---
 name: specify
-description: Slash-only skill, started as /anomaly:specify. Turns the interview's decisions into the stories.md the owner reads, adds cited D-n facts, drafts agreed ADRs, and ends at the spec gate.
-disable-model-invocation: true
+description: Turns the interview's decisions into stories.md the owner reads, adds cited D-n facts, drafts agreed ADRs, ends at the spec gate. Model-invocable; acts only on an explicit request from the user.
 allowed-tools: Bash(anomaly *)
 ---
 
 # specify
 
-Started by the user as `/anomaly:specify <work unit>`; the model never starts it. Shapes of `stories.md`, `D-n`, `log.md`, and the ADR front block are in [formats.md](../../docs/formats.md); the stage end, the next-step line, and `/clear` are in [boundaries.md](../../docs/boundaries.md). Repeat neither. This skill writes no code, makes no commit, and writes nothing to a tracker (read-only); any page the user wants there is handed over as markdown.
+Started as `/anomaly:specify <work unit>` only on the user's explicit request. Shapes of `stories.md`, `D-n`, `log.md`, and the ADR front block are in [formats.md](../../docs/formats.md); the stage end, the next-step line, and `/clear` are in [boundaries.md](../../docs/boundaries.md). Repeat neither. This skill writes no code, makes no commit, and writes nothing to a tracker (read-only); any page the user wants there is handed over as markdown.
 
 ## The CLI calls
 

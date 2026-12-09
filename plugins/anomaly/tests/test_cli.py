@@ -456,6 +456,26 @@ class SkillFileTest(unittest.TestCase):
         assert_one_sentence_of_text(self, self.review_text(), [r'--of\b', r'\bdelta\b', r'\bspec\b', r'\btickets\b', r'\bcumulative\b', r'\bcombined\b', r'(?i)light.path'],
                                     'no review sentence says a delta close of a plan, whole-branch or light-path review passes --of spec, tickets, cumulative or combined')
 
+    def test_review_skill_passes_severity_for_each_lens_with_every_item_counting_accepted_and_rejected_findings(self):
+        """Finding-records ticket 05, AC-14 (D-9): one block of SKILL.md names `--severity`, every `--item`, and accepted and rejected."""
+        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'--severity\b', r'\bevery\b[^.;]{0,40}--item\b', r'\baccepted\b', r'\brejected\b'],
+                                    'no review SKILL.md block passes --severity with every --item, counting accepted and rejected findings')
+
+    def test_review_skill_gives_a_finding_the_round_fix_when_a_delta_round_first_raised_it_conflict_merge_included_else_first(self):
+        """Finding-records ticket 05, AC-15 (D-3, D-17): one block of SKILL.md names `fix`, `delta`, conflict-merge and `first`;
+        delta-rounds.md repeats the round rule where it describes the close."""
+        assert_one_sentence_of_text(self, self.REVIEW_SKILL.read_text(encoding='utf-8'), [r'\bfix\b', r'\bdelta\b', r'conflict.merge', r'\bfirst\b'],
+                                    'no review SKILL.md block gives a finding raised first by a delta or conflict-merge round the round fix, else first')
+        assert_one_sentence_of_text(self, (self.REVIEW_SKILL.parent / 'delta-rounds.md').read_text(encoding='utf-8'), [r'\bfix\b', r'conflict.merge', r'\bfirst\b'],
+                                    'no delta-rounds.md block gives a finding raised first by a delta or conflict-merge round the round fix, else first')
+
+    def test_review_skill_counts_a_repeated_finding_once_in_the_round_that_first_raised_it_in_both_item_and_severity(self):
+        """Finding-records ticket 05, AC-16 (D-15): one block of SKILL.md names a repeated finding, once, the round that first raised it, `--item` and `--severity`."""
+        assert_one_sentence_of_text(self, self.REVIEW_SKILL.read_text(encoding='utf-8'),
+                                    [r'\brepeat\w*', r'\bonce\b', r'first raised', r'--item\b', r'--severity\b'],
+                                    'no review SKILL.md block counts a repeated finding once, in the round that first raised it, in both --item and --severity')
+
     def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
         """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md's Review step names the small-diff case where it
         picks the mode; agents/code.md's combined line (:45) names the small diff."""

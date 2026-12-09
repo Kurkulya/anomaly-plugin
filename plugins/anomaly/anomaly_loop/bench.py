@@ -692,10 +692,16 @@ def make_scratch(replay):
         with tarfile.open(archive) as tar:
             tar.extractall(scratch, filter='data')
     gitrepo.run(scratch, 'init', '-q', '-b', SCRATCH_BRANCH)
-    gitrepo.run(scratch, 'add', '--all', '--force')
-    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
-        gitrepo.run(scratch, 'commit', '-q', '-m', SCRATCH_MESSAGE, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
+    scratch_commit(scratch, SCRATCH_MESSAGE)
     return scratch
+
+
+def scratch_commit(repo, message):
+    """Commit everything in the scratch repository `repo` with SCRATCH_CONFIG and `core.hooksPath` at a new empty
+    temporary folder, so no hook runs."""
+    gitrepo.run(repo, 'add', '--all', '--force')
+    with tempfile.TemporaryDirectory(prefix='anomaly-replay-hooks-') as hooks:
+        gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
 
 
 def kill_tree(process):

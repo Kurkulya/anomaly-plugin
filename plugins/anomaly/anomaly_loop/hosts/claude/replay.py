@@ -11,7 +11,7 @@ from ...files import RecordError
 
 PERMISSION_MODE = 'auto'             # claude's --permission-mode for a replay run
 INSTALLED_PLUGINS = ('anomaly@anomaly-local',)   # the installed plugin ids `plugin_off` turns off in `--settings`
-CAPPED_SUBTYPE ='error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
+CAPPED_SUBTYPE = 'error_max_budget_usd'   # the result subtype of a `claude -p` run the budget cap ended
 
 
 def clock() -> str:

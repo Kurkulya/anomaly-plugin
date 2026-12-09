@@ -633,6 +633,12 @@ class BenchStaleLineTest(NudgeCase):
         self.assertEqual(self.message(NOW + timedelta(days=7)),
                          self.STALE.format(agent='code', reason='agent file changed'))
 
+    def test_a_row_whose_agent_is_not_a_file_name_is_skipped_and_never_reads_outside_the_agents_folder(self):
+        (self.plugin / 'agents').mkdir(parents=True)
+        (self.plugin / 'x.md').write_text('outside the agents folder', encoding='utf-8')
+        self.history(self.row('../x', 'old-sha'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+
     def test_an_agent_with_a_row_and_no_file_in_the_plugin_folder_prints_nothing(self):
         self.agent('docs')
         self.history(self.row('code', 'old-sha'))

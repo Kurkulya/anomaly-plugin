@@ -198,11 +198,11 @@ def clean_calls(rows):
 
 def last_rows(history):
     """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
-    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`
-    or no call time (call_time) is skipped."""
+    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`,
+    no call time (call_time) or an agent that is not an AGENT_NAME is skipped."""
     groups = {}
     for row in history:
-        if isinstance(row.get('agent'), str):
+        if isinstance(row.get('agent'), str) and AGENT_NAME.fullmatch(row['agent']):
             groups.setdefault((row.get('set'), row['agent']), []).append(row)
     latest = {}
     for group in groups.values():

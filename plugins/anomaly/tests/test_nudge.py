@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -584,6 +585,33 @@ class BenchStaleLineTest(NudgeCase):
         self.assertEqual(self.message(), line)
         self.assertEqual(self.run_nudge(), (0, '', ''))
         self.assertEqual(self.message(NOW + timedelta(days=7)), line)
+
+    def test_a_start_after_the_line_showed_this_week_does_not_read_the_history(self):
+        self.agent('code', 'second')
+        self.history(self.row('code', 'old-sha'))
+        self.assertIn('bench stale', self.message())
+        with mock.patch.object(nudge.bench_run, 'last_rows', side_effect=AssertionError('history read')):
+            self.assertEqual(self.run_nudge(), (0, '', ''))
+
+    def test_a_history_that_cannot_be_read_gives_no_stale_line_and_the_rest_of_the_nudge_goes_on(self):
+        self.agent('code', 'second')
+        self.add('big', 2, 2)
+        history = self.home / constants.BENCH_RUNS_FILE
+        for name, broken in (('a broken line', lambda: history.write_text('{not json\n', encoding='utf-8')),
+                             ('a folder', history.mkdir)):
+            with self.subTest(name):
+                history.unlink(missing_ok=True)
+                broken()
+                self.marker.unlink(missing_ok=True)
+                text = self.message()
+                self.assertIn('1 open problem', text)
+                self.assertNotIn('bench stale', text)
+                shutil.rmtree(history, ignore_errors=True)
+
+    def test_an_agent_with_a_row_and_no_file_in_the_plugin_folder_prints_nothing(self):
+        self.agent('docs')
+        self.history(self.row('code', 'old-sha'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
 
     def test_the_line_shows_with_no_problem_at_the_score_gate_even_after_the_week_was_claimed_by_a_quiet_start(self):
         sha = self.agent('code')

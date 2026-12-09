@@ -40,16 +40,20 @@ def iso_week(day):
     return f'{year}-W{week:02d}'
 
 
+def week_marked(today, marker):
+    """True when `marker` already holds the ISO week of `today`."""
+    try:
+        return marker.read_text(encoding='utf-8').strip() == iso_week(today)
+    except (OSError, ValueError):
+        return False
+
+
 def claim_week(today, marker):
     """True the first time it is called in an ISO week, and marks the week in `marker` (see the
     module doc); False when the week is already marked."""
-    week = iso_week(today)
-    try:
-        if marker.read_text(encoding='utf-8').strip() == week:
-            return False
-    except (OSError, ValueError):
-        pass
-    write_lines(marker, [week])
+    if week_marked(today, marker):
+        return False
+    write_lines(marker, [iso_week(today)])
     return True
 
 
@@ -75,7 +79,7 @@ def nudge_line(context, marker):
 def stale_lines(home, plugin_root, host, environ):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
     value differs from its last row in home's bench history (bench_run.last_rows); an agent with no row or no file
-    in the plugin folder has none. A history or profile that cannot be read gives no line."""
+    in the plugin folder has none. A history that cannot be read gives no line; a bad models value compares as its default."""
     try:
         last = bench_run.last_rows(files.load_lines(home / BENCH_RUNS_FILE))
         models = {}
@@ -102,7 +106,9 @@ def stale_lines(home, plugin_root, host, environ):
 
 def bench_stale_line(context, home, host, environ, marker):
     """The `bench stale` lines joined by one space, or None. Outside the score gate; marks its own week in `marker`
-    only when it has a line to show."""
+    only when it has a line to show; with the week already marked it reads nothing."""
+    if week_marked(context.today, marker):
+        return None
     lines = stale_lines(home, context.plugin_root, host, environ)
     return ' '.join(lines) if lines and claim_week(context.today, marker) else None
 

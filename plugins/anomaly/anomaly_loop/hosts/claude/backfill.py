@@ -1011,7 +1011,7 @@ def rebuild(args, environ, home, lines):
 
 # ---------- the repair of rows stored under a random session id (ADR-0081) ----------
 
-REPAIR_BACKUP_FILE = WORK_UNITS_FILE + '.bak'   # the copy of the work-units file that `--write` makes first, next to it
+BOM = '﻿'   # a byte order mark that leads a work-units file is kept in front of its first line
 
 
 def called_session_ids(path):
@@ -1039,21 +1039,23 @@ def transcript_sessions(projects):
     return known, holders
 
 
-def repair_plan(projects, home):
+def work_units_text(home):
+    """The text of the work-units file of `home` (a leading byte order mark kept); '' when there is no file."""
+    path = records.work_units_path(home)
+    return files.read_input(path, keep_bom=True) if path.exists() else ''
+
+
+def repair_plan(sessions, home):
     """(text, pieces, moves, unknown) of the work-units file of `home`: its text, the text split at each LF, the
     mappable rows as {index in pieces: the session to move the row to}, and the number of rows under an unknown
-    session id (the session of no transcript). A row is mappable when the transcripts of exactly one session hold an
-    `anomaly` call with `--session <its id>`."""
-    path = records.work_units_path(home)
-    try:
-        text = path.read_bytes().decode('utf-8') if path.exists() else ''
-    except UnicodeDecodeError:
-        raise RecordError(f'{path}: not UTF-8 text') from None
-    known, holders = transcript_sessions(projects)
+    session id (the session of no transcript). `sessions` is transcript_sessions' answer. A row is mappable when the
+    transcripts of exactly one session hold an `anomaly` call with `--session <its id>`."""
+    known, holders = sessions
+    text = work_units_text(home)
     pieces, moves, unknown = text.split('\n'), {}, 0
     for index, piece in enumerate(pieces):
         try:
-            row = json.loads(piece)
+            row = json.loads(piece.removeprefix(BOM))
         except ValueError:
             continue
         session = row.get('session') if isinstance(row, dict) else None
@@ -1064,19 +1066,29 @@ def repair_plan(projects, home):
     return text, pieces, moves, unknown
 
 
-def write_repair(home, text, pieces, moves, lines):
-    """Write the backup copy of the work-units file `text`, then the file with the `session` of each row in `moves`
-    set (every other line byte for byte), then commit it in one commit; a commit failure goes to `lines` as an `err`
-    line. Returns the backup path."""
-    backup = Path(home) / REPAIR_BACKUP_FILE
+def repair_backup_path(home, now):
+    """The backup copy of the work-units file, next to it, named with the date and time `now` of the run."""
+    return Path(home) / f'{WORK_UNITS_FILE}.{now:%Y%m%d-%H%M%S}.bak'
+
+
+def write_repair(home, sessions, plan, now, lines):
+    """Write the backup copy of the work-units file, then the file with the `session` of each mappable row set (every
+    other line byte for byte), then commit it in one commit; a commit failure goes to `lines` as an `err` line.
+    `plan` is repair_plan's answer. `worklog add` does not take the lock, so the file is read again just before the
+    write and the plan is made again when its text changed. Returns (backup path, number of rows moved)."""
+    text, pieces, moves, _ = plan
+    if work_units_text(home) != text:
+        text, pieces, moves, _ = repair_plan(sessions, home)
+    backup = repair_backup_path(home, now)
     files.write_text(backup, text)
     for index, session in moves.items():
-        pieces[index] = files.dump({**json.loads(pieces[index]), 'session': session})
+        bom = BOM if pieces[index].startswith(BOM) else ''
+        pieces[index] = bom + files.dump({**json.loads(pieces[index].removeprefix(BOM)), 'session': session})
     files.write_text(records.work_units_path(home), '\n'.join(pieces))
     line = observe.commit_home(home, [records.work_units_path(home)], f'chore({COMMIT_SCOPE}): repair work-unit sessions')
     if line.startswith('commit: failed'):
         note(lines, 'err', line)
-    return backup
+    return backup, len(moves)
 
 
 def run_repair(args, environ, lines):
@@ -1085,8 +1097,9 @@ def run_repair(args, environ, lines):
     projects = paths.resolve_projects(args.projects, environ)
     if not projects.is_dir():
         raise paths.PathError(f'transcript folder not found: {projects}')
+    sessions = transcript_sessions(projects)   # the slow scan comes before the work-units file is read
     if not args.write:
-        _, _, moves, unknown = repair_plan(projects, home)
+        _, _, moves, unknown = repair_plan(sessions, home)
         if not moves:
             note(lines, 'out', 'repair: nothing to repair')
         else:
@@ -1098,10 +1111,10 @@ def run_repair(args, environ, lines):
         if not held:
             note(lines, 'out', f'backfill: skipped, another run holds {lock_path}')
             return 0
-        text, pieces, moves, _ = repair_plan(projects, home)   # read inside the lock: a run may have appended rows
-        if not moves:
+        plan = repair_plan(sessions, home)   # the lock keeps a backfill run from appending rows meanwhile
+        if not plan[2]:
             note(lines, 'out', 'repair: nothing to repair')
             return 0
-        backup = write_repair(home, text, pieces, moves, lines)
-    note(lines, 'out', f'repair: {len(moves)} work-unit rows moved to their session; backup: {backup}')
+        backup, moved = write_repair(home, sessions, plan, args.now, lines)
+    note(lines, 'out', f'repair: {moved} work-unit rows moved to their session; backup: {backup}')
     return 0

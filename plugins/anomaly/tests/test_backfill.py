@@ -672,6 +672,76 @@ class RepairSessionsTest(BackfillCase):
         self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (after, head))
 
 
+class RepairEdgesTest(BackfillCase):
+    """The edges of `backfill --repair-sessions` (ADR-0081): the lock, no file, the option check, a byte order mark,
+    the backup name and a row appended while the run works."""
+    repair = RepairSessionsTest.repair
+    home_files = RepairSessionsTest.home_files
+    ROW = '{"feature":"demo","stage":"build","session":"%s","date":"2026-10-01","ended":"2026-10-01 10:00"}\n'
+
+    def rows_file(self, text):
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(text.encode('utf-8'))
+
+    def test_a_write_that_finds_the_lock_held_says_so_exits_0_and_changes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        self.rows_file(self.ROW % 'rand-a')
+        (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
+        before = self.home_files()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('backfill: skipped, another run holds '), out)
+        self.assertEqual(self.home_files(), before)
+
+    def test_with_no_work_units_file_the_repair_has_nothing_to_repair_and_writes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        for extra in ((), ('--write',)):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.repair(*extra), (0, 'repair: nothing to repair\n', ''))
+                self.assertEqual(self.home_files() if self.home.exists() else {}, {})
+
+    def test_write_without_repair_sessions_is_a_usage_error(self):
+        code, out, err = run_cli('backfill', '--write', '--home', str(self.home), now=self.now)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--write needs --repair-sessions', err)
+
+    def test_a_row_led_by_a_byte_order_mark_is_moved_and_keeps_its_mark_and_the_backup_is_named_by_the_clock(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        text = '﻿' + self.ROW % 'rand-a'
+        self.rows_file(text)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes()
+        self.assertTrue(written.startswith('﻿'.encode('utf-8')))
+        self.assertEqual(json.loads(written.decode('utf-8-sig'))['session'], SID)
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.name, f'{constants.WORK_UNITS_FILE}.20260901-000000.bak')
+        self.assertEqual(backup.read_bytes(), text.encode('utf-8'))
+
+    def test_a_row_appended_while_the_run_works_is_kept_and_planned_too(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a')),
+                      call(ts(2), 'c-2', worklog_add(session='rand-late'))])
+        self.rows_file(self.ROW % 'rand-a')
+        real, appended = backfill.repair_plan, []
+
+        def plan_then_append(sessions, home):
+            plan = real(sessions, home)
+            if not appended:
+                appended.append(True)
+                with open(self.home / constants.WORK_UNITS_FILE, 'a', encoding='utf-8', newline='') as handle:
+                    handle.write(self.ROW % 'rand-late')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session; backup: '), out)
+        self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)
+
+
 class LockTest(BackfillCase):
     def test_a_run_that_finds_the_lock_held_exits_0_and_writes_nothing(self):
         """AC-13: the lock is `backfill.lock` in home, by the pattern of `metrics.lock`; the wait is patched small."""

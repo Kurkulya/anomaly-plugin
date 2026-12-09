@@ -3,7 +3,7 @@ transcripts, rebuilding the rows) is in hosts/claude/backfill.py, which returns 
 pairs and prints nothing (ADR-0061, ADR-0055)."""
 import sys
 
-from . import denied, paths
+from . import cli, denied, paths
 from .hosts.claude import backfill as claude_backfill
 
 
@@ -40,6 +40,8 @@ def run_status(args, environ):
 
 
 def run_backfill(args, environ):
+    if args.write and not args.repair_sessions:
+        raise cli.UsageError('backfill: --write needs --repair-sessions')
     if args.status:
         return denied.routed(run_status)(args, environ)
     lines = []

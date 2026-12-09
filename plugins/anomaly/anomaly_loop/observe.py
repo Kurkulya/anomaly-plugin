@@ -12,7 +12,8 @@ A batch is {"sightings": [...], "lenses": [...], "kind": {...}}; every key is op
             scope, impact, summary, fix (a problem needs one) and optionally target. For an
             existing signature only `impact` can matter (it may raise the anomaly's impact); its
             other text stays as written.
-  lens      session, lens, accepted, rejected; optionally revised and serious (each no more than accepted)
+  lens      session, lens, accepted, rejected; optionally revised and serious (each no more than accepted) and
+            severity {first, fix} (a malformed one, lens.severity_well_formed, is dropped and the counts kept)
   kind      session, kind
 
 The whole batch is checked before anything is written. Then: occurrences + 1, `last_seen` and a
@@ -25,7 +26,7 @@ written, plus the index, are committed.
 
 A session counts once per anomaly and once per lens: a second sighting from the same session is
 skipped, and a later lens record of the session replaces its line when none of accepted, rejected,
-revised and serious is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
+revised, serious and the ten severity counts is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
 counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch,
 unless `observe apply --lower` is given: then a record with a smaller count (others may be larger) replaces the line.
 
@@ -39,15 +40,15 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import addenda, denied, gitrepo, index, paths, privacy, profile, records
-from .constants import (COMMIT_SCOPE, DIGEST_TOP, IMPACT_RANGE, INDEX_FILE, LENSES_FILE,
+from . import addenda, denied, gitrepo, index, lens, paths, privacy, profile, records
+from .constants import (COMMIT_SCOPE, DIGEST_TOP, FINDING_SEVERITIES, IMPACT_RANGE, INDEX_FILE, LENSES_FILE,
                         PARAGRAPH_MAX_CHARS, SESSION_KINDS_FILE, SIGHTING_MAX_CHARS, SUMMARY_CHARS,
                         UNKNOWN_REPO)
 from .files import RecordError, dump, read_input, write_lines
 
 SIGHTING_KEYS = ('signature', 'text', 'session', 'repo', 'kind', 'category', 'target', 'scope', 'impact',
                  'summary', 'fix')
-LENS_KEYS = ('session', 'lens', 'accepted', 'rejected', 'revised', 'serious')   # revised and serious are optional
+LENS_KEYS = ('session', 'lens', 'accepted', 'rejected', 'revised', 'serious', 'severity')   # revised, serious and severity are optional
 KIND_KEYS = ('session', 'kind')
 BATCH_KEYS = ('sightings', 'lenses', 'kind')
 
@@ -125,8 +126,10 @@ def parse_lens(item, number, today):
     item = expect_object(item, label, LENS_KEYS)
     for key in ('session', 'lens'):
         privacy.check_identifier(label, key, item.get(key))
+    line = {'accepted': item.get('accepted'), 'rejected': item.get('rejected'), 'severity': item.get('severity')}
+    severity = item['severity'] if lens.severity_well_formed(line) else None   # a malformed key is dropped (D-19, D-22)
     return records.lens_record(item.get('session'), today, item.get('lens'), item.get('accepted'),
-                               item.get('rejected'), label=label,
+                               item.get('rejected'), label=label, severity=severity,
                                **{key: item.get(key) for key in records.PART_OF_ACCEPTED})
 
 
@@ -212,11 +215,20 @@ def record_sightings(anomalies, sightings, today):
     return lines, changed, counted
 
 
+def severity_counts(line):
+    """The ten severity counts of a line, first round then fix round; zeros when the line has no well-formed key."""
+    if not lens.severity_well_formed(line):
+        return [0] * len(lens.SEVERITY_ROUNDS) * len(FINDING_SEVERITIES)
+    return [count for name in lens.SEVERITY_ROUNDS for count in line['severity'][name]]
+
+
 def lens_change(stored, record):
-    """'smaller', 'same' or 'larger': the record's accepted, rejected, revised and serious against the stored
-    line's. A missing value, or a stored one that is no count, counts as 0; one smaller value makes it 'smaller'."""
+    """'smaller', 'same' or 'larger': the record's accepted, rejected, revised, serious and ten severity counts against
+    the stored line's. A missing value (a missing or malformed `severity` key is ten zeros), or a stored one that is no
+    count, counts as 0; one smaller value makes it 'smaller'."""
     pairs = [(record.get(key, 0), stored.get(key) if records.is_count(stored.get(key)) else 0)
              for key in ('accepted', 'rejected', *records.PART_OF_ACCEPTED)]
+    pairs += zip(severity_counts(record), severity_counts(stored))
     if any(new < old for new, old in pairs):
         return 'smaller'
     return 'larger' if any(new > old for new, old in pairs) else 'same'
@@ -250,7 +262,7 @@ def record_lenses(home, lens_records, lower=False):
             continue
         if change == 'smaller':
             raise RecordError(f'lens {name}: session {record["session_id"]} already has a line with a larger '
-                              f'accepted, rejected, revised or serious count than {counts}; a later record of the same '
+                              f'accepted, rejected, revised, serious or severity count than {counts}; a later record of the same '
                               f'session and lens with a smaller count is refused')
         if change == 'same':
             lines.append(f'skipped: lens {name} already logged for this session')

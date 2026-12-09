@@ -24,7 +24,7 @@ experiment replaces one, the old one becomes a line under `## Earlier experiment
 is never lost.
 
 Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, plus `revised` and
-`serious` on the lines that have them;
+`serious` on the lines that have them, and `severity` {first, fix} (D-18);
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
@@ -530,10 +530,11 @@ def check_part_of_accepted(label, accepted, count, key):
                           f'{PART_OF_ACCEPTED[key]}')
 
 
-def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', **optional):
+def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', severity=None, **optional):
     """A lenses.jsonl line; each `optional` count, keyed by PART_OF_ACCEPTED, is written only when given (not None),
-    so two-count lines keep their shape. `label` starts the error about a wrong optional count (the caller's name
-    for the entry)."""
+    so two-count lines keep their shape. `severity`, the {first, fix} lists (D-18), is stored after the counts only
+    when given; the caller checks it (lens.severity_well_formed). `label` starts the error about a wrong optional
+    count (the caller's name for the entry)."""
     unknown = optional.keys() - PART_OF_ACCEPTED.keys()
     if unknown:
         raise TypeError(f'lens_record: no optional count {", ".join(sorted(unknown))}')
@@ -544,6 +545,8 @@ def lens_record(session_id, day, lens, accepted, rejected, label='a lens line', 
         if optional.get(key) is not None:
             check_part_of_accepted(label, accepted, optional[key], key)
             record[key] = optional[key]
+    if severity is not None:
+        record['severity'] = severity
     return record
 
 

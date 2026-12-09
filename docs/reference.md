@@ -484,7 +484,7 @@ Everything under `home`:
 | `metrics.jsonl` | one row per session, upserted by `(host, session_id)` (legacy rows without `host` read as `claude`); 6 mandatory core fields (`host`, `session_id`, `first_ts`, `last_ts`, `wall_min`, `active_min`), with unobserved host capabilities written as `None` |
 | `metrics.lock` | the lock a `measure` run holds while it reads and writes `metrics.jsonl`; the run that made it removes it, and a killed run's lock is taken over after 10 min as stale (see measure) |
 | `backfill.lock`, `backfill-status.json` | the lock a `backfill` run holds, and the status it keeps for the nudge (`LOCK_FILE` in `plugins/anomaly/anomaly_loop/hosts/claude/backfill.py`, `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see backfill) |
-| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised` and `serious`, each when the review passed it; a later apply of the session with larger totals replaces its line in place, and with `--lower` one with a smaller count does ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
+| `lenses.jsonl` | one line per lens per session (a reviewer, or `model_pick` or `model_pick_wide` from `build`): `{session_id, date, lens, accepted, rejected}`, plus `revised`, `serious` and `severity` (`{"first": [B, H, M, L, N], "fix": [B, H, M, L, N]}`, the findings by severity and round), each when the review passed it (`lens tally sum` keeps `severity` only when every kept tally line of the lens has a well-formed key, a keyless line with no findings counting as zeros: `sum_runs` in `lens.py`); a later apply of the session with larger totals replaces its line in place, and with `--lower` one with a smaller count does ([ADR-0021](adr/0021-lens-apply-replaces-the-session-line.md)) |
 | `session-kinds.jsonl` | manual session kinds: `{session_id, kind, set_on}`; the last line for a session counts |
 | `work-units.jsonl` | one line per pipeline stage run: `{feature, stage, session, date, ended}`, plus `started`, `doc_bytes`, `ticket`, `mode` and `call` (on rows `backfill` rebuilt) when they apply; written by `worklog add` or `backfill` |
 | `usage.jsonl` | one line per `calibrate usage --pct`: `{date, usd_7d, usage_pct}` (see Usage under calibrate) |
@@ -760,7 +760,7 @@ row gets, the dedupe, the lock, the commit and the skip of transcripts unchanged
 transcript root, as for `measure`. `--quiet` prints nothing on success. `--status` prints the
 last runs' counts and marks the failed records as seen (it prints the lines before it takes the lock; while a run holds the lock it adds `backfill: a backfill is running` and marks nothing); its output and the nudge line that reads
 the same status are under The weekly nudge. The lens tally of a denied close is rebuilt too,
-in the data folder (from its `--item` or model-pick arguments, each `call` id once) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1005`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1005)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1008)) and shows the failed line, so those rows are never shown as saved.
+in the data folder (from its `--item` and `--severity` or model-pick arguments, each `call` id once; a `severity` key that is malformed or fails the sum check is dropped and the counts are rebuilt without it, [`backfill.py` docstring](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py)) and summed into home's lens file. The first run stores its time as `since` in the status file, and no run rebuilds a denied call whose transcript entry is older than it (rows lost or written by hand before the update cannot be told apart); the status also keeps the call ids of the observe batches applied, and a run skips a known id. The status also keeps `unshown` (`BACKFILL_STATUS_FILE` in `constants.py`): the count of records rebuilt that the start message has not shown yet. A run adds the rows it appended and the batches it applied to it ([`backfill.py:1021`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1021)); the nudge shows it as the saved count (see The weekly nudge). Rows appended before a run fails are not added: the run keeps its failure ([`keep_failure`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L1024)) and shows the failed line, so those rows are never shown as saved.
 
 `backfill --repair-sessions` moves the `work-units.jsonl` rows stored under a random session id to the
 session whose transcript holds the call with that `--session`. It is a dry run unless `--write` is given;
@@ -837,9 +837,9 @@ anomaly observe apply [--home <dir>] --file <batch.json | -> [--lower]
   status and is reported. A new signature creates the
   file. A session counts once per anomaly: a second sighting from it is skipped. A session keeps
   one line per lens in `lenses.jsonl`: a later lens record whose accepted, rejected, `revised` and
-  `serious` are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
+  `serious` (and its ten `severity` counts, when its `severity` key is well formed) are none smaller and one larger replaces that line in place, with the apply date (`lens: <name>
   replaced (...)`); the same totals write nothing (`skipped: lens <name> already logged for this session`),
-  and any smaller value (a missing `revised` or `serious` counts as 0) refuses the batch, naming the
+  and any smaller value (a missing `revised`, `serious` or `severity` counts as 0) refuses the batch, naming the
   session and the lens, exit 2. So repeating a batch changes nothing. With `--lower`, a record in which
   at least one count is smaller (the others may be larger) replaces the line in place and prints
   `lens: <name> lowered to <counts>`; the other three outcomes stay as above. The review skill says when
@@ -1016,7 +1016,10 @@ as one group, 5 groups at most. Each lens (a review lens, `model_pick` or `model
 shows accepted findings over all findings, summed over `lenses.jsonl`, under the heading `## Lenses`.
 A lens with `serious` counts (see lens tally) ends its line with `; <S> serious of <A> accepted`, both
 summed over only the lines that have a `serious` count, so older lines do not lower it (`lens_rates`
-in `anomaly_loop/flags.py`).
+in `anomaly_loop/flags.py`). A lens with lines that have a well-formed `severity` key adds
+`; fix rounds: <L> of <T> Low/Nit (<P>%) in <n> sessions` (the fix-round findings of Low or Nit
+severity over all fix-round findings, summed over only those lines), or `; fix rounds: 0 findings in
+<n> sessions` when the fix rounds held none; `sessions` reads `session` when n is 1.
 
 **Unused plugin skills.** A skill of this plugin with no use in the last 56 days is proposed for
 removal (`flags.unused_skills` reads `context.all_metrics_rows` across all hosts, skipping rows
@@ -1062,9 +1065,9 @@ at most once per ISO week, and claim their own week marker (the file `BENCH_STAL
 At every start, whatever the week (except a `clear` or `compact` start, which leaves the backfill line out), it first adds a backfill line from the status `backfill` keeps in home
 (the file `BACKFILL_STATUS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`): `anomaly: backfill failed: <reason>` after a failed run or commit; else, while there are any, `anomaly: backfill saved <n> records from sandboxed sessions` (`<n>` is `unshown` in the status: the records rebuilt that no start has shown yet), `anomaly: backfill found <m> failed
 records it could not rebuild — run backfill --status` (`<m>` counts only the failed records not yet marked as seen by `backfill --status`), or both in one line, `anomaly: backfill saved <n> records from sandboxed sessions; <m> failed records it could not rebuild — run backfill --status`
-([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L766));
+([`nudge_text`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L782));
 nothing when no record is unshown or failed. A start that prints a saved line then marks it shown with
-[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L784), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
+[`mark_shown`](../plugins/anomaly/anomaly_loop/hosts/claude/backfill.py#L800), which the nudge calls in its own `try` ([`nudge.py:200`](../plugins/anomaly/anomaly_loop/nudge.py#L200)):
 it takes the backfill lock with no wait, lowers `unshown` by the shown count, and writes and commits the status in home. While another run holds the lock it writes nothing, and the same line shows again at the next start; where the write is denied the line is still printed. After a failed run `mark_shown` does nothing. `backfill --status` prints `backfilled: <n> rows from sandboxed sessions` and
 `backfill: <m> failed records not rebuilt` (only the failure line, `backfill: last run failed: <reason>`, after a
 failed run); where its write of the seen mark is denied it then prints the `run in your own terminal:` line and exits 0.
@@ -3054,7 +3057,7 @@ touches and the files that touch them. It reads the range with git and writes no
 
 ```
 anomaly lens tally add --session <id> --lens <name> --accepted <n> --rejected <n> [--revised <n>] [--serious <n>] [--review <mark>] [--data <dir>]
-anomaly lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... [--review <mark>] [--data <dir>]
+anomaly lens tally add --session <id> --item <name>:<accepted>:<rejected>[:<revised>[:<serious>]]... [--severity <name>:<first|fix>:<B>,<H>,<M>,<L>,<N>]... [--review <mark>] [--data <dir>]
 anomaly lens tally sum --session <id> [--data <dir>]
 ```
 
@@ -3095,8 +3098,18 @@ each close and sums after the close when its caller said "last review: yes".
 - `--serious <n>` counts the accepted Blocker and High findings, so it too is at most `--accepted`
   (the two optional counts and their check are `PART_OF_ACCEPTED` and `check_part_of_accepted` in
   `anomaly_loop/records.py`). It is stored, summed and compared like `revised`, and each added count
-  is named on the `tally:` line (`, revised <n>`, `, serious <n>`). The digest prints it per lens
+  is named on the `tally:` line (`, revised <n>`, `, serious <n>`, and `, severity first [B, H, M, L, N] fix [B, H, M, L, N]` when the call passed `--severity` for that lens). The digest prints it per lens
   (see The digest: flags).
+- `--severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` splits the findings of one lens in one round
+  by severity, the five counts in the order of `FINDING_SEVERITIES` (`anomaly_loop/constants.py`).
+  It is repeated, once per lens and round, and adds the `severity` key `{"first": [...], "fix":
+  [...]}` to that lens's tally line; a round not passed is five zeros. Only a reviewer lens with
+  exactly one item takes it (not `interview`, `model_pick` or `model_pick_wide`), and the ten counts
+  of a lens must equal its accepted plus rejected (the sum check). Each other case is one `anomaly:`
+  line, exit 2, and nothing is written: a lens with no item or with more than one, a lens and round
+  named twice, a count that is not a whole number, and a sum that differs (`severity_by_lens` and
+  `severity_option` in `anomaly_loop/lens.py` own the refusals and their texts). `review close` takes
+  the flag too and passes it on (see Bundle commands).
 - The call is not idempotent: a run with no `review` mark that is added twice (a retried call) is
   counted twice, so the review skill adds each reviewer's counts once, when that reviewer is done; a
   marked retry replaces its earlier line in the sum (`sum_runs` in `anomaly_loop/lens.py` owns the
@@ -3108,14 +3121,18 @@ each close and sums after the close when its caller said "last review: yes".
 - `lens tally sum` adds up the runs of one session per lens (in the order the lenses first
   appeared), taking of the lines of one lens with the same `review` mark only the last (a line with
   no mark is always kept), and writes `{"lenses": [{"session", "lens", "accepted", "rejected"}, ...]}`, plus
-  `revised` or `serious` for a lens that had it in a run, the lens
-  entries of an `observe apply` batch, to `lens-batch-<session>.json` in the data folder. It prints
+  `revised` or `serious` for a lens that had it in a run, and `severity` (its lists added per round)
+  only when every kept line of that lens has a well-formed key or no key with no findings (ten zeros), so a malformed key is ignored and
+  its counts still add (`sum_runs` and `severity_well_formed` in `anomaly_loop/lens.py`). That object,
+  the lens entries of an `observe apply` batch, goes to `lens-batch-<session>.json` in the data folder. It prints
   that path and nothing else. A session with no stored runs is an error, so a mistyped session id
   is not mistaken for an empty review. The tally file only grows: summing again gives the same
   batch after the same lines; a new line of a new review gives larger totals, and a second line of a
   review already in the tally replaces that review's earlier line in the sum, so the totals can also
   shrink. `observe apply` writes nothing for the same totals, replaces the session's line with larger
-  ones, and refuses a smaller one unless `--lower` is passed.
+  ones, and refuses a smaller one unless `--lower` is passed. The ten `severity` counts are compared
+  too, only when the new record has a well-formed `severity` key; one without it compares on its
+  flat counts alone (`lens_change` in `anomaly_loop/observe.py`).
 
 ### worklog
 
@@ -3315,7 +3332,7 @@ anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
 anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
 anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
-anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--of <review>] [--repo <dir>]
+anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--severity <lens:first|fix:B,H,M,L,N>]... [--of <review>] [--repo <dir>]
 ```
 
 `build` and `review` run existing commands in a fixed order, in one process, so a skill makes one call
@@ -3329,7 +3346,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
-| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
+| `review close` | `ticket reviewed` only with `--reviewed`, `worklog add --stage review`, then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
 
 A bundle stops at the first step that exits nonzero, runs no later step, prints
 `anomaly: <bundle> stopped at <step> (exit <code>)` on stderr and exits with that code. A step that
@@ -3339,7 +3356,7 @@ raises an error counts as exit 2, with the same `anomaly: <message>` line as whe
 they go to `worklog start` and `worklog add`, which check them, and without `--ticket` those calls
 run without it. `build close` refuses one model_pick or one model_pick_wide count given alone, and `review close` refuses
 a malformed `--item`, and a `--mode delta` close with `--item` and no `--ticket` and no `--of`
-(`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`.
+(`anomaly: review close: a --mode delta close with --item and no --ticket needs --of spec|tickets|cumulative|combined`), before any step runs; `--of` names the review such a close belongs to (its values are `OF_CHOICES` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), and the mark is built by `lens.review_mark`; so do `build close` for a malformed `--ticket` or a `--docs` that is not a folder, and `review close` for a bad `--mode` or a malformed `--ticket`. `review close` also refuses a `--severity` that `severity_by_lens` in `anomaly_loop/lens.py` refuses (the same refusals as `lens tally add`, see lens tally) before any step runs, so a refusal writes no `Reviewed:` line and no worklog row.
 
 ## Command line
 

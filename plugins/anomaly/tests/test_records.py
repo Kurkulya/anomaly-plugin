@@ -247,6 +247,15 @@ class LineFormatTest(HomeCase):
         self.assertEqual(records.load_lenses(self.home), rows)
         self.assertEqual(len(rows), 2)
 
+    def test_lens_line_with_severity_stores_the_key_after_the_counts_and_without_it_has_none(self):
+        """p1-17 AC-9, D-18: `lens_record` takes the optional `severity` key; the five-field shape stays without it."""
+        severity = dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 1, 0])
+        record = records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=severity)
+        self.assertEqual(record['severity'], severity)
+        self.assertEqual(list(record)[:5], ['session_id', 'date', 'lens', 'accepted', 'rejected'])
+        self.assertNotIn('severity', records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1))
+        self.assertNotIn('severity', records.lens_record('s1', '2026-10-04', 'spec-reviewer', 3, 1, severity=None))
+
     def test_lens_counts_must_be_non_negative_whole_numbers(self):
         for bad in ((-1, 0), (1, 'two')):
             with self.assertRaises(records.RecordError):

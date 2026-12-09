@@ -467,3 +467,72 @@ class BundleSessionAndHostTest(BundleCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertNotIn('model implement = sonnet medium', out)
 
+
+class ReviewCloseSeverityTest(BundleCase):
+    """`review close --severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` (p1-17 ticket 01: AC-2, AC-4, AC-5, AC-6,
+    AC-23, D-11, D-14). The checks and the stored shape are covered through `lens tally add` in test_lens.py."""
+
+    def close(self, *extra):
+        return run_cli('review', 'close', '--feature', 'unit', '--session', SID, '--mode', 'ticket', *extra,
+                       *self.options())
+
+    def assert_nothing_written(self):
+        self.assertNotIn('Reviewed:', self.read_ticket())
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
+
+    def test_the_tally_line_of_the_lens_gets_the_severity_key_and_the_other_lens_does_not(self):
+        """AC-2, AC-6: the other step results stay."""
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:2:1', '--item', 'feature:1:0',
+                                    '--severity', 'code:first:1,1,0,0,0', '--severity', 'code:fix:0,0,0,1,0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual([(row['lens'], row['accepted'], row['rejected'], row.get('severity'))
+                          for row in self.jsonl(self.data, 'lens-tally.jsonl')],
+                         [('code', 2, 1, dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 1, 0])), ('feature', 1, 0, None)])
+        self.assertNotIn('severity', self.jsonl(self.data, 'lens-tally.jsonl')[1])
+        self.assertIn(f'\nReviewed: {self.second}\n', self.read_ticket())
+        self.assertEqual([row['stage'] for row in self.jsonl(self.home, 'work-units.jsonl')], ['review'])
+
+    def test_an_item_without_a_severity_flag_writes_the_line_without_the_key(self):
+        """AC-6."""
+        self.write_ticket()
+        code, out, err = self.close('--item', 'code:2:1')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('severity', self.jsonl(self.data, 'lens-tally.jsonl')[0])
+
+    def test_a_sum_mismatch_exits_2_with_one_line_naming_both_sums_and_writes_nothing(self):
+        """AC-4, D-14: accepted 2 + rejected 1 is 3; the ten counts sum to 5."""
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second, '--item', 'code:2:1', '--item', 'feature:1:0',
+                                    '--severity', 'code:first:2,1,0,0,0', '--severity', 'code:fix:0,0,1,1,0')
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertTrue(err.startswith('anomaly: '), err)
+        for fragment in ('code', '3', '5'):
+            self.assertIn(fragment, err)
+        self.assert_nothing_written()
+
+    def test_a_refused_severity_writes_no_tally_line_no_reviewed_line_and_no_worklog_row(self):
+        """AC-5, AC-23."""
+        path = self.write_ticket()
+        for name, item, flags in (
+            ('four counts', 'code:1:0', ('code:first:1,0,0,0',)),
+            ('round name', 'code:1:0', ('code:second:1,0,0,0,0',)),
+            ('negative', 'code:1:0', ('code:first:2,-1,0,0,0',)),
+            ('lens with no item', 'code:1:0', ('feature:first:1,0,0,0,0',)),
+            ('same lens and round twice', 'code:2:0', ('code:first:1,0,0,0,0', 'code:first:0,1,0,0,0')),
+            ('interview', 'interview:1:0', ('interview:first:1,0,0,0,0',)),
+            ('model_pick', 'model_pick:1:0', ('model_pick:first:1,0,0,0,0',)),
+            ('model_pick_wide', 'model_pick_wide:1:0', ('model_pick_wide:first:1,0,0,0,0',)),
+        ):
+            with self.subTest(case=name):
+                argv = ['--reviewed', path, self.second, '--item', item]
+                for flag in flags:
+                    argv += ['--severity', flag]
+                code, out, err = self.close(*argv)
+                self.assertEqual(code, 2, (out, err))
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                self.assertIn('--severity', err)
+                self.assert_nothing_written()
+

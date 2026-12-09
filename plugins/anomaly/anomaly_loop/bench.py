@@ -407,8 +407,8 @@ def render(fixture, runs):
     for position, run in enumerate(runs, start=1):
         missed = f'missed {len(run.missed)}' + (f' ({", ".join(run.missed)})' if run.missed else '')
         shown = ('precision n/a (0 findings)' if not run.findings
-                     else f'precision {precision(run)}% '
-                          f'({run.true_findings} of {run.findings} findings)')
+                 else f'precision {precision(run)}% '
+                      f'({run.true_findings} of {run.findings} findings)')
         lines.append(f'run {position}: found {len(run.found)}, found at min severity {len(run.at_min)}, '
                      f'{missed}, false High {len(run.false_high)}, '
                      f'recall {recall(run, fixture)}%, {shown}')

@@ -130,10 +130,18 @@ def text_sha(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+def has_set_layout(folder):
+    """True when `folder` has one of the three set layouts `build_scratch` builds from."""
+    return (((folder / 'base').is_dir() and (folder / 'change').is_dir())
+            or ((folder / 'checkout').is_dir() and (folder / 'unit').is_dir())
+            or ((folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file()))
+
+
 def folder_sha(folder):
     """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes; a subfolder
-    that is itself a set (holds its own defects.json) is left out."""
-    nested = [found.parent for found in folder.rglob('defects.json') if found.parent != folder]
+    that is itself a set (holds its own defects.json and a set layout) is left out."""
+    nested = [found.parent for found in folder.rglob('defects.json')
+              if found.parent != folder and has_set_layout(found.parent)]
     digest = hashlib.sha256()
     for path in sorted(path for path in folder.rglob('*')
                        if path.is_file() and not any(parent in nested for parent in path.parents)):

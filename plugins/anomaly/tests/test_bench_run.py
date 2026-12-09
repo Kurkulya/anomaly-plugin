@@ -459,6 +459,16 @@ class HistoryRowTest(RunCase):
         self.run_set('feature', FakeRunner(), bench_dir=folder)
         self.assertEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
 
+    def test_fixture_sha_counts_a_defects_json_file_inside_the_code_of_the_set(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'code', folder / 'code')
+        inside = folder / 'code' / 'base' / 'defects.json'
+        inside.write_bytes(b'[]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        inside.write_bytes(b'[ ]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        self.assertNotEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
     def test_usd_is_the_list_price_dollars_of_the_run_session_transcript(self):
         projects = self.root / 'projects'
         write_jsonl(projects / 'project' / 's.jsonl',

@@ -456,11 +456,11 @@ def scan_transcript(path, since=None):
         own = [absolute_path(file_path, call_entry.get('cwd')) if file_path and not lower else None
                for file_path, lower in applies]
         file_paths, in_data = (dict(enumerate(own)) if old else {}), {}
-        for number, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+        plain = [number for number, (_, lower) in enumerate(applies) if not lower]   # a `--lower` call prints no line
+        for line, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
+            number = plain[line] if line < len(plain) else len(applies) + line - len(plain)
             name = given[number] if number < len(given) else None
-            if number < len(applies) and applies[number][1]:
-                file_paths.pop(number, None)   # a denied `--lower` is never replayed (the user gets exit 2)
-            elif number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
+            if number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
                 file_paths[number] = own[number]   # the line names the call's own --file, no other path (ADR-0076)
             elif name and is_bare_name(name) and folder_name(saved_path)[1] == name:
                 file_paths[number], in_data[number] = saved_path, name   # rebuilt_batches checks the folder is the data folder

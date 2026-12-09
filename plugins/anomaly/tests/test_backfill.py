@@ -497,6 +497,19 @@ class ObserveBatchTest(BackfillCase):
         stored = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
         self.assertEqual(stored.get('failed', []), [])
 
+    def test_a_saved_batch_line_of_a_plain_apply_after_a_lower_apply_in_one_bash_call_replays_that_batch(self):
+        """A `--lower` call prints no saved line, so the line of the second call is the first one printed."""
+        path_a, path_b = '/scratch/a.json', '/scratch/b.json'
+        command = f'{apply_call(path_a)} --lower && {apply_call(path_b)}'
+        self.session([write_call(ts(1), 'w-a', path_a, batch_text(observed('slow-check'))),
+                      write_call(ts(1, second=10), 'w-b', path_b, batch_text(observed('other-check'))),
+                      call(ts(2), 'a-1', command),
+                      result(ts(3), 'a-1', saved('observe batch', path_b))])
+        code, _, _ = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertTrue(records.anomaly_path(self.home, 'other-check').exists())
+        self.assertFalse(records.anomaly_path(self.home, 'slow-check').exists())
+
     def test_a_batch_whose_sighting_is_already_recorded_for_its_session_records_none_twice(self):
         """AC-9: once recorded by the real `observe apply`, once by an earlier backfill run."""
         content = batch_text(observed('slow-check'))

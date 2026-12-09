@@ -26,9 +26,8 @@ from hook stdin JSON via `additionalContext` without adding plain stdout to the 
 import hashlib
 import json
 import sys
-from pathlib import Path
 
-from . import bench_run, digest, files, hosts, paths, ports, profile, records, repolayer, trends, upgrade
+from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
 from .hosts.claude import backfill, session_name
 from .constants import (BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
                         NUDGE_MIN_SCORE)
@@ -77,10 +76,6 @@ def nudge_line(context, marker):
     return summary_line(context) if claim_week(context.today, marker) else None
 
 
-NO_REPO_LAYER = repolayer.RepoLayer(root=Path(), name='', name_source='', override_path=Path(), override_found=False,
-                                    app={}, risk_patterns=())   # the stale check reads the home profile alone
-
-
 def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
     value differs from its last row of `host` in home's bench history (bench_run.last_rows; a row of another host does
@@ -97,9 +92,7 @@ def stale_lines(home, plugin_root, host):
             except OSError:
                 continue
             if not models:
-                values, origins = ports.merged(profile.load_profile(home).values, NO_REPO_LAYER, host_name=host)
-                models = {role: setting.value
-                          for role, setting in ports.resolve_models(values, origins, host=hosts.get_host(host))[0].items()}
+                models = ports.profile_models(home, host)
             reasons = []
             if sha != row['agent_sha']:
                 reasons.append('agent file')

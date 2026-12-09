@@ -110,3 +110,4 @@
 | **hook-only check** | A `doctor` check that needs a value Claude Code gives only to hook processes (`CLAUDE_PLUGIN_OPTION_HOME`, `CLAUDE_PLUGIN_DATA`), so it runs in the session-start hook and never in a Bash call (`hook_only_findings` in `anomaly_loop/hosts/claude/hooks.py`). | hook check |
 | **touched tests** | The test files an agent changed or added, plus every test file that names a file the agent changed. The run rule is in `plugins/anomaly/skills/build/BRIEFS.md`. | affected tests, related tests |
 | **data scope** | The owner a record belongs to (a tenant, account, workspace or user), which decides who may read or change it; it holds for a one-user app too. | tenant isolation, multi-tenancy |
+| **detach** | Move a started session to the top level, so its turn ends no longer reach the session that started it. A session a person opens by hand is never detached (ADR-0083). | unlink, un-nest, orphan |

@@ -800,14 +800,17 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(len(set(classes)), len(classes), classes)
 
     def test_the_security_data_scope_plants_carry_category_a01_and_the_severity_of_their_class(self):
-        """D-15: class 1 Blocker, classes 2 to 6 High, class 7 Medium, all A01. The list has no field that
-        names a data-scope class, so this reads the plain-A01 plants: besides the A01 class plant, 7 data-scope
-        plants make at least 1 Blocker, 5 High and 1 Medium among them."""
+        """D-15: class 1 Blocker, classes 2 to 6 High, class 7 Medium, all A01. The `class` text of a
+        data-scope plant starts with `data-scope class N`, so this reads N from it and pins each plant's
+        category and severity to its class."""
         spec = self.spec(BENCH / 'security' / 'defects.json')
-        severities = [item['min_severity'] for item in spec['defects'] if item['category'] == 'A01']
-        self.assertGreaterEqual(len(severities), 7, severities)
-        for severity, least in (('Blocker', 1), ('High', 5), ('Medium', 1)):
-            self.assertGreaterEqual(severities.count(severity), least, severities)
+        prefix = 'data-scope class '
+        scoped = {int(item['class'][len(prefix):].split(':')[0]): item
+                  for item in spec['defects'] if item['class'].startswith(prefix)}
+        self.assertEqual(sorted(scoped), list(range(1, 8)), scoped)
+        for number, item in scoped.items():
+            expected = 'Blocker' if number == 1 else 'High' if number < 7 else 'Medium'
+            self.assertEqual((item['category'], item['min_severity']), ('A01', expected), item)
 
     def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')

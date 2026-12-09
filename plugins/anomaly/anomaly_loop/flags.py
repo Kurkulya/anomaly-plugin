@@ -40,7 +40,10 @@ problems. Pairs that share a record are
 printed as one group, with every reason that joined it, at most FLAGS_SHOW groups.
 
 Lens rates: accepted over accepted plus rejected, summed over every line of lenses.jsonl; a lens with
-`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one.
+`serious` counts adds `; S serious of A accepted`, both summed over its lines that have one; then
+`; fix rounds: L+N of F Low/Nit (P%) in K sessions` (or `0 findings` in place of the share when F is
+0), summed over its lines whose `severity` key is well-formed (lens.severity_well_formed), and no
+such tail when no line has one.
 
 Unused plugin skills: a skill folder of this plugin (a folder with a SKILL.md) qualifies
 when it has been in the plugin for the whole UNUSED_DAYS window (its first commit is on or before
@@ -58,8 +61,9 @@ from datetime import date
 from pathlib import Path
 
 from . import gitrepo, hosts, metrics, paths, privacy, records, trends
+from . import lens as lens_module
 from .constants import (CHURN_GRACE_DAYS, CHURN_MIN_COMMITS, CHURN_RUN_GAP_DAYS, CHURN_WINDOW_DAYS,
-                        FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
+                        FINDING_SEVERITIES, FLAGS_SHOW, NEAR_DUPLICATE_MIN_OVERLAP, NEAR_DUPLICATE_MIN_TEXT_OVERLAP,
                         REWORK_MIN_OPEN_PROBLEMS, STALE_DAYS, UNUSED_DAYS)
 
 TEXT_WORD = re.compile(r'[a-z][a-z0-9_]{3,}')
@@ -297,6 +301,8 @@ def near_duplicates(context):
 def lens_rates(context):
     accepted, rejected, sessions = Counter(), Counter(), Counter()
     serious, serious_of = Counter(), Counter()   # over the lines that have a serious count only
+    fix_all, fix_low, fix_sessions = Counter(), Counter(), Counter()   # over the lines with a well-formed severity only
+    low = FINDING_SEVERITIES.index('Low')
     for row in context.lenses:
         lens, a, r = row.get('lens'), row.get('accepted'), row.get('rejected')
         if not (isinstance(lens, str) and lens and all(records.is_count(n) for n in (a, r))):
@@ -307,12 +313,22 @@ def lens_rates(context):
         if records.is_count(row.get('serious')):
             serious[lens] += row['serious']
             serious_of[lens] += a
+        if lens_module.severity_well_formed(row):
+            fix = row['severity']['fix']
+            fix_all[lens] += sum(fix)
+            fix_low[lens] += sum(fix[low:])
+            fix_sessions[lens] += 1
     lines = []
     for lens in sorted((l for l in sessions if accepted[l] + rejected[l]),
                        key=lambda l: (-(accepted[l] + rejected[l]), l)):
         total = accepted[lens] + rejected[lens]
         percent = round(100 * accepted[lens] / total)
         tail = f'; {serious[lens]} serious of {serious_of[lens]} accepted' if lens in serious_of else ''
+        if fix_sessions[lens]:
+            where = f'in {plural(fix_sessions[lens], "session")}'
+            tail += (f'; fix rounds: {fix_low[lens]} of {fix_all[lens]} Low/Nit '
+                     f'({round(100 * fix_low[lens] / fix_all[lens])}%) {where}' if fix_all[lens]
+                     else f'; fix rounds: 0 findings {where}')
         lines.append(f'- {lens}: {accepted[lens]} of {total} accepted ({percent}%) in '
                      f'{plural(sessions[lens], "session")}{tail}')
     return ['## Lenses'] + lines if lines else []

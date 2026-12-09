@@ -66,8 +66,8 @@ Inside a running session, run `/reload-plugins` (or start a new session). The fo
 `anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
 listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
-`anomaly:tests` beside them, and `anomaly:interview` and `anomaly:setup` too. `/anomaly:explore`, `/anomaly:specify` and
-`/anomaly:slice` are slash-only: they are not in that list, and you start them by typing them.
+`anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
+Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
 
 The marketplace points at a folder on disk. Skills are read from that folder when you run
 `/reload-plugins`, so editing a skill needs no new version. If a change does not show up after a
@@ -3347,7 +3347,7 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The specify skill
 
-`/anomaly:specify <work unit>` is slash-only. It turns the interview's `decisions.md` into the
+`/anomaly:specify <work unit>` starts only on your explicit request. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
 ([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
@@ -3355,7 +3355,7 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 ## The slice skill
 
-`/anomaly:slice <work unit>` is slash-only. It cuts `stories.md` and `decisions.md` into the
+`/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
 

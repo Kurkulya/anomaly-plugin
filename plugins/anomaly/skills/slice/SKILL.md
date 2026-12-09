@@ -1,13 +1,12 @@
 ---
 name: slice
-description: Slash-only skill, started as /anomaly:slice. Cuts stories.md and decisions.md into self-contained tickets after the owner approves a numbered list, checks the set and ends at the tickets gate.
-disable-model-invocation: true
+description: Cuts stories.md and decisions.md into self-contained tickets after the owner approves a numbered list, checks the set, ends at the tickets gate. Model-invocable; acts only on an explicit request from the user.
 allowed-tools: Bash(anomaly *)
 ---
 
 # slice
 
-Started by the user as `/anomaly:slice <work unit>`; the model never starts it. The ticket shape, the status words, and the next-step line are in [formats.md](../../docs/formats.md); the stage end and `/clear` are in [boundaries.md](../../docs/boundaries.md). Repeat neither. The issue source and the tracker are read-only; any page the user wants there is handed over as markdown, never written.
+Started as `/anomaly:slice <work unit>` only on the user's explicit request. The ticket shape, the status words, and the next-step line are in [formats.md](../../docs/formats.md); the stage end and `/clear` are in [boundaries.md](../../docs/boundaries.md). Repeat neither. The issue source and the tracker are read-only; any page the user wants there is handed over as markdown, never written.
 
 ## The CLI calls
 

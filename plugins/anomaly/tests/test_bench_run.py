@@ -477,6 +477,19 @@ class ChooseSetsTest(RunCase):
         self.assertTrue(any(path.startswith('bench-run/my own set-') for path in files_of(self.data)),
                         files_of(self.data))
 
+    def test_a_fixture_value_with_a_slash_names_its_raw_answer_file_with_a_safe_name(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my/own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        code, lines = self.command(FakeRunner(), agent='mine', fixture=str(fixture_dir))
+        self.assertEqual(code, 0)
+        self.assertTrue(lines[0].startswith('fixture my/own set:'), lines)
+        raw = [path for path in files_of(self.data) if path.startswith('bench-run/')]
+        self.assertEqual(len(raw), 1, raw)
+        self.assertTrue(raw[0].startswith('bench-run/my-own set-') and '/' not in raw[0][len('bench-run/'):], raw)
+
     def test_runs_below_one_is_refused_and_nothing_runs(self):
         from anomaly_loop import constants
         for runs in (0, -1):

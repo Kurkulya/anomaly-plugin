@@ -157,7 +157,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                              agent=agent, plugin_off=True, model=model)
         finally:
             remove_tree(holder)
-        files.write_text(Path(data) / RAW_FOLDER / f'{label}-{holder.name}.txt', run['result_text'])
+        files.write_text(Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt', run['result_text'])
         scored.append(bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run')))
     return bench.render(fixture, scored)
 

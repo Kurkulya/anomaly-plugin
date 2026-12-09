@@ -36,6 +36,6 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 - Past that zone, after `specify`, if the host can start a session, run `worklog name <unit> slice`,
   offer a new session that runs `/anomaly:slice <unit>`, and start it only on the user's yes, with the
   name (the text after `session name: `) as the new session's title. The starter detaches it as the
-  bullet above says.
+  detach bullet above says.
 - Put commands for the user in the final message, not before a dialog. Start each git command handed
   to the user with `git --no-pager`.

@@ -1130,7 +1130,7 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
   `worklog name` and pass the name as the title of the new session. The starting session then detaches
   the started session at its first turn after the start, when the host can detach one, so its turn ends
-  no longer reach the starter (ADR-0083). Specify starts such a session for slice past the 200k line.
+  no longer reach the starter (ADR-0083). Past the 200k line, specify offers such a session for slice and starts it only on your yes.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
 - **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
   printed, so the hook finds no name (see Profile).

@@ -1344,9 +1344,9 @@ class SpecifySkillTest(unittest.TestCase):
                                if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'/anomaly:(?:specify|slice)\b', s)]
         self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls specify or slice slash-only')
         install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
-        assert_one_sentence(self, rule_sentences(install)[:1], [r'\banomaly:specify\b', r'\banomaly:slice\b', r'\blisted\b'],
-                            'the reload sentence of the reference install section does not list anomaly:specify and anomaly:slice', re.IGNORECASE)
-        self.assertNotRegex(rule_sentences(install)[0], r'(?i)slash-only[^.]*(?:specify|slice)|(?:specify|slice)[^.]*slash-only')
+        listed = [s for s in re.split(r'(?<=[.;])\s+', rule_sentences(install)[0]) if re.search(r'\blisted\b', s, re.IGNORECASE)]
+        assert_one_sentence(self, listed, [r'\banomaly:specify\b', r'\banomaly:slice\b'],
+                            'the sentence of the reference install section that says what is listed does not name anomaly:specify and anomaly:slice', re.IGNORECASE)
 
     def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
         """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
@@ -1431,8 +1431,8 @@ class SliceSkillTest(unittest.TestCase):
         self.assertIn('Model-invocable; acts only on an explicit request from the user.', fields.get('description', ''))
         with self.subTest('AC-7'):
             self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
-            assert_one_sentence_of_text(self, text, [r'\bstart', r"\bonly on the user's explicit request\b"],
-                                        "no sentence of slice SKILL.md says it starts only on the user's explicit request")
+            self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
+                              "no sentence of slice SKILL.md says it starts only on the user's explicit request")
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()

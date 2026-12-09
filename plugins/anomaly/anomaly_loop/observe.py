@@ -26,7 +26,8 @@ written, plus the index, are committed.
 A session counts once per anomaly and once per lens: a second sighting from the same session is
 skipped, and a later lens record of the session replaces its line when none of accepted, rejected,
 revised and serious is smaller and one is larger (the session's newest cumulative sum, ADR-0021). The same
-counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch.
+counts write nothing, so repeating a run does not inflate the counts; a smaller one refuses the batch,
+unless `observe apply --lower` is given: then a record with one smaller count replaces the line.
 
 Free text (sighting, summary, fix, target, scope) is the writer's own process wording: one short
 line that privacy.privacy_problems finds nothing in. Repository, session and lens names are
@@ -221,10 +222,11 @@ def lens_change(stored, record):
     return 'larger' if any(new > old for new, old in pairs) else 'same'
 
 
-def record_lenses(home, lens_records):
+def record_lenses(home, lens_records, lower=False):
     """(new lens records to append, records that replace a stored line keyed by (session, lens), lines to
     print). One line per session and lens: a new one is appended, larger totals replace the stored line
-    in place, the same totals write nothing, and a smaller value refuses the whole batch."""
+    in place, the same totals write nothing, and a smaller value refuses the whole batch, unless `lower`
+    (observe apply --lower) lets it replace the stored line in place."""
     stored = {}
     for row in records.load_lenses(home):
         stored.setdefault((row.get('session_id'), row.get('lens')), row)
@@ -242,6 +244,10 @@ def record_lenses(home, lens_records):
             lines.append(f'lens: {name} logged {counts}')
             continue
         change = lens_change(current, record)
+        if change == 'smaller' and lower:
+            (appended if key in appended else replaced)[key] = record
+            lines.append(f'lens: {name} lowered to {counts}')
+            continue
         if change == 'smaller':
             raise RecordError(f'lens {name}: session {record["session_id"]} already has a line with a larger '
                               f'accepted, rejected, revised or serious count than {counts}; a later record of the same '
@@ -326,13 +332,13 @@ def save_anomalies(home, today, anomalies, changed, message):
     return commit_home(home, write_anomalies(home, today, anomalies, changed), message)
 
 
-def check_batch(home, batch, today):
+def check_batch(home, batch, today, lower=False):
     """Validate the batch against home and work out what it would record, writing nothing: (anomalies, sightings,
     lenses, kind) with the results of record_sightings, record_lenses and record_kind ((None, None) for no kind).
-    A refused record (a lens line with a smaller count among them) raises RecordError."""
+    A refused record (a lens line with a smaller count among them, unless `lower`) raises RecordError."""
     anomalies = {a.signature: a for a in records.load_anomalies(home, strict=True)}
     sightings = record_sightings(anomalies, batch.sightings, today.isoformat())
-    lenses = record_lenses(home, batch.lenses)
+    lenses = record_lenses(home, batch.lenses, lower)
     kind = record_kind(home, batch.kind) if batch.kind else (None, None)
     return anomalies, sightings, lenses, kind
 
@@ -355,7 +361,8 @@ def batch_paths(home, checked):
 def apply_batch(home, batch, today, checked=None):
     """Record the whole batch, regenerate the index, commit the paths written; returns the lines to print.
     `checked` is the check_batch result for this batch when the caller has it (else it is made here).
-    A refused record (a lens line with a smaller count among them) raises RecordError before anything is written."""
+    A refused record (a lens line with a smaller count among them, on the normal path) raises RecordError before
+    anything is written."""
     if batch.empty:
         return ['nothing to record']
     anomalies, (lines, changed, counted), (lens_records, lens_replaced, lens_lines), (kind_record, kind_line) = \
@@ -407,6 +414,8 @@ def register(commands, common):
     apply = actions.add_parser('apply', parents=[common],
                                help='record a batch of sightings, lens stats and a session kind')
     apply.add_argument('--file', required=True, help='batch JSON file, or - for standard input')
+    apply.add_argument('--lower', action='store_true',
+                       help='let a lens record with a smaller count replace the session\'s line')
     apply.set_defaults(handler=run_apply)
 
 
@@ -425,7 +434,7 @@ def run_apply(args, environ):
     home = paths.resolve_home(args.home, environ)
     source = paths.resolve_input(args.file, args.data, environ, home)
     batch = parse_batch(read_batch(source), args.today)
-    checked = None if batch.empty else check_batch(home, batch, args.today)   # check the batch first (D-3)
+    checked = None if batch.empty else check_batch(home, batch, args.today, args.lower)   # check the batch first (D-3)
     try:
         if checked:   # probe every target before the first write (D-3)
             denied.require_writable(batch_paths(home, checked))

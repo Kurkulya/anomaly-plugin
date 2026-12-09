@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600.
     ACTOR_BUDGETS = {
-        'main': {'budget': 168300, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 168900, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -60,7 +60,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 46000, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 46600, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -455,6 +455,26 @@ class SkillFileTest(unittest.TestCase):
         """Audit-2026-12 ticket 07, AC-21 (D-44): one sentence names `--of`, its three values and the delta close."""
         assert_one_sentence_of_text(self, self.review_text(), [r'--of\b', r'\bdelta\b', r'\bspec\b', r'\btickets\b', r'\bcumulative\b', r'\bcombined\b', r'(?i)light.path'],
                                     'no review sentence says a delta close of a plan, whole-branch or light-path review passes --of spec, tickets, cumulative or combined')
+
+    def test_review_skill_passes_severity_for_each_lens_with_every_item_counting_accepted_and_rejected_findings(self):
+        """Finding-records ticket 05, AC-14 (D-9): one block of SKILL.md names `--severity`, every `--item`, and accepted and rejected."""
+        text = self.REVIEW_SKILL.read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'--severity\b', r'\bevery\b[^.;]{0,40}--item\b', r'\baccepted\b', r'\brejected\b'],
+                                    'no review SKILL.md block passes --severity with every --item, counting accepted and rejected findings')
+
+    def test_review_skill_gives_a_finding_the_round_fix_when_a_delta_round_first_raised_it_conflict_merge_included_else_first(self):
+        """Finding-records ticket 05, AC-15 (D-3, D-17): one block of SKILL.md names `fix`, `delta`, conflict-merge and `first`;
+        delta-rounds.md repeats the round rule where it describes the close."""
+        assert_one_sentence_of_text(self, self.REVIEW_SKILL.read_text(encoding='utf-8'), [r'\bfix\b', r'\bdelta\b', r'conflict.merge', r'\bfirst\b'],
+                                    'no review SKILL.md block gives a finding raised first by a delta or conflict-merge round the round fix, else first')
+        assert_one_sentence_of_text(self, (self.REVIEW_SKILL.parent / 'delta-rounds.md').read_text(encoding='utf-8'), [r'\bfix\b', r'conflict.merge', r'\bfirst\b'],
+                                    'no delta-rounds.md block gives a finding raised first by a delta or conflict-merge round the round fix, else first')
+
+    def test_review_skill_counts_a_repeated_finding_once_in_the_round_that_first_raised_it_in_both_item_and_severity(self):
+        """Finding-records ticket 05, AC-16 (D-15): one block of SKILL.md names a repeated finding, once, the round that first raised it, `--item` and `--severity`."""
+        assert_one_sentence_of_text(self, self.REVIEW_SKILL.read_text(encoding='utf-8'),
+                                    [r'\brepeat\w*', r'\bonce\b', r'first raised', r'--item\b', r'--severity\b'],
+                                    'no review SKILL.md block counts a repeated finding once, in the round that first raised it, in both --item and --severity')
 
     def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
         """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md's Review step names the small-diff case where it

@@ -21,8 +21,14 @@ TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog
 
 
 def item_text(text):
-    """The argparse type of `--item`: the text as given, checked by `lens tally add`'s own item type."""
+    """The argparse type of `--item`: the text as given, checked by `lens tally add`'s own item type; `--severity` names the lens of an item."""
     lens.item_option(text)
+    return text
+
+
+def severity_text(text):
+    """The argparse type of `--severity`: the text as given, checked by `lens tally add`'s own severity type."""
+    lens.severity_option(text)
     return text
 
 
@@ -103,7 +109,11 @@ def register(commands, common):
     end.add_argument('--reviewed', nargs=2, metavar=('TICKET', 'HEAD'), help='the ticket file and the head reviewed')
     end.add_argument('--item', action='append', type=item_text,
                      metavar='LENS:ACCEPTED:REJECTED[:REVISED[:SERIOUS]]',
-                     help='one lens and its counts, as `lens tally add --item` (repeatable)')
+                     help='one lens and its counts, as `lens tally add --item` (repeatable; the counts a `--severity` of that lens must sum to)')
+    end.add_argument('--severity', action='append', type=severity_text,
+                     metavar='LENS:first|fix:BLOCKER,HIGH,MEDIUM,LOW,NIT',
+                     help='the findings of one lens in one round by severity, as `lens tally add --severity` '
+                          '(repeatable; the lens needs an --item)')
     end.add_argument('--ticket', dest='ticket_number', type=ticket_text, help=TICKET_HELP)
     end.add_argument('--of', choices=OF_CHOICES,
                      help='the review a `--mode delta` close with --item and no --ticket belongs to (required then)')
@@ -216,6 +226,9 @@ def run_review_close(args, environ):
     if args.item and args.mode == 'delta' and args.ticket_number is None and args.of is None:
         raise cli.UsageError('review close: a --mode delta close with --item and no --ticket needs '
                              f'--of {"|".join(OF_CHOICES)}')
+    if args.severity:   # before any step, so a refusal writes no `Reviewed:` line and no worklog row (D-14)
+        lens.severity_by_lens('review close', [lens.item_option(item) for item in args.item or ()],
+                              [lens.severity_option(text) for text in args.severity])
     review = lens.review_mark(args.feature, args.ticket_number, args.mode, args.of)
     steps = []
     if args.reviewed is not None:
@@ -228,5 +241,6 @@ def run_review_close(args, environ):
     if args.item:
         steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
                           [f'--session={session}', *([f'--review={review}'] if review else []),
-                           *[f'--item={item}' for item in args.item]]))
+                           *[f'--item={item}' for item in args.item],
+                           *[f'--severity={text}' for text in args.severity or ()]]))
     return run_steps(args, environ, 'review close', steps)

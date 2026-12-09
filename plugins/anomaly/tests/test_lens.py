@@ -651,3 +651,167 @@ class SessionFallbackTest(LensCase):
                 assert_cli_error(self, sum_res, 'session')
         self.assertFalse(self.data.exists())
 
+
+class SeverityAddTest(LensCase):
+    """`lens tally add --severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` (p1-17 ticket 01: AC-1 to AC-3, AC-5, AC-7,
+    AC-11, AC-23, D-11, D-14, D-18). `review close` shares the checks; its own tests are in test_bundle.py."""
+    SAVED = 'saved later: lens tally '
+
+    def severe(self, *items, flags=()):
+        extra = []
+        for flag in flags:
+            extra += ['--severity', flag]
+        return self.add_items(*items, extra=extra)
+
+    def test_both_rounds_are_stored_as_two_lists_in_severity_order_and_the_other_counts_stay(self):
+        """AC-1, AC-2, AC-7, D-18."""
+        code, out, err = self.severe('code:3:1:1:2', 'feature:1:0',
+                                     flags=('code:first:1,1,1,0,0', 'code:fix:0,0,0,1,0'))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.tally_lines(), [
+            dict(session=SID, lens='code', accepted=3, rejected=1, revised=1, serious=2,
+                 severity=dict(first=[1, 1, 1, 0, 0], fix=[0, 0, 0, 1, 0])),
+            dict(session=SID, lens='feature', accepted=1, rejected=0)])
+
+    def test_the_lens_form_takes_the_same_flag_and_writes_the_same_key(self):
+        """AC-7."""
+        code, out, err = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', 'plan', '--accepted', '2',
+                                 '--rejected', '0', '--severity', 'plan:first:0,1,0,1,0', *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.tally_lines(), [dict(session=SID, lens='plan', accepted=2, rejected=0,
+                                                   severity=dict(first=[0, 1, 0, 1, 0], fix=[0, 0, 0, 0, 0]))])
+
+    def test_a_round_that_is_not_passed_is_five_zeros(self):
+        """AC-3: either round alone."""
+        self.severe('code:2:0', 'security:1:0', flags=('code:first:1,0,1,0,0', 'security:fix:0,0,0,0,1'))
+        self.assertEqual([line['severity'] for line in self.tally_lines()],
+                         [dict(first=[1, 0, 1, 0, 0], fix=[0, 0, 0, 0, 0]),
+                          dict(first=[0, 0, 0, 0, 0], fix=[0, 0, 0, 0, 1])])
+
+    def test_an_item_without_a_severity_flag_writes_no_severity_key(self):
+        """AC-6 for the same writer."""
+        self.severe('code:2:0', 'feature:1:0', flags=('code:first:2,0,0,0,0',))
+        self.assertNotIn('severity', self.tally_lines()[1])
+
+    def test_a_refused_severity_writes_nothing_and_leaves_the_file_as_it_was(self):
+        """AC-5, AC-23, D-14: one line on stderr in each case, valid items of the call not written either."""
+        self.add_items_ok('security:1:0')
+        before = self.tally_path.read_bytes()
+        good = 'code:first:1,0,0,0,0'
+        for name, flags, fragments in (
+            ('four counts', ('code:first:1,0,0,0',), ('code:first:1,0,0,0',)),
+            ('six counts', ('code:first:1,0,0,0,0,0',), ()),
+            ('round name', ('code:second:1,0,0,0,0',), ('first', 'fix')),
+            ('negative', ('code:first:2,-1,0,0,0',), ()),
+            ('not a number', ('code:first:x,0,0,0,0',), ()),
+            ('no round or counts', ('code',), ()),
+            ('lens with no item', (good, 'feature:first:1,0,0,0,0'), ('feature',)),
+            ('same lens and round twice', (good, 'code:first:0,1,0,0,0'), ('code', 'first')),
+            ('sum above', ('code:first:1,1,1,1,0',), ('4', '2')),
+            ('sum below', ('code:first:0,0,0,0,0',), ('0', '2')),
+            ('sum over both rounds', ('code:first:1,0,0,0,0', 'code:fix:1,1,0,0,0'), ('3', '2')),
+        ):
+            with self.subTest(case=name):
+                assert_cli_error(self, self.severe('code:2:0', 'plan:1:0', flags=flags), '--severity', *fragments)
+                self.assertEqual(self.tally_path.read_bytes(), before)
+        with self.subTest(case='lens with two items'):
+            assert_cli_error(self, self.severe('code:2:0', 'code:1:0', flags=(good,)), '--severity', 'code')
+            self.assertEqual(self.tally_path.read_bytes(), before)
+
+    def test_a_sum_that_differs_from_accepted_plus_rejected_names_both_sums(self):
+        """AC-7, D-14: accepted 3 + rejected 1 is 4; the ten counts sum to 7."""
+        assert_cli_error(self, self.severe('code:3:1', flags=('code:first:3,2,0,0,0', 'code:fix:0,0,1,1,0')),
+                         'code', '4', '7')
+        self.assertFalse(self.data.exists())
+
+    def test_the_same_lens_in_both_rounds_is_not_a_duplicate(self):
+        """AC-5 counts a repeat of one lens and one round only."""
+        code, out, err = self.severe('code:2:0', flags=('code:first:1,0,0,0,0', 'code:fix:0,1,0,0,0'))
+        self.assertEqual((code, err), (0, ''), out)
+
+    def test_a_lens_that_is_not_a_reviewer_is_refused_in_both_forms_and_nothing_is_written(self):
+        """AC-23, D-1 (Amended 2026-12-09: model_pick_wide too)."""
+        for name in ('interview', 'model_pick', 'model_pick_wide'):
+            with self.subTest(lens=name, form='item'):
+                assert_cli_error(self, self.severe(f'{name}:1:0', flags=(f'{name}:first:1,0,0,0,0',)), name, '--severity')
+                self.assertFalse(self.data.exists())
+            with self.subTest(lens=name, form='lens'):
+                result = run_cli('lens', 'tally', 'add', '--session', SID, '--lens', name, '--accepted', '1',
+                                 '--rejected', '0', '--severity', f'{name}:first:1,0,0,0,0', *self.options())
+                assert_cli_error(self, result, name, '--severity')
+                self.assertFalse(self.data.exists())
+
+    def test_those_lenses_still_write_their_line_without_a_severity_flag(self):
+        """D-1 only refuses the flag."""
+        self.add_items_ok('interview:1:0', 'model_pick_wide:1:0')
+        self.assertTrue(all('severity' not in line for line in self.tally_lines()))
+
+    def test_a_denied_write_prints_the_severity_key_in_its_saved_later_line(self):
+        """AC-11, ADR-0076."""
+        with denied_writes(self.data):
+            code, out, err = self.severe('code:2:0', flags=('code:first:1,1,0,0,0',))
+        self.assertEqual((code, err), (0, ''), out)
+        saved = [line for line in out.splitlines() if line.startswith(self.SAVED)]
+        self.assertEqual([json.loads(line[len(self.SAVED):]) for line in saved],
+                         [dict(session=SID, lens='code', accepted=2, rejected=0,
+                               severity=dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0]))])
+        self.assertFalse(self.tally_path.exists())
+
+
+class SeverityWellFormedTest(unittest.TestCase):
+    """`lens.severity_well_formed(line) -> bool` (D-22): True when the line's `severity` key has both rounds, five
+    counts of 0 or more in each, and ten counts that sum to the line's accepted plus rejected."""
+
+    def line(self, severity):
+        return dict(session=SID, lens='code', accepted=3, rejected=1, severity=severity)
+
+    def test_a_key_with_both_rounds_five_counts_each_and_the_right_sum_is_well_formed(self):
+        self.assertIs(lens.severity_well_formed(self.line(dict(first=[1, 1, 1, 0, 0], fix=[0, 0, 0, 1, 0]))), True)
+        self.assertIs(lens.severity_well_formed(self.line(dict(first=[0, 0, 0, 0, 0], fix=[0, 0, 2, 2, 0]))), True)
+
+    def test_each_malformed_shape_is_not_well_formed(self):
+        good = [1, 1, 1, 0, 0]
+        for name, severity in (
+            ('no fix round', dict(first=good)),
+            ('no first round', dict(fix=[1, 1, 1, 1, 0])),
+            ('an extra round', dict(first=good, fix=[1, 0, 0, 0, 0], later=[0, 0, 0, 0, 0])),
+            ('four counts', dict(first=[1, 1, 1, 0], fix=[1, 0, 0, 0, 0])),
+            ('six counts', dict(first=[1, 1, 1, 0, 0, 0], fix=[1, 0, 0, 0, 0])),
+            ('a negative count', dict(first=[2, 2, 1, 0, -1], fix=[1, 0, 0, 0, 0])),
+            ('a text count', dict(first=['1', 1, 1, 0, 0], fix=[1, 0, 0, 0, 0])),
+            ('a fraction', dict(first=[1.5, 0.5, 1, 0, 0], fix=[1, 0, 0, 0, 0])),
+            ('a list instead of a map', [good, good]),
+            ('a text', 'first'),
+            ('null', None),
+            ('a round that is not a list', dict(first=5, fix=[0, 0, 0, 0, 0])),
+        ):
+            with self.subTest(case=name):
+                self.assertIs(lens.severity_well_formed(self.line(severity)), False)
+
+    def test_a_sum_that_is_not_accepted_plus_rejected_is_not_well_formed(self):
+        for name, severity in (('above', dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])),
+                               ('below', dict(first=[1, 0, 0, 0, 0], fix=[0, 0, 0, 0, 0]))):
+            with self.subTest(case=name):
+                self.assertIs(lens.severity_well_formed(self.line(severity)), False)
+
+
+class SeverityDocsTest(unittest.TestCase):
+    """AC-22: ADR-0087 records the decision and closes the second open item of ADR-0082."""
+    ADR_DIR = Path(__file__).resolve().parents[3] / 'docs' / 'adr'
+
+    def read(self, name):
+        return (self.ADR_DIR / name).read_bytes().decode('utf-8')
+
+    def test_adr_0087_has_its_decision_why_and_revisit_lines(self):
+        text = self.read('0087-a-lens-line-counts-findings-by-severity-and-round.md')
+        for label in ('Decision:', 'Why:', 'Revisit:'):
+            with self.subTest(label=label):
+                self.assertTrue([line for line in text.splitlines() if line.startswith(label) and line[len(label):].strip()])
+
+    def test_the_second_open_box_of_adr_0082_is_ticked_with_a_pointer_to_adr_0087(self):
+        text = self.read('0082-a-lens-line-names-its-review-and-a-count-can-be-lowered.md')
+        boxes = [line for line in text.split('\n## Open', 1)[1].splitlines() if re.match(r'- \[[ xX]\]', line)]
+        self.assertGreaterEqual(len(boxes), 2)
+        self.assertRegex(boxes[1], r'^- \[[xX]\]')
+        self.assertIn('ADR-0087', boxes[1])
+

@@ -58,14 +58,15 @@ PROMPTS = {
                'Read files at the tip with git show. Word limit: 500 words.'),
     'cumulative': ('Mode: cumulative. Range: HEAD~1..HEAD, explicit. Tip: HEAD.\n' + COMMON + '\n'
                    'Read files at the tip with git show. Word limit: 500 words.'),
-    'rules': ('Mode: rules. Brief:\n{brief}\nNew SKILL.md:\n{skill}\n'
+    'rules': ('Mode: rules.\nMode doc: {mode_doc}\nBrief:\n{brief}\nNew SKILL.md:\n{skill}\n'
               'Word limit: 500 words. The budget of each file is the one the brief sets.'),
     'docs': ('Mode: docs.\n' + COMMON + '\n'
              'Range: the whole history of this repository, every commit. adr folder: docs/adr. '
              'Word limit: 300 words.'),
-    'spec': ('Mode: spec. Work-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
-    'tickets': ('Mode: tickets. Work-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
+    'spec': ('Mode: spec.\nMode doc: {mode_doc}\nWork-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
+    'tickets': ('Mode: tickets.\nMode doc: {mode_doc}\nWork-unit folder:\n{unit}\n' + COMMON + '\nWord limit: 500 words.'),
 }
+MODE_DOCS = {'rules': 'rules-mode.md', 'spec': 'plan-spec.md', 'tickets': 'plan-tickets.md'}   # the file of `skills/review` each of these modes reads
 
 
 def mode_of(folder):
@@ -355,6 +356,8 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
             try:
                 fields = build_scratch(folder, holder)
+                if mode in MODE_DOCS:
+                    fields['mode_doc'] = plugin / 'skills' / 'review' / MODE_DOCS[mode]
                 prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
                 named = spec_files(fields['scratch']) if mode in SPEC_MODES else []
                 if named:

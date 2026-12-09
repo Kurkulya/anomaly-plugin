@@ -1010,14 +1010,24 @@ class DocsTest(unittest.TestCase):
         A/B replay row no longer lists "bench run" as a word to avoid."""
         found = re.search(r'^### Bench run\n.*?(?=^#{2,3} |\Z)', self.read('docs/reference.md'), re.M | re.S)
         self.assertIsNotNone(found, 'docs/reference.md has no "### Bench run" section')
-        section = found[0]
-        for token in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
-                      '--mode', 'call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty',
-                      'fixture_sha', 'runs', 'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found',
-                      'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed',
-                      'vs last: none (first row for', 'vs last: none (fixture|prompt changed since',
-                      'vs last <date>', 'within noise', 'regression'):
-            self.assertRegex(section, rf'(?<![\w-]){re.escape(token)}(?![\w-])', f'the bench run section lacks {token}')
+        from tests.test_cli import rule_sentences
+        blocks = rule_sentences(found[0])
+        for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
+                     '--mode'):
+            self.assertTrue(any(block.startswith('`--') and re.search(rf'`{flag}[` ]', block) for block in blocks),
+                            f'no flag bullet of the bench run section names {flag}')
+        keys = next((block for block in blocks if block.startswith('A row of the bench history holds these keys')), '')
+        self.assertTrue(keys, 'the bench run section has no row-key paragraph')
+        for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
+                    'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
+                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed'):
+            self.assertIn(f'`{key}`', keys, f'the row-key paragraph lacks `{key}`')
+        for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
+            self.assertTrue(any(token in block and block.startswith('```') for block in blocks),
+                            f'no code block of the bench run section holds {token}')
+        for token in ('within noise', 'regression'):
+            self.assertTrue(any(token in block and block.startswith('The third:') for block in blocks),
+                            f'the third `vs last` bullet lacks {token}')
         row = next(line for line in self.read('CONTEXT.md').splitlines() if line.startswith('| **A/B replay**'))
         avoid = row.rstrip().rstrip('|').rsplit('|', 1)[1]
         self.assertNotIn('bench run', avoid)

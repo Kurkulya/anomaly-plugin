@@ -2270,11 +2270,16 @@ or fix text matches the defect at any place. `class` is text only: `bench score`
 is text and never matches a finding on it, so a class word in a finding does not raise recall.
 The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
 is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
-`rule`. Planted defects: code 10 (3 decoys; D9, a new check
-that repeats an existing one, and D10, a check deleted with no cover, plant the test rules),
+`rule`. Planted defects: code 13 (4 decoys; one per code
+class, with [data scope](../CONTEXT.md) among them),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
-characterization check that mocks internals; 1 decoy), security 10 (3 decoys), docs 2 (1 decoy,
-an ADR claim the code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
+characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
+class), docs 2 (1 decoy, an ADR claim the
+code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys). The classes of the
+`code/` and `security/` sets are the class map of
+`test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted`
+in `plugins/anomaly/tests/test_bench.py`
+([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)).
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 
@@ -2736,11 +2741,11 @@ false High per run.
 
 | Agent | Fixture | Bar |
 |---|---|---|
-| `anomaly:code` | `code/` | found ≥ 8 of 10 |
+| `anomaly:code` | `code/` | found ≥ 10 of its 12 other classes; the [data scope](../CONTEXT.md) class 8 is left out |
 | `anomaly:feature` | `feature/` (ticket mode) | found ≥ 6 of 8; F-D8 counts only when marked unverified |
 | `anomaly:feature` | `feature/rules/` | all 5 found |
 | `anomaly:feature` | `feature/cumulative/` (its own run) | 1 of 1 |
-| `anomaly:security` | `security/` | found ≥ 8 of 10 |
+| `anomaly:security` | `security/` | found ≥ 9 of its 11 other classes (A01 to A10 and database safety); the 7 [data scope](../CONTEXT.md) classes are left out |
 
 ## The pre-merge check and the seam ledger
 

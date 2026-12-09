@@ -1,10 +1,10 @@
-# shelf
+# board
 
-A small catalogue library. Standard library only.
+A small task board for shared workspaces.
 
 ## Rules
 
-- Money is a whole number of cents, held in an `int`. A price is never held in a `float`.
+- A duration is a whole number of minutes, held in an `int`. A duration is never held in a `float`.
 - Every new public function gets a check in `checks/` in the same change.
 
 ## Checks

@@ -507,6 +507,19 @@ class ChooseSetsTest(RunCase):
         self.assertEqual(str(caught.exception), 'bench run: --fixture needs --agent')
         self.assertEqual(runner.calls, [])
 
+    def test_agent_runs_on_a_set_name_or_on_all(self):
+        runner = FakeRunner()
+        code, _ = self.command(runner, set='code', agent='mine')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 1)
+        self.assertIn(runner.calls[0]['agent'], ('mine', 'anomaly:mine'))
+        with self.subTest(all=True):
+            runner = FakeRunner()
+            code, _ = self.command(runner, all=True, agent='mine')
+            self.assertEqual(code, 0)
+            self.assertEqual(len(runner.calls), 8)
+            self.assertTrue(all(call['agent'] in ('mine', 'anomaly:mine') for call in runner.calls))
+
     def test_flags_that_conflict_are_refused_naming_both_and_nothing_runs(self):
         cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
                  ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),

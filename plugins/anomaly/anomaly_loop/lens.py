@@ -16,7 +16,8 @@ from the one the reviewer proposed, never more than accepted) and `serious` (acc
 Blocker or High, never more than accepted) are each added only when passed. A `--severity` (repeatable, one per
 lens and round) adds `severity`: {"first": [B,H,M,L,N], "fix": [B,H,M,L,N]} to the line of its lens, a round not
 passed as five zeros; it is for a lens that has exactly one item and is no `interview`, `model_pick` or
-`model_pick_wide`, and the ten counts equal accepted plus rejected (severity_by_lens; ADR-0087; severity_well_formed checks a stored key). With
+`model_pick_wide`, and the ten counts equal accepted plus rejected (severity_by_lens; ADR-0087;
+severity_well_formed checks a stored key). With
 several `--item`s it writes one such line per item, in the given order, after every item is checked, so
 one bad item writes none; `--item` and the `--lens` form are never mixed in one call, and a lens name
 with ":" uses the `--lens` form (an item splits on every ":"). `sum`
@@ -162,7 +163,7 @@ def severity_option(text):
 
 def severity_by_lens(label, runs, severity):
     """{lens: {first: [...], fix: [...]}} of the parsed `--severity` values (severity_option), checked against `runs`
-    (each (lens, accepted, rejected, ...)): a lens with a run, not `interview`, `model_pick` or `model_pick_wide`, one
+    (each (lens, accepted, rejected, ...)): a lens with exactly one run, not `interview`, `model_pick` or `model_pick_wide`, one
     value per lens and round, and the ten counts of a lens summing to its accepted plus rejected (RecordError naming
     both sums). A round not passed is five zeros. `label` starts each message."""
     totals = {name: accepted + rejected for name, accepted, rejected, *_ in runs}

@@ -224,7 +224,7 @@ class PromptTest(RunCase):
         self.assertEqual(len(set(fixed.values())), len(modes), fixed)
         for mode, name in modes.items():
             self.assertEqual(self.prompt_of(name)[1], fixed[mode])
-            self.assertIn('<path>', text)
+            self.assertIn('<path>', fixed[mode])
         for name in ('security', 'feature'):
             self.assertEqual(self.prompt_of(name)[1], fixed['ticket'])
 

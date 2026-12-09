@@ -26,13 +26,16 @@ The status also keeps `since`, the time of the first run: a denied call older th
 `applied`, the call ids of the observe batches applied, which a run does not apply again (D-11).
 
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
-`lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
+`lens tally add`; its repeated `--severity` flags, read beside `--item`, give the `severity` key of the line) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
 `lens tally add`, without a pick whose `tally:` line its result holds), through lens.tally_runs, with the same
 `call: <tool_use_id>` field and the `review` mark of the call's own `--feature`, `--ticket`, `--mode` and `--of`
 (lens.review_mark; none without them); a rerun skips every id already in the tally file. A review close stopped at `lens
 tally add` is read although its result holds `work unit:`. Each such session is then summed (lens.sum_runs) and
 recorded in home like an `observe apply` batch of lenses. A call whose lens `lens tally add` refuses writes no
-tally and counts as not rebuilt (key `<id>#lens`).
+tally and counts as not rebuilt (key `<id>#lens`). A `severity` key (from the flags, or from a `saved later:` line
+below) that is malformed (lens.severity_well_formed), whose flag does not parse, or that tally_runs refuses (a wrong sum)
+is dropped and the line's counts are rebuilt without it, so the key never fails the call; a call with no `--severity`
+rebuilds as before.
 
 A denied `observe apply` is rebuilt from the `content` of the last Write before it to its `--file` path:
 observe.parse_batch and observe.apply_batch take it (each batch makes its own commit; a sighting already
@@ -207,9 +210,10 @@ def stopped_step(bundle, text):
 
 
 def tally_of(bundle, options, step, entry, text=''):
-    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs, review), `runs`
-    being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
-    parse) and `review` the mark of the call's own --feature, --ticket, --mode and --of (lens.review_mark); None
+    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs, review,
+    severity), `runs` being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument
+    does not parse), `severity` the (lens, round, counts) of each repeated `--severity` of a `review close` (lens.severity_option;
+    none when a flag does not parse) and `review` the mark of the call's own --feature, --ticket, --mode and --of (lens.review_mark); None
     when it had no tally to write or had written it. `review close` runs `lens tally add` after `worklog add`, so a
     stop at either lost it; `build close` runs it first, so only a stop at it did, and not for a pick whose
     `tally: <lens> ` line the result `text` holds (that step succeeded)."""
@@ -230,9 +234,14 @@ def tally_of(bundle, options, step, entry, text=''):
     review = lens.review_mark(feature, text_option(options, 'ticket'), text_option(options, 'mode'),
                               text_option(options, 'of')) if feature else None
     try:
-        return session, [make(item) for item in items], review
+        runs = [make(item) for item in items]
     except argparse.ArgumentTypeError:
-        return session, None, review
+        return session, None, review, []
+    flags = [flag for flag in options.repeated.get('severity', []) if isinstance(flag, str)] if make is lens.item_option else []
+    try:
+        return session, runs, review, [lens.severity_option(flag) for flag in flags]
+    except argparse.ArgumentTypeError:
+        return session, runs, review, []   # a malformed flag is dropped, the counts stay (D-19)
 
 
 def pick_run(pick):
@@ -321,21 +330,24 @@ def saved_row(call_id, payload, stage, options, entry):
 
 
 def saved_tally(payloads):
-    """(session, runs, review) of the `saved later: lens tally` payloads of one call, in the shape of tally_of;
+    """(session, runs, review, severity) of the `saved later: lens tally` payloads of one call, in the shape of tally_of;
     `runs` is None when a line does not parse, is no tally line (lens.is_run), names another session than the
     first, or holds a `review` that is no text or differs from the others; `review` is the one mark the lines
-    hold, else None."""
+    hold, else None. `severity` is the (lens, round, counts) of each line whose `severity` key passes
+    lens.severity_well_formed; a key that fails is dropped and its line's counts stay (D-19, D-22)."""
     objects = [saved_object(payload) for payload in payloads]
     session = objects[0].get('session') if objects[0] else None
     if not isinstance(session, str) or not all(item and item.get('session') == session and lens.is_run(item)
                                                for item in objects):
-        return session, None, None
+        return session, None, None, []
     marks = [item.get('review') for item in objects]
     review = marks[0]
     if any(mark != review for mark in marks) or review is not None and not isinstance(review, str):
-        return session, None, None
+        return session, None, None, []
+    severity = [(item['lens'], round_name, item['severity'][round_name]) for item in objects
+                if 'severity' in item and lens.severity_well_formed(item) for round_name in lens.SEVERITY_ROUNDS]
     return session, [(item['lens'], item['accepted'], item['rejected'], item.get('revised'), item.get('serious'))
-                     for item in objects], review
+                     for item in objects], review, severity
 
 
 def local_times(stamp):
@@ -416,7 +428,7 @@ def denied_events(path, since=None):
 def scan_transcript(path, since=None):
     """(calls, batches) of the transcript `path`, read in one pass; a call older than `since` is left out (denied_events). `calls` holds (call id, row, bundle, tally) of
     each denied CLI call, in file order (several in one Bash call get part_id ids), and of each call with a saved-later
-    line (a lens sum call has the tally (session, []): its session is only summed); `row` is None when build_row or saved_row drops the call or a close bundle
+    line (a lens sum call has the tally (session, [], None, []): its session is only summed); `row` is None when build_row or saved_row drops the call or a close bundle
     stopped at a step that is not a row step, and False when its row exists (a `review close` stopped at
     `lens tally add`); `tally` is tally_of's answer. `batches` holds (id, batch text, file path, bare name) of each denied `observe apply`: the
     `content` of the last Write to the call's `--file` path before it (a relative path is taken from the call
@@ -449,7 +461,7 @@ def scan_transcript(path, since=None):
                 extra.append((call_id, False, None, saved_tally(saved[LENS_TALLY])))
         sums = sum(LENS_SUM in kind for kind in kinds)
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
-            extra.append((part_id(call_id, number), False, None, (session, [], None)))
+            extra.append((part_id(call_id, number), False, None, (session, [], None, [])))
         calls += [(part, *item) for part, item in found.items()] + extra
         applies = list(match_apply(command))
         given = [file_path for file_path, _ in applies]
@@ -600,10 +612,13 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
             if tally is None:
                 continue
             try:
-                session, runs, review = tally
+                session, runs, review, severity = tally
                 if runs is None:
                     raise RecordError('lens tally: an argument does not parse')
-                lines, _ = lens.tally_runs(home, session, runs, review)
+                try:
+                    lines, _ = lens.tally_runs(home, session, runs, review, severity)
+                except RecordError:   # the severity key never fails the call: rebuild the counts without it (D-19)
+                    lines, _ = lens.tally_runs(home, session, runs, review)
             except RecordError:
                 if f'{call_id}#lens' not in entry['failed']:
                     entry['failed'].append(f'{call_id}#lens')

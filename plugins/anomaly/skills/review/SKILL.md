@@ -16,7 +16,7 @@ One plain command each, in this exact form: no chains, inline code, pipes into a
 
 ```
 anomaly review start --feature <key> --range <range> --ticket <NN> --repo <checkout>
-anomaly review close --feature <key> --session <session-id> --mode <mode> --reviewed <ticket> <head sha> --item <lens>:<accepted>:<rejected>:<revised>:<serious> --ticket <NN> --of <spec|tickets|cumulative|combined> --repo <checkout>
+anomaly review close --feature <key> --session <session-id> --mode <mode> --reviewed <ticket> <head sha> --item <lens>:<accepted>:<rejected>:<revised>:<serious> --ticket <NN> --of <of> --repo <checkout>
 anomaly lens tally sum --session <session-id>
 anomaly observe apply --file <printed path>
 anomaly log add <work-unit folder> --stage review '<text>'

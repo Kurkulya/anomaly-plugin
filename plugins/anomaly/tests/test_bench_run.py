@@ -388,7 +388,7 @@ class HistoryRowTest(RunCase):
     """Each run appends one row to `bench-runs.jsonl` in the anomaly home (ticket 03)."""
     KEYS = {'date', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'run', 'runs',
             'found', 'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'capped',
-            'mode', 'prompt_sha', 'agent_sha', 'call'}
+            'mode', 'prompt_sha', 'agent_sha', 'call', 'crashed'}
     HEX = re.compile(r'[0-9a-f]{64}')
 
     def rows(self):
@@ -690,6 +690,20 @@ class CompareTest(RunCase):
         lines = list(self.run_set('code', CappedSecond(), runs=3, call=self.NOW))
         self.assertEqual(lines, ['code: capped at $1 / 1 min — no score, no compare'])
         self.assertEqual([row['lost'] for row in self.rows()[1:]], [None, None, None])
+
+    def test_a_run_that_raises_on_run_2_keeps_the_rows_of_the_finished_runs_marked_crashed_and_is_never_a_base(self):
+        class CrashSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.error = RuntimeError('boom') if len(self.calls) == 1 else None
+                return super().run(**kwargs)
+
+        with self.assertRaises(RuntimeError):
+            self.run_set('code', CrashSecond(), runs=2, call=self.OLD)
+        rows = self.rows()
+        self.assertEqual([(row['run'], row['crashed'], row['lost']) for row in rows], [(1, True, None)])
+        lines = list(self.run_set('code', FakeRunner(), call=self.NOW))
+        self.assertTrue(lines[-1].startswith('vs last: none ('), lines[-1])
+        self.assertIs(self.rows()[-1]['crashed'], False)
 
     def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
         write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))

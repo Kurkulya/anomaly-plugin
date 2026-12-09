@@ -235,7 +235,7 @@ def compare_with_last(fixture, history, stamp, rows):
             calls.setdefault(past.get('call'), []).append(past)
     uncapped = {key: group for key, group in calls.items() if not any(past.get('capped') for past in group)}
     same = [key for key, group in uncapped.items()
-            if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
+            if not any(past.get('crashed') for past in group) and group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
     if not same:
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
@@ -280,39 +280,44 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     scored = []
     rows = []
     any_capped = False
-    for number in range(1, runs + 1):
-        holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
-        try:
-            fields = build_scratch(folder, holder)
-            prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
-            named = spec_files(fields['scratch']) if mode in SPEC_MODES else []
-            if named:
-                prompt += '\n' + '\n'.join(named)
-            run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
-                             max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
-                             agent=agent, plugin_off=True, model=model, effort=effort)
-        finally:
-            remove_tree(holder)
-        raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
-        files.write_text(raw, run['result_text'])
-        row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None, 'missed': None,
-               'false_high': None, 'found_ids': None, 'recall': None, 'precision': None, 'lost': None,
-               'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
-               'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
-        if not run['capped']:
+    try:
+        for number in range(1, runs + 1):
+            holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
             try:
-                findings = bench.parse_findings(run['result_text'], 'run')
-            except RecordError as error:
-                refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
-                print(refused[-1], file=sys.stderr)
-                continue
-            result = bench.score_run(fixture, findings)
-            scored.append(result)
-            row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
-                       found_ids=list(result.found), recall=bench.recall(result, fixture),
-                       precision=bench.precision(result))
-        rows.append(row)
-        any_capped = any_capped or run['capped']
+                fields = build_scratch(folder, holder)
+                prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
+                named = spec_files(fields['scratch']) if mode in SPEC_MODES else []
+                if named:
+                    prompt += '\n' + '\n'.join(named)
+                run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
+                                 max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
+                                 agent=agent, plugin_off=True, model=model, effort=effort)
+            finally:
+                remove_tree(holder)
+            raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
+            files.write_text(raw, run['result_text'])
+            row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
+                   'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
+                   'lost': None, 'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
+                   'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
+            if not run['capped']:
+                try:
+                    findings = bench.parse_findings(run['result_text'], 'run')
+                except RecordError as error:
+                    refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
+                    print(refused[-1], file=sys.stderr)
+                    continue
+                result = bench.score_run(fixture, findings)
+                scored.append(result)
+                row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
+                           found_ids=list(result.found), recall=bench.recall(result, fixture),
+                           precision=bench.precision(result))
+            rows.append(row)
+            any_capped = any_capped or run['capped']
+    except BaseException:
+        for row in rows:
+            files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': None, 'crashed': True})
+        raise
     line, lost = None, None
     if any_capped:
         line = f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare'
@@ -320,7 +325,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     elif rows:
         line, lost = compare_with_last(fixture, files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp, rows)
     for row in rows:
-        files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost})
+        files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost, 'crashed': False})
     if any_capped:
         return [line]
     return [*bench.render(fixture, scored), line] if rows else []

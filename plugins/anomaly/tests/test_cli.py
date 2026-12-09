@@ -986,7 +986,7 @@ class PlanReviewerTest(unittest.TestCase):
         self.items(self.SPEC, ['Code claims', 'Tool claims', 'Testable ACs', 'Out of scope', 'Open questions'])
 
     def test_tickets_mode_checks_the_seven_slice_checks(self):
-        """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, AC coverage, Tests level."""
+        """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, Touches complete, AC coverage, Tests level."""
         self.items(self.TICKETS, ['Ordering', 'Invented paths', 'Hidden dependencies between parallel tickets', 'Sizing',
                                   '`Restates:` complete', '`Touches:` complete', 'AC coverage', '`Tests:` level per AC'])
 
@@ -1002,7 +1002,7 @@ class PlanReviewerTest(unittest.TestCase):
     def test_tickets_mode_runs_the_touches_grep_and_reports_an_unlisted_hit_as_medium(self):
         """Audit-2026-12 ticket 05, AC-10, D-4: one numbered check before the Report step, which stays last."""
         text = self.text(self.TICKETS)
-        assert_one_sentence(self, rule_sentences(text), [re.escape('`Touches:`') + r' complete', r'\bgrep\b', r'\bnot listed\b', r'\bMedium\b'],
+        assert_one_sentence(self, rule_sentences(text), [re.escape('`Touches:`') + r' complete', r'\bgrep\b', r'\btests\b', r'\bfixtures\b', r'\bcallers\b', r'\bnot listed\b', r'\bMedium\b'],
                             'no sentence of plan-tickets.md runs the `Touches:` grep and reports a hit that must be edited and is not listed as Medium')
         self.assertRegex(text, re.compile(r'^\d+\. `Touches:` complete\b.*?^\d+\. Report\b', re.M | re.S), 'the `Touches:` complete check is not before the Report step')
 

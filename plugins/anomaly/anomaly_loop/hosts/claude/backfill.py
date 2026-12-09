@@ -1084,9 +1084,10 @@ def write_repair(home, sessions, plan, now, lines):
     other line byte for byte), then commit it in one commit; a commit failure goes to `lines` as an `err` line.
     `plan` is repair_plan's answer. `worklog add` does not take the lock, so the file is read again after the backup
     is written and the plan is made again when its text changed: the backup then holds the text that is replaced, and
-    when no row is left to move the backup is removed and nothing else is written. A row appended in the short time
-    between that read and the write is lost. Returns (backup path, number of rows moved); (None, 0) when nothing was
-    written."""
+    when no row is left to move the backup is removed and nothing else is written. The file is read once more right
+    before the write: when its text differs from the text the rows are set in, the backup is removed, nothing is
+    written and a RecordError says so, so a row appended meanwhile is never lost. Returns (backup path, number of rows
+    moved); (None, 0) when nothing was written."""
     text, pieces, moves, _ = plan
     backup = repair_backup_path(home, now)
     files.write_text(backup, text)
@@ -1099,6 +1100,9 @@ def write_repair(home, sessions, plan, now, lines):
     for index, session in moves.items():
         bom = BOM if pieces[index].startswith(BOM) else ''
         pieces[index] = bom + files.dump({**json.loads(pieces[index].removeprefix(BOM)), 'session': session})
+    if work_units_text(home) != text:
+        backup.unlink()
+        raise RecordError('backfill: work-units.jsonl changed while the repair ran; nothing was written, run it again')
     files.write_text(records.work_units_path(home), '\n'.join(pieces))
     line = observe.commit_home(home, [records.work_units_path(home)], f'chore({COMMIT_SCOPE}): repair work-unit sessions')
     if line.startswith('commit: failed'):

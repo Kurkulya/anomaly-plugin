@@ -1138,5 +1138,6 @@ def run_repair(args, environ, lines):
     if not moved:
         note(lines, 'out', 'repair: nothing to repair')
         return 0
-    note(lines, 'out', f'repair: {moved} work-unit rows moved to their session; backup: {backup}')
+    note(lines, 'out', f'repair: {moved} work-unit rows moved to their session '
+                       f'(delete the backup once the repair looks right); backup: {backup}')
     return 0

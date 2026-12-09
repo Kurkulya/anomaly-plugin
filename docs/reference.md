@@ -762,7 +762,7 @@ session whose transcript holds the call with that `--session`. It is a dry run u
 `--write` without `--repair-sessions` is a usage error (exit 2). It prints one line, on standard output (when the commit of the rewritten file fails, it also prints the line `commit: failed (<error>); the files are written` from `observe.commit_home` on standard error):
 
 - the dry run: `repair: <N> work-unit rows under unknown session ids; <M> can be mapped, <K> cannot be mapped (dry run, nothing written)`;
-- with `--write`: `repair: <M> work-unit rows moved to their session; backup: <path>`;
+- with `--write`: `repair: <M> work-unit rows moved to their session (delete the backup once the repair looks right); backup: <path>`;
 - when no row can be mapped, in either mode: `repair: nothing to repair`.
 
 `--write` takes the backfill lock (a held lock prints `backfill: skipped, another run holds <lock>` and

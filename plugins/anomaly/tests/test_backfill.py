@@ -678,7 +678,8 @@ class RepairSessionsTest(BackfillCase):
         code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
         prefix, separator, backup = out.strip().partition('; backup: ')
-        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session', '; backup: '))
+        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session '
+                                                '(delete the backup once the repair looks right)', '; backup: '))
         self.assertEqual(Path(backup).read_bytes(), work_units.encode('utf-8'))
         moved = [json.loads(line) for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
         self.assertEqual([item['session'] for item in moved],
@@ -770,7 +771,7 @@ class RepairEdgesTest(BackfillCase):
         with mock.patch.object(backfill, 'repair_plan', plan_then_append):
             code, out, err = self.repair('--write')
         self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session; backup: '), out)
+        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session (delete the backup once the repair looks right); backup: '), out)
         self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
         backup = Path(out.strip().partition('; backup: ')[2])
         self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)

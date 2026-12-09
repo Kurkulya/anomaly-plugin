@@ -171,7 +171,7 @@ def run_command(args, environ):
     if args.set and args.fixture:
         raise RecordError('bench run: a set name and --fixture together; choose one')
     if args.agent and not (args.set or args.all or args.fixture):
-        raise RecordError('bench run: --agent and no --fixture; --agent runs on a --fixture')
+        raise RecordError('bench run: --agent needs a set name, --all or --fixture')
     if args.fixture and not args.agent:
         raise RecordError('bench run: --fixture needs --agent')
     if not (args.set or args.all or args.fixture):

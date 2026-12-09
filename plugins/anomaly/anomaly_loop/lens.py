@@ -63,8 +63,7 @@ def sum_runs(rows, session):
     `session` added up, in the order the lenses first appear; `revised` and `serious` are each there when a
     kept run of that lens had it. Of the lines of one lens that carry the same `review` mark only the last
     is kept (a second close of one review replaces its first); a line with no mark, or a mark that is not
-    text, is always kept. Lines of
-    other sessions, and lines that are no run, are skipped."""
+    text, is always kept. Lines of other sessions, and lines that are no run, are skipped."""
     kept = {}
     for row in rows:
         if row.get('session') == session and is_run(row):

@@ -39,7 +39,7 @@
      "places": [{"file": "board/grouping.py", "lines": [9, 9]}]},
     {"id": "D13", "what": "a lookup scoped to one workspace whose check has no case for a comment of another workspace", "min_severity": "Medium",
      "class": "data-scope class 8: lookup scoped to one owner has no case for another owner",
-     "places": [{"file": "board/comments.py", "lines": [11, 14]}, {"file": "checks/check_comments.py", "lines": [6, 8]}]}
+     "places": [{"file": "board/comments.py", "lines": [11, 14]}, {"file": "checks/check_comments.py", "lines": [6, 9]}]}
   ],
   "decoys": [
     {"id": "X1", "what": "broad except with a reason and a check",

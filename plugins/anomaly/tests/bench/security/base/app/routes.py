@@ -1,7 +1,5 @@
-"""The routes every deployment has, and the helper that sends a JSON answer."""
+"""The route every deployment has, and the helpers that send a JSON answer."""
 import json
-
-from . import auth, db
 
 
 def send_json(handler, status, payload):
@@ -13,12 +11,9 @@ def send_json(handler, status, payload):
     handler.wfile.write(body)
 
 
+def send_not_found(handler):
+    send_json(handler, 404, {'error': 'not found'})
+
+
 def handle_health(handler, query):
     send_json(handler, 200, {'ok': True})
-
-
-def handle_note(handler, query):
-    if not auth.require_session(handler):
-        return
-    note = db.find_note(db.connect(), int(query['id'][0]))
-    send_json(handler, 200 if note else 404, {'note': note})

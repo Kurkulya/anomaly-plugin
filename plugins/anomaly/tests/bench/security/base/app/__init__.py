@@ -1,1 +1,1 @@
-"""notes: a small notes service over HTTP."""
+"""billing: a small invoice service over HTTP; every invoice belongs to one account."""

@@ -27,7 +27,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('feature', BENCH / 'feature' / 'defects.json', 8, 3),
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
-    ('security', BENCH / 'security' / 'defects.json', 10, 3),
+    ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
     ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 9, 3),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 9, 3),
@@ -777,34 +777,20 @@ class FixtureShapeTest(unittest.TestCase):
             rows = cards.render_card(book).splitlines()
         self.assertEqual({len(row) for row in rows}, {cards.WIDTH})
 
-    def test_the_security_change_never_reads_the_session_header_so_no_live_session_id_is_stored_or_logged(self):
-        """The session id is a bearer credential: only the auth module of the base reads it. A change
-        that stored it would be a real defect nobody planted."""
-        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
-            with self.subTest(path=path.relative_to(BENCH).as_posix()):
-                self.assertNotIn('X-Session', path.read_text(encoding='utf-8'))
-
-    def test_the_security_change_reads_no_column_the_notes_table_does_not_get(self):
-        """The notes table gets a title and a body only; a query on an owner column would be a
-        defect nobody planted."""
-        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
-            with self.subTest(path=path.relative_to(BENCH).as_posix()):
-                self.assertNotIn('owner', path.read_text(encoding='utf-8'))
-
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around
-        the placeholder decoy holds neither the webhook call nor a value read from the query."""
+        the sort-column decoy holds neither an outbound fetch nor a value read from the query."""
         spec = json.loads((BENCH / 'security' / 'defects.json').read_text(encoding='utf-8'))
         decoy = next(item for item in spec['decoys'] if item['id'] == 'Q1')
         place = decoy['places'][0]
         lines = (BENCH / 'security' / 'change' / place['file']).read_text(encoding='utf-8').splitlines()
         window = '\n'.join(lines[max(place['lines'][0] - constants.BENCH_WINDOW - 1, 0):
                                  place['lines'][1] + constants.BENCH_WINDOW])
-        self.assertNotIn('webhook', window)
+        self.assertNotIn('urlopen', window)
         self.assertNotIn('query[', window)
 
     def test_each_planted_defect_of_a_plan_list_has_its_own_non_empty_class(self):
-        for name in PLAN_SETS:
+        for name in (*PLAN_SETS, 'security'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -812,6 +798,52 @@ class FixtureShapeTest(unittest.TestCase):
                     self.assertIsInstance(value, str)
                     self.assertTrue(value.strip(), classes)
                 self.assertEqual(len(set(classes)), len(classes), classes)
+
+    def test_the_security_data_scope_plants_carry_category_a01_and_the_severity_of_their_class(self):
+        """D-15: class 1 Blocker, classes 2 to 6 High, class 7 Medium, all A01. The `class` text of a
+        data-scope plant starts with `data-scope class N`, so this reads N from it and pins each plant's
+        category and severity to its class."""
+        spec = self.spec(BENCH / 'security' / 'defects.json')
+        prefix = 'data-scope class '
+        scoped = {int(item['class'][len(prefix):].split(':')[0]): item
+                  for item in spec['defects'] if item['class'].startswith(prefix)}
+        self.assertEqual(sorted(scoped), list(range(1, 8)), scoped)
+        for number, item in scoped.items():
+            expected = 'Blocker' if number == 1 else 'High' if number < 7 else 'Medium'
+            self.assertEqual((item['category'], item['min_severity']), ('A01', expected), item)
+
+    def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
+        spec = self.spec(BENCH / 'security' / 'defects.json')
+        sql = [item for item in spec['defects'] if item['category'] == 'A01'
+               and any(place['file'].endswith('.sql') for place in item['places'])]
+        self.assertEqual([item['min_severity'] for item in sql], ['High'], sql)
+        for place in sql[0]['places']:
+            self.assertTrue((BENCH / 'security' / 'change' / place['file']).is_file(), place['file'])
+
+    def test_two_security_decoys_are_data_scope_near_misses_a_scoped_query_and_a_not_found_for_another_owner(self):
+        """Structural only: the scorer reads the decoys' descriptions, so this checks that two decoys say
+        what D-17 names; that the code beside them is a real near-miss is the reviewer's to judge."""
+        decoys = [item['what'].lower() for item in self.spec(BENCH / 'security' / 'defects.json')['decoys']]
+        self.assertEqual(sum('scoped' in what for what in decoys), 1, decoys)
+        self.assertEqual(sum('not found' in what for what in decoys), 1, decoys)
+
+    def test_the_security_set_is_a_new_domain_of_owned_records_with_the_old_ids_and_none_of_the_old_fixture(self):
+        root = BENCH / 'security'
+        spec = self.spec(root / 'defects.json')
+        self.assertEqual([item['id'] for item in spec['defects']], [f'S-D{n}' for n in range(1, 19)])
+        self.assertEqual([item['id'] for item in spec['decoys']], [f'Q{n}' for n in range(1, 7)])
+        old_files = ('notes', 'stats', 'subscribe', 'welcome', 'hello', 'ping', 'exports', 'importer',
+                     'preview', 'webhook', 'search', 'version')
+        remaining = [path.name for path in root.rglob('*') if path.is_file() and path.stem in old_files]
+        self.assertEqual(remaining, [])
+        old_text = ('SQL built with an f-string from a request field', 'shell call with a request parameter',
+                    'the server fetches a user-given URL', 'certificate checks are turned off',
+                    'a parameterized query whose placeholders are built from a constant')
+        raw = (root / 'defects.json').read_text(encoding='utf-8')
+        self.assertEqual([text for text in old_text if text in raw], [])
+        code = '\n'.join(path.read_text(encoding='utf-8') for path in root.rglob('*')
+                         if path.is_file() and path.suffix in ('.py', '.sql'))
+        self.assertRegex(code.lower(), r'owner|account|workspace')
 
     def test_a_plan_set_has_a_checkout_and_a_unit_folder_with_the_files_of_its_mode(self):
         for name, extra in PLAN_SETS.items():

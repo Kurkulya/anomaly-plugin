@@ -6,16 +6,20 @@ set's name is its folder with `/` written as `-`.
 Three layouts, found from the folder: `base/` and `change/` (two commits; the messages of `commits.md` when the
 set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and
 `brief.md` with `SKILL.md` (rules mode, copied, no repository)."""
+import hashlib
 import os
 import re
 import shutil
 import stat
+import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
-from . import bench, files, gitrepo, paths
-from .constants import BENCH_MAX_RUNS
+from . import bench, files, gitrepo, paths, profile
+from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE
 from .files import RecordError
+from .upgrade import VERSION
 
 BENCH_FOLDER = ('tests', 'bench')            # under the plugin folder the CLI itself runs from
 SETS = {                                     # set name -> (folder under tests/bench, the agent that reviews it)
@@ -42,6 +46,8 @@ MODE_NEEDS = {'spec': ('checkout/', 'unit/'), 'tickets': ('checkout/', 'unit/'),
 RAW_FOLDER = 'bench-run'                     # in the data folder: the raw answer of each run
 BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of a set with no commits.md
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
+SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
+SPEC_FILE = re.compile(r'specs/[^/]+/spec\.md|tickets/[^/]+\.md')
 
 COMMON = ('Main checkout: {scratch}\n'
           'Return every answer through your host hand-back tool if available, else as your final message.')
@@ -114,9 +120,55 @@ def build_scratch(folder, holder):
     return fields
 
 
+def spec_files(repo):
+    """The `specs/*/spec.md` and `tickets/*.md` paths of the scratch repository at HEAD, sorted."""
+    listed = gitrepo.run(repo, 'ls-tree', '-r', '--name-only', 'HEAD').stdout.splitlines()
+    return sorted(path for path in listed if SPEC_FILE.fullmatch(path))
+
+
+def text_sha(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def has_set_layout(folder):
+    """True when `folder` has one of the three set layouts `build_scratch` builds from."""
+    return (((folder / 'base').is_dir() and (folder / 'change').is_dir())
+            or ((folder / 'checkout').is_dir() and (folder / 'unit').is_dir())
+            or ((folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file()))
+
+
+def folder_sha(folder):
+    """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes; a subfolder
+    that is itself a set (holds its own defects.json and a set layout) is left out."""
+    nested = [found.parent for found in folder.rglob('defects.json')
+              if found.parent != folder and has_set_layout(found.parent)]
+    digest = hashlib.sha256()
+    for path in sorted(path for path in folder.rglob('*')
+                       if path.is_file() and not any(parent in nested for parent in path.parents)):
+        data = path.read_bytes()
+        digest.update(f'{path.relative_to(folder).as_posix()}\0{len(data)}\0'.encode('utf-8') + data)
+    return digest.hexdigest()
+
+
+def plugin_state(plugin):
+    """(git sha, dirty) of the plugin folder: sha None outside a git checkout (or with no commit), dirty True when
+    the folder has uncommitted changes."""
+    repo = gitrepo.find_repo(plugin)
+    if repo is None:
+        return None, False
+    head = gitrepo.run(repo, 'rev-parse', 'HEAD', check=False)
+    spec, = gitrepo.relative_specs(repo, [plugin])
+    dirty = bool(gitrepo.run(repo, 'status', '--porcelain', '--', spec).stdout.strip())
+    return (head.stdout.strip() if head.returncode == 0 else None), dirty
+
+
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
-            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None):
-    """Run the plugin set `name` `runs` times and return the `bench score` lines of the median. With `fixture_dir`
+            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
+            call=None, refused=None, environ=None):
+    """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
+    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run).
+    `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
+    refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
     the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
     Refusals (RecordError) come before anything is built or run: a host with no runner, an unknown set, an unknown
     mode, too many runs, a plugin folder without the agent's file, a missing cap. The scratch copy is deleted
@@ -145,21 +197,50 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
-    model = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()[0]
+    model, *effort = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
+    effort = effort[0] if effort else None
+    refused = [] if refused is None else refused
+    call = call or datetime.now().astimezone().isoformat(timespec='seconds')
+    sha, dirty = plugin_state(plugin)
+    ticket_key = profile.ticket_key_pattern(profile.load_profile(home))
+    projects = paths.resolve_projects(None, os.environ if environ is None else environ)
+    stamp = {'call': call, 'host': host, 'set': label, 'agent': agent, 'model': model, 'effort': effort,
+             'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
+             'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
     scored = []
-    for _ in range(runs):
+    for number in range(1, runs + 1):
         holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
         try:
             fields = build_scratch(folder, holder)
             prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
+            named = spec_files(fields['scratch']) if mode in SPEC_MODES else []
+            if named:
+                prompt += '\n' + '\n'.join(named)
             run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
                              max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
-                             agent=agent, plugin_off=True, model=model)
+                             agent=agent, plugin_off=True, model=model, effort=effort)
         finally:
             remove_tree(holder)
-        files.write_text(Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt', run['result_text'])
-        scored.append(bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run')))
-    return bench.render(fixture, scored)
+        raw = Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt'
+        files.write_text(raw, run['result_text'])
+        row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None, 'missed': None,
+               'false_high': None, 'found_ids': None, 'recall': None, 'precision': None, 'lost': None,
+               'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
+               'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
+        if not run['capped']:
+            try:
+                findings = bench.parse_findings(run['result_text'], 'run')
+            except RecordError as error:
+                refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
+                print(refused[-1], file=sys.stderr)
+                continue
+            result = bench.score_run(fixture, findings)
+            scored.append(result)
+            row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
+                       found_ids=list(result.found), recall=bench.recall(result, fixture),
+                       precision=bench.precision(result))
+        files.append_line(Path(home) / BENCH_RUNS_FILE, row)
+    return bench.render(fixture, scored) if scored else []
 
 
 def run_command(args, environ):
@@ -182,12 +263,15 @@ def run_command(args, environ):
     home = resolution.home
     jobs = ([(name, None) for name in SETS] if args.all
             else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
+    call = datetime.now().astimezone().isoformat(timespec='seconds')
+    refused = []
     for name, fixture_dir in jobs:
         lines = run_set(name, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
                         data=paths.resolve_data(args.data, environ, home), home=home,
                         models={role: setting.value for role, setting in resolution.models.items()},
                         mode=args.mode, model=args.model, agent=args.agent, max_usd=args.max_usd,
-                        max_minutes=args.max_minutes, runs=args.runs, fixture_dir=fixture_dir)
+                        max_minutes=args.max_minutes, runs=args.runs, fixture_dir=fixture_dir, call=call,
+                        refused=refused, environ=environ)
         for line in lines:
             print(line)
-    return 0
+    return 1 if refused else 0

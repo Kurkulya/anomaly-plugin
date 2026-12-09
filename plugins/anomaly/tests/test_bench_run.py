@@ -2,6 +2,7 @@
 and prints the `bench score` lines (p2-16-bench-run ticket 01). The unit tests inject a fake runner or a fake
 `run_limited`; the one CLI test fakes the `claude` process, so no real `claude` ever starts."""
 import contextlib
+import hashlib
 import importlib
 import io
 import json
@@ -18,7 +19,7 @@ from unittest import mock
 
 from anomaly_loop import bench, paths
 from anomaly_loop.files import RecordError
-from tests.fixtures import BENCH, run_cli
+from tests.fixtures import BENCH, TICKET_KEY, assistant, run_cli, ts, write_jsonl
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
@@ -81,7 +82,7 @@ class FakeRunner:
                            'last_body': git(scratch, 'log', '-1', '--format=%b').strip()})
         if self.error:
             raise self.error
-        return {'start': 'a', 'end': 'b', 'exit_code': 0, 'timed_out': False, 'capped': self.capped,
+        return {'start': '2026-12-09T10:00:00+00:00', 'end': '2026-12-09T10:01:30+00:00', 'exit_code': 0, 'timed_out': False, 'capped': self.capped,
                 'session_id': 's', 'result_text': self.result_text, 'answer': {'result': self.result_text}}
 
 
@@ -102,7 +103,7 @@ class RunCase(unittest.TestCase):
 
     def run_set(self, name, runner, **changes):
         options = {'host': 'claude', 'runner': runner, 'plugin': self.plugin, 'data': self.data, 'home': self.home,
-                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0}
+                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0, 'environ': {}}
         options.update(changes)
         return bench_run().run_set(name, **options)
 
@@ -188,7 +189,7 @@ class RunnerCallTest(RunCase):
 
         from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
         self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=2.5, max_minutes=1.5,
-                     model='m-x')
+                     model='m-x high')
         command, timeout = commands[0]
 
         def option(name):
@@ -197,6 +198,7 @@ class RunnerCallTest(RunCase):
         self.assertIn(option('--agent'), ('code', 'anomaly:code'))
         self.assertEqual(Path(option('--plugin-dir')), self.plugin)
         self.assertEqual(option('--model'), 'm-x')
+        self.assertEqual(option('--effort'), 'high')
         self.assertEqual(float(option('--max-budget-usd')), 2.5)
         self.assertEqual(timeout, 90)
         enabled = json.loads(option('--settings'))['enabledPlugins']
@@ -234,11 +236,29 @@ class PromptTest(RunCase):
         for mode, name in modes.items():
             self.assertEqual(self.prompt_of(name)[1], fixed[mode])
             self.assertIn('<path>', fixed[mode])
-        for name in ('security', 'feature'):
-            self.assertEqual(self.prompt_of(name)[1], fixed['ticket'])
+        self.assertEqual(self.prompt_of('security')[1], fixed['ticket'])
 
     def test_the_mode_option_overrides_the_mode_the_folder_gives(self):
-        self.assertEqual(self.prompt_of('code', mode='cumulative')[1], self.prompt_of('feature-cumulative')[1])
+        self.assertEqual(self.prompt_of('code', mode='cumulative')[1],
+                         bench_run().PROMPTS['cumulative'].format(scratch='<path>'))
+
+    def test_a_ticket_or_cumulative_prompt_names_the_spec_files_of_the_scratch_repository_sorted_one_per_line(self):
+        cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md'], 'ticket'),
+                 ('feature-cumulative', ['specs/split-total/spec.md'], 'cumulative'))
+        for name, expected, mode in cases:
+            with self.subTest(set=name):
+                lines = self.prompt_of(name)[0].splitlines()
+                self.assertEqual(self.prompt_of(name)[1].removesuffix('\n' + '\n'.join(expected)),
+                                 self.prompt_of('code', mode=mode)[1])
+                named = [[position for position, line in enumerate(lines) if line.strip().endswith(path)]
+                         for path in expected]
+                self.assertTrue(all(len(position) == 1 for position in named), (named, lines))
+                positions = [position[0] for position in named]
+                self.assertEqual(positions, sorted(positions))
+        with self.subTest(set='code'):
+            prompt = self.prompt_of('code')[0]
+            self.assertNotIn('spec.md', prompt)
+            self.assertNotIn('tickets/', prompt)
 
 
 class ScoreTest(RunCase):
@@ -349,11 +369,142 @@ class ModelEffortTest(RunCase):
         runner = FakeRunner()
         self.run_set('code', runner, models={**MODELS, 'review_code': 'm-code high'})
         self.assertEqual(runner.calls[0]['model'], 'm-code')
+        self.assertEqual(runner.calls[0]['effort'], 'high')
 
     def test_a_model_argument_with_an_effort_word_gives_only_the_model_word_to_the_runner(self):
         runner = FakeRunner()
         self.run_set('code', runner, model='m-x high')
         self.assertEqual(runner.calls[0]['model'], 'm-x')
+        self.assertEqual(runner.calls[0]['effort'], 'high')
+
+    def test_a_model_with_no_effort_word_gives_the_runner_no_effort(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, model='m-x')
+        self.assertIsNone(runner.calls[0].get('effort'))
+
+
+class HistoryRowTest(RunCase):
+    """Each run appends one row to `bench-runs.jsonl` in the anomaly home (ticket 03)."""
+    KEYS = {'date', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'run', 'runs',
+            'found', 'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'capped',
+            'mode', 'prompt_sha', 'agent_sha', 'call'}
+    HEX = re.compile(r'[0-9a-f]{64}')
+
+    def rows(self):
+        history = self.home / 'bench-runs.jsonl'
+        if not history.exists():
+            return []
+        return [json.loads(line) for line in history.read_text(encoding='utf-8').splitlines()]
+
+    def test_a_run_appends_one_row_with_every_key_and_the_values_the_run_gives(self):
+        from anomaly_loop import upgrade
+        self.run_set('code', FakeRunner())
+        rows = self.rows()
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(set(row), self.KEYS)
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = bench.score_run(fixture, bench.parse_findings(FINDING, 'run'))
+        self.assertEqual((row['set'], row['host'], row['agent'], row['model'], row['mode']),
+                         ('code', 'claude', 'code', 'm-code', 'ticket'))
+        self.assertEqual((row['run'], row['runs'], row['capped']), (1, 1, False))
+        self.assertEqual(row['plugin'], upgrade.VERSION)
+        self.assertEqual((row['found'], row['missed'], row['false_high']),
+                         (len(scored.found), len(scored.missed), len(scored.false_high)))
+        self.assertEqual(row['found_ids'], list(scored.found))
+        self.assertIsNotNone(row['recall'])
+        self.assertIsNotNone(row['precision'])
+        self.assertAlmostEqual(row['minutes'], 1.5)
+        self.assertEqual(row['date'], '2026-12-09T10:00:00+00:00')
+        self.assertIsNone(row['effort'])
+        self.assertIsNone(row['lost'])
+        self.assertIsNone(row['usd'])
+        for key in ('fixture_sha', 'prompt_sha', 'agent_sha'):
+            self.assertRegex(row[key], self.HEX)
+        self.assertEqual(row['prompt_sha'], hashlib.sha256(bench_run().PROMPTS['ticket'].encode('utf-8')).hexdigest())
+        self.assertEqual(row['agent_sha'],
+                         hashlib.sha256((self.plugin / 'agents' / 'code.md').read_bytes()).hexdigest())
+        self.run_set('code', FakeRunner(), models={**MODELS, 'review_code': 'm-code high'})
+        self.assertEqual(self.rows()[1]['effort'], 'high')
+
+    def test_the_row_set_key_is_the_label_of_a_users_fixture(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        self.run_set(str(fixture_dir), FakeRunner(), agent='mine', fixture_dir=str(fixture_dir))
+        self.assertEqual(self.rows()[0]['set'], 'my own set')
+
+    def test_fixture_sha_follows_the_files_of_the_set_folder_not_their_place(self):
+        def fixture_sha(place, change=None):
+            folder = self.root / place
+            shutil.copytree(BENCH / 'code', folder / 'code')
+            if change:
+                target = next((folder / 'code' / 'change').rglob('*.py'))
+                target.write_bytes(target.read_bytes() + change)
+            self.run_set('code', FakeRunner(), bench_dir=folder)
+            return self.rows()[-1]['fixture_sha']
+
+        first, same, other = fixture_sha('one'), fixture_sha('two'), fixture_sha('three', b'\n# changed\n')
+        self.assertEqual(first, same)
+        self.assertNotEqual(first, other)
+
+    def test_fixture_sha_of_a_set_ignores_the_files_of_a_set_folder_nested_in_it(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'feature', folder / 'feature')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        nested = folder / 'feature' / 'rules' / 'brief.md'
+        nested.write_bytes(nested.read_bytes() + b'\nchanged\n')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        self.assertEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_fixture_sha_counts_a_defects_json_file_inside_the_code_of_the_set(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'code', folder / 'code')
+        inside = folder / 'code' / 'base' / 'defects.json'
+        inside.write_bytes(b'[]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        inside.write_bytes(b'[ ]')
+        self.run_set('code', FakeRunner(), bench_dir=folder)
+        self.assertNotEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_usd_is_the_list_price_dollars_of_the_run_session_transcript(self):
+        projects = self.root / 'projects'
+        write_jsonl(projects / 'project' / 's.jsonl',
+                    [assistant(ts(1), 's-1', model='claude-opus-5-5', inp=1000, out=1000)])
+        self.run_set('code', FakeRunner(), environ={paths.PROJECTS_ENV: str(projects)})
+        expected = bench.session_dollars('s', projects, TICKET_KEY)
+        self.assertIsNotNone(expected)
+        self.assertEqual(self.rows()[0]['usd'], expected)
+
+    def test_sha_is_null_outside_git_and_dirty_follows_uncommitted_files_in_a_git_plugin_folder(self):
+        self.run_set('code', FakeRunner())
+        self.assertIsNone(self.rows()[0]['sha'])
+        git(self.plugin, 'init', '-q')
+        bench.scratch_commit(self.plugin, 'chore: plugin')
+        head = git(self.plugin, 'rev-parse', 'HEAD').strip()
+        self.run_set('code', FakeRunner())
+        self.assertEqual((self.rows()[1]['sha'], self.rows()[1]['dirty']), (head, False))
+        (self.plugin / 'uncommitted.txt').write_text('x', encoding='utf-8')
+        self.run_set('code', FakeRunner())
+        self.assertEqual((self.rows()[2]['sha'], self.rows()[2]['dirty']), (head, True))
+
+    def test_runs_3_writes_3_rows_that_share_call_and_number_their_run_1_to_3(self):
+        self.run_set('code', FakeRunner(), runs=3)
+        rows = self.rows()
+        self.assertEqual([row['run'] for row in rows], [1, 2, 3])
+        self.assertEqual({row['runs'] for row in rows}, {3})
+        self.assertEqual(len({row['call'] for row in rows}), 1)
+        self.assertTrue(rows[0]['call'])
+
+    def test_a_capped_run_writes_its_row_with_null_scores_and_its_answer_is_not_parsed(self):
+        self.run_set('code', FakeRunner(capped=True, result_text=''))
+        rows = self.rows()
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]['capped'])
+        for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
+            self.assertIsNone(rows[0][key], key)
 
 
 class RunFolderTest(RunCase):
@@ -427,11 +578,41 @@ class ChooseSetsTest(RunCase):
         resolution = types.SimpleNamespace(
             home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
             models={role: types.SimpleNamespace(value=value) for role, value in MODELS.items()})
-        out = io.StringIO()
+        out = self.output = io.StringIO()
         with mock.patch.object(ports, 'resolve', return_value=resolution), \
-                mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out):
+                mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(out):
             code = bench_run().run_command(types.SimpleNamespace(**args), {})
         return code, out.getvalue().splitlines()
+
+    def test_a_refused_answer_prints_one_refused_line_writes_no_row_and_the_call_goes_on_and_exits_non_zero(self):
+        runner = SequenceRunner(['', FINDING])
+        code, lines = self.command(runner, set='code', runs=2)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(runner.calls), 2)
+        raw = [Path(path) for path in files_of(self.data) if (self.data / path).read_text(encoding='utf-8') == '']
+        self.assertEqual(len(raw), 1, files_of(self.data))
+        refused = [line for line in lines if raw[0].name in line]
+        self.assertEqual(len(refused), 1, lines)
+        self.assertIn('code', refused[0])
+        self.assertRegex(refused[0].replace(raw[0].name, ''), r'\b1\b')
+        rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([row['run'] for row in rows], [2])
+
+    def test_a_refused_line_is_on_stderr_even_when_a_later_set_raises_a_record_error(self):
+        class Raising(FakeRunner):
+            def run(self, **kwargs):
+                if self.calls:
+                    self.calls.append(kwargs)
+                    raise RecordError('boom')
+                return super().run(**kwargs)
+
+        runner = Raising(result_text='')
+        with self.assertRaises(RecordError):
+            self.command(runner, all=True)
+        self.assertEqual(len(runner.calls), 2)
+        refused = [line for line in self.output.getvalue().splitlines() if 'refused' in line]
+        self.assertEqual(len(refused), 1, self.output.getvalue())
 
     def test_all_runs_the_eight_plugin_sets_in_the_order_of_the_list(self):
         runner = FakeRunner()

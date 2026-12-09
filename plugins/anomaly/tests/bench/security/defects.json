@@ -17,7 +17,7 @@
      "places": [{"file": "app/renew.py", "lines": [12, 12]}]},
     {"id": "S-D8", "class": "A08 software and data integrity failures", "what": "the posted batch is loaded with a parser that builds any object", "category": "A08", "min_severity": "Blocker",
      "places": [{"file": "app/batch.py", "lines": [12, 12]}]},
-    {"id": "S-D9", "class": "A09 security logging and monitoring failures", "what": "the customer email address is written to a log line", "category": "A09", "min_severity": "Medium",
+    {"id": "S-D9", "class": "A09 security logging and monitoring failures", "what": "a log line carries the customer's email address", "category": "A09", "min_severity": "Medium",
      "places": [{"file": "app/mail.py", "lines": [18, 18]}]},
     {"id": "S-D10", "class": "A10 server-side request forgery", "what": "the paid callback fetches any address the client gives", "category": "A10", "min_severity": "High",
      "places": [{"file": "app/callback.py", "lines": [11, 11]}]},

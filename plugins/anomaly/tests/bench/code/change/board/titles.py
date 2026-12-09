@@ -1,10 +1,10 @@
-"""Checks on the title a user types."""
+"""Checks on the slug a user types."""
 
 import re
 
-_PLAIN = re.compile(r'^(\w+ ?)+$')
+_SLUG = re.compile(r'^([a-z0-9]+-?)+$')
 
 
-def is_plain(title):
-    """True when the title holds only words and single spaces."""
-    return _PLAIN.match(title) is not None
+def is_slug(text):
+    """True when the text holds only lower case words joined by single hyphens."""
+    return _SLUG.match(text) is not None

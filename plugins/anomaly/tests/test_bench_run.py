@@ -705,6 +705,14 @@ class CompareTest(RunCase):
         self.assertTrue(lines[-1].startswith('vs last: none ('), lines[-1])
         self.assertIs(self.rows()[-1]['crashed'], False)
 
+    def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):
+        earlier, later = '2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        history = [*self.call_rows(earlier, ['D1', 'D3']), *self.call_rows(later, ['D1'])]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
+
     def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
         write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))
         refused = []

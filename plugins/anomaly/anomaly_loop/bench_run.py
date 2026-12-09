@@ -239,10 +239,10 @@ def compare_with_last(fixture, history, stamp, rows):
     if not same:
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
-        latest = max(uncapped)
+        latest = max(uncapped, key=datetime.fromisoformat)
         word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
-    base = max(same)
+    base = max(same, key=datetime.fromisoformat)
     old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
     lost = [found for found in old if found not in new]
     gained = [found for found in new if found not in old]

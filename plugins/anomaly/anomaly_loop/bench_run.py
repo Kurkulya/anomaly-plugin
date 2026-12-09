@@ -15,6 +15,7 @@ import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from . import bench, files, gitrepo, paths, profile
 from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE
@@ -162,6 +163,21 @@ def plugin_state(plugin):
     return (head.stdout.strip() if head.returncode == 0 else None), dirty
 
 
+class JobPlan(NamedTuple):
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
+    plugin: Path
+    agent: str
+    agent_file: Path
+    folder: Path
+    fixture: object
+    label: str
+    mode: str
+    model: str
+    effort: str | None
+    max_usd: float
+    max_minutes: float
+
+
 def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=None, agent=None,
              max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None):
     """Read-only: the refusals of one job in their order, then what the run needs: its label, agent, model word,
@@ -201,9 +217,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
                 max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
     if max_usd is None or max_minutes is None:
         raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
-    return {'plugin': plugin, 'agent': agent, 'agent_file': agent_file, 'folder': folder, 'fixture': fixture,
-            'label': label, 'mode': mode, 'model': model, 'effort': effort, 'max_usd': max_usd,
-            'max_minutes': max_minutes}
+    return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes)
 
 
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
@@ -220,9 +234,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     plan = job_plan(name, host=host, runner=runner, plugin=plugin, home=home, models=models, mode=mode, model=model,
                     agent=agent, max_usd=max_usd, max_minutes=max_minutes, bench_dir=bench_dir, runs=runs,
                     fixture_dir=fixture_dir)
-    plugin, agent, agent_file, folder, fixture = (plan[key] for key in ('plugin', 'agent', 'agent_file', 'folder', 'fixture'))
-    label, mode, model, effort = plan['label'], plan['mode'], plan['model'], plan['effort']
-    max_usd, max_minutes = plan['max_usd'], plan['max_minutes']
+    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes = plan
     refused = [] if refused is None else refused
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
     sha, dirty = plugin_state(plugin)

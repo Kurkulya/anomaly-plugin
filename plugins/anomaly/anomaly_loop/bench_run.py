@@ -254,11 +254,11 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
         raise RecordError(f'bench run: no agent file {agent_file}')
     folder = (Path(fixture_dir) if fixture_dir is not None
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
-    fixture = bench.load_fixture(str(folder / 'defects.json'))
-    label = fixture.name if fixture_dir is not None else name
     link = next((path for path in sorted(folder.rglob('*')) if path.is_symlink()), None)
     if link is not None:
-        raise RecordError(f'bench run: {label} holds a symlink: {link.relative_to(folder).as_posix()}')
+        raise RecordError(f'bench run: {name} holds a symlink: {link.relative_to(folder).as_posix()}')
+    fixture = bench.load_fixture(str(folder / 'defects.json'))
+    label = fixture.name if fixture_dir is not None else name
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
@@ -266,7 +266,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     value = role_value(model, models, agent)
     if len(value.split()) > 2:
         raise RecordError(f'bench run: model {value} has more than two words')
-    model, effort = model_words(model, models, agent)
+    model, effort = model_words(value, models, agent)
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
                      if row.get('set') == label and row.get('agent') == agent and row.get('model') == model

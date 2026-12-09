@@ -307,8 +307,15 @@ class RefusalTest(RunCase):
         except OSError:
             self.skipTest('this machine cannot make a symlink')
         message = self.refused('mine-fixture', FakeRunner(), fixture_dir=str(fixture_dir), agent='mine')
-        self.assertEqual(message, 'bench run: code holds a symlink: base/link.py')
+        self.assertEqual(message, 'bench run: mine-fixture holds a symlink: base/link.py')
         self.assertEqual(list(self.scratch_root.iterdir()), [])
+        linked = self.root / 'linked-fixture'
+        shutil.copytree(BENCH / 'code', linked)
+        (self.root / 'elsewhere.json').write_text((linked / 'defects.json').read_text(encoding='utf-8'), encoding='utf-8')
+        (linked / 'defects.json').unlink()
+        (linked / 'defects.json').symlink_to(self.root / 'elsewhere.json')
+        message = self.refused('linked-fixture', FakeRunner(), fixture_dir=str(linked), agent='mine')
+        self.assertEqual(message, 'bench run: linked-fixture holds a symlink: defects.json')
 
     def test_a_model_with_more_than_two_words_is_refused_whether_it_comes_from_the_option_or_the_role(self):
         self.refused('code', FakeRunner(), 'bench run: model opus high x has more than two words', model='opus high x')

@@ -3360,9 +3360,9 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 Planning stays in one window up to about 200k tokens of context. Past that line, after `specify`, if the
 host can start a session, the skill runs `worklog name <unit> slice`, offers a new session that runs
 `/anomaly:slice <unit>` and starts it only on your yes, with that name as its title; the starting session
-detaches it (see The session-name hook). Before `specify`, or on a host that cannot start a session, it
-tells you a fresh window is the safer place. It never offers `/clear`. The rule is in
-[boundaries.md](../plugins/anomaly/docs/boundaries.md).
+detaches it (see The session-name hook). Before `specify`, on a host that cannot start a session, or
+when you decline the card, it tells you a fresh window is the safer place. It never offers `/clear`.
+The rule is in [boundaries.md](../plugins/anomaly/docs/boundaries.md).
 
 ## The slice skill
 

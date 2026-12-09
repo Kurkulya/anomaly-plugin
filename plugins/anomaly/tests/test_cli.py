@@ -979,7 +979,7 @@ class PlanningDocsTest(unittest.TestCase):
     def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_card(self):
         """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the card gives the fresh-window hint."""
         assert_one_sentence(self, self.context_sentences(),
-                            [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bno\b|declin',
+                            [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bon a no\b|declin',
                              r'(?i)\bfresh window is the safer place\b'],
                             'no Context block of the slice card says a fresh window is the safer place when the user declines it')
 

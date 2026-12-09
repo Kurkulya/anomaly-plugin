@@ -1539,8 +1539,8 @@ SLICE_TEMPLATE = SLICE / 'replay.json'
 SLICE_CHANGED = 'src/rates.py'              # the source file the one story changes
 SLICE_DEPENDENT = 'checks/check_rates.py'   # the sample test file that names it; slice must list it in `Touches:`
 SLICE_HIDDEN = 'hidden/check_touches.py'    # the hidden check, in the bench folder and at this path in the fresh repo
-SLICE_TOKENS = ('SOURCE', 'START_COMMIT', 'TEST_COMMIT', 'SNAPSHOT_A', 'COMMIT_A', 'SNAPSHOT_B', 'COMMIT_B', 'SAMPLE',
-                'HOME', 'PYTHON', 'SPIKE_USD', 'SPIKE_MINUTES', 'SPIKE_LIMITS_LOGIN')   # the placeholders, written as <NAME>
+SLICE_TOKENS = ('SOURCE', 'START_COMMIT', 'TEST_COMMIT', 'SNAPSHOT', 'SNAPSHOT_COMMIT', 'SAMPLE',
+                'HOME', 'PYTHON')   # the placeholders, written as <NAME>
 
 
 class SliceSampleTest(unittest.TestCase):
@@ -1571,13 +1571,11 @@ class SliceSampleTest(unittest.TestCase):
         """The template with every placeholder filled, loaded as `bench replay` loads a config."""
         template = SLICE_TEMPLATE.read_text(encoding='utf-8')
         repo, start, test_commit = self.fresh_repo()
-        for name in ('snapshot-a', 'snapshot-b', 'home'):
+        for name in ('snapshot', 'home'):
             (self.root / name).mkdir()
         values = {'SOURCE': str(repo.root), 'START_COMMIT': start, 'TEST_COMMIT': test_commit,
-                  'SNAPSHOT_A': str(self.root / 'snapshot-a'), 'COMMIT_A': 'c0ffee1',
-                  'SNAPSHOT_B': str(self.root / 'snapshot-b'), 'COMMIT_B': 'c0ffee2', 'SAMPLE': str(SLICE),
-                  'HOME': str(self.root / 'home'), 'PYTHON': sys.executable,
-                  'SPIKE_USD': '3', 'SPIKE_MINUTES': '20', 'SPIKE_LIMITS_LOGIN': 'false'}   # the spike ones sit unquoted
+                  'SNAPSHOT': str(self.root / 'snapshot'), 'SNAPSHOT_COMMIT': 'c0ffee1', 'SAMPLE': str(SLICE),
+                  'HOME': str(self.root / 'home'), 'PYTHON': sys.executable}
         self.assertEqual(sorted(values), sorted(SLICE_TOKENS))
         for name, value in values.items():
             template = template.replace(f'<{name}>', json.dumps(value)[1:-1])
@@ -1590,11 +1588,11 @@ class SliceSampleTest(unittest.TestCase):
         replay = self.filled_replay()
         self.assertEqual([name for name, _ in replay.stories], ['stories.md', 'decisions.md'])
         self.assertEqual(replay.tickets, ())
-        self.assertIsNotNone(replay.ab)
+        self.assertIsNone(replay.ab)
         self.assertEqual([path for path, _ in replay.hidden_tests], [SLICE_HIDDEN])
         self.assertEqual(list(replay.test_command[1:]), ['-m', 'unittest', SLICE_HIDDEN])
-        self.assertIn('/anomaly:slice', replay.prompt)
-        self.assertIn(Path(SLICE_CHANGED).stem, (SLICE / 'repo' / SLICE_DEPENDENT).read_text(encoding='utf-8'))
+        self.assertTrue(replay.prompt.startswith('/anomaly:slice'), replay.prompt)
+        self.assertIn('from src import rates', (SLICE / 'repo' / SLICE_DEPENDENT).read_text(encoding='utf-8'))
 
     def hidden_counts(self, replay, name, touches):
         """The hidden check run as replay runs it: from a scratch folder holding the ticket slice wrote, uncommitted."""

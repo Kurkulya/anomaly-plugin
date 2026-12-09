@@ -3096,7 +3096,7 @@ each close and sums after the close when its caller said "last review: yes".
 - `--serious <n>` counts the accepted Blocker and High findings, so it too is at most `--accepted`
   (the two optional counts and their check are `PART_OF_ACCEPTED` and `check_part_of_accepted` in
   `anomaly_loop/records.py`). It is stored, summed and compared like `revised`, and each added count
-  is named on the `tally:` line (`, revised <n>`, `, serious <n>`). The digest prints it per lens
+  is named on the `tally:` line (`, revised <n>`, `, serious <n>`, and `, severity first [B, H, M, L, N] fix [B, H, M, L, N]` when the call passed `--severity` for that lens). The digest prints it per lens
   (see The digest: flags).
 - `--severity <lens>:<first|fix>:<B>,<H>,<M>,<L>,<N>` splits the findings of one lens in one round
   by severity, the five counts in the order of `FINDING_SEVERITIES` (`anomaly_loop/constants.py`).
@@ -3120,7 +3120,7 @@ each close and sums after the close when its caller said "last review: yes".
   appeared), taking of the lines of one lens with the same `review` mark only the last (a line with
   no mark is always kept), and writes `{"lenses": [{"session", "lens", "accepted", "rejected"}, ...]}`, plus
   `revised` or `serious` for a lens that had it in a run, and `severity` (its lists added per round)
-  only when every kept line of that lens has a well-formed key, so a malformed key is ignored and
+  only when every kept line of that lens has a well-formed key or no key with no findings (ten zeros), so a malformed key is ignored and
   its counts still add (`sum_runs` and `severity_well_formed` in `anomaly_loop/lens.py`). That object,
   the lens entries of an `observe apply` batch, goes to `lens-batch-<session>.json` in the data folder. It prints
   that path and nothing else. A session with no stored runs is an error, so a mistyped session id

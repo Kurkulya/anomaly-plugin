@@ -715,6 +715,18 @@ class CompareTest(RunCase):
         line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
         self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
 
+    def test_a_row_with_no_call_or_a_call_time_with_no_timezone_is_skipped_and_never_raises(self):
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        no_call = {key: value for key, value in self.call_rows(self.NEWER, ['D1'])[0].items() if key != 'call'}
+        naive = self.call_rows('2026-12-06T10:00:00', ['D1'])
+        history = [*self.call_rows(self.OLD, ['D1', 'D3']), no_call, *naive]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-12-01 1a2b3c4d: lost none, gained none', []))
+        changed = {**stamp, 'prompt_sha': 'other'}
+        line, lost = bench_run().compare_with_last(fixture, history, changed, [{'found_ids': ['D1']}])
+        self.assertEqual((line, lost), ('vs last: none (prompt changed since 2026-12-01; no compare)', None))
+
     def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
         write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))
         refused = []
@@ -733,6 +745,14 @@ class LastRowsTest(unittest.TestCase):
                    {**row, 'call': '2026-11-06T09:00:00+00:00', 'agent_sha': None},
                    {**row, 'call': '2026-11-07T09:00:00'}]
         self.assertEqual(bench_run().last_rows(history), {'code': good})
+
+    def test_a_capped_set_of_a_call_drops_only_its_own_agent_and_not_the_clean_rows_of_another_agent_of_that_call(self):
+        call = '2026-11-05T09:00:00+00:00'
+        row = {'agent_sha': 'sha', 'capped': False, 'crashed': False, 'call': call}
+        code = {**row, 'set': 'code', 'agent': 'code'}
+        capped = {**row, 'set': 'feature', 'agent': 'feature', 'capped': True}
+        earlier = {**row, 'set': 'feature', 'agent': 'feature', 'call': '2026-11-01T09:00:00+00:00'}
+        self.assertEqual(bench_run().last_rows([code, capped, earlier]), {'code': code, 'feature': earlier})
 
 
 class RunFolderTest(RunCase):

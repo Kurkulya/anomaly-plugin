@@ -170,34 +170,44 @@ def model_words(value, models, agent):
     return model, effort[0] if effort else None
 
 
+def call_time(call):
+    """The datetime (datetime.fromisoformat) of a call key, or None when it is missing, unreadable or has no
+    timezone."""
+    try:
+        when = datetime.fromisoformat(call)
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
+
+
 def clean_calls(rows):
     """call key -> its `rows`, for the calls with no capped or crashed row: only such a call is the base of a compare
-    or the last row of an agent."""
+    or the last row of an agent. A row with no call time (call_time) is skipped."""
     calls = {}
     for row in rows:
-        calls.setdefault(row.get('call'), []).append(row)
+        if call_time(row.get('call')) is not None:
+            calls.setdefault(row['call'], []).append(row)
     return {call: group for call, group in calls.items()
             if not any(past.get('capped') or past.get('crashed') for past in group)}
 
 
 def last_rows(history):
     """agent -> the first row of its latest call, from the `history` rows: the call with the greatest call time
-    (datetime.fromisoformat) across all sets, with no capped or crashed row in the call; a row with no `agent_sha`
-    or no readable or no timezone call time is skipped."""
-    clean = clean_calls(history)
-    latest = {}
+    across all sets, with no capped or crashed row of the same set and agent in the call; a row with no `agent_sha`
+    or no call time (call_time) is skipped."""
+    groups = {}
     for row in history:
-        agent, call = row.get('agent'), row.get('call')
-        if call not in clean or not isinstance(agent, str) or not row.get('agent_sha'):
-            continue
-        try:
-            when = datetime.fromisoformat(call)
-        except (TypeError, ValueError):
-            continue
-        if when.tzinfo is None:
-            continue
-        if agent not in latest or when > latest[agent][0]:
-            latest[agent] = when, row
+        if isinstance(row.get('agent'), str):
+            groups.setdefault((row.get('set'), row['agent']), []).append(row)
+    latest = {}
+    for group in groups.values():
+        clean = clean_calls(group)
+        for row in group:
+            when = call_time(row.get('call'))
+            if when is None or row['call'] not in clean or not row.get('agent_sha'):
+                continue
+            if row['agent'] not in latest or when > latest[row['agent']][0]:
+                latest[row['agent']] = when, row
     return {agent: row for agent, (_, row) in latest.items()}
 
 
@@ -273,10 +283,10 @@ def compare_with_last(fixture, history, stamp, rows):
     if not same:
         if not uncapped:
             return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
-        latest = max(uncapped, key=datetime.fromisoformat)
+        latest = max(uncapped, key=call_time)
         word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
         return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
-    base = max(same, key=datetime.fromisoformat)
+    base = max(same, key=call_time)
     old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
     lost = [found for found in old if found not in new]
     gained = [found for found in new if found not in old]

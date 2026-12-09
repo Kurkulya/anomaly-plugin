@@ -138,8 +138,8 @@ class EmptyProfileTest(unittest.TestCase):
         self.repo.mkdir()
         self.defects = BENCH / 'code' / 'defects.json'
         self.findings = root / 'findings.txt'
-        self.findings.write_text('- [High] shelf/paging.py:13 — the range stops one short — '
-                                 'fix: add one — observed\n', encoding='utf-8', newline='\n')
+        self.findings.write_text('- [High] board/estimates.py:6 — the estimate is a float — '
+                                 'fix: keep whole minutes — observed\n', encoding='utf-8', newline='\n')
         git = GitFixture(root / 'git-repo')
         git.write('tests/test_a.py', 'a test\n')
         red = git.commit(['tests/test_a.py'], 'test: red', date(2026, 10, 1))

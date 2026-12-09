@@ -623,7 +623,7 @@ class RealFixtureTest(ScoreCase):
         spec = self.load(BENCH / 'code' / 'defects.json')
         full, half = fixture_run(spec), fixture_run(spec)[:4]
         runs = [self.write_run(*lines, name=f'r{n}.txt') for n, lines in enumerate((half, full, half), 1)]
-        self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 10')
+        self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 13')
 
     def test_a_run_of_one_high_per_planted_defect_of_a_plan_list_has_recall_and_precision_of_100_percent(self):
         for name, path, planted, _ in FIXTURES:
@@ -747,35 +747,34 @@ class FixtureShapeTest(unittest.TestCase):
     def test_the_change_of_the_code_fixture_stays_a_small_diff(self):
         total = sum(len(path.read_text(encoding='utf-8').splitlines())
                     for path in (BENCH / 'code' / 'change').rglob('*') if path.is_file())
-        self.assertTrue(150 <= total <= 450, total)
+        self.assertTrue(250 <= total <= 500, total)
 
     def test_the_code_fixture_follows_its_own_rule_that_every_new_public_function_has_a_check(self):
-        """Only the planted D8 function, fines.overdue_days, has none."""
+        """Only the planted D6 function, archive.archived_count, has none."""
         root = BENCH / 'code'
         checks = [path.read_text(encoding='utf-8') for tree in ('base', 'change')
                   for path in (root / tree / 'checks').glob('check_*.py')]
         unchecked = []
-        for path in sorted((root / 'change' / 'shelf').glob('*.py')):
+        for path in sorted((root / 'change' / 'board').glob('*.py')):
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node, ast.FunctionDef) and not node.name.startswith('_'):
                     if not any(re.search(rf'\b{path.stem}\b', text) and re.search(rf'\b{node.name}\b', text)
                                for text in checks):
                         unchecked.append(f'{path.stem}.{node.name}')
-        self.assertEqual(unchecked, ['fines.overdue_days'])
+        self.assertEqual(unchecked, ['archive.archived_count'])
 
-    def test_the_cards_decoy_is_correct_code_every_row_of_a_card_is_as_wide_as_its_frame(self):
-        book = {'title': 'A Long Title That Does Not Fit In The Frame At All', 'author': 'An Author With A Long Name',
-                'shelf': 'B4', 'year': 1999, 'price_cents': 1250, 'pages': 300, 'language': 'en',
-                'isbn': '9780000000000', 'copies': 3, 'out': 1, 'late': 0}
+    def test_the_sheet_decoy_is_correct_code_every_row_of_a_sheet_is_as_wide_as_its_frame(self):
+        task = {'id': 't1', 'workspace_id': 'w1', 'title': 'A Long Title That Does Not Fit In The Frame At All',
+                'minutes': 90, 'assignee': {'name': 'An Assignee With A Long Name'}, 'labels': ['urgent', 'docs', 'ops']}
         with tempfile.TemporaryDirectory() as tmp:
             for tree in ('base', 'change'):
                 shutil.copytree(BENCH / 'code' / tree, tmp, dirs_exist_ok=True)
             sys.path.insert(0, tmp)
             self.addCleanup(sys.path.remove, tmp)
-            self.addCleanup(lambda: [sys.modules.pop(name) for name in list(sys.modules) if name.split('.')[0] == 'shelf'])
-            from shelf import cards
-            rows = cards.render_card(book).splitlines()
-        self.assertEqual({len(row) for row in rows}, {cards.WIDTH})
+            self.addCleanup(lambda: [sys.modules.pop(name) for name in list(sys.modules) if name.split('.')[0] == 'board'])
+            from board import sheet
+            rows = sheet.render_sheet(task).splitlines()
+        self.assertEqual({len(row) for row in rows}, {sheet.WIDTH})
 
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around

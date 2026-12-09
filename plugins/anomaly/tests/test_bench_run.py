@@ -23,7 +23,7 @@ from tests.fixtures import BENCH, TICKET_KEY, assistant, run_cli, ts, write_json
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
-FINDING = '- [High] shelf/paging.py:13 — off by one — fix: use < — observed'
+FINDING = '- [High] board/estimates.py:6 — the estimate is a float — fix: keep whole minutes — observed'
 DOCS_SUBJECTS = ['docs(notes): add the notes store and its two ADRs',
                  'refactor(notes): replace the per-call file read with an in-memory cache']
 AGENTS = ('code', 'feature', 'security', 'plan', 'docs', 'mine')
@@ -385,7 +385,7 @@ class BenchRunCliTest(unittest.TestCase):
             code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
         self.assertEqual(code, 0, err)
         self.assertIn('fixture code: 13 planted defects, 4 decoys', out)
-        self.assertIn('found: 1 of 10', out)
+        self.assertIn('found: 1 of 13', out)
         self.assertIn('median of 1 run', out)
 
 

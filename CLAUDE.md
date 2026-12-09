@@ -39,6 +39,7 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   names the test that covers it.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.
+- **Start an audit from the roadmap.** An audit of the plugin starts from `.anomaly/roadmap.md` and the last audit note.
 - **Read shared links in full** before reporting on them; say so if only a summary was seen.
 - **Before calling a skill missing**, find its `SKILL.md` on disk; slash-only skills are not in
   the skill list.

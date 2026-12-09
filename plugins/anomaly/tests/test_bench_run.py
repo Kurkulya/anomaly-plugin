@@ -498,8 +498,7 @@ class ChooseSetsTest(RunCase):
         cases = [({'all': True, 'set': 'code'}, '--all and a set name'),
                  ({'all': True, 'fixture': 'f', 'agent': 'mine'}, '--all and --fixture'),
                  ({'set': 'code', 'fixture': 'f', 'agent': 'mine'}, 'a set name and --fixture'),
-                 ({'agent': 'mine'}, '--agent and no --fixture'),
-                 ({'set': 'code', 'agent': 'mine'}, '--agent and no --fixture')]
+                 ({'agent': 'mine'}, '--agent and no --fixture')]
         for changes, words in cases:
             with self.subTest(changes=changes):
                 runner = FakeRunner()

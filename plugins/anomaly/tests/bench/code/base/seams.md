@@ -2,4 +2,4 @@
 
 One owner per rule. A second copy is a High.
 
-- title key · `shelf/text.py` (`fold`) · the one place a title is trimmed, has its spaces collapsed and is case-folded
+- label key · `board/labels.py` (`slug`) · the one place a label name is trimmed, lower-cased and has its spaces turned into dashes

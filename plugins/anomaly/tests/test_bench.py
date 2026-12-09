@@ -18,12 +18,12 @@ from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import bench, cli, conduct, constants, flags, metrics, paths, ticket
-from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
+from tests.fixtures import (BENCH, PLUGIN, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
 DASH = '\u2014'
 FIXTURES = (   # (name, defect list, planted defects, decoys)
-    ('code', BENCH / 'code' / 'defects.json', 10, 3),
+    ('code', BENCH / 'code' / 'defects.json', 13, 4),
     ('feature', BENCH / 'feature' / 'defects.json', 8, 3),
     ('feature rules mode', BENCH / 'feature' / 'rules' / 'defects.json', 5, 2),
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
@@ -623,7 +623,7 @@ class RealFixtureTest(ScoreCase):
         spec = self.load(BENCH / 'code' / 'defects.json')
         full, half = fixture_run(spec), fixture_run(spec)[:4]
         runs = [self.write_run(*lines, name=f'r{n}.txt') for n, lines in enumerate((half, full, half), 1)]
-        self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 10')
+        self.assertEqual(block(self.score(BENCH / 'code' / 'defects.json', *runs)[1])['found'], '4 of 13')
 
     def test_a_run_of_one_high_per_planted_defect_of_a_plan_list_has_recall_and_precision_of_100_percent(self):
         for name, path, planted, _ in FIXTURES:
@@ -747,35 +747,34 @@ class FixtureShapeTest(unittest.TestCase):
     def test_the_change_of_the_code_fixture_stays_a_small_diff(self):
         total = sum(len(path.read_text(encoding='utf-8').splitlines())
                     for path in (BENCH / 'code' / 'change').rglob('*') if path.is_file())
-        self.assertTrue(150 <= total <= 450, total)
+        self.assertTrue(250 <= total <= 500, total)
 
     def test_the_code_fixture_follows_its_own_rule_that_every_new_public_function_has_a_check(self):
-        """Only the planted D8 function, fines.overdue_days, has none."""
+        """Only the planted D6 function, archive.archived_count, has none."""
         root = BENCH / 'code'
         checks = [path.read_text(encoding='utf-8') for tree in ('base', 'change')
                   for path in (root / tree / 'checks').glob('check_*.py')]
         unchecked = []
-        for path in sorted((root / 'change' / 'shelf').glob('*.py')):
+        for path in sorted((root / 'change' / 'board').glob('*.py')):
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node, ast.FunctionDef) and not node.name.startswith('_'):
                     if not any(re.search(rf'\b{path.stem}\b', text) and re.search(rf'\b{node.name}\b', text)
                                for text in checks):
                         unchecked.append(f'{path.stem}.{node.name}')
-        self.assertEqual(unchecked, ['fines.overdue_days'])
+        self.assertEqual(unchecked, ['archive.archived_count'])
 
-    def test_the_cards_decoy_is_correct_code_every_row_of_a_card_is_as_wide_as_its_frame(self):
-        book = {'title': 'A Long Title That Does Not Fit In The Frame At All', 'author': 'An Author With A Long Name',
-                'shelf': 'B4', 'year': 1999, 'price_cents': 1250, 'pages': 300, 'language': 'en',
-                'isbn': '9780000000000', 'copies': 3, 'out': 1, 'late': 0}
+    def test_the_sheet_decoy_is_correct_code_every_row_of_a_sheet_is_as_wide_as_its_frame(self):
+        task = {'id': 't1', 'workspace_id': 'w1', 'title': 'A Long Title That Does Not Fit In The Frame At All',
+                'minutes': 90, 'assignee': {'name': 'An Assignee With A Long Name'}, 'labels': ['urgent', 'docs', 'ops']}
         with tempfile.TemporaryDirectory() as tmp:
             for tree in ('base', 'change'):
                 shutil.copytree(BENCH / 'code' / tree, tmp, dirs_exist_ok=True)
             sys.path.insert(0, tmp)
             self.addCleanup(sys.path.remove, tmp)
-            self.addCleanup(lambda: [sys.modules.pop(name) for name in list(sys.modules) if name.split('.')[0] == 'shelf'])
-            from shelf import cards
-            rows = cards.render_card(book).splitlines()
-        self.assertEqual({len(row) for row in rows}, {cards.WIDTH})
+            self.addCleanup(lambda: [sys.modules.pop(name) for name in list(sys.modules) if name.split('.')[0] == 'board'])
+            from board import sheet
+            rows = sheet.render_sheet(task).splitlines()
+        self.assertEqual({len(row) for row in rows}, {sheet.WIDTH})
 
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around
@@ -799,7 +798,7 @@ class FixtureShapeTest(unittest.TestCase):
                     self.assertTrue(value.strip(), classes)
                 self.assertEqual(len(set(classes)), len(classes), classes)
 
-    def test_the_security_data_scope_plants_carry_category_a01_and_the_severity_of_their_class(self):
+    def test_the_data_scope_plants_carry_the_severity_of_their_class_and_the_security_ones_category_a01(self):
         """D-15: class 1 Blocker, classes 2 to 6 High, class 7 Medium, all A01. The `class` text of a
         data-scope plant starts with `data-scope class N`, so this reads N from it and pins each plant's
         category and severity to its class."""
@@ -811,6 +810,54 @@ class FixtureShapeTest(unittest.TestCase):
         for number, item in scoped.items():
             expected = 'Blocker' if number == 1 else 'High' if number < 7 else 'Medium'
             self.assertEqual((item['category'], item['min_severity']), ('A01', expected), item)
+        # The code set plants data-scope class 8 beside its other classes, at Medium (D-15).
+        code = [item for item in self.spec(BENCH / 'code' / 'defects.json')['defects']
+                if item.get('class', '').startswith(f'{prefix}8')]
+        self.assertEqual([item['min_severity'] for item in code], ['Medium'], code)
+
+    def test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted(self):
+        """D-9: the agent files and the fixtures keep step. A key of an agent file that the map lacks fails
+        (AC-12); a class of the map with no planted defect of that `class` in its fixture fails (AC-13); a
+        planted `class` the map lacks fails, and so does a map key that no agent check has.
+        Check 2 of agents/code.md and the secrets line of agents/security.md are named exclusions."""
+        security = (PLUGIN / 'agents' / 'security.md').read_text(encoding='utf-8')
+        code = (PLUGIN / 'agents' / 'code.md').read_text(encoding='utf-8')
+        every_run = security.split('## In every run')[1].split('\n## ')[0]
+        checks = code.split('## Checks, in this order')[1].split('\n## ')[0]
+        keys = {'security': set(re.findall(r'^\| (A\d\d) ', security, re.M))
+                | {label.lower() for label in re.findall(r'^- ([^:\n]+):', every_run, re.M)},
+                'code': set(re.findall(r'^(\d+)\. ', checks, re.M))}
+        excluded = {'security': {'secrets'}, 'code': {'2'}}
+        class_map = {
+            'security': {
+                'A01': ['A01 broken access control'], 'A02': ['A02 cryptographic failures'],
+                'A03': ['A03 injection'], 'A04': ['A04 insecure design'],
+                'A05': ['A05 security misconfiguration'], 'A06': ['A06 vulnerable and outdated components'],
+                'A07': ['A07 identification and authentication failures'],
+                'A08': ['A08 software and data integrity failures'],
+                'A09': ['A09 security logging and monitoring failures'],
+                'A10': ['A10 server-side request forgery'], 'database safety': ['database safety'],
+                'data scope': [f'data-scope class {number}: {text}' for number, text in (
+                    (1, 'scope taken from the request'), (2, 'unscoped read'),
+                    (3, 'update keyed on a business field'), (4, 'insert with no scope stamp'),
+                    (5, 'row policy as the only control'), (6, 'scope lost on a background job'),
+                    (7, 'forbidden where not found belongs'))]},
+            'code': {
+                '1': ['repo written rule'], '3': ['correctness'], '4': ['resources'], '5': ['performance'],
+                '6': ['types and contracts'],
+                '7': ['missing test', 'duplicate test', 'deleted test with no cover'],
+                '8': ['second copy of an owned seam'], '9': ['design smell'], '10': ['new dependency'],
+                '11': ['suppressed linter or type error'],
+                'data scope': ['data-scope class 8: lookup scoped to one owner has no case for another owner']}}
+        for lens, path in (('security', BENCH / 'security' / 'defects.json'), ('code', BENCH / 'code' / 'defects.json')):
+            with self.subTest(lens=lens):
+                mapped = set(class_map[lens])
+                self.assertEqual(sorted(keys[lens] - excluded[lens] - mapped), [], 'an agent key the map lacks')
+                planted = {item.get('class', '') for item in self.spec(path)['defects']}
+                wanted = {name for names in class_map[lens].values() for name in names}
+                self.assertEqual(sorted(wanted - planted), [], 'a mapped class with no planted defect')
+                self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
+                self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
 
     def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')

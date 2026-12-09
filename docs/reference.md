@@ -2270,8 +2270,8 @@ or fix text matches the defect at any place. `class` is text only: `bench score`
 is text and never matches a finding on it, so a class word in a finding does not raise recall.
 The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
 is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
-`rule`. Planted defects: code 10 (3 decoys; D9, a new check
-that repeats an existing one, and D10, a check deleted with no cover, plant the test rules),
+`rule`. Planted defects: code 13 (4 decoys; one per code
+class: 12 classes from 10 check groups of the code agent and 1 [data scope](../CONTEXT.md) class),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
 characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
 class: A01 to A10, database safety and 7 data-scope classes), docs 2 (1 decoy, an ADR claim the
@@ -2737,7 +2737,7 @@ false High per run.
 
 | Agent | Fixture | Bar |
 |---|---|---|
-| `anomaly:code` | `code/` | found ≥ 8 of 10 |
+| `anomaly:code` | `code/` | found ≥ 10 of its 12 other classes; the [data scope](../CONTEXT.md) class 8 is left out |
 | `anomaly:feature` | `feature/` (ticket mode) | found ≥ 6 of 8; F-D8 counts only when marked unverified |
 | `anomaly:feature` | `feature/rules/` | all 5 found |
 | `anomaly:feature` | `feature/cumulative/` (its own run) | 1 of 1 |

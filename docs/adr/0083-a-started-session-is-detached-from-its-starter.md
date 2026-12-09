@@ -1,6 +1,6 @@
 # ADR-0083: A started session is detached from its starter
 
-Status: Proposed; extends ADR-0071; partly supersedes ADR-0043 (the wait of a lever the replay cannot run) · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Proposed; extends [ADR-0071](0071-a-started-session-gets-its-name-at-start.md); partly supersedes ADR-0043 (the wait of a lever the replay cannot run) · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
 
 Decision: after a starter (slice step 5, conduct's card, the session card before slice) has started a session, the starting session detaches it at its first turn after the start, where the host can detach a started session. A refused detach prints one line and stops nothing. Past the planning context line, now about 200k tokens, the planning stages offer a session card only before slice.
 Why: on the desktop app a started session reports each turn end to the session that started it and wakes it when it is idle. The app's session list showed a chain of four such sessions during the probe of 2026-12-09, each one started by the one above. The starter needs none of these reports: the work unit's files carry the state. The app has no switch for the reports; detaching is the only way to stop them.
@@ -8,7 +8,7 @@ Revisit: when the app offers a session start with no report, when a pilot skill 
 
 ## Context
 
-Slice step 5 and conduct step 16 offer a new session for the next command, and ADR-0071 gives it its name. The desktop app nests such a session under its starter and sends the starter a note at each of its turn ends. Interview and conduct end many turns, so the starter wakes many times and reads its whole context each time.
+Slice step 5 and conduct step 16 offer a new session for the next command, and [ADR-0071](0071-a-started-session-gets-its-name-at-start.md) gives it its name. The desktop app nests such a session under its starter and sends the starter a note at each of its turn ends. Interview and conduct end many turns, so the starter wakes many times and reads its whole context each time.
 
 Two probes in the desktop app on 2026-12-09: a session started from a card was detached by its starter with no prompt, and after that it had no starter and sent no note. A second session woke its starter once before the detach, because the starter learns of a card click only on its next turn.
 

@@ -27,7 +27,9 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
   self-contained; the model never runs it, only the user does.
 - Once an offered session has started, the starting session detaches it at its first turn after the
   start, if the host can detach a started session, so its turn ends no longer reach the starter. A
-  refused detach prints one line to the user and stops nothing.
+  refused detach prints one line to the user and stops nothing. The starter detaches only the session its
+  own start created, with no lookup by title and no pick of the newest session; a session a person opens
+  by hand is never detached.
 - Plan in one window up to about 150k tokens of context. Past that zone, finish the stage at hand,
   write its files and tell the user a fresh window is the safer place for the next one.
 - Put commands for the user in the final message, not before a dialog. Start each git command handed

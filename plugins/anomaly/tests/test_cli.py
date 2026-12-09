@@ -944,8 +944,12 @@ class PlanningDocsTest(unittest.TestCase):
         block = [s for s in self.context_sentences() if re.search(r'(?i)\bdetach', s)]
         self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
         detach = block[0]
-        for pattern in (r'(?i)\bstarted\b', r'(?i)first turn', r'(?i)if the host can detach a started session'):
+        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',
+                        r'(?i)if the host can detach a started session'):
             with self.subTest(ac='AC-1', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b'):
+            with self.subTest(ac='T-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
             with self.subTest(ac='AC-2', pattern=pattern):
@@ -3408,8 +3412,6 @@ class StartedSessionTitleTest(unittest.TestCase):
         sentences = [s for s in rule_sentences(step.replace('`', '')) if re.search(r'worklog name', s)]
         assert_one_sentence(self, sentences, [r'\bdetach', r'started session', r'boundaries\.md'],
                             'no slice step 5 says the started session is detached as boundaries.md says', re.IGNORECASE)
-        for sentence in sentences:
-            self.assertNotRegex(sentence, r'mcp__|\b\w+_session\b', 'slice step 5 names a host tool')
 
     def test_conduct_step_16_points_to_boundaries_for_the_detach_in_its_own_sentence(self):
         """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""

@@ -2305,7 +2305,7 @@ findings with `bench score` and that set's `defects.json`. `bench run` does thes
 ### Bench run
 
 ```
-anomaly bench run [<set> | --all | --fixture <dir> --agent <name>] [--runs N] [--model <model> [<effort>]]
+anomaly bench run [<set> | --all | --fixture <dir> --agent <name>] [--runs N] [--model "<model> [<effort>]"]
                   [--max-usd N] [--max-minutes N] [--plugin <dir>] [--mode <mode>]
 ```
 
@@ -2331,8 +2331,8 @@ Flags:
 - `--max-usd`, `--max-minutes`: the caps of one run. Default: `REPLAY_CAP_FACTOR` (2) times the
   dollars, or the minutes, of the first uncapped priced row of the same set, agent and model. With
   no such row, the run needs both flags.
-- `--model`: the model, with an optional effort word (`<model> <effort>`; the effort goes to
-  `claude --effort`). Default: the `models` value of the agent's role: `review_code`,
+- `--model`: the model, with an optional effort word (`"<model> <effort>"`: the two words go in one
+  quoted value; the effort goes to `claude --effort`). Default: the `models` value of the agent's role: `review_code`,
   `review_feature` or `review_security` for `code`, `feature` and `security`, `review` for every other agent.
 - `--plugin`: the plugin folder to run. Default: the folder the CLI runs from.
 - `--mode`: `ticket`, `rules`, `cumulative`, `docs`, `spec` or `tickets`. Default: the set's folder
@@ -2360,10 +2360,10 @@ nested set is left out), `runs`, `mode`, `prompt_sha`, `agent_sha`, `date`, `run
 `found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes` and
 `crashed`. The score keys (`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`) are
 null in a capped row. `lost` is null when the call has no compare, else a list (empty when none is
-lost); every row of a call holds the same `lost`. `crashed` is true on the rows written before a run
+lost); every row of one set in a call holds the same `lost`. `crashed` is true on the rows written before a run
 raised. A run whose answer the scorer refuses writes no row.
 
-After the `bench score` lines of the median, a call that was not capped prints one `vs last` line.
+After the `bench score` lines of the median, each set of a call that was not capped and wrote a row prints one `vs last` line.
 Its base is the latest call (by `call` time) of the same set, agent, mode, `fixture_sha` and
 `prompt_sha`, of any model, that has no capped and no crashed row. A call's found defects are those
 found in at least half of its rows (a tie counts). A **lost defect** is one the base found and this
@@ -2394,11 +2394,13 @@ Exit codes:
 
 - 0: the runs finished (a regression included), or the set names were printed.
 - 1: a run was refused or capped.
-- 2: a refusal before anything runs, for every job of the call: a flag clash (`--all` with a set or
-  `--fixture`, a set with `--fixture`, `--agent` alone, `--fixture` without `--agent`), no headless
-  runner for the host, an unknown set or mode, `--runs` out of range, no agent file, a mode the set
-  cannot serve, or no caps. A run that raises is written as `crashed` rows and the error is
-  raised again.
+- 2: a refusal (`anomaly:` message): before any run, for every job of the call, a flag clash
+  (`--all` with a set or `--fixture`, a set with `--fixture`, `--agent` alone, `--fixture` without
+  `--agent`), no headless runner for the host, an unknown set or mode, `--runs` out of range, no
+  agent file, a mode the set cannot serve, or no caps; during a call, a `commits.md` that does not
+  hold two code blocks.
+- A run that raises: its finished rows are written as `crashed`; a RecordError or OSError exits 2,
+  any other error is raised.
 
 ### Facts bench
 

@@ -111,4 +111,4 @@
 | **data scope** | The owner a record belongs to (a tenant, account, workspace or user), which decides who may read or change it; it holds for a one-user app too. | tenant isolation, multi-tenancy |
 | **bench run** | One headless start of one agent on one fixture set, scored and written as a history row by `anomaly bench run`. | eval run, bench score (that only scores findings files already made) |
 | **bench history** | The rows of `bench-runs.jsonl` in the anomaly home, one per bench run. | bench log, results file |
-| **lost defect** | A planted defect that the compare base found and this run missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. | regression (that is the verdict when more than 1 is lost) |
+| **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. | regression (that is the verdict when more than 1 is lost) |

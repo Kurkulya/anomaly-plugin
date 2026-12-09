@@ -25,7 +25,8 @@ skill then runs `observe apply --file <path>`. A session with no runs is an erro
 id must not look like an empty review). The tally is never rewritten, so summing again gives the
 same batch after the same lines; a new line of a new review gives larger totals, and a second line of
 a review already in the tally replaces that review's earlier line in the sum, so the totals can also
-shrink. observe writes nothing for the same totals and replaces the session's line with the new ones.
+shrink. observe writes nothing for the same totals, replaces the session's line with larger ones, and
+refuses a batch with a smaller one.
 
 Session and lens names are single tokens (privacy.check_identifier, ADR-0003). The session also names
 the batch file, so it holds no ":" either (privacy.check_file_token), in `add` as in `sum`. A lens is
@@ -61,7 +62,8 @@ def sum_runs(rows, session):
     """One {session, lens, accepted, rejected[, revised][, serious]} per lens: the counts of the runs of
     `session` added up, in the order the lenses first appear; `revised` and `serious` are each there when a
     kept run of that lens had it. Of the lines of one lens that carry the same `review` mark only the last
-    is kept (a second close of one review replaces its first); a line with no mark is always kept. Lines of
+    is kept (a second close of one review replaces its first); a line with no mark, or a mark that is not
+    text, is always kept. Lines of
     other sessions, and lines that are no run, are skipped."""
     kept = {}
     for row in rows:

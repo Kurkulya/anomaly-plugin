@@ -2963,8 +2963,10 @@ each close and sums after the close when its caller said "last review: yes".
   `anomaly_loop/records.py`). It is stored, summed and compared like `revised`, and each added count
   is named on the `tally:` line (`, revised <n>`, `, serious <n>`). The digest prints it per lens
   (see The digest: flags).
-- The call is not idempotent: a run that is added twice (a retried call) is counted twice, so the
-  review skill adds each reviewer's counts once, when that reviewer is done. The file only grows and nothing prunes it; the lines of old sessions are
+- The call is not idempotent: a run with no `review` mark that is added twice (a retried call) is
+  counted twice, so the review skill adds each reviewer's counts once, when that reviewer is done; a
+  marked retry replaces its earlier line in the sum (`sum_runs` in `anomaly_loop/lens.py` owns the
+  rule). The file only grows and nothing prunes it; the lines of old sessions are
   harmless, and the file may be deleted when no session is waiting for its sum.
 - `--review <mark>` stores the review a line belongs to as `review`; without it the line carries no
   mark. The mark's shape is owned by `review_mark` in

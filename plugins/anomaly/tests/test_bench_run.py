@@ -68,6 +68,9 @@ class FakeRunner:
     def run(self, **kwargs):
         scratch = Path(kwargs['scratch'])
         self.calls.append({**kwargs, 'head': tree(scratch), 'before': tree(scratch, 'HEAD~1'),
+                           'prompt_paths': [str(path) for path in paths_in(kwargs['prompt'])],
+                           'names': names_reachable(kwargs['prompt']),
+                           'unit_dirs': [path for path in paths_in(kwargs['prompt']) if (path / 'stories.md').is_file()],
                            'subjects': git(scratch, 'log', '--reverse', '--format=%s').splitlines(),
                            'last_body': git(scratch, 'log', '-1', '--format=%b').strip()})
         if self.error:
@@ -129,14 +132,14 @@ class ScratchLayoutTest(RunCase):
         self.run_set('plan-spec', runner)
         call = runner.calls[0]
         self.assertEqual(call['head'], files_of(BENCH / 'plan' / 'spec' / 'checkout'))
-        unit = [path for path in paths_in(call['prompt']) if (path / 'stories.md').is_file()]
+        unit = call['unit_dirs']
         self.assertTrue(unit, call['prompt'])
         self.assertFalse(Path(call['scratch']).resolve() in Path(unit[0]).resolve().parents)
 
     def test_a_rules_set_copies_brief_md_and_skill_md_for_the_prompt(self):
         runner = FakeRunner()
         self.run_set('feature-rules', runner)
-        self.assertTrue({'brief.md', 'SKILL.md'} <= names_reachable(runner.calls[0]['prompt']), runner.calls[0]['prompt'])
+        self.assertTrue({'brief.md', 'SKILL.md'} <= runner.calls[0]['names'], runner.calls[0]['prompt'])
 
 
 class ScratchCleanupTest(RunCase):
@@ -213,7 +216,7 @@ class PromptTest(RunCase):
         self.run_set(name, runner, **changes)
         call = runner.calls[0]
         text = call['prompt']
-        for path in sorted({str(call['scratch']), *map(str, paths_in(text))}, key=len, reverse=True):
+        for path in sorted({str(call['scratch']), *call['prompt_paths']}, key=len, reverse=True):
             text = text.replace(path, '<path>')
         return call['prompt'], text
 

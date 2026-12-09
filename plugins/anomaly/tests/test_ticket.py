@@ -1672,6 +1672,7 @@ class ParseTest(unittest.TestCase):
                 self.assertEqual(blockers(f'{label} 02 (React 19.3 upgrade), 05'), ('02', '05'))
                 self.assertEqual(blockers(f'{label} none'), ())
                 self.assertEqual(blockers(f'{label} None (can start immediately)'), ())
+                self.assertFalse(ticket.parse(f'# 03: T\n\n{label} None\n').blockers_unreadable)
         self.assertEqual(ticket.parse('# 03: T\n').blockers, ())
         self.assertFalse(ticket.parse('# 03: T\n').has_blocked_line)
         self.assertTrue(ticket.parse('# 03: T\n\nBlocked by: 01\n').has_blocked_line)

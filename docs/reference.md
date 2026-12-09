@@ -2271,11 +2271,15 @@ is text and never matches a finding on it, so a class word in a finding does not
 The format is stable: a user can write a fixture of this shape for their own reviewer. A decoy
 is correct code (for the plan fixture, correct text) that looks wrong: an `id` and `places` or a
 `rule`. Planted defects: code 13 (4 decoys; one per code
-class: 12 classes from 10 check groups of the code agent and 1 [data scope](../CONTEXT.md) class),
+class, with [data scope](../CONTEXT.md) among them),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
 characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
-class: A01 to A10, database safety and 7 data-scope classes), docs 2 (1 decoy, an ADR claim the
-code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
+class), docs 2 (1 decoy, an ADR claim the
+code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys). The classes of the
+`code/` and `security/` sets are the class map of
+`test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted`
+in `plugins/anomaly/tests/test_bench.py`
+([ADR-0086](adr/0086-a-defect-class-is-one-check-group-guarded-by-a-class-map.md)).
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 

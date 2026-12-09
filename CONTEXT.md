@@ -114,3 +114,5 @@
 | **bench history** | The rows of `bench-runs.jsonl` in the anomaly home, one per bench run. | bench log, results file |
 | **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. | regression (that is the verdict when more than 1 is lost) |
 | **detach** | Move a started session to the top level, so its turn ends no longer reach the session that started it. A session a person opens by hand is never detached (ADR-0083). | unlink, un-nest, orphan |
+| **before run** | A bench run of today's unchanged agent on the rewritten fixture, recorded so a later rule change has a fair base to compare with. | baseline (that is the P2-05 snapshot) |
+| **class map** | The table in the guard test that maps each agent check key to the defect classes that cover it (ADR-0086). | coverage map, rule map |

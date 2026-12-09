@@ -6,7 +6,9 @@ def parse_minutes(text):
     hours, found, rest = text.partition('h')
     if not found:
         hours, rest = '0', text
-    if not hours.isdigit() or not (rest.isdigit() or rest == ''):
+    if not hours.isdigit() or not (rest.isdigit() or (found and rest == '')):
+        raise ValueError(f'not a duration: {text!r}')
+    if found and rest and int(rest) >= 60:
         raise ValueError(f'not a duration: {text!r}')
     return int(hours) * 60 + int(rest or 0)
 

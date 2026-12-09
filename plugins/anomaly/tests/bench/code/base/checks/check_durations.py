@@ -14,5 +14,9 @@ class DurationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             durations.parse_minutes('soon')
 
+    def test_empty_text_is_refused(self):
+        with self.assertRaises(ValueError):
+            durations.parse_minutes('')
+
     def test_minutes_are_written_with_two_digits(self):
         self.assertEqual(durations.format_minutes(65), '1h05')

@@ -3,7 +3,7 @@ transcripts, rebuilding the rows) is in hosts/claude/backfill.py, which returns 
 pairs and prints nothing (ADR-0061, ADR-0055)."""
 import sys
 
-from . import denied, paths
+from . import cli, denied, paths
 from .hosts.claude import backfill as claude_backfill
 
 
@@ -17,6 +17,11 @@ def register(commands, common):
                          help='print nothing on success; errors still go to stderr')
     command.add_argument('--status', action='store_true',
                          help='print the status of the last runs and mark its failed records as seen')
+    command.add_argument('--repair-sessions', action='store_true',
+                         help='move the work-unit rows stored under a random session id to the session whose '
+                              'transcript holds the call with that --session; a dry run unless --write')
+    command.add_argument('--write', action='store_true',
+                         help='with --repair-sessions: write a backup copy of work-units.jsonl, then the repair')
     command.set_defaults(handler=run_backfill)
 
 
@@ -35,10 +40,14 @@ def run_status(args, environ):
 
 
 def run_backfill(args, environ):
+    if args.write and not args.repair_sessions:
+        raise cli.UsageError('backfill: --write needs --repair-sessions')
     if args.status:
         return denied.routed(run_status)(args, environ)
     lines = []
     try:
+        if args.repair_sessions:
+            return claude_backfill.run_repair(args, environ, lines)
         return claude_backfill.run_backfill(args, environ, lines)
     finally:
         flush(lines)

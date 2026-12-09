@@ -611,6 +611,159 @@ class CommitTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
 
 
+class RepairSessionsTest(BackfillCase):
+    """AC-3 to AC-5 (D-13, D-24, D-26, D-31, D-45): `backfill --repair-sessions` moves the work-unit rows stored
+    under a random session id to the session of the transcript that holds the call with that `--session`."""
+    RANDOM_SUB, RANDOM_OTHER, RANDOM_NONE, RANDOM_TWO = 'rand-sub', 'rand-other', 'rand-none', 'rand-two'
+
+    def repair(self, *extra):
+        return run_cli('backfill', '--repair-sessions', '--home', str(self.home), '--data', str(self.root / 'data'),
+                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.now)
+
+    def home_files(self):
+        return {str(path.relative_to(self.home)): path.read_bytes()
+                for path in sorted(self.home.rglob('*')) if path.is_file()}
+
+    def commits(self, repo):
+        return int(repo.git('rev-list', '--count', 'HEAD').strip())
+
+    def test_a_dry_run_changes_no_file_and_a_write_moves_only_the_rows_one_session_holds_and_a_rerun_changes_nothing(self):
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        row = '{"feature": "demo",  "stage": "build", "session": "%s", "date": "2026-10-01", "ended": "2026-10-01 10:00"}\n'
+        lines = [row % sid for sid in (SID, self.RANDOM_SUB, self.RANDOM_OTHER, self.RANDOM_NONE, self.RANDOM_TWO)]
+        work_units = ''.join(lines)
+        lenses = '{"session": "%s",  "lens": "code"}\n' % self.RANDOM_SUB
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, work_units)
+        repo.write('anomaly-home/' + constants.LENSES_FILE, lenses)
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE, 'anomaly-home/' + constants.LENSES_FILE],
+                    'chore: start', datetime(2026, 10, 1).date())
+        # SID holds its own row, the id of its subagent and the id two sessions hold; OTHER_SID holds its own id and
+        # the id two sessions hold.
+        self.session([call(ts(1), 'c-1', worklog_add(session=self.RANDOM_TWO))])
+        self.subagent('agent-1', [call(ts(2), 'c-2', worklog_add(session=self.RANDOM_SUB))])
+        self.session([call(ts(3), 'c-3', worklog_add(session=self.RANDOM_OTHER)),
+                      call(ts(4), 'c-4', worklog_add(session=self.RANDOM_TWO))], sid=OTHER_SID)
+        before, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+
+        code, out, err = self.repair()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out.splitlines(), ['repair: 4 work-unit rows under unknown session ids; 2 can be mapped, '
+                                            '2 cannot be mapped (dry run, nothing written)'])
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (before, head))
+
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        prefix, separator, backup = out.strip().partition('; backup: ')
+        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session', '; backup: '))
+        self.assertEqual(Path(backup).read_bytes(), work_units.encode('utf-8'))
+        moved = [json.loads(line) for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
+        self.assertEqual([item['session'] for item in moved],
+                         [SID, SID, OTHER_SID, self.RANDOM_NONE, self.RANDOM_TWO])
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes().splitlines(keepends=True)
+        for index in (0, 3, 4):
+            self.assertEqual(written[index], lines[index].encode('utf-8'))
+        self.assertEqual(self.commits(repo), count + 1)
+        self.assertEqual((self.home / constants.LENSES_FILE).read_text('utf-8'), lenses)
+
+        after, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (after, head))
+
+
+class RepairEdgesTest(BackfillCase):
+    """The edges of `backfill --repair-sessions` (ADR-0081): the lock, no file, the option check, a byte order mark,
+    the backup name and a row appended while the run works."""
+    repair = RepairSessionsTest.repair
+    home_files = RepairSessionsTest.home_files
+    ROW = '{"feature":"demo","stage":"build","session":"%s","date":"2026-10-01","ended":"2026-10-01 10:00"}\n'
+
+    def rows_file(self, text):
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / constants.WORK_UNITS_FILE).write_bytes(text.encode('utf-8'))
+
+    def test_a_write_that_finds_the_lock_held_says_so_exits_0_and_changes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        self.rows_file(self.ROW % 'rand-a')
+        (self.home / 'backfill.lock').write_text('another run', encoding='utf-8')
+        before = self.home_files()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('backfill: skipped, another run holds '), out)
+        self.assertEqual(self.home_files(), before)
+
+    def test_with_no_work_units_file_the_repair_has_nothing_to_repair_and_writes_no_file(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        for extra in ((), ('--write',)):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.repair(*extra), (0, 'repair: nothing to repair\n', ''))
+                self.assertEqual(self.home_files() if self.home.exists() else {}, {})
+
+    def test_write_without_repair_sessions_is_a_usage_error(self):
+        code, out, err = run_cli('backfill', '--write', '--home', str(self.home), now=self.now)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--write needs --repair-sessions', err)
+
+    def test_a_row_led_by_a_byte_order_mark_is_moved_and_keeps_its_mark_and_the_backup_is_named_by_the_clock(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        text = '\ufeff' + self.ROW % 'rand-a'
+        self.rows_file(text)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes()
+        self.assertTrue(written.startswith('\ufeff'.encode('utf-8')))
+        self.assertEqual(json.loads(written.decode('utf-8-sig'))['session'], SID)
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.name, f'{constants.WORK_UNITS_FILE}.20260901-000000.bak')
+        self.assertEqual(backup.read_bytes(), text.encode('utf-8'))
+
+    def test_a_row_appended_while_the_run_works_is_kept_and_planned_too(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a')),
+                      call(ts(2), 'c-2', worklog_add(session='rand-late'))])
+        self.rows_file(self.ROW % 'rand-a')
+        real, appended = backfill.repair_plan, []
+
+        def plan_then_append(sessions, home):
+            plan = real(sessions, home)
+            if not appended:
+                appended.append(True)
+                with open(self.home / constants.WORK_UNITS_FILE, 'a', encoding='utf-8', newline='') as handle:
+                    handle.write(self.ROW % 'rand-late')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_append):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('repair: 2 work-unit rows moved to their session; backup: '), out)
+        self.assertEqual([row['session'] for row in self.rows()], [SID, SID])
+        backup = Path(out.strip().partition('; backup: ')[2])
+        self.assertEqual(backup.read_text('utf-8').count('rand-late'), 1)
+
+    def test_a_file_that_loses_its_mappable_rows_while_the_run_works_has_nothing_to_repair_and_no_backup(self):
+        self.session([call(ts(1), 'c-1', worklog_add(session='rand-a'))])
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, self.ROW % 'rand-a')
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE], 'chore: start', datetime(2026, 10, 1).date())
+        head = repo.git('rev-parse', 'HEAD')
+        real, rewritten = backfill.repair_plan, []
+
+        def plan_then_rewrite(sessions, home):
+            plan = real(sessions, home)
+            if not rewritten:
+                rewritten.append(True)
+                (self.home / constants.WORK_UNITS_FILE).write_text(self.ROW % 'rand-none', encoding='utf-8', newline='')
+            return plan
+
+        with mock.patch.object(backfill, 'repair_plan', plan_then_rewrite):
+            code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name.endswith('.bak')], [])
+        self.assertEqual(repo.git('rev-parse', 'HEAD'), head)
+
+
 class LockTest(BackfillCase):
     def test_a_run_that_finds_the_lock_held_exits_0_and_writes_nothing(self):
         """AC-13: the lock is `backfill.lock` in home, by the pattern of `metrics.lock`; the wait is patched small."""

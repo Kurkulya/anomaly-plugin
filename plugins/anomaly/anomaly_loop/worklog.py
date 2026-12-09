@@ -9,7 +9,8 @@
 the work-unit key (the feature folder name, or the ad-hoc ticket's file name without `.md` on the
 light path); the date is today's, from the clock the CLI hands every handler. Feature, stage and
 session are single tokens (privacy.check_identifier, ADR-0003), so no value can add a line or a
-separator. Earlier lines are never rewritten, and a run that is repeated adds its line again: the
+separator. Earlier lines are never rewritten (but `backfill --repair-sessions --write` sets the `session` of a row
+stored under an unknown id, ADR-0081), and a run that is repeated adds its line again: the
 file records runs. When home is inside a git repository only that file is committed (ADR-0001),
 through observe.commit_home, which prints the one `commit:` line. Under a sandbox-denied home, `add` prints
 `saved later: work unit <record JSON>` and exits 0 (ADR-0076): no marker when the probe is denied, the marker kept when only the later record write is.

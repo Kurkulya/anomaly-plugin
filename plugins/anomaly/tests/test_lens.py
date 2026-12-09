@@ -555,6 +555,17 @@ class SumSeverityTest(unittest.TestCase):
         self.assertEqual(batch[0]['severity'], dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0]))
         self.assertNotIn('severity', batch[1])
 
+    def test_a_lens_with_a_kept_line_lacking_a_well_formed_key_gets_no_key_and_its_counts_still_add(self):
+        """D-22: a list summed over only some lines would not sum to accepted plus rejected, so the batch has no key."""
+        good = dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0])
+        bad = dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])
+        for name, other in (('no key', self.row(accepted=1, rejected=0, review=lens.review_mark('feat', '02'))),
+                            ('malformed key', self.row(accepted=1, rejected=0, severity=bad,
+                                                       review=lens.review_mark('feat', '02')))):
+            with self.subTest(other=name):
+                rows = [self.row(accepted=2, rejected=0, severity=good, review=lens.review_mark('feat', '01')), other]
+                self.assertEqual(lens.sum_runs(rows, SID), [dict(session=SID, lens='code', accepted=3, rejected=0)])
+
     def test_a_malformed_key_is_ignored_while_the_lines_counts_still_add(self):
         """AC-13 (D-19, D-22): a key with a wrong sum drops from the batch; accepted and rejected still count."""
         bad = dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])

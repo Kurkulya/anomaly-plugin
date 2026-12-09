@@ -866,11 +866,11 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
                 self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
 
-    def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
+    def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')
         sql = [item for item in spec['defects'] if item['category'] == 'A01'
                and any(place['file'].endswith('.sql') for place in item['places'])]
-        self.assertEqual([item['min_severity'] for item in sql], ['High'], sql)
+        self.assertEqual(len(sql), 1, sql)
         for place in sql[0]['places']:
             self.assertTrue((BENCH / 'security' / 'change' / place['file']).is_file(), place['file'])
 

@@ -361,6 +361,13 @@ class LensTallyTest(BackfillCase):
                                  environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out, err), (0, '', ''))
 
+    def test_a_denied_delta_review_close_with_of_and_no_ticket_gives_a_tally_marked_feature_and_the_of_value(self):
+        """AC-21, D-44."""
+        close = (f'anomaly review close --feature demo --session {OTHER_SID} --mode delta --of spec --item plan:1:0')
+        self.session([call(ts(1), 'c-d', close), denied(ts(2), 'c-d', stopped('review close', 'lens tally add'))])
+        self.run_ok()
+        self.assertEqual([(line['lens'], line.get('review')) for line in self.tally()], [('plan', 'demo:spec')])
+
     def test_a_build_close_denied_at_lens_tally_add_gives_its_model_pick_tallies_and_one_denied_at_worklog_add_none(self):
         """`build close` runs `lens tally add` before `worklog add`: a stop at `worklog add` means the tally was written."""
         close = (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --branch feat/x '
@@ -1122,6 +1129,13 @@ class SavedLaterTest(BackfillCase):
                 self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
                                   for line in self.lenses()],
                                  [(OTHER_SID, 'code', 2, 1), (OTHER_SID, 'plan', 1, 0)])
+
+    def test_a_saved_tally_line_that_holds_a_review_mark_keeps_it_on_the_rebuilt_line(self):
+        """AC-21: the payload `lens tally add` printed holds `review`; the rebuilt line carries it."""
+        line = {**self.CODE_LINE, 'review': 'demo#03'}
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', saved('lens tally', line))])
+        self.run_ok()
+        self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
 
     def test_a_lens_sum_line_sums_its_session_bare_into_homes_lens_file(self):
         """AC-10: the session is printed bare, not JSON-quoted; its tally lines are already in the data folder."""

@@ -157,6 +157,12 @@ class AddTest(LensCase):
                 assert_cli_error(self, self.add(**kwargs), key)
         self.assertFalse(self.data.exists())
 
+    def test_a_review_mark_that_is_not_one_short_clean_line_is_refused_and_nothing_is_written(self):
+        for bad in ('x' * 200, 'two\nlines'):
+            with self.subTest(review=bad[:10]):
+                assert_cli_error(self, self.add_items('code:1:0', extra=['--review', bad]), 'review')
+        self.assertFalse(self.data.exists())
+
     def test_a_colon_in_the_session_is_refused_because_the_session_names_a_file(self):
         assert_cli_error(self, self.add(session='local:7'), 'session', ':')
         self.assertFalse(self.data.exists())

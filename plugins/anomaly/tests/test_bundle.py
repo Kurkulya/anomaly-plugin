@@ -295,6 +295,13 @@ class ReviewCloseTest(BundleCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.marks(), ['unit:spec'])
 
+    def test_a_light_path_delta_close_with_of_combined_and_no_ticket_marks_its_lines_feature_and_combined(self):
+        """AC-21, D-44, fix round 1: the light path reviews in combined mode with no ticket."""
+        self.write_ticket()
+        code, out, err = self.close('--mode', 'delta', '--of', 'combined', '--item', 'code:1:0')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.marks(), ['unit:combined'])
+
     def test_a_delta_close_with_an_item_and_neither_ticket_nor_of_is_refused_before_any_step_runs(self):
         """AC-21, D-44."""
         path = self.write_ticket()

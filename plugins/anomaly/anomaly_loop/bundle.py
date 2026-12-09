@@ -16,8 +16,8 @@ from . import cli, constants, gitrepo, lens, privacy, records, worklog
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
                   ('--fix-rounds', 'fix_rounds'), ('--changed-lines', 'changed_lines'))
-OF_CHOICES = ('spec', 'tickets', 'cumulative')   # the reviews a delta close with no ticket can belong to
-TICKET_HELP ='the ticket number NN, as --ticket of `worklog start` and `worklog add`'
+OF_CHOICES = ('spec', 'tickets', 'cumulative', 'combined')   # the reviews a delta close with no ticket can belong to
+TICKET_HELP = 'the ticket number NN, as --ticket of `worklog start` and `worklog add`'
 
 
 def item_text(text):

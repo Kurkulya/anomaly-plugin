@@ -1001,8 +1001,16 @@ def register(commands, common):
     from . import bench_run   # here, not at the top: bench_run imports this module
     run = actions.add_parser('run', parents=[common],
                              help='run one plugin bench set headless and print its bench score lines')
-    run.add_argument('set', help='the set name (code, security, feature, feature-rules, feature-cumulative, docs, '
-                                 'plan-spec or plan-tickets)')
+    run.add_argument('set', nargs='?', help='the set name (code, security, feature, feature-rules, '
+                                            'feature-cumulative, docs, plan-spec or plan-tickets); with no set and '
+                                            'no --all the sets are listed and nothing runs')
+    run.add_argument('--all', action='store_true', help='run every plugin set, in the order of the list')
+    run.add_argument('--runs', type=int, default=1,
+                     help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
+    run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "
+                                     "(default: the set's agent)")
+    run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "
+                                       "of its defects.json")
     run.add_argument('--max-usd', type=float, help='the dollar cap of the run')
     run.add_argument('--max-minutes', type=float, help='the wall-time cap of the run, in minutes')
     run.add_argument('--model', help="the run's model (default: the model role of the agent)")

@@ -611,6 +611,67 @@ class CommitTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-1'])
 
 
+class RepairSessionsTest(BackfillCase):
+    """AC-3 to AC-5 (D-13, D-24, D-26, D-31, D-45): `backfill --repair-sessions` moves the work-unit rows stored
+    under a random session id to the session of the transcript that holds the call with that `--session`."""
+    RANDOM_SUB, RANDOM_OTHER, RANDOM_NONE, RANDOM_TWO = 'rand-sub', 'rand-other', 'rand-none', 'rand-two'
+
+    def repair(self, *extra):
+        return run_cli('backfill', '--repair-sessions', '--home', str(self.home), '--data', str(self.root / 'data'),
+                       *extra, environ={'ANOMALY_PROJECTS': str(self.projects)}, now=self.now)
+
+    def home_files(self):
+        return {str(path.relative_to(self.home)): path.read_bytes()
+                for path in sorted(self.home.rglob('*')) if path.is_file()}
+
+    def commits(self, repo):
+        return int(repo.git('rev-list', '--count', 'HEAD').strip())
+
+    def test_a_dry_run_changes_no_file_and_a_write_moves_only_the_rows_one_session_holds_and_a_rerun_changes_nothing(self):
+        repo = GitFixture(self.root / 'repo')
+        self.home = repo.root / 'anomaly-home'
+        row = '{"feature": "demo",  "stage": "build", "session": "%s", "date": "2026-10-01", "ended": "2026-10-01 10:00"}\n'
+        lines = [row % sid for sid in (SID, self.RANDOM_SUB, self.RANDOM_OTHER, self.RANDOM_NONE, self.RANDOM_TWO)]
+        work_units = ''.join(lines)
+        lenses = '{"session": "%s",  "lens": "code"}\n' % self.RANDOM_SUB
+        repo.write('anomaly-home/' + constants.WORK_UNITS_FILE, work_units)
+        repo.write('anomaly-home/' + constants.LENSES_FILE, lenses)
+        repo.commit(['anomaly-home/' + constants.WORK_UNITS_FILE, 'anomaly-home/' + constants.LENSES_FILE],
+                    'chore: start', datetime(2026, 10, 1).date())
+        # SID holds its own row, the id of its subagent and the id two sessions hold; OTHER_SID holds its own id and
+        # the id two sessions hold.
+        self.session([call(ts(1), 'c-1', worklog_add(session=self.RANDOM_TWO))])
+        self.subagent('agent-1', [call(ts(2), 'c-2', worklog_add(session=self.RANDOM_SUB))])
+        self.session([call(ts(3), 'c-3', worklog_add(session=self.RANDOM_OTHER)),
+                      call(ts(4), 'c-4', worklog_add(session=self.RANDOM_TWO))], sid=OTHER_SID)
+        before, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+
+        code, out, err = self.repair()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out.splitlines(), ['repair: 4 work-unit rows under unknown session ids; 2 can be mapped, '
+                                            '2 cannot be mapped (dry run, nothing written)'])
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (before, head))
+
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, err), (0, ''))
+        prefix, separator, backup = out.strip().partition('; backup: ')
+        self.assertEqual((prefix, separator), ('repair: 2 work-unit rows moved to their session', '; backup: '))
+        self.assertEqual(Path(backup).read_bytes(), work_units.encode('utf-8'))
+        moved = [json.loads(line) for line in (self.home / constants.WORK_UNITS_FILE).read_text('utf-8').splitlines()]
+        self.assertEqual([item['session'] for item in moved],
+                         [SID, SID, OTHER_SID, self.RANDOM_NONE, self.RANDOM_TWO])
+        written = (self.home / constants.WORK_UNITS_FILE).read_bytes().splitlines(keepends=True)
+        for index in (0, 3, 4):
+            self.assertEqual(written[index], lines[index].encode('utf-8'))
+        self.assertEqual(self.commits(repo), count + 1)
+        self.assertEqual((self.home / constants.LENSES_FILE).read_text('utf-8'), lenses)
+
+        after, head, count = self.home_files(), repo.git('rev-parse', 'HEAD'), self.commits(repo)
+        code, out, err = self.repair('--write')
+        self.assertEqual((code, out, err), (0, 'repair: nothing to repair\n', ''))
+        self.assertEqual((self.home_files(), repo.git('rev-parse', 'HEAD')), (after, head))
+
+
 class LockTest(BackfillCase):
     def test_a_run_that_finds_the_lock_held_exits_0_and_writes_nothing(self):
         """AC-13: the lock is `backfill.lock` in home, by the pattern of `metrics.lock`; the wait is patched small."""

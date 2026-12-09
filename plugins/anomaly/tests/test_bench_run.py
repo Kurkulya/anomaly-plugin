@@ -246,6 +246,16 @@ class PromptTest(RunCase):
                 self.assertTrue(named.is_file(), named)
                 self.assertIn(str(named), self.prompt_of(modes[mode], plugin=PLUGIN)[0].split())
 
+    def test_a_relative_plugin_folder_still_gives_an_absolute_mode_doc_path(self):
+        relative = os.path.relpath(PLUGIN)
+        self.assertFalse(Path(relative).is_absolute())
+        for name in ('feature-rules', 'plan-spec', 'plan-tickets'):
+            with self.subTest(set=name):
+                lines = self.prompt_of(name, plugin=relative)[0].splitlines()
+                doc = [line.removeprefix('Mode doc: ') for line in lines if line.startswith('Mode doc: ')]
+                self.assertEqual(len(doc), 1, lines)
+                self.assertTrue(Path(doc[0]).is_absolute(), doc[0])
+
     def test_the_mode_option_overrides_the_mode_the_folder_gives(self):
         self.assertEqual(self.prompt_of('code', mode='cumulative')[1],
                          bench_run().PROMPTS['cumulative'].format(scratch='<path>'))

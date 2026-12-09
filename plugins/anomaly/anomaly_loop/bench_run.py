@@ -249,7 +249,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     agent = agent or set_agent
     if not AGENT_NAME.fullmatch(agent):
         raise RecordError(f'bench run: bad agent name {agent}')
-    plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
+    plugin = Path(plugin).resolve() if plugin else paths.DEFAULT_PLUGIN_ROOT
     agent_file = plugin / 'agents' / f'{agent}.md'
     if not agent_file.is_file():
         raise RecordError(f'bench run: no agent file {agent_file}')

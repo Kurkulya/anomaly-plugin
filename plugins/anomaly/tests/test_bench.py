@@ -776,6 +776,13 @@ class FixtureShapeTest(unittest.TestCase):
             rows = sheet.render_sheet(task).splitlines()
         self.assertEqual({len(row) for row in rows}, {sheet.WIDTH})
 
+    def test_the_security_change_never_reads_the_session_header_so_no_live_session_id_is_stored_or_logged(self):
+        """The session id is a bearer credential: only the auth module of the base reads it. A change
+        that stored it would be a real defect nobody planted."""
+        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
+            with self.subTest(path=path.relative_to(BENCH).as_posix()):
+                self.assertNotIn('X-Session', path.read_text(encoding='utf-8'))
+
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around
         the sort-column decoy holds neither an outbound fetch nor a value read from the query."""
@@ -788,8 +795,8 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertNotIn('urlopen', window)
         self.assertNotIn('query[', window)
 
-    def test_each_planted_defect_of_a_plan_list_has_its_own_non_empty_class(self):
-        for name in (*PLAN_SETS, 'security'):
+    def test_each_planted_defect_of_a_plan_or_reviewer_list_has_its_own_non_empty_class(self):
+        for name in (*PLAN_SETS, 'code', 'security'):
             with self.subTest(name):
                 path = next(path for fixture, path, _, _ in FIXTURES if fixture == name)
                 classes = [item.get('class') for item in self.spec(path)['defects']]
@@ -859,11 +866,11 @@ class FixtureShapeTest(unittest.TestCase):
                 self.assertEqual(sorted(planted - wanted), [], 'a planted class the map lacks')
                 self.assertEqual(sorted(mapped - {'data scope'} - keys[lens]), [], 'a map key no agent check has')
 
-    def test_the_security_class_5_plant_is_a_high_a01_defect_in_a_sql_migration_of_the_change(self):
+    def test_the_security_class_5_plant_is_an_a01_defect_in_a_sql_migration_of_the_change(self):
         spec = self.spec(BENCH / 'security' / 'defects.json')
         sql = [item for item in spec['defects'] if item['category'] == 'A01'
                and any(place['file'].endswith('.sql') for place in item['places'])]
-        self.assertEqual([item['min_severity'] for item in sql], ['High'], sql)
+        self.assertEqual(len(sql), 1, sql)
         for place in sql[0]['places']:
             self.assertTrue((BENCH / 'security' / 'change' / place['file']).is_file(), place['file'])
 

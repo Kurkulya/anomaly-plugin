@@ -11,7 +11,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def notify_partner(url):
-    if urlparse(url).hostname not in PARTNER_HOSTS:
-        raise ValueError('the host is not a partner')
-    with urllib.request.build_opener(NoRedirect).open(url) as answer:
+    parts = urlparse(url)
+    if parts.scheme != 'https' or parts.hostname not in PARTNER_HOSTS:
+        raise ValueError('the address is not a partner')
+    with urllib.request.build_opener(NoRedirect).open(url, timeout=10) as answer:
         return answer.status

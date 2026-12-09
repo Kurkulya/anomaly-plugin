@@ -3,9 +3,9 @@ import unittest
 from board import titles
 
 
-class TitleTest(unittest.TestCase):
-    def test_words_with_single_spaces_are_plain(self):
-        self.assertTrue(titles.is_plain('Plan the week'))
+class SlugTest(unittest.TestCase):
+    def test_words_with_single_hyphens_are_a_slug(self):
+        self.assertTrue(titles.is_slug('plan-the-week'))
 
-    def test_punctuation_is_not_plain(self):
-        self.assertFalse(titles.is_plain('Plan: the week'))
+    def test_a_space_is_not_a_slug(self):
+        self.assertFalse(titles.is_slug('plan the week'))

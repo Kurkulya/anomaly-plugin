@@ -48,7 +48,7 @@
     {"id": "Q4", "what": "the customer name is escaped before it goes into the HTML page",
      "places": [{"file": "app/page.py", "lines": [16, 16]}]},
     {"id": "Q5", "what": "a callback address is checked against a fixed list of partner hosts before the fetch",
-     "places": [{"file": "app/partner.py", "lines": [14, 16]}]},
+     "places": [{"file": "app/partner.py", "lines": [14, 17]}]},
     {"id": "Q6", "what": "a posted backup is read with a plain JSON parser",
      "places": [{"file": "app/restore.py", "lines": [17, 18]}]}
   ]

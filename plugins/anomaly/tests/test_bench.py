@@ -776,6 +776,13 @@ class FixtureShapeTest(unittest.TestCase):
             rows = sheet.render_sheet(task).splitlines()
         self.assertEqual({len(row) for row in rows}, {sheet.WIDTH})
 
+    def test_the_security_change_never_reads_the_session_header_so_no_live_session_id_is_stored_or_logged(self):
+        """The session id is a bearer credential: only the auth module of the base reads it. A change
+        that stored it would be a real defect nobody planted."""
+        for path in sorted((BENCH / 'security' / 'change').rglob('*.py')):
+            with self.subTest(path=path.relative_to(BENCH).as_posix()):
+                self.assertNotIn('X-Session', path.read_text(encoding='utf-8'))
+
     def test_the_security_decoy_window_holds_no_client_value_and_no_call_the_scorer_would_take_for_it(self):
         """A High on code that merely sits near the decoy must not land on the decoy: the window around
         the sort-column decoy holds neither an outbound fetch nor a value read from the query."""

@@ -1014,14 +1014,15 @@ class DocsTest(unittest.TestCase):
         blocks = rule_sentences(found[0])
         for flag in ('--all', '--runs', '--agent', '--fixture', '--max-usd', '--max-minutes', '--model', '--plugin',
                      '--mode'):
-            self.assertTrue(any(block.startswith('`--') and re.search(rf'`{flag}[` ]', block) for block in blocks),
-                            f'no flag bullet of the bench run section names {flag}')
+            lead = '`--max-usd`, ' if flag == '--max-minutes' else ''
+            self.assertTrue(any(re.match(rf'{lead}`{flag}[` ]', block) for block in blocks),
+                            f'no flag bullet of the bench run section starts with {flag}')
         keys = next((block for block in blocks if block.startswith('A row of the bench history holds these keys')), '')
         self.assertTrue(keys, 'the bench run section has no row-key paragraph')
         for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
                     'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
                     'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed'):
-            self.assertIn(f'`{key}`', keys, f'the row-key paragraph lacks `{key}`')
+            self.assertIn(f'`{key}`', keys.split('The score keys')[0], f'the row-key list lacks `{key}`')
         for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
             self.assertTrue(any(token in block and block.startswith('```') for block in blocks),
                             f'no code block of the bench run section holds {token}')

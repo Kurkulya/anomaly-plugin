@@ -17,7 +17,7 @@ A lens line holds one reviewer's counts over all its rounds of one review: accep
 - **Round.** `fix` when a `delta` review first raised the finding (conflict-merge rounds included, as they close with `--mode delta`); else `first`.
 - **Check.** Per lens, the ten counts sum to accepted plus rejected; a mismatch is refused with both sums named and nothing written.
 - **Every path.** The sum, `observe apply`, `saved later:` lines and backfill carry the key. `observe apply` compares the severity counts like the other counts: a smaller one needs `--lower`. A reader ignores a malformed `severity` key and keeps the line's other counts.
-- **Digest.** Each lens line ends with `; fix rounds: <L+N> of <all fix> Low/Nit (<pct>%) in <S> sessions`, or `; fix rounds: 0 findings in <S> sessions`; S counts only sessions whose line has the key. No tail without the key.
+- **Digest.** Each lens line ends with `; fix rounds: <L+N> of <all fix> Low/Nit (<pct>%) in <S> sessions` (`session` for S = 1), or `; fix rounds: 0 findings in <S> sessions`; S counts only sessions whose line has the key. No tail without the key.
 - **Lenses.** Reviewer lenses only (`code`, `feature`, `security`, `plan`, environment reviewer adapters); `interview`, `model_pick` and `model_pick_wide` have no severities, and a `--severity` for them is refused.
 - The ADR-0082 review mark stays a separate field; this closes ADR-0082's second open item.
 

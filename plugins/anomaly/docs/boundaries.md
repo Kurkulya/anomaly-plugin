@@ -30,7 +30,12 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
   refused detach prints one line to the user and stops nothing. The starter detaches only the session its
   own start created, with no lookup by title and no pick of the newest session; a session a person opens
   by hand is never detached.
-- Plan in one window up to about 150k tokens of context. Past that zone, finish the stage at hand,
-  write its files and tell the user a fresh window is the safer place for the next one.
+- Plan in one window up to about 200k tokens of context. Past that zone, finish the stage at hand and
+  write its files. Before `specify`, or if the host cannot start a session, tell the user a fresh
+  window is the safer place for the next one.
+- Past that zone, after `specify`, if the host can start a session, run `worklog name <unit> slice`,
+  offer a new session that runs `/anomaly:slice <unit>`, and start it only on the user's yes, with the
+  name (the text after `session name: `) as the new session's title. The starter detaches it as the
+  detach bullet above says.
 - Put commands for the user in the final message, not before a dialog. Start each git command handed
   to the user with `git --no-pager`.

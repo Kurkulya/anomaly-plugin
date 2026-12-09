@@ -941,7 +941,7 @@ class PlanningDocsTest(unittest.TestCase):
 
     def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
         """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
-        block = [s for s in self.context_sentences() if re.search(r'(?i)\bdetach', s)]
+        block = [s for s in self.context_sentences() if re.search(r'(?i)\bstarting session detaches\b', s)]
         self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
         detach = block[0]
         for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',
@@ -955,6 +955,26 @@ class PlanningDocsTest(unittest.TestCase):
             with self.subTest(ac='AC-2', pattern=pattern):
                 self.assertRegex(detach, pattern)
         self.assertNotRegex(detach, r'mcp__|\b\w+_session\b', 'the detach block names a host tool')
+
+    def test_boundaries_plans_in_one_window_up_to_about_200k_tokens_and_no_longer_says_150k(self):
+        """detach-started-sessions ticket 03, AC-9, D-12."""
+        assert_one_sentence(self, self.context_sentences(), [r'(?i)\bplan in one window\b', r'\babout 200k tokens\b'],
+                            'no Context sentence says to plan in one window up to about 200k tokens')
+        self.assertNotIn('150k', self.doc_text(self.BOUNDARIES), 'boundaries.md still says 150k')
+
+    def test_boundaries_offers_a_slice_session_card_past_the_planning_line_after_specify_on_a_capable_host(self):
+        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole card rule."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'(?i)\bpast\b', r'(?i)\bafter `specify`', r'(?i)can start a session', r'`worklog name <unit> slice`',
+                             r'(?i)\bnew session\b', r'`/anomaly:slice <unit>`', r'(?i)\bonly on the user.s yes\b',
+                             r'(?i)\btitle\b', r'(?i)\bdetach'],
+                            'no Context block offers a slice session card past the line after specify with the worklog name title, detached')
+
+    def test_boundaries_tells_the_user_a_fresh_window_is_safer_before_specify_and_on_a_host_that_cannot_start_a_session(self):
+        """detach-started-sessions ticket 03, AC-11, D-11, D-13."""
+        assert_one_sentence(self, self.context_sentences(),
+                            [r'(?i)\bbefore `specify`', r'(?i)cannot start a session', r'(?i)\bfresh window is the safer place\b'],
+                            'no Context sentence says a fresh window is the safer place before specify and on a host that cannot start a session')
 
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
@@ -1333,6 +1353,21 @@ class SpecifySkillTest(unittest.TestCase):
             self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
             self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
                               "no sentence of specify SKILL.md says it starts only on the user's explicit request")
+
+    def test_the_last_step_points_to_boundaries_for_the_session_offer_past_the_line_and_never_offers_clear(self):
+        """detach-started-sessions ticket 03, AC-12, D-17: the last step of After the yes."""
+        step = self.text().split('## After the yes', 1)[1]
+        last = rule_sentences(step.replace('`', ''))[-1]
+        self.assertRegex(last, r'/anomaly:slice <work unit>', 'the last step has no next-step line')
+        self.assertRegex(last, r'boundaries\.md', 'the last step does not point to boundaries.md')
+        self.assertRegex(last, r'(?i)\bsession\b', 'the last step does not name the session offer')
+        self.assertRegex(last, r'Never offer /clear')
+
+    def test_the_specify_command_list_has_one_worklog_name_line_for_the_slice_title(self):
+        """detach-started-sessions ticket 03, D-13, D-18: as StartedSessionTitleTest checks for slice."""
+        listed = [line for line in self.text().splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]
+        self.assertEqual(len(listed), 1, 'the specify command list has no single `worklog name` line')
+        self.assertTrue(listed[0].startswith(f'{constants.CLI_COMMAND} worklog name <work unit> slice'), listed[0])
 
     def test_the_reference_does_not_call_specify_or_slice_slash_only_and_lists_both_after_a_reload(self):
         """Detach-started-sessions ticket 02, AC-8, D-10: explore stays slash-only."""

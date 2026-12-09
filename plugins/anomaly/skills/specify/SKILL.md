@@ -19,6 +19,7 @@ anomaly check stories <work unit folder>
 anomaly log add <work unit folder> --stage specify '<text>'
 anomaly lens tally add --session <session-id> --lens interview --accepted <n> --rejected <n> --revised <n>
 anomaly worklog add --feature <work unit> --stage specify --session <session-id> --docs <work unit folder>
+anomaly worklog name <work unit> slice
 ```
 
 ## Before it writes
@@ -88,4 +89,4 @@ Append `D-n` lines to `decisions.md`, each citing its `Source:` (shape in format
 
 1. Run `log add`, stage `specify`. The text starts with the id list ended by a semicolon, then the check result: `ACs: AC-1, AC-2; claims checked …`. It must hold every AC id, else `check stories` cannot see that id renumbered. `log.md` lines carry no cost numbers.
 2. Run `worklog add`, stage `specify`.
-3. End with the next-step line, `/anomaly:slice <work unit>`. Never offer `/clear`.
+3. End with the next-step line, `/anomaly:slice <work unit>`. Past the planning context line, the session offer is in [boundaries.md](../../docs/boundaries.md). Never offer `/clear`.

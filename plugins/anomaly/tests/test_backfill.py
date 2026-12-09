@@ -327,7 +327,7 @@ class LensTallyTest(BackfillCase):
         self.assertEqual(self.tally(), expected)
 
     def test_a_denied_review_close_with_a_wrong_sum_or_an_unparsed_severity_flag_rebuilds_the_counts_without_the_key(self):
-        """D-6: the call never becomes a failed record over its severity key."""
+        """D-19, D-22: the call never becomes a failed record over its severity key."""
         for flag in ('code:first:1,0,0,0,0', 'code:first:1,0,1'):   # a wrong sum; a flag that does not parse
             with self.subTest(flag=flag):
                 self.tmp.cleanup()
@@ -340,7 +340,7 @@ class LensTallyTest(BackfillCase):
                                                  'call': 'c-r', 'review': 'demo#03'}])
                 code, out, err = run_cli('backfill', '--status', '--home', str(self.home),
                                          environ={'ANOMALY_PROJECTS': str(self.projects)})
-                self.assertNotIn('#lens', out)
+                self.assertNotIn('failed records', out)
 
     def test_lens_tally_add_and_the_backfill_both_write_their_lines_through_lens_append_tally(self):
         """P1-11 AC3: `lens.append_tally(data, lines)` is the one writer of the tally file; the backfill lines

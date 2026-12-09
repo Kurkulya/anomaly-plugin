@@ -82,7 +82,7 @@
 | **build runner** | The subagent (`anomaly:runner`) that runs `anomaly:build` for one ticket and hands back only its close summary (ADR-0034). | build agent, ticket agent |
 | **list-price dollars** | Tokens priced at the API list price of their model and price part (the `PRICES` table in `anomaly_loop/data/prices.json`, loaded by `anomaly_loop/constants.py`); a yardstick for usage pressure, not what a plan bills, and never an experiment metric (ADR-0039). | cost, spend, bill |
 | **elapsed minutes per merged ticket** | A work unit's span from its first `build` start to its last `build` end, minus every gap over `ELAPSED_GAP_MINUTES` with no `build` line open, divided by its merged tickets (`worklog.elapsed_minutes`). | wall minutes (that is the session span `wall_min`), active minutes (that is per session) |
-| **A/B replay** | The same frozen tickets built headless by two plugin snapshots, side by side, to compare them (`bench replay` with `snapshot_b`; ADR-0040). | bench run (that is `bench score` or `bench facts`) |
+| **A/B replay** | The same frozen tickets built headless by two plugin snapshots, side by side, to compare them (`bench replay` with `snapshot_b`; ADR-0040). | |
 | **stress lens** | One way the stress agent (`anomaly:stress`) argues against a draft recommendation: `redteam`, `premortem` or `blindspots` (ADR-0042). | stress mode, stress check |
 | **light mode** | A `decide` run with 1 research agent and 1 stress lens (ADR-0041). | quick mode, lite |
 | **full mode** | A `decide` run with one research agent per topic and all 3 stress lenses (ADR-0041). | deep mode, complete mode |
@@ -109,3 +109,6 @@
 | **last seen version** | The version the session-start hook saw at its last run, kept in the data folder (`claim_version` in `anomaly_loop/upgrade.py`). | installed version (that is the running one, `VERSION`) |
 | **hook-only check** | A `doctor` check that needs a value Claude Code gives only to hook processes (`CLAUDE_PLUGIN_OPTION_HOME`, `CLAUDE_PLUGIN_DATA`), so it runs in the session-start hook and never in a Bash call (`hook_only_findings` in `anomaly_loop/hosts/claude/hooks.py`). | hook check |
 | **data scope** | The owner a record belongs to (a tenant, account, workspace or user), which decides who may read or change it; it holds for a one-user app too. | tenant isolation, multi-tenancy |
+| **bench run** | One headless start of one agent on one fixture set, scored and written as a history row by `anomaly bench run`. | eval run, bench score (that only scores findings files already made) |
+| **bench history** | The rows of `bench-runs.jsonl` in the anomaly home, one per bench run. | bench log, results file |
+| **lost defect** | A planted defect that the compare base found and this call missed. The base is the latest clean call (no capped, no crashed row) of the same set, agent, mode, `fixture_sha` and `prompt_sha`, of any model. | regression (that is the verdict when more than 1 is lost) |

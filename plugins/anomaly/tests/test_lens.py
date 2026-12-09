@@ -405,6 +405,24 @@ class SumTest(LensCase):
             dict(session=SID, lens='feature', accepted=2, rejected=0),
             dict(session=SID, lens='security', accepted=0, rejected=1)]})
 
+    def test_two_lines_of_one_review_and_one_lens_sum_to_the_last_line(self):
+        """AC-22: a second close of one review does not count its lens twice. A line with no mark adds as in the first test."""
+        mark = lens.review_mark('feat', '01')
+        self.add_items_ok('code:3:1', 'feature:2:0', extra=['--review', mark])
+        self.add_items_ok('code:4:2', extra=['--review', mark])
+        _, batch = self.summed()
+        self.assertEqual(batch, {'lenses': [dict(session=SID, lens='code', accepted=4, rejected=2),
+                                            dict(session=SID, lens='feature', accepted=2, rejected=0)]})
+
+    def test_lines_of_two_reviews_add(self):
+        """AC-22: the last line of each review is kept and the reviews add."""
+        first, second = lens.review_mark('feat', '01'), lens.review_mark('feat', '02')
+        self.add_items_ok('code:3:1', extra=['--review', first])
+        self.add_items_ok('code:1:0', extra=['--review', first])
+        self.add_items_ok('code:2:2', extra=['--review', second])
+        _, batch = self.summed()
+        self.assertEqual(batch, {'lenses': [dict(session=SID, lens='code', accepted=3, rejected=2)]})
+
     def test_the_batch_is_written_into_the_data_folder_never_into_home(self):
         self.add_ok()
         path, _ = self.summed()

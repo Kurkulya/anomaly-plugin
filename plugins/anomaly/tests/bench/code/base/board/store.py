@@ -3,10 +3,12 @@
 _TASKS = {}
 
 
-def add_task(workspace_id, task_id, title, minutes=0, assignee=None):
-    """Store a task of a workspace. `assignee` is a dict with a `name`, or None when nobody has the task."""
+def add_task(workspace_id, task_id, title, minutes=0, assignee=None, watchers=()):
+    """Store a task of a workspace. `assignee` is a dict with a `name`, or None when nobody has the task.
+    `watchers` is the names that follow the task; none by default."""
     _TASKS[(workspace_id, task_id)] = {
         'id': task_id, 'workspace_id': workspace_id, 'title': title, 'minutes': minutes, 'assignee': assignee,
+        'watchers': list(watchers),
     }
 
 

@@ -443,7 +443,7 @@ class ChooseSetsTest(RunCase):
                           'plan spec', 'plan tickets'])
 
     def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
-        texts = [FINDING, '', FINDING]
+        texts = [FINDING, 'no findings', FINDING]
         runner = SequenceRunner(texts)
         code, lines = self.command(runner, set='code', runs=3)
         self.assertEqual(code, 0)

@@ -220,9 +220,42 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes)
 
 
+def call_ids(fixture, rows):
+    """The planted ids, in defects.json order, found in at least half of `rows` (a tie counts)."""
+    return [defect.id for defect in fixture.defects
+            if 2 * sum(defect.id in (row.get('found_ids') or []) for row in rows) >= len(rows)]
+
+
+def compare_with_last(fixture, history, stamp, rows):
+    """(the `vs last` line, the lost ids or None) of the written `rows` of this call against `history`: the base is
+    the uncapped call of the same set, agent, mode, fixture_sha and prompt_sha with the greatest call key."""
+    calls = {}
+    for past in history:
+        if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')):
+            calls.setdefault(past.get('call'), []).append(past)
+    uncapped = {key: group for key, group in calls.items() if not any(past.get('capped') for past in group)}
+    same = [key for key, group in uncapped.items()
+            if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
+    if not same:
+        if not uncapped:
+            return f'vs last: none (first row for {stamp["set"]}, {stamp["agent"]})', None
+        latest = max(uncapped)
+        word = 'fixture' if uncapped[latest][0].get('fixture_sha') != stamp['fixture_sha'] else 'prompt'
+        return f'vs last: none ({word} changed since {latest[:10]}; no compare)', None
+    base = max(same)
+    old, new = call_ids(fixture, uncapped[base]), call_ids(fixture, rows)
+    lost = [found for found in old if found not in new]
+    gained = [found for found in new if found not in old]
+    first = uncapped[base][0]
+    model = f' ({first["model"]})' if first.get('model') != stamp['model'] else ''
+    verdict = '' if len(lost) == 0 else ' (within noise)' if len(lost) == 1 else ' — regression'
+    return (f'vs last {base[:10]} {(first.get("sha") or "no-git")[:8]}{model}: lost {" ".join(lost) or "none"}, '
+            f'gained {" ".join(gained) or "none"}{verdict}'), lost
+
+
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
             max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
-            call=None, refused=None, environ=None):
+            call=None, refused=None, capped=None, environ=None):
     """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
     return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
     one capped line when any run was capped.
@@ -236,6 +269,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                     fixture_dir=fixture_dir)
     plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes = plan
     refused = [] if refused is None else refused
+    capped = [] if capped is None else capped
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
     sha, dirty = plugin_state(plugin)
     ticket_key = profile.ticket_key_pattern(profile.load_profile(home))
@@ -244,6 +278,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
              'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
              'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
     scored = []
+    rows = []
     any_capped = False
     for number in range(1, runs + 1):
         holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
@@ -276,11 +311,19 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
                        found_ids=list(result.found), recall=bench.recall(result, fixture),
                        precision=bench.precision(result))
-        files.append_line(Path(home) / BENCH_RUNS_FILE, row)
+        rows.append(row)
         any_capped = any_capped or run['capped']
+    line, lost = None, None
     if any_capped:
-        return [f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare']
-    return bench.render(fixture, scored) if scored else []
+        line = f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare'
+        capped.append(line)
+    elif rows:
+        line, lost = compare_with_last(fixture, files.load_lines(Path(home) / BENCH_RUNS_FILE), stamp, rows)
+    for row in rows:
+        files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost})
+    if any_capped:
+        return [line]
+    return [*bench.render(fixture, scored), line] if rows else []
 
 
 def run_command(args, environ):
@@ -304,7 +347,7 @@ def run_command(args, environ):
     jobs = ([(name, None) for name in SETS] if args.all
             else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
     call = datetime.now().astimezone().isoformat(timespec='seconds')
-    refused = []
+    refused, capped = [], []
     options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
                'models': {role: setting.value for role, setting in resolution.models.items()}, 'mode': args.mode,
                'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
@@ -313,7 +356,7 @@ def run_command(args, environ):
         job_plan(name, fixture_dir=fixture_dir, **options)
     for name, fixture_dir in jobs:
         lines = run_set(name, data=paths.resolve_data(args.data, environ, home), fixture_dir=fixture_dir, call=call,
-                        refused=refused, environ=environ, **options)
+                        refused=refused, capped=capped, environ=environ, **options)
         for line in lines:
             print(line)
-    return 1 if refused else 0
+    return 1 if refused or capped else 0

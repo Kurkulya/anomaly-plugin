@@ -1129,9 +1129,9 @@ named by `transcript_path` (`plugins/anomaly/anomaly_loop/hosts/claude/session_n
   conduct chip) keeps it: the desktop app takes a title change from the CLI only for a session whose
   title it set itself, so the hook cannot rename a started one (ADR-0071). The starters run
   `worklog name` and pass the name as the title of the new session. The starting session then detaches
-  the started session at its first turn after the start, when the host can detach one, so its turn ends
-  no longer reach the starter (ADR-0083). Past the 200k line, specify offers such a session for slice
-  and starts it only on your yes.
+  the started session; the detach bullet of
+  [boundaries.md](../plugins/anomaly/docs/boundaries.md) owns that rule (ADR-0083), and the same file
+  owns the context line past which specify offers a session for slice.
 - **Failure.** A transcript that cannot be read or parsed prints nothing and never blocks the prompt.
 - **Off switch.** With the profile key `session_names` set to `off`, no `session name:` line is
   printed, so the hook finds no name (see Profile).
@@ -3064,7 +3064,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   follows the same `session_names` rule. Conduct calls it after the ticket pick, so a conduct
   session gets the name of its first ticket, and the starters (slice step 5, conduct's chip) pass
   the name as the new session's title and detach the started session (see The session-name hook).
-  Specify passes `<key> slice` the same way for the session card past the 200k line.
+  Specify passes `<key> slice` the same way for its session card (see The specify skill).
 - A start and an `add` belong together when their key, stage and ticket are equal: `start --ticket
   <NN>` is read only by an `add` with the same `--ticket`, and a start without one only by an `add`
   without one. So parallel tickets of one feature each read their own start.
@@ -3357,12 +3357,12 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
 [ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
-Planning stays in one window up to about 200k tokens of context. Past that line, after `specify`, if the
-host can start a session, the skill runs `worklog name <unit> slice`, offers a new session that runs
-`/anomaly:slice <unit>` and starts it only on your yes, with that name as its title; the starting session
+Planning stays in one window up to the context line in
+[boundaries.md](../plugins/anomaly/docs/boundaries.md). Past that line, after `specify`, the skill offers
+a new session that runs `/anomaly:slice <unit>` and starts it only on your yes; the starting session
 detaches it (see The session-name hook). Before `specify`, on a host that cannot start a session, or
 when you decline the card, it tells you a fresh window is the safer place. It never offers `/clear`.
-The rule is in [boundaries.md](../plugins/anomaly/docs/boundaries.md).
+That file owns the whole rule.
 
 ## The slice skill
 

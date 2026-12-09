@@ -19,7 +19,7 @@ from unittest import mock
 
 from anomaly_loop import bench, paths
 from anomaly_loop.files import RecordError
-from tests.fixtures import BENCH, TICKET_KEY, assistant, run_cli, ts, write_jsonl
+from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, write_jsonl
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
@@ -239,6 +239,12 @@ class PromptTest(RunCase):
             self.assertEqual(self.prompt_of(name)[1], fixed[mode])
             self.assertIn('<path>', fixed[mode])
         self.assertEqual(self.prompt_of('security')[1], fixed['ticket'])
+        docs = {'rules': 'rules-mode.md', 'spec': 'plan-spec.md', 'tickets': 'plan-tickets.md'}
+        for mode, doc in docs.items():
+            named = PLUGIN / 'skills' / 'review' / doc
+            with self.subTest(mode=mode):
+                self.assertTrue(named.is_file(), named)
+                self.assertIn(str(named), self.prompt_of(modes[mode], plugin=PLUGIN)[0].split())
 
     def test_the_mode_option_overrides_the_mode_the_folder_gives(self):
         self.assertEqual(self.prompt_of('code', mode='cumulative')[1],

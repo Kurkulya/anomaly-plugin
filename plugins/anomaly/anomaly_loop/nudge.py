@@ -119,7 +119,7 @@ def bench_stale_line(context, home, host, marker):
 
 def register(commands, common):
     command = commands.add_parser('nudge', parents=[common, digest.folder_options()],
-                                  help='print the backfill line, the upgrade notice and the once-a-week reminder as a user-only message (for the hook)')
+                                  help='print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)')
     command.set_defaults(handler=run_nudge)
     title = commands.add_parser('session-name', parents=[common],
                                 help='the UserPromptSubmit hook: print the session title the transcript wants '

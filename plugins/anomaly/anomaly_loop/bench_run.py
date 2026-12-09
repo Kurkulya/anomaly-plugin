@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import bench, files, gitrepo, paths
+from .constants import BENCH_MAX_RUNS
 from .files import RecordError
 
 BENCH_FOLDER = ('tests', 'bench')            # under the plugin folder the CLI itself runs from
@@ -114,17 +115,21 @@ def build_scratch(folder, holder):
 
 
 def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
-            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None):
-    """Run the plugin set `name` once and return its `bench score` lines. Refusals (RecordError) come before
-    anything is built or run: a host with no runner, an unknown set, an unknown mode, a plugin folder without
-    the agent's file, a missing cap. The scratch copy is deleted whatever the run did."""
+            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None):
+    """Run the plugin set `name` `runs` times and return the `bench score` lines of the median. With `fixture_dir`
+    the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
+    Refusals (RecordError) come before anything is built or run: a host with no runner, an unknown set, an unknown
+    mode, too many runs, a plugin folder without the agent's file, a missing cap. The scratch copy is deleted
+    whatever the run did."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
-    if name not in SETS:
+    if fixture_dir is None and name not in SETS:
         raise RecordError(f'bench run: unknown set {name}; the sets are: {", ".join(SETS)}')
     if mode is not None and mode not in MODES:
         raise RecordError(f'bench run: unknown mode {mode}; the modes are: {", ".join(MODES)}')
-    set_folder, set_agent = SETS[name]
+    if not 1 <= runs <= BENCH_MAX_RUNS:
+        raise RecordError(f'bench run takes 1 to {BENCH_MAX_RUNS} runs')
+    set_folder, set_agent = ('', agent) if fixture_dir is not None else SETS[name]
     agent = agent or set_agent
     plugin = Path(plugin) if plugin else paths.DEFAULT_PLUGIN_ROOT
     agent_file = plugin / 'agents' / f'{agent}.md'
@@ -132,35 +137,57 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         raise RecordError(f'bench run: no agent file {agent_file}')
     if max_usd is None or max_minutes is None:
         raise RecordError('bench run: a run needs --max-usd and --max-minutes')
-    folder = Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder
+    folder = (Path(fixture_dir) if fixture_dir is not None
+              else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
+    label = fixture.name if fixture_dir is not None else name
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
     if needs and not all((folder / need).exists() for need in needs):
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
     model = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()[0]
-    holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
-    try:
-        fields = build_scratch(folder, holder)
-        prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
-        run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
-                         max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
-                         agent=agent, plugin_off=True, model=model)
-    finally:
-        remove_tree(holder)
-    files.write_text(Path(data) / RAW_FOLDER / f'{name}-{holder.name}.txt', run['result_text'])
-    scored = bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run'))
-    return bench.render(fixture, [scored])
+    scored = []
+    for _ in range(runs):
+        holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
+        try:
+            fields = build_scratch(folder, holder)
+            prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
+            run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
+                             max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
+                             agent=agent, plugin_off=True, model=model)
+        finally:
+            remove_tree(holder)
+        files.write_text(Path(data) / RAW_FOLDER / f'{re.sub(r"[^\w .-]", "-", label)}-{holder.name}.txt', run['result_text'])
+        scored.append(bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run')))
+    return bench.render(fixture, scored)
 
 
 def run_command(args, environ):
     from . import ports
+    if args.all and args.set:
+        raise RecordError('bench run: --all and a set name together; choose one')
+    if args.all and args.fixture:
+        raise RecordError('bench run: --all and --fixture together; choose one')
+    if args.set and args.fixture:
+        raise RecordError('bench run: a set name and --fixture together; choose one')
+    if args.agent and not (args.set or args.all or args.fixture):
+        raise RecordError('bench run: --agent needs a set name, --all or --fixture')
+    if args.fixture and not args.agent:
+        raise RecordError('bench run: --fixture needs --agent')
+    if not (args.set or args.all or args.fixture):
+        for name in SETS:
+            print(name)
+        return 0
     resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     home = resolution.home
-    lines = run_set(args.set, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
-                    data=paths.resolve_data(args.data, environ, home), home=home,
-                    models={role: setting.value for role, setting in resolution.models.items()},
-                    mode=args.mode, model=args.model, max_usd=args.max_usd, max_minutes=args.max_minutes)
-    for line in lines:
-        print(line)
+    jobs = ([(name, None) for name in SETS] if args.all
+            else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
+    for name, fixture_dir in jobs:
+        lines = run_set(name, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
+                        data=paths.resolve_data(args.data, environ, home), home=home,
+                        models={role: setting.value for role, setting in resolution.models.items()},
+                        mode=args.mode, model=args.model, agent=args.agent, max_usd=args.max_usd,
+                        max_minutes=args.max_minutes, runs=args.runs, fixture_dir=fixture_dir)
+        for line in lines:
+            print(line)
     return 0

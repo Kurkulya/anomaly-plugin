@@ -979,7 +979,7 @@ def replay_result(a_runs, b_runs):
 
 def register(commands, common):
     command = commands.add_parser('bench', help='score a reviewer or reader agent against a bench fixture, or replay '
-                                                'frozen tickets headless under a plugin snapshot, or run one plugin set headless')
+                                                'frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     score = actions.add_parser('score', parents=[common],
                                help='found, found at min severity, missed, false High, recall and precision of 1 to 3 runs '
@@ -1000,9 +1000,18 @@ def register(commands, common):
     replay.set_defaults(handler=run_replay)
     from . import bench_run   # here, not at the top: bench_run imports this module
     run = actions.add_parser('run', parents=[common],
-                             help='run one plugin bench set headless and print its bench score lines')
-    run.add_argument('set', help='the set name (code, security, feature, feature-rules, feature-cumulative, docs, '
-                                 'plan-spec or plan-tickets)')
+                             help='run plugin bench sets, or a user fixture, headless and print their bench score lines')
+    run.add_argument('set', nargs='?', help='the set name (code, security, feature, feature-rules, '
+                                            'feature-cumulative, docs, plan-spec or plan-tickets); with no set and '
+                                            'no --all the sets are listed and nothing runs')
+    run.add_argument('--all', action='store_true', help='run every plugin set, in the order of the list')
+    run.add_argument('--runs', type=int, default=1,
+                     help=f'run the set this many times, up to {BENCH_MAX_RUNS}, and score the median (default: 1)')
+    run.add_argument('--agent', help="the agent to run, the file <--plugin folder>/agents/<name>.md "
+                                     "(required with --fixture; a plugin set defaults to its own agent)")
+    run.add_argument('--fixture', help="a fixture folder to run --agent on; its set name is the fixture value "
+                                       "of its defects.json; a fixture with a layout other than base/ and change/ "
+                                       "needs --mode")
     run.add_argument('--max-usd', type=float, help='the dollar cap of the run')
     run.add_argument('--max-minutes', type=float, help='the wall-time cap of the run, in minutes')
     run.add_argument('--model', help="the run's model (default: the model role of the agent)")

@@ -19,7 +19,7 @@ from unittest import mock
 
 from anomaly_loop import bench, paths
 from anomaly_loop.files import RecordError
-from tests.fixtures import BENCH, run_cli
+from tests.fixtures import BENCH, TICKET_KEY, assistant, run_cli, ts, write_jsonl
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
@@ -103,7 +103,7 @@ class RunCase(unittest.TestCase):
 
     def run_set(self, name, runner, **changes):
         options = {'host': 'claude', 'runner': runner, 'plugin': self.plugin, 'data': self.data, 'home': self.home,
-                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0}
+                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0, 'environ': {}}
         options.update(changes)
         return bench_run().run_set(name, **options)
 
@@ -243,11 +243,13 @@ class PromptTest(RunCase):
                          bench_run().PROMPTS['cumulative'].format(scratch='<path>'))
 
     def test_a_ticket_or_cumulative_prompt_names_the_spec_files_of_the_scratch_repository_sorted_one_per_line(self):
-        cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md']),
-                 ('feature-cumulative', ['specs/split-total/spec.md']))
-        for name, expected in cases:
+        cases = (('feature', ['specs/export/spec.md', 'specs/tally/spec.md'], 'ticket'),
+                 ('feature-cumulative', ['specs/split-total/spec.md'], 'cumulative'))
+        for name, expected, mode in cases:
             with self.subTest(set=name):
                 lines = self.prompt_of(name)[0].splitlines()
+                self.assertEqual(self.prompt_of(name)[1].removesuffix('\n' + '\n'.join(expected)),
+                                 self.prompt_of('code', mode=mode)[1])
                 named = [[position for position, line in enumerate(lines) if line.strip().endswith(path)]
                          for path in expected]
                 self.assertTrue(all(len(position) == 1 for position in named), (named, lines))
@@ -448,6 +450,24 @@ class HistoryRowTest(RunCase):
         self.assertEqual(first, same)
         self.assertNotEqual(first, other)
 
+    def test_fixture_sha_of_a_set_ignores_the_files_of_a_set_folder_nested_in_it(self):
+        folder = self.root / 'bench'
+        shutil.copytree(BENCH / 'feature', folder / 'feature')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        nested = folder / 'feature' / 'rules' / 'brief.md'
+        nested.write_bytes(nested.read_bytes() + b'\nchanged\n')
+        self.run_set('feature', FakeRunner(), bench_dir=folder)
+        self.assertEqual(self.rows()[0]['fixture_sha'], self.rows()[1]['fixture_sha'])
+
+    def test_usd_is_the_list_price_dollars_of_the_run_session_transcript(self):
+        projects = self.root / 'projects'
+        write_jsonl(projects / 'project' / 's.jsonl',
+                    [assistant(ts(1), 's-1', model='claude-opus-5-5', inp=1000, out=1000)])
+        self.run_set('code', FakeRunner(), environ={paths.PROJECTS_ENV: str(projects)})
+        expected = bench.session_dollars('s', projects, TICKET_KEY)
+        self.assertIsNotNone(expected)
+        self.assertEqual(self.rows()[0]['usd'], expected)
+
     def test_sha_is_null_outside_git_and_dirty_follows_uncommitted_files_in_a_git_plugin_folder(self):
         self.run_set('code', FakeRunner())
         self.assertIsNone(self.rows()[0]['sha'])
@@ -548,7 +568,7 @@ class ChooseSetsTest(RunCase):
         resolution = types.SimpleNamespace(
             home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
             models={role: types.SimpleNamespace(value=value) for role, value in MODELS.items()})
-        out = io.StringIO()
+        out = self.output = io.StringIO()
         with mock.patch.object(ports, 'resolve', return_value=resolution), \
                 mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(out):
@@ -568,6 +588,21 @@ class ChooseSetsTest(RunCase):
         self.assertRegex(refused[0].replace(raw[0].name, ''), r'\b1\b')
         rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
         self.assertEqual([row['run'] for row in rows], [2])
+
+    def test_a_refused_line_is_on_stderr_even_when_a_later_set_raises_a_record_error(self):
+        class Raising(FakeRunner):
+            def run(self, **kwargs):
+                if self.calls:
+                    self.calls.append(kwargs)
+                    raise RecordError('boom')
+                return super().run(**kwargs)
+
+        runner = Raising(result_text='')
+        with self.assertRaises(RecordError):
+            self.command(runner, all=True)
+        self.assertEqual(len(runner.calls), 2)
+        refused = [line for line in self.output.getvalue().splitlines() if 'refused' in line]
+        self.assertEqual(len(refused), 1, self.output.getvalue())
 
     def test_all_runs_the_eight_plugin_sets_in_the_order_of_the_list(self):
         runner = FakeRunner()

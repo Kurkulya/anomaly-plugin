@@ -388,6 +388,16 @@ def percent(value):
     return math.floor(value + 0.5)
 
 
+def recall(run, fixture):
+    """The recall percentage of one run: its found defects of the fixture's planted ones."""
+    return percent(100 * len(run.found) / len(fixture.defects))
+
+
+def precision(run):
+    """The precision percentage of one run, or None when it has no findings."""
+    return percent(100 * run.true_findings / run.findings) if run.findings else None
+
+
 def render(fixture, runs):
     """The output lines: the fixture, one line for each run (false Highs indented under it), then the
     median of each count."""
@@ -396,12 +406,12 @@ def render(fixture, runs):
              f'{flags.plural(len(fixture.decoys), "decoy")}']
     for position, run in enumerate(runs, start=1):
         missed = f'missed {len(run.missed)}' + (f' ({", ".join(run.missed)})' if run.missed else '')
-        precision = ('precision n/a (0 findings)' if not run.findings
-                     else f'precision {percent(100 * run.true_findings / run.findings)}% '
+        shown = ('precision n/a (0 findings)' if not run.findings
+                     else f'precision {precision(run)}% '
                           f'({run.true_findings} of {run.findings} findings)')
         lines.append(f'run {position}: found {len(run.found)}, found at min severity {len(run.at_min)}, '
                      f'{missed}, false High {len(run.false_high)}, '
-                     f'recall {percent(100 * len(run.found) / total)}%, {precision}')
+                     f'recall {recall(run, fixture)}%, {shown}')
         for hit in run.false_high:
             lines.append(f'  false High: {hit.finding.path}:{hit.finding.line}'
                          + (f' (decoy {hit.decoy})' if hit.decoy else ''))

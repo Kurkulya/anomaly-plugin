@@ -131,9 +131,12 @@ def text_sha(text):
 
 
 def folder_sha(folder):
-    """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes."""
+    """The sha256 of the whole set folder: its files by sorted relative path, each path and its bytes; a subfolder
+    that is itself a set (holds its own defects.json) is left out."""
+    nested = [found.parent for found in folder.rglob('defects.json') if found.parent != folder]
     digest = hashlib.sha256()
-    for path in sorted(path for path in folder.rglob('*') if path.is_file()):
+    for path in sorted(path for path in folder.rglob('*')
+                       if path.is_file() and not any(parent in nested for parent in path.parents)):
         data = path.read_bytes()
         digest.update(f'{path.relative_to(folder).as_posix()}\0{len(data)}\0'.encode('utf-8') + data)
     return digest.hexdigest()
@@ -221,12 +224,13 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                 findings = bench.parse_findings(run['result_text'], 'run')
             except RecordError as error:
                 refused.append(f'bench run: {label} run {number} refused: {error}; raw answer {raw}')
+                print(refused[-1], file=sys.stderr)
                 continue
             result = bench.score_run(fixture, findings)
             scored.append(result)
             row.update(found=len(result.found), missed=len(result.missed), false_high=len(result.false_high),
-                       found_ids=list(result.found), recall=bench.percent(100 * len(result.found) / len(fixture.defects)),
-                       precision=(bench.percent(100 * result.true_findings / result.findings) if result.findings else None))
+                       found_ids=list(result.found), recall=bench.recall(result, fixture),
+                       precision=bench.precision(result))
         files.append_line(Path(home) / BENCH_RUNS_FILE, row)
     return bench.render(fixture, scored) if scored else []
 
@@ -262,6 +266,4 @@ def run_command(args, environ):
                         refused=refused, environ=environ)
         for line in lines:
             print(line)
-    for line in refused:
-        print(line, file=sys.stderr)
     return 1 if refused else 0

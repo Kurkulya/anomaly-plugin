@@ -269,7 +269,7 @@ class ScoreTest(RunCase):
         self.assertTrue(kept, files_of(self.data))
         fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
         run = bench.score_run(fixture, bench.parse_findings(text, 'run'))
-        self.assertEqual(list(lines), bench.render(fixture, [run]))
+        self.assertEqual(list(lines)[:-1], bench.render(fixture, [run]))
 
 
 class RefusalTest(RunCase):
@@ -388,7 +388,7 @@ class HistoryRowTest(RunCase):
     """Each run appends one row to `bench-runs.jsonl` in the anomaly home (ticket 03)."""
     KEYS = {'date', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'run', 'runs',
             'found', 'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'capped',
-            'mode', 'prompt_sha', 'agent_sha', 'call'}
+            'mode', 'prompt_sha', 'agent_sha', 'call', 'crashed'}
     HEX = re.compile(r'[0-9a-f]{64}')
 
     def rows(self):
@@ -579,6 +579,147 @@ class CapTest(RunCase):
         self.assertEqual([(row['run'], row['capped']) for row in rows], [(1, False), (2, True), (3, False)])
 
 
+class CompareTest(RunCase):
+    """The `vs last` line and the `lost` row key (ticket 05). History rows are written into the temp home from a
+    template row of a real run, so their `fixture_sha` and `prompt_sha` match the run under test."""
+    NOW = '2027-01-01T00:00:00+00:00'
+    OLD, NEWER = '2026-12-01T10:00:00+00:00', '2026-12-05T10:00:00+00:00'
+
+    def setUp(self):
+        super().setUp()
+        self.run_set('code', FakeRunner())
+        self.history = self.home / 'bench-runs.jsonl'
+        self.row = json.loads(self.history.read_text(encoding='utf-8').splitlines()[0])
+        self.row['sha'] = '1a2b3c4d5e6f7a8b'
+        self.history.unlink()
+
+    def call_rows(self, call, *ids_per_run, **changes):
+        return [{**self.row, 'call': call, 'date': call, 'run': number, 'runs': len(ids_per_run), 'found_ids': ids,
+                 'capped': False, **changes} for number, ids in enumerate(ids_per_run, 1)]
+
+    def capped_row(self, call, number, runs):
+        return {**self.row, 'call': call, 'date': call, 'run': number, 'runs': runs, 'capped': True, 'found_ids': None}
+
+    def rows(self):
+        return [json.loads(line) for line in self.history.read_text(encoding='utf-8').splitlines()]
+
+    def compare(self, *seeded, runner=None, **changes):
+        write_jsonl(self.history, [row for rows in seeded for row in rows])
+        lines = list(self.run_set('code', runner or FakeRunner(), call=self.NOW, **changes))
+        vs = [line for line in lines if line.startswith('vs last')]
+        self.assertEqual(len(vs), 1, lines)
+        self.assertEqual(lines[-1], vs[0])
+        return vs[0]
+
+    def test_a_set_with_no_earlier_call_prints_the_first_row_line(self):
+        self.assertEqual(self.compare(), 'vs last: none (first row for code, code)')
+
+    def test_the_line_names_lost_and_gained_ids_in_defects_json_order_and_the_first_8_characters_of_the_sha(self):
+        cases = [(['D1'], 'vs last 2026-12-01 1a2b3c4d: lost none, gained none'),
+                 (['D1', 'D3'], 'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)'),
+                 (['D3', 'D1', 'D5'], 'vs last 2026-12-01 1a2b3c4d: lost D3 D5, gained none — regression'),
+                 (['D5', 'D3'], 'vs last 2026-12-01 1a2b3c4d: lost D3 D5, gained D1 — regression')]
+        for ids, expected in cases:
+            with self.subTest(ids=ids):
+                self.assertEqual(self.compare(self.call_rows(self.OLD, ids)), expected)
+
+    def test_a_base_row_with_no_sha_prints_no_git_and_a_gain_with_nothing_lost(self):
+        base = self.call_rows(self.OLD, [], sha=None)
+        self.assertEqual(self.compare(base), 'vs last 2026-12-01 no-git: lost none, gained D1')
+
+    def test_a_base_of_another_model_is_compared_and_names_its_model(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], model='sonnet')
+        self.assertEqual(self.compare(base), 'vs last 2026-12-01 1a2b3c4d (sonnet): lost D3, gained none (within noise)')
+
+    def test_the_base_is_the_matching_call_with_the_greatest_call_key(self):
+        older, newer = self.call_rows(self.OLD, ['D1', 'D3', 'D5']), self.call_rows(self.NEWER, ['D1', 'D3'])
+        self.assertEqual(self.compare(newer, older),
+                         'vs last 2026-12-05 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_a_call_with_a_capped_run_is_never_the_base(self):
+        older = self.call_rows(self.OLD, ['D1', 'D3'])
+        newer = [*self.call_rows(self.NEWER, ['D1', 'D3', 'D5'])[:1], self.capped_row(self.NEWER, 2, 2)]
+        newer[0]['runs'] = 2
+        self.assertEqual(self.compare(older, newer),
+                         'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_a_row_that_differs_in_set_agent_or_mode_is_not_a_base(self):
+        others = [self.call_rows(self.NEWER, ['D1', 'D3'], **{key: 'other'}) for key in ('set', 'agent', 'mode')]
+        self.assertEqual(self.compare(*others), 'vs last: none (first row for code, code)')
+
+    def test_a_changed_fixture_or_prompt_prints_the_date_of_the_latest_uncapped_call_of_the_set(self):
+        cases = [({'fixture_sha': 'other'}, 'fixture'), ({'prompt_sha': 'other'}, 'prompt'),
+                 ({'fixture_sha': 'other', 'prompt_sha': 'other'}, 'fixture')]
+        for changes, word in cases:
+            with self.subTest(changes=changes):
+                older = self.call_rows(self.OLD, ['D1'], **changes)
+                newer = self.call_rows(self.NEWER, ['D1'], **changes)
+                capped = [self.capped_row('2026-12-07T10:00:00+00:00', 1, 1)]
+                self.assertEqual(self.compare(older, newer, capped),
+                                 f'vs last: none ({word} changed since 2026-12-05; no compare)')
+
+    def test_an_id_counts_for_a_call_when_found_in_at_least_half_of_its_rows_so_2_of_3_counts_and_1_of_3_does_not(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], ['D1'], ['D5'])
+        runner = SequenceRunner([FINDING, FINDING, 'no findings'])
+        self.assertEqual(self.compare(base, runner=runner, runs=3),
+                         'vs last 2026-12-01 1a2b3c4d: lost none, gained none')
+        self.assertEqual([row['lost'] for row in self.rows()[3:]], [[], [], []])
+
+    def test_a_tie_counts_so_an_id_found_in_1_of_2_runs_is_part_of_the_call(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3'], ['D1'])
+        runner = SequenceRunner([FINDING, 'no findings'])
+        self.assertEqual(self.compare(base, runner=runner, runs=2),
+                         'vs last 2026-12-01 1a2b3c4d: lost D3, gained none (within noise)')
+
+    def test_every_row_of_the_call_holds_the_lost_ids_and_a_call_with_no_compare_holds_null(self):
+        base = self.call_rows(self.OLD, ['D1', 'D3', 'D5'])
+        self.compare(base, runner=FakeRunner(), runs=2)
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [['D3', 'D5'], ['D3', 'D5']])
+        self.assertEqual(self.compare(), 'vs last: none (first row for code, code)')
+        self.assertEqual([row['lost'] for row in self.rows()], [None])
+        self.compare(self.call_rows(self.OLD, ['D1'], fixture_sha='other'))
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [None])
+
+    def test_a_call_with_a_capped_run_prints_the_capped_line_and_no_compare_and_its_rows_hold_null(self):
+        class CappedSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = len(self.calls) == 1
+                return super().run(**kwargs)
+
+        write_jsonl(self.history, self.call_rows(self.OLD, ['D1', 'D3', 'D5']))
+        lines = list(self.run_set('code', CappedSecond(), runs=3, call=self.NOW))
+        self.assertEqual(lines, ['code: capped at $1 / 1 min — no score, no compare'])
+        self.assertEqual([row['lost'] for row in self.rows()[1:]], [None, None, None])
+
+    def test_a_run_that_raises_on_run_2_keeps_the_rows_of_the_finished_runs_marked_crashed_and_is_never_a_base(self):
+        class CrashSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.error = RuntimeError('boom') if len(self.calls) == 1 else None
+                return super().run(**kwargs)
+
+        with self.assertRaises(RuntimeError):
+            self.run_set('code', CrashSecond(), runs=2, call=self.OLD)
+        rows = self.rows()
+        self.assertEqual([(row['run'], row['crashed'], row['lost']) for row in rows], [(1, True, None)])
+        lines = list(self.run_set('code', FakeRunner(), call=self.NOW))
+        self.assertEqual(lines[-1], 'vs last: none (first row for code, code)')
+        self.assertIs(self.rows()[-1]['crashed'], False)
+
+    def test_the_base_is_the_later_call_in_time_even_when_its_key_sorts_smaller_across_a_clock_change(self):
+        earlier, later = '2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        stamp = {key: self.row[key] for key in ('set', 'agent', 'mode', 'fixture_sha', 'prompt_sha', 'model')}
+        history = [*self.call_rows(earlier, ['D1', 'D3']), *self.call_rows(later, ['D1'])]
+        line, lost = bench_run().compare_with_last(fixture, history, stamp, [{'found_ids': ['D1', 'D3']}])
+        self.assertEqual((line, lost), ('vs last 2026-10-25 1a2b3c4d: lost none, gained D3', []))
+
+    def test_a_set_whose_runs_were_all_refused_prints_no_lines_at_all(self):
+        write_jsonl(self.history, self.call_rows(self.OLD, ['D1']))
+        refused = []
+        lines = self.run_set('code', FakeRunner(result_text=''), call=self.NOW, refused=refused)
+        self.assertEqual((list(lines), len(refused)), ([], 1))
+
+
 class RunFolderTest(RunCase):
     def test_only_the_raw_answer_stays_in_the_data_folder_after_a_rules_run(self):
         self.run_set('feature-rules', FakeRunner())
@@ -713,7 +854,34 @@ class ChooseSetsTest(RunCase):
         self.assertEqual(len(runner.calls), 3)
         fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
         scored = [bench.score_run(fixture, bench.parse_findings(text, 'run')) for text in texts]
-        self.assertEqual(lines, bench.render(fixture, scored))
+        self.assertEqual(lines[:-1], bench.render(fixture, scored))
+
+    def reseed(self, **changes):
+        history = self.home / 'bench-runs.jsonl'
+        rows = [{**json.loads(line), 'call': '2026-12-01T10:00:00+00:00', **changes}
+                for line in history.read_text(encoding='utf-8').splitlines()]
+        write_jsonl(history, rows)
+
+    def test_a_regression_exits_0(self):
+        self.command(FakeRunner(), set='code')
+        self.reseed(found_ids=['D1', 'D3', 'D5'])
+        code, lines = self.command(FakeRunner(), set='code')
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-1], 'vs last 2026-12-01 no-git: lost D3 D5, gained none — regression')
+
+    def test_in_an_all_call_one_capped_set_stops_no_other_compare_and_the_call_exits_1(self):
+        class CappedFirst(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = not self.calls
+                return super().run(**kwargs)
+
+        self.command(FakeRunner(), all=True)
+        self.reseed()
+        code, lines = self.command(CappedFirst(), all=True)
+        self.assertEqual(code, 1)
+        self.assertIn('code: capped at $1 / 1 min — no score, no compare', lines)
+        self.assertEqual(len([line for line in lines if line.startswith('vs last')]), 7)
+        self.assertEqual(len([line for line in lines if line == 'vs last 2026-12-01 no-git: lost none, gained none']), 7)
 
     def test_runs_above_the_cap_is_refused_with_the_cap_named_and_nothing_runs(self):
         from anomaly_loop import constants

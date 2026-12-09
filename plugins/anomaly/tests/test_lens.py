@@ -526,6 +526,42 @@ class SumTest(LensCase):
         self.assertEqual(batch['lenses'], [dict(session=SID, lens='code', accepted=3, rejected=1)])
 
 
+class SumSeverityTest(unittest.TestCase):
+    """`lens.sum_runs` and the `severity` key (p1-17 ticket 02: AC-8, AC-13, D-6, D-18, D-19, D-22)."""
+
+    def row(self, lens_name='code', accepted=2, rejected=0, severity=None, review=None):
+        row = dict(session=SID, lens=lens_name, accepted=accepted, rejected=rejected)
+        if severity is not None:
+            row['severity'] = severity
+        if review is not None:
+            row['review'] = review
+        return row
+
+    def test_the_lists_add_per_lens_and_round_over_the_last_line_of_each_review(self):
+        """AC-8: ADR-0082 keeps the last line of a review; the lists of two reviews add position by position."""
+        first, second = lens.review_mark('feat', '01'), lens.review_mark('feat', '02')
+        rows = [self.row(accepted=3, rejected=1, severity=dict(first=[1, 1, 1, 0, 0], fix=[0, 0, 0, 1, 0]), review=first),
+                self.row(accepted=1, rejected=0, severity=dict(first=[0, 0, 1, 0, 0], fix=[0, 0, 0, 0, 0]), review=first),
+                self.row(accepted=2, rejected=2, severity=dict(first=[0, 1, 0, 1, 0], fix=[1, 0, 0, 0, 1]), review=second)]
+        self.assertEqual(lens.sum_runs(rows, SID), [
+            dict(session=SID, lens='code', accepted=3, rejected=2,
+                 severity=dict(first=[0, 1, 1, 1, 0], fix=[1, 0, 0, 0, 1]))])
+
+    def test_a_lens_with_no_line_carrying_severity_gets_no_key_beside_one_that_has_it(self):
+        """AC-8 (D-6)."""
+        rows = [self.row('code', 2, 0, severity=dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0])),
+                self.row('feature', 1, 0)]
+        batch = lens.sum_runs(rows, SID)
+        self.assertEqual(batch[0]['severity'], dict(first=[1, 1, 0, 0, 0], fix=[0, 0, 0, 0, 0]))
+        self.assertNotIn('severity', batch[1])
+
+    def test_a_malformed_key_is_ignored_while_the_lines_counts_still_add(self):
+        """AC-13 (D-19, D-22): a key with a wrong sum drops from the batch; accepted and rejected still count."""
+        bad = dict(first=[1, 1, 1, 1, 0], fix=[1, 0, 0, 0, 0])
+        self.assertEqual(lens.sum_runs([self.row(accepted=2, rejected=1, severity=bad)], SID),
+                         [dict(session=SID, lens='code', accepted=2, rejected=1)])
+
+
 class ObserveHandOffTest(LensCase):
     """The review skill's sequence: tally add per run, tally sum, then one `observe apply --file <path>`."""
 

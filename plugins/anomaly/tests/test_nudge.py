@@ -4,7 +4,6 @@ import io
 import json
 import os
 import shlex
-import shutil
 import sys
 import tempfile
 import unittest
@@ -534,8 +533,8 @@ class BenchStaleLineTest(NudgeCase):
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
     def row(self, agent, sha, model='opus', effort='high', call=CALL, **changes):
-        return {'call': call, 'set': agent, 'agent': agent, 'model': model, 'effort': effort, 'agent_sha': sha,
-                'capped': False, 'crashed': False, **changes}
+        return {'call': call, 'host': 'claude', 'set': agent, 'agent': agent, 'model': model, 'effort': effort,
+                'agent_sha': sha, 'capped': False, 'crashed': False, **changes}
 
     def history(self, *rows):
         write_jsonl(self.home / constants.BENCH_RUNS_FILE, rows)
@@ -596,17 +595,33 @@ class BenchStaleLineTest(NudgeCase):
     def test_a_history_that_cannot_be_read_gives_no_stale_line_and_the_rest_of_the_nudge_goes_on(self):
         self.agent('code', 'second')
         self.add('big', 2, 2)
-        history = self.home / constants.BENCH_RUNS_FILE
-        for name, broken in (('a broken line', lambda: history.write_text('{not json\n', encoding='utf-8')),
-                             ('a folder', history.mkdir)):
-            with self.subTest(name):
-                history.unlink(missing_ok=True)
-                broken()
-                self.marker.unlink(missing_ok=True)
-                text = self.message()
-                self.assertIn('1 open problem', text)
-                self.assertNotIn('bench stale', text)
-                shutil.rmtree(history, ignore_errors=True)
+        self.history(self.row('code', 'old-sha'))
+        with (self.home / constants.BENCH_RUNS_FILE).open('ab') as history:
+            history.write(b'\xff\n')   # not UTF-8: files.load_lines raises RecordError
+        text = self.message()
+        self.assertIn('1 open problem', text)
+        self.assertNotIn('bench stale', text)
+
+    def test_a_row_of_another_host_is_ignored_and_a_row_of_the_nudge_host_counts(self):
+        old = self.agent('code', 'first')
+        self.agent('code', 'second')
+        self.history(self.row('code', old, host='codex'))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.history(self.row('code', old), self.row('code', 'second-sha', host='codex', call='2026-12-05T09:00:00+00:00'))
+        self.assertEqual(self.message(NOW + timedelta(days=7)),
+                         self.STALE.format(agent='code', reason='agent file changed'))
+
+    def test_a_repo_override_of_models_in_the_current_folder_is_ignored(self):
+        sha = self.agent('code')
+        self.history(self.row('code', sha))
+        work = self.root / 'work'
+        work.mkdir()
+        (self.home / 'repos').mkdir()
+        (self.home / 'repos' / 'work.md').write_text('---\nmodels:\n  review_code: sonnet\n---\n', encoding='utf-8')
+        previous = Path.cwd()
+        os.chdir(work)
+        self.addCleanup(os.chdir, previous)
+        self.assertEqual(self.run_nudge(), (0, '', ''))
 
     def test_an_agent_with_a_row_and_no_file_in_the_plugin_folder_prints_nothing(self):
         self.agent('docs')

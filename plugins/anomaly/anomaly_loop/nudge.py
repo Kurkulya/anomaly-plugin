@@ -26,8 +26,9 @@ from hook stdin JSON via `additionalContext` without adding plain stdout to the 
 import hashlib
 import json
 import sys
+from pathlib import Path
 
-from . import bench_run, digest, files, hosts, paths, ports, profile, records, trends, upgrade
+from . import bench_run, digest, files, hosts, paths, ports, profile, records, repolayer, trends, upgrade
 from .hosts.claude import backfill, session_name
 from .constants import (BENCH_RUNS_FILE, BENCH_STALE_MARKER_FILE, LAST_SEEN_VERSION_FILE, NUDGE_MARKER_FILE,
                         NUDGE_MIN_SCORE)
@@ -76,12 +77,18 @@ def nudge_line(context, marker):
     return summary_line(context) if claim_week(context.today, marker) else None
 
 
-def stale_lines(home, plugin_root, host, environ):
+NO_REPO_LAYER = repolayer.RepoLayer(root=Path(), name='', name_source='', override_path=Path(), override_found=False,
+                                    app={}, risk_patterns=())   # the stale check reads the home profile alone
+
+
+def stale_lines(home, plugin_root, host):
     """One `bench stale` line per agent of the plugin folder, sorted by agent name, whose file hash or models role
-    value differs from its last row in home's bench history (bench_run.last_rows); an agent with no row or no file
-    in the plugin folder has none. A history that cannot be read gives no line; a bad models value compares as its default."""
+    value differs from its last row of `host` in home's bench history (bench_run.last_rows; a row of another host does
+    not count); an agent with no row or no file in the plugin folder has none. The models value is the home profile's
+    alone, with no repo override layer. A history that cannot be read gives no line; a bad models value compares as
+    its host default."""
     try:
-        last = bench_run.last_rows(files.load_lines(home / BENCH_RUNS_FILE))
+        last = bench_run.last_rows([row for row in files.load_lines(home / BENCH_RUNS_FILE) if row.get('host') == host])
         models = {}
         lines = []
         for agent, row in sorted(last.items()):
@@ -90,7 +97,9 @@ def stale_lines(home, plugin_root, host, environ):
             except OSError:
                 continue
             if not models:
-                models = {role: setting.value for role, setting in ports.resolve(home, host=host, environ=environ).models.items()}
+                values, origins = ports.merged(profile.load_profile(home).values, NO_REPO_LAYER, host_name=host)
+                models = {role: setting.value
+                          for role, setting in ports.resolve_models(values, origins, host=hosts.get_host(host))[0].items()}
             reasons = []
             if sha != row['agent_sha']:
                 reasons.append('agent file')
@@ -104,12 +113,12 @@ def stale_lines(home, plugin_root, host, environ):
         return []
 
 
-def bench_stale_line(context, home, host, environ, marker):
+def bench_stale_line(context, home, host, marker):
     """The `bench stale` lines joined by one space, or None. Outside the score gate; marks its own week in `marker`
     only when it has a line to show; with the week already marked it reads nothing."""
     if week_marked(context.today, marker):
         return None
-    lines = stale_lines(home, context.plugin_root, host, environ)
+    lines = stale_lines(home, context.plugin_root, host)
     return ' '.join(lines) if lines and claim_week(context.today, marker) else None
 
 
@@ -206,7 +215,7 @@ def run_nudge(args, environ):
             problems = upgrade.problem_count(upgrade.doctor_lines(args.home, args.host, environ))
             hook_only = host.hooks.hook_only_findings(environ, home, home_source, home_exported, data)
             notice = upgrade.notice_line(last_seen, problems, hook_only)
-    stale = bench_stale_line(context, home, host_name, environ, data / BENCH_STALE_MARKER_FILE)
+    stale = bench_stale_line(context, home, host_name, data / BENCH_STALE_MARKER_FILE)
     line = ' '.join(filter(None, (failed_line, notice, weekly, stale)))
     if host.hooks is not None:
         payload = host.hooks.session_start(line, stdin_text)

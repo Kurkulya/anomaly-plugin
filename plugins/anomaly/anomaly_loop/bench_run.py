@@ -266,7 +266,8 @@ def call_ids(fixture, rows):
 def compare_with_last(fixture, history, stamp, rows):
     """(the `vs last` line, the lost ids or None) of the written `rows` of this call against `history`: the base is
     the uncapped call of the same set, agent, mode, fixture_sha and prompt_sha with the greatest call key."""
-    uncapped = clean_calls(past for past in history if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')))
+    uncapped = clean_calls(
+        past for past in history if all(past.get(key) == stamp[key] for key in ('set', 'agent', 'mode')))
     same = [key for key, group in uncapped.items()
             if group[0].get('fixture_sha') == stamp['fixture_sha'] and group[0].get('prompt_sha') == stamp['prompt_sha']]
     if not same:

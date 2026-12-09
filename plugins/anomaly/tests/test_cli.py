@@ -1320,13 +1320,33 @@ class SpecifySkillTest(unittest.TestCase):
         self.one_sentence([r'\bevery number\b', r'\bcorrection or total line\b', r'\bfresh count command\b'],
                           'no sentence of specify SKILL.md says every number in a correction or total line comes from a fresh count command')
 
-    def test_the_specify_skill_is_slash_only_and_limited_to_the_cli(self):
-        """AC-19."""
-        fields = frontmatter.split(self.text())[0]
+    def test_the_specify_skill_is_model_invocable_on_an_explicit_request_and_limited_to_the_cli(self):
+        """AC-19; detach-started-sessions ticket 02, AC-6, AC-7, D-10, Amended 2026-12-09."""
+        text = self.text()
+        fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'specify')
-        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertNotIn('disable-model-invocation', fields)
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
+        self.assertIn('Model-invocable; acts only on an explicit request from the user.', fields.get('description', ''))
+        with self.subTest('AC-7'):
+            self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
+            self.one_sentence([r'\bstart', r"\bonly on the user's explicit request\b"],
+                              "no sentence of specify SKILL.md says it starts only on the user's explicit request")
+
+    def test_the_reference_does_not_call_specify_or_slice_slash_only_and_lists_both_after_a_reload(self):
+        """Detach-started-sessions ticket 02, AC-8, D-10: explore stays slash-only."""
+        reference_path = self.ROOT / 'docs' / 'reference.md'
+        if not reference_path.is_file():
+            self.skipTest('no docs/reference.md two folders above the plugin: an installed copy, not the repository')
+        reference = reference_path.read_text(encoding='utf-8').replace('`', '').replace('*', '')
+        calls_it_slash_only = [s for para in rule_sentences(reference) for s in re.split(r'(?<=[.;])\s+', para)
+                               if re.search(r'slash-only', s, re.IGNORECASE) and re.search(r'/anomaly:(?:specify|slice)\b', s)]
+        self.assertEqual(calls_it_slash_only, [], 'docs/reference.md still calls specify or slice slash-only')
+        install = reference.split('Inside a running session, run /reload-plugins', 1)[1]
+        assert_one_sentence(self, rule_sentences(install)[:1], [r'\banomaly:specify\b', r'\banomaly:slice\b', r'\blisted\b'],
+                            'the reload sentence of the reference install section does not list anomaly:specify and anomaly:slice', re.IGNORECASE)
+        self.assertNotRegex(rule_sentences(install)[0], r'(?i)slash-only[^.]*(?:specify|slice)|(?:specify|slice)[^.]*slash-only')
 
     def test_the_worked_stories_example_tags_its_acs_with_a_proof_kind(self):
         """Workflow-routes ticket 04, AC-10: at least one example AC line carries a tag from `constants.PROOF_KINDS`."""
@@ -1400,13 +1420,19 @@ class SliceSkillTest(unittest.TestCase):
         self.one_sentence([r'\bspike\b', r'\bone more AC\b', r'\breport lists each choice\b', r'\bproposed decision lines?\b', r'\bblocks\b'],
                           'no sentence of slice SKILL.md gives a spike ticket one more AC: its report lists each choice as a proposed decision line for the tickets it blocks')
 
-    def test_the_slice_skill_is_slash_only_and_limited_to_the_cli(self):
-        """AC-22."""
-        fields = frontmatter.split(self.text())[0]
+    def test_the_slice_skill_is_model_invocable_on_an_explicit_request_and_limited_to_the_cli(self):
+        """AC-22; detach-started-sessions ticket 02, AC-6, AC-7, D-10, Amended 2026-12-09."""
+        text = self.text()
+        fields = frontmatter.split(text)[0]
         self.assertEqual(fields.get('name'), 'slice')
-        self.assertEqual(fields.get('disable-model-invocation'), 'true')
+        self.assertNotIn('disable-model-invocation', fields)
         self.assertEqual(fields.get('allowed-tools'), constants.CLI_PATTERN)
         self.assertLessEqual(len(fields.get('description', '')), 250)
+        self.assertIn('Model-invocable; acts only on an explicit request from the user.', fields.get('description', ''))
+        with self.subTest('AC-7'):
+            self.assertNotRegex(text, r'(?i)slash-only|the model never starts it')
+            assert_one_sentence_of_text(self, text, [r'\bstart', r"\bonly on the user's explicit request\b"],
+                                        "no sentence of slice SKILL.md says it starts only on the user's explicit request")
 
     def test_it_links_the_formats_and_boundaries_docs_one_level_deep(self):
         text = self.text()

@@ -451,6 +451,11 @@ class SkillFileTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'(?i)ticket mode', r'(?i)\b(?:over|more than|above|exceed\w*)\b', r'\b40\b', r'(?i)docs-only'],
                             'no review sentence gives a diff over either limit that is not docs-only ticket mode')
 
+    def test_review_close_step_says_a_delta_close_of_a_plan_or_whole_branch_review_passes_of(self):
+        """Audit-2026-12 ticket 07, AC-21 (D-44): one sentence names `--of`, its three values and the delta close."""
+        assert_one_sentence_of_text(self, self.review_text(), [r'--of\b', r'\bdelta\b', r'\bspec\b', r'\btickets\b', r'\bcumulative\b'],
+                                    'no review sentence says a delta close of a plan or whole-branch review passes --of spec, tickets or cumulative')
+
     def test_build_review_step_and_the_code_agent_name_the_small_diff_combined_case(self):
         """Time-levers ticket 04 (Touches, Amended 2026-10-26): build/SKILL.md's Review step names the small-diff case where it
         picks the mode; agents/code.md's combined line (:45) names the small diff."""

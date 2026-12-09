@@ -137,6 +137,14 @@ class BuildCloseTest(BundleCase):
                 tallied, logged = self.positions(out, f'tally: {lens}', 'work unit: unit build')
                 self.assertLess(tallied, logged)
 
+    def test_the_model_pick_lines_carry_the_review_mark_feature_and_ticket(self):
+        """AC-21, D-44: the stored field `review` is `<feature>#<ticket>`."""
+        code, out, err = self.close('--ticket', '02', '--model-pick-accepted', '1', '--model-pick-rejected', '0',
+                                    '--model-pick-wide-accepted', '0', '--model-pick-wide-rejected', '1')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual([(row['lens'], row.get('review')) for row in self.jsonl(self.data, 'lens-tally.jsonl')],
+                         [('model_pick', 'unit#02'), ('model_pick_wide', 'unit#02')])
+
     def test_denied_home_and_data_writes_run_every_step_print_no_stop_line_and_exit_0(self):
         """AC-5 (D-3): the worklog line and the tally line are denied; each is printed as a saved-later line."""
         with denied_writes(self.home, self.data):
@@ -261,6 +269,41 @@ class ReviewCloseTest(BundleCase):
                           for row in self.jsonl(self.data, 'lens-tally.jsonl')], [('code', 2, 1), ('feature', 1, 0)])
         logged, tallied = self.positions(out, 'work unit: unit review', 'tally: code')
         self.assertLess(logged, tallied)
+
+    def marks(self):
+        return [row.get('review') for row in self.jsonl(self.data, 'lens-tally.jsonl')]
+
+    def test_each_tally_line_carries_the_review_mark_feature_and_ticket_else_feature_and_mode_and_the_two_never_compare_equal(self):
+        """AC-21, D-44. The mark is the stored field `review`: `<feature>#<ticket>` with `--ticket`, else
+        `<feature>:<mode>` (the `--of` value on a `--mode delta` close)."""
+        self.write_ticket()
+        code, out, err = self.close('--ticket', '02', '--item', 'code:2:1', '--item', 'feature:1:0')
+        self.assertEqual((code, err), (0, ''), out)
+        ticket_marks = self.marks()
+        self.assertEqual(ticket_marks, ['unit#02', 'unit#02'])
+        (self.data / 'lens-tally.jsonl').unlink()
+        code, out, err = self.close('--item', 'code:2:1')
+        self.assertEqual((code, err), (0, ''), out)
+        mode_marks = self.marks()
+        self.assertEqual(mode_marks, ['unit:ticket'])
+        self.assertNotEqual(ticket_marks[0], mode_marks[0])
+
+    def test_a_delta_close_with_an_item_and_of_and_no_ticket_marks_its_lines_with_the_feature_and_the_of_value(self):
+        """AC-21, D-44."""
+        self.write_ticket()
+        code, out, err = self.close('--mode', 'delta', '--of', 'spec', '--item', 'plan:1:0:0:1')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.marks(), ['unit:spec'])
+
+    def test_a_delta_close_with_an_item_and_neither_ticket_nor_of_is_refused_before_any_step_runs(self):
+        """AC-21, D-44."""
+        path = self.write_ticket()
+        code, out, err = self.close('--mode', 'delta', '--reviewed', path, self.second, '--item', 'plan:1:0:0:1')
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('--of', err)
+        self.assertNotIn('Reviewed:', self.read_ticket())
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+        self.assertEqual(self.jsonl(self.data, 'lens-tally.jsonl'), [])
 
     def test_denied_home_and_data_writes_run_every_step_print_no_stop_line_and_exit_0(self):
         """AC-5 (D-3): the worklog line and both tally lines are denied; each is printed as a saved-later line."""

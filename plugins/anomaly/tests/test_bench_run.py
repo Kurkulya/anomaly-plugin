@@ -3,7 +3,9 @@ and prints the `bench score` lines (p2-16-bench-run ticket 01). The unit tests i
 `run_limited`; the one CLI test fakes the `claude` process, so no real `claude` ever starts."""
 import importlib
 import json
+import os
 import re
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -328,6 +330,66 @@ class BenchRunCliTest(unittest.TestCase):
         self.assertIn('fixture code: 10 planted defects, 3 decoys', out)
         self.assertIn('found: 1 of 10', out)
         self.assertIn('median of 1 run', out)
+
+
+class ModeLayoutRefusalTest(RunCase):
+    def test_a_mode_that_reads_more_than_the_repository_is_refused_for_a_set_without_it(self):
+        self.refused('code', FakeRunner(), 'mode spec needs a set with checkout/ and unit/', mode='spec')
+        self.refused('code', FakeRunner(), 'mode rules needs a set with brief.md and SKILL.md', mode='rules')
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+
+class ModelEffortTest(RunCase):
+    def test_a_role_value_with_an_effort_word_gives_only_the_model_word_to_the_runner(self):
+        runner = FakeRunner()
+        self.run_set('code', runner, models={**MODELS, 'review_code': 'm-code high'})
+        self.assertEqual(runner.calls[0]['model'], 'm-code')
+
+
+class RunFolderTest(RunCase):
+    def test_only_the_raw_answer_stays_in_the_data_folder_after_a_rules_run(self):
+        self.run_set('feature-rules', FakeRunner())
+        kept = files_of(self.data)
+        self.assertEqual(len(kept), 1, kept)
+        self.assertTrue(next(iter(kept)).endswith('.txt'), kept)
+
+    def test_remove_tree_makes_a_read_only_file_writable_and_removes_it(self):
+        folder = self.root / 'repo'
+        (folder / '.git').mkdir(parents=True)
+        locked = folder / '.git' / 'pack'
+        locked.write_text('x', encoding='utf-8')
+        os.chmod(locked, stat.S_IREAD)
+        real_unlink = os.unlink
+
+        def unlink(path, *, dir_fd=None):
+            if not os.stat(path, dir_fd=dir_fd).st_mode & stat.S_IWRITE:
+                raise PermissionError(path)
+            real_unlink(path, dir_fd=dir_fd)
+
+        with mock.patch('os.unlink', unlink):
+            bench_run().remove_tree(folder)
+        self.assertFalse(folder.exists())
+
+
+class BadModelsCliTest(unittest.TestCase):
+    def test_a_bad_models_line_is_refused_and_nothing_runs(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'home').mkdir()
+        (root / 'home' / 'profile.md').write_text('---\nmodels:\n  review: opus bogus\n---\n', encoding='utf-8')
+        environ = {paths.HOST_ENV: 'claude',
+                   paths.ANOMALY_HOME_ENV: str(root / 'home'), paths.ANOMALY_DATA_ENV: str(root / 'data')}
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with mock.patch('subprocess.Popen', popen):
+            code, out, err = run_cli('bench', 'run', 'code', '--max-usd', '1', '--max-minutes', '1', environ=environ)
+        self.assertNotEqual(code, 0)
+        self.assertIn('review', err)
+        self.assertFalse((root / 'data').exists())
 
 
 if __name__ == '__main__':

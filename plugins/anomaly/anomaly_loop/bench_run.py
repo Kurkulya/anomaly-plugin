@@ -6,8 +6,10 @@ set's name is its folder with `/` written as `-`.
 Three layouts, found from the folder: `base/` and `change/` (two commits; the messages of `commits.md` when the
 set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and
 `brief.md` with `SKILL.md` (rules mode, copied, no repository)."""
+import os
 import re
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 
@@ -31,8 +33,11 @@ MODES = ('ticket', 'rules', 'cumulative', 'docs', 'spec', 'tickets')
 AGENT_ROLES = {'code': 'review_code', 'feature': 'review_feature', 'security': 'review_security'}
 DEFAULT_ROLE = 'review'                      # plan, docs and any other agent, a user's included
 REPO_FOLDER = 'repo'                         # the scratch repository, inside the scratch folder
-UNIT_FOLDER = 'unit'                         # a copy of the unit, in the run's input folder, outside the scratch
-RAW_FOLDER = 'bench-run'                     # in the data folder: the input folder and raw answer of each run
+INPUTS_FOLDER = 'inputs'                     # beside the repository: the unit copy, or brief.md and SKILL.md
+UNIT_FOLDER = 'unit'                         # the unit copy, in the input folder, outside the repository
+MODE_NEEDS = {'spec': ('checkout/', 'unit/'), 'tickets': ('checkout/', 'unit/'),
+              'rules': ('brief.md', 'SKILL.md')}   # what a set needs for a mode that reads more than the repository
+RAW_FOLDER = 'bench-run'                     # in the data folder: the raw answer of each run
 BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of a set with no commits.md
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
 
@@ -68,32 +73,36 @@ def commit_messages(folder):
     return blocks[0].strip(), blocks[1].strip()
 
 
-def commit(repo, message):
-    gitrepo.run(repo, 'add', '--all', '--force')
-    with tempfile.TemporaryDirectory(prefix='anomaly-bench-hooks-') as hooks:
-        gitrepo.run(repo, 'commit', '-q', '-m', message, config=(*bench.SCRATCH_CONFIG, f'core.hooksPath={hooks}'))
+def remove_tree(folder):
+    """Delete `folder`; a read-only file (git's object files on Windows) is made writable and removed again."""
+    def writable(function, path, error):
+        os.chmod(path, stat.S_IWRITE)
+        function(path)
+    shutil.rmtree(folder, onexc=writable)
 
 
-def build_scratch(folder, holder, inputs):
+def build_scratch(folder, holder):
     """The scratch copy of the set `folder` in the new folder `holder`, and the files the prompt names beside it
-    (the unit, or `brief.md` and `SKILL.md`) in `inputs`; returns the prompt fields (paths)."""
+    (the unit, or `brief.md` and `SKILL.md`) in `holder`'s input folder; returns the prompt fields (paths)."""
     repo = holder / REPO_FOLDER
+    inputs = holder / INPUTS_FOLDER
     fields = {'scratch': repo}
     if (folder / 'base').is_dir() and (folder / 'change').is_dir():
         shutil.copytree(folder / 'base', repo)
         gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
         first, second = commit_messages(folder)
-        commit(repo, first)
+        bench.scratch_commit(repo, first)
         shutil.copytree(folder / 'change', repo, dirs_exist_ok=True)
-        commit(repo, second)
+        bench.scratch_commit(repo, second)
     elif (folder / 'checkout').is_dir() and (folder / 'unit').is_dir():
         shutil.copytree(folder / 'checkout', repo)
         gitrepo.run(repo, 'init', '-q', '-b', bench.SCRATCH_BRANCH)
-        commit(repo, bench.SCRATCH_MESSAGE)
+        bench.scratch_commit(repo, bench.SCRATCH_MESSAGE)
         shutil.copytree(folder / 'unit', inputs / UNIT_FOLDER)
         fields['unit'] = inputs / UNIT_FOLDER
     elif (folder / 'brief.md').is_file() and (folder / 'SKILL.md').is_file():
         repo.mkdir()
+        inputs.mkdir()
         for name in ('brief.md', 'SKILL.md'):
             shutil.copy2(folder / name, inputs / name)
         fields.update(brief=inputs / 'brief.md', skill=inputs / 'SKILL.md')
@@ -125,26 +134,27 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     folder = Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder
     fixture = bench.load_fixture(str(folder / 'defects.json'))
     mode = mode or mode_of(set_folder)
-    model = model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]
+    needs = MODE_NEEDS.get(mode)
+    if needs and not all((folder / need).exists() for need in needs):
+        raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
+    model = model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)].split()[0]
     holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
-    (Path(data) / RAW_FOLDER).mkdir(parents=True, exist_ok=True)
-    inputs = Path(tempfile.mkdtemp(prefix=f'{name}-', dir=Path(data) / RAW_FOLDER))
     try:
-        fields = build_scratch(folder, holder, inputs)
+        fields = build_scratch(folder, holder)
         prompt = PROMPTS[mode].format(**{key: str(value) for key, value in fields.items()})
         run = runner.run(scratch=fields['scratch'], snapshot=plugin, home=home, prompt=prompt,
                          max_budget_usd=str(max_usd), timeout=max_minutes * 60, run_limited=run_limited,
                          agent=agent, plugin_off=True, model=model)
     finally:
-        shutil.rmtree(holder)
-    files.write_text(inputs.with_name(inputs.name + '.txt'), run['result_text'])
+        remove_tree(holder)
+    files.write_text(Path(data) / RAW_FOLDER / f'{name}-{holder.name}.txt', run['result_text'])
     scored = bench.score_run(fixture, bench.parse_findings(run['result_text'], 'run'))
     return bench.render(fixture, [scored])
 
 
 def run_command(args, environ):
     from . import ports
-    resolution = ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ)
+    resolution = ports.checked(ports.resolve(paths.resolve_home(args.home, environ), host=args.host, environ=environ))
     home = resolution.home
     lines = run_set(args.set, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
                     data=paths.resolve_data(args.data, environ, home), home=home,

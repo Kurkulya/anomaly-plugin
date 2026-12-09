@@ -3,7 +3,7 @@
 For `anomaly:plan` in `tickets` mode only. Inputs: the work unit's `tickets/` folder, `stories.md` and `decisions.md` (shapes in `docs/formats.md`), the main checkout path, and `brief.md` when the work unit has one. Print the AC coverage table first: `AC | ticket | Tests: level`.
 
 1. Ordering. Draw the producer and consumer graph from `Blocked by:`. A ticket that uses what a later or unrelated ticket creates, or any cycle, is a Blocker. A ticket whose text names another ticket's commits, files it creates, or code it adds must list that ticket in `Blocked by:`; a missing one is a Blocker.
-2. Invented paths. Every path and symbol in `Touches:` either exists (prove it with Read, Glob, or `git ls-files`) or is marked new and created by this ticket or a blocker. A path that exists nowhere is a Blocker.
+2. Invented paths. Every path and symbol in `Touches:` either exists (prove it with Read, Glob, or `git ls-files`) or is marked new and created by this ticket or a blocker. A path that exists nowhere is a Blocker; the finding quotes the search that found nothing.
 3. Hidden dependencies between parallel tickets. For each pair not blocked on each other, the two must not touch the same symbol or shared helper in different files. A shared one is High: add a `Blocked by:` or split. Two tickets that share only a path, a seam, or a `Restates:` file are not High.
 4. Sizing. More than 5 files, or more than one subsystem, is too big; a ticket that is a few lines is too small to stand alone. Medium.
 5. `Restates:` complete. A ticket that changes a rule lists, in `Restates:`, every file that repeats it. Run a grep for each wording of the rule (its key terms, synonyms, and id) in skills, agents, docs, and the README; a hit not listed is Medium.

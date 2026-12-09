@@ -1011,6 +1011,16 @@ class PlanReviewerTest(unittest.TestCase):
                             'no sentence of plan-tickets.md runs the `Touches:` grep and reports a hit that must be edited and is not listed as Medium')
         self.assertRegex(text, re.compile(r'^\d+\. `Touches:` complete\b.*?^\d+\. Report\b', re.M | re.S), 'the `Touches:` complete check is not before the Report step')
 
+    def test_an_invented_path_finding_quotes_the_search_that_found_nothing(self):
+        """AC-9 (D-11): check 2 of plan-tickets.md holds one sentence: an invented-path finding quotes its search."""
+        assert_one_sentence_of_text(self, self.text(self.TICKETS),
+                                    [r'Invented paths', r'\bquotes?\b', r'\bsearch', r'found nothing'],
+                                    'check 2 of plan-tickets.md does not say an invented-path finding quotes the search that found nothing')
+
+    def test_the_clean_check_line_shape_of_the_plan_agent_stays(self):
+        """AC-10 (D-11): the clean-check line of agents/plan.md keeps its shape."""
+        self.assertIn('`fine: <class> — <what you checked>`', self.text(self.AGENT))
+
     def test_the_new_files_do_not_name_the_environment_plan_reviewers(self):
         """ADR-0006: plan-audit and plan-sanity are not copied and not named."""
         for path in (self.AGENT, self.SPEC, self.TICKETS):

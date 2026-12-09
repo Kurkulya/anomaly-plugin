@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import bench, cli, constants, flags, metrics, paths, ticket
+from anomaly_loop import bench, cli, conduct, constants, flags, metrics, paths, ticket
 from tests.fixtures import (BENCH, TICKET_KEY, GitFixture, SharedRepoMixin, assert_cli_error, assistant, run_cli, ts, write_jsonl,
                             write_text)
 
@@ -1275,6 +1275,8 @@ class ReplayScratchTest(ReplayCase):
         unit_files = [name for name in found['files'] if name.startswith('.anomaly/demo-unit/')]
         self.assertIn('.anomaly/demo-unit/stories.md', unit_files)
         self.assertIn('.anomaly/demo-unit/extra-story.md', unit_files)
+        copied = found['cwd'] / '.anomaly' / 'demo-unit' / 'extra-story.md'
+        self.assertEqual(copied.read_text(encoding='utf-8'), '# extra-story\n')
         self.assertEqual(found['tickets'], {})
         self.assertEqual([name for name in unit_files if '/tickets/' in name], [])
 
@@ -1472,6 +1474,18 @@ class ReplayRefusalTest(ReplayCase):
         for label, changes in (('neither', {'tickets': None}), ('both', {'stories': [str(story)]})):
             with self.subTest(case=label):
                 assert_cli_error(self, self.replay(**changes), 'tickets', 'stories')
+                self.assert_nothing_made()
+
+    def test_a_stories_path_that_is_no_file_or_a_name_that_cannot_be_copied_once_is_refused_naming_stories(self):
+        story, other = self.root / 'frozen' / 'stories.md', self.root / 'other' / 'stories.md'
+        seams = self.root / 'frozen' / conduct.SEAMS_FILE
+        for path in (story, other, seams):
+            write_text(path, '# stories\n')
+        cases = (('missing', [str(self.root / 'frozen' / 'missing.md')]), ('a folder', [str(story.parent)]),
+                 ('same name twice', [str(story), str(other)]), ('the seam ledger name', [str(seams)]))
+        for label, value in cases:
+            with self.subTest(case=label):
+                assert_cli_error(self, self.replay(tickets=None, stories=value), 'stories')
                 self.assert_nothing_made()
 
     def test_a_home_with_a_user_stop_that_is_not_auto_is_refused_naming_the_stop_before_any_repository(self):

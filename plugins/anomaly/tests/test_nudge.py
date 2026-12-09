@@ -607,7 +607,8 @@ class BenchStaleLineTest(NudgeCase):
         self.agent('code', 'second')
         self.history(self.row('code', old, host='codex'))
         self.assertEqual(self.run_nudge(), (0, '', ''))
-        self.history(self.row('code', old), self.row('code', 'second-sha', host='codex', call='2026-12-05T09:00:00+00:00'))
+        self.history(self.row('code', old),
+                     self.row('code', 'second-sha', host='codex', call='2026-12-05T09:00:00+00:00'))
         self.assertEqual(self.message(NOW + timedelta(days=7)),
                          self.STALE.format(agent='code', reason='agent file changed'))
 

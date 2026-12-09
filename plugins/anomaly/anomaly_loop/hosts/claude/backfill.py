@@ -28,7 +28,8 @@ The status also keeps `since`, the time of the first run: a denied call older th
 The lens tally of a denied close bundle is rebuilt too, in the data folder (where `lens tally add` writes it): from the call's own `--item` arguments (`review close`, stopped at `worklog add` or at
 `lens tally add`) or its `--model-pick-*` and `--model-pick-wide-*` arguments (`build close`, stopped at
 `lens tally add`, without a pick whose `tally:` line its result holds), through lens.tally_runs, with the same
-`call: <tool_use_id>` field; a rerun skips every id already in the tally file. A review close stopped at `lens
+`call: <tool_use_id>` field and the `review` mark of the call's own `--feature`, `--ticket`, `--mode` and `--of`
+(lens.review_mark; none without them); a rerun skips every id already in the tally file. A review close stopped at `lens
 tally add` is read although its result holds `work unit:`. Each such session is then summed (lens.sum_runs) and
 recorded in home like an `observe apply` batch of lenses. A call whose lens `lens tally add` refuses writes no
 tally and counts as not rebuilt (key `<id>#lens`).
@@ -206,11 +207,12 @@ def stopped_step(bundle, text):
 
 
 def tally_of(bundle, options, step, entry, text=''):
-    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs), `runs`
+    """What a denied close bundle stopped at `step` did not write to the lens tally, as (session, runs, review), `runs`
     being the (lens, accepted, rejected, revised, serious) of `lens tally add` (None when an argument does not
-    parse); None when it had no tally to write or had written it. `review close` runs `lens tally add` after
-    `worklog add`, so a stop at either lost it; `build close` runs it first, so only a stop at it did, and not
-    for a pick whose `tally: <lens> ` line the result `text` holds (that step succeeded)."""
+    parse) and `review` the mark of the call's own --feature, --ticket, --mode and --of (lens.review_mark); None
+    when it had no tally to write or had written it. `review close` runs `lens tally add` after `worklog add`, so a
+    stop at either lost it; `build close` runs it first, so only a stop at it did, and not for a pick whose
+    `tally: <lens> ` line the result `text` holds (that step succeeded)."""
     if bundle == 'review close' and step in ROW_STEPS:
         items, make = [item for item in options.repeated.get('item', []) if isinstance(item, str)], lens.item_option
     elif bundle == 'build close' and step == 'lens tally add':
@@ -224,10 +226,13 @@ def tally_of(bundle, options, step, entry, text=''):
     if not items:
         return None
     session = text_option(options, 'session') or entry.get('sessionId')
+    feature = text_option(options, 'feature')
+    review = lens.review_mark(feature, text_option(options, 'ticket'), text_option(options, 'mode'),
+                              text_option(options, 'of')) if feature else None
     try:
-        return session, [make(item) for item in items]
+        return session, [make(item) for item in items], review
     except argparse.ArgumentTypeError:
-        return session, None
+        return session, None, review
 
 
 def pick_run(pick):
@@ -315,15 +320,21 @@ def saved_row(call_id, payload, stage, options, entry):
 
 
 def saved_tally(payloads):
-    """(session, runs) of the `saved later: lens tally` payloads of one call, in the shape of tally_of; `runs` is
-    None when a line does not parse, is no tally line (lens.is_run), or names another session than the first."""
+    """(session, runs, review) of the `saved later: lens tally` payloads of one call, in the shape of tally_of;
+    `runs` is None when a line does not parse, is no tally line (lens.is_run), names another session than the
+    first, or holds a `review` that is no text or differs from the others; `review` is the one mark the lines
+    hold, else None."""
     objects = [saved_object(payload) for payload in payloads]
     session = objects[0].get('session') if objects[0] else None
     if not isinstance(session, str) or not all(item and item.get('session') == session and lens.is_run(item)
                                                for item in objects):
-        return session, None
+        return session, None, None
+    marks = [item.get('review') for item in objects]
+    review = marks[0]
+    if any(mark != review for mark in marks) or review is not None and not isinstance(review, str):
+        return session, None, None
     return session, [(item['lens'], item['accepted'], item['rejected'], item.get('revised'), item.get('serious'))
-                     for item in objects]
+                     for item in objects], review
 
 
 def local_times(stamp):
@@ -437,7 +448,7 @@ def scan_transcript(path, since=None):
                 extra.append((call_id, False, None, saved_tally(saved[LENS_TALLY])))
         sums = sum(LENS_SUM in kind for kind in kinds)
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
-            extra.append((part_id(call_id, number), False, None, (session, [])))
+            extra.append((part_id(call_id, number), False, None, (session, [], None)))
         calls += [(part, *item) for part, item in found.items()] + extra
         given = list(match_apply(command))
         own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in given]
@@ -584,10 +595,10 @@ def rebuilt_tallies(projects, home, data, today, only=None, per=None, scanned=No
             if tally is None:
                 continue
             try:
-                session, runs = tally
+                session, runs, review = tally
                 if runs is None:
                     raise RecordError('lens tally: an argument does not parse')
-                lines, _ = lens.tally_runs(home, session, runs)
+                lines, _ = lens.tally_runs(home, session, runs, review)
             except RecordError:
                 if f'{call_id}#lens' not in entry['failed']:
                     entry['failed'].append(f'{call_id}#lens')

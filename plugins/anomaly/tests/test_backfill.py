@@ -304,9 +304,10 @@ class LensTallyTest(BackfillCase):
     def test_a_denied_review_close_with_two_items_gives_both_lens_tallies_and_a_rerun_adds_nothing(self):
         self.session(self.review_close())
         self.run_ok()
-        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r'},
+        expected = [{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1, 'call': 'c-r',
+                     'review': 'demo#03'},
                     {'session': OTHER_SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0, 'serious': 1,
-                     'revised': 0, 'call': 'c-r'}]
+                     'revised': 0, 'call': 'c-r', 'review': 'demo#03'}]
         self.assertEqual(self.tally(), expected)
         (self.root / 'data' / constants.BACKFILL_STAMPS_FILE).unlink()   # a run that reads the transcript again
         self.run_ok()
@@ -328,7 +329,7 @@ class LensTallyTest(BackfillCase):
             added = [list(c.args[1]) for c in writer.call_args_list]
             self.assertEqual([c.args[0] for c in writer.call_args_list], [data])
         self.assertEqual(backfilled, [[{'session': OTHER_SID, 'lens': 'code', 'accepted': 2, 'rejected': 1,
-                                        'call': 'c-r'}]])
+                                        'call': 'c-r', 'review': 'demo#03'}]])
         self.assertEqual(added, [[{'session': SID, 'lens': 'plan', 'accepted': 1, 'rejected': 0}]])
         self.assertEqual(self.tally(), backfilled[0] + added[0])
 
@@ -360,16 +361,24 @@ class LensTallyTest(BackfillCase):
                                  environ={'ANOMALY_PROJECTS': str(self.projects)})
         self.assertEqual((code, out, err), (0, '', ''))
 
+    def test_a_denied_delta_review_close_with_of_and_no_ticket_gives_a_tally_marked_feature_and_the_of_value(self):
+        """AC-21, D-44."""
+        close = (f'anomaly review close --feature demo --session {OTHER_SID} --mode delta --of spec --item plan:1:0')
+        self.session([call(ts(1), 'c-d', close), denied(ts(2), 'c-d', stopped('review close', 'lens tally add'))])
+        self.run_ok()
+        self.assertEqual([(line['lens'], line.get('review')) for line in self.tally()], [('plan', 'demo:spec')])
+
     def test_a_build_close_denied_at_lens_tally_add_gives_its_model_pick_tallies_and_one_denied_at_worklog_add_none(self):
         """`build close` runs `lens tally add` before `worklog add`: a stop at `worklog add` means the tally was written."""
         close = (f'anomaly build close tickets/05-x.md --feature demo --session {OTHER_SID} --branch feat/x '
-                 '--model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
+                 '--ticket 05 --model-pick-accepted 1 --model-pick-rejected 0 --model-pick-wide-accepted 2 '
                  '--model-pick-wide-rejected 1')
         self.session([call(ts(1), 'c-b1', close), denied(ts(2), 'c-b1', stopped('build close', 'lens tally add')),
                       call(ts(3), 'c-b2', close), denied(ts(4), 'c-b2', stopped('build close', 'worklog add'))])
         self.run_ok()
-        self.assertEqual([(line['lens'], line['accepted'], line['rejected'], line['call']) for line in self.tally()],
-                         [('model_pick', 1, 0, 'c-b1'), ('model_pick_wide', 2, 1, 'c-b1')])
+        self.assertEqual([(line['lens'], line['accepted'], line['rejected'], line['call'], line.get('review'))
+                          for line in self.tally()],
+                         [('model_pick', 1, 0, 'c-b1', 'demo#05'), ('model_pick_wide', 2, 1, 'c-b1', 'demo#05')])
 
     def test_a_close_with_a_lens_that_is_not_known_writes_no_tally_but_keeps_its_row_and_counts_one_failed_record(self):
         self.session(self.review_close(items=('code:1:0', 'nosuchlens:1:0')))
@@ -1120,6 +1129,22 @@ class SavedLaterTest(BackfillCase):
                 self.assertEqual([(line['session_id'], line['lens'], line['accepted'], line['rejected'])
                                   for line in self.lenses()],
                                  [(OTHER_SID, 'code', 2, 1), (OTHER_SID, 'plan', 1, 0)])
+
+    def test_a_saved_tally_line_that_holds_a_review_mark_keeps_it_on_the_rebuilt_line(self):
+        """AC-21: the payload `lens tally add` printed holds `review`; the rebuilt line carries it."""
+        line = {**self.CODE_LINE, 'review': 'demo#03'}
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', saved('lens tally', line))])
+        self.run_ok()
+        self.assertEqual(self.tally(), [{**line, 'call': 'c-t'}])
+
+    def test_saved_tally_lines_that_hold_different_review_marks_are_a_failed_record_and_write_nothing(self):
+        """AC-21: the lines of one call name two reviews, so no tally is rebuilt."""
+        text = '\n'.join([saved('lens tally', {**self.CODE_LINE, 'review': 'demo#03'}),
+                          saved('lens tally', {**self.PLAN_LINE, 'review': 'demo#04'})])
+        self.session([call(ts(1), 'c-t', self.TALLY_CALL), result(ts(2), 'c-t', text)])
+        self.run_ok()
+        self.assertEqual((self.tally(), self.lenses()), ([], []))
+        self.assertIn('backfill: 1 failed records not rebuilt', self.status_out())
 
     def test_a_lens_sum_line_sums_its_session_bare_into_homes_lens_file(self):
         """AC-10: the session is printed bare, not JSON-quoted; its tally lines are already in the data folder."""

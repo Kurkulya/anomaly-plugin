@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import cli, constants, frontmatter, upgrade
+from anomaly_loop import bundle, cli, constants, frontmatter, upgrade
 from anomaly_loop.hosts.claude import settings_scan
 from anomaly_loop.scans import deny_regex, deny_rules, settings_files
 from tests.fixtures import PLUGIN, plugin_files
@@ -45,7 +45,7 @@ SETTINGS_NAMERS = {'anomaly_loop/scans.py': None,   # names settings files to re
                    'anomaly_loop/hosts/claude/settings_scan.py': None}   # owns Claude settings file scanning (ADR-0055)
 QUOTED = re.compile(r'"([^"\n]*)"|\'[^\'\n]*\'')   # a double-quoted span (group 1) or a single-quoted one, left to right
 PLACEHOLDER = re.compile(r'<[^<>\n]*>')
-CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0]}   # placeholders whose option type refuses 1
+CHECKED_PLACEHOLDERS = {'<NN>': '01', '<mode>': constants.REVIEW_MODES[0], '<of>': bundle.OF_CHOICES[0]}   # placeholders whose option type refuses 1
 HOME_OPTION = "--home '${user_config.home}'"
 HOME_FALLBACK = 'falls back to the default home'
 FREE_TEXT_OPTION = re.compile(r"(?:\bticket adhoc|\bticket amend\s+\S+(?:\s+--after\s+\S+)?|--open|--changed|--name|--owner|--replaces)(?:\s+|=)(?=\S)(?!'<|--after\b|--from\s+(?:<[^>]*>|\S+)(?:\s+--[\w-]+\s+(?:<[^>]*>|\S+))*\s*$)")

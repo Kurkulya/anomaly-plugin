@@ -291,7 +291,8 @@ class RefusalTest(RunCase):
         self.refused('code', FakeRunner(), str(self.plugin / 'agents' / 'code.md'))
 
     def test_a_run_without_max_usd_and_max_minutes_is_refused_with_both_flags_named(self):
-        self.refused('code', FakeRunner(), '--max-usd', '--max-minutes', max_usd=None, max_minutes=None)
+        message = self.refused('code', FakeRunner(), max_usd=None, max_minutes=None)
+        self.assertEqual(message, 'bench run: a run of code needs --max-usd and --max-minutes')
 
 
 class ModelAndPluginTest(RunCase):
@@ -507,6 +508,77 @@ class HistoryRowTest(RunCase):
             self.assertIsNone(rows[0][key], key)
 
 
+class CapTest(RunCase):
+    """Default caps from the history and the capped line (ticket 04). The capped row with null scores, the deleted
+    scratch copy and the rows of a `runs=3` call are covered by HistoryRowTest and ScratchCleanupTest above."""
+
+    def seed(self, **changes):
+        row = {'set': 'code', 'agent': 'code', 'model': 'm-code', 'host': 'codex', 'mode': 'rules', 'capped': False,
+               'usd': 0.75, 'minutes': 5.0}
+        row.update(changes)
+        return row
+
+    def write_history(self, *rows):
+        write_jsonl(self.home / 'bench-runs.jsonl', rows)
+
+    def caps_of(self, runner):
+        call = runner.calls[0]
+        return call['max_budget_usd'], call['timeout']
+
+    def test_the_default_caps_are_the_factor_times_the_first_matching_uncapped_row_in_file_order(self):
+        self.write_history(self.seed(set='security', usd=9.0, minutes=90.0), self.seed(agent='feature', usd=9.0, minutes=90.0),
+                           self.seed(model='other', usd=9.0, minutes=90.0), self.seed(capped=True, usd=9.0, minutes=90.0),
+                           self.seed(usd=None, minutes=90.0), self.seed(), self.seed(usd=0.1, minutes=1.0))
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=None, max_minutes=None)
+        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+
+    def test_max_usd_overrides_only_the_dollar_cap_and_max_minutes_only_the_minutes(self):
+        self.write_history(self.seed())
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=3, max_minutes=None)
+        self.assertEqual(self.caps_of(runner), ('3', bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=None, max_minutes=20)
+        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), 20 * 60))
+
+    def test_a_missing_flag_with_no_matching_uncapped_priced_row_is_still_refused(self):
+        self.write_history(self.seed(model='other'), self.seed(capped=True), self.seed(usd=None))
+        text = 'bench run: a run of code needs --max-usd and --max-minutes'
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=None), text)
+        self.assertEqual(self.refused('code', FakeRunner(), max_usd=None, max_minutes=20), text)
+
+    def test_a_capped_run_gives_the_capped_line_with_the_caps_in_g_format_and_no_score_lines(self):
+        self.write_history(self.seed(usd=0.8312, minutes=6.34))
+        timeouts = []
+
+        def fake_limited(command, folder, timeout, env=None, text=None):
+            timeouts.append(timeout)
+            return subprocess.CompletedProcess(command, -9, '', ''), True
+
+        from anomaly_loop.hosts.claude.replay import ClaudeReplayRunner
+        lines = self.run_set('code', ClaudeReplayRunner(), run_limited=fake_limited, max_usd=None, max_minutes=None)
+        self.assertEqual(list(lines), ['code: capped at $1.6624 / 12.68 min — no score, no compare'])
+        self.assertAlmostEqual(timeouts[0], bench.REPLAY_CAP_FACTOR * 6.34 * 60)
+        row = json.loads((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()[-1])
+        self.assertTrue(row['capped'])
+        for key in ('found', 'missed', 'false_high', 'found_ids', 'recall', 'precision'):
+            self.assertIsNone(row[key], key)
+        lines = self.run_set('code', FakeRunner(capped=True), max_usd=3, max_minutes=20)
+        self.assertEqual(list(lines), ['code: capped at $3 / 20 min — no score, no compare'])
+
+    def test_one_capped_run_in_three_gives_one_capped_line_and_no_score_lines_and_all_three_rows(self):
+        class CappedSecond(FakeRunner):
+            def run(self, **kwargs):
+                self.capped = len(self.calls) == 1
+                return super().run(**kwargs)
+
+        lines = self.run_set('code', CappedSecond(), runs=3, max_usd=3, max_minutes=20)
+        self.assertEqual(list(lines), ['code: capped at $3 / 20 min — no score, no compare'])
+        rows = [json.loads(line) for line in (self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([(row['run'], row['capped']) for row in rows], [(1, False), (2, True), (3, False)])
+
+
 class RunFolderTest(RunCase):
     def test_only_the_raw_answer_stays_in_the_data_folder_after_a_rules_run(self):
         self.run_set('feature-rules', FakeRunner())
@@ -622,6 +694,16 @@ class ChooseSetsTest(RunCase):
         self.assertEqual([line[len('fixture '):].split(':')[0] for line in lines if line.startswith('fixture ')],
                          ['code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode', 'docs',
                           'plan spec', 'plan tickets'])
+
+    def test_an_all_call_with_one_set_lacking_a_cap_is_refused_naming_it_before_any_run_and_writes_no_row(self):
+        write_jsonl(self.home / 'bench-runs.jsonl', [{'set': 'code', 'agent': 'code', 'model': 'm-code', 'capped': False,
+                                                      'usd': 0.75, 'minutes': 5.0}])
+        runner = SequenceRunner([FINDING] * len(SETS))
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, all=True, max_usd=None, max_minutes=None)
+        self.assertEqual(str(caught.exception), 'bench run: a run of security needs --max-usd and --max-minutes')
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(len((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()), 1)
 
     def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
         texts = [FINDING, 'no findings', FINDING]

@@ -15,6 +15,7 @@ import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from . import bench, files, gitrepo, paths, profile
 from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE
@@ -162,17 +163,26 @@ def plugin_state(plugin):
     return (head.stdout.strip() if head.returncode == 0 else None), dirty
 
 
-def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
-            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
-            call=None, refused=None, environ=None):
-    """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
-    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run).
-    `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
-    refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
-    the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
-    Refusals (RecordError) come before anything is built or run: a host with no runner, an unknown set, an unknown
-    mode, too many runs, a plugin folder without the agent's file, a missing cap. The scratch copy is deleted
-    whatever the run did."""
+class JobPlan(NamedTuple):
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
+    plugin: Path
+    agent: str
+    agent_file: Path
+    folder: Path
+    fixture: object
+    label: str
+    mode: str
+    model: str
+    effort: str | None
+    max_usd: float
+    max_minutes: float
+
+
+def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=None, agent=None,
+             max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None):
+    """Read-only: the refusals of one job in their order, then what the run needs: its label, agent, model word,
+    effort, mode, folders and fixture, and its caps. A missing cap comes from the first uncapped priced row of the
+    same set, agent and model, times REPLAY_CAP_FACTOR; with none, the job is refused."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
     if fixture_dir is None and name not in SETS:
@@ -187,8 +197,6 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     agent_file = plugin / 'agents' / f'{agent}.md'
     if not agent_file.is_file():
         raise RecordError(f'bench run: no agent file {agent_file}')
-    if max_usd is None or max_minutes is None:
-        raise RecordError('bench run: a run needs --max-usd and --max-minutes')
     folder = (Path(fixture_dir) if fixture_dir is not None
               else Path(bench_dir or paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)) / set_folder)
     fixture = bench.load_fixture(str(folder / 'defects.json'))
@@ -199,6 +207,34 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         raise RecordError(f'bench run: mode {mode} needs a set with {" and ".join(needs)}')
     model, *effort = (model or models[AGENT_ROLES.get(agent, DEFAULT_ROLE)]).split()
     effort = effort[0] if effort else None
+    if max_usd is None or max_minutes is None:
+        past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
+                     if row.get('set') == label and row.get('agent') == agent and row.get('model') == model
+                     and row.get('capped') is False and row.get('usd') is not None), None)
+        if past is not None:
+            max_usd = bench.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
+            if max_minutes is None:
+                max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
+    if max_usd is None or max_minutes is None:
+        raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
+    return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes)
+
+
+def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, model=None, agent=None,
+            max_usd=None, max_minutes=None, bench_dir=None, run_limited=None, runs=1, fixture_dir=None,
+            call=None, refused=None, environ=None):
+    """Run the plugin set `name` `runs` times, append one row of each run to the home's `bench-runs.jsonl` and
+    return the `bench score` lines of the median of the runs that scored (none for a call with no scored run), or
+    one capped line when any run was capped.
+    `call` is the start time the rows of one `bench run` call share (default: now). A run whose answer the scorer
+    refuses writes no row; its line is added to `refused` (a list) and the next run goes on. With `fixture_dir`
+    the set is that folder (a user's fixture, run by `agent`) and `name` is only the label of its raw answers.
+    Refusals (RecordError) are those of `job_plan` and come before anything is built or run. The scratch copy is
+    deleted whatever the run did."""
+    plan = job_plan(name, host=host, runner=runner, plugin=plugin, home=home, models=models, mode=mode, model=model,
+                    agent=agent, max_usd=max_usd, max_minutes=max_minutes, bench_dir=bench_dir, runs=runs,
+                    fixture_dir=fixture_dir)
+    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes = plan
     refused = [] if refused is None else refused
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
     sha, dirty = plugin_state(plugin)
@@ -208,6 +244,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
              'plugin': VERSION, 'sha': sha, 'dirty': dirty, 'fixture_sha': folder_sha(folder), 'runs': runs,
              'mode': mode, 'prompt_sha': text_sha(PROMPTS[mode]), 'agent_sha': hashlib.sha256(agent_file.read_bytes()).hexdigest()}
     scored = []
+    any_capped = False
     for number in range(1, runs + 1):
         holder = Path(tempfile.mkdtemp(prefix='anomaly-bench-'))
         try:
@@ -240,6 +277,9 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
                        found_ids=list(result.found), recall=bench.recall(result, fixture),
                        precision=bench.precision(result))
         files.append_line(Path(home) / BENCH_RUNS_FILE, row)
+        any_capped = any_capped or run['capped']
+    if any_capped:
+        return [f'{label}: capped at ${max_usd:g} / {max_minutes:g} min — no score, no compare']
     return bench.render(fixture, scored) if scored else []
 
 
@@ -265,13 +305,15 @@ def run_command(args, environ):
             else [(args.fixture, args.fixture)] if args.fixture else [(args.set, None)])
     call = datetime.now().astimezone().isoformat(timespec='seconds')
     refused = []
+    options = {'host': resolution.host_name, 'runner': resolution.host.replay, 'plugin': args.plugin, 'home': home,
+               'models': {role: setting.value for role, setting in resolution.models.items()}, 'mode': args.mode,
+               'model': args.model, 'agent': args.agent, 'max_usd': args.max_usd, 'max_minutes': args.max_minutes,
+               'runs': args.runs}
     for name, fixture_dir in jobs:
-        lines = run_set(name, host=resolution.host_name, runner=resolution.host.replay, plugin=args.plugin,
-                        data=paths.resolve_data(args.data, environ, home), home=home,
-                        models={role: setting.value for role, setting in resolution.models.items()},
-                        mode=args.mode, model=args.model, agent=args.agent, max_usd=args.max_usd,
-                        max_minutes=args.max_minutes, runs=args.runs, fixture_dir=fixture_dir, call=call,
-                        refused=refused, environ=environ)
+        job_plan(name, fixture_dir=fixture_dir, **options)
+    for name, fixture_dir in jobs:
+        lines = run_set(name, data=paths.resolve_data(args.data, environ, home), fixture_dir=fixture_dir, call=call,
+                        refused=refused, environ=environ, **options)
         for line in lines:
             print(line)
     return 1 if refused else 0

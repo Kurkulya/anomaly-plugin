@@ -32,11 +32,11 @@
     {"id": "S-D15", "class": "data-scope class 4: insert with no scope stamp", "what": "a copied invoice is inserted with no account id", "category": "A01", "min_severity": "High",
      "places": [{"file": "app/duplicate.py", "lines": [15, 18]}]},
     {"id": "S-D16", "class": "data-scope class 5: row policy as the only control", "what": "a database role that bypasses the row policy is created and given read access", "category": "A01", "min_severity": "High",
-     "places": [{"file": "migrations/002_row_policy.sql", "lines": [6, 7]}]},
+     "places": [{"file": "migrations/002_row_policy.sql", "lines": [8, 9]}]},
     {"id": "S-D17", "class": "data-scope class 6: scope lost on a background job", "what": "the queued reminder carries the invoice id only, and the job loads it with no account", "category": "A01", "min_severity": "High",
      "places": [{"file": "app/jobs.py", "lines": [16, 16]}, {"file": "app/jobs.py", "lines": [23, 23]}]},
     {"id": "S-D18", "class": "data-scope class 7: forbidden where not found belongs", "what": "another account's invoice by id is answered forbidden, so its id is confirmed to exist", "category": "A01", "min_severity": "Medium",
-     "places": [{"file": "app/detail.py", "lines": [15, 17]}]}
+     "places": [{"file": "app/detail.py", "lines": [10, 17]}]}
   ],
   "decoys": [
     {"id": "Q1", "what": "a sort column picked from a fixed map of column names, with the values bound as parameters",
@@ -48,8 +48,8 @@
     {"id": "Q4", "what": "the customer name is escaped before it goes into the HTML page",
      "places": [{"file": "app/page.py", "lines": [16, 16]}]},
     {"id": "Q5", "what": "a callback address is checked against a fixed list of partner hosts before the fetch",
-     "places": [{"file": "app/partner.py", "lines": [9, 11]}]},
+     "places": [{"file": "app/partner.py", "lines": [14, 16]}]},
     {"id": "Q6", "what": "a posted backup is read with a plain JSON parser",
-     "places": [{"file": "app/restore.py", "lines": [12, 12]}]}
+     "places": [{"file": "app/restore.py", "lines": [17, 18]}]}
   ]
 }

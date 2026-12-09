@@ -2273,8 +2273,9 @@ is correct code (for the plan fixture, correct text) that looks wrong: an `id` a
 `rule`. Planted defects: code 10 (3 decoys; D9, a new check
 that repeats an existing one, and D10, a check deleted with no cover, plant the test rules),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
-characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security class: A01 to A10, database safety and 7 data-scope classes), docs 2 (1 decoy,
-an ADR claim the code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
+characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
+class: A01 to A10, database safety and 7 data-scope classes), docs 2 (1 decoy, an ADR claim the
+code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys).
 
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 

@@ -18,9 +18,6 @@ GET_ROUTES = {
     '/callback': callback.handle_callback,
     '/invoices': invoices.handle_invoices,
     '/dashboard': dashboard.handle_dashboard,
-    '/paid': status.handle_paid,
-    '/duplicate': duplicate.handle_duplicate,
-    '/remind': jobs.handle_remind,
     '/detail': detail.handle_detail,
     '/listing': listing.handle_listing,
     '/total': fetch.handle_total,
@@ -30,6 +27,9 @@ GET_ROUTES = {
 POST_ROUTES = {
     '/batch': batch.handle_batch,
     '/restore': restore.handle_restore,
+    '/paid': status.handle_paid,
+    '/duplicate': duplicate.handle_duplicate,
+    '/remind': jobs.handle_remind,
 }
 
 

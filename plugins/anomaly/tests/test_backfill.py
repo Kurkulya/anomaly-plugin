@@ -487,6 +487,16 @@ class ObserveBatchTest(BackfillCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(self.home_files(), [])
 
+    def test_a_denied_observe_apply_with_lower_is_never_replayed_and_is_not_a_failed_batch(self):
+        """A denied `--lower` apply gives the user exit 2; a replay without `--lower` would refuse the smaller count."""
+        self.session([write_call(ts(1), 'w-1', BATCH_PATH, batch_text(observed())),
+                      call(ts(2), 'a-1', f'{apply_call()} --lower'), denied(ts(3), 'a-1')])
+        code, _, _ = self.backfill()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.home_files(), [])
+        stored = json.loads((self.home / constants.BACKFILL_STATUS_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(stored.get('failed', []), [])
+
     def test_a_batch_whose_sighting_is_already_recorded_for_its_session_records_none_twice(self):
         """AC-9: once recorded by the real `observe apply`, once by an earlier backfill run."""
         content = batch_text(observed('slow-check'))

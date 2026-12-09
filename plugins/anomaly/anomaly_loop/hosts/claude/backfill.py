@@ -242,10 +242,11 @@ def pick_run(pick):
 
 
 def match_apply(command):
-    """The `--file` path (or None) of each `observe apply` in the shell command `command`, in order."""
+    """(the `--file` path or None, whether `--lower` is given) of each `observe apply` in the shell command `command`,
+    in order."""
     for pair, rest in cli_calls(command):
         if pair == ('observe', 'apply'):
-            yield text_option(rest, 'file')
+            yield text_option(rest, 'file'), bool(rest.get('lower'))
 
 
 def part_id(call_id, number):
@@ -450,12 +451,16 @@ def scan_transcript(path, since=None):
         for number, session in enumerate(saved.get(LENS_SUM, [])[:sums]):   # no runs to write: the session is summed
             extra.append((part_id(call_id, number), False, None, (session, [], None)))
         calls += [(part, *item) for part, item in found.items()] + extra
-        given = list(match_apply(command))
-        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path else None for file_path in given]
+        applies = list(match_apply(command))
+        given = [file_path for file_path, _ in applies]
+        own = [absolute_path(file_path, call_entry.get('cwd')) if file_path and not lower else None
+               for file_path, lower in applies]
         file_paths, in_data = (dict(enumerate(own)) if old else {}), {}
         for number, saved_path in enumerate(saved.get(OBSERVE_BATCH, [])[:sum(OBSERVE_BATCH in kind for kind in kinds)]):
             name = given[number] if number < len(given) else None
-            if number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
+            if number < len(applies) and applies[number][1]:
+                file_paths.pop(number, None)   # a denied `--lower` is never replayed (the user gets exit 2)
+            elif number < len(own) and own[number] and norm_path(own[number]) == norm_path(saved_path):
                 file_paths[number] = own[number]   # the line names the call's own --file, no other path (ADR-0076)
             elif name and is_bare_name(name) and folder_name(saved_path)[1] == name:
                 file_paths[number], in_data[number] = saved_path, name   # rebuilt_batches checks the folder is the data folder

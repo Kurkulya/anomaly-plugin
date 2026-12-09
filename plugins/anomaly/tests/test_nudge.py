@@ -624,6 +624,15 @@ class BenchStaleLineTest(NudgeCase):
         self.addCleanup(os.chdir, previous)
         self.assertEqual(self.run_nudge(), (0, '', ''))
 
+    def test_a_bad_models_value_compares_as_its_host_default_so_an_agent_on_the_default_has_no_model_line(self):
+        sha = self.agent('code')
+        self.profile(review_code='opus bogus')
+        self.history(self.row('code', sha, model='opus', effort=None))
+        self.assertEqual(self.run_nudge(), (0, '', ''))
+        self.agent('code', 'second')
+        self.assertEqual(self.message(NOW + timedelta(days=7)),
+                         self.STALE.format(agent='code', reason='agent file changed'))
+
     def test_an_agent_with_a_row_and_no_file_in_the_plugin_folder_prints_nothing(self):
         self.agent('docs')
         self.history(self.row('code', 'old-sha'))

@@ -1,13 +1,17 @@
 """`bench run <set>`: builds a set's scratch copy, starts the agent once through the host's headless runner
 and prints the `bench score` lines (p2-16-bench-run ticket 01). The unit tests inject a fake runner or a fake
 `run_limited`; the one CLI test fakes the `claude` process, so no real `claude` ever starts."""
+import contextlib
 import importlib
+import io
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -396,6 +400,98 @@ class BadModelsCliTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn('review', err)
         self.assertFalse((root / 'data').exists())
+
+
+class SequenceRunner(FakeRunner):
+    """A fake runner whose Nth call answers with the Nth text."""
+
+    def __init__(self, texts):
+        super().__init__()
+        self.texts = list(texts)
+
+    def run(self, **kwargs):
+        self.result_text = self.texts[len(self.calls)]
+        return super().run(**kwargs)
+
+
+class ChooseSetsTest(RunCase):
+    """`run_command` with the arguments the `bench run` action declares (ticket 02): the host's runner and the
+    models come from a faked port resolution, so no profile and no real `claude` is involved."""
+
+    def command(self, runner, **changes):
+        from anomaly_loop import ports
+        args = {'set': None, 'all': False, 'runs': 1, 'agent': None, 'fixture': None, 'max_usd': 1.0,
+                'max_minutes': 1.0, 'model': None, 'plugin': str(self.plugin), 'mode': None, 'home': str(self.home),
+                'host': 'claude', 'data': str(self.data)}
+        args.update(changes)
+        resolution = types.SimpleNamespace(
+            home=self.home, host_name='claude', host=types.SimpleNamespace(replay=runner),
+            models={role: types.SimpleNamespace(value=value) for role, value in MODELS.items()})
+        out = io.StringIO()
+        with mock.patch.object(ports, 'resolve', return_value=resolution), \
+                mock.patch.object(ports, 'checked', return_value=resolution), contextlib.redirect_stdout(out):
+            code = bench_run().run_command(types.SimpleNamespace(**args), {})
+        return code, out.getvalue().splitlines()
+
+    def test_all_runs_the_eight_plugin_sets_in_the_order_of_the_list(self):
+        runner = FakeRunner()
+        code, lines = self.command(runner, all=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 8)
+        self.assertEqual([line[len('fixture '):].split(':')[0] for line in lines if line.startswith('fixture ')],
+                         ['code', 'security', 'feature', 'feature rules mode', 'feature cumulative mode', 'docs',
+                          'plan spec', 'plan tickets'])
+
+    def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
+        texts = [FINDING, '', FINDING]
+        runner = SequenceRunner(texts)
+        code, lines = self.command(runner, set='code', runs=3)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 3)
+        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
+        scored = [bench.score_run(fixture, bench.parse_findings(text, 'run')) for text in texts]
+        self.assertEqual(lines, bench.render(fixture, scored))
+
+    def test_runs_above_the_cap_is_refused_with_the_cap_named_and_nothing_runs(self):
+        from anomaly_loop import constants
+        runner = FakeRunner()
+        with self.assertRaises(RecordError) as caught:
+            self.command(runner, set='code', runs=constants.BENCH_MAX_RUNS + 1)
+        self.assertIn(str(constants.BENCH_MAX_RUNS), str(caught.exception))
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_a_users_agent_runs_on_a_users_fixture_named_by_the_fixture_value_of_its_defects_json(self):
+        fixture_dir = self.root / 'mine-fixture'
+        shutil.copytree(BENCH / 'code', fixture_dir)
+        defects = json.loads((fixture_dir / 'defects.json').read_text(encoding='utf-8'))
+        defects['fixture'] = 'my own set'
+        (fixture_dir / 'defects.json').write_text(json.dumps(defects), encoding='utf-8')
+        runner = FakeRunner()
+        code, lines = self.command(runner, agent='mine', fixture=str(fixture_dir))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runner.calls), 1)
+        self.assertIn(runner.calls[0]['agent'], ('mine', 'anomaly:mine'))
+        self.assertEqual(runner.calls[0]['head'], files_of(fixture_dir / 'base') | files_of(fixture_dir / 'change'))
+        self.assertTrue(lines[0].startswith('fixture my own set:'), lines)
+
+
+class ListSetsCliTest(unittest.TestCase):
+    def test_bench_run_with_no_set_prints_the_plugin_sets_and_exits_0_without_starting_claude(self):
+        def popen(command, *args, **kwargs):
+            if Path(str(command[0])).stem.lower() == 'claude':
+                raise AssertionError('claude must not start')
+            return REAL_POPEN(command, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            environ = {paths.HOST_ENV: 'claude', paths.ANOMALY_HOME_ENV: str(Path(tmp) / 'home'),
+                       paths.ANOMALY_DATA_ENV: str(Path(tmp) / 'data')}
+            with mock.patch('subprocess.Popen', popen):
+                code, out, err = run_cli('bench', 'run', environ=environ)
+            self.assertEqual(code, 0, err)
+            for name in SETS:
+                self.assertIn(name, out)
+            self.assertFalse((Path(tmp) / 'data').exists())
 
 
 if __name__ == '__main__':

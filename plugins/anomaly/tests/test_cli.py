@@ -939,6 +939,19 @@ class PlanningDocsTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
                             'no Context sentence never offers `/clear` between the planning stages')
 
+    def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
+        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
+        block = [s for s in self.context_sentences() if re.search(r'(?i)\bdetach', s)]
+        self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
+        detach = block[0]
+        for pattern in (r'(?i)\bstarted\b', r'(?i)first turn', r'(?i)if the host can detach a started session'):
+            with self.subTest(ac='AC-1', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
+            with self.subTest(ac='AC-2', pattern=pattern):
+                self.assertRegex(detach, pattern)
+        self.assertNotRegex(detach, r'mcp__|\b\w+_session\b', 'the detach block names a host tool')
+
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
         sentences = self.context_sentences()
@@ -3387,6 +3400,28 @@ class StartedSessionTitleTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(step.replace('`', '')),
                             [r'\bchip\b', r'worklog name', r'\btitle\b', r'conduct next'],
                             'no conduct step 16 gives the chip the worklog name as its title', re.IGNORECASE)
+
+    def test_slice_step_5_says_the_started_session_is_detached_as_boundaries_says(self):
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4."""
+        text = (PLUGIN / 'skills' / 'slice' / 'SKILL.md').read_text(encoding='utf-8')
+        step = text.split('## After the gate', 1)[1]
+        sentences = [s for s in rule_sentences(step.replace('`', '')) if re.search(r'worklog name', s)]
+        assert_one_sentence(self, sentences, [r'\bdetach', r'started session', r'boundaries\.md'],
+                            'no slice step 5 says the started session is detached as boundaries.md says', re.IGNORECASE)
+        for sentence in sentences:
+            self.assertNotRegex(sentence, r'mcp__|\b\w+_session\b', 'slice step 5 names a host tool')
+
+    def test_conduct_step_16_points_to_boundaries_for_the_detach_in_its_own_sentence(self):
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        step = rule_sentences(text.split('\n16. ', 1)[1].replace('`', ''))[0]
+        pointers = [s for s in re.split(r'(?<=\.)\s+', step) if re.search(r'(?i)\bdetach', s)]
+        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that mentions the detach')
+        pointer = pointers[0]
+        self.assertRegex(pointer, r'(?i)started session')
+        self.assertRegex(pointer, r'boundaries\.md')
+        self.assertNotRegex(pointer, r'(?i)\bchip\b|spawn_task', 'the detach pointer shares its sentence with the chip')
+        self.assertNotRegex(pointer, r'mcp__|\b\w+_session\b', 'the detach pointer names a host tool')
 
 
 if __name__ == '__main__':

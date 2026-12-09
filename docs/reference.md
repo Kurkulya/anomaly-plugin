@@ -2358,7 +2358,7 @@ records the run; with a second snapshot it runs an A/B replay and prints the res
 tickets, the snapshots and the bench home stay outside this repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1044`](../plugins/anomaly/anomaly_loop/bench.py#L1044), exit 2).
+([`bench.py:1045`](../plugins/anomaly/anomaly_loop/bench.py#L1045), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2370,7 +2370,7 @@ The config is a JSON object with every key of `REPLAY_FIELDS` (`anomaly_loop/ben
 - `source`: the root folder of the source git repository; `start`: the commit the run starts from.
 - `unit`: the work unit's name (lowercase words joined by `-`); `tickets`: the ticket files to copy into
   `.anomaly/<unit>/tickets/`, or `stories`: the stories files to copy into `.anomaly/<unit>/` under their
-  own file names, with no ticket.
+  own file names, with no ticket (each a file, with distinct names, none `seams.md`).
 - `snapshot`: the plugin folder `claude` loads; `snapshot_commit`: its plugin commit, a lowercase hex
   commit id.
 - `home`: the bench home; `prompt`: the text `claude -p` gets; `max_budget_usd`: a number above 0.

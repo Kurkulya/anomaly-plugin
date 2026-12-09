@@ -1481,11 +1481,13 @@ class ReplayRefusalTest(ReplayCase):
         seams = self.root / 'frozen' / conduct.SEAMS_FILE
         for path in (story, other, seams):
             write_text(path, '# stories\n')
-        cases = (('missing', [str(self.root / 'frozen' / 'missing.md')]), ('a folder', [str(story.parent)]),
-                 ('same name twice', [str(story), str(other)]), ('the seam ledger name', [str(seams)]))
-        for label, value in cases:
+        cases = (('missing', [str(self.root / 'frozen' / 'missing.md')], 'names no file'),
+                 ('a folder', [str(story.parent)], 'names no file'),
+                 ('same name twice', [str(story), str(other)], 'names two files alike'),
+                 ('the seam ledger name', [str(seams)], 'which the seam ledger owns'))
+        for label, value, phrase in cases:
             with self.subTest(case=label):
-                assert_cli_error(self, self.replay(tickets=None, stories=value), 'stories')
+                assert_cli_error(self, self.replay(tickets=None, stories=value), 'stories', phrase)
                 self.assert_nothing_made()
 
     def test_a_home_with_a_user_stop_that_is_not_auto_is_refused_naming_the_stop_before_any_repository(self):
@@ -1520,7 +1522,7 @@ class ReplayRefusalTest(ReplayCase):
                 self.assert_nothing_made()
 
     def test_replay_refuses_when_replay_home_profile_sets_non_replay_default_host(self):
-        """bench.py:1044 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
+        """bench.py:1045 refuses with exit 2 when replay.home/profile.md sets default_host: antigravity."""
         stops = '\n'.join(f'  {name}: auto' for name, _ in constants.USER_STOPS)
         write_text(self.home / 'profile.md', f'---\ndefault_host: antigravity\nuser_stops:\n{stops}\n---\n')
         stdout = json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': RUN_SESSION})

@@ -631,10 +631,11 @@ def load_replay(config):
     tickets = tuple(ready_ticket(config, path, copied) for path in input_paths) if given == ['tickets'] else ()
     stories = ()
     if given == ['stories']:
-        names = [paths.expand(path).name for path in input_paths]
-        for path in input_paths:
-            if not paths.expand(path).is_file():
-                raise RecordError(f'{config}: stories: no stories file at {paths.expand(path)}')
+        expanded = [paths.expand(path) for path in input_paths]
+        names = [path.name for path in expanded]
+        for path in expanded:
+            if not path.is_file():
+                raise refused('stories', f'names no file: {path}')
         if len(set(names)) != len(names):
             raise refused('stories', 'names two files alike; each file name is copied once')
         if conduct.SEAMS_FILE in names:

@@ -136,7 +136,7 @@ REPLAY_REVIEW_FILE = 'replay-review-{arm}-{run}.txt'   # a review answer parse_f
 REPLAY_RESULT_SUFFIX = '-result'     # the folder beside the scratch folder (its name plus this) for the result worktree
 REVIEW_PROMPT = ('Run anomaly:review in cumulative mode on {start}...{result} of this repository, last review: yes. '
                  'Change no file. Print each finding as one line of the shape ' + SHAPE + '.')
-REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof',
+REPLAY_DROPPED_LINES = ('Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof',
                         'Result')   # the ticket lines a replay copy leaves out
 # the `<number>-*.md` shape ticket.find_blocker globs
 REPLAY_TICKET_FILE = re.compile(rf'([0-9]{{{TICKET_NUMBER_DIGITS}}})-.*\.md')

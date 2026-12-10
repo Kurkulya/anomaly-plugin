@@ -325,7 +325,7 @@ def saved_row(call_id, payload, stage, options, entry):
     try:
         return records.work_unit_record(*names, data.get('date'), started=data.get('started'), ended=data.get('ended'),
                                         doc_bytes=data.get('doc_bytes'), ticket=data.get('ticket'),
-                                        mode=data.get('mode'), call=call_id)
+                                        mode=data.get('mode'), lenses=data.get('lenses'), call=call_id)
     except RecordError:
         return None
 
@@ -375,7 +375,8 @@ def build_row(call_id, stage, options, entry):
     try:
         return records.work_unit_record(feature, stage, session, times[0], ended=times[1],
                                         ticket=text_option(options, 'ticket'),
-                                        mode=text_option(options, 'mode'), call=call_id)
+                                        mode=text_option(options, 'mode'), lenses=text_option(options, 'lenses'),
+                                        call=call_id)
     except RecordError:
         return None
 

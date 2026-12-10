@@ -3,7 +3,7 @@
   worklog start K S [--ticket NN]                    stamp the start of stage S on work unit K; print the stage's addenda
   worklog name K S [--ticket NN]                     print the session name of stage S, starting at ticket NN when given; writes nothing
   worklog add --feature K --stage S --session ID     write the line when the stage ends
-              [--docs FOLDER] [--ticket NN] [--mode M]
+              [--docs FOLDER] [--ticket NN] [--mode M] [--lenses L]
 
 `add` appends {feature, stage, session, date, ended} to `work-units.jsonl` in home. The feature is
 the work-unit key (the feature folder name, or the ad-hoc ticket's file name without `.md` on the
@@ -38,6 +38,9 @@ The measurement fields only add to that line, and no key of an earlier line is r
              (constants.WORKLOG_TICKET_STAGES). On `review` one line is one review round.
   mode       on stage `review` only, with `--mode M` (one of constants.REVIEW_MODES, the modes of the
              review skill).
+  lenses     with `--lenses L` (`review close` passes it when a `reviewers.<lens>` line names an agent):
+             `<lens>=<agent>` pairs joined by `,`, such as `code=org-code,security=org-sec`; absent
+             otherwise.
 
 Matching rule: a start and an `add` belong together when their feature, stage and ticket are equal; a
 start with `--ticket` is read only by an `add` with the same `--ticket`, and a start without one only
@@ -87,6 +90,8 @@ def register(commands, common):
                                       'with the same --ticket')
     add.add_argument('--mode', help=f'stage {WORKLOG_REVIEW_STAGE} only: the review mode, one of '
                                     f'{", ".join(REVIEW_MODES)}')
+    add.add_argument('--lenses', help='the agent of each swapped review lens, <lens>=<agent> pairs joined by `,` '
+                                      '(`review close` passes it)')
     add.set_defaults(handler=run_add)
     start = actions.add_parser('start', parents=[common],
                                help='stamp the start time of a stage (CLI clock) for the next `add` of the same '
@@ -225,7 +230,7 @@ def run_add(args, environ):
     ended = now_text(args)
     record = records.work_unit_record(args.feature, args.stage, session, args.today.isoformat(),
                                       started=started, ended=ended, doc_bytes=bytes_total,
-                                      ticket=args.ticket, mode=args.mode)
+                                      ticket=args.ticket, mode=args.mode, lenses=args.lenses)
     try:
         denied.require_writable([records.work_units_path(home)])   # before the marker: a denied home leaves no marker
     except OSError as error:

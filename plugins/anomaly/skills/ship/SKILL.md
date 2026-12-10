@@ -70,7 +70,8 @@ Customers retype the same bread order each week and want one tap to repeat it.
 
 ## Tested
 
-- Over the merged tickets: full suites 1, type-checks 1, reviewer passes 2, High 0
+- Over the merged tickets: full suites 0, type-checks 1, reviewer passes 2, High 0
+- Full verify at the finish: passed on <sha>
 - Docs gate: clean
 - no CI ran
 

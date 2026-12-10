@@ -19,7 +19,7 @@ ADR-0007 gave every port one fixed mode, and `reviewers` the mode "add" (`docs/a
 - A lens adapter runs on its lens's model role (`review_code`, `review_security`); its brief states the finding line shape; a code lens adapter gets the brief content of `anomaly:code` and a line saying the lens owns those checks.
 - `ports` prints `port reviewers.<lens> = <agent> [profile]` (`[override]` from the override file); the base line keeps the core reviewers no lens line replaces, then the entries with no lens name.
 - The override file's `reviewers` value still replaces the profile's whole value (ADR-0027).
-- A lens adapter is counted under its lens name in `review close --item` and `lens tally`; `weighted tokens without security` subtracts the tokens of the agent that holds the security lens.
+- A lens adapter is counted under its lens name in `review close --item` and `lens tally`; `weighted tokens without security` subtracts the tokens of `anomaly:security` and of the agent that holds the security lens, both when they differ; ports that cannot be read stop that metric.
 - A profile with no lens line resolves, reviews and counts as before: a plain change under ADR-0043.
 
 ## Why

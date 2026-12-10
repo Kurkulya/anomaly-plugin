@@ -163,6 +163,12 @@ class PreMergeTest(CheckTestCase):
         code, out, err = self.check()
         self.assertEqual((code, err), (0, ''), out)
 
+    def test_verified_on_the_head_passes_when_green_is_stale(self):
+        self.record(verified=self.code)
+        self.ticket_cmd('green', self.red)
+        code, out, err = self.check()
+        self.assertEqual((code, err), (0, ''), out)
+
     def test_neither_green_nor_verified_fails_and_names_both_lines(self):
         """AC-5."""
         self.record(verified=None)

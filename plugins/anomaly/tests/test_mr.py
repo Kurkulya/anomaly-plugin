@@ -504,7 +504,7 @@ class BodyTest(UnitCase):
         self.assertEqual(tested[counts[0] + 1], line, tested)
 
     def test_a_draft_does_not_read_mr_md(self):
-        """AC-16 (D-23): a draft shows no Tested section, so an unreadable mr.md does not fail it."""
+        """A draft shows no Tested section, so an unreadable mr.md does not fail it."""
         folder = self.unit()
         (folder / 'mr.md').write_bytes(b'\xff\xfe\x00')
         self.make(folder, '--draft')

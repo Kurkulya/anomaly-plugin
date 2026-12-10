@@ -16,9 +16,11 @@ Sources: `profile`, `core default + profile`, `override` and `core default + ove
 
 A value that is absent, blank or a template placeholder (profile.is_set) leaves its
 port on the next value in precedence order, at last the core default: an adapter is never guessed.
-Each port has one fixed mode (constants.PORTS):
+Each port has one fixed mode (constants.PORTS), except that `reviewers` also takes lens lines (ADR-0089):
 - replace: the adapter value replaces the core default.
-- add: the value's names (profile.list_names) are listed after the core default's.
+- add: the value's names (profile.list_names) are listed after the core default's. In `reviewers`, a
+  `<lens>: <agent>` line (constants.NAMEABLE_LENSES) prints as its own `reviewers.<lens>` line and drops that lens's
+  core reviewer from the base line; a wrong lens line is a problem.
 - extend: the value's source is listed after the core default (the repo's own docs).
 A per-stack port reads one `stack: adapter` line per stack (frontmatter.nested: a space after the
 colon, so an id such as `pack:agent` is not read as a stack; a repeated stack keeps its last
@@ -49,7 +51,7 @@ from pathlib import Path
 
 from . import frontmatter, gitrepo, hosts, paths, profile, repolayer
 from .constants import (ADD, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
-                        MR_LINES_KEY, OVERRIDE_NONE, PER_STACK_PORTS, PORTS, REPLACE,
+                        MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY,
                         USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
@@ -340,7 +342,17 @@ def resolve_ports(values, origins=None):
             lines += [combined(name, mode, default, (adapter,), stack, origins.get((key, stack)))
                       for stack, adapter in stacks.items()]
             continue
-        adapters = list_names(value) if mode == ADD else ((one_line(value),) if is_set(value) else ())
+        if key == REVIEWERS_KEY:
+            lenses, adapters, found = reviewer_lines(value, origin or profile.PROFILE_FILE)
+            problems += found
+            if lenses:
+                kept = tuple(core for core in default if core not in (NAMEABLE_LENSES[lens] for lens in lenses))
+                lines.append(combined(name, mode, kept, adapters, origin=origin) if adapters
+                             else Port(name, mode, kept, CORE))
+                lines += [combined(name, REPLACE, default, (agent,), lens, origin) for lens, agent in lenses.items()]
+                continue
+        else:
+            adapters = list_names(value) if mode == ADD else ((one_line(value),) if is_set(value) else ())
         lines.append(combined(name, mode, default, adapters, origin=origin) if adapters
                      else Port(name, mode, default, CORE))
     return tuple(lines), tuple(problems)
@@ -358,6 +370,36 @@ def stack_lines(value):
     named, other = frontmatter.nested(value)
     stacks = {stack: one_line(adapter) for stack, adapter in named.items() if is_set(adapter)}
     return tuple(one_line(line) for line in other if is_set(line)), stacks
+
+
+def reviewer_lines(value, where):
+    """({lens: agent}, entries, problems) of a `reviewers` value. A `<lens>: <agent>` line names the agent of a lens in
+    NAMEABLE_LENSES; every other name is an entry (list_names). The lines are read before `frontmatter.nested`, which
+    keeps only the last value of a name. A bulleted lens line, a lens line with more than one agent, a name that is
+    not a nameable lens and a lens named twice are problems naming `where` (the file the value came from)."""
+    lenses, problems, named = {}, [], False
+    rest = []
+    allowed = ', '.join(NAMEABLE_LENSES)
+    for raw in value.splitlines():
+        line = raw.strip()
+        bare = line.removeprefix('- ').strip()
+        match = frontmatter.NAMED_LINE.fullmatch(bare)
+        if match is None or not is_set(match[2] or ''):
+            rest.append(line)
+            continue
+        named = True
+        lens, agent = match[1], match[2].strip()
+        if bare != line:
+            problems.append(f'{where} key {REVIEWERS_KEY}: line {line!r} is bulleted; write a lens line as `<lens>: <agent>`')
+        elif lens not in NAMEABLE_LENSES:
+            problems.append(f'{where} key {REVIEWERS_KEY}: {lens!r} is not a lens that can be named ({allowed})')
+        elif ',' in agent:
+            problems.append(f'{where} key {REVIEWERS_KEY}: line {line!r} names more than one agent for the {lens} lens')
+        elif lens in lenses:
+            problems.append(f'{where} key {REVIEWERS_KEY}: the {lens} lens is named twice')
+        else:
+            lenses[lens] = agent
+    return lenses, list_names('\n'.join(rest)) if named else list_names(value), tuple(problems)
 
 
 def resolve_models(values, origins=None, host=None):

@@ -300,8 +300,9 @@ KEY_CARDS = {
         'The build and review skills.', PORT_DEFAULTS['conventions'],
         format='one `stack: path` per line; a save replaces every line'),
     'reviewers': KeyCard(
-        'the reviewers added to the plugin ones',
-        'Agents that review a change beside the three reviewers of the plugin.',
+        'the reviewers added to the plugin ones, or put in place of one',
+        'Agents that review a change beside the three reviewers of the plugin. A `<lens>: <agent>` line, with the lens '
+        '`code` or `security`, makes that agent replace the plugin reviewer of the lens. A name with no lens is added.',
         'The review skill.', PORT_DEFAULTS['reviewers'], format=BY_NAMES),
     'gather': KeyCard(
         'the context skills added to reading the repo',

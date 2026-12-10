@@ -493,6 +493,20 @@ class BodyTest(UnitCase):
         assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
         self.assertFalse((folder / 'mr-body.md').exists())
 
+    def test_a_held_file_that_is_a_symbolic_link_is_refused_and_writes_no_body(self):
+        """D-39: a held finding's text reaches the body, so `mr body` refuses a linked held.md."""
+        folder = self.unit()
+        outside = self.root / 'outside.md'
+        write_text(outside, '- 01 · Low · held · a.py:1 — elsewhere — fix: none\n')
+        try:
+            os.symlink(outside, folder / held.HELD_FILE)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.run_body(folder)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('held.md is a symlink, refused', err)
+        self.assertFalse((folder / 'mr-body.md').exists())
+
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):
         """AC-36: only a line that starts as an attribution line is dropped."""
         title = 'Show reports generated with the new engine'

@@ -249,7 +249,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
     no section, so it does not read the merges of the branch."""
     from . import held   # held imports mr at module level, so mr imports it here
-    tickets =frontier.load_tickets(frontier.tickets_folder(folder), key_line)
+    tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
     ac_path = frontier.ac_file(folder)

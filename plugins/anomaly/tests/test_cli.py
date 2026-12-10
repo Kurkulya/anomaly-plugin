@@ -2427,6 +2427,27 @@ class BuildStopsTest(unittest.TestCase):
         assert_one_sentence_of_text(self, close, [self.FULL_VERIFY_INPUT, re.escape('--suites 0')],
                                     'Close: no one sentence passes `--suites 0` under `full verify: at finish`')
 
+    def test_finish_step_19_orders_the_steps_of_a_red_finish_run(self):
+        """Lighter-build ticket 07, AC-13, AC-14, AC-15, AC-21, D-9 Amended, D-11 and its Amended line, D-18: what step 19 of
+        FINISH.md does when its full run is red, and the observe candidate the finish names."""
+        finish = (PLUGIN / 'skills' / 'conduct' / 'FINISH.md').read_text(encoding='utf-8')
+        step = next((block for block in rule_sentences(finish.replace('`', '')) if re.match(r'(?i)one full command verify\b', block)), '')
+        with self.subTest(rule='AC-13: a failing test file is re-run alone once; green is a flake for --open, red a real failure'):
+            assert_one_sentence_of_text(self, step, [r're-run', r'\balone\b', r'\bonce\b', r'\bgreen\b', r'\bflake\b', r'--open', r'\bred\b', r'real failure'],
+                                        'FINISH.md step 19: no one sentence re-runs a failing test file alone once, green a flake for --open, red a real failure')
+        with self.subTest(rule='AC-14: a real failure goes to one implementer on the finish fix branch with no search'):
+            assert_one_sentence_of_text(self, step, [r'real failure', r'failure output', r'\bone implementer\b', r'finish fix branch', r'\bno search\b'],
+                                        'FINISH.md step 19: no one sentence gives one implementer the failure output to fix on the finish fix branch with no search')
+        with self.subTest(rule='AC-14: only a run still red after the fix searches the ticket merge commits, halving, and briefs the next fix'):
+            assert_one_sentence_of_text(self, step, [r'still red', r'ticket merge commits', r'integration branch', r'\bhalving\b', r'next fix'],
+                                        'FINISH.md step 19: no one sentence searches the ticket merge commits only when still red, halving the range, and briefs the next fix')
+        with self.subTest(rule='AC-21: after a fix merges, a delta review and a second full verify; mr reviewed and mr verified only after both pass'):
+            assert_one_sentence_of_text(self, step, [r'\bdelta review\b', r'full verify', r'new tip', r'mr reviewed', r'mr verified', r'only after both'],
+                                        'FINISH.md step 19: no one sentence writes mr reviewed and mr verified only after a delta review and a second full verify on the new tip')
+        with self.subTest(rule='AC-15, D-9 Amended: the finish names a red finish run as an observe candidate'):
+            assert_one_sentence_of_text(self, finish, [r'red finish run', r'observe candidate'],
+                                        'FINISH.md: no one sentence names a red finish run as an observe candidate')
+
 
 class FinishFixesTest(unittest.TestCase):
     """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items

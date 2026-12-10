@@ -1,10 +1,12 @@
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from anomaly_loop import constants, permutation, records, trends, verdict
-from tests.fixtures import metrics_row, write_anomaly_with, write_experiment_anomaly, write_metrics_rows
+from tests.fixtures import context, metrics_row, write_anomaly_with, write_text, write_experiment_anomaly, write_metrics_rows
 from tests.test_calibrate import FIX, CalibrateCase, spread
 
 RULE = '; permutation test, ADR-0009'   # every verdict reason ends with the rule that produced it
@@ -59,6 +61,16 @@ class RegistryTest(unittest.TestCase):
                 metrics_row('s3', '2026-10-01', weighted=800.0)]
         found = verdict.resolve_metric('weighted tokens without security').read(None, None, rows, None)
         self.assertEqual((found.values, found.value), ((700.0, 900.0, 800.0), 800.0))
+
+    def test_weighted_tokens_without_security_leave_out_the_agent_that_holds_the_security_lens_in_the_contexts_home(self):
+        """AC-16 (ticket 02 of lens-adapters): a `reviewers.security` line names the agent whose entry is subtracted."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve() / 'home'
+            write_text(home / 'profile.md', '---\nreviewers:\n  security: org-sec\n---\n')
+            rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
+                'anomaly:security': {'weighted': 300.0}, 'org-sec': {'weighted': 150.0}})]
+            found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
+        self.assertEqual(found.values, (850.0,))
 
     def test_weighted_tokens_without_security_treats_none_agent_table_or_bucket_as_unobserved(self):
         rows = [

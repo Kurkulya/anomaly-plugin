@@ -25,7 +25,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import mr
+from anomaly_loop import held, mr
 from anomaly_loop.files import RecordError
 from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -389,6 +389,21 @@ class BodyTest(UnitCase):
                          [f'- {OPEN_ITEM} (ticket 01)', '- first finish leftover (finish)',
                           '- second finish leftover (finish)'], body)
 
+    def test_a_held_line_that_ends_open_or_has_no_ending_is_a_held_line_of_still_open_and_a_fixed_or_dropped_one_is_not(self):
+        """AC-19, D-22, D-33: the problem of each listed line, with the ticket number of the line."""
+        folder = self.unit()
+        head = '- 01 · Low · tests · src/a.py:{n} — {problem} — fix: tidy it'
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            head.format(n=1, problem='held open one') + ' · open: later',
+            head.format(n=2, problem='held no ending one'),
+            head.format(n=3, problem='held fixed one') + ' · fixed abc1234',
+            head.format(n=4, problem='held dropped one') + ' · dropped: not worth it', '']))
+        _, body = self.body_of(folder)
+        still_open = sections(body)['still open']
+        self.assertIn('- held open one (held, ticket 01)', still_open, body)
+        self.assertIn('- held no ending one (held, ticket 01)', still_open, body)
+        self.assertFalse([line for line in still_open if 'held fixed one' in line or 'held dropped one' in line], body)
+
     def test_a_finish_open_item_alone_makes_the_still_open_section(self):
         """AC-7: every ticket says `Open: none`, so the finish item is the only line."""
         folder = self.unit(open_items=('none', 'none'), breaking=())
@@ -476,6 +491,20 @@ class BodyTest(UnitCase):
                          'finish.md is a hard link, refused')
         self.assertEqual(path.read_bytes(), before)
         assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
+        self.assertFalse((folder / 'mr-body.md').exists())
+
+    def test_a_held_file_that_is_a_symbolic_link_is_refused_and_writes_no_body(self):
+        """D-39: a held finding's text reaches the body, so `mr body` refuses a linked held.md."""
+        folder = self.unit()
+        outside = self.root / 'outside.md'
+        write_text(outside, '- 01 · Low · held · a.py:1 — elsewhere — fix: none\n')
+        try:
+            os.symlink(outside, folder / held.HELD_FILE)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.run_body(folder)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('held.md is a symlink, refused', err)
         self.assertFalse((folder / 'mr-body.md').exists())
 
     def test_a_title_that_only_mentions_attribution_words_stays_in_what_changed(self):

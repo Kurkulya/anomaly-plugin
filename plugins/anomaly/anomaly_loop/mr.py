@@ -18,7 +18,7 @@ at a word so the title is under 70 characters.
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
-marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
+marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
@@ -248,6 +248,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
     no section, so it does not read the merges of the branch."""
+    from . import held   # held imports mr at module level, so mr imports it here
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')
@@ -275,13 +276,18 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     finish_path = folder / FINISH_FILE
     files.check_single_link(finish_path, 'mr body')
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    held_path = folder / held.HELD_FILE
+    files.check_single_link(held_path, 'mr body')
+    held_lines = ticket.split_lines(ticket.read_text(held_path, 'held file')) if held_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(review_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
-                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
+                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]
+                       + [f'- {fact} (held, ticket {number})' for number, problem in held.open_findings(held_lines)
+                          if (fact := plain(problem))]),
         ('Breaking changes', [f'- {fact}' for fact in [
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),

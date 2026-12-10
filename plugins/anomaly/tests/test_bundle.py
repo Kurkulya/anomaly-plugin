@@ -105,6 +105,17 @@ class BuildVerifyTest(BundleCase):
         self.assertIn(f'\nVerified: {self.second}\n', self.read_ticket())
         self.assertIn('no CI gate', out)
 
+    def test_with_green_runs_ticket_green_then_ci_log(self):
+        """AC-3: `--green` writes the `Green:` line in place of `Verified:`."""
+        path = self.write_ticket()
+        code, out, err = run_cli('build', 'verify', path, self.second, '--integration', self.second, '--green',
+                                 *self.options())
+        self.assertEqual((code, err), (0, ''), out)
+        text = self.read_ticket()
+        self.assertIn(f'\nGreen: {self.second}\n', text)
+        self.assertNotIn('Verified:', text)
+        self.assertIn('no CI gate', out)
+
 
 class BuildCloseTest(BundleCase):
     def close(self, *extra):

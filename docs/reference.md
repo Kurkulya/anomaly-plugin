@@ -1594,6 +1594,7 @@ anomaly ticket open       <ticket> <items>
 anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
 anomaly ticket verified   <ticket> <sha> [--repo <dir>]
+anomaly ticket green      <ticket> <sha> [--repo <dir>]
 anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 anomaly ticket red        <ticket> --changed <reason>
 anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
@@ -3399,7 +3400,7 @@ its name.
 - `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
-- `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key

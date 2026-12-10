@@ -124,8 +124,8 @@ class ProgressTest(ProgressCase):
         self.assertEqual((delta['title'], delta['status'], delta['blocked_by']), ('A ticket', 'ready-for-agent', ['02']))
         self.assertEqual(self.ticket_of(report, '01-alpha')['blocked_by'], [])
 
-    def test_red_reviewed_and_verified_are_true_exactly_when_the_ticket_holds_the_line_with_a_value(self):
-        """AC-5: 01 holds all three, 02 only Reviewed, 03 only Verified, 04 only Red, 05 none, 06 the three lines with
+    def test_red_reviewed_verified_and_green_are_true_exactly_when_the_ticket_holds_the_line_with_a_value(self):
+        """AC-5: 01 holds all four, 02 only Reviewed, 03 only Verified, 04 only Red, 05 none, 06 the four lines with
         no value (false). AC-17: `green` follows the same rule for the `Green:` line, apart from `verified`: 01 holds
         Green and Verified, 03 only Verified (green false), 07 only Green (verified false), 06 an empty Green."""
         self.write_files()

@@ -72,14 +72,14 @@ class RegistryTest(unittest.TestCase):
             found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
         self.assertEqual(found.values, (550.0,))
 
-    def test_weighted_tokens_without_security_still_return_when_the_ports_cannot_be_resolved(self):
-        """The core security reviewer is the fallback when ports.resolve raises, as addenda.print_addenda does."""
+    def test_weighted_tokens_without_security_stop_when_the_ports_cannot_be_resolved(self):
+        """An unreadable ports error from ports.resolve is not caught: it stops the metric, with no guessed agent."""
         rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
             'anomaly:security': {'weighted': 300.0}, 'org-sec': {'weighted': 150.0}})]
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verdict.ports, 'resolve', side_effect=OSError('unreadable')):
-            found = verdict.resolve_metric('weighted tokens without security').read(
-                context(Path(tmp).resolve() / 'home'), None, rows, None)
-        self.assertEqual(found.values, (700.0,))
+            with self.assertRaises(OSError):
+                verdict.resolve_metric('weighted tokens without security').read(
+                    context(Path(tmp).resolve() / 'home'), None, rows, None)
 
     def test_weighted_tokens_without_security_leave_out_the_core_security_reviewer_when_the_reviewers_block_has_no_security_line(self):
         """AC-16, second half: a `reviewers:` block with no `security:` line subtracts the `anomaly:security` entry."""

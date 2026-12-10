@@ -83,7 +83,7 @@ class HeldAddTest(HeldCase):
                 self.assertFalse(self.held_file.exists())
 
     def test_a_line_that_ends_in_an_ending_is_refused_naming_it_and_writes_nothing(self):
-        """AC-13: `held close` would refuse that line."""
+        """AC-8, and the Amended decision line (Q3): `held close` would refuse that line."""
         for ending in ('open: later', 'dropped: not worth it', 'fixed abc1234'):
             with self.subTest(ending=ending):
                 assert_cli_error(self, self.add(fix=f'x · {ending}'), ending)
@@ -99,7 +99,7 @@ class HeldAddTest(HeldCase):
 
     def test_a_folder_that_is_no_work_unit_is_refused_naming_it_and_writes_nothing(self):
         """AC-8."""
-        assert_cli_error(self, self.add(target=self.plain), str(self.plain))
+        assert_cli_error(self, self.add(target=self.plain), 'anomaly: held add: ', str(self.plain))
         self.assertFalse((self.plain / 'held.md').exists())
 
     def test_a_held_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
@@ -179,13 +179,14 @@ class HeldCloseTest(HeldCase):
     def test_a_folder_that_is_no_work_unit_is_refused_naming_it(self):
         """AC-13."""
         write_text(self.plain / 'held.md', LINE + '\n')
-        assert_cli_error(self, run_cli('held', 'close', str(self.plain), '1', '--fixed', 'abc1234'), str(self.plain))
+        assert_cli_error(self, run_cli('held', 'close', str(self.plain), '1', '--fixed', 'abc1234'),
+                         'anomaly: held close: ', str(self.plain))
         self.assertEqual((self.plain / 'held.md').read_text(encoding='utf-8'), LINE + '\n')
 
     def test_a_reason_with_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
         """AC-13 (D-39)."""
         before = self.held_file.read_bytes()
-        for option in ('--dropped', '--open'):
+        for option in ('--fixed', '--dropped', '--open'):
             with self.subTest(option=option):
                 assert_cli_error(self, self.close(1, option, PRIVACY_PROBLEMS[0]), option)
                 self.assertEqual(self.held_file.read_bytes(), before)

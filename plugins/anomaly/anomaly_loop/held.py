@@ -39,8 +39,10 @@ def register(commands, common):
 def require_folder(target, command):
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
-    if not mr.locate(target).unit:
-        raise RecordError(f'{command}: {target} is not a work-unit folder')
+    try:
+        mr.locate(target)
+    except RecordError as error:
+        raise RecordError(f'{command}: {error}') from None
     return Path(target) / HELD_FILE
 
 
@@ -74,6 +76,7 @@ def run_close(args, environ):
     path = require_folder(args.target, 'held close')
     if args.fixed is not None:
         text = f' · fixed {records.require_one_line("held close: --fixed", args.fixed)}'
+        privacy.check_text('held close', '--fixed', args.fixed)
     elif args.dropped is not None:
         text = f' · dropped: {records.require_one_line("held close: --dropped", args.dropped)}'
         privacy.check_text('held close', '--dropped', args.dropped)

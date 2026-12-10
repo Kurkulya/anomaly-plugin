@@ -151,7 +151,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `plugin_repo` | optional: the plugin's folder inside its git checkout, for example `<checkout>/plugins/anomaly` (a leading `~` is expanded). Used only when the installed plugin is a git-ignored copy and so has no repository of its own; a real checkout of the plugin uses its own folder and repository. With neither, the checks that need the plugin repository are skipped and one notice line says so |
 | `test_writers` | optional port: the agent that writes acceptance tests, per stack (one `stack: agent` per indented line, with a space after the colon) |
 | `conventions` | optional port: an environment conventions source per stack, read after the repo's own docs (one `stack: source` per indented line, with a space after the colon) |
-| `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list; a `<lens>: <agent>` line (the lens is `code` or `security`, `constants.NAMEABLE_LENSES`) names the agent that runs in place of that lens's core reviewer (see Ports and the repo layer) |
+| `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list; a `<lens>: <agent>` line (the lens is `code` or `security`, `NAMEABLE_LENSES` in `plugins/anomaly/anomaly_loop/constants.py`) names the agent that runs in place of that lens's core reviewer (see Ports and the repo layer) |
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
@@ -210,9 +210,8 @@ Both print nothing else. The code is `plugins/anomaly/anomaly_loop/profile_set.p
 ## Ports and the repo layer
 
 The pipeline reads environment values only through **ports**, never from its own text
-([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode, except that
-`reviewers` also takes lens lines ([ADR-0089](adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md)),
-and a **core default** that works with an empty profile. An **adapter** is the value of a port key in
+([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a **core default** that works with an empty profile;
+`reviewers` also takes lens lines ([ADR-0089](adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md)). An **adapter** is the value of a port key in
 the profile or in the repository's override file ([ADR-0027](adr/0027-repo-override-file-sets-port-adapters.md)):
 a set override value wins over the profile, which wins over the core default. A value that is
 absent, blank or still a `<placeholder>` leaves the port on the next of these, and the command
@@ -245,10 +244,13 @@ line, the lens being `code` or `security`, prints as its own line `port reviewer
 (`[override]` from the override file), the shape a per-stack port prints, and that lens's core reviewer
 leaves the base line `port reviewers = …`, which keeps the core reviewers no lens line replaces, then the
 entries with no lens name. The agent runs in place of its lens's core reviewer in ticket, delta and
-cumulative mode; in combined mode the core `anomaly:code` runs alone and never a code lens adapter. A lens
-adapter is counted under its lens name in `lens tally` (see lens tally). A wrong lens line is a problem
-naming its file (`reviewer_lines` in `plugins/anomaly/anomaly_loop/ports.py`). The review skill (`plugins/anomaly/skills/review/SKILL.md`) owns the dispatch rules
-and its `BRIEFS.md` the brief a lens adapter gets. A per-stack port reads one
+cumulative mode; in combined mode the code lens is always the core `anomaly:code`, never a code lens
+adapter; a security lens adapter still joins on a `risk` match. A lens adapter is counted under its lens
+name in `lens tally` (see lens tally). A wrong lens line (bulleted, a lens other than `code` or
+`security`, two agents, a lens named twice, or a lens line inside a list) stops `ports` with one
+`anomaly:` line naming the key and its file (`reviewer_lines` in
+`plugins/anomaly/anomaly_loop/ports.py`). The review skill (`plugins/anomaly/skills/review/SKILL.md`)
+owns the dispatch rules and its `BRIEFS.md` the brief a lens adapter gets. A per-stack port reads one
 `stack: value` line per stack, with a space after the colon (so an id such as `pack:agent` is not
 read as a stack); a stack named twice keeps its last value. A line without a stack, or a value
 written on the key line itself (`implementers: some-agent`), is the adapter of the port's line
@@ -340,7 +342,9 @@ A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`
 `issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
 `adr_folder`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
-lists the core default and only this value). The value `none`, in any case, here and in `profile.md` (see Profile),
+lists the core default and only this value; in `reviewers` with a lens line, the base line drops the
+replaced core reviewer, a value of only lens lines keeps the base line's `core default` source, and each lens
+line prints `[override]`). The value `none`, in any case, here and in `profile.md` (see Profile),
 puts the port on its core default; in this file the source is `override` (`ci: none` turns off a profile's CI
 gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions`,
 `models` (`models.<host>:`) and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
@@ -373,7 +377,7 @@ adds its own data-access globs through `risk_patterns`. `cumulative` mode runs t
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
-has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
+has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`, a lens adapter as `port reviewers.<lens>`),
 `repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows

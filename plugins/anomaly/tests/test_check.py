@@ -1209,7 +1209,7 @@ class CheckSliceTest(unittest.TestCase):
         """AC-23 and the Amended line of 2026-12-10: zero covered ACs is not all docs."""
         write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-1:', '- AC-1 [docs]:')
                    .replace('- AC-2:', '- AC-2 [look]:'))
-        for case, ticket in (('human', dict(status='ready-for-human (needs a key)', covers='AC-1, AC-2')),
+        for case, ticket in (('human', dict(status='ready-for-human (needs a key)', covers='AC-1, AC-2, AC-3')),
                              ('docs and look', dict(covers='AC-1, AC-2'))):
             for size in (None, '~20 lines', 'big'):
                 with self.subTest(case=case, size=size):

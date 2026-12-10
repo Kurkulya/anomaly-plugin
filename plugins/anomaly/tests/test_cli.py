@@ -860,9 +860,9 @@ class CliTest(unittest.TestCase):
         is read the same way)."""
         inside = str(self.home / 'data')
         assert_cli_error(self, run_cli('measure', '--home', str(self.home), '--data', inside,
-                                       '--projects', str(self.projects)), 'home')
+                                       '--projects', str(self.projects)), 'is inside home')
         assert_cli_error(self, run_cli('measure', '--home', str(self.home), '--projects', str(self.projects),
-                                       environ={'ANOMALY_DATA': inside}), 'home')
+                                       environ={'ANOMALY_DATA': inside}), 'is inside home')
         self.assertFalse(self.home.exists())
 
     def test_measure_prints_no_addendum_not_even_the_calibrate_one(self):

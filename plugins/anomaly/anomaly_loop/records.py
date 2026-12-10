@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import frontmatter, paths
 from .constants import (ACTIVE_STATUSES, ANOMALIES_DIR, CATEGORIES, EFFORTS, EXPERIMENT_RESULTS,
-                        FIXED_BY_SEPARATOR, IMPACT_RANGE, KINDS, LENSES_FILE, REVIEW_MODES, SESSION_KINDS,
+                        FIXED_BY_SEPARATOR, IMPACT_RANGE, KINDS, LENSES_FILE, NAMEABLE_LENSES, REVIEW_MODES, SESSION_KINDS,
                         SESSION_KINDS_FILE, SIGHTING_SEPARATOR, STATUSES, TICKET_NUMBER_DIGITS, TICKET_TIME_FORMAT,
                         WORK_UNITS_FILE)
 from .files import RecordError, append_line, load_lines, read_input, write_lines
@@ -575,6 +575,17 @@ def check_review_mode(mode):
         raise RecordError(f'a work-unit mode is one of {", ".join(REVIEW_MODES)}, got: {mode!r}')
 
 
+def check_lenses(lenses):
+    """Refuse a work-unit lenses value that is not `<lens>=<agent>` pairs joined by `,`, each lens one of
+    NAMEABLE_LENSES, in that order, each lens once, each agent one word."""
+    pairs = [pair.partition('=') for pair in lenses.split(',')] if isinstance(lenses, str) else []
+    names = [lens for lens, _, _ in pairs]
+    if (not pairs or any(lens not in NAMEABLE_LENSES or not agent or agent.split() != [agent] for lens, _, agent in pairs)
+            or names != [lens for lens in NAMEABLE_LENSES if lens in names]):
+        raise RecordError(f'a work-unit lenses is <lens>=<agent> pairs joined by `,` in the order '
+                          f'{", ".join(NAMEABLE_LENSES)}, got: {lenses!r}')
+
+
 def is_ticket_time(value):
     """True for a time in the form a Metrics: line uses (TICKET_TIME_FORMAT)."""
     try:
@@ -585,10 +596,11 @@ def is_ticket_time(value):
 
 
 def work_unit_record(feature, stage, session, day, *, started=None, ended=None, doc_bytes=None, ticket=None,
-                     mode=None, call=None):
+                     mode=None, lenses=None, call=None):
     """One stage run on a work unit. The names are checked as identifiers by the writer (privacy).
     The measurement fields are additive: a key is written only when its value is given, so a line
-    without them is the line this function made before they existed. `call` is the transcript tool_use id
+    without them is the line this function made before they existed. `lenses` is the agent of each
+    swapped review lens, like `security=org-sec`. `call` is the transcript tool_use id
     that `backfill` rebuilt the line from (ADR-0061)."""
     if not feature or not stage or not session or not is_date(day):
         raise RecordError('a work-unit line needs a feature, a stage, a session and a date')
@@ -608,6 +620,9 @@ def work_unit_record(feature, stage, session, day, *, started=None, ended=None, 
     if mode is not None:
         check_review_mode(mode)
         record['mode'] = mode
+    if lenses is not None:
+        check_lenses(lenses)
+        record['lenses'] = lenses
     if call is not None:
         record['call'] = call
     return record

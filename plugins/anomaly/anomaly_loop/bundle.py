@@ -11,7 +11,7 @@ positional values after `--`, so a value that starts with `-` survives.
 import argparse
 import sys
 
-from . import cli, constants, gitrepo, lens, privacy, records, worklog
+from . import cli, constants, gitrepo, lens, paths, ports, privacy, records, worklog
 
 RESULT_OPTIONS = (('--branch', 'branch'), ('--merge', 'merge'), ('--open', 'open'), ('--suites', 'suites'),
                   ('--type-checks', 'type_checks'), ('--reviewer-passes', 'reviewer_passes'), ('--high', 'high'),
@@ -217,6 +217,14 @@ def run_review_start(args, environ):
     return run_steps(args, environ, 'review start', steps)
 
 
+def swapped_lenses(resolution):
+    """The `lenses` value of the review row: `<lens>=<agent>` of each `reviewers.<lens>` line that `ports` prints
+    (a Port with a lens as its stack), in constants.NAMEABLE_LENSES order, joined by `,`; '' when there is none."""
+    agents = {port.stack: port.value for port in resolution.ports
+              if port.name == constants.REVIEWERS_KEY and port.stack in constants.NAMEABLE_LENSES}
+    return ','.join(f'{name}={agents[name]}' for name in constants.NAMEABLE_LENSES if name in agents)
+
+
 def run_review_close(args, environ):
     session = records.require_session('review close', args.session, environ)
     if args.item:
@@ -230,6 +238,9 @@ def run_review_close(args, environ):
         lens.severity_by_lens('review close', [lens.item_option(item) for item in args.item or ()],
                               [lens.severity_option(text) for text in args.severity])
     review = lens.review_mark(args.feature, args.ticket_number, args.mode, args.of)
+    lenses = swapped_lenses(ports.resolve(paths.resolve_home(args.home, environ),
+                                          gitrepo.repo_for(args.repo, outside_git=True), host=args.host,
+                                          environ=environ))
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed
@@ -237,7 +248,8 @@ def run_review_close(args, environ):
                           [ticket, head]))
     steps.append(step(args, 'worklog add', ['worklog', 'add'],
                       [f'--feature={args.feature}', '--stage=review', f'--session={session}',
-                       *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')])]))
+                       *passed(args, [('--mode', 'mode'), ('--ticket', 'ticket_number')]),
+                       *([f'--lenses={lenses}'] if lenses else [])]))
     if args.item:
         steps.append(step(args, 'lens tally add', ['lens', 'tally', 'add'],
                           [f'--session={session}', *([f'--review={review}'] if review else []),

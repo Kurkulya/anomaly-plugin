@@ -87,6 +87,7 @@ Covers: AC-2, AC-5 | none
 Tests: <levels>
 Key: <key> | no-ticket
 Model: implement | implement_wide
+Size: ~<n> lines | ~<n> lines — <reason>
 Gate: <date or outside step>
 
 What to build: <behaviour, 1-3 sentences>
@@ -103,6 +104,7 @@ Decisions:
 - The key line is the line the `key_line` port names (core `Key:`, shown above). It holds a tracker key or `no-ticket`.
 - `Gate:` only when the ticket was gated. `Restates:` only on a ticket that changes a rule.
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
+- `Size:` is slice's guess of the ticket's changed lines; the reason after the dash is for a ticket outside the band. The band and the count are in [ADR-0092](../../../docs/adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md).
 - `conduct next` reads the file paths of `Touches:` for its parallel pick (`touched_paths` in `anomaly_loop/ticket.py`); a bracketed note is never read for paths, so write each path outside brackets.
 - `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Green:`, `Red:`, `Red-changed:` and `Proof:` are written later by the
   CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n | T-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.

@@ -1070,6 +1070,15 @@ class PlanReviewerTest(unittest.TestCase):
         self.items(self.TICKETS, ['Ordering', 'Invented paths', 'Hidden dependencies between parallel tickets', 'Sizing',
                                   '`Restates:` complete', '`Touches:` complete', 'AC coverage', '`Tests:` level per AC'])
 
+    def test_the_sizing_check_reports_a_ticket_outside_the_band_with_no_reason_as_medium_and_keeps_its_limits(self):
+        """Review-economy ticket 06, AC-24 (D-13 Amended): the band replaces only the "few lines" clause."""
+        text = self.text(self.TICKETS)
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'100 to 400', r'no reason', r'\bMedium\b'],
+                                    'no sentence of the sizing check reports a ticket outside 100 to 400 lines with no reason as Medium')
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem'],
+                                    'the sizing check lost its limits of 5 files and one subsystem')
+        self.assertNotIn('a few lines', text, 'plan-tickets.md still says a few lines is too small')
+
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
         """AC-15: one numbered check item names the `Model:` line, the rule's two triggers, `seams.md` and the
         severity Medium."""
@@ -1473,6 +1482,21 @@ class SliceSkillTest(unittest.TestCase):
 
     def one_sentence(self, patterns, message):
         assert_one_sentence_of_text(self, self.text(), patterns, message)
+
+    def test_slice_aims_each_ticket_at_100_to_400_changed_lines_of_every_file(self):
+        """Review-economy ticket 06, AC-20 (D-10, D-12): the band and what it counts."""
+        self.one_sentence([r'100 to 400', r'changed lines', r'added plus deleted', r'every file'],
+                          'no slice sentence aims a ticket at 100 to 400 changed lines, added plus deleted, of every file')
+
+    def test_slice_merges_a_ticket_under_100_with_a_same_subsystem_neighbour_and_splits_one_over_400(self):
+        """Review-economy ticket 06, AC-20 (D-27)."""
+        self.one_sentence([r'\bmerge', r'under 100', r'neighbour', r'same subsystem', r'\bsplit', r'over 400'],
+                          'no slice sentence merges a ticket under 100 lines with a same-subsystem neighbour and splits one over 400')
+
+    def test_slice_writes_a_size_line_with_a_reason_for_a_ticket_outside_the_band_a_spike_included(self):
+        """Review-economy ticket 06, AC-20 (D-11)."""
+        self.one_sentence([re.escape('Size: ~<n> lines'), r'\breason\b', r'outside the band', r'\bspike\b'],
+                          'no slice sentence writes `Size: ~<n> lines` on each ticket, with a reason outside the band, a spike included')
 
     def test_a_stories_md_unit_found_in_another_repo_gets_its_folder_path_and_a_slice_run_there_then_stops(self):
         """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""

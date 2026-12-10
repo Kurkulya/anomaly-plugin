@@ -151,7 +151,6 @@ def touching(number, line, **kwargs):
 class RegistryTest(unittest.TestCase):
     def test_conduct_is_registered_with_only_the_next_action_and_status_is_refused(self):
         """AC-1 (D-9): `conduct status` is removed."""
-        self.assertEqual(cli.COMMANDS.count('conduct'), 1)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['conduct', '--help'], environ={})

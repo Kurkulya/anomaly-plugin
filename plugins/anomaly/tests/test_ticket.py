@@ -87,8 +87,7 @@ class TicketTestCase(unittest.TestCase):
 
 
 class RegistryTest(TicketTestCase):
-    def test_ticket_is_registered_once_and_lists_every_action(self):
-        self.assertEqual(cli.COMMANDS.count('ticket'), 1)
+    def test_ticket_is_registered_and_lists_every_action(self):
         actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'proof', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):

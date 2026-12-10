@@ -115,6 +115,30 @@ def append_text(path, text, *, no_follow=False, single_link=False):
         f.write(text.encode('utf-8'))
 
 
+def check_single_link(path, command):
+    """Refuse a file that is a symlink or has a second hard link: `command` would read or write a file that may
+    lie outside the folder. The error names the file as `<command>: <name> is a symlink, refused: <path>`."""
+    path = Path(path)
+    if path.is_symlink():
+        raise RecordError(f'{command}: {path.name} is a symlink, refused: {path}')
+    if path.is_file() and os.lstat(path).st_nlink > 1:
+        raise RecordError(f'{command}: {path.name} is a hard link, refused: {path}')
+
+
+def append_single_link(path, text, command):
+    """append_text(single_link=True) with its refusals as the errors of check_single_link: a link made since the
+    check is refused too."""
+    path = Path(path)
+    try:
+        append_text(path, text, single_link=True)
+    except HardLinkError:
+        raise RecordError(f'{command}: {path.name} is a hard link, refused: {path}') from None
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise RecordError(f'{command}: {path.name} is a symlink, refused: {path}') from None
+        raise
+
+
 @contextmanager
 def file_lock(path, wait, stale):
     """Hold the lock file `path` for the block: yields True when this run made it (`O_CREAT|O_EXCL`, with a

@@ -245,7 +245,8 @@ def print_addenda(home, skill):
             line = ports.port(resolution, REVIEWERS_KEY, SECURITY_LENS)
             if SECURITY_LENS in agents and line.stack == SECURITY_LENS:
                 agents.remove(SECURITY_LENS)
-                out.append(f'note: the security addendum is not printed: reviewers.security names {line.values[0]}')
+                if file_block(addendum_path(home, SECURITY_LENS, agent=True), '', recorded):
+                    out.append(f'note: the security addendum is not printed: reviewers.security names {line.values[0]}')
             agents += [agent for name, agent in SKILL_PORT_AGENTS.get(skill, {}).items()
                        if ports.is_core_default(resolution, name)]
     for agent in agents:

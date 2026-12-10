@@ -1075,8 +1075,10 @@ class PlanReviewerTest(unittest.TestCase):
         text = self.text(self.TICKETS)
         assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'100 to 400', r'no reason', r'\bMedium\b'],
                                     'no sentence of the sizing check reports a ticket outside 100 to 400 lines with no reason as Medium')
-        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem'],
-                                    'the sizing check lost its limits of 5 files and one subsystem')
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem', r'\bMedium\b'],
+                                    'the sizing check lost its limits of 5 files and one subsystem, or their Medium severity')
+        assert_one_sentence_of_text(self, self.text(self.AGENT), [r'^Medium:', r'over 5 files', r'more than one subsystem'],
+                                    'the plan agent Medium list lost the 5 file and one subsystem limits')
         self.assertNotIn('a few lines', text, 'plan-tickets.md still says a few lines is too small')
 
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):

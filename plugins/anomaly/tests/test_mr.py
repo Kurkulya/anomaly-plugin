@@ -410,9 +410,11 @@ class BodyTest(UnitCase):
         write_text(folder / held.HELD_FILE, '\n'.join([
             '- 01 · Low · tests · src/a.py:1 — fits the shape — fix: tidy it · open: later',
             '- a hand written held line with no shape',
-            '- another odd line · open: later', '']))
+            '- another odd line · open: later', '- a closed odd line · dropped: gone',
+            '- another closed odd line · fixed abc1234', '']))
         _, body = self.body_of(folder)
         still_open = sections(body)['still open']
+        self.assertFalse([line for line in still_open if 'closed odd line' in line], body)
         self.assertIn('- a hand written held line with no shape (held)', still_open, body)
         self.assertIn('- another odd line (held)', still_open, body)
         self.assertIn('- fits the shape (held, ticket 01)', still_open, body)

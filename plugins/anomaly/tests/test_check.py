@@ -156,6 +156,30 @@ class PreMergeTest(CheckTestCase):
         self.run_fix(lines[0], sha=self.code)
         self.assertEqual(self.check()[0], 0)
 
+    def test_green_on_the_head_passes_without_a_verified_line(self):
+        """AC-4."""
+        self.record(verified=None)
+        self.ticket_cmd('green', self.code)
+        code, out, err = self.check()
+        self.assertEqual((code, err), (0, ''), out)
+
+    def test_neither_green_nor_verified_fails_and_names_both_lines(self):
+        """AC-5."""
+        self.record(verified=None)
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn('Green:', lines[0])
+        self.assertIn('Verified:', lines[0])
+
+    def test_a_green_that_is_not_the_head_fails_and_names_green(self):
+        """AC-6."""
+        self.record(verified=None)
+        self.ticket_cmd('green', self.red)
+        lines = self.problems(self.check())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn('Green:', lines[0])
+        self.assertIn(self.red[:7], lines[0])
+
     def test_a_test_file_edited_after_the_red_commit_fails_and_names_the_file(self):
         head = self.edit_test()
         self.record(reviewed=head, verified=head)
@@ -478,6 +502,17 @@ class PrePushTest(CheckTestCase):
         path = self.adhoc_record()
         code, out, err = self.push_check(path)
         self.assertEqual((code, err), (0, ''), out)
+
+    def test_an_adhoc_ticket_with_green_on_the_head_and_no_verified_fails_and_names_verified(self):
+        """AC-7."""
+        code, out, err = run_cli('ticket', 'adhoc', 'a small task', '--repo', str(self.repo.root),
+                                 '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''), out)
+        path = Path(out.strip())
+        self.record(verified=None, red=False, ticket=path)
+        self.ticket_cmd('green', self.code, ticket=path)
+        lines = self.problems(self.push_check(path))
+        self.assertEqual([line.split(':')[0] for line in lines], ['Verified'], lines)
 
     def test_a_missing_reviewed_or_verified_line_fails_and_names_that_line(self):
         for missing, kept in (('Reviewed', {'reviewed': None}), ('Verified', {'verified': None})):

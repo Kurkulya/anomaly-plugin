@@ -87,7 +87,7 @@ from datetime import timedelta
 from math import ceil
 from statistics import fmean
 
-from . import permutation, ports, records, trends, worklog
+from . import gitrepo, paths, permutation, ports, records, trends, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
                         REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
 from .files import RecordError
@@ -128,7 +128,10 @@ def security_agent(context):
     the context's home, else the core security reviewer (also with no context)."""
     if context is None:
         return SECURITY_REVIEWER
-    line = ports.port(ports.resolve(context.home), REVIEWERS_KEY, SECURITY_LENS)
+    try:
+        line = ports.port(ports.resolve(context.home), REVIEWERS_KEY, SECURITY_LENS)
+    except (RecordError, OSError, gitrepo.GitError, paths.PathError):
+        return SECURITY_REVIEWER
     return line.values[0] if line.stack == SECURITY_LENS else SECURITY_REVIEWER
 
 
@@ -140,8 +143,8 @@ def tokens_without_security(context, anomaly, rows, days):
 
 
 def weighted_without_security(row, agent=SECURITY_REVIEWER):
-    """A row's weighted tokens less the `agent`'s entry in `tokens_by_agent` (keyed by the
-    transcript's attributionAgent; the security reviewer unless security_agent names another); a row without that entry, or without the table, keeps its whole
+    """A row's weighted tokens less the entries of the security reviewer and of `agent` (when it differs) in
+    `tokens_by_agent` (keyed by the transcript's attributionAgent; security_agent names `agent`); a row without those entries, or without the table, keeps its whole
     weighted tokens: measure writes the table on every row, so no entry means no security tokens.
     An explicit `None` capability value stays unobserved (None)."""
     total = trends.weighted_tokens(row)
@@ -150,14 +153,15 @@ def weighted_without_security(row, agent=SECURITY_REVIEWER):
     if 'tokens_by_agent' in row and row['tokens_by_agent'] is None:
         return None
     table = row.get('tokens_by_agent')
-    if isinstance(table, dict) and agent in table:
-        bucket = table[agent]
+    security = 0
+    for held in {SECURITY_REVIEWER, agent}:
+        if not (isinstance(table, dict) and held in table):
+            continue
+        bucket = table[held]
         if bucket is None or (isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None):
             return None
-        security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
-    else:
-        security = None
-    return total - (security or 0)
+        security += (records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None) or 0
+    return total - security
 
 
 def merged_by_session(home):

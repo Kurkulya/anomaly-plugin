@@ -54,6 +54,13 @@ class HeldAddTest(HeldCase):
                 assert_cli_error(self, self.add(severity=severity), severity)
                 self.assertFalse(self.held_file.exists())
 
+    def test_a_ticket_that_is_not_two_digits_is_refused_naming_the_option_and_writes_nothing(self):
+        """AC-8."""
+        for ticket in ('5', '123', 'ab', '0x'):
+            with self.subTest(ticket=ticket):
+                assert_cli_error(self, self.add(ticket=ticket), '--ticket', ticket)
+                self.assertFalse(self.held_file.exists())
+
     def test_a_missing_folder_is_refused_naming_it_and_writes_nothing(self):
         """AC-8."""
         missing = self.root / 'missing'

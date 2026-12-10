@@ -54,6 +54,8 @@ def run_add(args, environ):
     fields = {}
     for option in ('ticket', 'lens', 'at', 'problem', 'fix'):
         fields[option] = records.require_one_line(f'held add: --{option}', getattr(args, option))
+    if not re.fullmatch(r'\d{2}', fields['ticket']):
+        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits')
     for option in fields:
         privacy.check_text('held add', f'--{option}', fields[option])
     line = (f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {fields["at"]} — {fields["problem"]}'

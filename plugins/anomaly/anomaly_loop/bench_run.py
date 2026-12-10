@@ -372,7 +372,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
                    'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
                    'lost': None, 'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
-                   'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
+                   'minutes': bench.whole_run_minutes(run)}
             if not run['capped']:
                 try:
                     check_run(run)

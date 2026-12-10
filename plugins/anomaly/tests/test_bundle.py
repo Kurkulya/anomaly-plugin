@@ -363,6 +363,24 @@ class ReviewCloseTest(BundleCase):
         self.assertNotIn('Reviewed:', self.read_ticket())
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
+    def test_a_swapped_lens_in_the_profile_is_written_as_the_lenses_field_of_the_review_row(self):
+        """AC-1: `security: org-sec` under `reviewers:` gives `lenses: security=org-sec`."""
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  security: org-sec\n---\n')
+        self.write_ticket()
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], row.get('lenses')) for row in rows], [('review', 'security=org-sec')])
+
+    def test_no_lens_line_in_the_profile_writes_no_lenses_field(self):
+        """AC-1 (choice 2): with no lens line the row has no `lenses` field."""
+        write_text(self.home / 'profile.md', '---\nreviewers: team-a\n---\n')
+        self.write_ticket()
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], 'lenses' in row) for row in rows], [('review', False)])
+
 
 class BundleSessionAndHostTest(BundleCase):
     """AC-7, AC-9, D-6: fallback session tokens on start bundles, session env fallback on close bundles,

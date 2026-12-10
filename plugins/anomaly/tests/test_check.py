@@ -675,7 +675,7 @@ class CheckStoriesTest(unittest.TestCase):
         (self.root / '.anomaly' / 'workflow-conduct').mkdir(parents=True)
         owners = (
             'owner: phase 2 `workflow-conduct` (D-11)',
-            'owner: a later work unit, TODO(VK, revisit 2026-11-05) (D-5)',
+            'owner: a later work unit, TODO(VK, revisit 2099-01-01) (D-5)',
             'owner: ticket 05 [D-3]',
         )
         for owner in owners:
@@ -708,8 +708,8 @@ class CheckStoriesTest(unittest.TestCase):
             'docs/adr/0003-x.md',
             '.anomaly/unit/adr/0005-y.md',
             'phase 2 `workflow-conduct` (D-11)',
-            'a later work unit, TODO(VK, revisit 2026-11-05) (D-5)',
-            'tags-edit, TODO(VK, revisit 2026-11-08)',
+            'a later work unit, TODO(VK, revisit 2099-01-01) (D-5)',
+            'tags-edit, TODO(VK, revisit 2099-01-01)',
         )
         for owner in owners:
             with self.subTest(owner=owner):

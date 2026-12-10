@@ -48,7 +48,7 @@ test_writers:
 # line, with a space after the colon.
 conventions:
   stack-a: <path to the conventions doc>
-# Reviewers added beside the plugin's own three, separated by commas.
+# Reviewers added beside the plugin's own three, separated by commas; a `code: <agent>` or `security: <agent>` line runs in place of that core reviewer.
 reviewers: <agent id>
 # Context skills added beside reading the repo, separated by commas.
 gather: <skill>

@@ -153,6 +153,15 @@ class HeldCloseTest(HeldCase):
                 assert_cli_error(self, self.close(number, '--fixed', 'abc1234'), str(number))
                 self.assertEqual(self.held_file.read_bytes(), before)
 
+    def test_a_blank_line_is_refused_but_an_odd_shaped_line_can_be_closed(self):
+        """AC-13: a blank line is no finding; a line of another shape is listed raw by mr body, so it must stay closable."""
+        write_text(self.held_file, LINE + '\n\nnote: odd shape\n')
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.close(2, '--dropped', 'blank'), 'line 2')
+        self.assertEqual(self.held_file.read_bytes(), before)
+        self.assertEqual(self.close(3, '--dropped', 'not a finding')[0], 0)
+        self.assertEqual(self.lines(), [LINE, '', 'note: odd shape · dropped: not a finding'])
+
     def test_a_line_that_already_has_an_ending_is_refused_and_writes_nothing(self):
         """AC-13."""
         self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)

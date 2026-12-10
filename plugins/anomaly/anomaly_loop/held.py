@@ -88,6 +88,8 @@ def run_close(args, environ):
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if not 1 <= args.number <= len(present):
         raise RecordError(f'held close: {HELD_FILE} has no line {args.number} ({len(present)} lines)')
+    if not present[args.number - 1][0].strip():
+        raise RecordError(f'held close: line {args.number} of {HELD_FILE} is blank, not a held finding')
     if ENDING.search(present[args.number - 1][0]):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
     present[args.number - 1][0] += text

@@ -32,6 +32,9 @@ anomaly conduct next <unit> --json --context <estimate>
 anomaly mr reviewed <unit> <tip> --repo <wt>
 anomaly mr verified <unit> <tip> --repo <wt>
 anomaly mr finish <unit> --open '<item>' --breaking '<item>'
+anomaly held close <unit> <n> --fixed <sha>
+anomaly held close <unit> <n> --dropped '<reason>'
+anomaly held close <unit> <n> --open '<reason>'
 anomaly mr cleanup --repo <main>
 anomaly preflight --repo <main>
 ```

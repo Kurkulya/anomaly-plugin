@@ -202,3 +202,31 @@ def file_lock(path, wait, stale):
                     path.unlink()
             except (OSError, ValueError):
                 pass
+
+
+def write_text_single_link(path, text, command):
+    """write_text for a file that must stay a single plain file: the temporary file is made new (a leftover or
+    planted one is unlinked first, a symlink as the link itself, and it is made with O_EXCL and O_NOFOLLOW where
+    the platform has it), and `path` is checked again with check_single_link just before the rename, so a link
+    made since the caller's check is refused. Nothing is written to `path` on a refusal."""
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    try:
+        tmp.unlink()
+    except FileNotFoundError:
+        pass
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    try:
+        fd = os.open(tmp, flags, 0o666)
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EEXIST):
+            raise RecordError(f'{command}: {tmp.name} is a symlink, refused: {tmp}') from None
+        raise
+    with os.fdopen(fd, 'wb') as f:
+        f.write(text.encode('utf-8'))
+    try:
+        check_single_link(path, command)
+    except RecordError:
+        tmp.unlink()
+        raise
+    os.replace(tmp, path)

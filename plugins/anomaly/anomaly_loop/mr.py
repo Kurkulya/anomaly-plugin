@@ -88,7 +88,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, constants, files, frontier, gitrepo, paths, ports, privacy, records, ticket
+from . import check, constants, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -248,7 +248,6 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
     no section, so it does not read the merges of the branch."""
-    from . import held   # held imports mr at module level, so mr imports it here
     tickets = frontier.load_tickets(frontier.tickets_folder(folder), key_line)
     if not tickets:
         raise RecordError(f'{folder}: no ticket files NN-*.md')

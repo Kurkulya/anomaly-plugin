@@ -4,7 +4,7 @@ commands). A review that holds a Low or Nit finding back adds a line; the finish
 import re
 from pathlib import Path
 
-from . import files, mr, privacy, records, ticket
+from . import files, privacy, records, ticket
 from .files import RecordError
 
 HELD_FILE = 'held.md'
@@ -37,6 +37,7 @@ def register(commands, common):
 
 
 def require_folder(target, command):
+    from . import mr   # mr imports held at module level, so held imports it here
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
     try:
@@ -53,6 +54,8 @@ def run_add(args, environ):
     fields = {}
     for option in ('ticket', 'lens', 'at', 'problem', 'fix'):
         fields[option] = records.require_one_line(f'held add: --{option}', getattr(args, option))
+    if not re.fullmatch(r'\d{2}', fields['ticket']):
+        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits')
     for option in fields:
         privacy.check_text('held add', f'--{option}', fields[option])
     line = (f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {fields["at"]} — {fields["problem"]}'
@@ -87,10 +90,12 @@ def run_close(args, environ):
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if not 1 <= args.number <= len(present):
         raise RecordError(f'held close: {HELD_FILE} has no line {args.number} ({len(present)} lines)')
+    if not present[args.number - 1][0].strip():
+        raise RecordError(f'held close: line {args.number} of {HELD_FILE} is blank, not a held finding')
     if ENDING.search(present[args.number - 1][0]):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
     present[args.number - 1][0] += text
-    files.write_text(path, ticket.join_lines(present))
+    files.write_text_single_link(path, ticket.join_lines(present), 'held close')
     print(path)
     return 0
 

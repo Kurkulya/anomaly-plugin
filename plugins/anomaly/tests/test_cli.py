@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753).
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017).
     ACTOR_BUDGETS = {
-        'main': {'budget': 170800, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 171050, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -1075,8 +1075,10 @@ class PlanReviewerTest(unittest.TestCase):
         text = self.text(self.TICKETS)
         assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'100 to 400', r'no reason', r'\bMedium\b'],
                                     'no sentence of the sizing check reports a ticket outside 100 to 400 lines with no reason as Medium')
-        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem'],
-                                    'the sizing check lost its limits of 5 files and one subsystem')
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem', r'\bMedium\b'],
+                                    'the sizing check lost its limits of 5 files and one subsystem, or their Medium severity')
+        assert_one_sentence_of_text(self, self.text(self.AGENT), [r'^Medium:', r'over 5 files', r'more than one subsystem'],
+                                    'the plan agent Medium list lost the 5 file and one subsystem limits')
         self.assertNotIn('a few lines', text, 'plan-tickets.md still says a few lines is too small')
 
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
@@ -3104,6 +3106,15 @@ class RuleSentencePinsTest(unittest.TestCase):
                   r'one-line reason', r'every line of held\.md', r'held close'],
                  'no FINISH.md step-18 block gives the first fix round both lists, has the fixer check each held finding and ends every held.md line with held close')
 
+    def test_conduct_runs_held_close_after_the_fixes_merge_from_the_fixers_list_and_its_cli_block_has_the_form(self):
+        """review-economy ticket 05, AC-15, D-7 (fix round 1): FINISH.md step 18 names the actor, SKILL.md the exact call."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'held close', r'conduct runs', r'after the <key>-fixes merge', r"fixer's per-line fixed or dropped list"],
+                 'no FINISH.md step-18 block has conduct run held close after the <key>-fixes merge from the fixer per-line fixed or dropped list')
+        lines = self.cli_lines('skills/conduct/SKILL.md', 'held close')
+        self.assertEqual([line.split()[3:6] for line in lines],
+                         [['<unit>', '<n>', '--fixed'], ['<unit>', '<n>', '--dropped'], ['<unit>', '<n>', '--open']], lines)
+
     def test_the_finish_repeats_the_fix_and_delta_rounds_for_a_medium_or_higher_up_to_2_extra_rounds_and_verifies_once_after_the_last(self):
         """review-economy ticket 05, AC-16, D-20: one FINISH.md step-18 block."""
         self.one(self.sentences('skills/conduct/FINISH.md'),
@@ -3121,7 +3132,8 @@ class RuleSentencePinsTest(unittest.TestCase):
     def test_a_new_medium_or_higher_at_the_finish_repeats_the_fix_round_up_to_2_extra_rounds_and_then_finish_cap_decides(self):
         """review-economy ticket 05, Touches: the finish exception in the delta-round Medium rule of delta-rounds.md."""
         self.one(self.sentences('skills/review/delta-rounds.md'),
-                 [r'new Medium', r'one more fix round', r'at the finish', r'Medium or higher', r'2 extra rounds', r'finish_cap'],
+                 [r'new Medium', r'one more fix round', r'at the finish', r'Medium or higher', r'2 extra rounds', r'finish_cap',
+                  r'every new Medium or higher', r'in the fixed lines', r'outside them'],
                  'no delta-rounds.md block says that at the finish a new Medium or higher repeats the fix round up to 2 extra rounds, then finish_cap decides')
 
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):

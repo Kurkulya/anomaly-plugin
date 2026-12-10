@@ -1071,7 +1071,7 @@ def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent'
             f'{key_line}: {key}\nTests: {tests}\n{body}')
     if size is None:
         return text
-    return f'{text}{"" if text.endswith(chr(10)) else chr(10)}Size: {size}\n'
+    return f'{text}{"" if text.endswith("\n") else "\n"}Size: {size}\n'
 
 
 class CheckSliceTest(unittest.TestCase):
@@ -1217,7 +1217,7 @@ class CheckSliceTest(unittest.TestCase):
         mixed = self.size_warnings(size=None, covers='AC-1, AC-2, AC-3')
         self.assertEqual(len(mixed), 1, mixed)
         self.put('04-fourth', slice_ticket('04', covers='AC-1, AC-2', status='done'))
-        none =self.size_warnings(size=None, covers='none')
+        none = self.size_warnings(size=None, covers='none')
         self.assertEqual(len(none), 1, none)
         self.assertIn('no Size line', none[0])
 

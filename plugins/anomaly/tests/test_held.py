@@ -54,6 +54,13 @@ class HeldAddTest(HeldCase):
                 assert_cli_error(self, self.add(severity=severity), severity)
                 self.assertFalse(self.held_file.exists())
 
+    def test_a_ticket_that_is_not_two_digits_is_refused_naming_the_option_and_writes_nothing(self):
+        """AC-8."""
+        for ticket in ('5', '123', 'ab', '0x'):
+            with self.subTest(ticket=ticket):
+                assert_cli_error(self, self.add(ticket=ticket), '--ticket', ticket)
+                self.assertFalse(self.held_file.exists())
+
     def test_a_missing_folder_is_refused_naming_it_and_writes_nothing(self):
         """AC-8."""
         missing = self.root / 'missing'
@@ -153,6 +160,15 @@ class HeldCloseTest(HeldCase):
                 assert_cli_error(self, self.close(number, '--fixed', 'abc1234'), str(number))
                 self.assertEqual(self.held_file.read_bytes(), before)
 
+    def test_a_blank_line_is_refused_but_an_odd_shaped_line_can_be_closed(self):
+        """AC-13: a blank line is no finding; a line of another shape is listed raw by mr body, so it must stay closable."""
+        write_text(self.held_file, LINE + '\n\nnote: odd shape\n')
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.close(2, '--dropped', 'blank'), 'line 2')
+        self.assertEqual(self.held_file.read_bytes(), before)
+        self.assertEqual(self.close(3, '--dropped', 'not a finding')[0], 0)
+        self.assertEqual(self.lines(), [LINE, '', 'note: odd shape · dropped: not a finding'])
+
     def test_a_line_that_already_has_an_ending_is_refused_and_writes_nothing(self):
         """AC-13."""
         self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)
@@ -202,6 +218,19 @@ class HeldCloseTest(HeldCase):
             self.skipTest(f'cannot make a symlink here: {error}')
         assert_cli_error(self, self.close(1, '--fixed', 'abc1234'), 'held.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), LINE + '\n')
+
+    def test_a_planted_temporary_file_that_is_a_symbolic_link_is_not_followed(self):
+        """AC-13 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, 'keep\n')
+        try:
+            os.symlink(outside, self.held_file.with_name('held.md.tmp'))
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.close(1, '--fixed', 'abc1234')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', OTHER])
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'keep\n')
 
     def test_none_or_more_than_one_of_the_three_options_is_refused_and_writes_nothing(self):
         """AC-13."""

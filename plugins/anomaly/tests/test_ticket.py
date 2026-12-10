@@ -1,5 +1,5 @@
 """The ticket commands through the CLI, in-process, against a temp `.anomaly`: show, gate, set-status, result,
-reviewed, verified, red and adhoc.
+reviewed, verified, green, red and adhoc.
 Edits are checked as exact bytes: only the named lines change."""
 import contextlib
 import io
@@ -158,13 +158,13 @@ class ShowTest(TicketTestCase):
     def test_prints_the_state_lines_in_a_fixed_order(self):
         """`Base:` (the integration branch, plain or bold) is shown too: build reads it through `ticket show`."""
         path = self.ticket_path(TICKET_TEXT.replace(
-            'Tests: unit (CLI in-process)', 'Reviewed: abc1234\nTests: unit\n**Base:** feat/workflow-build\nVerified: def5678'))
+            'Tests: unit (CLI in-process)', 'Reviewed: abc1234\nTests: unit\n**Base:** feat/workflow-build\nVerified: def5678\nGreen: 9abc012'))
         code, out, err = self.run_ticket('show', str(path))
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(out.splitlines(), [
             'Status: ready-for-agent', 'Blocked by: None (can start immediately)', 'Covers: AC-1, AC-2',
             'Key: no-ticket', 'Tests: unit', 'Model: implement', 'Base: feat/workflow-build', 'Reviewed: abc1234',
-            'Verified: def5678'])
+            'Verified: def5678', 'Green: 9abc012'])
 
     def test_prints_the_model_line(self):
         """AC-16: the slot of `Model:` among the state lines is free; the other lines keep their order."""

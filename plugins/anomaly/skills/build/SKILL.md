@@ -20,7 +20,8 @@ anomaly ticket adhoc '<task>' --repo <checkout>
 anomaly frontier <work-unit folder>
 anomaly ticket set-status <unit folder>/NN in-progress
 anomaly ticket red <unit folder>/NN <sha> <test paths> --repo <checkout>
-anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout> [--green]
+anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout>
+anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout> --green
 anomaly ci log <integration tip> --repo <checkout>
 anomaly check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 anomaly seams prune <seams.md> --merge <merge sha> --repo <checkout>

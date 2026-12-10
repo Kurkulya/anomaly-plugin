@@ -157,7 +157,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
 | `default_host` | optional: default AI runtime host when no `--host`, `ANOMALY_HOST`, or live AI env var is set (`claude`, `antigravity`, `codex`, `cursor`, `generic`; core default `claude`) |
 | `models` / `models.<host>:` | optional: the model per dispatch role, one `role: model` (or `role: model effort`) per indented line; bare `models:` aliases `models.claude:`, while other hosts read `models.<host>:` (`models.antigravity:`, `models.codex:`, `models.cursor:`, `models.generic:`; fallback hosts merge `models.<host>:` over `models.generic:`). Roles and efforts are owned by `MODEL_ROLES` (`deep_analysis` may also be written `deep analysis` or `deep-analysis`) and `MODEL_EFFORTS` in `plugins/anomaly/anomaly_loop/constants.py`, validated by each host's `valid_model()` in `plugins/anomaly/anomaly_loop/hosts/<host>/__init__.py` |
-| `user_stops` | optional: seven user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
+| `user_stops` | optional: eight user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
@@ -375,7 +375,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:362`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:363`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -439,6 +439,7 @@ user_stop observe_offer = auto [core default]
 user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
 user_stop outward_confirm = ask [core default]
+user_stop finish_cap = ask [core default]
 host subagent_resume = true [claude]
 host nested_subagents = true [claude]
 budget mr_lines = 1500 [core default]
@@ -454,7 +455,7 @@ the tokens that name something else).
 ## User stops
 
 A **user stop** is a place where a skill stops for the user. The `user_stops:` key, in
-`profile.md` or a repository's override file, sets seven of them to `auto` or `ask`
+`profile.md` or a repository's override file, sets eight of them to `auto` or `ask`
 ([ADR-0035](adr/0035-user-stops-decided-by-conduct-next.md)), one `name: value` per indented line,
 with a space after the colon:
 
@@ -462,6 +463,7 @@ with a space after the colon:
 user_stops:
   parallel_pick: ask
   high_cap: auto
+  finish_cap: auto
 ```
 
 | Name | Core default | The stop |
@@ -473,11 +475,12 @@ user_stops:
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 | `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
+| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Mediums go to the MR's open list, with a log line |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
 name, a value other than `auto` or `ask`, or a line without a name (`high_cap:ask`, or a value on
-the key line), stops `ports` with one `anomaly:` line that names it, its file, the seven names and
+the key line), stops `ports` with one `anomaly:` line that names it, its file, the eight names and
 the two values. `ports` prints each name as
 `user_stop <name> = <value> [<source>]`. Every other stop of the pipeline is a decision and stays
 with the user; interview, specify, slice and explore keep every stop.
@@ -2125,7 +2128,9 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
     `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
   - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
-    `finish.md` (written by `mr finish`), marked `(finish)`.
+    `finish.md` (written by `mr finish`), marked `(finish)`. Then each line of `held.md` (written by
+    `held add` and `held close`) that ends ` · open: <reason>` or has no ending, as
+    `- <problem> (held, ticket <NN>)`; a line that ends `fixed` or `dropped` is not listed.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.

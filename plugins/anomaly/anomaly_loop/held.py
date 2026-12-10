@@ -93,3 +93,19 @@ def run_close(args, environ):
     files.write_text(path, ticket.join_lines(present))
     print(path)
     return 0
+
+
+LINE = re.compile(r'- (.+?) · (?:Low|Nit) · .+? · .+? — (.+) — fix: .+')   # the shape `run_add` writes, no ending
+
+
+def open_findings(lines):
+    """(ticket, problem) of each line of `lines` ((body, ending) pairs) that ends `open:` or has no ending; a line
+    of another shape is left out."""
+    found = []
+    for body, _ in lines:
+        ending = ENDING.search(body)
+        if ending is None or ending.group().startswith(' · open: '):
+            match = LINE.fullmatch(body[:ending.start()] if ending else body)
+            if match:
+                found.append((match.group(1), match.group(2)))
+    return found

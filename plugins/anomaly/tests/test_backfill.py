@@ -126,6 +126,13 @@ class RebuildTest(BackfillCase):
         self.run_ok()
         self.assertEqual([row['session'] for row in self.rows()], [SID])
 
+    def test_a_denied_worklog_add_with_a_lenses_option_is_rebuilt_with_the_lenses_field(self):
+        """AC-1: build_row keeps the `--lenses` value of the denied call."""
+        self.session([call(ts(1), 'c-1', worklog_add(stage='review') + ' --lenses security=org-sec'),
+                      denied(ts(2), 'c-1')])
+        self.run_ok()
+        self.assertEqual([row.get('lenses') for row in self.rows()], ['security=org-sec'])
+
     def test_each_denied_errno_of_the_set_1_13_30_is_rebuilt(self):
         """D-10 Amended."""
         entries = []
@@ -1363,6 +1370,14 @@ class SavedLaterTest(BackfillCase):
                                   result(ts(2), 'c-1', saved('work unit', record), is_error=is_error)])
                     self.run_ok()
                     self.assertEqual(self.rows(), [{**record, 'call': 'c-1'}])
+
+    def test_a_work_unit_line_with_a_lenses_field_rebuilds_its_row_with_it(self):
+        """AC-1: the saved-later row keeps the `lenses` field of the line."""
+        record = {**unit_record(stage='review'), 'lenses': 'code=org-code,security=org-sec'}
+        command = f'anomaly review close --feature demo --session {OTHER_SID} --ticket 05'
+        self.session([call(ts(1), 'c-1', command), result(ts(2), 'c-1', saved('work unit', record))])
+        self.run_ok()
+        self.assertEqual(self.rows(), [{**record, 'call': 'c-1'}])
 
     def test_each_lens_tally_line_gives_a_tally_line_with_the_call_id_and_the_session_is_summed(self):
         """AC-10: one `saved later: lens tally` line per lens, with is_error true or false."""

@@ -363,6 +363,44 @@ class ReviewCloseTest(BundleCase):
         self.assertNotIn('Reviewed:', self.read_ticket())
         self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
 
+    def test_a_swapped_lens_in_the_profile_is_written_as_the_lenses_field_of_the_review_row(self):
+        """AC-1: `security: org-sec` under `reviewers:` gives `lenses: security=org-sec`."""
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  security: org-sec\n---\n')
+        self.write_ticket()
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], row.get('lenses')) for row in rows], [('review', 'security=org-sec')])
+
+    def test_a_profile_agent_with_a_space_is_refused_before_any_step_writes(self):
+        """Fix round: `check_lenses` runs before the steps, so no `Reviewed:` line and no row."""
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  security: org sec\n---\n')
+        path = self.write_ticket()
+        code, out, err = self.close('--reviewed', path, self.second)
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('lenses', err)
+        self.assertNotIn('Reviewed:', self.read_ticket())
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
+    def test_a_repo_that_is_not_a_folder_is_refused_before_any_step_writes(self):
+        """Fix round: close resolves the ports first; a failure is the normal exit 2, nothing written."""
+        code, out, err = run_cli('review', 'close', '--feature', 'unit', '--session', SID, '--mode', 'ticket',
+                                 '--home', str(self.home), '--data', str(self.data),
+                                 '--repo', str(self.home / 'no-such-folder'))
+        self.assertEqual(code, 2, (out, err))
+        self.assertIn('anomaly:', err)
+        self.assertNotIn('Traceback', err)
+        self.assertEqual(self.jsonl(self.home, 'work-units.jsonl'), [])
+
+    def test_no_lens_line_in_the_profile_writes_no_lenses_field(self):
+        """AC-1 (choice 2): with no lens line the row has no `lenses` field."""
+        write_text(self.home / 'profile.md', '---\nreviewers: team-a\n---\n')
+        self.write_ticket()
+        code, out, err = self.close()
+        self.assertEqual((code, err), (0, ''), out)
+        rows = self.jsonl(self.home, 'work-units.jsonl')
+        self.assertEqual([(row['stage'], 'lenses' in row) for row in rows], [('review', False)])
+
 
 class BundleSessionAndHostTest(BundleCase):
     """AC-7, AC-9, D-6: fallback session tokens on start bundles, session env fallback on close bundles,

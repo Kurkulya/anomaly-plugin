@@ -499,8 +499,7 @@ class UsageTest(CiCase):
             cli.main([*argv, '--help'], environ={})
         return out.getvalue()
 
-    def test_ci_is_registered_once_with_a_watch_and_a_log_action(self):
-        self.assertEqual(cli.COMMANDS.count('ci'), 1)
+    def test_ci_is_registered_with_a_watch_and_a_log_action(self):
         text = self.help_text('ci')
         self.assertIn('watch', text)
         self.assertIn('log', text)

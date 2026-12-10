@@ -1,3 +1,4 @@
+import copy
 import json
 import tempfile
 import unittest
@@ -268,7 +269,7 @@ class TrendsSectionTest(TrendsCase):
     def test_the_section_does_not_change_the_context(self):
         write_metrics_rows(self.home, [metrics_row('a', '2026-10-01')])
         ctx = self.ctx(today=TODAY)
-        before = ctx.metrics_rows
+        before = copy.deepcopy(ctx.metrics_rows)
         trends.trends_section(ctx)
         self.assertEqual(ctx.metrics_rows, before)
 

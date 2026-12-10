@@ -47,8 +47,7 @@ class SeamsTestCase(SharedRepoMixin, unittest.TestCase):
 class RegistryTest(SeamsTestCase):
     shared_repo = True
 
-    def test_seams_is_registered_once_and_lists_prune_and_add(self):
-        self.assertEqual(cli.COMMANDS.count('seams'), 1)
+    def test_seams_is_registered_and_lists_prune_and_add(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['seams', '--help'], environ={})

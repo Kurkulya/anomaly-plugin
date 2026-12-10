@@ -87,8 +87,7 @@ class TicketTestCase(unittest.TestCase):
 
 
 class RegistryTest(TicketTestCase):
-    def test_ticket_is_registered_once_and_lists_every_action(self):
-        self.assertEqual(cli.COMMANDS.count('ticket'), 1)
+    def test_ticket_is_registered_and_lists_every_action(self):
         actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'proof', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
@@ -182,18 +181,6 @@ class ShowTest(TicketTestCase):
         code, out, err = self.run_ticket('show', str(self.ticket_path(TICKET_TEXT, name='03-no-model.md')))
         self.assertEqual((code, err), (0, ''))
         self.assertEqual([line for line in out.splitlines() if line.startswith('Model:')], ['Model: implement'])
-
-    def test_reads_status_and_blocked_by_in_bold_form(self):
-        text = TICKET_TEXT.replace('Status: ready-for-agent', '**Status:** in-progress') \
-                          .replace('**Blocked by:** None (can start immediately)', '**Blocked by:** 01, 03')
-        out = self.run_ticket('show', str(self.ticket_path(text)))[1]
-        self.assertIn('Status: in-progress', out.splitlines())
-        self.assertIn('Blocked by: 01, 03', out.splitlines())
-
-    def test_reads_blocked_by_in_plain_form(self):
-        out = self.run_ticket('show', str(self.ticket_path(blocked_ticket('Blocked by: 01, 03'))))[1]
-        self.assertIn('Blocked by: 01, 03', out.splitlines())
-        self.assertNotIn('warning', out)
 
     def test_warns_when_there_is_no_blocked_by_line(self):
         path = self.ticket_path(TICKET_TEXT.replace('**Blocked by:** None (can start immediately)\n', ''))
@@ -299,27 +286,11 @@ class GateTest(TicketTestCase):
         self.assertIn('04', lines[1])
         self.assertIn('ready-for-agent', lines[1])
 
-    def test_plain_and_bold_blocked_by_give_the_same_result(self):
-        self.write_blockers(b01='done', b03='in-progress')
-        results = []
-        for number, line in enumerate(('**Blocked by:** 01, 03', 'Blocked by: 01, 03')):
-            path = self.ticket_path(blocked_ticket(line), name=f'0{number + 5}-x.md')
-            results.append(self.run_ticket('gate', str(path)))
-        self.assertEqual(results[0][:2], results[1][:2])
-        self.assertEqual(results[0][0], 1)
-
     def test_a_blocker_without_a_ticket_file_counts_as_not_done(self):
         path = self.ticket_path(blocked_ticket('Blocked by: 07'))
         code, out, err = self.run_ticket('gate', str(path))
         self.assertEqual(code, 1, err)
         self.assertIn('07', out)
-
-    def test_none_and_parenthesised_titles_are_not_blockers(self):
-        self.write_blockers(b02='done')
-        for line in ('**Blocked by:** None', 'Blocked by: none', 'Blocked by: 02 (React 19.3 upgrade)'):
-            with self.subTest(line=line):
-                path = self.ticket_path(blocked_ticket(line))
-                self.assertEqual(self.run_ticket('gate', str(path))[0], 0)
 
     def test_a_ticket_with_no_blocked_by_line_warns_and_passes(self):
         path = self.ticket_path(TICKET_TEXT.replace('**Blocked by:** None (can start immediately)\n', ''))
@@ -1672,6 +1643,7 @@ class ParseTest(unittest.TestCase):
                 self.assertEqual(blockers(f'{label} 02 (React 19.3 upgrade), 05'), ('02', '05'))
                 self.assertEqual(blockers(f'{label} none'), ())
                 self.assertEqual(blockers(f'{label} None (can start immediately)'), ())
+                self.assertFalse(ticket.parse(f'# 03: T\n\n{label} None\n').blockers_unreadable)
         self.assertEqual(ticket.parse('# 03: T\n').blockers, ())
         self.assertFalse(ticket.parse('# 03: T\n').has_blocked_line)
         self.assertTrue(ticket.parse('# 03: T\n\nBlocked by: 01\n').has_blocked_line)

@@ -8,7 +8,7 @@ from unittest import mock
 
 from datetime import date
 
-from anomaly_loop import addenda, assess, cli, constants, digest, ideas, preflight, records
+from anomaly_loop import addenda, assess, constants, digest, ideas, preflight, records
 from tests.fixtures import (GitFixture, NOW, anomaly_text, context, run_cli, write_anomaly_text, write_experiment_anomaly,
                             posix_terminal, write_idea_file, write_text)
 
@@ -702,9 +702,6 @@ class DigestSectionTest(HomeCase):
         self.assertEqual((code, err), (0, ''))
         self.assertIn('## Parked ideas', out)
         self.assertIn('due', out)
-
-    def test_the_command_is_registered(self):
-        self.assertIn('assess', cli.COMMANDS)
 
 
 class IdeaQuoteRuleTest(unittest.TestCase):

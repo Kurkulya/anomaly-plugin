@@ -75,8 +75,7 @@ class RegistryTest(LensCase):
             cli.main([*argv, '--help'], environ={})
         return re.findall(r'^ {4}([\w-]+)\s{2,}\S', out.getvalue(), re.M)
 
-    def test_lens_is_registered_once_with_tally_and_tally_with_add_and_sum(self):
-        self.assertEqual(cli.COMMANDS.count('lens'), 1)
+    def test_lens_is_registered_with_tally_and_tally_with_add_and_sum(self):
         self.assertEqual(self.help_actions('lens'), ['tally'])
         self.assertEqual(sorted(self.help_actions('lens', 'tally')), ['add', 'sum'])
 

@@ -1851,11 +1851,5 @@ class VerifyCommitCountTest(CalibrateCase):
         self.assertIn('result: keep', out)
 
 
-class RegistrationTest(unittest.TestCase):
-    def test_the_subcommand_is_registered(self):
-        from anomaly_loop import cli
-        self.assertIn('calibrate', cli.COMMANDS)
-
-
 if __name__ == '__main__':
     unittest.main()

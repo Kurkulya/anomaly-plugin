@@ -475,7 +475,7 @@ user_stops:
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 | `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
-| `finish_cap` | `ask` | the cap of the finish loop; at `auto` each remaining finding goes to `mr finish --open` and the log line is `auto: finish_cap → left open` |
+| `finish_cap` | `ask` | the cap of the finish loop; at `auto` each remaining finding that is not a `held.md` line goes to `mr finish --open` and the log line is `auto: finish_cap → left open` (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
@@ -2710,8 +2710,13 @@ the light path run the full verify and record `Verified:`
 With the input line `lows: at finish` (which `conduct` passes for a unit with more than one ticket), build records each Low or Nit
 that needs no decision with `held add` instead of fixing it ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)).
 
-`held add <unit folder>` appends one line to the unit's `held.md` and refuses a line twice; `held close <unit folder> <n>` ends the n-th
-line with `--fixed <sha>`, `--dropped <reason>` or `--open <reason>`, and refuses a line that already has an ending. Only these two commands write
+```
+anomaly held add   <work unit folder> --ticket <NN> --severity <Low|Nit> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>'
+anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | --open <reason>)
+```
+
+`held add` appends one line to the unit's `held.md` and refuses a line twice; `held close` ends the n-th
+line, and refuses a line that already has an ending. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 
 ## The review skill
@@ -3562,8 +3567,8 @@ new session for `slice`; that file owns the rule.
 `/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
-It writes a `Size:` line on each ticket, its guess of the changed lines against a band of 100 to 400
-([ADR-0092](adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md)); the line is in the
+It writes a `Size:` line on each ticket, its guess of the changed lines against a size band
+([ADR-0092](adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md) owns the band and the count); the line is in the
 [ticket format](../plugins/anomaly/docs/formats.md).
 
 ## The diagnose skill
@@ -3583,7 +3588,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). The cumulative review (step 17) gets the held findings of `held.md` as known items. The first fix round (step 18) gets them and the review's findings; the fixer drops a held finding that no longer applies, and every `held.md` line is ended with `held close`. The fix round and its delta round then repeat while a round finds a Medium or higher, at most 2 extra rounds, a repeat reading only the last fix; the full verify runs once, after the last round. At the cap the `finish_cap` stop decides: `ask` asks you, `auto` passes each remaining finding that is not a `held.md` line to `mr finish --open` ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). Under conduct, a ticket's Lows and Nits wait as held findings in `held.md`, and steps 17 and 18 review and fix them with the cumulative review's findings, repeating the fix round while a round finds a Medium or higher; the `finish_cap` stop decides at the cap (the rules are in FINISH.md, the why in [ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The architecture skill
 

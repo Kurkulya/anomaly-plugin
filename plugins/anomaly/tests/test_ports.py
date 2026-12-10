@@ -28,7 +28,7 @@ ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` pri
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
 USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
               ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'),
-              ('outward_confirm', 'ask'))   # (name, core default)
+              ('outward_confirm', 'ask'), ('finish_cap', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
@@ -448,18 +448,25 @@ class UserStopsTest(PortsCase):
         return [line for line in out.splitlines() if line.startswith('user_stop ')]
 
     def expected(self, **chosen):
-        """The seven printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        """The eight printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
         return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
 
-    def test_no_key_gives_high_cap_and_outward_confirm_ask_and_the_other_five_auto_all_from_the_core_default(self):
-        self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14
+    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_ask_and_the_other_five_auto_all_from_the_core_default(self):
+        self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14, AC-17
+        self.assertIn('user_stop finish_cap = ask [core default]', self.printed())   # AC-17
 
     def test_the_profile_key_sets_each_name_it_names_and_leaves_the_others_on_the_core_default(self):
-        self.write_profile('user_stops:', '  parallel_pick: ask', '  high_cap: auto', '  amend_facts: ask')
+        self.write_profile('user_stops:', '  parallel_pick: ask', '  high_cap: auto', '  amend_facts: ask',
+                           '  finish_cap: auto')
         self.assertEqual(self.printed(), self.expected(parallel_pick=('ask', 'profile'), high_cap=('auto', 'profile'),
-                                                       amend_facts=('ask', 'profile')))   # AC-14
+                                                       amend_facts=('ask', 'profile'),
+                                                       finish_cap=('auto', 'profile')))   # AC-14, AC-17
+
+    def test_the_profile_key_sets_finish_cap_to_ask_with_the_source_profile(self):
+        self.write_profile('user_stops:', '  finish_cap: ask')
+        self.assertEqual(self.printed(), self.expected(finish_cap=('ask', 'profile')))   # AC-17
 
     def test_every_name_can_be_set_to_the_opposite_of_its_default(self):
         flipped = {name: ('ask' if default == 'auto' else 'auto', 'profile') for name, default in USER_STOPS}

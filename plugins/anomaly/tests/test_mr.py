@@ -25,7 +25,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import mr
+from anomaly_loop import held, mr
 from anomaly_loop.files import RecordError
 from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
 from tests.test_check import slice_ticket
@@ -388,6 +388,21 @@ class BodyTest(UnitCase):
         self.assertEqual(sections(body)['still open'],
                          [f'- {OPEN_ITEM} (ticket 01)', '- first finish leftover (finish)',
                           '- second finish leftover (finish)'], body)
+
+    def test_a_held_line_that_ends_open_or_has_no_ending_is_a_held_line_of_still_open_and_a_fixed_or_dropped_one_is_not(self):
+        """AC-19, D-22, D-33: the problem of each listed line, with the ticket number of the line."""
+        folder = self.unit()
+        head = '- 01 · Low · tests · src/a.py:{n} — {problem} — fix: tidy it'
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            head.format(n=1, problem='held open one') + ' · open: later',
+            head.format(n=2, problem='held no ending one'),
+            head.format(n=3, problem='held fixed one') + ' · fixed abc1234',
+            head.format(n=4, problem='held dropped one') + ' · dropped: not worth it', '']))
+        _, body = self.body_of(folder)
+        still_open = sections(body)['still open']
+        self.assertIn('- held open one (held, ticket 01)', still_open, body)
+        self.assertIn('- held no ending one (held, ticket 01)', still_open, body)
+        self.assertFalse([line for line in still_open if 'held fixed one' in line or 'held dropped one' in line], body)
 
     def test_a_finish_open_item_alone_makes_the_still_open_section(self):
         """AC-7: every ticket says `Open: none`, so the finish item is the only line."""

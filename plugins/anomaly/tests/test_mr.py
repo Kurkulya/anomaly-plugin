@@ -489,6 +489,20 @@ class BodyTest(UnitCase):
         _, body = self.body_of(self.unit(), '--docs-gate', 'no stale doc found')
         self.assertIn('no stale doc found', ' '.join(sections(body)['tested']))
 
+    def test_the_full_verify_line_follows_the_counts_when_mr_md_has_a_verified_sha_and_is_left_out_without_one(self):
+        """AC-16 (D-23)."""
+        sha = 'b' * 40
+        line = f'- Full verify at the finish: passed on {sha}'
+        folder = self.unit()
+        _, body = self.body_of(folder)
+        self.assertNotIn('Full verify', body)
+        write_text(folder / 'mr.md', f'Verified: {sha}\n')
+        _, body = self.body_of(folder)
+        tested = sections(body)['tested']
+        counts = [i for i, text in enumerate(tested) if 'Over the merged tickets' in text]
+        self.assertEqual(len(counts), 1, tested)
+        self.assertEqual(tested[counts[0] + 1], line, tested)
+
     def assert_refused_for_privacy(self, folder, section):
         code, out, err = self.run_body(folder)
         self.assertEqual(code, 2, (out, err))

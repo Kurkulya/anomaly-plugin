@@ -10,5 +10,5 @@ Read for a parallel wave with `look` tickets (PARALLEL.md) and at the finish of 
 
 ## Finish
 
-6. Step 19's `ui_check` runs on the final tip over every `look` AC of the unit, since a later wave may have changed an earlier screen. Pass it the absolute report path `<unit>/proof/finish-look.md` and the `explore.md` path as in step 2; it writes the report and copies its screenshots into `<unit>/proof/finish-look/`. When a `look` AC is not met in the finish report, stop and report as a red verify does, with no `mr reviewed` or `mr verified`.
+6. Step 19's `ui_check` runs on the final tip over every `look` AC of the unit, since a later wave may have changed an earlier screen. Pass it the absolute report path `<unit>/proof/finish-look.md` and the `explore.md` path as in step 2; it writes the report and copies its screenshots into `<unit>/proof/finish-look/`. When a `look` AC is not met in the finish report, stop and report as a red verify does once FINISH.md step 19's flake re-run, fix and verify-again are spent, with no `mr reviewed` or `mr verified`.
 7. Show the user the final screenshot set once, before `anomaly:ship`: the screenshots `<unit>/proof/finish-look.md` names, from `<unit>/proof/finish-look/`, each labelled by its `look` AC id.

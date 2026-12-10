@@ -43,10 +43,10 @@ from .constants import (KEY_LINE_CORE, NO_START_WARNING, PROOF_KINDS, TICKET_ADH
 from .files import RecordError
 from .records import require_one_line
 
-LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Red', 'Red-changed', 'Proof', 'Result')
+LINE_ORDER = ('Status', 'Metrics', 'Reviewed', 'Verified', 'Green', 'Red', 'Red-changed', 'Proof', 'Result')
 HEADER_KEYS = (KEY_LINE_CORE, 'Covers', 'Blocked by', 'Tests', 'Model')   # where a line goes when none before it exists
 SHOWN_KEYS = ('Status', 'Blocked by', 'Covers', KEY_LINE_CORE, 'Tests', 'Model', 'Repro', 'Base', 'Reviewed', 'Verified',
-              'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
+              'Green', 'Red', 'Red-changed', 'Proof')   # Base: the work unit's integration branch, which build reads here;
                                       # KEY_LINE_CORE marks the slot of the key line, shown under the `key_line` name
 IMPLEMENTER_ROLES = ('implement', 'implement_wide')   # the values of a ticket's `Model:` line: the implementer's model role
 MODEL_DEFAULT = IMPLEMENTER_ROLES[0]                  # a ticket without the line runs on this role
@@ -238,6 +238,7 @@ class Ticket:
     tests: str
     reviewed: str
     verified: str
+    green: str
     red: tuple | None            # (sha, test path) or None
     red_changed: tuple           # one reason per Red-changed: line
     ac_kinds: tuple              # the proof kind of each AC checkbox, in file order (ac_kinds)
@@ -283,7 +284,7 @@ def parse(text, slug='', key_line=KEY_LINE_CORE):
         blockers_unreadable=not says_none and (not blockers or other_numbers), key=key[0] if key else '',
         covers=covered, has_covers_line=bool(covers.strip()), tests=value_of(lines, 'Tests') or '',
         reviewed=value_of(lines, 'Reviewed') or '', verified=value_of(lines, 'Verified') or '',
-        red=(sha, path) if red is not None else None, red_changed=values_of(lines, 'Red-changed'),
+        green=value_of(lines, 'Green') or '', red=(sha, path) if red is not None else None, red_changed=values_of(lines, 'Red-changed'),
         ac_kinds=ac_kinds(lines), proof_kinds=tuple(proof_kind(value) for value in values_of(lines, 'Proof')),
         metrics=metrics, started=started.group(1) if started else '', result=result or '',
         has_result_line=result is not None, open=open_items.group(1) if open_items else '',
@@ -465,7 +466,7 @@ def set_status(text, status, now):
 
 
 def record_sha(text, key, sha):
-    """The text with one `Reviewed: <sha>` or `Verified: <sha>` line, added or replaced."""
+    """The text with one `Reviewed: <sha>`, `Verified: <sha>` or `Green: <sha>` line, added or replaced."""
     lines = split_lines(text)
     require_status(lines)
     put_line(lines, key, check_sha(sha))
@@ -739,7 +740,7 @@ def register(commands, common):
     result.add_argument('--repo', help=gitrepo.REPO_HELP)
     opened = action('open', run_open, "rewrite the Open: items of a done ticket's Result: line")
     opened.add_argument('items', help='what is still open, one line, or none')
-    for name, key in (('reviewed', 'Reviewed'), ('verified', 'Verified')):
+    for name, key in (('reviewed', 'Reviewed'), ('verified', 'Verified'), ('green', 'Green')):
         sha = action(name, run_sha, f'add or replace the {key}: line')
         sha.set_defaults(key=key)
         sha.add_argument('sha', help='the head that was checked (a commit of --repo; written in full)')

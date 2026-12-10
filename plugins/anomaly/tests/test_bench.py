@@ -1130,10 +1130,11 @@ HIDDEN_TESTS = ('import unittest\n\n\nclass Hidden(unittest.TestCase):\n'
 LATER_TESTS = HIDDEN_TESTS.replace("self.fail('hidden')", 'pass')
 REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: started 2026-10-25 11:11',
                            'Blocked by: none', 'Reviewed: 2026-10-25 · clean', 'Verified: 2026-10-25 · ok',
+                           'Green: 2026-10-25 · touched',
                            'Red: abc123 · test_x', 'Red-changed: a flaky check', 'Proof: look report.md',
                            'Result: done · merged', 'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
                            '- [ ] AC-2 [behaviour]: an open criterion', ''])
-DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
+DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Green:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
 
 
 class ReplayCase(SharedRepoMixin, unittest.TestCase):

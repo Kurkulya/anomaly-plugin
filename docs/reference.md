@@ -1594,6 +1594,7 @@ anomaly ticket open       <ticket> <items>
 anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
 anomaly ticket verified   <ticket> <sha> [--repo <dir>]
+anomaly ticket green      <ticket> <sha> [--repo <dir>]
 anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 anomaly ticket red        <ticket> --changed <reason>
 anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
@@ -1605,13 +1606,13 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
 - `ticket show` prints the state lines that exist (`Status`, `Blocked by`, `Covers`, the key line
   (under the name it has in the ticket), `Tests`, `Model` (always printed, as `Model: implement` when
-  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
+  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
   the ticket has no `Blocked by:` line or its value is not only two-digit ticket numbers (see
   `ticket gate`).
 - `ticket gate` exits 1 for a ticket that waits (`ticket.waits`, the rule `frontier` uses): only a
@@ -1663,6 +1664,11 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   `Verified: <sha>` line. A ticket without them reads as before. The sha must name a commit in
   `--repo` (else the working folder), else the command exits 2 and the ticket stays as it was; a
   short id is written as the full 40-character one.
+- `ticket green` adds or replaces one `Green: <sha>` line, by the same rule as `ticket verified`. It
+  records that the touched tests passed at that commit, for a ticket that `build` runs under
+  `conduct`; `Verified:` keeps its meaning of a full `command verify` run
+  ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). `build verify --green`
+  runs it in place of `ticket verified`; see [the pre-merge check](#the-pre-merge-check-and-the-seam-ledger).
 - `ticket red` records the red step: `Red: <sha> · <test path>`, with one ` · <test path>` more for each
   further test file of the red commit; `check pre-merge` checks each one (a second call replaces it). The
   sha follows the same rule as for `ticket reviewed` (a commit of `--repo`, written in full).
@@ -2063,6 +2069,7 @@ A ticket object has these keys, in this order:
 - `red`: true when the ticket has a `Red:` line with a value, else false.
 - `reviewed`: true when the ticket has a `Reviewed:` line with a value, else false.
 - `verified`: true when the ticket has a `Verified:` line with a value, else false.
+- `green`: true when the ticket has a `Green:` line with a value, else false.
 - `build_minutes`: the minutes of the `build` lines of this ticket in `work-units.jsonl` that have
   both times, added up (`worklog.minutes_of`). Null when none has both, and when `cost` is null.
 - `high`: the `High` count of the `Metrics:` line. Null when the line or the count is absent.
@@ -2123,7 +2130,9 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.
   - Tested: the `full suites`, `type-checks`, `reviewer passes` and `High` counts of the merged tickets'
-    `Metrics:` lines, summed (`ticket.metric_counts` reads them); `Docs gate: <text>` when
+    `Metrics:` lines, summed (`ticket.metric_counts` reads them; a ticket built under `conduct`
+    records `full suites 0`); then `- Full verify at the finish: passed on <sha>`, the `Verified:` value
+    of `mr.md`, left out when `mr.md` has no such value (`mr.tested_lines`); `Docs gate: <text>` when
     `--docs-gate '<text>'` is given (one line, checked for private content); and `no CI ran` when the
     `ci` port is on its core default.
   - How to review: the line `Review the commits one at a time, in order:`, then one
@@ -2678,6 +2687,10 @@ count that is null adds none to B's sum.
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
 [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
 It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md).
+With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests (and step 4's `ui_check` when it applies)
+instead of `command verify` and records `Green:` with `build verify --green`; a standalone build and
+the light path run the full verify and record `Verified:`
+([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).
 
 ## The review skill
 
@@ -2797,16 +2810,16 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
 
 - `check pre-merge` takes `<ticket>` as the `ticket` commands do: a file path or
   `<unit folder>/NN` (see Tickets).
-- `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
+- `check pre-merge` exits 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
   `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
   Every failed rule is one line on stdout, named by its ticket
-  line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  line: `Reviewed:`, `Green:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
+  not the head; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
-  `ticket gate`. A `Reviewed:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`
-  or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
+  `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
+  `; fix: ticket green <ticket> <sha>` (with neither line, `… or ticket verified <ticket> <sha>`) or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
@@ -2823,7 +2836,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   acceptance test); the check then passes with a `note:` line that repeats the reason. The
   ticket keeps no order between its lines, so `ticket red` removes the earlier `Red-changed:`
   lines when it records the first `Red:` line or a different sha: each reason covers only the
-  edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:` or `Verified:`. A test path
+  edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:`, `Green:` or `Verified:`. A test path
   written with backslashes is read with forward slashes.
 - A ticket with no `Red:` and no `Red-changed:` line whose AC checkboxes are all tagged `look`, `measure`
   or `docs` (`- [ ] AC-n [look]:`; an untagged copy counts as `behaviour`, `ticket.ac_kinds`) needs no
@@ -3351,7 +3364,7 @@ A saved-later line is no failure, and the command is never run again outside the
 
 ```
 anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
-anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
+anomaly build  verify <ticket> <sha> [--green] --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
 anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
 anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--severity <lens:first|fix:B,H,M,L,N>]... [--of <review>] [--repo <dir>]
@@ -3365,7 +3378,7 @@ their own output and exit codes; a bundle copies none of their logic. All output
 | Bundle | Steps, in order |
 | --- | --- |
 | `build start` | `worklog start <key> build`, `ports`, `ticket show`, `ticket gate`. It writes no status: the skill calls `ticket set-status <ticket> in-progress` alone, after it has checked `ports` and the ticket |
-| `build verify` | `ticket verified <ticket> <sha>`, `ci log <integration>` |
+| `build verify` | `ticket verified <ticket> <sha>` (`ticket green <ticket> <sha>` with `--green`), `ci log <integration>` |
 | `build close` | `ticket result`, `lens tally add --lens model_pick` only when both `--model-pick-accepted` and `--model-pick-rejected` are given, `lens tally add --lens model_pick_wide` only when both `--model-pick-wide-accepted` and `--model-pick-wide-rejected` are given, `worklog add --stage build` |
 | `review start` | `worklog start <key> review`, `risk <range>` only with `--range`, `ports` |
 | `review close` | first resolves the ports, and refuses, writing nothing, when they do not resolve; then `ticket reviewed` only with `--reviewed`, `worklog add --stage review` (with `--lenses` only when `ports` prints a `reviewers.<lens>` line, see `swapped_lenses` in [`bundle.py`](../plugins/anomaly/anomaly_loop/bundle.py)), then one `lens tally add` with one `--item` per item, each `--severity` as given and the `--review` mark (from `lens.review_mark`, when it gives one: a `--ticket`, or a `--mode`), only when `--item` is given |
@@ -3399,7 +3412,7 @@ its name.
 - `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
-- `ticket show|gate|set-status|result|open|reviewed|verified|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
@@ -3540,7 +3553,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The architecture skill
 

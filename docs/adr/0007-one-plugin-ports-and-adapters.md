@@ -1,6 +1,6 @@
 # ADR-0007: One plugin, one CLI, and thin ports for everything org-specific
 
-Status: Accepted; partly superseded by [ADR-0027](0027-repo-override-file-sets-port-adapters.md) (adapters may also come from the repo override file); partly superseded by [ADR-0089](0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md) (the fixed mode "add" of `reviewers`) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
+Status: Accepted; partly superseded by [ADR-0027](0027-repo-override-file-sets-port-adapters.md) (adapters may also come from the repo override file); partly superseded by [ADR-0089](0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md) (the fixed mode "add" of `reviewers`); partly superseded by [ADR-0088](0088-under-conduct-a-ticket-merges-on-its-touched-tests.md) (one full verify per ticket) · Date: 2026-10-04 · Owner: VK · Revisit-by: 2026-11-15
 
 ## Context
 

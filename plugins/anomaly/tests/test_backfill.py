@@ -966,7 +966,8 @@ class StatusTest(BackfillCase):
         self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
     def test_a_denied_call_at_exactly_the_since_time_is_rebuilt_and_one_a_second_earlier_is_not(self):
-        """D-7: the first run sets `since` to the clock, here NOW; the edge call is kept, the earlier one skipped."""
+        """The since rule is `called < since_epoch` in `anomaly_loop/hosts/claude/backfill.py`: the first run
+        sets `since` to the clock, here NOW; the edge call is kept, the earlier one skipped."""
         self.now = NOW
         at_since = ts(0, hour=12, day=4)
         before = ts(59, second=59, hour=11, day=4)

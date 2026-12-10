@@ -132,6 +132,96 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['reviewers'], (f'{LENSES}, environment-a, environment-b', 'core default + profile'))
         self.assertEqual(found['gather'], ("read the repo's code and docs, skill-a, skill-b", 'core default + profile'))
 
+    def refused(self, file_name, *tokens):
+        code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+        self.assertEqual(code, 2, out)
+        self.assertEqual(out, '')
+        self.assertTrue(err.startswith('anomaly: '), err)
+        for token in ('reviewers', file_name, *tokens):
+            self.assertIn(token, err)
+
+    def test_a_code_lens_line_gets_its_own_port_line_and_leaves_the_base_line(self):
+        """AC-1 (ticket 01 of lens-adapters)."""
+        self.write_profile('reviewers:', '  code: org-code')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['reviewers'], ('anomaly:feature, anomaly:security', 'core default'))
+        self.assertEqual(found['reviewers.code'], ('org-code', 'profile'))
+        self.assertNotIn('reviewers.security', found)
+
+    def test_a_security_lens_line_drops_the_security_reviewer_from_the_base_line(self):
+        """AC-2."""
+        self.write_profile('reviewers:', '  security: org-sec')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['reviewers'], ('anomaly:code, anomaly:feature', 'core default'))
+        self.assertEqual(found['reviewers.security'], ('org-sec', 'profile'))
+
+    def test_an_entry_with_no_lens_name_stays_on_the_base_line_after_the_remaining_core_reviewers(self):
+        """AC-3."""
+        self.write_profile('reviewers:', '  code: org-code', '  security: org-sec', '  team-x')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['reviewers'], ('anomaly:feature, team-x', 'core default + profile'))
+        self.assertEqual(found['reviewers.code'], ('org-code', 'profile'))
+        self.assertEqual(found['reviewers.security'], ('org-sec', 'profile'))
+
+    def test_a_reviewers_value_without_a_lens_line_prints_no_lens_port_line(self):
+        """AC-4, the part the two tests above it do not prove: no `port reviewers.<lens>` line."""
+        for lines in (('reviewers: team-a, team-b',), ('reviewers: [team-a, team-b]',),
+                      ('reviewers:', '  team-a', '  team-b')):
+            with self.subTest(lines=lines):
+                self.write_profile(*lines)
+                found = self.section(self.ports(), 'port')
+                self.assertEqual(found['reviewers'], (f'{LENSES}, team-a, team-b', 'core default + profile'))
+                self.assertFalse([name for name in found if name.startswith('reviewers.')])
+
+    def test_an_override_reviewers_value_replaces_the_profiles_lens_lines_and_none_gives_the_core_three(self):
+        """AC-5."""
+        self.write_profile('reviewers:', '  code: profile-code')
+        self.write_override('demo', 'reviewers:', '  security: override-sec', '  team-y')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['reviewers'], ('anomaly:code, anomaly:feature, team-y', 'core default + override'))
+        self.assertEqual(found['reviewers.security'], ('override-sec', 'override'))
+        self.assertNotIn('reviewers.code', found)
+        self.write_override('demo', 'reviewers: none')
+        found = self.section(self.ports(), 'port')
+        self.assertEqual(found['reviewers'][0], LENSES)
+        self.assertFalse([name for name in found if name.startswith('reviewers.')])
+
+    def test_a_feature_lens_line_is_refused_naming_the_lenses_that_can_be_named(self):
+        """AC-6."""
+        self.write_profile('reviewers:', '  feature: org-feature')
+        self.refused('profile', 'feature', 'code', 'security')
+
+    def test_a_lens_named_twice_is_refused_naming_it(self):
+        """AC-7, D-15: found before `frontmatter.nested` keeps only the last value."""
+        self.write_profile('reviewers:', '  code: org-a', '  code: org-b')
+        self.refused('profile', 'code')
+
+    def test_a_name_that_is_not_a_lens_is_refused_naming_it_and_the_lenses_that_can_be_named(self):
+        """AC-8."""
+        self.write_profile('reviewers:', '  qa: org-qa')
+        self.refused('profile', 'qa', 'code', 'security')
+
+    def test_a_bulleted_lens_line_or_a_lens_line_with_two_agents_is_refused_naming_the_line(self):
+        """AC-20, D-16."""
+        for line in ('- code: org-code', 'code: a, b'):
+            with self.subTest(line=line):
+                self.write_profile('reviewers:', f'  {line}')
+                self.refused('profile', line)
+
+    def test_a_lens_line_inside_a_one_line_list_is_refused_naming_the_key(self):
+        """Amended after D-16: a lens line stands on its own line."""
+        for line, item in (('reviewers: team-a, code: org-code', 'code: org-code'),
+                           ('reviewers: [code: org-code]', 'code: org-code'),
+                           ('reviewers: team-a, feature: org-f', 'feature: org-f')):
+            with self.subTest(line=line):
+                self.write_profile(line)
+                self.refused('profile', 'own line', item)
+
+    def test_a_wrong_lens_line_in_the_override_file_is_refused_naming_that_file(self):
+        """AC-6 to AC-8 read the override file too (D-13: its value is read the same way)."""
+        self.write_override('demo', 'reviewers:', '  qa: org-qa')
+        self.refused('demo.md', 'qa')
+
     def test_an_environment_conventions_source_is_listed_after_the_repos_own_docs(self):
         self.write_profile('conventions:', '  stack-a: docs/environment-conventions.md')
         found = self.section(self.ports(), 'port')

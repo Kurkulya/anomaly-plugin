@@ -236,6 +236,8 @@ PORTS = (
     ('adr_folder', REPLACE, 'adr_folder', ('docs/adr/',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
+NAMEABLE_LENSES = {'code': 'anomaly:code', 'security': SECURITY_REVIEWER}   # the lenses a `<lens>: <agent>` line of `reviewers` may name -> the core reviewer it replaces (ADR-0089)
+REVIEWERS_KEY = 'reviewers'          # the profile key of the reviewers port; the keys of its `<lens>: <agent>` lines are the lenses above
 OVERRIDE_ADAPTER_KEYS = tuple(key for _, _, key, _ in PORTS)   # the port keys the repo override file may set (ADR-0027)
 OVERRIDE_NONE = 'none'               # override value (any case): the port takes its core default, ignoring the profile
 DEFAULT_HOST_KEY = 'default_host'    # profile key: default host when no CLI flag, ANOMALY_HOST, or live AI env var is set

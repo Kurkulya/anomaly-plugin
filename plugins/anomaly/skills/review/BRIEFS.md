@@ -41,6 +41,12 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 
 - The same range and tip as the core agents; its findings go under its own heading and lens.
 
+## A lens adapter
+
+- A lens adapter gets the core agents' range and tip, and reports under its lens name. Finding line shape: `- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`.
+- A code lens adapter gets what `anomaly:code` gets: the conventions sections, the seam ledgers and the risky files.
+- Tell a code lens adapter in one line that the lens owns those checks.
+
 ## Delta round (follow-up to the same agent when `host subagent_resume = true`, else fresh agent)
 
 - Range `<last reviewed sha>..HEAD`, tip merges ignored (plan: the work-unit folder, no range). Check: (a) is each earlier finding fixed? (b) the new code: <names>; (c) any new problems.

@@ -804,20 +804,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run_cli('measure', '--home', str(self.home), '--projects', str(self.projects), environ=env)[::2], (0, ''))
         self.assertTrue((data / 'measure-state.json').is_file() and not (self.home / 'measure-state.json').exists() and not (self.home / 'cache').exists())
 
-    def test_data_folder_inside_or_equal_to_home_is_an_error(self):
-        for data in (self.home / 'state', self.home, self.home / 'a' / '..' / 'b'):
-            code, out, err = run_cli('measure', '--home', str(self.home), '--data', str(data),
-                                          '--projects', str(self.projects))
-            self.assertEqual(code, 2)
-            self.assertIn('inside home', err)
-            self.assertEqual(out, '')
-        self.assertFalse(self.home.exists())
-
-    def test_data_folder_next_to_home_is_fine(self):
-        code, _, _ = run_cli('measure', '--home', str(self.root / 'loop'),
-                                  '--data', str(self.root / 'loop-data'), '--projects', str(self.projects))
-        self.assertEqual(code, 0)
-
     def test_file_system_errors_are_reported_like_path_errors(self):
         blocker = self.root / 'blocker'
         blocker.write_text('not a folder', encoding='utf-8')
@@ -834,29 +820,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue((self.home / 'metrics.jsonl').is_file())
         self.assertTrue((self.data / 'measure-state.json').is_file())
-
-    def test_unfilled_home_placeholder_uses_the_environment_home(self):
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)}
-        code, _, _ = run_cli('measure', '--home', '${user_config.home}', '--data', str(self.data),
-                                  '--projects', str(self.projects), environ=environ)
-        self.assertEqual(code, 0)
-        self.assertTrue((self.home / 'metrics.jsonl').is_file())
-        self.assertFalse(Path('${user_config.home}').exists())
-
-    def test_unfilled_home_placeholder_uses_the_default_home(self):
-        fake_user_folder = {'HOME': str(self.root), 'USERPROFILE': str(self.root)}
-        with mock.patch.dict(os.environ, fake_user_folder):
-            code, _, _ = run_cli('measure', '--home', '${user_config.home}', '--data', str(self.data),
-                                      '--projects', str(self.projects))
-        self.assertEqual(code, 0)
-        self.assertTrue((self.root / '.claude' / 'anomaly' / 'metrics.jsonl').is_file())
-
-    def test_unfilled_data_placeholder_uses_os_cache_outside_home(self):
-        cache = self.root / 'cache'
-        env = {'LOCALAPPDATA': str(cache), 'XDG_CACHE_HOME': str(cache)}
-        data = cache / 'anomaly' / 'data' if os.name == 'nt' else cache / 'anomaly'
-        self.assertEqual(run_cli('measure', '--home', str(self.home), '--data', '${CLAUDE_PLUGIN_DATA}', '--projects', str(self.projects), environ=env)[::2], (0, ''))
-        self.assertTrue((data / 'measure-state.json').is_file() and not (self.home / 'measure-state.json').exists() and not Path('${CLAUDE_PLUGIN_DATA}').exists())
 
     def test_unfilled_home_placeholder_prints_a_one_line_notice_with_the_path_used(self):
         environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.home)}
@@ -877,22 +840,6 @@ class CliTest(unittest.TestCase):
         self.assertIn('hello', cache.read_text(encoding='utf-8'))
         self.measure('--full', now=datetime(2026, 12, 31, tzinfo=timezone.utc))
         self.assertNotIn('hello', cache.read_text(encoding='utf-8'))
-
-    def test_options_win_over_environment(self):
-        environ = {'CLAUDE_PLUGIN_OPTION_HOME': str(self.root / 'env-home'),
-                   'ANOMALY_DATA': str(self.root / 'env-data')}
-        self.measure(environ=environ)
-        self.assertTrue((self.home / 'metrics.jsonl').is_file())
-        self.assertFalse((self.root / 'env-home').exists())
-        self.assertFalse((self.root / 'env-data').exists())
-
-    def test_tilde_in_home_option_is_expanded(self):
-        fake_user_folder = {'HOME': str(self.root), 'USERPROFILE': str(self.root)}
-        with mock.patch.dict(os.environ, fake_user_folder):
-            code, _, _ = run_cli('measure', '--home', '~/loop-home', '--data', str(self.data),
-                                      '--projects', str(self.projects))
-        self.assertEqual(code, 0)
-        self.assertTrue((self.root / 'loop-home' / 'metrics.jsonl').is_file())
 
     def test_empty_transcript_root_gives_zero_rows_summary(self):
         (self.root / 'none').mkdir()

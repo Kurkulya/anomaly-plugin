@@ -89,14 +89,13 @@ from statistics import fmean
 
 from . import permutation, ports, records, trends, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
-                        REVIEWERS_KEY, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
+                        REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
 from .files import RecordError
 
 SIGHTINGS_SINCE_FIX = 'sightings since the fix'
 THIN_TEXT = f'rose by fewer than {GUARD_MIN_SIGHTINGS} sightings'
 TIME, TOKENS = 'active minutes', 'weighted tokens'
 TOKENS_WITHOUT_SECURITY = 'weighted tokens without security'
-SECURITY_LENS = 'security'   # the lens of a `reviewers.security` line (constants.NAMEABLE_LENSES)
 MINUTES_PER_TICKET = 'active minutes per merged ticket'
 PER_DISPATCH = 'model-weighted tokens per dispatch'   # the metric name is this and an agent name
 TOKEN_NAMES = (TOKENS, TOKENS_WITHOUT_SECURITY)   # read with active minutes beside them; shown shortened

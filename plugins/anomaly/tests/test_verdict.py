@@ -72,6 +72,16 @@ class RegistryTest(unittest.TestCase):
             found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
         self.assertEqual(found.values, (850.0,))
 
+    def test_weighted_tokens_without_security_leave_out_the_core_security_reviewer_when_the_reviewers_block_has_no_security_line(self):
+        """AC-16, second half: a `reviewers:` block with no `security:` line subtracts the `anomaly:security` entry."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve() / 'home'
+            write_text(home / 'profile.md', '---\nreviewers:\n  code: org-code\n---\n')
+            rows = [metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent={
+                'anomaly:security': {'weighted': 300.0}, 'org-code': {'weighted': 150.0}})]
+            found = verdict.resolve_metric('weighted tokens without security').read(context(home), None, rows, None)
+        self.assertEqual(found.values, (700.0,))
+
     def test_weighted_tokens_without_security_treats_none_agent_table_or_bucket_as_unobserved(self):
         rows = [
             metrics_row('s1', '2026-10-01', weighted=1000.0, tokens_by_agent=None),

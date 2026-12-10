@@ -253,7 +253,7 @@ def register(commands, common):
                            help="store each lens's accepted and rejected counts over its rounds")
     add.add_argument('--session', help='the session id (one word; defaults to session env var)')
     add.add_argument('--lens',
-                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS} an environment reviewer's adapter name, or the lens of a lens adapter, never its adapter name (required without --item)")
+                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS}, an environment reviewer's adapter name, or the lens of a lens adapter, never its adapter name (required without --item)")
     add.add_argument('--accepted', type=records.count_option,
                      help='findings accepted (fixed or kept as open) (required without --item)')
     add.add_argument('--rejected', type=records.count_option,

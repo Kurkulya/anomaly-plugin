@@ -10,7 +10,7 @@
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
               anchor); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
-              Touches: names README.md or the glossary file with no docs AC in its Covers:. Prints as
+              Touches: names README.md or the glossary file with no docs AC in its Covers:, or whose Size: line is missing, in another shape or outside 100-400 with no reason. Prints as
               `stories` does (`slice check passed`); with no error the `wave N:` lines and a
               `critical path:` line print after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
@@ -540,6 +540,8 @@ def line_anchor(body):
 STATUS_SHAPE = 'Status: ready-for-agent | ready-for-human (<why>)'
 BLOCKED_SHAPE = 'Blocked by: none | 01, 03'
 COVERS_SHAPE = 'Covers: AC-2, AC-5 | none'
+SIZE_LINE = re.compile(r'~(\d+) lines(?: — (.+))?')   # the value of `Size:` (shape: plugins/anomaly/docs/formats.md); group 2: the reason
+SIZE_MIN, SIZE_MAX = 100, 400   # the band of the `Size:` number, both ends inside
 TESTS_SHAPE = 'Tests: <levels>'
 MODEL_SHAPE = 'Model: ' + ' | '.join(ticket.IMPLEMENTER_ROLES)   # the line is optional
 KEY_VALUE_SHAPE = '<key> | no-ticket'   # the value of the key line, whatever the line is called
@@ -720,11 +722,11 @@ def draft_warnings(text):
     return []
 
 
-def docs_acs(text):
-    """The ids of the ACs of a stories text that carry the `docs` tag."""
+def tagged_acs(text, kinds):
+    """The ids of the ACs of a stories text that carry one of the tags in `kinds`."""
     matches = (AC_LINE.match(line) for line in (text or '').splitlines())
     tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
-    return {ac for ac, tag in tags if tag and tag.group(1) == ticket.DOCS}
+    return {ac for ac, tag in tags if tag and tag.group(1) in kinds}
 
 
 def hub_warnings(name, parsed, docs, glossary_file):
@@ -737,12 +739,28 @@ def hub_warnings(name, parsed, docs, glossary_file):
             f'makes it the deliverable' for hub in hubs if any(PurePosixPath(path).name == hub for path in parsed.touches)]
 
 
+def size_warnings(name, lines, parsed, light):
+    """The warnings for a ticket's `Size:` line (`lines`: ticket.split_lines of the text; `light`: tagged_acs of the stories
+    for `docs` and `look`): none for a `ready-for-human` ticket or one that covers at least one AC, all of them `docs` or `look`."""
+    if parsed.status == TICKET_STATUS_HUMAN or (parsed.covers and light.issuperset(parsed.covers)):
+        return []
+    value = ticket.value_of(lines, 'Size')
+    if value is None:
+        return [f'{name}: no Size line']
+    match = SIZE_LINE.fullmatch(value)
+    if not match:
+        return [f"{name}: Size line is not '~<n> lines'"]
+    if not SIZE_MIN <= int(match.group(1)) <= SIZE_MAX and not match.group(2):
+        return [f'{name}: Size ~{match.group(1)} lines is outside {SIZE_MIN}-{SIZE_MAX}, with no reason']
+    return []
+
+
 def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
     line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
-    `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings)."""
+    `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings). A ticket's `Size:` line only warns (size_warnings): a number outside 100-400 with no reason, no line, or a line not in the SIZE_SHAPE shape."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
     loaded = [(f'tickets/{path.name}', *ticket.load(path, key_line))
@@ -754,7 +772,8 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     else:
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
-    docs = docs_acs(stories_text)
+    docs = tagged_acs(stories_text, {ticket.DOCS})
+    light = tagged_acs(stories_text, {ticket.DOCS, ticket.LOOK})
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
         lines = ticket.split_lines(text)
@@ -764,6 +783,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
         if own > SLICE_WARN_BYTES:
             warnings.append(f'{name}: over 5 KB, the copied lines not counted; consider splitting the ticket')
         warnings.extend(hub_warnings(name, parsed, docs, glossary_file))
+        warnings.extend(size_warnings(name, lines, parsed, light))
     for name, text, parsed in loaded:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         path = blocker_cycle(graph, number)
@@ -884,7 +904,7 @@ def register(commands, common):
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
                      'too). Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
-                     'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC.\n'
+                     'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC; a ticket whose Size: line is missing, not ~<n> lines, or outside 100-400 with no reason.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
                      'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
                      'per wave (tickets whose blockers are all in earlier waves, parallel ones first, then the\n'

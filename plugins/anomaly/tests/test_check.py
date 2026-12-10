@@ -1063,11 +1063,15 @@ class CheckStoriesTest(unittest.TestCase):
 
 
 def slice_ticket(number, covers='AC-1', blocked='none', status='ready-for-agent', key='no-ticket',
-                 tests='unit tests', body='', key_line='Key'):
+                 tests='unit tests', body='', key_line='Key', size='~200 lines'):
     """A ticket whose lines sit at fixed numbers: Covers 3, Blocked by 4, Status 5, key line 6, Tests 7.
-    The key line is `Key:` unless `key_line` names another."""
-    return (f'# {number}: A ticket\n\nCovers: {covers}\nBlocked by: {blocked}\nStatus: {status}\n'
+    The key line is `Key:` unless `key_line` names another. The `Size:` line follows the body, so the body's
+    line numbers stay; it reads `Size: <size>`, and `size=None` leaves it out."""
+    text = (f'# {number}: A ticket\n\nCovers: {covers}\nBlocked by: {blocked}\nStatus: {status}\n'
             f'{key_line}: {key}\nTests: {tests}\n{body}')
+    if size is None:
+        return text
+    return f'{text}{"" if text.endswith(chr(10)) else chr(10)}Size: {size}\n'
 
 
 class CheckSliceTest(unittest.TestCase):
@@ -1175,6 +1179,47 @@ class CheckSliceTest(unittest.TestCase):
         errors, warnings = self.slice()
         self.assertEqual(errors, [])
         self.assertTrue(any('01-first.md' in w for w in warnings), warnings)
+
+    def size_warnings(self, **ticket):
+        self.put('01-first', slice_ticket('01', covers=ticket.pop('covers', 'AC-1, AC-2'), **ticket))
+        errors, warnings = self.slice()
+        self.assertEqual(errors, [])
+        return [w for w in warnings if '01-first.md' in w]
+
+    def test_a_size_outside_the_band_with_no_reason_a_missing_size_line_or_another_shape_only_warns(self):
+        """AC-21, AC-22, D-11: a reason on the line allows an out-of-band number; every case is a warning."""
+        for size in ('~99 lines', '~401 lines'):
+            with self.subTest(size=size):
+                mine = self.size_warnings(size=size)
+                self.assertEqual(len(mine), 1, mine)
+                self.assertIn(f'01-first.md: Size {size.split(" ")[0]} lines is outside 100-400, with no reason', mine[0])
+        for size in ('~100 lines', '~400 lines', '~60 lines — spike, must run first'):
+            with self.subTest(size=size):
+                self.assertEqual(self.size_warnings(size=size), [])
+        mine = self.size_warnings(size=None)
+        self.assertEqual(len(mine), 1, mine)
+        self.assertIn('01-first.md: no Size line', mine[0])
+        for size in ('200 lines', '~200', 'big'):
+            with self.subTest(size=size):
+                mine = self.size_warnings(size=size)
+                self.assertEqual(len(mine), 1, mine)
+                self.assertIn("01-first.md: Size line is not '~<n> lines'", mine[0])
+
+    def test_a_ready_for_human_or_all_docs_or_look_ticket_has_no_size_warning_and_a_covers_none_ticket_has(self):
+        """AC-23 and the Amended line of 2026-12-10: zero covered ACs is not all docs."""
+        write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-1:', '- AC-1 [docs]:')
+                   .replace('- AC-2:', '- AC-2 [look]:'))
+        for case, ticket in (('human', dict(status='ready-for-human (needs a key)', covers='AC-1, AC-2, AC-3')),
+                             ('docs and look', dict(covers='AC-1, AC-2'))):
+            for size in (None, '~20 lines', 'big'):
+                with self.subTest(case=case, size=size):
+                    self.assertEqual(self.size_warnings(size=size, **ticket), [])
+        mixed = self.size_warnings(size=None, covers='AC-1, AC-2, AC-3')
+        self.assertEqual(len(mixed), 1, mixed)
+        self.put('04-fourth', slice_ticket('04', covers='AC-1, AC-2', status='done'))
+        none =self.size_warnings(size=None, covers='none')
+        self.assertEqual(len(none), 1, none)
+        self.assertIn('no Size line', none[0])
 
     def test_the_size_warning_leaves_copied_blocks_out_of_the_count_and_says_so(self):
         """AC-11, AC-12 (with the Amended line of AC-11): copied D-n and T-n blocks, AC lines and the Amended

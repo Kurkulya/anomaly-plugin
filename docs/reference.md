@@ -3439,6 +3439,7 @@ its name.
 - `conduct next`: the helpers of the conduct skill
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
+- `held add|close`: the held Low and Nit findings of a work unit (held.md)
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label

@@ -25,6 +25,7 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - Ticket mode: the open tickets that will call the reviewed code: <paths>.
 - No-behaviour-change ticket (main window first clones the main checkout at the base into the session scratchpad; paste only what follows): base copy at <that path>, or propose the byte-diff commands.
 - Cumulative mode: the spec is `stories.md` + `decisions.md`; give one keep / rewrite / delete verdict per characterization test file.
+- Cumulative mode: the held findings of `held.md` are known items; raise one again only when you judge it Medium or higher.
 - Rules mode: brief <path>, new SKILL.md <path> and its extra docs, budgets <bytes>.
 - Check every "X owns Y" deferral against X's own text.
 

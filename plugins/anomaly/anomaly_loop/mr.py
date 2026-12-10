@@ -18,7 +18,7 @@ at a word so the title is under 70 characters.
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
-marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
+marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
@@ -286,8 +286,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
                        + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]
-                       + [f'- {fact} (held, ticket {number})' for number, problem in held.open_findings(held_lines)
-                          if (fact := plain(problem))]),
+                       + [f'- {fact} (held{f", ticket {number}" if number else ""})'
+                          for number, problem in held.open_findings(held_lines) if (fact := plain(problem))]),
         ('Breaking changes', [f'- {fact}' for fact in [
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),

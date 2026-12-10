@@ -220,6 +220,46 @@ class SkillFileTest(unittest.TestCase):
             assert_one_sentence(self, sentences, (r'\breview_code\b[^.;]*\banomaly:code\b[^.;]*\bticket\b[^.;]*\bdelta\b[^.;]*\bcumulative\b',),
                                 'no sentence puts anomaly:code in ticket, delta and cumulative mode on review_code')
 
+    def lens_sentences(self, path):
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', ''))
+
+    def test_the_review_skill_runs_a_lens_adapter_in_place_of_its_core_agent(self):
+        """AC-9, AC-10, AC-11: ticket 03 of lens-adapters, one block each."""
+        sentences = self.lens_sentences(self.REVIEW_SKILL)
+        with self.subTest(ac='AC-9 adapter replaces the core agent'):
+            assert_one_sentence(self, sentences, [r'port reviewers\.<lens>', r'ticket, delta and cumulative mode', r'in place of', r'\bcore agent\b'],
+                                'no block says a reviewers.<lens> agent runs in place of the core agent in ticket, delta and cumulative mode')
+        with self.subTest(ac='AC-9 no line keeps the core agent'):
+            assert_one_sentence(self, sentences, [r'port reviewers\.<lens>', r'\bno\b[^.;]*\bline\b', r'keeps? its core agent'],
+                                'no block says a lens with no reviewers.<lens> line keeps its core agent')
+        with self.subTest(ac='AC-10 combined mode'):
+            assert_one_sentence(self, sentences, [r'\bcombined mode\b', r'\banomaly:code\b', r'\bnever\b', r'\bcode lens adapter\b', r'with or without a port reviewers\.code line'],
+                                'no block says combined mode dispatches anomaly:code and never a code lens adapter, with or without a reviewers.code line')
+        with self.subTest(ac='AC-11 security join'):
+            assert_one_sentence(self, sentences, [r'\bsecurity lens adapter\b', r'\bjoins as anomaly:security does\b', r'\brisk\b', r'ticket and combined mode', r'always in cumulative mode'],
+                                'no block says a security lens adapter joins as anomaly:security does')
+
+    def test_the_review_skill_puts_each_lens_adapter_on_its_lens_role(self):
+        """AC-12, D-6."""
+        sentences = self.lens_sentences(self.REVIEW_SKILL)
+        for lens_name, role in (('code', 'review_code'), ('security', 'review_security')):
+            with self.subTest(role=role):
+                assert_one_sentence(self, sentences, [rf'\b{lens_name} lens adapter\b', rf'\b{role}\b'], f'no block puts a {lens_name} lens adapter on {role}')
+        with self.subTest(role='review'):
+            assert_one_sentence(self, sentences, [r'\bno lens name\b', r'\breview\b(?!_)', r'\bas today\b'], 'no block puts an entry with no lens name on review as today')
+
+    def test_the_review_brief_gives_a_lens_adapter_the_finding_shape_and_a_code_lens_adapter_the_code_brief(self):
+        """AC-13, AC-14, D-7, D-8; the shape is copied from agents/code.md Output."""
+        sentences = self.lens_sentences(self.REVIEW_BRIEF)
+        shape = '- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>'
+        with self.subTest(ac='AC-13'):
+            assert_one_sentence(self, sentences, [r'\blens adapter\b', re.escape(shape)], 'no block of BRIEFS.md gives a lens adapter the finding line shape')
+        with self.subTest(ac='AC-14 content'):
+            assert_one_sentence(self, sentences, [r'\bcode lens adapter\b', r'\bconventions sections\b', r'\bseam ledgers\b', r'\brisky files\b', r'\banomaly:code\b'],
+                                'no block gives a code lens adapter the conventions sections, seam ledgers and risky files anomaly:code gets')
+        with self.subTest(ac='AC-14 ownership line'):
+            assert_one_sentence(self, sentences, [r'\bcode lens adapter\b', r'\blens owns\b', r'\bchecks\b'], 'no block says the lens owns those checks')
+
     def test_every_dispatch_that_names_a_model_role_or_a_model_agent_also_says_to_pass_the_effort(self):
         """AC-4, Amended 2026-10-10 (ports value `<model> <effort>`): the rule is per rule sentence of a list item, table row
         or text block. A sentence that names a role (`model <role>`,

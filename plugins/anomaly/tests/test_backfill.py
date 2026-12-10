@@ -965,6 +965,16 @@ class StatusTest(BackfillCase):
         self.assertEqual(stored.get('since'), since)
         self.assertEqual([row['call'] for row in self.rows()], ['c-new'])
 
+    def test_a_denied_call_at_exactly_the_since_time_is_rebuilt_and_one_a_second_earlier_is_not(self):
+        """D-7: the first run sets `since` to the clock, here NOW; the edge call is kept, the earlier one skipped."""
+        self.now = NOW
+        at_since = ts(0, hour=12, day=4)
+        before = ts(59, second=59, hour=11, day=4)
+        self.session([call(before, 'c-before', worklog_add(ticket='01')), denied(before, 'c-before'),
+                      call(at_since, 'c-at', worklog_add(ticket='02')), denied(at_since, 'c-at')])
+        self.run_ok()
+        self.assertEqual([row['call'] for row in self.rows()], ['c-at'])
+
     def test_a_first_run_that_fails_keeps_its_since_time_so_the_next_run_on_a_later_clock_rebuilds_the_calls_between(self):
         """AC-12 (D-1): every writer of the status keeps the since time of the first run."""
         self.session(self.rebuilt_call())

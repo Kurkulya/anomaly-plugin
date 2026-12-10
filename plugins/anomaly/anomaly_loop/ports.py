@@ -403,7 +403,7 @@ def reviewer_lines(value, where):
     entries = list_names('\n'.join(rest)) if named else list_names(value)
     for entry in entries:
         inline = frontmatter.NAMED_LINE.fullmatch(entry)
-        if inline is not None and inline[1] in NAMEABLE_LENSES:
+        if inline is not None:
             problems.append(f'{where} key {REVIEWERS_KEY}: {entry!r} is a lens line inside a list; '
                             'write a lens line on its own line as `<lens>: <agent>`')
     return lenses, entries, tuple(problems)

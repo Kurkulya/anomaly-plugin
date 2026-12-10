@@ -210,10 +210,12 @@ class PortTableTest(PortsCase):
 
     def test_a_lens_line_inside_a_one_line_list_is_refused_naming_the_key(self):
         """Amended after D-16: a lens line stands on its own line."""
-        for line in ('reviewers: team-a, code: org-code', 'reviewers: [code: org-code]'):
+        for line, item in (('reviewers: team-a, code: org-code', 'code: org-code'),
+                           ('reviewers: [code: org-code]', 'code: org-code'),
+                           ('reviewers: team-a, feature: org-f', 'feature: org-f')):
             with self.subTest(line=line):
                 self.write_profile(line)
-                self.refused('profile', 'own line', 'code: org-code')
+                self.refused('profile', 'own line', item)
 
     def test_a_wrong_lens_line_in_the_override_file_is_refused_naming_that_file(self):
         """AC-6 to AC-8 read the override file too (D-13: its value is read the same way)."""

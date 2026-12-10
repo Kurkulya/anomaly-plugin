@@ -17,7 +17,7 @@ from tests.test_check import slice_ticket
 
 TOP_FIELDS = ['schema', 'unit', 'picked_by', 'stage', 'wave', 'counts', 'next', 'tickets', 'mr', 'cost', 'warnings']
 TICKET_FIELDS = ['slug', 'title', 'status', 'blocked_by', 'kind', 'reason', 'red', 'reviewed', 'verified',
-                 'build_minutes', 'high', 'fix_rounds']
+                 'green', 'build_minutes', 'high', 'fix_rounds']
 MR_TEXT = ('MR: https://example.invalid/group/project/-/merge_requests/7\n'
            'Reviewed: abc1234\n'
            'Verified: def5678\n')
@@ -126,26 +126,31 @@ class ProgressTest(ProgressCase):
 
     def test_red_reviewed_and_verified_are_true_exactly_when_the_ticket_holds_the_line_with_a_value(self):
         """AC-5: 01 holds all three, 02 only Reviewed, 03 only Verified, 04 only Red, 05 none, 06 the three lines with
-        no value (false)."""
+        no value (false). AC-17: `green` follows the same rule for the `Green:` line, apart from `verified`: 01 holds
+        Green and Verified, 03 only Verified (green false), 07 only Green (verified false), 06 an empty Green."""
         self.write_files()
         self.unit({
             '01-alpha': slice_ticket('01', status='done',
-                                     body=f'Red: abc1234{SEPARATOR}tests/test_x.py\nReviewed: abc1234\nVerified: abc1234\n'),
+                                     body=f'Red: abc1234{SEPARATOR}tests/test_x.py\nReviewed: abc1234\nVerified: abc1234\n'
+                                          'Green: abc1234\n'),
             '02-bravo': slice_ticket('02', body='Reviewed: abc1234\n'),
             '03-charlie': slice_ticket('03', body='Verified: abc1234\n'),
             '04-delta': slice_ticket('04', body=f'Red: abc1234{SEPARATOR}tests/test_x.py\n'),
             '05-echo': slice_ticket('05'),
-            '06-foxtrot': slice_ticket('06', body='Red:\nReviewed:\nVerified:\n'),
+            '06-foxtrot': slice_ticket('06', body='Red:\nReviewed:\nVerified:\nGreen:\n'),
+            '07-golf': slice_ticket('07', body='Green: abc1234\n'),
         })
         report = self.report()
-        seen = {entry['slug']: (entry['red'], entry['reviewed'], entry['verified']) for entry in report['tickets']}
+        seen = {entry['slug']: (entry['red'], entry['reviewed'], entry['verified'], entry['green'])
+                for entry in report['tickets']}
         self.assertEqual(seen, {
-            '01-alpha': (True, True, True),
-            '02-bravo': (False, True, False),
-            '03-charlie': (False, False, True),
-            '04-delta': (True, False, False),
-            '05-echo': (False, False, False),
-            '06-foxtrot': (False, False, False),
+            '01-alpha': (True, True, True, True),
+            '02-bravo': (False, True, False, False),
+            '03-charlie': (False, False, True, False),
+            '04-delta': (True, False, False, False),
+            '05-echo': (False, False, False, False),
+            '06-foxtrot': (False, False, False, False),
+            '07-golf': (False, False, False, True),
         })
 
     def test_build_minutes_is_the_sum_of_the_ticket_build_lines_with_both_times_else_null(self):

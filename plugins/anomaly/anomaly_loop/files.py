@@ -219,8 +219,10 @@ def write_text_single_link(path, text, command):
     try:
         fd = os.open(tmp, flags, 0o666)
     except OSError as error:
-        if error.errno in (errno.ELOOP, errno.EEXIST):
+        if error.errno == errno.ELOOP:
             raise RecordError(f'{command}: {tmp.name} is a symlink, refused: {tmp}') from None
+        if error.errno == errno.EEXIST:
+            raise RecordError(f'{command}: {tmp.name} is a symlink or was made since, refused: {tmp}') from None
         raise
     with os.fdopen(fd, 'wb') as f:
         f.write(text.encode('utf-8'))

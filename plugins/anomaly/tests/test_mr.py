@@ -503,6 +503,12 @@ class BodyTest(UnitCase):
         self.assertEqual(len(counts), 1, tested)
         self.assertEqual(tested[counts[0] + 1], line, tested)
 
+    def test_a_draft_does_not_read_mr_md(self):
+        """AC-16 (D-23): a draft shows no Tested section, so an unreadable mr.md does not fail it."""
+        folder = self.unit()
+        (folder / 'mr.md').write_bytes(b'\xff\xfe\x00')
+        self.make(folder, '--draft')
+
     def assert_refused_for_privacy(self, folder, section):
         code, out, err = self.run_body(folder)
         self.assertEqual(code, 2, (out, err))

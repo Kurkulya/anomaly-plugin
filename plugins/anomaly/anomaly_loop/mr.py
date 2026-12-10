@@ -290,7 +290,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
         ('Tested', [f'- {line}' for line in tested_lines(
-            merged, docs_gate, resolution, gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
+            merged, docs_gate, resolution,
+            None if draft else gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}

@@ -77,7 +77,7 @@ With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step
 **Merge**, on the integration branch:
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.
 2. Run `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip (with `full verify: at finish`, verify means the touched tests, not `command verify`, and run `build verify --green`); return to step 1.
+3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip (with `full verify: at finish`, verify means the touched tests, not `command verify`, and run `build verify --green` instead); return to step 1.
 4. If a lockfile changed, name each new dependency to the user, then run `command install`. If codegen inputs changed, run `command codegen` (pending verdict).
 5. Run `git branch -d <ticket branch>`. Never push.
 

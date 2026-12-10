@@ -172,6 +172,13 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(set(table), set(profile.PROFILE_KEYS) | set(profile.OPTIONAL_KEYS))
         self.assertEqual(len(table), len(profile.PROFILE_KEYS) + len(profile.OPTIONAL_KEYS))
 
+    def test_the_reviewers_key_card_says_a_lens_line_replaces_the_plugin_reviewer(self):
+        """AC-17 (lens-adapters ticket 01): the card text names the line shape, both lenses and the two meanings."""
+        card = profile.KEY_CARDS['reviewers']
+        text = ' '.join((card.meaning, card.what, card.format, card.values))
+        for token in ('<lens>: <agent>', 'code', 'security', 'replace', 'added'):
+            self.assertIn(token, text)
+
     def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
         host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
         for key in host_keys:

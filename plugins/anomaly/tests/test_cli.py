@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250.
     ACTOR_BUDGETS = {
         'main': {'budget': 168950, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,7 +60,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 46650, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 48250, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -219,6 +219,58 @@ class SkillFileTest(unittest.TestCase):
         with self.subTest(rule='ticket, delta and cumulative mode'):
             assert_one_sentence(self, sentences, (r'\breview_code\b[^.;]*\banomaly:code\b[^.;]*\bticket\b[^.;]*\bdelta\b[^.;]*\bcumulative\b',),
                                 'no sentence puts anomaly:code in ticket, delta and cumulative mode on review_code')
+
+    def lens_sentences(self, path):
+        return rule_sentences(path.read_text(encoding='utf-8').replace('`', ''))
+
+    def test_the_review_skill_runs_a_lens_adapter_in_place_of_its_core_agent(self):
+        """AC-9, AC-10, AC-11: ticket 03 of lens-adapters, one block each."""
+        sentences = self.lens_sentences(self.REVIEW_SKILL)
+        with self.subTest(ac='AC-9 adapter replaces the core agent'):
+            assert_one_sentence(self, sentences, [r'port reviewers\.<lens>', r'ticket, delta and cumulative mode', r'in place of', r'\bcore agent\b'],
+                                'no block says a reviewers.<lens> agent runs in place of the core agent in ticket, delta and cumulative mode')
+        with self.subTest(ac='AC-9 no line keeps the core agent'):
+            assert_one_sentence(self, sentences, [r'port reviewers\.<lens>', r'\bno\b[^.;]*\bline\b', r'keeps? its core agent'],
+                                'no block says a lens with no reviewers.<lens> line keeps its core agent')
+        with self.subTest(ac='AC-10 combined mode'):
+            assert_one_sentence(self, sentences, [r'\bcombined mode\b', r'\banomaly:code\b', r'\bnever\b', r'\bcode lens adapter\b', r'with or without a port reviewers\.code line'],
+                                'no block says combined mode dispatches anomaly:code and never a code lens adapter, with or without a reviewers.code line')
+        with self.subTest(ac='AC-11 security join'):
+            assert_one_sentence(self, sentences, [r'\bsecurity lens adapter\b', r'\bjoins as anomaly:security does\b', r'\brisk\b', r'ticket and combined mode', r'always in cumulative mode'],
+                                'no block says a security lens adapter joins as anomaly:security does')
+
+    def test_the_review_skill_puts_each_lens_adapter_on_its_lens_role(self):
+        """AC-12, D-6."""
+        sentences = self.lens_sentences(self.REVIEW_SKILL)
+        for lens_name, role in (('code', 'review_code'), ('security', 'review_security')):
+            with self.subTest(role=role):
+                assert_one_sentence(self, sentences, [rf'\b{lens_name} lens adapter\b[^.;,]*\b{role}\b'], f'no block puts a {lens_name} lens adapter on {role}')
+        with self.subTest(role='review'):
+            assert_one_sentence(self, sentences, [r'\bno lens name\b[^.;,]*\breview\b(?!_)'], 'no block puts an entry with no lens name on review')
+        with self.subTest(ac='AC-14 conventions load for a code lens adapter'):
+            assert_one_sentence(self, sentences, [r'\bconventions\b[^.;]*\btouched areas\b[^.;]*\bcode lens adapter\b'], 'no block of Step 2 loads the conventions sections for a code lens adapter')
+
+    def test_the_review_brief_gives_a_lens_adapter_the_finding_shape_and_a_code_lens_adapter_the_code_brief(self):
+        """AC-13, AC-14, D-7, D-8; the shape is copied from agents/code.md Output."""
+        sentences = self.lens_sentences(self.REVIEW_BRIEF)
+        shape = '- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>'
+        with self.subTest(ac='AC-13'):
+            assert_one_sentence(self, sentences, [r'\blens adapter\b', re.escape(shape)], 'no block of BRIEFS.md gives a lens adapter the finding line shape')
+        with self.subTest(ac='AC-14 content'):
+            assert_one_sentence(self, sentences, [r'\bcode lens adapter\b', r'\bconventions sections\b', r'\bseam ledgers\b', r'\brisky files\b', r'\banomaly:code\b'],
+                                'no block gives a code lens adapter the conventions sections, seam ledgers and risky files anomaly:code gets')
+        with self.subTest(ac='AC-14 ownership line'):
+            assert_one_sentence(self, sentences, [r'\bcode lens adapter\b', r'\blens owns\b', r'\bchecks\b'], 'no block says the lens owns those checks')
+        with self.subTest(ac='D-5 security lens adapter'):
+            assert_one_sentence(self, sentences, [r'\bsecurity lens adapter\b', r'\banomaly:security\b', r'<area>: <path>', r'\bcumulative\b', r'\bten categories\b'],
+                                'no block gives a security lens adapter the area lines and the all-ten-categories line anomaly:security gets')
+        with self.subTest(ac='D-5 Amended security checks'):
+            assert_one_sentence(self, sentences, [r'\bsecurity lens adapter\b[^.;]*\bevery run\b[^.;]*\bhardcoded secrets\b[^.;]*\bdatabase safety\b',
+                                                  r'\bfile and line\b', r'\bnever print a secret\b'],
+                                'no block tells a security lens adapter to check hardcoded secrets and database safety in every run, naming file and line only')
+        with self.subTest(ac='D-5 Amended read-only'):
+            assert_one_sentence(self, sentences, [r'\blens adapter stays read-only\b', r'\bgit only to read refs\b', r'\bno checkout, stash, commit or file edit\b'],
+                                'no block keeps a lens adapter read-only')
 
     def test_every_dispatch_that_names_a_model_role_or_a_model_agent_also_says_to_pass_the_effort(self):
         """AC-4, Amended 2026-10-10 (ports value `<model> <effort>`): the rule is per rule sentence of a list item, table row

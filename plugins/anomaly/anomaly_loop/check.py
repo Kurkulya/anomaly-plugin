@@ -144,7 +144,8 @@ def pre_merge(repo, parsed, head, target, repo_arg=None):
     problems = [checked('Reviewed', parsed.reviewed)]
     if green and verified:   # neither line names the head
         if not parsed.green and not parsed.verified:
-            fix = f'ticket green {shlex.quote(target)} <sha>{repo_option(repo_arg)}'
+            tail = f' {shlex.quote(target)} <sha>{repo_option(repo_arg)}'
+            fix = f'ticket green{tail} or ticket verified{tail}'
             problems.append(f'Green: no Green: or Verified: line; the head being merged ({gitrepo.short(head)}) has no record'
                             f'{fix_suffix(fix)}')
         else:

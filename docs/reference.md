@@ -2807,7 +2807,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   not the head; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
   `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
-  `; fix: ticket green <ticket> <sha>` or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
+  `; fix: ticket green <ticket> <sha>` (with neither line, `… or ticket verified <ticket> <sha>`) or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`

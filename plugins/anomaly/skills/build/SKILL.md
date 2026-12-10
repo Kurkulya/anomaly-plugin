@@ -20,7 +20,7 @@ anomaly ticket adhoc '<task>' --repo <checkout>
 anomaly frontier <work-unit folder>
 anomaly ticket set-status <unit folder>/NN in-progress
 anomaly ticket red <unit folder>/NN <sha> <test paths> --repo <checkout>
-anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout>
+anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout> --green
 anomaly ci log <integration tip> --repo <checkout>
 anomaly check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 anomaly seams prune <seams.md> --merge <merge sha> --repo <checkout>
@@ -35,7 +35,7 @@ anomaly observe apply --file <printed path>
 
 1. Pass "build 01" as `<unit folder>/NN` (`.anomaly/<work unit>/01`), or a path. The work-unit key is that folder's name. Run `build start`, which runs `worklog start` through `ticket gate`.
 2. Read its `ports` output. If its `commit` or `branch` value holds `<key>`, use the ticket key (the key line of `ticket show`). With no key line, use the port's no-ticket fallback, else stop and ask; stop on a placeholder. If `command verify` is unresolved, stop here and ask the user for the command, naming the `repo override` path and its `verify:` key; never guess. A standalone `build` (no `conduct` runner above it) runs `preflight` at its start and puts the card text into its briefs. Under a runner the card is the text of the runner brief, passed as text into the `implement`, `fix`, `test-writer` and `ui-check` briefs. A standalone `build` stops on a `blocked:` reply from an agent: show its command and both routes (your own terminal, or ask your admins), and never re-dispatch the agent or do its work.
-3. Check `ticket gate`: exit 1 means blocked and exit 2 means error, so stop (on the changed-main-line `error:`, also ask the user). Run each `fix:` command it prints, then gate again with no stop. Stop if already `Status: done`. On resume, if `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`, skip to Close with that sha (after Merge step 5 if the branch exists). Skip any step whose ticket line exists (`Red:`; `Reviewed:` and `Verified:` only if they name the current ticket tip).
+3. Check `ticket gate`: exit 1 means blocked and exit 2 means error, so stop (on the changed-main-line `error:`, also ask the user). Run each `fix:` command it prints, then gate again with no stop. Stop if already `Status: done`. On resume, if `git log --first-parent --format=%H%x20%s <integration>` (step 6) lists `merge <NN-slug>`, skip to Close with that sha (after Merge step 5 if the branch exists). Skip any step whose ticket line exists (`Red:`; `Reviewed:` and `Verified:` or `Green:` only if they name the current ticket tip).
 4. On an under-specified ticket, stop and ask; never widen scope. Take stack and size from the ticket, else ask.
 5. Run `ticket set-status` with `in-progress`.
 6. The integration branch is `Base:` from `ticket show`, else the `branch` pattern with the work-unit key as slug. Create it once: fetch, then branch from `origin/<repo base>` (or the local base with no origin).
@@ -70,21 +70,21 @@ Review → verify → CI check → merge → close. For "stop before Merge" (a r
 4. If `Tests:` says UI, run the `ui_check` port (`anomaly:ui-check` on the `browse` model role and effort); the core default brief is [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports` and the fence card text. On a behaviour ticket with UI ACs, run it with step 2.
 5. If the ticket asks for one, run one real-data probe on a copy.
 
-With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake for `--open`, red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`.
+With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake for `--open`, red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`. With the input line `full verify: at finish`, run the touched tests (step 1) and, when it applies, step 4's `ui_check` with them, start no `command verify`, and run `build verify --green` instead. With `full verify: at finish`, each verify again is the touched tests, not `command verify`.
 
 **CI check**. Run `ci log` (in `build verify`, or alone) on the integration tip. Exit 0 merges (say "no CI gate" if printed). Exit 1 stops. Exit 3 (running) or 5 (no pipeline) merges and says so (`build verify`'s stop line is expected). Exit 2 or 4 stops and reports, never green.
 
 **Merge**, on the integration branch:
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.
 2. Run `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip; return to step 1.
+3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip (with `full verify: at finish`, verify means the touched tests, not `command verify`, and run `build verify --green` instead); return to step 1.
 4. If a lockfile changed, name each new dependency to the user, then run `command install`. If codegen inputs changed, run `command codegen` (pending verdict).
 5. Run `git branch -d <ticket branch>`. Never push.
 
 **Close** (seams pending verdict):
 1. Run `seams prune`. Ask the user on an `ambiguous:` line.
 2. Run `seams add` per new single-owner seam after grepping for a second owner, with owner as `` `<path>` (`name`, …) ``.
-3. Run `ticket result` with `--branch` and every count, 0 included (on resume, only the counts you know); `--open` lists flakes and kept findings, if any.
+3. Run `ticket result` with `--branch` and every count, 0 included (on resume, only the counts you know); `--open` lists flakes and kept findings, if any. With `full verify: at finish`, pass `--suites 0`.
 4. Add `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no `model_pick` line; no `Model:` line counts as `implement`): at 2 or more fix rounds (`--fix-rounds`), pass `--model-pick-rejected 1`, else `--model-pick-accepted 1` (the other 0). For an `implement_wide` ticket, add `model_pick_wide` alike: at 2 or more fix rounds pass `--model-pick-wide-rejected 1`, else `--model-pick-wide-accepted 1`. On resume (count unknown), add no line.
 5. Run `build close`, which runs steps 3 and 4 (with no line, omit `--model-pick-*`) and then `worklog add`. A `saved later:` line is no failure, and the command is never run again outside the sandbox. A `build close` that stopped after a step that writes is never run again: after any other close failure (a denied write at `ticket result` too), stop and ask.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (at `last_ticket` `auto`, answer yes if `frontier` lists no startable ticket, exit 1 included, and run `log add` with `auto: last_ticket → <yes|no>`), run `lens tally sum` and then `observe apply --file <printed path>` (`observe apply` is not run after a `saved later: lens sum` line), and, only if the user called you directly (not `conduct`), run `anomaly:observe` in auto mode.

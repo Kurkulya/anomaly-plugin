@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800.
     ACTOR_BUDGETS = {
         'main': {'budget': 168950, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,7 +60,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 48250, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 48800, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -2376,6 +2376,56 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='the full verify starts as the plain command with no output redirect'):
             assert_one_sentence(self, sentences, [r'(?i)\bfull verify starts with run_in_background\b', r'(?i)\bplain command\b', r'(?i)\bno output redirect\b'],
                                 'runner.md: no one sentence starts the full verify as the plain command with no output redirect')
+
+
+    FULL_VERIFY_INPUT = r'full verify: at finish'
+
+    def test_the_build_verify_call_lists_green_and_verify_runs_the_touched_tests_under_the_input(self):
+        """Lighter-build ticket 06, AC-10, D-15 Amended: the flag is `build verify --green`; with the input the Verify step runs the
+        touched tests, starts no `command verify`, and runs `build verify --green`. Without it the tests above stay as today."""
+        text = self.BUILD.read_text(encoding='utf-8')
+        calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' build verify')]
+        self.assertEqual(len(calls), 1, 'the CLI calls list has no single `build verify` line')
+        self.assertIn('--green', calls[0], 'the `build verify` CLI line does not list --green')
+        verify = text.split('**Verify**', 1)[1].split('**CI check**', 1)[0]
+        with self.subTest(rule='AC-10: under the input the Verify step runs the touched tests and starts no `command verify`'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, r'touched tests', r'\b(?:no|not|never|instead of|without)\b[^.;]*command verify'],
+                                        'Verify: no one sentence runs the touched tests and no `command verify` under `full verify: at finish`')
+        with self.subTest(rule='AC-10: under the input the Verify step runs `build verify --green`'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, re.escape('build verify --green')],
+                                        'Verify: no one sentence runs `build verify --green` under `full verify: at finish`')
+        with self.subTest(rule='AC-10: under the input the Verify text says when step 4\'s `ui_check` runs'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, r'ui_check'],
+                                        'Verify: no one block names `full verify: at finish` and `ui_check`')
+        with self.subTest(rule='D-15 Amended: Start step 3 skips a step whose `Green:` line names the current tip too'):
+            start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
+            assert_one_sentence_of_text(self, start, [r'Verified:', r'Green:', r'current ticket tip'],
+                                        'Start: no one block names `Verified:`, `Green:` and the current ticket tip')
+
+    def test_each_verify_again_runs_the_touched_tests_under_the_input(self):
+        """Lighter-build ticket 06, AC-11, D-17: after a real failure's fix (Verify), after a conflict merge (Merge step 3), and after
+        an unmet `look` or `measure` criterion (ROUTES.md), the verify again is the touched tests, not `command verify`."""
+        text = self.BUILD.read_text(encoding='utf-8')
+        verify = text.split('**Verify**', 1)[1].split('**CI check**', 1)[0]
+        merge = text.split('**Merge**', 1)[1].split('**Close**', 1)[0]
+        routes = (PLUGIN / 'skills' / 'build' / 'ROUTES.md').read_text(encoding='utf-8')
+        not_full = r'\b(?:no|not|never|instead of|without)\b[^.;]*command verify'
+        with self.subTest(rule='AC-11: after the fix of a real failure'):
+            assert_one_sentence_of_text(self, verify, [r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
+                                        'Verify: no one sentence makes the verify again after a real failure the touched tests under the input')
+        with self.subTest(rule='AC-11: after a conflict merge'):
+            assert_one_sentence_of_text(self, merge, [r'conflict', r'\bverify\b', self.FULL_VERIFY_INPUT, r'touched tests', not_full,
+                                                                  re.escape('build verify --green')],
+                                        'Merge step 3: no one sentence makes the verify after a conflict merge the touched tests and `build verify --green` under the input')
+        with self.subTest(rule='AC-11: after an unmet look or measure criterion'):
+            assert_one_sentence_of_text(self, routes, [r'\blook\b', r'\bmeasure\b', r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
+                                        'ROUTES.md: no one sentence makes the verify again after an unmet look or measure AC the touched tests under the input')
+
+    def test_close_passes_suites_zero_under_the_input(self):
+        """Lighter-build ticket 06, AC-12, D-23: a ticket closed under the input gets `full suites 0` in its Metrics line."""
+        close = self.BUILD.read_text(encoding='utf-8').split('**Close**', 1)[1].split('## Commits', 1)[0]
+        assert_one_sentence_of_text(self, close, [self.FULL_VERIFY_INPUT, re.escape('--suites 0')],
+                                    'Close: no one sentence passes `--suites 0` under `full verify: at finish`')
 
 
 class FinishFixesTest(unittest.TestCase):

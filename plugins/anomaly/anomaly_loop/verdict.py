@@ -4,8 +4,9 @@ Metric registry. An experiment names exactly one primary metric and one guard, e
 METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
   - `weighted tokens`, `active minutes`, `interrupts`, `denials`: the trend metrics of one session
     (trends.METRICS), compared over sessions by the statistic trends.METRICS gives each (median or mean);
-  - `weighted tokens without security`: a session's weighted tokens less the core security
-    reviewer's (its `tokens_by_agent` entry), by the statistic of weighted tokens, so a switch-over
+  - `weighted tokens without security`: a session's weighted tokens less the entry (in `tokens_by_agent`)
+    of the agent that holds the security lens: the `reviewers.security` line of the `reviewers` port
+    resolved from the context's home, else the core security reviewer, by the statistic of weighted tokens, so a switch-over
     leaves the new coverage out (ADR-0013). Registered here only, not a digest trend;
   - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
     tickets of the work-unit `build` lines the session wrote (a build line is written after the
@@ -86,15 +87,16 @@ from datetime import timedelta
 from math import ceil
 from statistics import fmean
 
-from . import permutation, records, trends, worklog
+from . import permutation, ports, records, trends, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
-                        SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
+                        REVIEWERS_KEY, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
 from .files import RecordError
 
 SIGHTINGS_SINCE_FIX = 'sightings since the fix'
 THIN_TEXT = f'rose by fewer than {GUARD_MIN_SIGHTINGS} sightings'
 TIME, TOKENS = 'active minutes', 'weighted tokens'
 TOKENS_WITHOUT_SECURITY = 'weighted tokens without security'
+SECURITY_LENS = 'security'   # the lens of a `reviewers.security` line (constants.NAMEABLE_LENSES)
 MINUTES_PER_TICKET = 'active minutes per merged ticket'
 PER_DISPATCH = 'model-weighted tokens per dispatch'   # the metric name is this and an agent name
 TOKEN_NAMES = (TOKENS, TOKENS_WITHOUT_SECURITY)   # read with active minutes beside them; shown shortened
@@ -122,9 +124,25 @@ def row_metric(measure):
     return lambda context, anomaly, rows, days: trends.Window(trends.measured(rows, measure))
 
 
-def weighted_without_security(row):
-    """A row's weighted tokens less the security reviewer's entry in `tokens_by_agent` (keyed by the
-    transcript's attributionAgent); a row without that entry, or without the table, keeps its whole
+def security_agent(context):
+    """The agent that holds the security lens: the `reviewers.security` line of the `reviewers` port resolved from
+    the context's home, else the core security reviewer (also with no context)."""
+    if context is None:
+        return SECURITY_REVIEWER
+    line = ports.port(ports.resolve(context.home), REVIEWERS_KEY, SECURITY_LENS)
+    return line.values[0] if line.stack == SECURITY_LENS else SECURITY_REVIEWER
+
+
+def tokens_without_security(context, anomaly, rows, days):
+    """The trends.Window of `weighted tokens without security` over the sessions `rows`, less the entry of
+    security_agent(context)."""
+    agent = security_agent(context)
+    return trends.Window(trends.measured(rows, lambda row: weighted_without_security(row, agent)))
+
+
+def weighted_without_security(row, agent=SECURITY_REVIEWER):
+    """A row's weighted tokens less the `agent`'s entry in `tokens_by_agent` (keyed by the
+    transcript's attributionAgent; the security reviewer unless security_agent names another); a row without that entry, or without the table, keeps its whole
     weighted tokens: measure writes the table on every row, so no entry means no security tokens.
     An explicit `None` capability value stays unobserved (None)."""
     total = trends.weighted_tokens(row)
@@ -133,8 +151,8 @@ def weighted_without_security(row):
     if 'tokens_by_agent' in row and row['tokens_by_agent'] is None:
         return None
     table = row.get('tokens_by_agent')
-    if isinstance(table, dict) and SECURITY_REVIEWER in table:
-        bucket = table[SECURITY_REVIEWER]
+    if isinstance(table, dict) and agent in table:
+        bucket = table[agent]
         if bucket is None or (isinstance(bucket, dict) and 'weighted' in bucket and bucket['weighted'] is None):
             return None
         security = records.number(bucket.get('weighted')) if isinstance(bucket, dict) else None
@@ -252,7 +270,7 @@ STATISTICS = {label: statistic for label, _, statistic in trends.METRICS}   # tr
 REGISTRY = {metric.name: metric for metric in (
     *(Metric(label, statistic, row_metric(measure), per_session=True)
       for label, measure, statistic in trends.METRICS),
-    Metric(TOKENS_WITHOUT_SECURITY, STATISTICS[TOKENS], row_metric(weighted_without_security), per_session=True),
+    Metric(TOKENS_WITHOUT_SECURITY, STATISTICS[TOKENS], tokens_without_security, per_session=True),
     Metric(MINUTES_PER_TICKET, STATISTICS[TIME], minutes_per_ticket, per_session=True),
     Metric(SIGHTINGS_SINCE_FIX, fmean, sighting_metric(own_sightings), per_session=False),
     *(Metric(f'{category} sightings', fmean, sighting_metric(category_sightings(category)), per_session=False)

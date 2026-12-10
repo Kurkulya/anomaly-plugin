@@ -15,8 +15,8 @@ from collections import namedtuple
 from pathlib import Path
 
 from . import files, flags, gitrepo, hosts, paths, ports
-from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, PLUGIN_AGENTS_DIR, SKILL_AGENTS,
-                        SKILL_PORT_AGENTS)
+from .constants import (ADDENDA_DIR, ADDENDA_MAX_LINES, FIXED_BY_SEPARATOR, NAMEABLE_LENSES, PLUGIN_AGENTS_DIR,
+                        REVIEWERS_KEY, SKILL_AGENTS, SKILL_PORT_AGENTS)
 from .files import RecordError
 from .records import SLUG, load_anomalies
 
@@ -214,7 +214,8 @@ def print_addenda(home, skill):
     (SKILL_AGENTS) under HAND_OVER. An agent the skill dispatches through a port (SKILL_PORT_AGENTS) is printed
     only while that port, resolved from home for the current folder's repository (ports.resolve), is its core default
     on every line, its stack lines included; ports that cannot be read are one warning line and those agents are
-    skipped. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
+    skipped. An agent of a lens a `reviewers.<lens>` line replaces (constants.NAMEABLE_LENSES) is printed the same
+    way: not while that line holds the lens. With no addenda file, or for a skill in NO_ADDENDA, nothing is printed, not even an empty line."""
     if skill in NO_ADDENDA:
         return
     loaded = []
@@ -232,14 +233,19 @@ def print_addenda(home, skill):
 
     out = file_block(addendum_path(home, skill), HEADER.format(skill=skill), recorded)
     agents = list(SKILL_AGENTS.get(skill, ()))
-    if skill in SKILL_PORT_AGENTS:
+    lenses = [agent for agent in agents if agent in NAMEABLE_LENSES]
+    if skill in SKILL_PORT_AGENTS or lenses:
         try:
             resolution = ports.resolve(home)
         except (RecordError, OSError, gitrepo.GitError, paths.PathError) as error:
-            out.append(f'warning: the {" and ".join(SKILL_PORT_AGENTS[skill])} ports cannot be read, so their '
+            named = [*SKILL_PORT_AGENTS.get(skill, ()), *([REVIEWERS_KEY] if lenses else [])]
+            out.append(f'warning: the {" and ".join(named)} ports cannot be read, so their '
                        f'addenda are not printed ({error})')
+            agents = [agent for agent in agents if agent not in lenses]
         else:
-            agents += [agent for name, agent in SKILL_PORT_AGENTS[skill].items()
+            agents = [agent for agent in agents
+                      if agent not in lenses or ports.port(resolution, REVIEWERS_KEY, agent).stack != agent]
+            agents += [agent for name, agent in SKILL_PORT_AGENTS.get(skill, {}).items()
                        if ports.is_core_default(resolution, name)]
     for agent in agents:
         out += file_block(addendum_path(home, agent, agent=True), HAND_OVER.format(agent=agent), recorded)

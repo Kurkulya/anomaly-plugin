@@ -2836,7 +2836,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   acceptance test); the check then passes with a `note:` line that repeats the reason. The
   ticket keeps no order between its lines, so `ticket red` removes the earlier `Red-changed:`
   lines when it records the first `Red:` line or a different sha: each reason covers only the
-  edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:` or `Verified:`. A test path
+  edits after the red commit it was written for. A `Red-changed:` line never excuses a wrong `Reviewed:`, `Green:` or `Verified:`. A test path
   written with backslashes is read with forward slashes.
 - A ticket with no `Red:` and no `Red-changed:` line whose AC checkboxes are all tagged `look`, `measure`
   or `docs` (`- [ ] AC-n [look]:`; an untagged copy counts as `behaviour`, `ticket.ac_kinds`) needs no

@@ -3062,6 +3062,11 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'conduct SKILL.md: no step-9 block passes full verify: at finish beside last review in the runner dispatch')
         self.one(self.sentences('skills/conduct/PARALLEL.md'), [r'Merge in frontier order', r'anomaly:build', r'last review', token],
                  'PARALLEL.md: no step-6 block passes full verify: at finish beside last review in the merge-step build call')
+        self.one(self.sentences('skills/conduct/SKILL.md'), [r'Branch tip run', r'last review: no"?, "?full verify: at finish"?, "?enter at Merge'],
+                 'conduct SKILL.md: no sentence passes full verify: at finish between last review and enter at Merge in the worktrees-no build call')
+        rules = self.sentences('skills/conduct/RUNNER.md')
+        self.one(rules, [r'Inline fallback', r'anomaly:build', token], 'RUNNER.md: item 1 does not pass full verify: at finish to the inline build')
+        self.one(rules, [r'stop: no Agent tool', r'inline', token], 'RUNNER.md: item 2 does not pass full verify: at finish to the inline build')
         runner = self.sentences('agents/runner.md')
         self.one(runner, [r'The caller passes', r'last review', token], 'runner.md: no input-list paragraph names full verify: at finish beside last review')
         self.one(runner, [r'Run anomaly:build', r'last review', token], 'runner.md: no build-call bullet hands full verify: at finish to build beside last review')

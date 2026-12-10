@@ -37,18 +37,19 @@ refuses a batch with a smaller one unless `--lower` is passed.
 Session and lens names are single tokens (privacy.check_identifier, ADR-0003). The session also names
 the batch file, so it holds no ":" either (privacy.check_file_token), in `add` as in `sum`. A lens is
 one of the known lenses (allowed_names): each core reviewer under its short name (`anomaly:code` is
-`code`) and each environment reviewer under its adapter name, read from the `reviewers` port (ports.resolve),
+`code`), each environment reviewer under its adapter name, and a lens adapter (a `reviewers.<lens>` line)
+under its lens, `code` or `security`, never its adapter name, read from the `reviewers` port (ports.resolve),
 `plan`, the plan-gate reviewer, `interview`, the interview's own recommendations, and `model_pick` and
 `model_pick_wide`, build's verdict on an `implement` and an `implement_wide` ticket's model pick.
 """
 import argparse
 
 from . import denied, files, paths, ports, privacy, records
-from .constants import FINDING_SEVERITIES, LENS_BATCH_FILE, LENS_TALLY_FILE
+from .constants import FINDING_SEVERITIES, LENS_BATCH_FILE, LENS_TALLY_FILE, REVIEWERS_KEY
 from .files import RecordError
 
 LABEL = 'lens tally'
-REVIEWERS_PORT = 'reviewers'
+REVIEWERS_PORT = REVIEWERS_KEY
 PLAN_LENS = 'plan'   # the plan-gate reviewer (`anomaly:plan`) is no port reviewer, so its lens is always allowed
 INTERVIEW_LENS = 'interview'   # the interview's recommendations (accepted, rejected, revised) are no port reviewer's, so this lens is always allowed too
 MODEL_PICK_LENS = 'model_pick'   # build's verdict on an `implement` ticket's model pick (accepted, rejected) is no port reviewer's either
@@ -102,8 +103,9 @@ def sum_runs(rows, session):
 
 
 def lens_name(reviewer):
-    """The lens of one reviewer of the `reviewers` port: a core reviewer under its short name
-    (`anomaly:code` is `code`), an environment reviewer under its adapter name."""
+    """The lens of one reviewer of the base `reviewers` line: a core reviewer under its short name
+    (`anomaly:code` is `code`), an environment reviewer under its adapter name. The agent of a
+    `reviewers.<lens>` line is no such reviewer: it counts under its lens (allowed_names)."""
     return reviewer.split(':', 1)[1] if reviewer in ports.core_default(REVIEWERS_PORT) else reviewer
 
 
@@ -114,9 +116,13 @@ def core_lenses():
 
 def allowed_names(home):
     """The lens names the `reviewers` port gives from `home` (the override file of the current folder's repository
-    over the profile), plus `plan`, `interview`, `model_pick` and `model_pick_wide`."""
-    reviewers = ports.port(ports.resolve(home), REVIEWERS_PORT).values
-    return tuple(dict.fromkeys((*(lens_name(reviewer) for reviewer in reviewers), PLAN_LENS, INTERVIEW_LENS,
+    over the profile), plus `plan`, `interview`, `model_pick` and `model_pick_wide`: each reviewer of the base
+    line under lens_name, and each `reviewers.<lens>` line under its lens (`code` or `security`), never under the
+    adapter's own name. The single owner of the review lens names."""
+    resolution = ports.resolve(home)
+    reviewers = ports.port(resolution, REVIEWERS_PORT).values
+    lenses = (line.stack for line in resolution.ports if line.name == REVIEWERS_PORT and line.stack)
+    return tuple(dict.fromkeys((*(lens_name(reviewer) for reviewer in reviewers), *lenses, PLAN_LENS, INTERVIEW_LENS,
                                 MODEL_PICK_LENS, MODEL_PICK_WIDE_LENS)))
 
 
@@ -247,7 +253,7 @@ def register(commands, common):
                            help="store each lens's accepted and rejected counts over its rounds")
     add.add_argument('--session', help='the session id (one word; defaults to session env var)')
     add.add_argument('--lens',
-                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS} or an environment reviewer's adapter name (required without --item)")
+                     help=f"the lens name: {', '.join(core_lenses())}, {PLAN_LENS}, {INTERVIEW_LENS}, {MODEL_PICK_LENS}, {MODEL_PICK_WIDE_LENS}, an environment reviewer's adapter name, or the lens of a lens adapter, never its adapter name (required without --item)")
     add.add_argument('--accepted', type=records.count_option,
                      help='findings accepted (fixed or kept as open) (required without --item)')
     add.add_argument('--rejected', type=records.count_option,

@@ -202,6 +202,17 @@ class AddTest(LensCase):
         self.assertEqual(self.tally_lines()[0]['lens'], 'environment-reviewer')
         assert_cli_error(self, self.add('other-reviewer'), 'environment-reviewer', 'security')
 
+    def test_a_lens_adapter_is_counted_under_its_lens_name_and_its_own_name_is_refused(self):
+        """AC-15 (ticket 02 of lens-adapters): a `reviewers.code` line makes `code` the lens, not `org-code`."""
+        write_text(self.home / 'profile.md', '---\nreviewers:\n  code: org-code\n---\n')
+        self.add_ok('code', 2, 1)
+        self.assertEqual(self.tally_lines()[0]['lens'], 'code')
+        code, out, err = self.add('org-code')
+        assert_cli_error(self, (code, out, err), 'org-code', 'code', 'security')
+        allowed = err.split('use one of: ', 1)[1]
+        self.assertNotIn('org-code', allowed)
+        self.assertIn('code', allowed.replace(',', ' ').split())
+
     def test_a_revised_count_greater_than_the_accepted_count_is_refused_naming_both(self):
         """AC-97: revised counts accepted findings whose fix differed from the proposed one, so it is a subset."""
         assert_cli_error(self, self.add('code', 4, 0, revised=7), 'revised', 'accepted', '7', '4')

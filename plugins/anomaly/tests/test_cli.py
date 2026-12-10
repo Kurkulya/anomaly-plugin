@@ -827,6 +827,7 @@ class CliTest(unittest.TestCase):
                                  '--projects', str(self.projects), environ=environ)
         notices = [line for line in out.splitlines() if line.startswith('home:')]
         self.assertEqual(notices, [f'home: placeholder unfilled, using {self.home}'])
+        self.assertTrue((self.home / 'metrics.jsonl').is_file())
 
     def test_a_real_home_option_prints_no_notice(self):
         _, out, _ = self.measure()

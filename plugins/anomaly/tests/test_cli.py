@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900.
     ACTOR_BUDGETS = {
         'main': {'budget': 168950, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,7 +60,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 48800, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 48900, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -3053,6 +3053,23 @@ class RuleSentencePinsTest(unittest.TestCase):
         """audit-2026-12 AC-8: step 4 of RUNNER.md says the verify waiting line may arrive as a message and stays no news."""
         self.one(self.sentences('skills/conduct/RUNNER.md'), [r'waiting: <command id> verify|command id', r'as a message', r'no news'],
                  'RUNNER.md: no sentence says the verify waiting line may arrive as a message and stays no news')
+
+    def test_conduct_passes_full_verify_at_finish_beside_last_review_wherever_it_starts_build(self):
+        """lighter-build ticket 10, AC-9, D-15: the runner dispatch, the parallel merge-step build call, and the runner's
+        input list and build call each name `full verify: at finish` in the block that names `last review`."""
+        token = r'full verify: at finish'
+        self.one(self.sentences('skills/conduct/SKILL.md'), [r'Dispatch anomaly:runner', r'last review', token],
+                 'conduct SKILL.md: no step-9 block passes full verify: at finish beside last review in the runner dispatch')
+        self.one(self.sentences('skills/conduct/PARALLEL.md'), [r'Merge in frontier order', r'anomaly:build', r'last review', token],
+                 'PARALLEL.md: no step-6 block passes full verify: at finish beside last review in the merge-step build call')
+        self.one(self.sentences('skills/conduct/SKILL.md'), [r'Branch tip run', r'last review: no"?, "?full verify: at finish"?, "?enter at Merge'],
+                 'conduct SKILL.md: no sentence passes full verify: at finish between last review and enter at Merge in the worktrees-no build call')
+        rules = self.sentences('skills/conduct/RUNNER.md')
+        self.one(rules, [r'Inline fallback', r'anomaly:build', token], 'RUNNER.md: item 1 does not pass full verify: at finish to the inline build')
+        self.one(rules, [r'stop: no Agent tool', r'inline', token], 'RUNNER.md: item 2 does not pass full verify: at finish to the inline build')
+        runner = self.sentences('agents/runner.md')
+        self.one(runner, [r'The caller passes', r'last review', token], 'runner.md: no input-list paragraph names full verify: at finish beside last review')
+        self.one(runner, [r'Run anomaly:build', r'last review', token], 'runner.md: no build-call bullet hands full verify: at finish to build beside last review')
 
     def test_the_main_window_writes_amended_fact_lines_unasked_only_after_the_check_and_asks_decision_lines_once(self):
         sentences = self.sentences('skills/review/AMENDED.md')

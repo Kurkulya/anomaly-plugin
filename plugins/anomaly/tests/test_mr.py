@@ -404,6 +404,19 @@ class BodyTest(UnitCase):
         self.assertIn('- held no ending one (held, ticket 01)', still_open, body)
         self.assertFalse([line for line in still_open if 'held fixed one' in line or 'held dropped one' in line], body)
 
+    def test_an_open_or_unended_held_line_of_another_shape_is_listed_raw_under_still_open_with_the_held_mark(self):
+        """Ticket 05 Amended line, D-33: the body never hides an open finding; a line that does not fit the held line shape is listed as `- <line body> (held)`."""
+        folder = self.unit()
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            '- 01 · Low · tests · src/a.py:1 — fits the shape — fix: tidy it · open: later',
+            '- a hand written held line with no shape',
+            '- another odd line · open: later', '']))
+        _, body = self.body_of(folder)
+        still_open = sections(body)['still open']
+        self.assertIn('- a hand written held line with no shape (held)', still_open, body)
+        self.assertIn('- another odd line (held)', still_open, body)
+        self.assertIn('- fits the shape (held, ticket 01)', still_open, body)
+
     def test_a_finish_open_item_alone_makes_the_still_open_section(self):
         """AC-7: every ticket says `Open: none`, so the finish item is the only line."""
         folder = self.unit(open_items=('none', 'none'), breaking=())

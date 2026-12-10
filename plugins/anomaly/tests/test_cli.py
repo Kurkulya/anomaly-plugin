@@ -3066,6 +3066,40 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/conduct/FINISH.md'), [r'pass no item', r"ticket's Open: line", r'already holds', r'to --open'],
                  'no FINISH.md sentence passes no item a ticket Open: line already holds to --open')
 
+    def test_the_cumulative_review_gets_the_held_findings_as_known_items_and_raises_one_again_only_at_medium_or_higher(self):
+        """review-economy ticket 05, AC-14, D-8 and its Amended line: finish step 17 and the cumulative line of BRIEFS.md."""
+        self.one(self.sentences('skills/conduct/FINISH.md'), [r'anomaly:review cumulative', r'held\.md', r'known items', r'Medium or higher'],
+                 'no FINISH.md step-17 block gives the cumulative review the held.md findings as known items, raised again only at Medium or higher')
+        self.one(self.sentences('skills/review/BRIEFS.md'), [r'Cumulative mode', r'held findings', r'known items', r'Medium or higher'],
+                 'no BRIEFS.md cumulative line gives the held findings as known items, raised again only at Medium or higher')
+
+    def test_the_finish_first_fix_round_gets_both_lists_checks_each_held_finding_and_ends_every_held_line_with_held_close(self):
+        """review-economy ticket 05, AC-15, D-7: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'first fix round', r'held findings', r'checks each held finding against the code', r'no longer applies',
+                  r'one-line reason', r'every line of held\.md', r'held close'],
+                 'no FINISH.md step-18 block gives the first fix round both lists, has the fixer check each held finding and ends every held.md line with held close')
+
+    def test_the_finish_repeats_the_fix_and_delta_rounds_for_a_medium_or_higher_up_to_2_extra_rounds_and_verifies_once_after_the_last(self):
+        """review-economy ticket 05, AC-16, D-20: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'first delta round', r'whole diff', r'Medium or higher', r'2 extra rounds', r'repeat round reads only the last fix',
+                  r'Lows and Nits', r'no new review', r'full verify', r'once, after the last round'],
+                 'no FINISH.md step-18 block repeats the fix and delta rounds while a Medium or higher is found, at most 2 extra rounds, one full verify after the last')
+
+    def test_the_finish_cap_asks_or_on_auto_passes_the_remaining_non_held_findings_to_mr_finish_open_with_a_log_line(self):
+        """review-economy ticket 05, AC-18, D-26 and the Amended line on held findings: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'Medium or higher', r'still found', r'2 extra rounds', r'finish_cap = ask', r'asks the user', r'auto', r'mr finish --open',
+                  r'auto: finish_cap → left open', r'not held\.md lines'],
+                 'no FINISH.md step-18 block asks at the cap on ask, or on auto passes the remaining findings that are not held.md lines to mr finish --open with the log line')
+
+    def test_a_new_medium_or_higher_at_the_finish_repeats_the_fix_round_up_to_2_extra_rounds_and_then_finish_cap_decides(self):
+        """review-economy ticket 05, Touches: the finish exception in the delta-round Medium rule of delta-rounds.md."""
+        self.one(self.sentences('skills/review/delta-rounds.md'),
+                 [r'new Medium', r'one more fix round', r'at the finish', r'Medium or higher', r'2 extra rounds', r'finish_cap'],
+                 'no delta-rounds.md block says that at the finish a new Medium or higher repeats the fix round up to 2 extra rounds, then finish_cap decides')
+
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/FINISH.md')
         self.one(sentences, [r'--no-ff', re.escape('chore(<scope>): merge <key>-fixes')], 'no conduct sentence merges the fix branch with its subject')

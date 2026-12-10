@@ -1,6 +1,6 @@
 # ADR-0088: Under conduct a ticket merges on its touched tests, and the full verify runs once per MR
 
-Status: Proposed; replaces the invariant "one full verify per ticket" of ADR-0007, the rest of ADR-0007 stands; a lever that merges on an A/B replay `pass` under ADR-0040 · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
+Status: Proposed; replaces the invariant "one full verify per ticket" of ADR-0007, the rest of ADR-0007 stands; a lever that merges on an ADR-0047 direct measure declared before the merge, not on an A/B replay `pass` · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
 
 Decision: a ticket that `build` runs for conduct merges after its touched tests pass and records that in a `Green: <sha>` line; `check pre-merge` accepts `Green:` or `Verified:` on the head being merged. The full `command verify` runs once per MR, at conduct's finish, before `mr verified`. A standalone `build` and the light path keep their own full verify and the `Verified:` line.
 Why: conduct's finish already runs the full suite on the unit's branch, so every per-ticket run under conduct is a second run of the same suite, at 290 to 836 seconds each (ADR-0044). Merge queues work the same way: they run the final check once for a group and split the group only on a failure.
@@ -19,7 +19,7 @@ The full suite takes 290 to 836 seconds (ADR-0044), and a ticket under conduct p
 - `Verified:` keeps one meaning: a full `command verify` run at that commit.
 - At the finish, a failing test file is re-run alone once. A real failure goes to one implementer with the failure output, on the finish fix branch. Only when the run is still red after that fix does conduct run the suite on the ticket merge commits, halving the range, to name the ticket for the next fix. A fix of a red finish run is treated as a finish fix: a delta review round reads it and the full verify runs again on the new tip before `mr reviewed` and `mr verified`.
 - A ticket built under conduct records `full suites 0`; the MR body adds the line `- Full verify at the finish: passed on <sha>`. `progress --json` gains a `green` field per ticket and stays schema 1 (ADR-0025).
-- The change is a lever under ADR-0040: it can cut more than 15% of a ticket's elapsed minutes, so ADR-0047's direct measure does not apply to it. It merges on a `pass` of `bench replay` with a config whose prompt runs conduct over two or more frozen tickets. After the merge, calibrate declares one ADR-0002 experiment: metric `active minutes per merged ticket`, guard `late-catch sightings`. The finish names a red finish run as an observe candidate.
+- The change is a lever that can cut more than 15% of a ticket's elapsed minutes. ADR-0047 keeps an A/B `pass` (ADR-0040) for such a lever; this lever is the exception, by the user's decision of 2026-12-10, because the small A/B was void: the account's weekly usage limit (HTTP 429) ended both B runs. The lever removes a fixed step, so a count shows it. It merges on a direct measure declared before the merge: full-suite runs per conducted unit fall from tickets + 1 to 1, taken on the first unit conducted after the merge. After the merge, calibrate declares one ADR-0002 experiment: metric `active minutes per merged ticket`, guard `late-catch sightings`. The finish names a red finish run as an observe candidate.
 
 ## Why
 
@@ -30,16 +30,16 @@ The saving is one full run per ticket. The checks that hold quality stay: each t
 - A full run once per wave: a wave of one ticket, the common case in a chain of dependent tickets, saves nothing.
 - A full run every N tickets: conduct would have to count, and N has no evidence behind it.
 - One line `Verified: <sha> touched`: "verified" would then mean two things.
-- A direct measure under ADR-0047 in place of the A/B replay: ADR-0047 keeps the A/B for a lever whose effect can reach 15%, and a count of suite runs compares no hidden tests and no Blocker or High findings.
+- An A/B replay `pass` under ADR-0040, which ADR-0047 asks of a lever whose effect can reach 15%: the small A/B of 2026-12-10 was void (usage limit, HTTP 429), so the lever merges on the direct measure instead. A count of suite runs compares no hidden tests and no Blocker or High findings.
 - A search for the failing ticket on every red finish run: each step costs one full run, and a failing test usually names its file.
 
 ## Accepted risks
 
 - [ ] A break shows only at the finish, so later tickets of the unit may be built on it. How often the full run fails after the touched tests pass was not recorded before this change. Owner: VK · revisit 2027-03-10.
 - [ ] The guard counts sightings that a model writes by judgement, so red finish runs can be undercounted. Owner: VK · revisit 2027-03-10.
-- [ ] `active minutes per merged ticket` drops gaps over five minutes, so the experiment may not show the wall time saved; the replay's elapsed minutes per merged ticket are the proof of the saving. Owner: VK · revisit 2027-03-10.
+- [ ] `active minutes per merged ticket` drops gaps over five minutes, so the experiment may not show the wall time saved; the count of full-suite runs per unit is the proof of the saving. Owner: VK · revisit 2027-03-10.
 - [ ] `check pre-merge` cannot tell a conduct ticket from a standalone one, so a standalone build could merge on `Green:`; the rule that it runs the full verify is skill text, as the full-run rule already was. Owner: VK · revisit 2027-03-10.
-- [ ] The replay counts only the minutes of `build`. The green finish run is the same in both arms, but a red finish run of the new arm and its fix rounds are not counted, so the saving can look larger than it is. Owner: VK · revisit 2027-03-10.
+- [ ] The direct measure counts suite runs, not minutes: a red finish run of a unit and its fix rounds add runs that the count of tickets + 1 to 1 does not show, so the saving can look larger than it is. Owner: VK · revisit 2027-03-10.
 - [ ] Until an outside UI reads `green`, every conduct ticket shows as not verified. Owner: VK · revisit 2027-03-10.
 
 ## Revisit

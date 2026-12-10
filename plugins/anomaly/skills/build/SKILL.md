@@ -27,7 +27,7 @@ anomaly check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 anomaly seams prune <seams.md> --merge <merge sha> --repo <checkout>
 anomaly seams add <seams.md> --name '<seam>' --owner '<owner>' --replaces '<old way>' --ticket <NN>
 anomaly build close <unit folder>/NN --feature <work-unit key> --session <session-id> --branch <ticket branch> --merge <merge sha> --open '<items>' --suites <n> --type-checks <n> --reviewer-passes <n> --high <n> --fix-rounds <n> --model-pick-accepted <n> --model-pick-rejected <n> --model-pick-wide-accepted <n> --model-pick-wide-rejected <n> --docs <work-unit folder> --ticket <NN> --repo <checkout>
-anomaly held add <work-unit folder> --ticket <NN> --severity <severity> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>'
+anomaly held add <work-unit folder> --ticket <NN> --severity <Low-or-Nit> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>'
 anomaly log add <work-unit folder> --stage build '<event>'
 anomaly lens tally sum --session <session-id>
 anomaly observe apply --file <printed path>

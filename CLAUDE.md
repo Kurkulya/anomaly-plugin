@@ -31,14 +31,14 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
   cited line; append, or re-check every cite below the insert. The rule binds cites in tracked
   files only; a cite in a `.anomaly/` note gets an Amended line instead.
 - **Fix cheap Lows before the merge.** Under conduct (a unit with more than one ticket), Lows
-  and Nits whose fix needs no decision wait for the finish as held findings (ADR-0091).
-  Elsewhere (standalone build, light path, one-ticket unit), at a ticket's close, fix the cheap
-  Low and Nit review findings in the same change, a delta round's included; ask only about
-  items that need a decision. A Low or Nit raised by a delta round is fixed with the touched tests run and no
-  further delta round (ADR-0066). `Open:` holds only decision items, items kept open on
-  purpose and a delta round's new Medium outside the fixed lines. A fix brief changes only
-  the lines each finding names; when a fix adds a branch, check or clause, the same brief
-  names the test that covers it.
+  and Nits whose fix needs no decision, a delta round's included, wait for the finish as held
+  findings (ADR-0091). Elsewhere (standalone build, light path, one-ticket unit), at a ticket's
+  close, fix the cheap Low and Nit review findings in the same change, a delta round's
+  included; ask only about items that need a decision. Elsewhere, a Low or Nit raised by a
+  delta round is fixed with the touched tests run and no further delta round (ADR-0066).
+  `Open:` holds only decision items, items kept open on purpose and a delta round's new Medium
+  outside the fixed lines. A fix brief changes only the lines each finding names; when a fix
+  adds a branch, check or clause, the same brief names the test that covers it.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.
 - **Start an audit from the roadmap.** An audit of the plugin starts from `.anomaly/roadmap.md` and the last audit note.

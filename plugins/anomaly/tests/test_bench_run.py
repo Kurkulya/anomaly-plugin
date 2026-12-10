@@ -580,6 +580,12 @@ class CapTest(RunCase):
         self.run_set('code', runner, max_usd=None, max_minutes=None)
         self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
 
+    def test_a_row_with_null_minutes_is_skipped_for_the_default_caps(self):
+        self.write_history(self.seed(usd=9.0, minutes=None), self.seed())
+        runner = FakeRunner()
+        self.run_set('code', runner, max_usd=None, max_minutes=None)
+        self.assertEqual(self.caps_of(runner), (str(bench.REPLAY_CAP_FACTOR * 0.75), bench.REPLAY_CAP_FACTOR * 5.0 * 60))
+
     def test_max_usd_overrides_only_the_dollar_cap_and_max_minutes_only_the_minutes(self):
         self.write_history(self.seed())
         runner = FakeRunner()

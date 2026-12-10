@@ -95,7 +95,7 @@ def run_close(args, environ):
     if ENDING.search(present[args.number - 1][0]):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
     present[args.number - 1][0] += text
-    files.write_text(path, ticket.join_lines(present))
+    files.write_text_single_link(path, ticket.join_lines(present), 'held close')
     print(path)
     return 0
 

@@ -219,6 +219,19 @@ class HeldCloseTest(HeldCase):
         assert_cli_error(self, self.close(1, '--fixed', 'abc1234'), 'held.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), LINE + '\n')
 
+    def test_a_planted_temporary_file_that_is_a_symbolic_link_is_not_followed(self):
+        """AC-13 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, 'keep\n')
+        try:
+            os.symlink(outside, self.held_file.with_name('held.md.tmp'))
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.close(1, '--fixed', 'abc1234')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', OTHER])
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'keep\n')
+
     def test_none_or_more_than_one_of_the_three_options_is_refused_and_writes_nothing(self):
         """AC-13."""
         before = self.held_file.read_bytes()

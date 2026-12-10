@@ -2394,6 +2394,13 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='AC-10: under the input the Verify step runs `build verify --green`'):
             assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, re.escape('build verify --green')],
                                         'Verify: no one sentence runs `build verify --green` under `full verify: at finish`')
+        with self.subTest(rule='AC-10: under the input the Verify text says when step 4\'s `ui_check` runs'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, r'ui_check'],
+                                        'Verify: no one block names `full verify: at finish` and `ui_check`')
+        with self.subTest(rule='D-15 Amended: Start step 3 skips a step whose `Green:` line names the current tip too'):
+            start = text.split('\n## Start', 1)[1].split('\n## ', 1)[0]
+            assert_one_sentence_of_text(self, start, [r'Verified:', r'Green:', r'current ticket tip'],
+                                        'Start: no one block names `Verified:`, `Green:` and the current ticket tip')
 
     def test_each_verify_again_runs_the_touched_tests_under_the_input(self):
         """Lighter-build ticket 06, AC-11, D-17: after a real failure's fix (Verify), after a conflict merge (Merge step 3), and after
@@ -2407,8 +2414,9 @@ class BuildStopsTest(unittest.TestCase):
             assert_one_sentence_of_text(self, verify, [r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
                                         'Verify: no one sentence makes the verify again after a real failure the touched tests under the input')
         with self.subTest(rule='AC-11: after a conflict merge'):
-            assert_one_sentence_of_text(self, merge, [r'conflict', r'\bverify\b', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
-                                        'Merge step 3: no one sentence makes the verify after a conflict merge the touched tests under the input')
+            assert_one_sentence_of_text(self, merge, [r'conflict', r'\bverify\b', self.FULL_VERIFY_INPUT, r'touched tests', not_full,
+                                                                  re.escape('build verify --green')],
+                                        'Merge step 3: no one sentence makes the verify after a conflict merge the touched tests and `build verify --green` under the input')
         with self.subTest(rule='AC-11: after an unmet look or measure criterion'):
             assert_one_sentence_of_text(self, routes, [r'\blook\b', r'\bmeasure\b', r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
                                         'ROUTES.md: no one sentence makes the verify again after an unmet look or measure AC the touched tests under the input')

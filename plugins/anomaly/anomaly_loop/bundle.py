@@ -60,9 +60,11 @@ def register(commands, common):
     start.add_argument('--ticket', dest='ticket_number', help=TICKET_HELP)
     start.add_argument('--repo', help=gitrepo.REPO_HELP)
     start.set_defaults(handler=run_build_start)
-    verify = build_actions.add_parser('verify', parents=[common], help='ticket verified, then ci log')
+    verify = build_actions.add_parser('verify', parents=[common], help='ticket verified (or ticket green with --green), then ci log')
     verify.add_argument('ticket', help='path of the ticket file')
-    verify.add_argument('sha', help='the head that was checked, as `ticket verified`')
+    verify.add_argument('sha', help='the head that was checked, as `ticket verified` (or `ticket green`)')
+    verify.add_argument('--green', action='store_true',
+                        help='run `ticket green` in place of `ticket verified`')
     verify.add_argument('--integration', required=True, help='the ref `ci log` reads (the integration tip)')
     verify.add_argument('--repo', help=gitrepo.REPO_HELP)
     verify.set_defaults(handler=run_build_verify)
@@ -169,8 +171,9 @@ def run_build_start(args, environ):
 
 def run_build_verify(args, environ):
     repo = passed(args, [('--repo', 'repo')])
+    checked = 'green' if args.green else 'verified'
     return run_steps(args, environ, 'build verify', [
-        step(args, 'ticket verified', ['ticket', 'verified'], repo, [args.ticket, args.sha]),
+        step(args, f'ticket {checked}', ['ticket', checked], repo, [args.ticket, args.sha]),
         step(args, 'ci log', ['ci', 'log'], repo, [args.integration]),
     ])
 

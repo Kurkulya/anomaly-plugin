@@ -2544,7 +2544,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1085`](../plugins/anomaly/anomaly_loop/bench.py#L1085), exit 2).
+([`bench.py:1106`](../plugins/anomaly/anomaly_loop/bench.py#L1106), exit 2).
 
 ```
 anomaly bench replay <config.json>
@@ -2608,6 +2608,9 @@ each checked like the keys above, before any repository is made:
 - `spike_usd` and `spike_minutes`: the list-price dollars and the minutes of the spike's one-ticket
   run, numbers above 0; `spike_flag_limits_login`: `true` or `false`, whether `--max-budget-usd`
   limits the login the runs use.
+- `judge` (optional): which minutes the result judges, `ticket_minutes` (the default) or
+  `run_minutes` (`REPLAY_JUDGES` in `plugins/anomaly/anomaly_loop/bench.py`); any other value is
+  refused naming both.
 
 `max_budget_usd` is still required and checked in an A/B config, but the runs do not use it: the
 cap comes from `spike_usd`.
@@ -2648,7 +2651,8 @@ finding-line shape). The review's finding lines are read with `parse_findings`. 
 another shape), the command writes the answer beside the run record as `REPLAY_REVIEW_FILE`,
 one per arm and run, and stops with an error that names the run, such as `A run 1`. The
 review's cost is not in the run's dollars. The record of each run is `REPLAY_ARM_RECORD_FILE`,
-one per arm and run, and adds `minutes_per_ticket` (the elapsed minutes per merged ticket of the
+one per arm and run, and adds `run_minutes` (the minutes from the run's `start` to its `end`; null
+when either is missing) and `minutes_per_ticket` (the elapsed minutes per merged ticket of the
 `build` lines of the run's session and the config's `unit` in the home's `work-units.jsonl`, as
 `worklog.elapsed_per_merged` / `worklog.unit_report` compute them; null when the session is unknown or merged no ticket),
 `review_capped` (true when the review's budget cap or wall-time limit ended it), `blocker` and
@@ -2678,6 +2682,13 @@ A runs and the B runs:
   `result: fail: B run 2 elapsed minutes per merged ticket 17.5 not 15% below A mean 20.0; B run 2
   hit its cap; B run 2 review hit its cap`. A B run with no value fails as `B run <n> has no
   elapsed minutes per merged ticket`.
+
+With `judge` set to `run_minutes`
+([ADR-0090](adr/0090-a-lever-that-moves-work-is-judged-on-whole-run-minutes.md)), the minutes
+condition reads each run's `run_minutes` instead, and its lines say `whole-run minutes` where the
+lines above say `elapsed minutes per merged ticket`: `result: void: no A run has whole-run
+minutes`, `B run <n> whole-run minutes <x> not 15% below A mean <y>` (15 is `REPLAY_MINUTES_CUT_PCT`),
+and `B run <n> has no whole-run minutes`. Every other condition is unchanged.
 
 A dollars value that is null is left out of its arm's mean; a B run's passed, Blocker or High
 count that is null adds none to B's sum.

@@ -70,7 +70,9 @@ REPLAY_RUNS_PER_ARM times per arm (`snapshot` A, then `snapshot_b`), each in a f
 `--max-budget-usd` at REPLAY_CAP_FACTOR times the spike's dollars and, when the flag does not limit the login,
 a wall-time limit of REPLAY_CAP_FACTOR times its minutes (a run it ends has its process tree killed and is
 capped). Its hidden tests run under that minutes limit too, or under REPLAY_TEST_MINUTES when the flag
-limits the login. Each run's record is REPLAY_ARM_RECORD_FILE and adds the elapsed minutes per merged ticket of
+limits the login. The optional key `judge` (REPLAY_JUDGES; `ticket_minutes` by default) names the minutes the
+result judges: with `run_minutes`, the whole-run minutes. Each run's record is REPLAY_ARM_RECORD_FILE and adds
+`run_minutes` (the minutes from its `start` to its `end`, null when either is missing) and the elapsed minutes per merged ticket of
 the run session's `build` lines in the home, the run's result (result_tree: the branch ahead of the start whose tip
 contains every other ahead tip, else HEAD), and the Blocker and High counts of one cumulative review of that
 result by snapshot A (REVIEW_PROMPT, under the run's budget cap and wall-time limit, `review_capped` when one
@@ -92,6 +94,7 @@ import sys
 import tarfile
 import tempfile
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from statistics import median
 
@@ -147,8 +150,12 @@ SCRATCH_CONFIG = ('user.name=anomaly bench', 'user.email=bench@example.invalid',
                   'commit.gpgsign=false')   # the scratch commit's config; make_scratch adds an empty hooks folder
 SCRATCH_MESSAGE = 'chore: start'     # the message of the scratch repository's one commit
 SCRATCH_BRANCH = 'main'              # the scratch repository's branch, whatever git's default branch is
-# A/B result: each B run's elapsed minutes per merged ticket this far below the A mean
+# A/B result: each B run's minutes (per the judge) this far below the A mean
 REPLAY_MINUTES_CUT_PCT = 15
+# the optional A/B config key `judge`: its value -> (the run record field the minutes condition reads, its wording)
+REPLAY_JUDGES = {'ticket_minutes': ('minutes_per_ticket', 'elapsed minutes per merged ticket'),
+                 'run_minutes': ('run_minutes', 'whole-run minutes')}
+REPLAY_JUDGE_DEFAULT = 'ticket_minutes'
 REPLAY_DOLLARS_RISE_PCT = 20         # A/B result: the mean B list-price dollars at most this far above the A mean
 UNITTEST_RAN = re.compile(r'^Ran (\d+) tests? in ', re.M)
 UNITTEST_SUMMARY = re.compile(r'^(?:OK|FAILED)(?: \(([^)]*)\))?\s*$', re.M)
@@ -548,6 +555,7 @@ class AbReplay:
     spike_usd: float
     spike_minutes: float
     spike_flag_limits_login: bool
+    judge: str = REPLAY_JUDGE_DEFAULT
 
 
 @dataclass(frozen=True)
@@ -693,7 +701,10 @@ def load_replay(config):
         limits = data['spike_flag_limits_login']
         if type(limits) is not bool:
             raise refused('spike_flag_limits_login', f'is true or false, got: {limits!r}')
-        ab = AbReplay(snapshot_b, snapshot_commit_b, spike_usd, spike_minutes, limits)
+        judge = data.get('judge', REPLAY_JUDGE_DEFAULT)
+        if not isinstance(judge, str) or judge not in REPLAY_JUDGES:
+            raise refused('judge', f'is {" or ".join(REPLAY_JUDGES)}, got: {judge!r}')
+        ab = AbReplay(snapshot_b, snapshot_commit_b, spike_usd, spike_minutes, limits, judge)
     return Replay(source, start, unit, tickets, snapshot, snapshot_commit, home, prompt, str(budget), tuple(hidden),
                   test_commit, test_command, ab, stories)
 
@@ -890,6 +901,14 @@ def minutes_per_ticket(replay, session):
     return worklog.elapsed_per_merged(worklog.unit_report(replay.unit, builds, {}))
 
 
+def whole_run_minutes(record):
+    """The minutes from the run record's `start` to its `end`, or None when either is missing."""
+    if record['start'] is None or record['end'] is None:
+        return None
+    span = datetime.fromisoformat(record['end']) - datetime.fromisoformat(record['start'])
+    return span.total_seconds() / 60
+
+
 def result_tree(scratch, first):
     """(ref, folder, fallback) of a run's result: of the local branches other than SCRATCH_BRANCH whose tip is ahead
     of the start commit `first`, the one whose tip contains every other ahead tip (`git merge-base --is-ancestor`),
@@ -957,9 +976,10 @@ def known_mean(values):
     return sum(known) / len(known) if known else None
 
 
-def replay_result(a_runs, b_runs):
+def replay_result(a_runs, b_runs, judge=REPLAY_JUDGE_DEFAULT):
     """The result line of an A/B replay over the run records of the A runs and the B runs: `result: void: <reason>`
-    when an A run or its review hit its cap (the first one named), no A run has elapsed minutes per merged ticket,
+    when an A run or its review hit its cap (the first one named), no A run has elapsed minutes per merged ticket
+    (`judge` `ticket_minutes`; with `run_minutes` the whole-run minutes of the run records' `run_minutes` instead),
     no run of an arm has list-price dollars (A first) or an A run has no hidden tests passed count (the first one
     named); else `result: pass`, or `result: fail: ` and each failed condition, joined by `; `, in the order of the
     rule: each B run's minutes at least REPLAY_MINUTES_CUT_PCT below the mean of the A runs that have a value (a B
@@ -972,9 +992,10 @@ def replay_result(a_runs, b_runs):
             return f'result: void: A run {number} hit its cap'
         if run['review_capped']:
             return f'result: void: A run {number} review hit its cap'
-    a_minutes = known_mean(run['minutes_per_ticket'] for run in a_runs)
+    key, label = REPLAY_JUDGES[judge]
+    a_minutes = known_mean(run[key] for run in a_runs)
     if a_minutes is None:
-        return 'result: void: no A run has elapsed minutes per merged ticket'
+        return f'result: void: no A run has {label}'
     a_dollars = known_mean(run['list_price_usd'] for run in a_runs)
     b_dollars = known_mean(run['list_price_usd'] for run in b_runs)
     for arm, dollars in (('A', a_dollars), ('B', b_dollars)):
@@ -985,11 +1006,11 @@ def replay_result(a_runs, b_runs):
             return f'result: void: A run {number} has no hidden tests passed count'
     failed = []
     for number, run in enumerate(b_runs, start=1):
-        minutes = run['minutes_per_ticket']
+        minutes = run[key]
         if minutes is None:
-            failed.append(f'B run {number} has no elapsed minutes per merged ticket')
+            failed.append(f'B run {number} has no {label}')
         elif minutes * 100 > a_minutes * (100 - REPLAY_MINUTES_CUT_PCT):
-            failed.append(f'B run {number} elapsed minutes per merged ticket {minutes:.1f} not '
+            failed.append(f'B run {number} {label} {minutes:.1f} not '
                           f'{REPLAY_MINUTES_CUT_PCT}% below A mean {a_minutes:.1f}')
     if b_dollars * 100 > a_dollars * (100 + REPLAY_DOLLARS_RISE_PCT):
         failed.append(f'B mean dollars {b_dollars:.2f} above {1 + REPLAY_DOLLARS_RISE_PCT / 100:g}x '
@@ -1103,6 +1124,7 @@ def run_replay(args, environ):
             path = replay.home / REPLAY_ARM_RECORD_FILE.format(arm=arm, run=run)
             scratch, first, session, record = build_run(armed, path, environ, timeout, runner=host.replay)
             record['minutes_per_ticket'] = minutes_per_ticket(replay, session)
+            record['run_minutes'] = whole_run_minutes(record)
             ref, folder, record['result_fallback'] = result_tree(scratch, first)
             record['result_ref'] = ref
             write_record(path, record)
@@ -1116,5 +1138,5 @@ def run_replay(args, environ):
                     text, replay.home / REPLAY_REVIEW_FILE.format(arm=arm, run=run), f'{arm} run {run}')
             write_record(path, record)
             runs.setdefault(arm, []).append(record)
-    print(replay_result(runs['A'], runs['B']))
+    print(replay_result(runs['A'], runs['B'], ab.judge))
     return 0

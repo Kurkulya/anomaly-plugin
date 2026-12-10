@@ -248,7 +248,7 @@ class SkillFileTest(unittest.TestCase):
         with self.subTest(role='review'):
             assert_one_sentence(self, sentences, [r'\bno lens name\b[^.;,]*\breview\b(?!_)'], 'no block puts an entry with no lens name on review')
         with self.subTest(ac='AC-14 conventions load for a code lens adapter'):
-            assert_one_sentence(self, sentences, [r'\bconventions\b', r'\bcode lens adapter\b', r'\btouched areas\b'], 'no block of Step 2 loads the conventions sections for a code lens adapter')
+            assert_one_sentence(self, sentences, [r'\bconventions\b[^.;]*\btouched areas\b[^.;]*\bcode lens adapter\b'], 'no block of Step 2 loads the conventions sections for a code lens adapter')
 
     def test_the_review_brief_gives_a_lens_adapter_the_finding_shape_and_a_code_lens_adapter_the_code_brief(self):
         """AC-13, AC-14, D-7, D-8; the shape is copied from agents/code.md Output."""

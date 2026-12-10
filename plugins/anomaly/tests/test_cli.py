@@ -2378,6 +2378,48 @@ class BuildStopsTest(unittest.TestCase):
                                 'runner.md: no one sentence starts the full verify as the plain command with no output redirect')
 
 
+    FULL_VERIFY_INPUT = r'full verify: at finish'
+
+    def test_the_build_verify_call_lists_green_and_verify_runs_the_touched_tests_under_the_input(self):
+        """Lighter-build ticket 06, AC-10, D-15 Amended: the flag is `build verify --green`; with the input the Verify step runs the
+        touched tests, starts no `command verify`, and runs `build verify --green`. Without it the tests above stay as today."""
+        text = self.BUILD.read_text(encoding='utf-8')
+        calls = [line for line in text.splitlines() if line.startswith(constants.CLI_COMMAND + ' build verify')]
+        self.assertEqual(len(calls), 1, 'the CLI calls list has no single `build verify` line')
+        self.assertIn('--green', calls[0], 'the `build verify` CLI line does not list --green')
+        verify = text.split('**Verify**', 1)[1].split('**CI check**', 1)[0]
+        with self.subTest(rule='AC-10: under the input the Verify step runs the touched tests and starts no `command verify`'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, r'touched tests', r'\b(?:no|not|never|instead of|without)\b[^.;]*command verify'],
+                                        'Verify: no one sentence runs the touched tests and no `command verify` under `full verify: at finish`')
+        with self.subTest(rule='AC-10: under the input the Verify step runs `build verify --green`'):
+            assert_one_sentence_of_text(self, verify, [self.FULL_VERIFY_INPUT, re.escape('build verify --green')],
+                                        'Verify: no one sentence runs `build verify --green` under `full verify: at finish`')
+
+    def test_each_verify_again_runs_the_touched_tests_under_the_input(self):
+        """Lighter-build ticket 06, AC-11, D-17: after a real failure's fix (Verify), after a conflict merge (Merge step 3), and after
+        an unmet `look` or `measure` criterion (ROUTES.md), the verify again is the touched tests, not `command verify`."""
+        text = self.BUILD.read_text(encoding='utf-8')
+        verify = text.split('**Verify**', 1)[1].split('**CI check**', 1)[0]
+        merge = text.split('**Merge**', 1)[1].split('**Close**', 1)[0]
+        routes = (PLUGIN / 'skills' / 'build' / 'ROUTES.md').read_text(encoding='utf-8')
+        not_full = r'\b(?:no|not|never|instead of|without)\b[^.;]*command verify'
+        with self.subTest(rule='AC-11: after the fix of a real failure'):
+            assert_one_sentence_of_text(self, verify, [r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
+                                        'Verify: no one sentence makes the verify again after a real failure the touched tests under the input')
+        with self.subTest(rule='AC-11: after a conflict merge'):
+            assert_one_sentence_of_text(self, merge, [r'conflict', r'\bverify\b', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
+                                        'Merge step 3: no one sentence makes the verify after a conflict merge the touched tests under the input')
+        with self.subTest(rule='AC-11: after an unmet look or measure criterion'):
+            assert_one_sentence_of_text(self, routes, [r'\blook\b', r'\bmeasure\b', r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
+                                        'ROUTES.md: no one sentence makes the verify again after an unmet look or measure AC the touched tests under the input')
+
+    def test_close_passes_suites_zero_under_the_input(self):
+        """Lighter-build ticket 06, AC-12, D-23: a ticket closed under the input gets `full suites 0` in its Metrics line."""
+        close = self.BUILD.read_text(encoding='utf-8').split('**Close**', 1)[1].split('## Commits', 1)[0]
+        assert_one_sentence_of_text(self, close, [self.FULL_VERIFY_INPUT, re.escape('--suites 0')],
+                                    'Close: no one sentence passes `--suites 0` under `full verify: at finish`')
+
+
 class FinishFixesTest(unittest.TestCase):
     """Autopilot-runner finish fixes (2026-10-23): the skill and agent text the cumulative review and the tickets' `Open:` items
     asked for. The class sits at the end of the file. Key words, matched in lower case with

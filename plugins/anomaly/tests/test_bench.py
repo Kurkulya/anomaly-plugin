@@ -1903,6 +1903,15 @@ class AbRefusalTest(AbReplayCase):
                 assert_cli_error(self, self.ab(**{field: None}), field)
                 self.assert_ab_nothing_made()
 
+    def test_a_judge_value_other_than_ticket_minutes_or_run_minutes_is_refused_naming_the_key_and_both_values(self):
+        for value in ('minutes', '', 3):
+            with self.subTest(value=value):
+                result = self.ab(judge=value)
+                assert_cli_error(self, result, 'judge')
+                assert_cli_error(self, result, 'ticket_minutes')
+                assert_cli_error(self, result, 'run_minutes')
+                self.assert_ab_nothing_made()
+
     def test_an_ab_config_with_an_invalid_spike_or_snapshot_b_field_is_refused_naming_the_field_before_any_repository(self):
         invalid = (('spike_usd', 0), ('spike_usd', 'ten'), ('spike_minutes', 0), ('spike_minutes', '31'),
                    ('spike_flag_limits_login', 'yes'), ('snapshot_b', str(self.root / 'no-snapshot')),
@@ -2041,6 +2050,44 @@ class AbRunsTest(AbReplayCase):
                          'A2': {'other_unit_builds': [('build', '02', '11:00', '11:30')]}})
         self.assertEqual((self.ab_record('A1')['minutes_per_ticket'], self.ab_record('A2')['minutes_per_ticket']),
                          (20.0, None))
+
+    def clock_of(self, stamps):
+        """A fake of the host's clock: the n-th call gets stamps[n]. Each run is two calls (start, end), the build
+        run and then its review run, in the order A1, A2, B1, B2: the stamps of run k are at 4k and 4k+1."""
+        calls = iter(stamps)
+        return mock.patch('anomaly_loop.hosts.claude.replay.clock', side_effect=lambda: next(calls))
+
+    def test_a_run_record_holds_the_minutes_from_its_start_to_its_end_and_null_when_either_is_missing(self):
+        t = lambda hour, minute: f'2026-10-25T{hour:02d}:{minute:02d}:00+00:00'
+        builds = {0: (t(10, 0), t(10, 12)),   # A1: 12 minutes
+                  4: (t(11, 0), t(11, 30)),   # A2: 30 minutes
+                  8: (None, t(12, 10)),       # B1: no start
+                  12: (t(13, 0), None)}       # B2: no end
+        stamps = []
+        for index in range(0, 16, 4):
+            stamps += [*builds[index], t(20, 0), t(20, 5)]
+        with self.clock_of(stamps):
+            self.ab_ok()
+        self.assertEqual({key: self.ab_record(key)['run_minutes'] for key in AB_RECORDS},
+                         {'A1': 12.0, 'A2': 30.0, 'B1': None, 'B2': None})
+
+    def test_the_judge_key_takes_ticket_minutes_or_run_minutes_and_a_run_minutes_replay_prints_the_whole_run_line(self):
+        t = lambda minute: f'2026-10-25T10:{minute:02d}:00+00:00'
+        runs = [(0, 20), (0, 20), (0, 10), (0, 18)]   # whole-run minutes of A1, A2, B1, B2
+        stamps = []
+        for start, end in runs:
+            stamps += [t(start), t(end), t(30), t(31)]
+        for judge in ('ticket_minutes', 'run_minutes'):
+            with self.subTest(judge=judge):
+                self.home, self.calls, self.built = self.root / f'home-{judge}', [], {'A': 0, 'B': 0}
+                self.write_stops(**{stop: 'auto' for stop, _ in constants.USER_STOPS})
+                with self.clock_of(stamps):
+                    code, out, err = self.ab_ok(judge=judge, home=str(self.home))
+                if judge == 'run_minutes':
+                    self.assertIn('result: fail: B run 2 whole-run minutes 18.0 not 15% below A mean 20.0',
+                                  out.splitlines())
+                else:
+                    self.assertIn('result: void: no A run has elapsed minutes per merged ticket', out.splitlines())
 
     def test_the_result_line_is_printed_after_the_runs_naming_the_failed_condition(self):
         same = {'tokens': 1_000_000, 'builds': [('build', '02', '10:00', '10:20')]}
@@ -2259,10 +2306,11 @@ class AbReviewTest(AbReplayCase):
         self.assertEqual(len(self.calls_of('build')), 1)
 
 
-def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False):
-    """The values of one run that bench.replay_result reads: the keys of a run record."""
-    return {'minutes_per_ticket': minutes, 'list_price_usd': dollars, 'capped': capped, 'passed': passed,
-            'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
+def replay_run(minutes=20.0, dollars=10.0, capped=False, passed=2, blocker=0, high=0, review_capped=False,
+               whole=20.0):
+    """The values of one run that bench.replay_result reads: the keys of a run record (`whole` is run_minutes)."""
+    return {'minutes_per_ticket': minutes, 'run_minutes': whole, 'list_price_usd': dollars, 'capped': capped,
+            'passed': passed, 'failed': 1, 'blocker': blocker, 'high': high, 'review_capped': review_capped}
 
 
 class ReplayResultTest(unittest.TestCase):
@@ -2330,6 +2378,40 @@ class ReplayResultTest(unittest.TestCase):
         for name, a, b, line in cases:
             with self.subTest(name):
                 self.assert_result(a, b, line)
+
+    def test_with_judge_run_minutes_the_minutes_condition_reads_the_whole_run_minutes_and_the_rest_is_unchanged(self):
+        def runs(*wholes, **changes):   # ticket minutes null: a pass or fail can only come from the whole-run minutes
+            return [replay_run(minutes=None, whole=whole, **changes) for whole in wholes]
+
+        a = runs(20.0, 20.0)
+        cases = (('both B runs well under the cut', runs(10.0, 10.0), 'result: pass'),
+                 ('just under 15% below', runs(16.9, 16.9), 'result: pass'),
+                 ('one B run not 15% below',  runs(16.9, 17.5),
+                  'result: fail: B run 2 whole-run minutes 17.5 not 15% below A mean 20.0'),
+                 ('two B runs not 15% below, one part each', runs(18.0, 17.5),
+                  'result: fail: B run 1 whole-run minutes 18.0 not 15% below A mean 20.0; '
+                  'B run 2 whole-run minutes 17.5 not 15% below A mean 20.0'),
+                 ('a B run with no whole-run minutes', runs(10.0, None),
+                  'result: fail: B run 2 has no whole-run minutes'),
+                 ('another condition still fails with the minutes met', runs(10.0, 10.0, capped=True),
+                  'result: fail: B run 1 hit its cap; B run 2 hit its cap'))
+        for name, b, line in cases:
+            with self.subTest(name):
+                self.assertEqual(bench.replay_result(a, b, judge='run_minutes'), line)
+
+    def test_with_judge_run_minutes_the_a_mean_leaves_out_a_run_with_no_value_and_no_a_value_is_void(self):
+        fast_b = [replay_run(whole=10.0), replay_run(whole=10.0)]
+        a = [replay_run(whole=20.0), replay_run(whole=None)]
+        self.assertEqual(bench.replay_result(a, [replay_run(whole=16.9), replay_run(whole=17.5)], judge='run_minutes'),
+                         'result: fail: B run 2 whole-run minutes 17.5 not 15% below A mean 20.0')
+        a = [replay_run(whole=None), replay_run(whole=None)]
+        self.assertEqual(bench.replay_result(a, fast_b, judge='run_minutes'),
+                         'result: void: no A run has whole-run minutes')
+
+    def test_judge_ticket_minutes_is_the_rule_without_the_key(self):
+        a, b = [replay_run(20.0, whole=20.0)] * 2, [replay_run(10.0, whole=30.0)] * 2
+        self.assertEqual(bench.replay_result(a, b, judge='ticket_minutes'), 'result: pass')
+        self.assertEqual(bench.replay_result(a, b), 'result: pass')
 
     def test_void_when_an_arm_has_no_dollars_value_or_an_a_run_has_no_passed_count(self):
         fast_b = [replay_run(10.0), replay_run(10.0)]

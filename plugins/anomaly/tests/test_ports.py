@@ -189,24 +189,31 @@ class PortTableTest(PortsCase):
     def test_a_feature_lens_line_is_refused_naming_the_lenses_that_can_be_named(self):
         """AC-6."""
         self.write_profile('reviewers:', '  feature: org-feature')
-        self.refused('profile.md', 'feature', 'code', 'security')
+        self.refused('profile', 'feature', 'code', 'security')
 
     def test_a_lens_named_twice_is_refused_naming_it(self):
         """AC-7, D-15: found before `frontmatter.nested` keeps only the last value."""
         self.write_profile('reviewers:', '  code: org-a', '  code: org-b')
-        self.refused('profile.md', 'code')
+        self.refused('profile', 'code')
 
     def test_a_name_that_is_not_a_lens_is_refused_naming_it_and_the_lenses_that_can_be_named(self):
         """AC-8."""
         self.write_profile('reviewers:', '  qa: org-qa')
-        self.refused('profile.md', 'qa', 'code', 'security')
+        self.refused('profile', 'qa', 'code', 'security')
 
     def test_a_bulleted_lens_line_or_a_lens_line_with_two_agents_is_refused_naming_the_line(self):
         """AC-20, D-16."""
         for line in ('- code: org-code', 'code: a, b'):
             with self.subTest(line=line):
                 self.write_profile('reviewers:', f'  {line}')
-                self.refused('profile.md', line)
+                self.refused('profile', line)
+
+    def test_a_lens_line_inside_a_one_line_list_is_refused_naming_the_key(self):
+        """Amended after D-16: a lens line stands on its own line."""
+        for line in ('reviewers: team-a, code: org-code', 'reviewers: [code: org-code]'):
+            with self.subTest(line=line):
+                self.write_profile(line)
+                self.refused('profile', 'own line', 'code: org-code')
 
     def test_a_wrong_lens_line_in_the_override_file_is_refused_naming_that_file(self):
         """AC-6 to AC-8 read the override file too (D-13: its value is read the same way)."""

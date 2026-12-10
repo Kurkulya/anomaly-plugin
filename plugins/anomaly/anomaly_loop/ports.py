@@ -93,7 +93,7 @@ class Port:
     mode: str           # constants.REPLACE, ADD or EXTEND
     values: tuple       # the core default's items, the adapter, or both in mode order
     source: str         # CORE, PROFILE, CORE_AND_PROFILE, OVERRIDE or CORE_AND_OVERRIDE
-    stack: str = ''     # '' for the line that stands for every stack not named
+    stack: str = ''     # the stack, or the lens of a `reviewers` lens line (ADR-0089); '' for the base line
     reset: bool = False   # the override file set `none`: the core default, printed with the source OVERRIDE
 
     @property
@@ -343,10 +343,11 @@ def resolve_ports(values, origins=None):
                       for stack, adapter in stacks.items()]
             continue
         if key == REVIEWERS_KEY:
-            lenses, adapters, found = reviewer_lines(value, origin or profile.PROFILE_FILE)
+            lenses, adapters, found = reviewer_lines(value, origin or PROFILE)
             problems += found
             if lenses:
-                kept = tuple(core for core in default if core not in (NAMEABLE_LENSES[lens] for lens in lenses))
+                replaced = {NAMEABLE_LENSES[lens] for lens in lenses}
+                kept = tuple(core for core in default if core not in replaced)
                 lines.append(combined(name, mode, kept, adapters, origin=origin) if adapters
                              else Port(name, mode, kept, CORE))
                 lines += [combined(name, REPLACE, default, (agent,), lens, origin) for lens, agent in lenses.items()]
@@ -399,7 +400,13 @@ def reviewer_lines(value, where):
             problems.append(f'{where} key {REVIEWERS_KEY}: the {lens} lens is named twice')
         else:
             lenses[lens] = agent
-    return lenses, list_names('\n'.join(rest)) if named else list_names(value), tuple(problems)
+    entries = list_names('\n'.join(rest)) if named else list_names(value)
+    for entry in entries:
+        inline = frontmatter.NAMED_LINE.fullmatch(entry)
+        if inline is not None and inline[1] in NAMEABLE_LENSES:
+            problems.append(f'{where} key {REVIEWERS_KEY}: {entry!r} is a lens line inside a list; '
+                            'write a lens line on its own line as `<lens>: <agent>`')
+    return lenses, entries, tuple(problems)
 
 
 def resolve_models(values, origins=None, host=None):

@@ -20,7 +20,7 @@ anomaly ticket adhoc '<task>' --repo <checkout>
 anomaly frontier <work-unit folder>
 anomaly ticket set-status <unit folder>/NN in-progress
 anomaly ticket red <unit folder>/NN <sha> <test paths> --repo <checkout>
-anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout>
+anomaly build verify <unit folder>/NN <tip sha> --integration <integration tip> --repo <checkout> --green
 anomaly ci log <integration tip> --repo <checkout>
 anomaly check pre-merge <unit folder>/NN --head <ticket tip> --repo <checkout>
 anomaly seams prune <seams.md> --merge <merge sha> --repo <checkout>
@@ -70,21 +70,21 @@ Review → verify → CI check → merge → close. For "stop before Merge" (a r
 4. If `Tests:` says UI, run the `ui_check` port (`anomaly:ui-check` on the `browse` model role and effort); the core default brief is [UI-CHECK.md](UI-CHECK.md), loaded only then. Pass it the `app` lines of `ports` and the fence card text. On a behaviour ticket with UI ACs, run it with step 2.
 5. If the ticket asks for one, run one real-data probe on a copy.
 
-With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake for `--open`, red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`.
+With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake for `--open`, red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`. With the input line `full verify: at finish`, run the touched tests (step 1), start no `command verify`, and run `build verify --green` instead. With `full verify: at finish`, each verify again is the touched tests, not `command verify`.
 
 **CI check**. Run `ci log` (in `build verify`, or alone) on the integration tip. Exit 0 merges (say "no CI gate" if printed). Exit 1 stops. Exit 3 (running) or 5 (no pipeline) merges and says so (`build verify`'s stop line is expected). Exit 2 or 4 stops and reports, never green.
 
 **Merge**, on the integration branch:
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.
 2. Run `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip; return to step 1.
+3. On a conflict, run `git merge --abort`. The ticket's first implementer merges the integration tip into its branch; then verify, run the review's conflict-merge round (naming the conflicted files), and run `build verify` on the new tip (with `full verify: at finish`, verify means the touched tests, not `command verify`); return to step 1.
 4. If a lockfile changed, name each new dependency to the user, then run `command install`. If codegen inputs changed, run `command codegen` (pending verdict).
 5. Run `git branch -d <ticket branch>`. Never push.
 
 **Close** (seams pending verdict):
 1. Run `seams prune`. Ask the user on an `ambiguous:` line.
 2. Run `seams add` per new single-owner seam after grepping for a second owner, with owner as `` `<path>` (`name`, …) ``.
-3. Run `ticket result` with `--branch` and every count, 0 included (on resume, only the counts you know); `--open` lists flakes and kept findings, if any.
+3. Run `ticket result` with `--branch` and every count, 0 included (on resume, only the counts you know); `--open` lists flakes and kept findings, if any. With `full verify: at finish`, pass `--suites 0`.
 4. Add `lens tally add --lens model_pick` for an `implement` ticket (`implement_wide` adds no `model_pick` line; no `Model:` line counts as `implement`): at 2 or more fix rounds (`--fix-rounds`), pass `--model-pick-rejected 1`, else `--model-pick-accepted 1` (the other 0). For an `implement_wide` ticket, add `model_pick_wide` alike: at 2 or more fix rounds pass `--model-pick-wide-rejected 1`, else `--model-pick-wide-accepted 1`. On resume (count unknown), add no line.
 5. Run `build close`, which runs steps 3 and 4 (with no line, omit `--model-pick-*`) and then `worklog add`. A `saved later:` line is no failure, and the command is never run again outside the sandbox. A `build close` that stopped after a step that writes is never run again: after any other close failure (a denied write at `ticket result` too), stop and ask.
 6. After the close, if your caller said "last review: yes" (the user, or `conduct` with one ticket), or the user said nothing on it and, asked "last ticket of the session?", says yes (at `last_ticket` `auto`, answer yes if `frontier` lists no startable ticket, exit 1 included, and run `log add` with `auto: last_ticket → <yes|no>`), run `lens tally sum` and then `observe apply --file <printed path>` (`observe apply` is not run after a `saved later: lens sum` line), and, only if the user called you directly (not `conduct`), run `anomaly:observe` in auto mode.

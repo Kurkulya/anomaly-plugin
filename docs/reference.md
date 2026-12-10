@@ -2798,16 +2798,16 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
 
 - `check pre-merge` takes `<ticket>` as the `ticket` commands do: a file path or
   `<unit folder>/NN` (see Tickets).
-- `check pre-merge` exits 0 only when `Reviewed:` and `Verified:` both name the head being
+- `check pre-merge` exits 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
   `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
   Every failed rule is one line on stdout, named by its ticket
-  line: `Reviewed:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  line: `Reviewed:`, `Green:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
+  not the head; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
-  `ticket gate`. A `Reviewed:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`
-  or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
+  `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
+  `; fix: ticket green <ticket> <sha>` or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`

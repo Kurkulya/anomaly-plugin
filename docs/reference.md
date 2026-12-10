@@ -2930,7 +2930,10 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `Amended` lines (`ticket.copied_blocks`; `SLICE_WARN_BYTES` in `anomaly_loop/check.py`); a ticket
   whose `Touches:` names `README.md` or the glossary file with no `docs` AC in its `Covers:` (the
   `glossary_file` profile key; `CONTEXT.md` when unset or a
-  placeholder, `GLOSSARY_FILE_CORE` in `anomaly_loop/constants.py`). Exit codes and the `warning:` prefix as for `check stories`. With no
+  placeholder, `GLOSSARY_FILE_CORE` in `anomaly_loop/constants.py`); a ticket whose `Size:` line is missing,
+  not in the shape of [`formats.md`](../plugins/anomaly/docs/formats.md), or a number outside 100-400 with no reason
+  (`size_warnings` in `anomaly_loop/check.py`; none for a `ready-for-human` ticket or one whose covered ACs are all
+  `docs` or `look`). Exit codes and the `warning:` prefix as for `check stories`. With no
   error it prints, after the `warning:` lines, one `wave N:` line per wave (the tickets whose
   blockers are all in earlier waves, whatever their status; those `conduct next` marks `par` first
   with `in parallel` when there are two or more, then each other ticket with its clash reason) and

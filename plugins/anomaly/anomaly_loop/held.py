@@ -95,7 +95,8 @@ def run_close(args, environ):
     return 0
 
 
-LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES))}) · .+? · .+? — (.+) — fix: .+')   # the shape `run_add` writes, no ending
+# the shape `run_add` writes, no ending
+LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES))}) · .+? · .+? — (.+) — fix: .+')
 
 
 def open_findings(lines):

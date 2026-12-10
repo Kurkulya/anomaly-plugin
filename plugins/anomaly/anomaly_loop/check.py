@@ -1,6 +1,6 @@
 """check: the invariants the pipeline enforces from ticket files and git, as one command.
 
-  pre-merge   exit 0 only when `Reviewed:` and `Verified:` both name the head being merged, the
+  pre-merge   exit 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being merged, the
               acceptance test is unchanged since its red commit (or the ticket notes why, or it has no
               behaviour AC), and the ticket has its `Proof:` lines
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
@@ -22,7 +22,7 @@ warning as `warning: <file>: ...`; it exits 1 on any error, 0 otherwise (clean p
 `stories check passed` line), and 2 with one `anomaly:` line for a folder that is not there.
 
 The next two paragraphs are about pre-merge only. Each failed invariant is one line on stdout, named
-by its ticket line (`Reviewed:`, `Verified:`, `Red:`, `Test:`, `Proof:`), and the exit code is 1, as for
+by its ticket line (`Reviewed:`, `Green:`, `Verified:`, `Red:`, `Test:`, `Proof:`), and the exit code is 1, as for
 `ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line and
 exit 2. Nothing is written but the index's file stats: `git update-index --refresh` runs first, so a
 file dirty by its stat only (for example a line-ending change) cannot make the merge that follows
@@ -137,9 +137,19 @@ def test_file_result(repo, red, path, head, red_changed, reasons, target, repo_a
 def pre_merge(repo, parsed, head, target, repo_arg=None):
     """(problems, notes) for a ticket (the reference `target` as given) and the head being merged. A fix command
     ends with ` --repo <repo_arg>` when the check got one."""
-    problems = [head_problem(repo, key, value, head,
-                             fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}')
-                for key, value in (('Reviewed', parsed.reviewed), ('Verified', parsed.verified))]
+    def checked(key, value):
+        return head_problem(repo, key, value, head,
+                            fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}')
+    green, verified = checked('Green', parsed.green), checked('Verified', parsed.verified)
+    problems = [checked('Reviewed', parsed.reviewed)]
+    if green and verified:   # neither line names the head
+        if not parsed.green and not parsed.verified:
+            tail = f' {shlex.quote(target)} <sha>{repo_option(repo_arg)}'
+            fix = f'ticket green{tail} or ticket verified{tail}'
+            problems.append(f'Green: no Green: or Verified: line; the head being merged ({gitrepo.short(head)}) has no record'
+                            f'{fix_suffix(fix)}')
+        else:
+            problems += [problem for problem, value in ((green, parsed.green), (verified, parsed.verified)) if value]
     problem, note = acceptance_test_result(repo, parsed, head, target, repo_arg)
     problems += [problem, proof_problem(parsed)]
     return [line for line in problems if line], [note] if note else []
@@ -813,7 +823,7 @@ def register(commands, common):
     merge = actions.add_parser(
         'pre-merge', parents=[common], formatter_class=argparse.RawDescriptionHelpFormatter,
         help='exit 0 only when the ticket may be merged; name each failed invariant (exit 1)',
-        description=('Exit 0 only when Reviewed: and Verified: both name the head being merged and the\n'
+        description=('Exit 0 only when Reviewed: and one of Green: or Verified: name the head being merged and the\n'
                      'acceptance test is unchanged since its Red: commit, or a Red-changed: line says why.\n'
                      'Each failed invariant is one line on stdout and the exit code is 1; an error is exit 2.\n'
                      'A Red-changed: line also excuses a missing Red: line (a docs-only ticket); the reason\n'

@@ -20,7 +20,7 @@ object is schema 1; its keys, in this order:
   next        the startable tickets (`NN-slug`), from conduct.wave_counts
   tickets     one object per ticket, in ticket order: slug, title, status, blocked_by (`NN` list), kind (`done`, or
               the frontier kind), reason (the frontier line without its `<NN-slug>: ` prefix; null for done), red,
-              reviewed and verified (the line is there with a value), build_minutes (the minutes of the ticket's
+              reviewed, verified and green (the line is there with a value), build_minutes (the minutes of the ticket's
               timed `build` lines, worklog.minutes_of; null when none is timed), high and fix_rounds (the
               `Metrics:` counts, ticket.metric_counts; null when absent)
   mr          {link, reviewed, verified}: the `MR:`, `Reviewed:` and `Verified:` values of `mr.md`
@@ -93,6 +93,7 @@ def ticket_entry(path, parsed, entry, report):
         'red': parsed.red is not None and any(parsed.red),
         'reviewed': bool(parsed.reviewed),
         'verified': bool(parsed.verified),
+        'green': bool(parsed.green),
         'build_minutes': ticket_minutes(report, check.TICKET_NUMBER.match(path.name).group(1)),
         'high': counts.get('high'),
         'fix_rounds': counts.get('fix_rounds'),

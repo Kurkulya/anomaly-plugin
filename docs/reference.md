@@ -2064,6 +2064,7 @@ A ticket object has these keys, in this order:
 - `red`: true when the ticket has a `Red:` line with a value, else false.
 - `reviewed`: true when the ticket has a `Reviewed:` line with a value, else false.
 - `verified`: true when the ticket has a `Verified:` line with a value, else false.
+- `green`: true when the ticket has a `Green:` line with a value, else false.
 - `build_minutes`: the minutes of the `build` lines of this ticket in `work-units.jsonl` that have
   both times, added up (`worklog.minutes_of`). Null when none has both, and when `cost` is null.
 - `high`: the `High` count of the `Metrics:` line. Null when the line or the count is absent.

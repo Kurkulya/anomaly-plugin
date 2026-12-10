@@ -855,6 +855,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('transcript folder', err)
 
+    def test_a_data_folder_inside_home_is_refused_and_home_is_not_made(self):
+        """Same contract as `worklog add`: the path error comes before any folder is made (its env var, ANOMALY_DATA,
+        is read the same way)."""
+        inside = str(self.home / 'data')
+        assert_cli_error(self, run_cli('measure', '--home', str(self.home), '--data', inside,
+                                       '--projects', str(self.projects)), 'is inside home')
+        assert_cli_error(self, run_cli('measure', '--home', str(self.home), '--projects', str(self.projects),
+                                       environ={'ANOMALY_DATA': inside}), 'is inside home')
+        self.assertFalse(self.home.exists())
+
     def test_measure_prints_no_addendum_not_even_the_calibrate_one(self):
         """AC-13: `measure` also runs inside calibrate, and prints neither addenda file."""
         for skill in ('measure', 'calibrate'):

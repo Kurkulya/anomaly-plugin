@@ -3054,6 +3054,18 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(self.sentences('skills/conduct/RUNNER.md'), [r'waiting: <command id> verify|command id', r'as a message', r'no news'],
                  'RUNNER.md: no sentence says the verify waiting line may arrive as a message and stays no news')
 
+    def test_conduct_passes_full_verify_at_finish_beside_last_review_wherever_it_starts_build(self):
+        """lighter-build ticket 10, AC-9, D-15: the runner dispatch, the parallel merge-step build call, and the runner's
+        input list and build call each name `full verify: at finish` in the block that names `last review`."""
+        token = r'full verify: at finish'
+        self.one(self.sentences('skills/conduct/SKILL.md'), [r'Dispatch anomaly:runner', r'last review', token],
+                 'conduct SKILL.md: no step-9 block passes full verify: at finish beside last review in the runner dispatch')
+        self.one(self.sentences('skills/conduct/PARALLEL.md'), [r'Merge in frontier order', r'anomaly:build', r'last review', token],
+                 'PARALLEL.md: no step-6 block passes full verify: at finish beside last review in the merge-step build call')
+        runner = self.sentences('agents/runner.md')
+        self.one(runner, [r'The caller passes', r'last review', token], 'runner.md: no input-list paragraph names full verify: at finish beside last review')
+        self.one(runner, [r'Run anomaly:build', r'last review', token], 'runner.md: no build-call bullet hands full verify: at finish to build beside last review')
+
     def test_the_main_window_writes_amended_fact_lines_unasked_only_after_the_check_and_asks_decision_lines_once(self):
         sentences = self.sentences('skills/review/AMENDED.md')
         self.one(sentences, [r'amend_facts', r'\bask\b', r'every line', r'decision line'], 'AMENDED.md: no sentence makes every line a decision line at ask')

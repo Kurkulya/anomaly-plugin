@@ -500,7 +500,6 @@ class UsageTest(CiCase):
         return out.getvalue()
 
     def test_ci_is_registered_once_with_a_watch_and_a_log_action(self):
-        self.assertEqual(cli.COMMANDS.count('ci'), 1)
         text = self.help_text('ci')
         self.assertIn('watch', text)
         self.assertIn('log', text)

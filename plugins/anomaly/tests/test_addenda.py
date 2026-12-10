@@ -256,6 +256,10 @@ class PrintTest(AddendaCase):
         self.assertNotIn('Rule of security.', out)
         self.assertEqual(out.count('note: the security addendum is not printed: reviewers.security names org-sec'), 1, out)
 
+    def test_review_prints_nothing_for_a_reviewers_security_line_when_no_addenda_file_holds_lines(self):
+        write_text(self.home / constants.PROFILE_FILE, '---\nreviewers:\n  security: org-sec\n---\n')
+        self.assertEqual(self.printed('review'), '')
+
     def test_review_prints_every_addendum_and_no_note_or_warning_when_the_ports_cannot_be_read(self):
         """D-11: an override file that is not UTF-8; the review skill prints as it did before lens lines."""
         for agent in ('code', 'security', 'feature'):

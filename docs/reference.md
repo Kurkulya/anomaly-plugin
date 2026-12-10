@@ -641,7 +641,7 @@ prints the lines of each only while its port, read for the current folder's repo
 core default for every stack; a port the profile or the override file replaces, even for one stack,
 prints none. Review prints no security addenda when a `reviewers.security` line names an agent, and prints the line `note: the security addendum is not printed: reviewers.security names <agent>` instead; the code addenda always print, and with ports that cannot be read review prints every addendum and says nothing. With no addenda file nothing is printed, not even an empty line. A file that holds a
 line without its tag adds one `warning:` line that counts them, and a file that cannot be read, or
-ports that cannot be read, is one `warning:` line, not a stop. So are anomaly records that cannot
+ports that cannot be read (for a skill with port agents, build), is one `warning:` line, not a stop. So are anomaly records that cannot
 be read: then no tagged line is printed.
 
 ## The loop

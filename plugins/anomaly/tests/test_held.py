@@ -20,9 +20,11 @@ class HeldCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.folder = self.root / 'unit'
+        self.folder = self.root / '.anomaly' / 'unit'
         write_text(self.folder / 'stories.md', '# A unit\n')
         self.held_file = self.folder / 'held.md'
+        self.plain = self.root / 'plain'   # a folder that exists and is no work unit
+        self.plain.mkdir()
 
     def lines(self):
         return self.held_file.read_text(encoding='utf-8').splitlines()
@@ -72,6 +74,33 @@ class HeldAddTest(HeldCase):
             with self.subTest(option=option):
                 assert_cli_error(self, self.add(**change), option)
                 self.assertFalse(self.held_file.exists())
+
+    def test_every_one_line_option_is_checked_for_privacy_and_writes_nothing(self):
+        """AC-8 (D-39): the options beside --problem and --fix."""
+        for option in ('ticket', 'lens', 'at'):
+            with self.subTest(option=option):
+                assert_cli_error(self, self.add(**{option: PRIVACY_PROBLEMS[0]}), f'--{option}')
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_line_that_ends_in_an_ending_is_refused_naming_it_and_writes_nothing(self):
+        """AC-13: `held close` would refuse that line."""
+        for ending in ('open: later', 'dropped: not worth it', 'fixed abc1234'):
+            with self.subTest(ending=ending):
+                assert_cli_error(self, self.add(fix=f'x · {ending}'), ending)
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_closed_line_cannot_be_added_again_as_an_open_line(self):
+        """AC-8."""
+        self.assertEqual(self.add()[0], 0)
+        self.assertEqual(run_cli('held', 'close', str(self.folder), '1', '--fixed', 'abc1234')[0], 0)
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.add(), PROBLEM)
+        self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_folder_that_is_no_work_unit_is_refused_naming_it_and_writes_nothing(self):
+        """AC-8."""
+        assert_cli_error(self, self.add(target=self.plain), str(self.plain))
+        self.assertFalse((self.plain / 'held.md').exists())
 
     def test_a_held_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
         """AC-8 (D-39)."""
@@ -130,6 +159,48 @@ class HeldCloseTest(HeldCase):
         before = self.held_file.read_bytes()
         assert_cli_error(self, self.close(1, '--dropped', 'changed my mind'))
         self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_spaced_fixed_value_is_an_ending_too_and_a_second_close_is_refused(self):
+        """AC-13."""
+        write_text(self.held_file, LINE + '\n')
+        self.assertEqual(self.close(1, '--fixed', 'abc 123')[0], 0)
+        before = self.held_file.read_bytes()
+        for options in (('--dropped', 'changed my mind'), ('--fixed', 'def4567')):
+            with self.subTest(options=options):
+                assert_cli_error(self, self.close(1, *options))
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_missing_folder_is_refused_naming_it(self):
+        """AC-13."""
+        missing = self.root / 'missing'
+        assert_cli_error(self, run_cli('held', 'close', str(missing), '1', '--fixed', 'abc1234'), str(missing))
+        self.assertFalse(missing.exists())
+
+    def test_a_folder_that_is_no_work_unit_is_refused_naming_it(self):
+        """AC-13."""
+        write_text(self.plain / 'held.md', LINE + '\n')
+        assert_cli_error(self, run_cli('held', 'close', str(self.plain), '1', '--fixed', 'abc1234'), str(self.plain))
+        self.assertEqual((self.plain / 'held.md').read_text(encoding='utf-8'), LINE + '\n')
+
+    def test_a_reason_with_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
+        """AC-13 (D-39)."""
+        before = self.held_file.read_bytes()
+        for option in ('--dropped', '--open'):
+            with self.subTest(option=option):
+                assert_cli_error(self, self.close(1, option, PRIVACY_PROBLEMS[0]), option)
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_held_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
+        """AC-13 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, LINE + '\n')
+        self.held_file.unlink()
+        try:
+            os.symlink(outside, self.held_file)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        assert_cli_error(self, self.close(1, '--fixed', 'abc1234'), 'held.md')
+        self.assertEqual(outside.read_text(encoding='utf-8'), LINE + '\n')
 
     def test_none_or_more_than_one_of_the_three_options_is_refused_and_writes_nothing(self):
         """AC-13."""

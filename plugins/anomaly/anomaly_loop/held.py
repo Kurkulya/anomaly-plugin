@@ -101,12 +101,16 @@ LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES))}) · .+
 
 def open_findings(lines):
     """(ticket, problem) of each line of `lines` ((body, ending) pairs) that ends `open:` or has no ending; a line
-    of another shape is left out."""
+    of another shape gives (None, its body without the `- ` and the ending), so no open finding is hidden. A blank
+    line gives nothing."""
     found = []
     for body, _ in lines:
         ending = ENDING.search(body)
         if ending is None or ending.group().startswith(' · open: '):
-            match = LINE.fullmatch(body[:ending.start()] if ending else body)
+            text = body[:ending.start()] if ending else body
+            match = LINE.fullmatch(text)
             if match:
                 found.append((match.group(1), match.group(2)))
+            elif text.strip():
+                found.append((None, text.strip().removeprefix('- ')))
     return found

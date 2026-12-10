@@ -50,7 +50,7 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450.
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998).
     ACTOR_BUDGETS = {
         'main': {'budget': 170450, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -60,7 +60,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 49950, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 50000, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
@@ -3065,6 +3065,40 @@ class RuleSentencePinsTest(unittest.TestCase):
         """AC-38, D-12 row 14: one FINISH.md sentence passes no ticket Open: item to --open, since the MR body lists them."""
         self.one(self.sentences('skills/conduct/FINISH.md'), [r'pass no item', r"ticket's Open: line", r'already holds', r'to --open'],
                  'no FINISH.md sentence passes no item a ticket Open: line already holds to --open')
+
+    def test_the_cumulative_review_gets_the_held_findings_as_known_items_and_raises_one_again_only_at_medium_or_higher(self):
+        """review-economy ticket 05, AC-14, D-8 and its Amended line: finish step 17 and the cumulative line of BRIEFS.md."""
+        self.one(self.sentences('skills/conduct/FINISH.md'), [r'anomaly:review cumulative', r'held\.md', r'known items', r'Medium or higher'],
+                 'no FINISH.md step-17 block gives the cumulative review the held.md findings as known items, raised again only at Medium or higher')
+        self.one(self.sentences('skills/review/BRIEFS.md'), [r'Cumulative mode', r'held findings', r'known items', r'Medium or higher'],
+                 'no BRIEFS.md cumulative line gives the held findings as known items, raised again only at Medium or higher')
+
+    def test_the_finish_first_fix_round_gets_both_lists_checks_each_held_finding_and_ends_every_held_line_with_held_close(self):
+        """review-economy ticket 05, AC-15, D-7: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'first fix round', r'held findings', r'checks each held finding against the code', r'no longer applies',
+                  r'one-line reason', r'every line of held\.md', r'held close'],
+                 'no FINISH.md step-18 block gives the first fix round both lists, has the fixer check each held finding and ends every held.md line with held close')
+
+    def test_the_finish_repeats_the_fix_and_delta_rounds_for_a_medium_or_higher_up_to_2_extra_rounds_and_verifies_once_after_the_last(self):
+        """review-economy ticket 05, AC-16, D-20: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'first delta round', r'whole diff', r'Medium or higher', r'2 extra rounds', r'repeat round reads only the last fix',
+                  r'Lows and Nits', r'no new review', r'full verify', r'once, after the last round'],
+                 'no FINISH.md step-18 block repeats the fix and delta rounds while a Medium or higher is found, at most 2 extra rounds, one full verify after the last')
+
+    def test_the_finish_cap_asks_or_on_auto_passes_the_remaining_non_held_findings_to_mr_finish_open_with_a_log_line(self):
+        """review-economy ticket 05, AC-18, D-26 and the Amended line on held findings: one FINISH.md step-18 block."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'One fix branch', r'Medium or higher', r'still found', r'2 extra rounds', r'finish_cap = ask', r'asks the user', r'auto', r'mr finish --open',
+                  r'auto: finish_cap → left open', r'not held\.md lines'],
+                 'no FINISH.md step-18 block asks at the cap on ask, or on auto passes the remaining findings that are not held.md lines to mr finish --open with the log line')
+
+    def test_a_new_medium_or_higher_at_the_finish_repeats_the_fix_round_up_to_2_extra_rounds_and_then_finish_cap_decides(self):
+        """review-economy ticket 05, Touches: the finish exception in the delta-round Medium rule of delta-rounds.md."""
+        self.one(self.sentences('skills/review/delta-rounds.md'),
+                 [r'new Medium', r'one more fix round', r'at the finish', r'Medium or higher', r'2 extra rounds', r'finish_cap'],
+                 'no delta-rounds.md block says that at the finish a new Medium or higher repeats the fix round up to 2 extra rounds, then finish_cap decides')
 
     def test_the_finish_fix_branch_merges_with_its_subject_runs_mr_finish_and_a_warm_delta_round(self):
         sentences = self.sentences('skills/conduct/FINISH.md')

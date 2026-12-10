@@ -55,6 +55,13 @@ One line per entry, written after each round, settled items only. Numbers are ne
 Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
 or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
 
+## held.md
+
+Written only by `held add` and `held close` (`plugins/anomaly/anomaly_loop/held.py`: `LINE` is the shape, `ENDING` the endings), in the unit folder, one line per held finding, no line twice:
+`- <ticket> · <severity> · <lens> · <path>:<line> — <problem> — fix: <fix>`, severity `Low` or `Nit`.
+The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>` or ` · open: <reason>`.
+`mr body` lists a line that ends `open:` or has no ending under Still open; a line of another shape is listed as it is.
+
 ## explore.md
 
 Written by `explore` only when the user says "settled", in the unit folder; its decisions go to `decisions.md`

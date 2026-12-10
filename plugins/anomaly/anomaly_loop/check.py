@@ -722,11 +722,11 @@ def draft_warnings(text):
     return []
 
 
-def docs_acs(text):
-    """The ids of the ACs of a stories text that carry the `docs` tag."""
+def tagged_acs(text, kinds):
+    """The ids of the ACs of a stories text that carry one of the tags in `kinds`."""
     matches = (AC_LINE.match(line) for line in (text or '').splitlines())
     tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
-    return {ac for ac, tag in tags if tag and tag.group(1) == ticket.DOCS}
+    return {ac for ac, tag in tags if tag and tag.group(1) in kinds}
 
 
 def hub_warnings(name, parsed, docs, glossary_file):
@@ -739,16 +739,9 @@ def hub_warnings(name, parsed, docs, glossary_file):
             f'makes it the deliverable' for hub in hubs if any(PurePosixPath(path).name == hub for path in parsed.touches)]
 
 
-def docs_or_look_acs(text):
-    """The ids of the ACs of a stories text that carry the `docs` or the `look` tag."""
-    matches = (AC_LINE.match(line) for line in (text or '').splitlines())
-    tags = ((match.group(1), re.fullmatch(ticket.AC_TAG, match.group(2))) for match in matches if match)
-    return {ac for ac, tag in tags if tag and tag.group(1) in (ticket.DOCS, ticket.LOOK)}
-
-
 def size_warnings(name, lines, parsed, light):
-    """The warnings for a ticket's `Size:` line (`lines`: ticket.split_lines of the text; `light`: docs_or_look_acs of
-    the stories): none for a `ready-for-human` ticket or one that covers at least one AC, all of them `docs` or `look`."""
+    """The warnings for a ticket's `Size:` line (`lines`: ticket.split_lines of the text; `light`: tagged_acs of the stories
+    for `docs` and `look`): none for a `ready-for-human` ticket or one that covers at least one AC, all of them `docs` or `look`."""
     if parsed.status == TICKET_STATUS_HUMAN or (parsed.covers and light.issuperset(parsed.covers)):
         return []
     value = ticket.value_of(lines, 'Size')
@@ -779,8 +772,8 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     else:
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
-    docs = docs_acs(stories_text)
-    light = docs_or_look_acs(stories_text)
+    docs = tagged_acs(stories_text, {ticket.DOCS})
+    light = tagged_acs(stories_text, {ticket.DOCS, ticket.LOOK})
     for name, text, parsed in loaded:
         errors.extend(ticket_errors(name, text, parsed, tickets_dir, graph, key_line))
         lines = ticket.split_lines(text)

@@ -3352,7 +3352,7 @@ A saved-later line is no failure, and the command is never run again outside the
 
 ```
 anomaly build  start <ticket> --feature <key> [--ticket <NN>] [--repo <dir>]
-anomaly build  verify <ticket> <sha> --integration <ref> [--repo <dir>]
+anomaly build  verify <ticket> <sha> [--green] --integration <ref> [--repo <dir>]
 anomaly build  close <ticket> --feature <key> --session <id> --branch <branch> [--merge <ref>] [--open <text>] [--ac <AC-n>]... [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--model-pick-accepted <n> --model-pick-rejected <n>] [--ticket <NN>] [--docs <folder>] [--repo <dir>]
 anomaly review start --feature <key> [--range <A..B>] [--ticket <NN>] [--repo <dir>]
 anomaly review close --feature <key> --session <id> [--mode <mode>] [--ticket <NN>] [--reviewed <ticket> <head>] [--item <lens:accepted:rejected[:revised[:serious]]>]... [--severity <lens:first|fix:B,H,M,L,N>]... [--of <review>] [--repo <dir>]

@@ -210,8 +210,11 @@ Both print nothing else. The code is `plugins/anomaly/anomaly_loop/profile_set.p
 ## Ports and the repo layer
 
 The pipeline reads environment values only through **ports**, never from its own text
-([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a **core default** that works with an empty profile;
-`reviewers` also takes lens lines ([ADR-0089](adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md)). An **adapter** is the value of a port key in
+([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a
+**core default** that works with an empty profile;
+`reviewers` also takes lens lines
+([ADR-0089](adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md)). An **adapter** is
+the value of a port key in
 the profile or in the repository's override file ([ADR-0027](adr/0027-repo-override-file-sets-port-adapters.md)):
 a set override value wins over the profile, which wins over the core default. A value that is
 absent, blank or still a `<placeholder>` leaves the port on the next of these, and the command
@@ -377,7 +380,8 @@ adds its own data-access globs through `risk_patterns`. `cumulative` mode runs t
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
-has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`, a lens adapter as `port reviewers.<lens>`),
+has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`, a lens adapter as
+`port reviewers.<lens>`),
 `repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows

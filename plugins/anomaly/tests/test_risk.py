@@ -57,7 +57,7 @@ class RiskCase(SharedRepoMixin, unittest.TestCase):
 class RegistryTest(RiskCase):
     shared_repo = True
 
-    def test_risk_is_registered_once(self):
+    def test_risk_is_registered(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['--help'], environ={})

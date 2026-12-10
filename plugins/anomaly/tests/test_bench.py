@@ -89,7 +89,7 @@ class ScoreCase(unittest.TestCase):
 
 
 class RegistryTest(ScoreCase):
-    def test_bench_is_registered_once_with_the_score_facts_replay_and_run_actions(self):
+    def test_bench_is_registered_with_the_score_facts_replay_and_run_actions(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['bench', '--help'], environ={})

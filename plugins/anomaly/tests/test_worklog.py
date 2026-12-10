@@ -69,7 +69,7 @@ class WorklogCase(unittest.TestCase):
 
 
 class RegistryTest(WorklogCase):
-    def test_worklog_is_registered_once_with_the_add_name_and_start_actions_only(self):
+    def test_worklog_is_registered_with_the_add_name_and_start_actions_only(self):
         """AC-1 (D-9): `worklog report` is removed."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):

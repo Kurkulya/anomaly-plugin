@@ -4,7 +4,7 @@ commands). A review that holds a Low or Nit finding back adds a line; the finish
 import re
 from pathlib import Path
 
-from . import files, mr, privacy, records, ticket
+from . import files, privacy, records, ticket
 from .files import RecordError
 
 HELD_FILE = 'held.md'
@@ -37,6 +37,7 @@ def register(commands, common):
 
 
 def require_folder(target, command):
+    from . import mr   # mr imports held at module level, so held imports it here
     if not Path(target).is_dir():
         raise RecordError(f'{command}: {target} is not a work-unit folder that exists')
     try:

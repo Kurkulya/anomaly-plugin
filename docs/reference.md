@@ -151,7 +151,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `plugin_repo` | optional: the plugin's folder inside its git checkout, for example `<checkout>/plugins/anomaly` (a leading `~` is expanded). Used only when the installed plugin is a git-ignored copy and so has no repository of its own; a real checkout of the plugin uses its own folder and repository. With neither, the checks that need the plugin repository are skipped and one notice line says so |
 | `test_writers` | optional port: the agent that writes acceptance tests, per stack (one `stack: agent` per indented line, with a space after the colon) |
 | `conventions` | optional port: an environment conventions source per stack, read after the repo's own docs (one `stack: source` per indented line, with a space after the colon) |
-| `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list |
+| `reviewers` | optional port: reviewers added beside `anomaly:code`, `anomaly:feature` and `anomaly:security`, as a comma or line list; a `<lens>: <agent>` line (the lens is `code` or `security`, `NAMEABLE_LENSES` in `plugins/anomaly/anomaly_loop/constants.py`) names the agent that runs in place of that lens's core reviewer (see Ports and the repo layer) |
 | `gather` | optional port: context skills added beside reading the repo's code and docs, as a comma or line list |
 | `ci` | optional port: the CI tool the CI step watches and reads logs with; the only value today is `glab` (the GitLab CLI), see CI |
 | `feedback` | optional port: the tool or command that shows the `explore` stage's result, such as an emulator, a probe script or curl (core default: the built-in browser preview) |
@@ -211,7 +211,10 @@ Both print nothing else. The code is `plugins/anomaly/anomaly_loop/profile_set.p
 
 The pipeline reads environment values only through **ports**, never from its own text
 ([ADR-0007](adr/0007-one-plugin-ports-and-adapters.md)). Each port has one fixed mode and a
-**core default** that works with an empty profile. An **adapter** is the value of a port key in
+**core default** that works with an empty profile;
+`reviewers` also takes lens lines
+([ADR-0089](adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md)). An **adapter** is
+the value of a port key in
 the profile or in the repository's override file ([ADR-0027](adr/0027-repo-override-file-sets-port-adapters.md)):
 a set override value wins over the profile, which wins over the core default. A value that is
 absent, blank or still a `<placeholder>` leaves the port on the next of these, and the command
@@ -226,7 +229,7 @@ anomaly ports [--home <dir>] [--repo <dir>] [--host <host>] [--for <stage>]
 | `implementer` | replace, per stack | `implementers` | `anomaly:implement` agent with the build brief |
 | `test_writer` | replace, per stack | `test_writers` | `anomaly:test-writer` agent with the test-writer brief, never the implementer |
 | `conventions` | extend, per stack | `conventions` | the repo's own docs, only the sections the diff touches |
-| `reviewers` | add | `reviewers` | `anomaly:code`, `anomaly:feature`, `anomaly:security` |
+| `reviewers` | add, plus lens lines | `reviewers` | `anomaly:code`, `anomaly:feature`, `anomaly:security` |
 | `gather` | add | `gather` | read the repo's code and docs |
 | `tracker`, `issue_source` | replace | `tracker`, `issue_source` | local `.anomaly` markdown, read-only |
 | `ci` | replace | `ci` | no CI gate |
@@ -239,7 +242,18 @@ anomaly ports [--home <dir>] [--repo <dir>] [--host <host>] [--for <stage>]
 
 Replace: the adapter takes the core default's place. Add: the adapter's names (separated by
 commas or lines, optionally inside one pair of `[ ]`) are listed after the core default's.
-Extend: the adapter's source is listed after the repo's own docs. A per-stack port reads one
+Extend: the adapter's source is listed after the repo's own docs. In `reviewers`, a `<lens>: <agent>`
+line, the lens being `code` or `security`, prints as its own line `port reviewers.<lens> = <agent> [profile]`
+(`[override]` from the override file), the shape a per-stack port prints, and that lens's core reviewer
+leaves the base line `port reviewers = …`, which keeps the core reviewers no lens line replaces, then the
+entries with no lens name. The agent runs in place of its lens's core reviewer in ticket, delta and
+cumulative mode; in combined mode the code lens is always the core `anomaly:code`, never a code lens
+adapter; a security lens adapter still joins on a `risk` match. A lens adapter is counted under its lens
+name in `lens tally` (see lens tally). A wrong lens line (bulleted, a lens other than `code` or
+`security`, two agents, a lens named twice, or a lens line inside a list) stops `ports` with one
+`anomaly:` line naming the key and its file (`reviewer_lines` in
+`plugins/anomaly/anomaly_loop/ports.py`). The review skill (`plugins/anomaly/skills/review/SKILL.md`)
+owns the dispatch rules and its `BRIEFS.md` the brief a lens adapter gets. A per-stack port reads one
 `stack: value` line per stack, with a space after the colon (so an id such as `pack:agent` is not
 read as a stack); a stack named twice keeps its last value. A line without a stack, or a value
 written on the key line itself (`implementers: some-agent`), is the adapter of the port's line
@@ -331,7 +345,9 @@ A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`
 `issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
 `adr_folder`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
-lists the core default and only this value). The value `none`, in any case, here and in `profile.md` (see Profile),
+lists the core default and only this value; in `reviewers` with a lens line, the base line drops the
+replaced core reviewer, a value of only lens lines keeps the base line's `core default` source, and each lens
+line prints `[override]`). The value `none`, in any case, here and in `profile.md` (see Profile),
 puts the port on its core default; in this file the source is `override` (`ci: none` turns off a profile's CI
 gate); no adapter can be named `none`. The map keys `implementers`, `test_writers`, `conventions`,
 `models` (`models.<host>:`) and `user_stops` merge per entry: a stack, role or user stop named here replaces the profile's entry and prints
@@ -364,7 +380,8 @@ adds its own data-access globs through `risk_patterns`. `cumulative` mode runs t
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
 **Output.** One line per entry, `<section> <name> = <value> [<source>]`; an unresolved command
-has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`),
+has an empty value. Sections in order: `port` (a per-stack adapter as `port <name>.<stack>`, a lens adapter as
+`port reviewers.<lens>`),
 `repo` (`name`, `override`, `base`, then `repo unknown = <key> [override]` for each key of the
 override file that is not a command key, `base`, `ui_check`, `risk_patterns`, a port key,
 `models` or `user_stops`, in file order: a typo such as `mr_tol`, or a home-wide key such as `ticket_key`, shows
@@ -1294,7 +1311,7 @@ matter). Fewer is better for all of them.
 |---|---|
 | `weighted tokens`, `active minutes`, `denials` | the trend metrics of one session, compared as medians over the sessions |
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
-| `weighted tokens without security` | a session's weighted tokens less those of the core security reviewer (`anomaly:security` in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
+| `weighted tokens without security` | a session's weighted tokens less those of the agent that holds the security lens (the agent of a `reviewers.security` line, else the core `anomaly:security`, in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |
@@ -2330,7 +2347,9 @@ stops the command with its file and line number, so a broken line cannot count a
   not printed; they belong to the agent's own acceptance criteria (see Reviewer agents).
 
 `bench score` scores any agent that prints the finding line, and only such an agent: no rule
-requires a reviewer added through the `reviewers` port to print it. A user keeps the fixture
+requires a reviewer added through the `reviewers` port as an entry with no lens name to print it.
+A lens adapter, the agent of a `reviewers.<lens>` line, is given the finding line shape by its review brief
+(`plugins/anomaly/skills/review/BRIEFS.md`, section A lens adapter). A user keeps the fixture
 for an added reviewer in their own repository, outside the plugin, and passes its path to
 `bench score`; there is no profile key for it. The plugin's own fixtures are Python only.
 
@@ -2673,7 +2692,8 @@ The plugin ships five read-only reviewer agents in `plugins/anomaly/agents/`: th
 ones, `anomaly:plan`, the planning gate's, and `anomaly:docs`, the docs check (below the table). Only
 the `review` skill dispatches the first four, and it passes the model and effort of its lens model
 role: `review_code` for `anomaly:code` in ticket, delta and cumulative mode, `review_combined` in combined mode, `review_feature` for `anomaly:feature`, `review_security`
-for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers. No agent file pins one. Each
+for `anomaly:security`, `review` for `anomaly:plan` and environment reviewers that hold no lens. A lens adapter runs on the role of
+its lens: `review_code` for a code lens adapter, `review_security` for a security lens adapter. No agent file pins one. Each
 has the tools Read, Grep, Glob and Bash (no Edit, no Write), a description of 250 characters or
 fewer and a file within its actor's budget (`ACTOR_BUDGETS`). Two more read-only agents are readers, not reviewers:
 `anomaly:facts` and `anomaly:digest`. They have no Bash and no Write, pin no model either, and
@@ -2715,7 +2735,7 @@ implementer's tools (fourteen agents in all). It pins no model and keeps the sam
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
-does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line. It never repeats
+does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line as an entry with no lens name. It never repeats
 checks 1 to 3 (overdue ADR revisit dates, unkeyed deferrals, dead paths in `CLAUDE.md` and `AGENTS.md`): `docs scan`
 owns them, and the agent may be passed that output. It reads ADRs from the ADR folder
 the caller passes, already resolved through the CLI (so the folder fallback of `docs scan` has one
@@ -3087,8 +3107,10 @@ each close and sums after the close when its caller said "last review: yes".
   `anomaly:feature`, `anomaly:security`), `plan` (the plan-gate reviewer `anomaly:plan`),
   `interview` (the interview's recommendations), `model_pick` and `model_pick_wide` (`build`'s
   verdict on an `implement` and an `implement_wide` ticket's model pick) and each environment
-  reviewer's adapter name from the `reviewers` port (see Ports and the repo layer). Any other name
-  is one `anomaly:` line that lists the allowed names, exit 2, and nothing is written.
+  reviewer's adapter name from the `reviewers` port (see Ports and the repo layer). A lens adapter,
+  the agent of a `port reviewers.<lens>` line, is counted under its lens name (`code` or `security`),
+  never its adapter name. Any other name is one `anomaly:` line that lists the allowed names, exit 2,
+  and nothing is written.
 - `--revised <n>` counts the accepted findings whose fix differed from the one the reviewer
   proposed, so it is at most `--accepted` (more is one `anomaly:` line naming both counts, exit
   2). The tally line, the batch line and the home line gain `revised` only when it is passed;

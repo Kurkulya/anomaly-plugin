@@ -1684,7 +1684,7 @@ class FinishTest(MrCase):
         write_text(self.finish_file, 'Open: old item\n')
         other = self.root / 'other.md'
         write_text(other, 'other\n')
-        with mock.patch.object(mr, 'check_finish_file'):
+        with mock.patch.object(mr.files, 'check_single_link'):
             with mock.patch.object(mr.files.os, 'fstat', return_value=os.stat(other)):
                 assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md is a symlink, refused')
             os.link(self.finish_file, self.root / 'second.md')

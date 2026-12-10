@@ -11,6 +11,41 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.6.0 — 2026-12-10
+
+Added:
+
+- Under `conduct`, a ticket merges on its touched tests: `build` gets the
+  input `full verify: at finish`, runs the touched tests instead of the
+  full suite, and records a new `Green: <sha>` ticket line through
+  `anomaly ticket green` or `build verify --green`. The full suite runs
+  once per MR, at conduct's finish, and a red finish run is re-run for
+  flakes, fixed and verified again. A standalone build and the light path
+  keep their full verify and the `Verified:` line. See
+  [ADR-0088](docs/adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md).
+- `check pre-merge` accepts either `Green:` or `Verified:` when it names
+  the head being merged; `progress --json` gains a `green` field; the MR
+  body adds `Full verify at the finish: passed on <sha>` after the merged
+  tickets' counts.
+- A `<lens>: <agent>` line under `reviewers:` in your profile runs your
+  own reviewer in place of the core `code` or `security` reviewer, and
+  `review close` records which agent held each swapped lens. See
+  [ADR-0089](docs/adr/0089-a-profile-reviewer-can-replace-a-core-lens-reviewer.md).
+- `lens tally add` and `review close` take `--severity`, so each lens line
+  counts its findings by severity and by first or fix round, and the
+  digest prints the Low and Nit share of fix rounds. See
+  [ADR-0087](docs/adr/0087-a-lens-line-counts-findings-by-severity-and-round.md).
+
+Changed:
+
+- The test suite drops 14 proven duplicate tests, and tests that could not
+  fail can now fail.
+
+Fixed:
+
+- `bench run` names the plugin's own mode doc by absolute path in its
+  rules, spec and tickets prompts.
+
 ## v0.5.1 — 2026-12-09
 
 Added:

@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.5.1'
+VERSION = '0.6.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -32,6 +32,9 @@ VERSION_TABLE = {
     '0.5.0': ('started sessions are detached, specify and slice are model-invocable, and denied record writes '
               'are saved later'),
     '0.5.1': 'the new `anomaly bench run` records bench runs, and the security and code bench sets are rewritten',
+    '0.6.0': ('conduct merges each ticket on its touched tests with a `Green:` line and runs the full suite once '
+              'at the finish, a profile reviewer can replace the core code or security reviewer, and lens '
+              'tallies count findings by severity'),
 }
 
 DASH = '—'

@@ -245,15 +245,29 @@ class PrintTest(AddendaCase):
                 write_text(self.home / constants.PROFILE_FILE, profile)
                 self.assertEqual(self.printed('build'), '')
 
-    def test_review_prints_no_addendum_of_a_core_lens_reviewer_a_reviewers_lens_line_replaces(self):
-        """A `code` or `security` lens line replaces that core reviewer, so its addendum is not printed; the others are."""
+    def test_review_prints_no_security_addendum_and_one_note_when_a_reviewers_security_line_names_an_agent(self):
+        """The code addendum always prints (combined mode runs the core code agent), even with a `code` lens line."""
         for agent in ('code', 'security', 'feature'):
             self.add(agent, f'Rule of {agent}.', agent=True)
         write_text(self.home / constants.PROFILE_FILE, '---\nreviewers:\n  code: org-code\n  security: org-sec\n---\n')
         out = self.printed('review')
         self.assertIn('Rule of feature.', out)
-        self.assertNotIn('Rule of code.', out)
+        self.assertIn('Rule of code.', out)
         self.assertNotIn('Rule of security.', out)
+        self.assertEqual(out.count('note: the security addendum is not printed: reviewers.security names org-sec'), 1, out)
+
+    def test_review_prints_every_addendum_and_no_note_or_warning_when_the_ports_cannot_be_read(self):
+        """D-11: an override file that is not UTF-8; the review skill prints as it did before lens lines."""
+        for agent in ('code', 'security', 'feature'):
+            self.add(agent, f'Rule of {agent}.', agent=True)
+        override = ports.resolve(self.home).layer.override_path
+        override.parent.mkdir(parents=True)
+        override.write_bytes(b'\xe9\n')
+        out = self.printed('review')
+        for agent in ('code', 'security', 'feature'):
+            self.assertIn(f'Rule of {agent}.', out)
+        self.assertNotIn('note:', out)
+        self.assertNotIn('warning:', out)
 
     def test_ports_that_cannot_be_read_are_one_warning_line_and_not_a_stop(self):
         """An override file that is not UTF-8: build's port agents are skipped with one warning naming both ports."""

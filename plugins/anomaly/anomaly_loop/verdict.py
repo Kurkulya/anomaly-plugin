@@ -4,10 +4,10 @@ Metric registry. An experiment names exactly one primary metric and one guard, e
 METRIC_NAMES (case and outer spaces do not matter; anything else is refused):
   - `weighted tokens`, `active minutes`, `interrupts`, `denials`: the trend metrics of one session
     (trends.METRICS), compared over sessions by the statistic trends.METRICS gives each (median or mean);
-  - `weighted tokens without security`: a session's weighted tokens less the entry (in `tokens_by_agent`)
-    of the agent that holds the security lens: the `reviewers.security` line of the `reviewers` port
-    resolved from the context's home, else the core security reviewer, by the statistic of weighted tokens, so a switch-over
-    leaves the new coverage out (ADR-0013). Registered here only, not a digest trend;
+  - `weighted tokens without security`: a session's weighted tokens less the entries (in `tokens_by_agent`)
+    of `anomaly:security` and of the agent that holds the security lens (the `reviewers.security` line of the
+    `reviewers` port resolved from the context's home), both when they differ, by the statistic of weighted
+    tokens, so a switch-over leaves the new coverage out (ADR-0013); ports that cannot be read stop the metric. Registered here only, not a digest trend;
   - `active minutes per merged ticket`: a session's `active_min` divided by the distinct merged
     tickets of the work-unit `build` lines the session wrote (a build line is written after the
     merge), by the rule of `worklog.merged_tickets`: a repeated build of a ticket
@@ -87,7 +87,7 @@ from datetime import timedelta
 from math import ceil
 from statistics import fmean
 
-from . import gitrepo, paths, permutation, ports, records, trends, worklog
+from . import permutation, ports, records, trends, worklog
 from .constants import (ALARM_GUARDS, BASELINE_DAYS, CATEGORIES, GUARD_MIN_SIGHTINGS, QUALITY_GUARDS, RARE_EVENT_RULE,
                         REVIEWERS_KEY, SECURITY_LENS, SECURITY_REVIEWER, SHARED_GUARD_NAMES, SHARED_GUARD_RULE, VERDICT_RULE)
 from .files import RecordError
@@ -125,27 +125,26 @@ def row_metric(measure):
 
 def security_agent(context):
     """The agent that holds the security lens: the `reviewers.security` line of the `reviewers` port resolved from
-    the context's home, else the core security reviewer (also with no context)."""
+    the context's home, else the core security reviewer (also with no context). Ports that cannot be read raise
+    from ports.resolve, which stops the metric."""
     if context is None:
         return SECURITY_REVIEWER
-    try:
-        line = ports.port(ports.resolve(context.home), REVIEWERS_KEY, SECURITY_LENS)
-    except (RecordError, OSError, gitrepo.GitError, paths.PathError):
-        return SECURITY_REVIEWER
+    line = ports.port(ports.resolve(context.home), REVIEWERS_KEY, SECURITY_LENS)
     return line.values[0] if line.stack == SECURITY_LENS else SECURITY_REVIEWER
 
 
 def tokens_without_security(context, anomaly, rows, days):
-    """The trends.Window of `weighted tokens without security` over the sessions `rows`, less the entry of
-    security_agent(context)."""
+    """The trends.Window of `weighted tokens without security` over the sessions `rows`, less the entries of
+    `anomaly:security` and of security_agent(context) when they differ; ports that cannot be read stop the metric."""
     agent = security_agent(context)
     return trends.Window(trends.measured(rows, lambda row: weighted_without_security(row, agent)))
 
 
 def weighted_without_security(row, agent=SECURITY_REVIEWER):
     """A row's weighted tokens less the entries of the security reviewer and of `agent` (when it differs) in
-    `tokens_by_agent` (keyed by the transcript's attributionAgent; security_agent names `agent`); a row without those entries, or without the table, keeps its whole
-    weighted tokens: measure writes the table on every row, so no entry means no security tokens.
+    `tokens_by_agent` (keyed by the transcript's attributionAgent; security_agent names `agent`); a row without
+    those entries, or without the table, keeps its whole weighted tokens: measure writes the table on every row,
+    so no entry means no security tokens.
     An explicit `None` capability value stays unobserved (None)."""
     total = trends.weighted_tokens(row)
     if total is None:

@@ -639,7 +639,7 @@ them to the brief of `anomaly:<agent>`: conduct's include `anomaly:runner`. Buil
 `anomaly:implement` and `anomaly:test-writer` through the implementer and test_writer ports, so it
 prints the lines of each only while its port, read for the current folder's repository, is on the
 core default for every stack; a port the profile or the override file replaces, even for one stack,
-prints none. With no addenda file nothing is printed, not even an empty line. A file that holds a
+prints none. Review prints no security addenda when a `reviewers.security` line names an agent, and prints the line `note: the security addendum is not printed: reviewers.security names <agent>` instead; the code addenda always print, and with ports that cannot be read review prints every addendum and says nothing. With no addenda file nothing is printed, not even an empty line. A file that holds a
 line without its tag adds one `warning:` line that counts them, and a file that cannot be read, or
 ports that cannot be read, is one `warning:` line, not a stop. So are anomaly records that cannot
 be read: then no tagged line is printed.
@@ -1311,7 +1311,7 @@ matter). Fewer is better for all of them.
 |---|---|
 | `weighted tokens`, `active minutes`, `denials` | the trend metrics of one session, compared as medians over the sessions |
 | `interrupts` | the trend metric of one session, compared as the mean per session: it is 0 in nearly every session, so its median would never move |
-| `weighted tokens without security` | a session's weighted tokens less those of the agent that holds the security lens (the agent of a `reviewers.security` line, else the core `anomaly:security`, in the row's `tokens_by_agent`; a row without that entry keeps its whole weighted tokens), compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
+| `weighted tokens without security` | a session's weighted tokens less those of `anomaly:security` and of the agent that holds the security lens (the agent of a `reviewers.security` line), both when they differ, in the row's `tokens_by_agent`; a row without those entries keeps its whole weighted tokens, and ports that cannot be read stop the metric, compared as medians. For a switch-over, which adds the security reviewer as new coverage ([ADR-0013](adr/0013-switch-over-compares-skills.md)). Not a digest trend; read like weighted tokens, with active minutes beside it |
 | `active minutes per merged ticket` | a session's active minutes divided by the distinct merged tickets of the work-unit `build` lines it wrote, compared as medians; the count is `worklog.merged_tickets`, and the metric is `minutes_per_ticket` in `anomaly_loop/verdict.py`. A session with no merged ticket has no value: it is skipped, never read as 0. Not a digest trend |
 | `sightings since the fix` | the anomaly's own sightings; for a batch experiment, those of every member, a closed one too. As the primary metric (a rare-event metric, for a fix that moves no number) it is judged by whether the anomaly came back, not as a rate (see Verdict) |
 | `<category> sightings`, for example `rework sightings` or `late-catch sightings` | sightings of problems in that category, per session. As a guard, `rework sightings` and `late-catch sightings` are watched by the quality alarm, not judged by `verify` |

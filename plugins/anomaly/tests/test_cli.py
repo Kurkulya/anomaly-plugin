@@ -2433,7 +2433,7 @@ class BuildStopsTest(unittest.TestCase):
         finish = (PLUGIN / 'skills' / 'conduct' / 'FINISH.md').read_text(encoding='utf-8')
         step = next((block for block in rule_sentences(finish.replace('`', '')) if re.match(r'(?i)one full command verify\b', block)), '')
         with self.subTest(rule='AC-13: a failing test file is re-run alone once; green is a flake for --open, red a real failure'):
-            assert_one_sentence_of_text(self, step, [r're-run', r'\balone\b', r'\bonce\b', r'\bgreen\b', r'\bflake\b', r'--open', r'\bred\b', r'real failure'],
+            assert_one_sentence_of_text(self, step, [r'red full run', r're-run', r'\balone\b', r'\bonce\b', r'\bgreen\b', r'\bflake\b', r'--open', r'\bred\b', r'real failure'],
                                         'FINISH.md step 19: no one sentence re-runs a failing test file alone once, green a flake for --open, red a real failure')
         with self.subTest(rule='AC-14: a real failure goes to one implementer on the finish fix branch with no search'):
             assert_one_sentence_of_text(self, step, [r'real failure', r'failure output', r'\bone implementer\b', r'finish fix branch', r'\bno search\b'],
@@ -2447,6 +2447,11 @@ class BuildStopsTest(unittest.TestCase):
         with self.subTest(rule='AC-15, D-9 Amended: the finish names a red finish run as an observe candidate'):
             assert_one_sentence_of_text(self, finish, [r'red finish run', r'observe candidate'],
                                         'FINISH.md: no one sentence names a red finish run as an observe candidate')
+        with self.subTest(rule='Amended: when step 19 runs a delta round, the lens tally of step 18 waits for it'):
+            first_block = re.compile(r'(?i)one fix branch off the tip\b')
+            step_18 = next((block for block in rule_sentences(finish.replace('`', '')) if first_block.match(block)), '')
+            assert_one_sentence_of_text(self, step_18, [r'step 19', r'delta round', r'tally', r'\bwaits\b'],
+                                        'FINISH.md step 18: no one sentence says the lens tally waits for the delta round step 19 runs')
 
 
 class FinishFixesTest(unittest.TestCase):

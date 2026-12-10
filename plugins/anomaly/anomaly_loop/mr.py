@@ -218,9 +218,10 @@ def title_line(kind, key, summary):
     return head + text
 
 
-def tested_lines(merged, docs_gate, resolution):
-    """The facts of the Tested section: the counts summed over the merged tickets, the docs-gate result, and
-    the no-CI line when the `ci` port is on its core default."""
+def tested_lines(merged, docs_gate, resolution, verified=None):
+    """The facts of the Tested section: the counts summed over the merged tickets, the full-verify line when
+    `verified` (the sha of the `Verified:` line of the MR file) is set, the docs-gate result, and the no-CI line
+    when the `ci` port is on its core default."""
     lines = []
     each = [ticket.metric_counts(parsed) for _, parsed in merged]
     counts = []
@@ -230,6 +231,8 @@ def tested_lines(merged, docs_gate, resolution):
             counts.append(f'{label} {sum(found)}')
     if counts:
         lines.append('Over the merged tickets: ' + ', '.join(counts))
+    if verified:
+        lines.append(f'Full verify at the finish: passed on {verified}')
     if docs_gate:
         lines.append(f'Docs gate: {docs_gate}')
     if ports.port(resolution, 'ci').is_default:
@@ -286,7 +289,9 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
         ('Breaking changes', [f'- {fact}' for fact in [
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
-        ('Tested', [f'- {line}' for line in tested_lines(merged, docs_gate, resolution)]),
+        ('Tested', [f'- {line}' for line in tested_lines(
+            merged, docs_gate, resolution,
+            None if draft else gate_sha(read_state(folder / STATE_FILE), VERIFIED_LABEL))]),
         ('How to review', [HOW_TO_REVIEW_LINE, *review] if review else []),
     ]
     keys = {parsed.key for _, parsed in tickets if parsed.key and parsed.key != NO_KEY}

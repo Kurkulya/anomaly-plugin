@@ -88,7 +88,7 @@ class TicketTestCase(unittest.TestCase):
 
 class RegistryTest(TicketTestCase):
     def test_ticket_is_registered_and_lists_every_action(self):
-        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'adhoc', 'red', 'proof', 'amend')
+        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'green', 'adhoc', 'red', 'proof', 'amend')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['ticket', '--help'], environ={})
@@ -720,6 +720,18 @@ class ReviewedVerifiedTest(TicketTestCase):
             'Metrics: started 2026-10-04 11:00',
             f'Metrics: started 2026-10-04 11:00\nReviewed: {one}\nVerified: {two}'))
 
+    def test_green_goes_directly_after_verified_in_the_line_order(self):
+        text = TICKET_TEXT.replace('Status: ready-for-agent',
+                                   'Status: in-progress\nMetrics: started 2026-10-04 11:00')
+        path = self.ticket_path(text)
+        (one, two, three), repo = self.commits(3)
+        self.run_ticket('green', str(path), three, *repo)
+        self.run_ticket('verified', str(path), two, *repo)
+        self.run_ticket('reviewed', str(path), one, *repo)
+        self.assertEqual(self.read(path), text.replace(
+            'Metrics: started 2026-10-04 11:00',
+            f'Metrics: started 2026-10-04 11:00\nReviewed: {one}\nVerified: {two}\nGreen: {three}'))
+
     def test_a_second_run_replaces_the_line_instead_of_adding_one(self):
         path = self.ticket_path()
         (one, two), repo = self.commits(2)
@@ -752,7 +764,7 @@ class ReviewedVerifiedTest(TicketTestCase):
         typo = ('0' if full[0] != '0' else '1') + full[1:8]   # the dogfood case: a mistyped short id
         path = self.ticket_path()
         for argv in (('reviewed', str(path), typo), ('verified', str(path), typo),
-                     ('red', str(path), typo, 'tests/test_ticket.py')):
+                     ('green', str(path), typo), ('red', str(path), typo, 'tests/test_ticket.py')):
             with self.subTest(argv=argv[0]):
                 self.assert_error(self.run_ticket(*argv, '--repo', folder), str(path), ticket.not_a_commit(typo))
                 self.assertEqual(self.read(path), TICKET_TEXT)
@@ -1426,7 +1438,7 @@ class DraftCheckTest(unittest.TestCase):
                 self.assertEqual(self.check(draft_text(hypotheses=section)), [])
 
     def test_a_line_the_cli_writes_later_is_refused(self):
-        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Red: e', 'Red-changed: f', 'Proof: look g'):
+        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Green: g', 'Red: e', 'Red-changed: f', 'Proof: look g'):
             with self.subTest(line=line):
                 problems = self.check(draft_text(extra=line + '\n'))
                 self.assertEqual(len(problems), 1, problems)

@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998).
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753).
     ACTOR_BUDGETS = {
-        'main': {'budget': 170450, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 170800, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -1070,6 +1070,15 @@ class PlanReviewerTest(unittest.TestCase):
         self.items(self.TICKETS, ['Ordering', 'Invented paths', 'Hidden dependencies between parallel tickets', 'Sizing',
                                   '`Restates:` complete', '`Touches:` complete', 'AC coverage', '`Tests:` level per AC'])
 
+    def test_the_sizing_check_reports_a_ticket_outside_the_band_with_no_reason_as_medium_and_keeps_its_limits(self):
+        """Review-economy ticket 06, AC-24 (D-13 Amended): the band replaces only the "few lines" clause."""
+        text = self.text(self.TICKETS)
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'100 to 400', r'no reason', r'\bMedium\b'],
+                                    'no sentence of the sizing check reports a ticket outside 100 to 400 lines with no reason as Medium')
+        assert_one_sentence_of_text(self, text, [r'^Sizing\.', r'more than 5 files', r'more than one subsystem'],
+                                    'the sizing check lost its limits of 5 files and one subsystem')
+        self.assertNotIn('a few lines', text, 'plan-tickets.md still says a few lines is too small')
+
     def test_tickets_mode_checks_the_model_line_against_the_slice_rule_and_reports_a_break_as_medium(self):
         """AC-15: one numbered check item names the `Model:` line, the rule's two triggers, `seams.md` and the
         severity Medium."""
@@ -1473,6 +1482,21 @@ class SliceSkillTest(unittest.TestCase):
 
     def one_sentence(self, patterns, message):
         assert_one_sentence_of_text(self, self.text(), patterns, message)
+
+    def test_slice_aims_each_ticket_at_100_to_400_changed_lines_of_every_file(self):
+        """Review-economy ticket 06, AC-20 (D-10, D-12): the band and what it counts."""
+        self.one_sentence([r'100 to 400', r'changed lines', r'added plus deleted', r'every file'],
+                          'no slice sentence aims a ticket at 100 to 400 changed lines, added plus deleted, of every file')
+
+    def test_slice_merges_a_ticket_under_100_with_a_same_subsystem_neighbour_and_splits_one_over_400(self):
+        """Review-economy ticket 06, AC-20 (D-27)."""
+        self.one_sentence([r'\bmerge', r'under 100', r'neighbour', r'same subsystem', r'\bsplit', r'over 400'],
+                          'no slice sentence merges a ticket under 100 lines with a same-subsystem neighbour and splits one over 400')
+
+    def test_slice_writes_a_size_line_with_a_reason_for_a_ticket_outside_the_band_a_spike_included(self):
+        """Review-economy ticket 06, AC-20 (D-11)."""
+        self.one_sentence([re.escape('Size: ~<n> lines'), r'\breason\b', r'outside the band', r'\bspike\b'],
+                          'no slice sentence writes `Size: ~<n> lines` on each ticket, with a reason outside the band, a spike included')
 
     def test_a_stories_md_unit_found_in_another_repo_gets_its_folder_path_and_a_slice_run_there_then_stops(self):
         """Loop-skill rules ticket 13, AC-36, D-37, Amended 2026-12-02 (option A)."""

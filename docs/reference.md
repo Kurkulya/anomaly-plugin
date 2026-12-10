@@ -3558,6 +3558,9 @@ new session for `slice`; that file owns the rule.
 `/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
+It writes a `Size:` line on each ticket, its guess of the changed lines against a band of 100 to 400
+([ADR-0092](adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md)); the line is in the
+[ticket format](../plugins/anomaly/docs/formats.md).
 
 ## The diagnose skill
 

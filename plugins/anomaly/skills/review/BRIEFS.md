@@ -44,8 +44,9 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 ## A lens adapter
 
 - A lens adapter gets the core agents' range and tip, and reports under its lens name. Finding line shape: `- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`.
-- A code lens adapter gets what `anomaly:code` gets: the conventions sections, the seam ledgers and the risky files.
+- A code lens adapter gets what `anomaly:code` gets: the repo docs, the conventions sections, the seam ledgers and the risky files.
 - Tell a code lens adapter in one line that the lens owns those checks.
+- A security lens adapter gets what `anomaly:security` gets: the `<area>: <path>` lines; in cumulative mode, all ten categories.
 
 ## Delta round (follow-up to the same agent when `host subagent_resume = true`, else fresh agent)
 

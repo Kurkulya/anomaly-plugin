@@ -1,6 +1,6 @@
 # ADR-0066: Delta-round Lows and Nits are fixed, not left open
 
-Status: Proposed · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
+Status: Proposed; partly superseded by ADR-0091 (under conduct, a ticket's Lows and Nits wait for the finish) · Date: 2026-12-06 · Owner: VK · Revisit-by: 2027-03-06
 
 Decision: a Low or Nit that a delta round finds is fixed when its fix needs no decision. The fix runs the touched tests and gets no further delta round. The same holds for the delta round after the finish's fix merge. `Open:` holds only items that need a decision, items kept open on purpose, and a delta round's new Medium outside the lines the fix round wrote.
 Why: units ended with cheap Lows and Nits still open, because the rule sent each delta-round Low or Nit to `Open:` and only a unit with a finish fixed them, once. The user wants every cheap item fixed.

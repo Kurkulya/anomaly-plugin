@@ -1668,7 +1668,7 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   records that the touched tests passed at that commit, for a ticket that `build` runs under
   `conduct`; `Verified:` keeps its meaning of a full `command verify` run
   ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). `build verify --green`
-  runs it in place of `ticket verified`; `check pre-merge` accepts `Green:` or `Verified:`.
+  runs it in place of `ticket verified`; see [the pre-merge check](#the-pre-merge-check-and-the-seam-ledger).
 - `ticket red` records the red step: `Red: <sha> · <test path>`, with one ` · <test path>` more for each
   further test file of the red commit; `check pre-merge` checks each one (a second call replaces it). The
   sha follows the same rule as for `ticket reviewed` (a commit of `--repo`, written in full).
@@ -2687,7 +2687,7 @@ count that is null adds none to B's sum.
 `anomaly:build` takes one ticket through its route (a red acceptance test for a `behaviour` AC, a `ticket proof` for a `look` or `measure` AC;
 [ADR-0029](adr/0029-proof-kinds-pick-the-route.md)) to a reviewed, verified commit merged `--no-ff` into the integration branch.
 It acts only on an explicit request from you or from `conduct`. The rules are in [SKILL.md](../plugins/anomaly/skills/build/SKILL.md); the light path is in the side file [LIGHT-PATH.md](../plugins/anomaly/skills/build/LIGHT-PATH.md).
-With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests
+With the input line `full verify: at finish` (which `conduct` passes), build runs the touched tests (and step 4's `ui_check` when it applies)
 instead of `command verify` and records `Green:` with `build verify --green`; a standalone build and
 the light path run the full verify and record `Verified:`
 ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).

@@ -245,6 +245,16 @@ class PrintTest(AddendaCase):
                 write_text(self.home / constants.PROFILE_FILE, profile)
                 self.assertEqual(self.printed('build'), '')
 
+    def test_review_prints_no_addendum_of_a_core_lens_reviewer_a_reviewers_lens_line_replaces(self):
+        """A `code` or `security` lens line replaces that core reviewer, so its addendum is not printed; the others are."""
+        for agent in ('code', 'security', 'feature'):
+            self.add(agent, f'Rule of {agent}.', agent=True)
+        write_text(self.home / constants.PROFILE_FILE, '---\nreviewers:\n  code: org-code\n  security: org-sec\n---\n')
+        out = self.printed('review')
+        self.assertIn('Rule of feature.', out)
+        self.assertNotIn('Rule of code.', out)
+        self.assertNotIn('Rule of security.', out)
+
     def test_ports_that_cannot_be_read_are_one_warning_line_and_not_a_stop(self):
         """An override file that is not UTF-8: build's port agents are skipped with one warning naming both ports."""
         self.add('implement', 'Run the red test first.', agent=True)

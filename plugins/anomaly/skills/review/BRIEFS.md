@@ -47,6 +47,8 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - A code lens adapter gets what `anomaly:code` gets: the repo docs, the conventions sections, the seam ledgers and the risky files.
 - Tell a code lens adapter in one line that the lens owns those checks.
 - A security lens adapter gets what `anomaly:security` gets: the `<area>: <path>` lines; in cumulative mode, all ten categories.
+- A security lens adapter, in every run, also checks for hardcoded secrets and database safety (unguarded destructive statements, irreversible migrations); name only file and line, never print a secret.
+- A lens adapter stays read-only: git only to read refs; no checkout, stash, commit or file edit.
 
 ## Delta round (follow-up to the same agent when `host subagent_resume = true`, else fresh agent)
 

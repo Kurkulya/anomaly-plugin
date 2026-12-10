@@ -2,7 +2,7 @@
 
 Status: Proposed; partly supersedes ADR-0007 (the one fixed mode "add" of the `reviewers` port); ships as a plain change though ADR-0043 calls a change to which agent runs a lever (owner's call, see Accepted risks) · Date: 2026-12-10 · Owner: VK · Revisit-by: 2027-03-10
 
-Decision: a `<lens>: <agent>` line under `reviewers:` (a lens adapter) runs that agent in place of the core reviewer of the lens in ticket, delta and cumulative mode. Only `code` and `security` can be named; `anomaly:feature` always holds the feature lens, and combined mode always dispatches the core `anomaly:code` alone. An entry with no lens name is still added beside the core reviewers. `ports` prints each lens adapter as `port reviewers.<lens> = <agent>`; the tally counts it under its lens name.
+Decision: a `<lens>: <agent>` line under `reviewers:` (a lens adapter) runs that agent in place of the core reviewer of the lens in ticket, delta and cumulative mode. Only `code` and `security` can be named; `anomaly:feature` always holds the feature lens, and combined mode always dispatches the core `anomaly:code`, never a code lens adapter (a security agent still joins on a `risk` match). An entry with no lens name is still added beside the core reviewers. `ports` prints each lens adapter as `port reviewers.<lens> = <agent>`; the tally counts it under its lens name.
 Why: the `reviewers` port only adds. One team's profile lists 2 reviewers, so its build sessions ran 5 reviewer kinds per ticket, and reviewers took 541 active minutes against 135 for implementers over 10 measured build sessions (user, 2026-12-10). A team with its own code or security reviewer pays for two reviewers of the same lens.
 Revisit: when a team needs a feature lens adapter, when a lens adapter misses a Blocker or High that the core reviewer of its lens would have caught, or 2027-03-10.
 
@@ -14,7 +14,7 @@ ADR-0007 gave every port one fixed mode, and `reviewers` the mode "add" (`docs/a
 
 - A `<lens>: <agent>` line names a lens adapter. Lenses that can be named: `code`, `security`. `feature:`, a lens named twice, a name that is not a lens, a bulleted lens line or a lens line with more than one agent is a problem line of `ports`.
 - In ticket, delta and cumulative mode the lens adapter runs in place of the core agent of its lens; other lenses keep the core agent.
-- Combined mode dispatches the core `anomaly:code` alone, with or without a `code:` lens adapter (ADR-0046).
+- Combined mode dispatches the core `anomaly:code`, never a code lens adapter, with or without a `code:` lens line; a security agent still joins on a `risk` match (ADR-0046).
 - A security lens adapter joins as `anomaly:security` does: on a `risk` match in ticket and combined mode, always in cumulative mode.
 - A lens adapter runs on its lens's model role (`review_code`, `review_security`); its brief states the finding line shape; a code lens adapter gets the brief content of `anomaly:code` and a line saying the lens owns those checks.
 - `ports` prints `port reviewers.<lens> = <agent> [profile]` (`[override]` from the override file); the base line keeps the core reviewers no lens line replaces, then the entries with no lens name.

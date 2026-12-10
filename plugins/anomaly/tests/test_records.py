@@ -289,6 +289,15 @@ class LineFormatTest(HomeCase):
             with self.subTest(bad=bad), self.assertRaises(records.RecordError):
                 records.work_unit_record(*bad)
 
+    def test_check_lenses_refuses_a_malformed_value_and_accepts_a_well_formed_one(self):
+        for bad in ('', 'review=org-sec', 'security=a,code=b', 'code=a,code=b', 'code=', 'code=a b',
+                    'code=a=b', 'code=a,', 'security=a,b', None):
+            with self.subTest(refused=bad), self.assertRaises(records.RecordError):
+                records.check_lenses(bad)
+        for good in ('security=org-sec', 'code=org-code,security=org-sec', 'code=anomaly:code'):
+            with self.subTest(accepted=good):
+                records.check_lenses(good)
+
     def test_session_kind_last_line_per_session_wins(self):
         records.append_session_kind(self.home, records.session_kind_record('s1', 'build', '2026-10-01'))
         records.append_session_kind(self.home, records.session_kind_record('s2', 'config', '2026-10-01'))

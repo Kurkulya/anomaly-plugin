@@ -28,7 +28,7 @@ Line files: `lenses.jsonl` holds {session_id, date, lens, accepted, rejected}, p
 `session-kinds.jsonl` holds {session_id, kind, set_on}, and the last line per session wins;
 `work-units.jsonl` holds {feature, stage, session, date, ended}, one line per pipeline stage run
 (`ended` is on every new line; a line from before it has only the first four), plus `started`,
-`doc_bytes`, `ticket`, `mode` and `call` (on a line `backfill` rebuilt) on the lines that have them;
+`doc_bytes`, `ticket`, `mode`, `lenses` and `call` (on a line `backfill` rebuilt) on the lines that have them;
 `usage.jsonl` holds {date, usd_7d, usage_pct}, one line per `calibrate usage --pct`.
 """
 import argparse
@@ -577,10 +577,11 @@ def check_review_mode(mode):
 
 def check_lenses(lenses):
     """Refuse a work-unit lenses value that is not `<lens>=<agent>` pairs joined by `,`, each lens one of
-    NAMEABLE_LENSES, in that order, each lens once, each agent one word."""
+    NAMEABLE_LENSES, in that order, each lens once, each agent a single-token identifier (privacy.is_identifier)."""
+    from . import privacy   # a lazy import: privacy imports metrics, which imports this module at its top
     pairs = [pair.partition('=') for pair in lenses.split(',')] if isinstance(lenses, str) else []
     names = [lens for lens, _, _ in pairs]
-    if (not pairs or any(lens not in NAMEABLE_LENSES or not agent or agent.split() != [agent] for lens, _, agent in pairs)
+    if (not pairs or any(lens not in NAMEABLE_LENSES or not privacy.is_identifier(agent) for lens, _, agent in pairs)
             or names != [lens for lens in NAMEABLE_LENSES if lens in names]):
         raise RecordError(f'a work-unit lenses is <lens>=<agent> pairs joined by `,` in the order '
                           f'{", ".join(NAMEABLE_LENSES)}, got: {lenses!r}')

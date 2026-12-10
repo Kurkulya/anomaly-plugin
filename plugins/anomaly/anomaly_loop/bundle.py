@@ -241,6 +241,8 @@ def run_review_close(args, environ):
     lenses = swapped_lenses(ports.resolve(paths.resolve_home(args.home, environ),
                                           gitrepo.repo_for(args.repo, outside_git=True), host=args.host,
                                           environ=environ))
+    if lenses:   # before any step, so a refused agent name writes no `Reviewed:` line and no worklog row
+        records.check_lenses(lenses)
     steps = []
     if args.reviewed is not None:
         ticket, head = args.reviewed

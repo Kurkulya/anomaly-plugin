@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.6.0'
+VERSION = '0.7.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -35,6 +35,8 @@ VERSION_TABLE = {
     '0.6.0': ('conduct merges each ticket on its touched tests with a `Green:` line and runs the full suite once '
               'at the finish, a profile reviewer can replace the core code or security reviewer, and lens '
               'tallies count findings by severity'),
+    '0.7.0': ('under conduct, Lows and Nits wait for the finish, and slice aims tickets at 100 to 400 changed '
+              'lines'),
 }
 
 DASH = '—'

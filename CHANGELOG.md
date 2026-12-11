@@ -11,6 +11,42 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.7.0 — 2026-12-11
+
+Added:
+
+- Under `conduct`, in a unit with more than one ticket, a ticket's Lows
+  and Nits whose fix needs no decision become held findings: one line
+  each in the unit's `held.md`, written by the new `anomaly held add`
+  command. The finish fixes them once, together with the cumulative
+  review's findings, and ends each line with `anomaly held close`
+  (`--fixed`, `--dropped` or `--open`). A standalone build, the light path
+  and a one-ticket unit keep fixing them at the ticket. See
+  [ADR-0091](docs/adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md).
+- A new user stop, `finish_cap` (default `ask`): when a Medium or higher
+  is still found after the finish's 2 extra fix rounds, it asks you; at
+  `auto` the remaining findings go to the MR's open list. `mr body` lists
+  open held findings under Still open.
+- Slice aims each ticket at 100 to 400 changed lines, merges a smaller one
+  with a neighbour of the same subsystem, splits a larger one, and writes
+  `Size: ~<n> lines` on each ticket. `check slice` warns on a missing,
+  misshaped or out-of-band `Size:` line; a reason on the line allows it.
+  See [ADR-0092](docs/adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md).
+- An A/B replay config takes `judge: run_minutes`, which judges whole-run
+  minutes instead of minutes per ticket. See
+  [ADR-0090](docs/adr/0090-a-lever-that-moves-work-is-judged-on-whole-run-minutes.md).
+
+Changed:
+
+- The finish's fix round and delta round repeat while a round finds a
+  Medium or higher, at most 2 extra rounds; a delta round's Lows and Nits
+  are fixed with the touched tests and get no new review.
+- The plan reviewer ranks a ticket outside the 100 to 400 line band with
+  no reason as Medium, next to its 5-file and one-subsystem limits.
+- The held findings and the size band ship on a failed and an unrun A/B
+  replay and are judged on real runs instead. See
+  [ADR-0093](docs/adr/0093-review-economy-ships-on-a-failed-replay-and-is-judged-on-real-runs.md).
+
 ## v0.6.0 — 2026-12-10
 
 Added:

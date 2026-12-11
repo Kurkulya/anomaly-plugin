@@ -22,7 +22,7 @@ B-2 stopped at its second ticket because the permission classifier refused the i
 ## Decision
 
 - Both levers merge with the review-economy unit.
-- Before the merge, `anomaly calibrate declare` records one experiment on the anomaly `fix-rounds-spawn-new-nits`, measured on build sessions, with the primary metric `weighted tokens`; `late-catch sightings` is watched by the digest's quality alarm (ADR-0054). After the merge, `anomaly calibrate fix` dates the change, and `anomaly calibrate verify` judges it at its check-by date.
+- Before the merge, `anomaly calibrate declare` records one experiment on the anomaly `fix-rounds-spawn-new-nits`, measured on build sessions, with the primary metric `weighted tokens` and the quality guard `late-catch sightings`, which the digest's quality alarm also watches (ADR-0054). After the merge, `anomaly calibrate fix` dates the change, and `anomaly calibrate verify` judges it at its check-by date.
 - The experiment judges the fix rule only. The size band makes fewer, larger tickets, so a per-session number rises with it whatever its effect (ADR-0090); the band is judged by ADR-0092's Revisit triggers.
 - A `revert` verdict takes the fix rule off `main` in one change: the `lows: at finish` input of conduct and build, the held rule of the review skill, the `held add` and `held close` commands and `held.md`, the Still open listing of held findings in `mr body`, the repeat loop of the finish's fix round and the `finish_cap` user stop. An `inconclusive` or `unproven` verdict keeps it and sends the decision to the user at the next calibrate.
 - When ADR-0092's triggers take the band off, these go together: the band and the `Size:` line in slice, the plan reviewer's band rule, and the `Size:` warnings of `check slice`.
@@ -33,7 +33,7 @@ B-2 stopped at its second ticket because the permission classifier refused the i
 
 - The fix rule did what it was built for in the one clean B run: one fix round in place of three or four, and lower cost. Minutes rose because the finish's fix round paid back the time, which a 2-ticket unit with few Lows shows at its worst.
 - A real unit has more tickets and more Lows per ticket, which is where holding them saves a round each.
-- The experiment is declared before any real-run data, so its metric cannot be picked after the fact.
+- The experiment is declared before any real-run data, so its metric and guard cannot be picked after the fact.
 
 ## Alternatives rejected
 

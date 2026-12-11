@@ -115,6 +115,30 @@ def append_text(path, text, *, no_follow=False, single_link=False):
         f.write(text.encode('utf-8'))
 
 
+def check_single_link(path, command):
+    """Refuse a file that is a symlink or has a second hard link: `command` would read or write a file that may
+    lie outside the folder. The error names the file as `<command>: <name> is a symlink, refused: <path>`."""
+    path = Path(path)
+    if path.is_symlink():
+        raise RecordError(f'{command}: {path.name} is a symlink, refused: {path}')
+    if path.is_file() and os.lstat(path).st_nlink > 1:
+        raise RecordError(f'{command}: {path.name} is a hard link, refused: {path}')
+
+
+def append_single_link(path, text, command):
+    """append_text(single_link=True) with its refusals as the errors of check_single_link: a link made since the
+    check is refused too."""
+    path = Path(path)
+    try:
+        append_text(path, text, single_link=True)
+    except HardLinkError:
+        raise RecordError(f'{command}: {path.name} is a hard link, refused: {path}') from None
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise RecordError(f'{command}: {path.name} is a symlink, refused: {path}') from None
+        raise
+
+
 @contextmanager
 def file_lock(path, wait, stale):
     """Hold the lock file `path` for the block: yields True when this run made it (`O_CREAT|O_EXCL`, with a
@@ -178,3 +202,33 @@ def file_lock(path, wait, stale):
                     path.unlink()
             except (OSError, ValueError):
                 pass
+
+
+def write_text_single_link(path, text, command):
+    """write_text for a file that must stay a single plain file: the temporary file is made new (a leftover or
+    planted one is unlinked first, a symlink as the link itself, and it is made with O_EXCL and O_NOFOLLOW where
+    the platform has it), and `path` is checked again with check_single_link just before the rename, so a link
+    made since the caller's check is refused. Nothing is written to `path` on a refusal."""
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    try:
+        tmp.unlink()
+    except FileNotFoundError:
+        pass
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    try:
+        fd = os.open(tmp, flags, 0o666)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise RecordError(f'{command}: {tmp.name} is a symlink, refused: {tmp}') from None
+        if error.errno == errno.EEXIST:
+            raise RecordError(f'{command}: {tmp.name} is a symlink or was made since, refused: {tmp}') from None
+        raise
+    with os.fdopen(fd, 'wb') as f:
+        f.write(text.encode('utf-8'))
+    try:
+        check_single_link(path, command)
+    except RecordError:
+        tmp.unlink()
+        raise
+    os.replace(tmp, path)

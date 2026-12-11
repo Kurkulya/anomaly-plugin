@@ -1,0 +1,247 @@
+"""Tests for `held add` and `held close` (review-economy ticket 02): one finding line per call in `<folder>/held.md`,
+the CLI in-process over a temporary folder, nothing written on a refusal. The refusals mirror those of `mr finish`
+for `finish.md` (the privacy check, the symlink and hard link refusals, no line twice)."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.fixtures import assert_cli_error, run_cli, write_text
+
+PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
+PROBLEM = 'the retry loop never stops'
+FIX = 'cap the loop at three tries'
+LINE = f'- 02 · Low · errors · src/retry.py:41 — {PROBLEM} — fix: {FIX}'
+OTHER = '- 03 · Nit · naming · src/names.py:7 — a vague name — fix: rename it'
+
+
+class HeldCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.folder = self.root / '.anomaly' / 'unit'
+        write_text(self.folder / 'stories.md', '# A unit\n')
+        self.held_file = self.folder / 'held.md'
+        self.plain = self.root / 'plain'   # a folder that exists and is no work unit
+        self.plain.mkdir()
+
+    def lines(self):
+        return self.held_file.read_text(encoding='utf-8').splitlines()
+
+
+class HeldAddTest(HeldCase):
+    def add(self, *, target=None, ticket='02', severity='Low', lens='errors', at='src/retry.py:41', problem=PROBLEM,
+            fix=FIX):
+        return run_cli('held', 'add', str(target or self.folder), '--ticket', ticket, '--severity', severity,
+                       '--lens', lens, '--at', at, '--problem', problem, '--fix', fix)
+
+    def test_add_creates_the_file_and_appends_the_line_in_the_fixed_shape(self):
+        """AC-7."""
+        self.assertFalse(self.held_file.exists())
+        code, out, err = self.add()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [LINE])
+        code, out, err = self.add(ticket='03', severity='Nit', lens='naming', at='src/names.py:7',
+                                  problem='a vague name', fix='rename it')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [LINE, OTHER])
+
+    def test_a_severity_other_than_low_or_nit_is_refused_naming_it_and_writes_nothing(self):
+        """AC-8."""
+        for severity in ('Medium', 'High', 'low'):
+            with self.subTest(severity=severity):
+                assert_cli_error(self, self.add(severity=severity), severity)
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_ticket_that_is_not_two_digits_is_refused_naming_the_option_and_writes_nothing(self):
+        """AC-8."""
+        for ticket in ('5', '123', 'ab', '0x'):
+            with self.subTest(ticket=ticket):
+                assert_cli_error(self, self.add(ticket=ticket), '--ticket', ticket)
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_missing_folder_is_refused_naming_it_and_writes_nothing(self):
+        """AC-8."""
+        missing = self.root / 'missing'
+        assert_cli_error(self, self.add(target=missing), str(missing))
+        self.assertFalse(missing.exists())
+
+    def test_a_line_the_file_already_holds_is_refused_and_the_file_is_unchanged(self):
+        """AC-8."""
+        self.assertEqual(self.add()[0], 0)
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.add(), PROBLEM)
+        self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_text_with_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
+        """AC-8 (D-39)."""
+        cases = (('--problem', dict(problem=PRIVACY_PROBLEMS[0])), ('--fix', dict(fix=PRIVACY_PROBLEMS[1])))
+        for option, change in cases:
+            with self.subTest(option=option):
+                assert_cli_error(self, self.add(**change), option)
+                self.assertFalse(self.held_file.exists())
+
+    def test_every_one_line_option_is_checked_for_privacy_and_writes_nothing(self):
+        """AC-8 (D-39): the options beside --problem and --fix."""
+        for option in ('ticket', 'lens', 'at'):
+            with self.subTest(option=option):
+                assert_cli_error(self, self.add(**{option: PRIVACY_PROBLEMS[0]}), f'--{option}')
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_line_that_ends_in_an_ending_is_refused_naming_it_and_writes_nothing(self):
+        """AC-8, and the Amended decision line (Q3): `held close` would refuse that line."""
+        for ending in ('open: later', 'dropped: not worth it', 'fixed abc1234'):
+            with self.subTest(ending=ending):
+                assert_cli_error(self, self.add(fix=f'x · {ending}'), ending)
+                self.assertFalse(self.held_file.exists())
+
+    def test_a_closed_line_cannot_be_added_again_as_an_open_line(self):
+        """AC-8."""
+        self.assertEqual(self.add()[0], 0)
+        self.assertEqual(run_cli('held', 'close', str(self.folder), '1', '--fixed', 'abc1234')[0], 0)
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.add(), PROBLEM)
+        self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_folder_that_is_no_work_unit_is_refused_naming_it_and_writes_nothing(self):
+        """AC-8."""
+        assert_cli_error(self, self.add(target=self.plain), 'anomaly: held add: ', str(self.plain))
+        self.assertFalse((self.plain / 'held.md').exists())
+
+    def test_a_held_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
+        """AC-8 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, OTHER + '\n')
+        try:
+            os.symlink(outside, self.held_file)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        assert_cli_error(self, self.add(), 'held.md')
+        self.assertEqual(outside.read_text(encoding='utf-8'), OTHER + '\n')
+
+    def test_a_held_file_with_a_second_hard_link_is_refused_and_left_as_it_was(self):
+        """AC-8 (D-39)."""
+        write_text(self.held_file, OTHER + '\n')
+        try:
+            os.link(self.held_file, self.root / 'second.md')
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a hard link here: {error}')
+        assert_cli_error(self, self.add(), 'held.md')
+        self.assertEqual(self.held_file.read_bytes(), (OTHER + '\n').encode())
+
+
+class HeldCloseTest(HeldCase):
+    def setUp(self):
+        super().setUp()
+        write_text(self.held_file, LINE + '\n' + OTHER + '\n')
+
+    def close(self, number, *options):
+        return run_cli('held', 'close', str(self.folder), str(number), *options)
+
+    def test_close_ends_the_nth_line_with_fixed_dropped_or_open(self):
+        """AC-12."""
+        code, out, err = self.close(1, '--fixed', 'abc1234')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', OTHER])
+        code, out, err = self.close(2, '--dropped', 'not worth it')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', f'{OTHER} · dropped: not worth it'])
+        write_text(self.held_file, LINE + '\n' + OTHER + '\n')
+        code, out, err = self.close(2, '--open', 'needs a decision')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [LINE, f'{OTHER} · open: needs a decision'])
+
+    def test_a_number_with_no_line_is_refused_naming_it_and_writes_nothing(self):
+        """AC-13."""
+        before = self.held_file.read_bytes()
+        for number in (0, 3):
+            with self.subTest(number=number):
+                assert_cli_error(self, self.close(number, '--fixed', 'abc1234'), str(number))
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_blank_line_is_refused_but_an_odd_shaped_line_can_be_closed(self):
+        """AC-13: a blank line is no finding; a line of another shape is listed raw by mr body, so it must stay closable."""
+        write_text(self.held_file, LINE + '\n\nnote: odd shape\n')
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.close(2, '--dropped', 'blank'), 'line 2')
+        self.assertEqual(self.held_file.read_bytes(), before)
+        self.assertEqual(self.close(3, '--dropped', 'not a finding')[0], 0)
+        self.assertEqual(self.lines(), [LINE, '', 'note: odd shape · dropped: not a finding'])
+
+    def test_a_line_that_already_has_an_ending_is_refused_and_writes_nothing(self):
+        """AC-13."""
+        self.assertEqual(self.close(1, '--fixed', 'abc1234')[0], 0)
+        before = self.held_file.read_bytes()
+        assert_cli_error(self, self.close(1, '--dropped', 'changed my mind'))
+        self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_spaced_fixed_value_is_an_ending_too_and_a_second_close_is_refused(self):
+        """AC-13."""
+        write_text(self.held_file, LINE + '\n')
+        self.assertEqual(self.close(1, '--fixed', 'abc 123')[0], 0)
+        before = self.held_file.read_bytes()
+        for options in (('--dropped', 'changed my mind'), ('--fixed', 'def4567')):
+            with self.subTest(options=options):
+                assert_cli_error(self, self.close(1, *options))
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_missing_folder_is_refused_naming_it(self):
+        """AC-13."""
+        missing = self.root / 'missing'
+        assert_cli_error(self, run_cli('held', 'close', str(missing), '1', '--fixed', 'abc1234'), str(missing))
+        self.assertFalse(missing.exists())
+
+    def test_a_folder_that_is_no_work_unit_is_refused_naming_it(self):
+        """AC-13."""
+        write_text(self.plain / 'held.md', LINE + '\n')
+        assert_cli_error(self, run_cli('held', 'close', str(self.plain), '1', '--fixed', 'abc1234'),
+                         'anomaly: held close: ', str(self.plain))
+        self.assertEqual((self.plain / 'held.md').read_text(encoding='utf-8'), LINE + '\n')
+
+    def test_a_reason_with_a_privacy_problem_is_refused_naming_its_option_and_writes_nothing(self):
+        """AC-13 (D-39)."""
+        before = self.held_file.read_bytes()
+        for option in ('--fixed', '--dropped', '--open'):
+            with self.subTest(option=option):
+                assert_cli_error(self, self.close(1, option, PRIVACY_PROBLEMS[0]), option)
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+    def test_a_held_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
+        """AC-13 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, LINE + '\n')
+        self.held_file.unlink()
+        try:
+            os.symlink(outside, self.held_file)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        assert_cli_error(self, self.close(1, '--fixed', 'abc1234'), 'held.md')
+        self.assertEqual(outside.read_text(encoding='utf-8'), LINE + '\n')
+
+    def test_a_planted_temporary_file_that_is_a_symbolic_link_is_not_followed(self):
+        """AC-13 (D-39)."""
+        outside = self.root / 'outside.md'
+        write_text(outside, 'keep\n')
+        try:
+            os.symlink(outside, self.held_file.with_name('held.md.tmp'))
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'cannot make a symlink here: {error}')
+        code, out, err = self.close(1, '--fixed', 'abc1234')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.lines(), [f'{LINE} · fixed abc1234', OTHER])
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'keep\n')
+
+    def test_none_or_more_than_one_of_the_three_options_is_refused_and_writes_nothing(self):
+        """AC-13."""
+        before = self.held_file.read_bytes()
+        cases = ((), ('--fixed', 'abc1234', '--dropped', 'no'), ('--dropped', 'no', '--open', 'later'),
+                 ('--fixed', 'abc1234', '--dropped', 'no', '--open', 'later'))
+        for options in cases:
+            with self.subTest(options=options):
+                assert_cli_error(self, self.close(1, *options))
+                self.assertEqual(self.held_file.read_bytes(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()

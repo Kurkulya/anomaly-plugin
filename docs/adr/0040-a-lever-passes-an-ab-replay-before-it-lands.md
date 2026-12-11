@@ -1,6 +1,6 @@
 # ADR-0040: A pipeline lever passes an A/B replay before it lands
 
-Status: Proposed; extends ADR-0002 and ADR-0018 (bench first), replaces neither · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
+Status: Proposed; extends ADR-0002 and ADR-0018 (bench first), replaces neither; extended by ADR-0090 (the minutes a replay judges on); one exception in ADR-0093 (the review-economy levers, judged on real runs) · Date: 2026-10-24 · Owner: VK · Revisit-by: 2027-01-24
 
 Decision: a pipeline lever (a change meant to make builds faster or cheaper) merges only after it passes an A/B replay: the same frozen tickets built headless by plugin snapshot A (today) and B (with the lever), 2 runs each, judged by a rule written before the runs. The calendar experiment of ADR-0002 still runs after the merge, and its `revert` still reverts.
 Why: ADR-0009's own power table gives a real -30% cut `keep` only 22% of the time at 20 sessions, and the 43 experiment records in home on 2026-10-24 hold 0 `keep` (21 `unproven`, 18 not yet judged, 3 `inconclusive`, 1 `revert`); on frozen tickets the work is the same in both arms, so the noise of different work is gone.

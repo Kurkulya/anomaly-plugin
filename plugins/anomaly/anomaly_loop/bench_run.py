@@ -271,7 +271,8 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     if max_usd is None or max_minutes is None:
         past = next((row for row in files.load_lines(Path(home) / BENCH_RUNS_FILE)
                      if row.get('set') == label and row.get('agent') == agent and row.get('model') == model
-                     and row.get('capped') is False and row.get('usd') is not None), None)
+                     and row.get('capped') is False and row.get('usd') is not None
+                     and row.get('minutes') is not None), None)
         if past is not None:
             max_usd = bench.REPLAY_CAP_FACTOR * past['usd'] if max_usd is None else max_usd
             if max_minutes is None:
@@ -372,7 +373,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
             row = {**stamp, 'date': run['start'], 'run': number, 'capped': run['capped'], 'found': None,
                    'missed': None, 'false_high': None, 'found_ids': None, 'recall': None, 'precision': None,
                    'lost': None, 'usd': bench.session_dollars(run['session_id'], projects, ticket_key),
-                   'minutes': (datetime.fromisoformat(run['end']) - datetime.fromisoformat(run['start'])).total_seconds() / 60}
+                   'minutes': bench.whole_run_minutes(run)}
             if not run['capped']:
                 try:
                     check_run(run)

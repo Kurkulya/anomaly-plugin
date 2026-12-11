@@ -18,7 +18,7 @@ at a word so the title is under 70 characters.
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
 by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
-marked `(finish)`), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
+marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
@@ -82,15 +82,13 @@ name, the mr port on its core default or no origin delete nothing, exit 0. A rem
 system` (the sandbox) leaves the record to the harness sweep, says so and still deletes the branch; any other failed
 remove or a refused `-d` keeps the branch, prints git's reason and exits 2. With no target, an error of one unit is its line (exit 2) and the others still run.
 """
-import errno
-import os
 import re
 import sys
 from importlib import import_module
 from pathlib import Path
 from typing import NamedTuple
 
-from . import check, constants, files, frontier, gitrepo, paths, ports, privacy, records, ticket
+from . import check, constants, files, frontier, gitrepo, held, paths, ports, privacy, records, ticket
 from .constants import TICKET_ADHOC_DIR, TICKET_STATUS_DONE, TICKET_STATUS_HUMAN, TICKET_STATUS_WONTFIX
 from .files import RecordError
 
@@ -100,8 +98,6 @@ STATE_FILE = 'mr.md'                     # the MR link and the gate lines, in a 
 ADHOC_STATE_SUFFIX = '.mr.md'            # after the name of an ad-hoc ticket, beside it
 FINISH_FILE = 'finish.md'                # the finish results, in a work unit folder; written only by `mr finish`
 FINISH_LABELS = {'--open': 'Open', '--breaking': 'Breaking'}   # the line label of each `mr finish` option
-FINISH_SYMLINK = f'{FINISH_FILE} is a symlink, refused'   # `mr finish` and `mr body` refuse a linked finish file
-FINISH_HARDLINK = f'{FINISH_FILE} is a hard link, refused'   # both refuse one with a second hard link
 MR_LABEL, REVIEWED_LABEL, VERIFIED_LABEL, READY_LABEL = 'MR', 'Reviewed', 'Verified', 'Ready'
 MERGED_LABEL = 'Merged'
 READ_ONLY = 'Read-only file system'   # git's text for a write into the read-only `.git/worktrees` under the sandbox; libc text, so a non-English locale can miss it
@@ -277,15 +273,20 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     breaking = facts(DECISION_TAIL.sub('', found.group(1))
                      for found in map(BREAKING_LINE.match, decisions.splitlines()) if found)
     finish_path = folder / FINISH_FILE
-    check_finish_file(finish_path, 'mr body')
+    files.check_single_link(finish_path, 'mr body')
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
+    held_path = folder / held.HELD_FILE
+    files.check_single_link(held_path, 'mr body')
+    held_lines = ticket.split_lines(ticket.read_text(held_path, 'held file')) if held_path.is_file() else []
     review = [] if draft else [f'- {fact}' for fact in facts(review_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
-                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]),
+                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]
+                       + [f'- {fact} (held{f", ticket {number}" if number else ""})'
+                          for number, problem in held.open_findings(held_lines) if (fact := plain(problem))]),
         ('Breaking changes', [f'- {fact}' for fact in [
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
                          if fact not in breaking)]]),
@@ -723,15 +724,6 @@ def run_verified(args, environ):
 
 # ---------- finish ----------
 
-def check_finish_file(path, command):
-    """Refuse a finish.md that is a symlink or has a second hard link: `command` would read or write a file that may
-    lie outside the unit folder."""
-    if path.is_symlink():
-        raise RecordError(f'{command}: {FINISH_SYMLINK}: {path}')
-    if path.is_file() and os.lstat(path).st_nlink > 1:
-        raise RecordError(f'{command}: {FINISH_HARDLINK}: {path}')
-
-
 def run_finish(args, environ):
     lines = []
     for option, item in args.items or []:   # every item is checked before anything is written
@@ -743,20 +735,13 @@ def run_finish(args, environ):
     if not locate(args.target).unit:
         raise RecordError(f'{args.target}: mr finish is for a work-unit folder; an ad-hoc ticket has no finish file')
     path = Path(args.target) / FINISH_FILE
-    check_finish_file(path, 'mr finish')
+    files.check_single_link(path, 'mr finish')
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     ending = ticket.line_ending(present)
     written = {(option, found) for option, label in FINISH_LABELS.items() for found in ticket.values_of(present, label)}
     new = [f'{FINISH_LABELS[option]}: {item}' for option, item in dict.fromkeys(lines) if (option, item) not in written]
     if new:
         separator = ending if present and not present[-1][1] else ''
-        try:
-            files.append_text(path, separator + ''.join(line + ending for line in new), single_link=True)
-        except files.HardLinkError:   # a link made since the check
-            raise RecordError(f'mr finish: {FINISH_HARDLINK}: {path}') from None
-        except OSError as error:
-            if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise RecordError(f'mr finish: {FINISH_SYMLINK}: {path}') from None
-            raise
+        files.append_single_link(path, separator + ''.join(line + ending for line in new), 'mr finish')
     print(path)
     return 0

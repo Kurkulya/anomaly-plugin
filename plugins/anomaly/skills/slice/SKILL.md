@@ -33,7 +33,7 @@ anomaly worklog add --feature <work unit> --stage slice --session <session-id> -
    - Make each slice vertical, through every layer, and checkable alone.
    - For a wide refactor, expand, migrate in batches, then contract.
    - In a docs repo, make each slice one complete change with its `Tests:` check.
-5. Show a numbered list with title, blocked by, covers, and tests. Ask about the size, the edges, and what to merge or split. Iterate until the user approves it; write nothing before approval. When `command byte_caps` is set, run it, list each ticket's expected bytes per capped file, ask one approval for every cap raise, and add them to `decisions.md` as one `D-n` each ticket copies in formats.md's shape (the raises with path, actor, new budget, `Why:` the expected bytes, `Source: user, <date>`); when unset, skip the list. Give the unit's estimated changed lines; if above the `budget mr_lines` line of `ports`, propose a split into two units for the user to decide.
+5. Show a numbered list with title, blocked by, covers, and tests. Aim each ticket at 100 to 400 changed lines, added plus deleted, of every file. Merge a ticket under 100 lines with a neighbour of the same subsystem and split a ticket over 400. Ask about the size, the edges, and what to merge or split. Iterate until the user approves it; write nothing before approval. When `command byte_caps` is set, run it, list each ticket's expected bytes per capped file, ask one approval for every cap raise, and add them to `decisions.md` as one `D-n` each ticket copies in formats.md's shape (the raises with path, actor, new budget, `Why:` the expected bytes, `Source: user, <date>`); when unset, skip the list. Give the unit's estimated changed lines; if above the `budget mr_lines` line of `ports`, propose a split into two units for the user to decide.
 
 ## Write the tickets
 
@@ -47,6 +47,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - Add `Gate:` when a date or an outside step blocks the ticket.
 - A ticket that changes a rule gets `Restates:`, listing the files that repeat it, found by grepping for each wording of the rule (its key terms, synonyms, and id) in skills, agents, docs, and the README.
 - `Touches:` is complete: for each path, symbol, command name and literal value the ticket changes, grep the tests, fixtures and callers, and list every file the change must edit; leave out a hit that needs no edit.
+- Write `Size: ~<n> lines` on each ticket, with ` — <reason>` when it stays outside the band, a spike ticket included.
 - Set `Model:` to `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns in `seams.md` or in the seam row → ticket table of step 3; else `implement`.
 - `Out of scope:` names the sibling ticket that owns the next thing.
 - Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it. Name an ADR draft in its `Touches:`, not a `T-n` line (the glossary file is left to the finish docs pass). `Touches:` names `README.md` or the glossary file only when a `docs` AC makes it the deliverable; `check slice` warns on one with no `docs` AC.

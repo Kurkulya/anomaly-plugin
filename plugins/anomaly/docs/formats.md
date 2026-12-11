@@ -55,6 +55,13 @@ One line per entry, written after each round, settled items only. Numbers are ne
 Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
 or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
 
+## held.md
+
+Written only by `held add` and `held close` (`plugins/anomaly/anomaly_loop/held.py`: `LINE` is the shape, `ENDING` the endings), in the unit folder, one line per held finding, no line twice:
+`- <ticket> · <severity> · <lens> · <path>:<line> — <problem> — fix: <fix>`, severity `Low` or `Nit`.
+The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>` or ` · open: <reason>`.
+`mr body` lists a line that ends `open:` or has no ending under Still open; an open or unended line of another shape is listed as `- <line body> (held)`.
+
 ## explore.md
 
 Written by `explore` only when the user says "settled", in the unit folder; its decisions go to `decisions.md`
@@ -80,6 +87,7 @@ Covers: AC-2, AC-5 | none
 Tests: <levels>
 Key: <key> | no-ticket
 Model: implement | implement_wide
+Size: ~<n> lines | ~<n> lines — <reason>
 Gate: <date or outside step>
 
 What to build: <behaviour, 1-3 sentences>
@@ -96,6 +104,7 @@ Decisions:
 - The key line is the line the `key_line` port names (core `Key:`, shown above). It holds a tracker key or `no-ticket`.
 - `Gate:` only when the ticket was gated. `Restates:` only on a ticket that changes a rule.
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
+- `Size:` is slice's guess of the ticket's changed lines; the reason after the dash is for a ticket outside the band. The band and the count are in [ADR-0092](../../../docs/adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md).
 - `conduct next` reads the file paths of `Touches:` for its parallel pick (`touched_paths` in `anomaly_loop/ticket.py`); a bracketed note is never read for paths, so write each path outside brackets.
 - `Result:`, `Metrics:`, `Reviewed:`, `Verified:`, `Green:`, `Red:`, `Red-changed:` and `Proof:` are written later by the
   CLI (`Proof:` stands in for `Red:` when no AC is `behaviour`, and a `look` or `measure` AC needs its `Proof:` line on any ticket); a later stage writes `Amended` through `ticket amend` (`--after AC-n | D-n | T-n` for stories.md and decisions.md; `--after AC-n` also finds a ticket's `- [ ] AC-n:` or `- [x] AC-n:` line, tagged or not). `slice` writes none of them.

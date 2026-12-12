@@ -31,7 +31,7 @@ anomaly measure --quiet
 anomaly conduct next <unit> --json --context <estimate>
 anomaly mr reviewed <unit> <tip> --repo <wt>
 anomaly mr verified <unit> <tip> --repo <wt>
-anomaly mr finish <unit> --open '<item>' --breaking '<item>'
+anomaly mr finish <unit> --breaking '<item>'
 anomaly held close <unit> <n> --fixed <sha>
 anomaly held close <unit> <n> --dropped '<reason>'
 anomaly held close <unit> <n> --accepted '<reason>'
@@ -73,7 +73,7 @@ anomaly preflight --repo <main>
 
 ## Chip mode
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), emit a chip (`spawn_task`) with the text, and give the chip the name (the text after `session name: `) as its title; on plain CLI, print it as plain text with no chip. Detach the started session as boundaries.md says. After the detach, `log add` writes `detached <session id>`, or `detach refused: <reason>`. Never run `/clear`.
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), emit a chip (`spawn_task`) with the text, and give the chip the name (the text after `session name: `) as its title; on plain CLI, print it as plain text with no chip. Detach the started session as boundaries.md says. After the detach, `log add` writes `detached <session id>`, or `detach refused: <reason>` when the host refuses it. Never run `/clear`.
 
 ## Finish: `frontier` says the unit is finished
 

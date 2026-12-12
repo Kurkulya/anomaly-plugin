@@ -453,7 +453,7 @@ class UserStopsTest(PortsCase):
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
 
-    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_ask_and_the_other_five_auto_all_from_the_core_default(self):
+    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_and_open_items_ask_and_the_other_five_auto_all_from_the_core_default(self):
         self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14, AC-17
         self.assertIn('user_stop finish_cap = ask [core default]', self.printed())   # AC-17
 

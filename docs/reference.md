@@ -375,7 +375,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:363`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:364`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -440,6 +440,7 @@ user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
 user_stop outward_confirm = ask [core default]
 user_stop finish_cap = ask [core default]
+user_stop open_items = ask [core default]
 host subagent_resume = true [claude]
 host nested_subagents = true [claude]
 budget mr_lines = 1500 [core default]
@@ -475,7 +476,7 @@ user_stops:
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 | `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
-| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Medium findings go to the `open_items` stop and the log line is `auto: finish_cap → left open`; a remaining Blocker or High stops the run (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
+| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Medium findings go to the `open_items` stop and the log line is `auto: finish_cap → open_items`; a remaining Blocker or High stops the run (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 | `open_items` | `ask` | the owner's answer for each held line of kind `ask` at the finish: one batch question (fix, accept, later or drop, with conduct's pick); at `auto` no question is asked, conduct takes its own pick for each item and closes an item it does not fix with `accepted: auto, not asked` (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 
 A name left out keeps its core default. An override value wins over the profile's for that name

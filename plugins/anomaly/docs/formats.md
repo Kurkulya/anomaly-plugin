@@ -52,15 +52,15 @@ One line per entry, written after each round, settled items only. Numbers are ne
 
 ## finish.md
 
-Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (left open)
-or `Breaking: <item>` (approved at the finish). `mr body` adds them to Still open and Breaking changes.
+Written only by `mr finish`, in the unit folder, one line per item, no line twice: `Open: <item>` (the item holds ` — accepted: ` or ` — later: ` and the answer, else `mr finish --open` refuses it)
+or `Breaking: <item>` (approved at the finish). `mr body` lists an `Open:` line under Accepted by owner, and a `Breaking:` line under Breaking changes.
 
 ## held.md
 
 Written only by `held add` and `held close` (`plugins/anomaly/anomaly_loop/held.py`: `LINE` is the shape, `ENDING` the endings), in the unit folder, one line per held finding, no line twice:
-`- <ticket> · <severity> · <lens> · <path>:<line> — <problem> — fix: <fix>`, severity `Low` or `Nit`.
-The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>` or ` · open: <reason>`.
-`mr body` lists a line that ends `open:` or has no ending under Still open; an open or unended line of another shape is listed as `- <line body> (held)`.
+`- <ticket> · <severity> · <lens> · <fix|ask> · <path>:<line> — <problem> — fix: <fix>`, an `ask` line plus ` — ask: <reason>`; ticket is two digits or `finish`, severity `Low` or `Nit` (`Medium` with `ask`).
+The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>`, ` · accepted: <reason>` or ` · later: <ticket or owner, date> <what>`.
+`mr body` lists a line that ends `accepted:` or `later:` under Accepted by owner, and a line with no ending under Still open; a line of another shape is listed as `- <line body> (held)`. `mr ready` refuses a unit with an unended line.
 
 ## explore.md
 

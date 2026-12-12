@@ -375,7 +375,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:363`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:364`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -440,6 +440,7 @@ user_stop amend_facts = auto [core default]
 user_stop high_cap = ask [core default]
 user_stop outward_confirm = ask [core default]
 user_stop finish_cap = ask [core default]
+user_stop open_items = ask [core default]
 host subagent_resume = true [claude]
 host nested_subagents = true [claude]
 budget mr_lines = 1500 [core default]
@@ -475,7 +476,7 @@ user_stops:
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 | `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
-| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Medium findings go to the `open_items` stop and the log line is `auto: finish_cap → left open`; a remaining Blocker or High stops the run (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
+| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Medium findings go to the `open_items` stop and the log line is `auto: finish_cap → open_items`; a remaining Blocker or High stops the run (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 | `open_items` | `ask` | the owner's answer for each held line of kind `ask` at the finish: one batch question (fix, accept, later or drop, with conduct's pick); at `auto` no question is asked, conduct takes its own pick for each item and closes an item it does not fix with `accepted: auto, not asked` (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
@@ -2133,7 +2134,7 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
     that holds ` — accepted: ` or ` — later: `, marked `(finish)`. A unit with no such line prints no section.
   - Still open: what has no answer. The `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
     number; `ticket open` keeps that text current after a fix branch. Then each other `Open:` line of
-    `finish.md`, marked `(finish)`. Then each line of `held.md` with no ending, as
+    `finish.md`, marked `(finish)`. Then each line of `held.md` with no ending or an old `open:` ending, as
     `- <problem> (held, ticket <NN>)`; a line of another shape is listed as `- <line body> (held)`; a line that ends `fixed`, `dropped`, `accepted` or `later` is not listed.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
@@ -2222,7 +2223,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
   does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
-  first refuses, before any call, a work unit whose `held.md` holds a line with no ending, naming the first one: end each with `held close`; it
+  first refuses, before any call, a work unit whose `held.md` holds a line with no ending or an old `open:` ending, naming the first one: end each with `held close`; it
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
@@ -2713,7 +2714,7 @@ instead of `command verify` and records `Green:` with `build verify --green`; a 
 the light path run the full verify and record `Verified:`
 ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).
 With the input line `lows: at finish` (which `conduct` passes for a unit with more than one ticket), build records each Low or Nit
-and each decision item with `held add`, kind `fix` or `ask`, instead of fixing or asking; a ticket's `Open:` stays `none` ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)).
+and each decision item with `held add`, kind `fix` or `ask`, instead of fixing or asking; a ticket's `Open:` stays `none` ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md), [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md)).
 
 ```
 anomaly held add   <work unit folder> --ticket <NN|finish> --severity <Low|Nit|Medium> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind <fix|ask> [--ask '<reason>']
@@ -2721,7 +2722,7 @@ anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | 
 ```
 
 `held add` appends one line to the unit's `held.md` and refuses a line twice; `--ask` is needed with `--kind ask` and refused with `fix`, and `Medium` goes only with `ask`; `held close` ends the n-th
-line, and refuses a line that already has an ending. Only these two commands write
+line, and refuses a line that already has an ending, except an old `open:` ending, replaced once. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 
 ## The review skill
@@ -3464,7 +3465,7 @@ its name.
 - `conduct next`: the helpers of the conduct skill
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
-- `held add|close`: the held Low and Nit findings of a work unit (held.md)
+- `held add|close`: the held findings of a work unit (held.md)
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
@@ -3593,7 +3594,7 @@ It acts only on an explicit request from you or from `conduct`. The rules are in
 
 `anomaly:conduct` drives every ticket of one work unit through `anomaly:build` on one integration
 branch, then takes the one MR to the ready gate. It acts only on an explicit request from you.
-The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). Under conduct, a ticket's Lows and Nits wait as held findings in `held.md`, and steps 17 and 18 review and fix them with the cumulative review's findings, repeating the fix round while a round finds a Medium or higher; the `finish_cap` stop decides at the cap (the rules are in FINISH.md, the why in [ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
+The rules are in [SKILL.md](../plugins/anomaly/skills/conduct/SKILL.md); the finish (steps 17 to 20) is in the side file [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md), read when `conduct next` says `finish`; the unattended recipe is under Next step. A ticket under conduct merges on its touched tests and records `Green:`; the full `command verify` runs once per MR, at finish step 19 before `mr verified`. A red finish run is not only a stop: FINISH.md step 19 re-runs the failing test files alone, fixes a real failure on the finish fix branch and verifies again ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)). Under conduct, a ticket's Lows and Nits wait as held findings in `held.md`, each of kind `fix` or `ask`; steps 17 and 18 review them with the cumulative review's findings, fix the `fix` lines and ask the owner about the `ask` lines (the `open_items` stop), repeating the fix round while a round finds a Medium or higher; the `finish_cap` stop decides at the cap (the rules are in FINISH.md, the why in [ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md) and [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md)). When `preflight` prints `writable: worktrees — no`, it builds in harness worktrees instead of `git worktree add` ([ADR-0062](adr/0062-under-a-sandbox-conduct-builds-in-harness-worktrees.md)).
 
 ## The architecture skill
 

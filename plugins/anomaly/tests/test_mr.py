@@ -479,8 +479,7 @@ class BodyTest(UnitCase):
         """AC-8: the finish lines have no suffix; an `Open:` line of the file does not reach this section."""
         folder = self.unit()
         self.finish(folder, '--breaking', 'first finish break', '--open', 'a finish leftover — later: me, 2026-12-20 redo',
-                    '--breaking',
-                    'second finish break')
+                    '--breaking', 'second finish break')
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['breaking changes'],
                          [*(f'- {line}' for line in BREAKING), '- first finish break', '- second finish break'], body)

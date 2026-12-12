@@ -11,6 +11,46 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.8.0 — 2026-12-13
+
+Breaking changes (action needed):
+
+- `anomaly held add` now needs `--kind fix|ask`; with `--kind ask` it also
+  needs `--ask '<reason>'`. Add `--kind` to any script or note that calls
+  it. A held line written before this release has no kind and reads as
+  `fix`.
+- `anomaly held close` has no `--open` any more. End a line with
+  `--fixed`, `--dropped`, `--accepted '<reason>'` or `--later '<text>'`
+  instead; an old `open:` ending may be replaced once.
+- `anomaly mr finish --open` refuses an item that does not carry the
+  owner's answer (` — accepted: <reason>` or ` — later: <text>`).
+
+Added:
+
+- A held finding has a kind: `fix` (the finish fixer does it alone) or
+  `ask` (you answer it). `held add` takes a Medium with kind `ask`, and
+  `--ticket finish` for an item the finish records. See
+  [ADR-0094](docs/adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md).
+- A new user stop, `open_items` (default `ask`): before its first fix
+  round, the finish asks you one batch question over the `ask` items, with
+  conduct's pick (fix, accept, later or drop) for each; items that appear
+  later get a second question before `mr finish`.
+- `mr ready` refuses while a held line has no answer, and the MR body lists
+  accepted and deferred items under a new Accepted by owner section.
+
+Changed:
+
+- Under `conduct`, build holds every Low, Nit, decision Medium, flake and
+  look difference with `held add` and a kind, so a ticket's `Open:` stays
+  `none`; a delta round's decision items are held as `ask`.
+- At the finish, a Medium still open after `finish_cap` goes to the
+  `open_items` stop; a Blocker or High still open stops the run. A fix you
+  answer in the second question gets a delta review round and a new full
+  verify.
+- Conduct records each finish item with `held add`, never as a note in
+  `log.md`, holds wave and finish look differences as kind `fix`, and logs
+  each detach of a started session.
+
 ## v0.7.0 — 2026-12-11
 
 Added:

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from anomaly_loop import held
 from tests.fixtures import assert_cli_error, run_cli, write_text
 
 PRIVACY_PROBLEMS = ('write to jane.doe@example.com', 'see https://example.com/report?id=5')   # an email, a URL with a query
@@ -300,6 +301,17 @@ class HeldCloseTest(HeldCase):
             with self.subTest(options=options):
                 assert_cli_error(self, self.close(1, *options))
                 self.assertEqual(self.held_file.read_bytes(), before)
+
+
+class OpenFindingsTest(unittest.TestCase):
+    def test_lines_with_no_answer_are_open_and_accepted_or_later_lines_are_not(self):
+        """D-24: a Medium ask line and a kind-less old line with no ending are open; accepted and later end a line."""
+        medium = '- 01 · Medium · errors · ask · src/a.py:3 — the limit is unclear — fix: pick one — ask: the owner picks'
+        old = '- 02 · Low · naming · src/b.py:9 — a vague name — fix: rename it'
+        accepted = f'{LINE} · accepted: the owner keeps it'
+        later = f'{OTHER} · later: me, 2026-12-20 redo'
+        lines = [(body, '\n') for body in (medium, old, accepted, later)]
+        self.assertEqual(held.open_findings(lines), [('01', 'the limit is unclear'), ('02', 'a vague name')])
 
 
 if __name__ == '__main__':

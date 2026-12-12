@@ -77,8 +77,8 @@ class HeldGateTest(PutSetup, MrCase):
         self.assertEqual(code, 2, (out, err))
         message = err.replace(str(folder), '')
         self.assertIn('held.md', message)
-        self.assertIn('2', message)
-        self.assertIn('5', message)
+        self.assertIn('holds 2 held line(s)', message)
+        self.assertIn('first is line 5', message)
         self.assertEqual(self.calls('ready'), [])
         self.assert_no_tool_call()
 

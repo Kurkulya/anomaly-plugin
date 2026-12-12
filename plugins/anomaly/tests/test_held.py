@@ -313,6 +313,11 @@ class OpenFindingsTest(unittest.TestCase):
         lines = [(body, '\n') for body in (medium, old, accepted, later)]
         self.assertEqual(held.open_findings(lines), [('01', 'the limit is unclear'), ('02', 'a vague name')])
 
+    def test_an_answered_odd_line_with_a_blank_text_is_not_listed(self):
+        """A line of another shape with no text before its ending gives nothing, as open_findings gives nothing."""
+        lines = [('  · accepted: x', '\n'), ('- odd line · accepted: y', '\n')]
+        self.assertEqual(held.answered_findings(lines), [(None, 'odd line', 'accepted: y')])
+
 
 if __name__ == '__main__':
     unittest.main()

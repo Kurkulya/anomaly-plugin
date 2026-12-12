@@ -17,7 +17,7 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Accepted by owner (the held.md lines that end `accepted:` or `later:`, as `- <problem> — <answer> (ticket <NN>)`, or `(finish)` for a line of ticket `finish`, then the `Open:` lines of finish.md that hold ` — accepted: ` or ` — later: `, each marked `(finish)`), Still open (their `Open:` items, then the other `Open:` lines of finish.md, each
+by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Accepted by owner (the held.md lines that end `accepted:` or `later:`, as `- <problem> — <answer> (ticket <NN>)`, or `(finish)` for a line of ticket `finish`, or `(held)` for a line of another shape, then the `Open:` lines of finish.md that hold ` — accepted: ` or ` — later: `, each marked `(finish)`), Still open (their `Open:` items, then the other `Open:` lines of finish.md, each
 marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, `(held, finish)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
@@ -174,7 +174,7 @@ def register(commands, common):
                                 help='append one Open: or Breaking: line per item to finish.md, no line twice; '
                                      'prints the file path')
     finish.add_argument('target', help='a work-unit folder (writes finish.md in it)')
-    for option, help_text in (('--open', 'an item the finish leaves open'),
+    for option, help_text in (('--open', 'an item the finish leaves open; it carries " — accepted: <reason>" or " — later: <text>"'),
                               ('--breaking', 'a breaking change approved during the finish')):
         finish.add_argument(option, dest='items', action='append', metavar='ITEM',
                             type=lambda item, option=option: (option, item),   # one list, in call order
@@ -251,7 +251,7 @@ def manual_proof(ac, tickets):
 
 def where(ticket_value):
     """The mark of a held line's ticket in the body: `finish` as it is, a ticket number as `ticket NN`."""
-    return ticket_value if ticket_value == 'finish' else f'ticket {ticket_value}'
+    return ticket_value if ticket_value == held.FINISH_TICKET else f'ticket {ticket_value}'
 
 
 def read_held(folder, command):
@@ -299,7 +299,8 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
-        ('Accepted by owner', [f'- {fact} ({where(number) if number else "held"})' for number, problem, answer in held.answered_findings(held_lines)
+        ('Accepted by owner', [f'- {fact} ({where(number) if number else "held"})'
+                               for number, problem, answer in held.answered_findings(held_lines)
                                if (fact := plain(f'{problem} — {answer}'))]
                               + [f'- {fact} (finish)' for fact in answered]),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
@@ -755,7 +756,7 @@ def run_finish(args, environ):
         item = records.require_one_line(f'mr finish: {option}', item)
         privacy.check_text('mr finish', option, item)
         if option == '--open' and not FINISH_ANSWER.search(item):
-            raise RecordError(f'mr finish: --open {item} is refused; the item holds " — accepted: " or " — later: " '
+            raise RecordError(f'mr finish: --open {item} is refused; the item must hold " — accepted: " or " — later: " '
                               'followed by the answer')
         lines.append((option, item))
     if not lines:

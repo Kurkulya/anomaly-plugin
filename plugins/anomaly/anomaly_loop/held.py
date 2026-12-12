@@ -11,13 +11,15 @@ from .files import RecordError
 
 HELD_FILE = 'held.md'
 SEVERITIES = ('Low', 'Nit')
+HELD_SEVERITIES = SEVERITIES + ('Medium',)   # Medium is held only with kind ask
+FINISH_TICKET = 'finish'
 KINDS = ('fix', 'ask')
 ENDING = re.compile(r' · (?:fixed .+|dropped: .+|accepted: .+|later: .+|open: .+)$')   # what `held close` appends, and the old `open:`
 OLD_OPEN = ' · open: '
 
 
 def register(commands, common):
-    command = commands.add_parser('held', help='the held Low and Nit findings of a work unit (held.md)')
+    command = commands.add_parser('held', help='the held findings of a work unit (held.md)')
     actions = command.add_subparsers(dest='action', required=True, metavar='action')
     add = actions.add_parser('add', parents=[common],
                              help='append one held finding line to held.md, no line twice; prints the file path')
@@ -60,7 +62,7 @@ def run_add(args, environ):
         raise RecordError(f'held add: --kind {args.kind} is refused; it is {" or ".join(KINDS)}')
     if args.severity == 'Medium' and args.kind == 'fix':
         raise RecordError('held add: --severity Medium is refused with --kind fix; a Medium is held only with --kind ask')
-    if args.severity not in SEVERITIES + ('Medium',):
+    if args.severity not in HELD_SEVERITIES:
         raise RecordError(f'held add: --severity {args.severity} is refused; it is {" or ".join(SEVERITIES)}, '
                           'or Medium with --kind ask')
     if (args.kind == 'ask') != (args.ask is not None):
@@ -68,8 +70,8 @@ def run_add(args, environ):
     fields = {}
     for option in ('ticket', 'lens', 'at', 'problem', 'fix') + (('ask',) if args.kind == 'ask' else ()):
         fields[option] = records.require_one_line(f'held add: --{option}', getattr(args, option))
-    if not re.fullmatch(r'\d{2}|finish', fields['ticket']):
-        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits or finish')
+    if not re.fullmatch(rf'\d{{2}}|{FINISH_TICKET}', fields['ticket']):
+        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits or {FINISH_TICKET}')
     for option in fields:
         privacy.check_text('held add', f'--{option}', fields[option])
     line = (f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {args.kind} · {fields["at"]}'
@@ -120,8 +122,14 @@ def run_close(args, environ):
 
 
 # the shape `run_add` writes, no ending; the kind is absent in an old line, and an `ask` reason ends the `fix:` text
-LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES + ("Medium",)))}) · .+? · '
+LINE = re.compile(rf'- (.+?) · (?:{"|".join(HELD_SEVERITIES)}) · .+? · '
                   rf'(?:(?:{"|".join(KINDS)}) · )?.+? — (.+) — fix: .+')
+
+
+def unanswered(body):
+    """Whether the line `body` ends `open:` or has no ending."""
+    ending = ENDING.search(body)
+    return ending is None or ending.group().startswith(OLD_OPEN)
 
 
 def open_findings(lines):
@@ -130,8 +138,8 @@ def open_findings(lines):
     line gives nothing."""
     found = []
     for body, _ in lines:
-        ending = ENDING.search(body)
-        if ending is None or ending.group().startswith(OLD_OPEN):
+        if unanswered(body):
+            ending = ENDING.search(body)
             text = body[:ending.start()] if ending else body
             match = LINE.fullmatch(text)
             if match:
@@ -146,8 +154,7 @@ def unanswered_numbers(lines):
     no ending: the lines `mr ready` refuses."""
     numbers = []
     for number, (body, _) in enumerate(lines, 1):
-        ending = ENDING.search(body)
-        if body.strip() and (ending is None or ending.group().startswith(OLD_OPEN)):
+        if body.strip() and unanswered(body):
             numbers.append(number)
     return numbers
 
@@ -165,6 +172,6 @@ def answered_findings(lines):
             match = LINE.fullmatch(text)
             if match:
                 found.append((match.group(1), match.group(2), answer))
-            else:
+            elif text.strip():
                 found.append((None, text.strip().removeprefix('- '), answer))
     return found

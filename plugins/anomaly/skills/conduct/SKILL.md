@@ -36,6 +36,7 @@ anomaly held close <unit> <n> --fixed <sha>
 anomaly held close <unit> <n> --dropped '<reason>'
 anomaly held close <unit> <n> --accepted '<reason>'
 anomaly held close <unit> <n> --later '<text>'
+anomaly held add <unit> --ticket finish --severity <severity> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind ask --ask '<reason>'
 anomaly mr cleanup --repo <main>
 anomaly preflight --repo <main>
 ```

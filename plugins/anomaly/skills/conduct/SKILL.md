@@ -34,7 +34,8 @@ anomaly mr verified <unit> <tip> --repo <wt>
 anomaly mr finish <unit> --open '<item>' --breaking '<item>'
 anomaly held close <unit> <n> --fixed <sha>
 anomaly held close <unit> <n> --dropped '<reason>'
-anomaly held close <unit> <n> --open '<reason>'
+anomaly held close <unit> <n> --accepted '<reason>'
+anomaly held close <unit> <n> --later '<text>'
 anomaly mr cleanup --repo <main>
 anomaly preflight --repo <main>
 ```

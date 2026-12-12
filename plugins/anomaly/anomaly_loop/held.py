@@ -1,6 +1,8 @@
 """`held add` and `held close`: the held findings of a work unit, one line each in `held.md` (written only by these
-commands). A review that holds a Low or Nit finding back adds a line; the finish ends each line with `fixed <sha>`,
-`dropped: <reason>` or `open: <reason>`. Both commands write nothing when a check fails."""
+commands). A review that holds a finding back adds a line with its kind, `fix` or `ask` (an `ask` line also carries
+its reason); the finish ends each line with `fixed <sha>`, `dropped: <reason>`, `accepted: <reason>` or
+`later: <text>`. An old line has no kind, and an old `open: <reason>` ending may be replaced once. Both commands write
+nothing when a check fails."""
 import re
 from pathlib import Path
 
@@ -9,7 +11,9 @@ from .files import RecordError
 
 HELD_FILE = 'held.md'
 SEVERITIES = ('Low', 'Nit')
-ENDING = re.compile(r' · (?:fixed .+|dropped: .+|open: .+)$')   # what `held close` appends to a line
+KINDS = ('fix', 'ask')
+ENDING = re.compile(r' · (?:fixed .+|dropped: .+|accepted: .+|later: .+|open: .+)$')   # what `held close` appends, and the old `open:`
+OLD_OPEN = ' · open: '
 
 
 def register(commands, common):
@@ -18,21 +22,24 @@ def register(commands, common):
     add = actions.add_parser('add', parents=[common],
                              help='append one held finding line to held.md, no line twice; prints the file path')
     add.add_argument('target', help='a work-unit folder (writes held.md in it)')
-    add.add_argument('--ticket', required=True, help='the ticket number the finding belongs to')
-    add.add_argument('--severity', required=True, help=' or '.join(SEVERITIES))
+    add.add_argument('--ticket', required=True, help='the ticket number the finding belongs to, or finish')
+    add.add_argument('--severity', required=True, help=' or '.join(SEVERITIES) + ', or Medium with --kind ask')
     add.add_argument('--lens', required=True, help='the review lens that raised the finding')
     add.add_argument('--at', required=True, metavar='PATH:LINE', help='where the finding is')
     add.add_argument('--problem', required=True, help='what is wrong, one line')
     add.add_argument('--fix', required=True, help='what would fix it, one line')
+    add.add_argument('--kind', required=True, help='fix (the finish fixer can do it alone) or ask (anything else)')
+    add.add_argument('--ask', metavar='REASON', help='why the owner must answer, one line; needed with --kind ask, refused with fix')
     add.set_defaults(handler=run_add)
     close = actions.add_parser('close', parents=[common],
-                               help='end the n-th line of held.md with fixed, dropped or open; prints the file path')
+                               help='end the n-th line of held.md with fixed, dropped, accepted or later; prints the file path')
     close.add_argument('target', help='a work-unit folder (holds held.md)')
     close.add_argument('number', type=int, help='the number of the line, counted from 1')
-    ending = close.add_mutually_exclusive_group(required=True)
+    ending = close.add_mutually_exclusive_group()   # not required here, so `--open` is reported as unknown first
     ending.add_argument('--fixed', metavar='SHA', help='the commit that fixed the finding')
     ending.add_argument('--dropped', metavar='REASON', help='why the finding is dropped, one line')
-    ending.add_argument('--open', metavar='REASON', help='why the finding stays open, one line')
+    ending.add_argument('--accepted', metavar='REASON', help='the owner\'s answer for accepting the finding, one line')
+    ending.add_argument('--later', metavar='TEXT', help='the ticket or owner, the date and what is left, one line')
     close.set_defaults(handler=run_close)
 
 
@@ -49,17 +56,26 @@ def require_folder(target, command):
 
 def run_add(args, environ):
     path = require_folder(args.target, 'held add')
-    if args.severity not in SEVERITIES:
-        raise RecordError(f'held add: --severity {args.severity} is refused; it is {" or ".join(SEVERITIES)}')
+    if args.kind not in KINDS:
+        raise RecordError(f'held add: --kind {args.kind} is refused; it is {" or ".join(KINDS)}')
+    if args.severity == 'Medium' and args.kind == 'fix':
+        raise RecordError('held add: --severity Medium is refused with --kind fix; a Medium is held only with --kind ask')
+    if args.severity not in SEVERITIES + ('Medium',):
+        raise RecordError(f'held add: --severity {args.severity} is refused; it is {" or ".join(SEVERITIES)}, '
+                          'or Medium with --kind ask')
+    if (args.kind == 'ask') != (args.ask is not None):
+        raise RecordError('held add: --ask is needed with --kind ask and refused with --kind fix')
     fields = {}
-    for option in ('ticket', 'lens', 'at', 'problem', 'fix'):
+    for option in ('ticket', 'lens', 'at', 'problem', 'fix') + (('ask',) if args.kind == 'ask' else ()):
         fields[option] = records.require_one_line(f'held add: --{option}', getattr(args, option))
-    if not re.fullmatch(r'\d{2}', fields['ticket']):
-        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits')
+    if not re.fullmatch(r'\d{2}|finish', fields['ticket']):
+        raise RecordError(f'held add: --ticket {fields["ticket"]} is refused; it is two digits or finish')
     for option in fields:
         privacy.check_text('held add', f'--{option}', fields[option])
-    line = (f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {fields["at"]} — {fields["problem"]}'
-            f' — fix: {fields["fix"]}')
+    line = (f'- {fields["ticket"]} · {args.severity} · {fields["lens"]} · {args.kind} · {fields["at"]}'
+            f' — {fields["problem"]} — fix: {fields["fix"]}')
+    if args.kind == 'ask':
+        line += f' — ask: {fields["ask"]}'
     found = ENDING.search(line)
     if found:
         raise RecordError(f'held add: the line ends in an ending ({found.group().strip()}), which only '
@@ -77,31 +93,35 @@ def run_add(args, environ):
 
 def run_close(args, environ):
     path = require_folder(args.target, 'held close')
-    if args.fixed is not None:
-        text = f' · fixed {records.require_one_line("held close: --fixed", args.fixed)}'
-        privacy.check_text('held close', '--fixed', args.fixed)
-    elif args.dropped is not None:
-        text = f' · dropped: {records.require_one_line("held close: --dropped", args.dropped)}'
-        privacy.check_text('held close', '--dropped', args.dropped)
-    else:
-        text = f' · open: {records.require_one_line("held close: --open", args.open)}'
-        privacy.check_text('held close', '--open', args.open)
+    text = None
+    for option, form in (('fixed', ' · fixed {}'), ('dropped', ' · dropped: {}'), ('accepted', ' · accepted: {}'),
+                         ('later', ' · later: {}')):
+        value = getattr(args, option)
+        if value is not None:
+            text = form.format(records.require_one_line(f'held close: --{option}', value))
+            privacy.check_text('held close', f'--{option}', value)
+    if text is None:
+        raise RecordError('held close: one of --fixed, --dropped, --accepted or --later is required')
     files.check_single_link(path, 'held close')
     present = ticket.split_lines(files.read_input(path, keep_bom=True)) if path.is_file() else []
     if not 1 <= args.number <= len(present):
         raise RecordError(f'held close: {HELD_FILE} has no line {args.number} ({len(present)} lines)')
     if not present[args.number - 1][0].strip():
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} is blank, not a held finding')
-    if ENDING.search(present[args.number - 1][0]):
+    found = ENDING.search(present[args.number - 1][0])
+    if found and not found.group().startswith(OLD_OPEN):
         raise RecordError(f'held close: line {args.number} of {HELD_FILE} already has an ending')
+    if found:
+        present[args.number - 1][0] = present[args.number - 1][0][:found.start()]
     present[args.number - 1][0] += text
     files.write_text_single_link(path, ticket.join_lines(present), 'held close')
     print(path)
     return 0
 
 
-# the shape `run_add` writes, no ending
-LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES))}) · .+? · .+? — (.+) — fix: .+')
+# the shape `run_add` writes, no ending; the kind is absent in an old line, and an `ask` reason ends the `fix:` text
+LINE = re.compile(rf'- (.+?) · (?:{"|".join(map(re.escape, SEVERITIES + ("Medium",)))}) · .+? · '
+                  rf'(?:(?:{"|".join(KINDS)}) · )?.+? — (.+) — fix: .+')
 
 
 def open_findings(lines):
@@ -111,7 +131,7 @@ def open_findings(lines):
     found = []
     for body, _ in lines:
         ending = ENDING.search(body)
-        if ending is None or ending.group().startswith(' · open: '):
+        if ending is None or ending.group().startswith(OLD_OPEN):
             text = body[:ending.start()] if ending else body
             match = LINE.fullmatch(text)
             if match:

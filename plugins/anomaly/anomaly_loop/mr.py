@@ -17,8 +17,8 @@ at a word so the title is under 70 characters.
 
 A work unit body has these sections, each left out when it has no facts: Why (the `Why:` line of the AC file, its
 first letter a capital), What changed (the title of each ticket that is `done`), Acceptance criteria (`n of m covered`
-by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Still open (their `Open:` items, then the `Open:` lines of finish.md, each
-marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
+by those tickets; an AC only `wontfix` tickets cover is withdrawn, named and not counted; an AC only a `ready-for-human` ticket with a `Proof:` line covers counts as covered and is named `by manual proof`; then the missing ids), Accepted by owner (the held.md lines that end `accepted:` or `later:`, as `- <problem> — <answer> (ticket <NN>)`, or `(finish)` for a line of ticket `finish`, then the `Open:` lines of finish.md that hold ` — accepted: ` or ` — later: `, each marked `(finish)`), Still open (their `Open:` items, then the other `Open:` lines of finish.md, each
+marked `(finish)`, then the held.md lines that end `open:` or have no ending, each marked `(held, ticket <NN>)`, `(held, finish)`, or `(held)` for a line of another shape), Breaking changes (the `- Breaking:` and `- D-n: Breaking:` lines of decisions.md, then the
 `Breaking:` lines of finish.md not already listed), Tested, How to review (the line `Review the commits one at a time, in order:`,
 then one `- <subject>` line per commit (merge or not) on the first-parent chain of the current branch that is not on the base,
 oldest first; the base is the local ref `origin/<base>` when it exists, no fetch; a base that names no commit is an
@@ -53,6 +53,9 @@ nothing leaves the machine; `ready` then writes a work unit's `Ready:` line alon
 line, and is an error for an ad-hoc ticket, as `show` is for both. Without an `MR:` line, `ready` and `show` say to
 run `mr put` first.
 
+For a work unit, `ready` refuses first (exit 2, nothing sent, no `Ready:` line) while held.md holds a non-blank line
+with no ending or an old `open:` ending; the message gives the count and the first such line number. `put` does not.
+
 When a call would reach the MR tool, `put` and `ready` refuse (exit 2, one error line that names `--confirmed`) while
 the `outward_confirm` user stop is `ask`, unless the call carries `--confirmed`, which ship passes after the user's yes
 (ADR-0056); at `auto` no flag is needed.
@@ -71,7 +74,8 @@ unit has an open `Proof: look wave <n>` line, and names each such ticket.
 
 `finish` appends one `Open: <item>` or `Breaking: <item>` line per item, in call order, to `<folder>/finish.md`
 and prints its path; a line the file already holds is not written again. Each item is one line and passes the privacy
-check before anything is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
+check before anything is written. An `--open` item must hold ` — accepted: ` or ` — later: ` followed by text, else
+nothing is written. An ad-hoc ticket and a `finish.md` that is a symlink or a hard link are refused.
 
 `cleanup` prints one line per unit: the target, or with no target each unit under `.anomaly/` whose MR file has a
 `Ready:` line. Only when the MR state (`view_mr`) is `merged` and the MR source branch is the branch of the
@@ -118,6 +122,7 @@ ATTRIBUTION = re.compile(r'\s*(?:co-authored-by:|generated with\b)', re.I)   # t
 BREAKING_LINE = re.compile(r'\s*[-*+]\s+(?:D-\d+:\s*)?Breaking:\s*(\S.*?)\s*$')   # `- Breaking: x` or `- D-n: Breaking: x`
 DECISION_TAIL = re.compile(r'\.?\s+(?:Why|Source):.*$')   # the Why and Source of a `- D-n:` line, not part of the fact
 NO_OPEN = re.compile(r'none\.?', re.I)
+FINISH_ANSWER = re.compile(r' — (?:accepted|later): \S')   # what an `Open:` item of finish.md holds once the owner answered
 WHY_KEY = 'Why'
 WHAT_TO_BUILD_KEY = 'What to build'
 HOW_TO_REVIEW_LINE = 'Review the commits one at a time, in order:'
@@ -244,6 +249,18 @@ def manual_proof(ac, tickets):
     return bool(covering) and all(parsed.status == TICKET_STATUS_HUMAN and any(parsed.proof_kinds) for parsed in covering)
 
 
+def where(ticket_value):
+    """The mark of a held line's ticket in the body: `finish` as it is, a ticket number as `ticket NN`."""
+    return ticket_value if ticket_value == 'finish' else f'ticket {ticket_value}'
+
+
+def read_held(folder, command):
+    """The (body, ending) lines of `<folder>/held.md`; none with no file; a linked file is refused."""
+    path = Path(folder) / held.HELD_FILE
+    files.check_single_link(path, command)
+    return ticket.split_lines(ticket.read_text(path, 'held file')) if path.is_file() else []
+
+
 def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     """(title, why, sections) of a work unit folder; sections is [(name, lines)] after the Why, in body order. The
     title type is the one of the current branch of `repo` (`branch_type`), as for an ad-hoc ticket. A `draft` shows
@@ -275,17 +292,20 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     finish_path = folder / FINISH_FILE
     files.check_single_link(finish_path, 'mr body')
     finish = ticket.split_lines(ticket.read_text(finish_path, 'finish file')) if finish_path.is_file() else []
-    held_path = folder / held.HELD_FILE
-    files.check_single_link(held_path, 'mr body')
-    held_lines = ticket.split_lines(ticket.read_text(held_path, 'held file')) if held_path.is_file() else []
+    held_lines = read_held(folder, 'mr body')
+    finish_open = facts(ticket.values_of(finish, FINISH_LABELS['--open']))
+    answered = [fact for fact in finish_open if FINISH_ANSWER.search(fact)]
     review = [] if draft else [f'- {fact}' for fact in facts(review_subjects(repo, resolution.layer.base.value))]
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
+        ('Accepted by owner', [f'- {fact} ({where(number)})' for number, problem, answer in held.answered_findings(held_lines)
+                               if (fact := plain(f'{problem} — {answer}'))]
+                              + [f'- {fact} (finish)' for fact in answered]),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged
                         if not NO_OPEN.fullmatch(parsed.open.strip()) and (fact := plain(parsed.open))]
-                       + [f'- {fact} (finish)' for fact in facts(ticket.values_of(finish, FINISH_LABELS['--open']))]
-                       + [f'- {fact} (held{f", ticket {number}" if number else ""})'
+                       + [f'- {fact} (finish)' for fact in finish_open if fact not in answered]
+                       + [f'- {fact} (held{f", {where(number)}" if number else ""})'
                           for number, problem in held.open_findings(held_lines) if (fact := plain(problem))]),
         ('Breaking changes', [f'- {fact}' for fact in [
             *breaking, *(fact for fact in facts(ticket.values_of(finish, FINISH_LABELS['--breaking']))
@@ -582,6 +602,11 @@ def gate_sha(state, label):
 
 def run_ready(args, environ):
     found = locate(args.target)
+    if found.unit:
+        unanswered = held.unanswered_numbers(read_held(args.target, 'mr ready'))
+        if unanswered:
+            raise RecordError(f'mr ready: {held.HELD_FILE} holds {len(unanswered)} held line(s) with no answer, the '
+                              f'first is line {unanswered[0]}; end each with held close before the MR is ready')
     repo = gitrepo.repo_for(args.repo)
     resolution = ports.resolve(paths.resolve_home(args.home, environ), repo)
     name, project = tool_and_project(repo, resolution)
@@ -729,6 +754,9 @@ def run_finish(args, environ):
     for option, item in args.items or []:   # every item is checked before anything is written
         item = records.require_one_line(f'mr finish: {option}', item)
         privacy.check_text('mr finish', option, item)
+        if option == '--open' and not FINISH_ANSWER.search(item):
+            raise RecordError(f'mr finish: --open {item} is refused; the item holds " — accepted: " or " — later: " '
+                              'followed by the answer')
         lines.append((option, item))
     if not lines:
         raise RecordError('mr finish: give at least one --open or --breaking item')

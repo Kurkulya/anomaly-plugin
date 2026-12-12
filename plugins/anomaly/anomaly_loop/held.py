@@ -139,3 +139,32 @@ def open_findings(lines):
             elif text.strip():
                 found.append((None, text.strip().removeprefix('- ')))
     return found
+
+
+def unanswered_numbers(lines):
+    """The numbers, counted from 1, of the non-blank lines of `lines` ((body, ending) pairs) that end `open:` or have
+    no ending: the lines `mr ready` refuses."""
+    numbers = []
+    for number, (body, _) in enumerate(lines, 1):
+        ending = ENDING.search(body)
+        if body.strip() and (ending is None or ending.group().startswith(OLD_OPEN)):
+            numbers.append(number)
+    return numbers
+
+
+def answered_findings(lines):
+    """(ticket, problem, answer) of each line of `lines` ((body, ending) pairs) that ends `accepted:` or `later:`,
+    the answer being the ending without its ` · `; a line of another shape gives (None, its body without the `- ` and
+    the ending, the answer), so no answered line is hidden."""
+    found = []
+    for body, _ in lines:
+        ending = ENDING.search(body)
+        answer = ending.group().removeprefix(' · ') if ending else ''
+        if answer.startswith(('accepted: ', 'later: ')):
+            text = body[:ending.start()]
+            match = LINE.fullmatch(text)
+            if match:
+                found.append((match.group(1), match.group(2), answer))
+            else:
+                found.append((None, text.strip().removeprefix('- '), answer))
+    return found

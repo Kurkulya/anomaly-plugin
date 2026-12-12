@@ -21,7 +21,7 @@ ADR-0091 moved Lows and Nits that need no decision to `held.md`, to be fixed onc
 - `held close` ends a line with `fixed <sha>`, `dropped: <reason>`, `accepted: <reason>` or `later: <ticket or owner, date> <what>`. The `open:` ending is gone; an old one counts as no ending and may be replaced once.
 - `mr ready` refuses while a held line has no ending. `mr put` does not. `mr finish --open` refuses an item with no `accepted:` or `later:` answer.
 - The MR body lists answered lines under "Accepted by owner", each with the answer. A line with no answer stays under "Still open".
-- `open_items` is a user stop, default `ask`. At `auto` conduct picks fix only for an item the fixer can do with no owner edit and no outside fact, else accept, and it writes `accepted: auto, not asked` with a log line. `finish_cap` at `auto` sends its remaining findings to this stop.
+- `open_items` is a user stop, default `ask`. At `auto` conduct picks fix only for an item the fixer can do with no owner edit and no outside fact, else accept, and it writes `accepted: auto, not asked` with a log line. `finish_cap` at `auto` sends its remaining Medium findings to this stop.
 
 ## Why
 

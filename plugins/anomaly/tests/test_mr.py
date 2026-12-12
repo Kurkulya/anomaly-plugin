@@ -1694,11 +1694,11 @@ class FinishTest(MrCase):
 
     def test_breaking_and_several_options_are_written_in_the_order_given(self):
         """AC-2."""
-        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open', '--breaking', BREAKING[1],
-                                     '--open', 'second open')
+        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open — accepted: ok',
+                                     '--breaking', BREAKING[1], '--open', 'second open — accepted: ok')
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open', f'Breaking: {BREAKING[1]}',
-                                        'Open: second open'])
+        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open — accepted: ok',
+                                        f'Breaking: {BREAKING[1]}', 'Open: second open — accepted: ok'])
 
     def test_a_call_with_no_option_is_refused_naming_both_options_and_writes_nothing(self):
         """AC-3."""

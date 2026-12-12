@@ -38,6 +38,7 @@ SECTIONS = ['why', 'what changed', 'acceptance criteria', 'still open', 'breakin
             'how to review']
 WHY = 'readers of the widget list stop seeing stale rows'
 OPEN_ITEM = 'flaky retry in alpha'
+ANSWERED = f'{OPEN_ITEM} — accepted: the owner lives with it'   # an item `mr finish --open` takes (D-31)
 BREAKING = ('callers of the widget list must pass the new flag', 'the old widget flag is removed')
 TITLES = {'01': 'Alpha adds the widget list', '02': 'Bravo renames the widget flag',
           '03': 'Charlie documents the widget'}
@@ -382,8 +383,8 @@ class BodyTest(UnitCase):
     def test_each_open_line_of_the_finish_file_is_a_finish_line_of_still_open_after_the_ticket_items(self):
         """AC-7."""
         folder = self.unit()
-        self.finish(folder, '--open', 'first finish leftover', '--breaking', 'unrelated change', '--open',
-                    'second finish leftover')
+        write_text(folder / 'finish.md', 'Open: first finish leftover\nBreaking: unrelated change\n'
+                                         'Open: second finish leftover\n')
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['still open'],
                          [f'- {OPEN_ITEM} (ticket 01)', '- first finish leftover (finish)',
@@ -419,18 +420,66 @@ class BodyTest(UnitCase):
         self.assertIn('- another odd line (held)', still_open, body)
         self.assertIn('- fits the shape (held, ticket 01)', still_open, body)
 
+    def test_an_accepted_or_later_held_line_of_another_shape_is_listed_raw_under_accepted_by_owner_with_the_held_mark(self):
+        """AC-24: a hand-edited held line that ends `accepted:` or `later:` is listed once as `- <line body> — <answer> (held)`, not under Still open."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            '- a hand written odd line · accepted: the owner agreed',
+            '- another odd line · later: me, 2026-12-20 redo it', '']))
+        _, body = self.body_of(folder)
+        found = sections(body)
+        self.assertEqual(found['accepted by owner'],
+                         ['- a hand written odd line — accepted: the owner agreed (held)',
+                          '- another odd line — later: me, 2026-12-20 redo it (held)'], body)
+        self.assertFalse([line for line in found.get('still open', []) if 'odd line' in line], body)
+
+    def test_answered_held_and_finish_lines_are_listed_under_accepted_by_owner_and_the_rest_under_still_open(self):
+        """AC-24, AC-25, AC-31, D-32: accepted and later lines (held, with a ticket number or `finish`; and finish.md)
+        go to `Accepted by owner`; fixed and dropped lines to neither; a line with no answer stays under Still open."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        head = '- {ticket} · Low · tests · src/a.py:{n} — {problem} — fix: tidy it'
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            head.format(ticket='01', n=1, problem='held accepted one') + ' · accepted: the owner agreed',
+            head.format(ticket='02', n=2, problem='held later one') + ' · later: me, 2026-12-20 redo it',
+            head.format(ticket='01', n=3, problem='held fixed one') + ' · fixed abc1234',
+            head.format(ticket='01', n=4, problem='held dropped one') + ' · dropped: not worth it',
+            head.format(ticket='finish', n=5, problem='finish accepted one') + ' · accepted: fine',
+            head.format(ticket='finish', n=6, problem='finish unanswered one'), '']))
+        write_text(folder / 'finish.md', 'Open: file accepted one — accepted: fine\n'
+                                         'Open: file later one — later: me, 2026-12-20 redo\n'
+                                         'Open: file unanswered one\n')
+        _, body = self.body_of(folder)
+        found = sections(body)
+        self.assertCountEqual(found['accepted by owner'], [
+            '- held accepted one — accepted: the owner agreed (ticket 01)',
+            '- held later one — later: me, 2026-12-20 redo it (ticket 02)',
+            '- finish accepted one — accepted: fine (finish)',
+            '- file accepted one — accepted: fine (finish)',
+            '- file later one — later: me, 2026-12-20 redo (finish)'], body)
+        self.assertCountEqual(found['still open'], ['- finish unanswered one (held, finish)',
+                                                    '- file unanswered one (finish)'], body)
+        self.assertNotIn('held fixed one', body)
+        self.assertNotIn('held dropped one', body)
+
+    def test_with_no_answered_line_the_accepted_by_owner_section_is_absent(self):
+        """AC-24."""
+        folder = self.unit()
+        write_text(folder / held.HELD_FILE, '- 01 · Low · tests · src/a.py:1 — held fixed one — fix: tidy it · fixed abc1234\n')
+        _, body = self.body_of(folder)
+        self.assertNotIn('accepted by owner', sections(body), body)
+
     def test_a_finish_open_item_alone_makes_the_still_open_section(self):
         """AC-7: every ticket says `Open: none`, so the finish item is the only line."""
         folder = self.unit(open_items=('none', 'none'), breaking=())
-        self.finish(folder, '--open', 'only finish leftover')
+        write_text(folder / 'finish.md', 'Open: only finish leftover\n')
         _, body = self.body_of(folder)
         self.assertEqual(sections(body).get('still open'), ['- only finish leftover (finish)'], body)
 
     def test_each_breaking_line_of_the_finish_file_is_a_line_of_breaking_changes_after_the_decision_items(self):
         """AC-8: the finish lines have no suffix; an `Open:` line of the file does not reach this section."""
         folder = self.unit()
-        self.finish(folder, '--breaking', 'first finish break', '--open', 'a finish leftover', '--breaking',
-                    'second finish break')
+        self.finish(folder, '--breaking', 'first finish break', '--open', 'a finish leftover — later: me, 2026-12-20 redo',
+                    '--breaking', 'second finish break')
         _, body = self.body_of(folder)
         self.assertEqual(sections(body)['breaking changes'],
                          [*(f'- {line}' for line in BREAKING), '- first finish break', '- second finish break'], body)
@@ -439,10 +488,11 @@ class BodyTest(UnitCase):
         """AC-9, AC-16: the full merge id, a 7-character id and `a|b` are written into a finish open and breaking item."""
         short = '1a2b3c4'
         folder = self.unit()
-        self.finish(folder, '--open', f'retry {self.merges[0]} and {short} fails', '--breaking', f'drops {short} for a|b')
+        self.finish(folder, '--open', f'retry {self.merges[0]} and {short} fails — accepted: ok',
+                    '--breaking', f'drops {short} for a|b')
         title, body = self.body_of(folder)
         found = sections(body)
-        self.assertIn(f'- retry {self.merges[0]} and {short} fails (finish)', found['still open'])
+        self.assertIn(f'- retry {self.merges[0]} and {short} fails — accepted: ok (finish)', found['accepted by owner'])
         self.assertIn(f'- drops {short} for a/b', found['breaking changes'])
         for text in (title, body):
             self.assertNotIn('|', text)
@@ -451,11 +501,11 @@ class BodyTest(UnitCase):
         """AC-5 and AC-7 (review Low): `mr finish` sees the item the body reader sees, whatever the label's markup."""
         folder = self.unit(open_items=('none', 'none'), breaking=())
         path = folder / 'finish.md'
-        write_text(path, '**Open:** hand item\n')
-        self.finish(folder, '--open', 'hand item')
-        self.assertEqual(path.read_text(encoding='utf-8'), '**Open:** hand item\n')
+        write_text(path, '**Open:** hand item — accepted: ok\n')
+        self.finish(folder, '--open', 'hand item — accepted: ok')
+        self.assertEqual(path.read_text(encoding='utf-8'), '**Open:** hand item — accepted: ok\n')
         _, body = self.body_of(folder)
-        self.assertEqual(sections(body).get('still open'), ['- hand item (finish)'], body)
+        self.assertEqual(sections(body).get('accepted by owner'), ['- hand item — accepted: ok (finish)'], body)
 
     def test_with_no_finish_file_still_open_and_breaking_changes_hold_only_the_ticket_and_decision_items(self):
         """AC-10: today's lines, exactly, and no `(finish)` anywhere."""
@@ -499,10 +549,11 @@ class BodyTest(UnitCase):
     def test_a_finish_file_with_a_second_hard_link_is_refused_by_finish_and_body_and_nothing_is_written(self):
         """Cumulative review: a hard link would let `mr finish` write, and `mr body` read, a file outside the unit."""
         folder = self.unit()
-        path = self.finish(folder, '--open', 'first finish leftover')
+        path = self.finish(folder, '--open', 'first finish leftover — accepted: ok')
         os.link(path, self.root / 'outside.md')
         before = path.read_bytes()
-        assert_cli_error(self, run_cli('mr', 'finish', str(folder), '--open', 'second item', '--home', str(self.home)),
+        assert_cli_error(self, run_cli('mr', 'finish', str(folder), '--open', 'second item — accepted: ok',
+                                       '--home', str(self.home)),
                          'finish.md is a hard link, refused')
         self.assertEqual(path.read_bytes(), before)
         assert_cli_error(self, self.run_body(folder), 'finish.md is a hard link, refused')
@@ -1634,21 +1685,32 @@ class FinishTest(MrCase):
     def test_open_creates_the_file_appends_the_open_line_and_prints_the_path(self):
         """AC-1."""
         self.assertFalse(self.finish_file.exists())
-        code, out, err = self.finish('--open', OPEN_ITEM)
+        code, out, err = self.finish('--open', ANSWERED)
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn(str(self.finish_file), out)
-        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
-        code, out, err = self.finish('--open', 'second item')
+        self.assertEqual(self.lines(), [f'Open: {ANSWERED}'])
+        code, out, err = self.finish('--open', 'second item — later: me, 2026-12-20 redo')
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: second item'])
+        self.assertEqual(self.lines(), [f'Open: {ANSWERED}', 'Open: second item — later: me, 2026-12-20 redo'])
+
+    def test_an_open_item_with_no_accepted_or_later_answer_is_refused_and_writes_nothing(self):
+        """AC-23, D-31: the answer is ` — accepted: ` or ` — later: ` followed by text; a bare dash or an empty
+        answer is no answer."""
+        for item in (OPEN_ITEM, f'{OPEN_ITEM} — fixed later', f'{OPEN_ITEM} — accepted: ', f'{OPEN_ITEM} — later:',
+                     f'{OPEN_ITEM} accepted: no dash'):
+            with self.subTest(item=item):
+                assert_cli_error(self, self.finish('--open', item), '--open')
+                self.assertFalse(self.finish_file.exists())
+        assert_cli_error(self, self.finish('--breaking', BREAKING[0], '--open', OPEN_ITEM), '--open')
+        self.assertFalse(self.finish_file.exists())
 
     def test_breaking_and_several_options_are_written_in_the_order_given(self):
         """AC-2."""
-        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open', '--breaking', BREAKING[1],
-                                     '--open', 'second open')
+        code, out, err = self.finish('--breaking', BREAKING[0], '--open', 'first open — accepted: ok',
+                                     '--breaking', BREAKING[1], '--open', 'second open — accepted: ok')
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open', f'Breaking: {BREAKING[1]}',
-                                        'Open: second open'])
+        self.assertEqual(self.lines(), [f'Breaking: {BREAKING[0]}', 'Open: first open — accepted: ok',
+                                        f'Breaking: {BREAKING[1]}', 'Open: second open — accepted: ok'])
 
     def test_a_call_with_no_option_is_refused_naming_both_options_and_writes_nothing(self):
         """AC-3."""
@@ -1663,41 +1725,42 @@ class FinishTest(MrCase):
             with self.subTest(option=option, item=item):
                 assert_cli_error(self, self.finish(option, item), option)
                 self.assertFalse(self.finish_file.exists())
-                assert_cli_error(self, self.finish('--open', OPEN_ITEM, option, item), option)
+                assert_cli_error(self, self.finish('--open', ANSWERED, option, item), option)
                 self.assertFalse(self.finish_file.exists())
 
     def test_a_refused_call_leaves_the_lines_already_in_the_file_as_they_were(self):
         """AC-4."""
-        self.assertEqual(self.finish('--open', OPEN_ITEM)[0], 0)
+        self.assertEqual(self.finish('--open', ANSWERED)[0], 0)
         before = self.finish_file.read_bytes()
         assert_cli_error(self, self.finish('--breaking', BREAKING[0], '--open', PRIVACY_PROBLEMS[0]), '--open')
         self.assertEqual(self.finish_file.read_bytes(), before)
 
     def test_a_line_already_in_the_file_or_given_earlier_in_the_call_is_not_written_again(self):
         """AC-5."""
-        write_text(self.finish_file, f'Open: {OPEN_ITEM}\n')
-        code, out, err = self.finish('--open', OPEN_ITEM)
+        new = 'new item — accepted: ok'
+        write_text(self.finish_file, f'Open: {ANSWERED}\n')
+        code, out, err = self.finish('--open', ANSWERED)
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}'])
-        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0], '--open', 'new item',
-                                     '--breaking', BREAKING[0], '--open', OPEN_ITEM)
+        self.assertEqual(self.lines(), [f'Open: {ANSWERED}'])
+        code, out, err = self.finish('--open', new, '--breaking', BREAKING[0], '--open', new,
+                                     '--breaking', BREAKING[0], '--open', ANSWERED)
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.lines(), [f'Open: {OPEN_ITEM}', 'Open: new item', f'Breaking: {BREAKING[0]}'])
+        self.assertEqual(self.lines(), [f'Open: {ANSWERED}', f'Open: {new}', f'Breaking: {BREAKING[0]}'])
 
     def test_a_crlf_file_keeps_crlf_throughout_and_the_new_lines_end_with_crlf(self):
         """D-8 (the `log add` line-ending rule): a CRLF file stays CRLF."""
         self.finish_file.write_bytes(b'Open: old item\r\n')
-        code, out, err = self.finish('--open', 'new item', '--breaking', BREAKING[0])
+        code, out, err = self.finish('--open', 'new item — accepted: ok', '--breaking', BREAKING[0])
         self.assertEqual((code, err), (0, ''), out)
         self.assertEqual(self.finish_file.read_bytes(),
-                         f'Open: old item\r\nOpen: new item\r\nBreaking: {BREAKING[0]}\r\n'.encode())
+                         f'Open: old item\r\nOpen: new item — accepted: ok\r\nBreaking: {BREAKING[0]}\r\n'.encode('utf-8'))
 
     def test_a_file_without_a_final_newline_gets_one_before_the_new_line_and_ends_with_one(self):
         """D-8 (the `log add` line-ending rule): the old last line is not joined to the new one."""
         self.finish_file.write_bytes(b'Open: old item')
-        code, out, err = self.finish('--open', 'new item')
+        code, out, err = self.finish('--open', 'new item — accepted: ok')
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\nOpen: new item\n')
+        self.assertEqual(self.finish_file.read_bytes(), 'Open: old item\nOpen: new item — accepted: ok\n'.encode('utf-8'))
 
     def test_an_ad_hoc_ticket_and_a_missing_folder_are_refused_with_an_error(self):
         """AC-6."""
@@ -1705,10 +1768,10 @@ class FinishTest(MrCase):
                                  '--repo', str(self.repo.root), '--home', str(self.home))
         self.assertEqual((code, err), (0, ''))
         ticket = Path(out.strip())
-        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=ticket), str(ticket))
+        assert_cli_error(self, self.finish('--open', ANSWERED, target=ticket), str(ticket))
         self.assertEqual(list(ticket.parent.glob('*finish*')), [])
         missing = self.root / 'missing'
-        assert_cli_error(self, self.finish('--open', OPEN_ITEM, target=missing), str(missing))
+        assert_cli_error(self, self.finish('--open', ANSWERED, target=missing), str(missing))
         self.assertFalse(missing.exists())
 
     def test_a_finish_file_that_is_a_symbolic_link_is_refused_and_its_target_is_left_alone(self):
@@ -1719,7 +1782,7 @@ class FinishTest(MrCase):
             os.symlink(outside, self.finish_file)
         except (OSError, NotImplementedError) as error:
             self.skipTest(f'cannot make a symlink here: {error}')
-        assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md')
+        assert_cli_error(self, self.finish('--open', ANSWERED), 'finish.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), 'Open: elsewhere\n')
 
     def test_a_link_made_after_the_check_is_refused_at_the_append_with_the_finish_errors_and_writes_nothing(self):
@@ -1730,9 +1793,9 @@ class FinishTest(MrCase):
         write_text(other, 'other\n')
         with mock.patch.object(mr.files, 'check_single_link'):
             with mock.patch.object(mr.files.os, 'fstat', return_value=os.stat(other)):
-                assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md is a symlink, refused')
+                assert_cli_error(self, self.finish('--open', ANSWERED), 'finish.md is a symlink, refused')
             os.link(self.finish_file, self.root / 'second.md')
-            assert_cli_error(self, self.finish('--open', OPEN_ITEM), 'finish.md is a hard link, refused')
+            assert_cli_error(self, self.finish('--open', ANSWERED), 'finish.md is a hard link, refused')
         self.assertEqual(self.finish_file.read_bytes(), b'Open: old item\n')
 
 

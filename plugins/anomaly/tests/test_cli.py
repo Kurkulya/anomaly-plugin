@@ -584,6 +584,13 @@ class SkillFileTest(unittest.TestCase):
         self.assertTrue(any('explore.md' in s and 'walkthrough' in s and re.search(r'(?i)\b(?:no|without|not|otherwise|absent|missing)\b', s) for s in sentences),
                         'no rule runs the walkthrough when there is no explore.md')
 
+    def test_the_ui_doc_lists_each_difference_of_a_met_look_ac_from_its_reference_on_its_own_line(self):
+        """p1-19 ticket 03, AC-7, D-4: a met `look` AC lists each difference from its reference on its own line."""
+        _, look, _, _ = constants.PROOF_KINDS
+        assert_one_sentence(self, rule_sentences(self.BUILD_UI_DOC.read_text(encoding='utf-8')),
+                            [r'\bmet\b', rf'\b{look}\b', r'(?i)\bdifference', r'(?i)\breference\b', r'(?i)\bown line\b'],
+                            'no UI-CHECK.md rule lists each difference of a met look AC from its reference on its own line')
+
     def test_the_ui_doc_writes_its_report_to_proof_nn_look_md_and_build_states_the_exception_to_cli_only_anomaly_edits(self):
         """Workflow-routes ticket 06, AC-23 and its Amended lines (2026-10-23): the report (met or not met per look AC, with the
         screenshot names) is written to `.anomaly/<unit>/proof/<NN>-look.md`; one sentence of build's docs states that write as
@@ -2897,21 +2904,55 @@ class FreshFixerRoutingTest(unittest.TestCase):
         exceptions = [s for s in self.review_sentences() if re.search(r'(?i)\b(?:except|unless)\b', s) and re.search(r'delta-rounds', s) and re.search(r'Open:', s)]
         self.assertEqual(exceptions, [], 'a Review sentence still leaves a delta-round Low or Nit open')
 
-    def test_with_lows_at_finish_a_fix_round_holds_only_blocker_high_and_medium_and_each_no_decision_low_or_nit_is_held_add(self):
-        """review-economy ticket 04, AC-9, D-3: the input `lows: at finish` limits a fix round and records each Low or Nit with `held add`, a delta round's included."""
+    def test_with_lows_at_finish_a_fix_round_holds_only_blocker_high_and_medium_and_each_low_or_nit_is_held_add_as_kind_fix_or_ask(self):
+        """p1-19 ticket 03, AC-4, D-10: under `lows: at finish` a fix round holds only Blocker, High and Medium; each Low or Nit,
+        a delta round's included, is recorded with `held add`, kind fix when the finish fixer can do it alone, else kind ask."""
         assert_one_sentence(self, self.review_sentences(),
-                            [r'(?i)lows: at finish', r'\bBlocker\b', r'\bHigh\b', r'\bMedium\b', r'\bLow\b', r'\bNit\b', r'(?i)no decision',
-                             r'held add', r'(?i)delta round'],
-                            'no Review sentence holds only Blocker, High and Medium under lows: at finish and records each no-decision Low or Nit with held add, delta round ones included')
+                            [r'(?i)lows: at finish', r'\bBlocker\b', r'\bHigh\b', r'\bMedium\b', r'\bLow\b', r'\bNit\b',
+                             r'held add', r'(?i)delta round', r'(?i)\bkind\b[^.;]{0,15}\bfix\b', r'(?i)\bkind\b[^.;]{0,15}\bask\b',
+                             r'(?i)finish fixer', r'(?i)\balone\b'],
+                            'no Review sentence records each Low or Nit with held add, kind fix when the finish fixer can do it alone, else kind ask, under lows: at finish')
 
-    def test_with_lows_at_finish_a_decision_low_or_nit_is_asked_at_the_ticket_and_open_never_holds_a_held_finding(self):
-        """review-economy ticket 04, AC-10, D-5, D-23."""
-        assert_one_sentence(self, self.review_sentences(),
-                            [r'(?i)lows: at finish', r'\bLow or Nit\b', r'(?i)needs a decision', r'(?i)\basked\b', r'(?i)at the ticket'],
-                            'no Review sentence asks a decision Low or Nit at the ticket under lows: at finish')
-        assert_one_sentence(self, self.review_sentences(),
-                            [r'--open', r'(?i)\bnever\b', r'(?i)held finding'],
-                            'no Review sentence says --open never holds a held finding')
+    def test_with_lows_at_finish_no_low_nit_or_decision_medium_is_asked_at_the_ticket_a_decision_medium_is_held_ask_and_unverified_stays_in_problem(self):
+        """p1-19 ticket 03, AC-4, D-11, D-12: none is asked at the ticket; a Medium whose fix needs a decision is held as kind ask;
+        a finding marked `unverified` keeps that word in `--problem`. D-2: a Medium with a clear fix is still fixed."""
+        sentences = self.review_sentences()
+        assert_one_sentence(self, sentences,
+                            [r'(?i)lows: at finish', r'(?i)\b(?:none|no)\b', r'(?i)\bask(?:ed)?\b', r'(?i)at the ticket'],
+                            'no Review sentence says that under lows: at finish none is asked at the ticket')
+        self.assertEqual([s for s in sentences if re.search(r'(?i)needs a decision is asked at the ticket', s)], [],
+                         'a Review sentence still asks a decision Low or Nit at the ticket')
+        assert_one_sentence(self, sentences,
+                            [r'\bMedium\b', r'(?i)fix needs a decision', r'(?i)\bkind\b[^.;]{0,15}\bask\b', r'held add'],
+                            'no Review sentence holds a Medium whose fix needs a decision as kind ask')
+        assert_one_sentence(self, sentences,
+                            [r'(?i)\bunverified\b', r'--problem'],
+                            'no Review sentence keeps the unverified mark in --problem')
+
+    def test_with_lows_at_finish_build_holds_a_flake_as_ask_verify_low_and_the_ticket_open_is_none(self):
+        """p1-19 ticket 03, AC-5, D-19: the Verify step records a flake with `held add` (kind ask, lens verify, severity Low) and
+        no longer sends it to `--open`; Close step 3 passes `--open` as `none`."""
+        text = (self.BUILD.read_text(encoding='utf-8')).replace('`', '')
+        verify = text.split('\n**Verify**', 1)[1].split('\n**', 1)[0]
+        assert_one_sentence(self, rule_sentences(verify),
+                            [r'(?i)lows: at finish', r'(?i)\bflake\b', r'held add', r'(?i)\bkind\b[^.;]{0,15}\bask\b',
+                             r'(?i)\blens\b[^.;]{0,15}\bverify\b', r'\bLow\b'],
+                            'no Verify sentence holds a flake with held add, kind ask, lens verify, severity Low, under lows: at finish')
+        self.assertEqual([s for s in rule_sentences(verify) if re.search(r'(?i)\bflake\b[^.;]{0,30}--open', s)], [],
+                         'a Verify sentence still sends a flake to --open')
+        close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence(self, rule_sentences(close),
+                            [r'(?i)lows: at finish', r'--open', r'\bnone\b'],
+                            'no Close sentence says --open is none under lows: at finish')
+
+    def test_with_lows_at_finish_build_holds_each_difference_of_its_own_look_report_as_fix_look_low(self):
+        """p1-19 ticket 03, AC-8 (build half), D-4, D-30: each difference line of a ticket's own look report is recorded with
+        `held add`, kind fix, lens look, severity Low."""
+        text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
+        assert_one_sentence(self, rule_sentences(text),
+                            [r'(?i)lows: at finish', r'(?i)\blook report\b', r'(?i)\bdifference\b', r'held add',
+                             r'(?i)\bkind\b[^.;]{0,15}\bfix\b', r'(?i)\blens\b[^.;]{0,15}\blook\b', r'\bLow\b'],
+                            'no build SKILL.md sentence holds each look difference with held add, kind fix, lens look, severity Low, under lows: at finish')
 
     def test_the_fix_of_a_delta_rounds_lows_and_nits_gets_no_delta_round_and_a_new_reviewed_head(self):
         """ADR-0066: the loop stop lives in build's Review step: that fix runs the touched tests, writes Reviewed: again, no delta round."""
@@ -3059,10 +3100,11 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no delta-rounds sentence keeps Open: for decisions, items kept open on purpose and any other new Medium')
 
     def test_with_lows_at_finish_a_delta_round_low_or_nit_needing_no_decision_is_held_and_not_fixed(self):
-        """review-economy ticket 04, AC-11: without the input it is fixed as today (the test above)."""
+        """review-economy ticket 04, AC-11: without the input it is fixed as today (the test above). p1-19 ticket 03, AC-4: the
+        record is `held add`, not a bare "held finding"."""
         self.one(self.sentences('skills/review/delta-rounds.md'),
-                 [r'lows: at finish', r'new Low or Nit', r'needs no decision', r'held finding', r'not fixed'],
-                 'no delta-rounds sentence records a new Low or Nit as a held finding, not fixed, under lows: at finish')
+                 [r'lows: at finish', r'new Low or Nit', r'needs no decision', r'held add', r'not fixed'],
+                 'no delta-rounds sentence records a new Low or Nit with held add, not fixed, under lows: at finish')
 
     def test_conduct_passes_lows_at_finish_for_a_unit_of_more_than_one_ticket_never_a_one_ticket_unit_and_the_runner_passes_it_to_build(self):
         """review-economy ticket 04, AC-31 and its Amended line: each place that names `full verify: at finish` also names `lows: at finish`."""

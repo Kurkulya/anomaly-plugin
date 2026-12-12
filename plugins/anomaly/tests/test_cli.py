@@ -3218,7 +3218,8 @@ class RuleSentencePinsTest(unittest.TestCase):
         with self.subTest(rule='Amended: step 19 ends with the second question, then mr finish --breaking, then mr reviewed and mr verified'):
             assert_one_sentence_of_text(self, step_19,
                                         [r'second question, then mr finish\b.{0,120}--breaking for each break', r'no approved break: no mr finish call', r'then mr reviewed, mr verified',
-                                         r'answered fix', r'<key>-fixes', r'touched tests', r'full verify runs again on the new tip'],
+                                         r'answered fix in the second question is fixed by the finish fixer on <key>-fixes', r'merged as in step 18 with the touched tests',
+                                         r'full verify runs again on the new tip before mr reviewed and mr verified'],
                                         'FINISH.md step 19: no one sentence orders the second question, then mr finish, then mr reviewed and mr verified, and fixes an answered fix on <key>-fixes with the touched tests and a full verify again')
         with self.subTest(rule='AC-16 Amended, D-42: a look difference is fixed first with the touched tests, the look check runs once more, only one still there is held kind ask and asked'):
             assert_one_sentence_of_text(self, step_19,

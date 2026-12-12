@@ -55,6 +55,50 @@ class OutwardConfirmTest(PutSetup, MrCase):
         self.assert_no_tool_call()
 
 
+class HeldGateTest(PutSetup, MrCase):
+    """D-13: `ready` refuses while `held.md` holds a line with no ending or an old `open:` ending; `put` does not."""
+    ADAPTER = 'gh'
+    HEAD = '- 01 · Low · tests · src/a.py:{n} — held problem {n} — fix: tidy it'
+
+    def held(self, folder, *endings):
+        """Write held.md with one line per ending (None is no ending); line numbers count from 1."""
+        write_text(folder / 'held.md', ''.join(
+            self.HEAD.format(n=number) + (ending or '') + '\n' for number, ending in enumerate(endings, 1)))
+
+    def test_ready_refuses_an_unanswered_held_line_naming_the_count_and_the_first_line_and_sends_nothing(self):
+        """AC-21: a blank line is no held line; the count is 2 and the first such line is line 5."""
+        folder = self.unit(link=self.link)
+        self.held(folder, ' · fixed abc1234', ' · accepted: fine', ' · dropped: gone')
+        with open(folder / 'held.md', 'a', encoding='utf-8', newline='\n') as handle:
+            handle.write('\n' + self.HEAD.format(n=5) + '\n' + self.HEAD.format(n=6) + ' · open: later\n')
+        code, out, err = self.run_mr('ready', folder)
+        self.assertEqual(code, 2, (out, err))
+        message = err.replace(str(folder), '')
+        self.assertIn('held.md', message)
+        self.assertIn('2', message)
+        self.assertIn('5', message)
+        self.assertEqual(self.calls('ready'), [])
+        self.assert_no_tool_call()
+
+    def test_ready_behaves_as_today_with_no_held_file_or_with_every_line_ended(self):
+        """AC-21."""
+        folder = self.unit(link=self.link)
+        self.assertFalse((folder / 'held.md').exists())
+        self.assertEqual(self.run_mr('ready', folder)[0], 0)
+        self.held(folder, ' · fixed abc1234', ' · dropped: gone', ' · accepted: fine', ' · later: me, 2026-12-20 redo')
+        code, out, err = self.run_mr('ready', folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertEqual(len(self.calls('ready')), 2)
+
+    def test_put_is_not_refused_because_of_a_held_line_with_no_ending(self):
+        """AC-22."""
+        folder = self.unit(link=self.link)
+        self.held(folder, None)
+        code, out, err = self.run_mr('put', folder)
+        self.assertEqual(code, 0, (out, err))
+        self.assertEqual(len(self.calls('update')), 1)
+
+
 class WhatToRunFirstTest(PutSetup, MrCase):
     ADAPTER = 'gh'
 

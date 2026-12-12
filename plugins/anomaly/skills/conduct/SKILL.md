@@ -73,8 +73,8 @@ anomaly preflight --repo <main>
 
 ## Chip mode
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), emit a chip (`spawn_task`) with the text, and give the chip the name (the text after `session name: `) as its title; on plain CLI, print it as plain text with no chip. Detach the started session as boundaries.md says. Never run `/clear`.
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), emit a chip (`spawn_task`) with the text, and give the chip the name (the text after `session name: `) as its title; on plain CLI, print it as plain text with no chip. Detach the started session as boundaries.md says. After the detach, `log add` writes `detached <session id>`, or `detach refused: <reason>`. Never run `/clear`.
 
 ## Finish: `frontier` says the unit is finished
 
-Steps 17-20, the finish: read [FINISH.md](FINISH.md) when `conduct next` says `finish`, or step 2 sends you here.
+Steps 17-20, the finish: read [FINISH.md](FINISH.md) when `conduct next` says `finish`, or step 2 sends you here. An item meant for the finish is recorded with `held add`, never as a note in `log.md`.

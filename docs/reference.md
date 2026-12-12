@@ -475,7 +475,8 @@ user_stops:
 | `amend_facts` | `auto` | the yes for an Amended line that only fixes facts |
 | `high_cap` | `ask` | build's stop after 2 fix rounds that still leave a Blocker or High open: one more round, or a simpler design |
 | `outward_confirm` | `ask` | the stop before an outward step ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)): before the first push of a unit, conduct and ship show the branch and the commit subjects and wait for a yes (later pushes of the unit do not stop; the light path pushes twice, draft then ready, and only the first push stops, see [ship's SKILL.md](../plugins/anomaly/skills/ship/SKILL.md)); before `mr put` and before `mr ready`, ship shows the exact MR title and body and waits for a yes; at `auto` none of these stops happens |
-| `finish_cap` | `ask` | the cap of the finish loop; at `auto` each remaining finding that is not a `held.md` line goes to `mr finish --open` and the log line is `auto: finish_cap → left open` (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
+| `finish_cap` | `ask` | the cap of the finish loop; at `auto` the remaining Medium findings go to the `open_items` stop and the log line is `auto: finish_cap → left open`; a remaining Blocker or High stops the run (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
+| `open_items` | `ask` | the owner's answer for each held line of kind `ask` at the finish: one batch question (fix, accept, later or drop, with conduct's pick); at `auto` no question is asked, conduct takes its own pick for each item and closes an item it does not fix with `accepted: auto, not asked` (rules: [FINISH.md](../plugins/anomaly/skills/conduct/FINISH.md) step 18) |
 
 A name left out keeps its core default. An override value wins over the profile's for that name
 only, and `none` there puts the name back on its core default (see the override file). Any other
@@ -2126,11 +2127,14 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
     merged ticket's `Covers:` names (`check.uncovered_acs`, the rule `frontier` uses); the missing ids
     follow as `missing: AC-4`. An AC that only `wontfix` tickets cover is withdrawn: it is left out of
     `n of m` and named as `withdrawn with wontfix tickets: AC-5`. An AC that only `ready-for-human` tickets with a `Proof:` line cover counts as covered and is named `by manual proof: AC-23`, before the missing ids.
-  - Still open: the `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
-    number; `ticket open` keeps that text current after a fix branch. Then each `Open:` line of
-    `finish.md` (written by `mr finish`), marked `(finish)`. Then each line of `held.md` (written by
-    `held add` and `held close`) that ends ` · open: <reason>` or has no ending, as
-    `- <problem> (held, ticket <NN>)`; a line of another shape is listed as `- <line body> (held)`; a line that ends `fixed` or `dropped` is not listed.
+  - Accepted by owner: each line of `held.md` (written by `held add` and `held close`) that ends
+    ` · accepted: <reason>` or ` · later: <ticket or owner, date> <what>`, as
+    `- <problem> — <answer> (ticket <NN>)`, or `(finish)` for ticket `finish`, `(held)` for a line of another shape. Then each `Open:` line of `finish.md` (written by `mr finish`)
+    that holds ` — accepted: ` or ` — later: `, marked `(finish)`. A unit with no such line prints no section.
+  - Still open: what has no answer. The `Open:` text of each merged ticket's `Result:` line, except `none`, with the ticket
+    number; `ticket open` keeps that text current after a fix branch. Then each other `Open:` line of
+    `finish.md`, marked `(finish)`. Then each line of `held.md` with no ending, as
+    `- <problem> (held, ticket <NN>)`; a line of another shape is listed as `- <line body> (held)`; a line that ends `fixed`, `dropped`, `accepted` or `later` is not listed.
   - Breaking changes: the `- Breaking:` lines of `decisions.md` and the numbered form
     `- D-n: Breaking: ...` (see `plugins/anomaly/docs/formats.md`); for the numbered form the fact stops before its
     `Why:` or `Source:`. Then each `Breaking:` line of `finish.md` that `decisions.md` does not already list.
@@ -2169,7 +2173,7 @@ anomaly mr body <work unit folder | ad-hoc ticket> [--draft] [--docs-gate '<text
 The **MR** of a work unit (a pull request on GitHub) is opened and kept by the CLI, so no skill writes a
 tool call by hand. `mr put`, `ready` and `show` work on the MR; `mr reviewed` and `mr verified` record
 the gate lines; `mr finish` appends the finish results to `finish.md` in the work unit folder, one
-`Open:` or `Breaking:` line per item, no line twice (shape: `plugins/anomaly/docs/formats.md`); a
+`Open:` or `Breaking:` line per item, no line twice, and refuses an `--open` item that lacks ` — accepted: ` or ` — later: ` with the answer (shape: `plugins/anomaly/docs/formats.md`); a
 `finish.md` that is a symlink or a hard link is refused.
 
 ```
@@ -2218,6 +2222,7 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   default `put` (print only) and the `ready` that writes the `Ready:` line alone call no tool, so the flag
   does not apply to them ([ADR-0056](adr/0056-outward-steps-stop-for-the-user-by-default.md)).
 - **ready, show.** Act on the MR of the `MR:` line; without one they say to run `mr put` first. `ready`
+  first refuses, before any call, a work unit whose `held.md` holds a line with no ending, naming the first one: end each with `held close`; it
   takes the draft state off; for a work unit it then writes the `Ready:` line (see The MR file), and a
   failed call writes nothing. `show` prints the link, then `state: open|closed|merged|locked` (`locked`
   is glab's), with `, draft` when it is a draft, then `mergeable: mergeable|conflicting|unknown`: only a merge
@@ -2708,14 +2713,14 @@ instead of `command verify` and records `Green:` with `build verify --green`; a 
 the light path run the full verify and record `Verified:`
 ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).
 With the input line `lows: at finish` (which `conduct` passes for a unit with more than one ticket), build records each Low or Nit
-that needs no decision with `held add` instead of fixing it ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)).
+and each decision item with `held add`, kind `fix` or `ask`, instead of fixing or asking; a ticket's `Open:` stays `none` ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md)).
 
 ```
-anomaly held add   <work unit folder> --ticket <NN> --severity <Low|Nit> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>'
-anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | --open <reason>)
+anomaly held add   <work unit folder> --ticket <NN|finish> --severity <Low|Nit|Medium> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind <fix|ask> [--ask '<reason>']
+anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | --accepted <reason> | --later '<ticket or owner, date> <what>')
 ```
 
-`held add` appends one line to the unit's `held.md` and refuses a line twice; `held close` ends the n-th
+`held add` appends one line to the unit's `held.md` and refuses a line twice; `--ask` is needed with `--kind ask` and refused with `fix`, and `Medium` goes only with `ask`; `held close` ends the n-th
 line, and refuses a line that already has an ending. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 

@@ -64,9 +64,9 @@ Customers retype the same bread order each week and want one tap to repeat it.
 
 2 of 3 covered; missing: AC-3
 
-## Still open
+## Accepted by owner
 
-- the cart total is not updated (ticket 01)
+- the cart total is not updated — accepted: next release (ticket 01)
 
 ## Tested
 

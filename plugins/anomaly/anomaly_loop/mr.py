@@ -299,7 +299,7 @@ def unit_parts(folder, repo, resolution, key_line, docs_gate, draft):
     sections = [
         ('What changed', [f'- {fact}' for fact in facts(parsed.title for _, parsed in merged)]),
         ('Acceptance criteria', criteria),
-        ('Accepted by owner', [f'- {fact} ({where(number)})' for number, problem, answer in held.answered_findings(held_lines)
+        ('Accepted by owner', [f'- {fact} ({where(number) if number else "held"})' for number, problem, answer in held.answered_findings(held_lines)
                                if (fact := plain(f'{problem} — {answer}'))]
                               + [f'- {fact} (finish)' for fact in answered]),
         ('Still open', [f'- {fact} (ticket {path.name[:2]})' for path, parsed in merged

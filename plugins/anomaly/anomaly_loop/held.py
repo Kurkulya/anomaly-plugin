@@ -154,13 +154,17 @@ def unanswered_numbers(lines):
 
 def answered_findings(lines):
     """(ticket, problem, answer) of each line of `lines` ((body, ending) pairs) that ends `accepted:` or `later:`,
-    the answer being the ending without its ` · `; a line of another shape gives nothing."""
+    the answer being the ending without its ` · `; a line of another shape gives (None, its body without the `- ` and
+    the ending, the answer), so no answered line is hidden."""
     found = []
     for body, _ in lines:
         ending = ENDING.search(body)
         answer = ending.group().removeprefix(' · ') if ending else ''
         if answer.startswith(('accepted: ', 'later: ')):
-            match = LINE.fullmatch(body[:ending.start()])
+            text = body[:ending.start()]
+            match = LINE.fullmatch(text)
             if match:
                 found.append((match.group(1), match.group(2), answer))
+            else:
+                found.append((None, text.strip().removeprefix('- '), answer))
     return found

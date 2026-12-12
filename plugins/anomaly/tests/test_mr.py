@@ -420,6 +420,19 @@ class BodyTest(UnitCase):
         self.assertIn('- another odd line (held)', still_open, body)
         self.assertIn('- fits the shape (held, ticket 01)', still_open, body)
 
+    def test_an_accepted_or_later_held_line_of_another_shape_is_listed_raw_under_accepted_by_owner_with_the_held_mark(self):
+        """AC-24: a hand-edited held line that ends `accepted:` or `later:` is listed once as `- <line body> — <answer> (held)`, not under Still open."""
+        folder = self.unit(open_items=('none', 'none'), breaking=())
+        write_text(folder / held.HELD_FILE, '\n'.join([
+            '- a hand written odd line · accepted: the owner agreed',
+            '- another odd line · later: me, 2026-12-20 redo it', '']))
+        _, body = self.body_of(folder)
+        found = sections(body)
+        self.assertEqual(found['accepted by owner'],
+                         ['- a hand written odd line — accepted: the owner agreed (held)',
+                          '- another odd line — later: me, 2026-12-20 redo it (held)'], body)
+        self.assertFalse([line for line in found.get('still open', []) if 'odd line' in line], body)
+
     def test_answered_held_and_finish_lines_are_listed_under_accepted_by_owner_and_the_rest_under_still_open(self):
         """AC-24, AC-25, AC-31, D-32: accepted and later lines (held, with a ticket number or `finish`; and finish.md)
         go to `Accepted by owner`; fixed and dropped lines to neither; a line with no answer stays under Still open."""

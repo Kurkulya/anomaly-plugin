@@ -3158,6 +3158,83 @@ class RuleSentencePinsTest(unittest.TestCase):
                          [['<unit>', '<n>', '--fixed'], ['<unit>', '<n>', '--dropped'], ['<unit>', '<n>', '--accepted'],
                           ['<unit>', '<n>', '--later']], lines)
 
+    def finish_step(self, opening):
+        """The one numbered-step block of FINISH.md that opens with `opening` (a regex), backticks removed."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'FINISH.md').read_text(encoding='utf-8').replace('`', '')
+        return next((block for block in rule_sentences(text) if re.match(opening, block, re.IGNORECASE)), '')
+
+    def test_finish_step_18_fact_checks_unverified_held_findings_then_asks_one_batch_question_and_writes_each_answer(self):
+        """p1-19 ticket 04, AC-11, AC-12, AC-13, AC-14, AC-15, D-5, D-6, D-20, D-25: one FINISH.md step-18 block."""
+        step = self.finish_step(r'one fix branch off the tip\b')
+        self.assertTrue(step, 'FINISH.md has no step-18 block')
+        for rule, patterns in (
+                ('AC-11: a read-only anomaly:facts lookup of each unverified held finding, proved wrong is dropped with the reason',
+                 [r'anomaly:facts', r'read-only', r'\bunverified\b', r'cumulative review', r'before the first fix round', r'held close --dropped', r'\breason\b']),
+                ('AC-12: with open_items = ask one batch question, a numbered list of every kind ask line with no ending, pick and reason',
+                 [r'open_items = ask', r'one batch question', r'numbered', r'kind ask', r'no ending', r'\bpick\b', r'\bfix\b', r'\baccept\b', r'\blater\b',
+                  r'\bdrop\b', r'one reason', r'all picks', r'per number', r'first fix round', r'after the answer']),
+                ('AC-13: fix joins the first round; accept, later and drop are written with held close; a later pick names owner and date',
+                 [r'answered fix', r'\bjoins\b', r'first fix round', r"held close --accepted '<reason>'", r"held close --later '<ticket or owner, date> <what>'",
+                  r"held close --dropped '<reason>'", r'\bowner\b', r'\bdate\b']),
+                ('AC-14: every kind fix line and every line with no kind goes to the fixer with no question',
+                 [r'kind fix', r'no kind', r'goes to the fixer', r'no question']),
+                ('AC-15: an owner-only file answered fix gets the exact edit handed to the owner',
+                 [r'answers? fix', r'only the owner may write', r'hands the owner the exact edit'])):
+            with self.subTest(rule=rule):
+                assert_one_sentence_of_text(self, step, patterns, f'FINISH.md step 18: {rule}')
+        with self.subTest(rule='AC-14: the words "list the others to the user" are gone'):
+            self.assertNotIn('list the others to the user', step.lower())
+
+    def test_finish_step_18_on_auto_asks_nothing_and_a_raised_finding_is_fixed_by_kind(self):
+        """p1-19 ticket 04, AC-17, AC-18, D-17, D-26 and its Amended line: one FINISH.md step-18 block."""
+        step = self.finish_step(r'one fix branch off the tip\b')
+        with self.subTest(rule='AC-17: open_items = auto asks nothing, picks fix only without owner edit or outside fact, closes the rest auto, not asked'):
+            assert_one_sentence_of_text(self, step,
+                                        [r'open_items = auto', r'no question', r'pick', r'fix only when', r'no owner edit', r'outside the repo', r'else accept',
+                                         r"held close --accepted 'auto, not asked'", r'log add', re.escape('auto: open_items → <n> not asked'), r'finish_cap = auto',
+                                         r'remaining findings'],
+                                        'FINISH.md step 18: no one sentence has open_items = auto ask nothing, pick fix or accept, close with auto, not asked and log it')
+        with self.subTest(rule='AC-18: a raised kind fix finding at Medium or higher is fixed and closed fixed <sha>; a raised kind ask stays in the question with its new severity'):
+            assert_one_sentence_of_text(self, step,
+                                        [r'kind fix', r'raise', r'Medium or higher', r'fixed as that finding', r'closed fixed <sha>', r'kind ask',
+                                         r'stays in the batch question', r'new severity'],
+                                        'FINISH.md step 18: no one sentence has a raised kind fix finding fixed as that finding and a raised kind ask stay in the batch question')
+
+    def test_finish_steps_18_and_19_record_each_owner_item_with_held_add_and_ask_the_late_ones_in_a_second_question(self):
+        """p1-19 ticket 04, AC-16 and its Amended line, AC-32, D-18 Amended, D-19, D-41, D-42 and its Amended line: FINISH.md steps 18 and 19."""
+        step_18 = self.finish_step(r'one fix branch off the tip\b')
+        step_19 = self.finish_step(r'one full command verify\b')
+        self.assertTrue(step_19, 'FINISH.md has no step-19 block')
+        with self.subTest(rule='AC-32, step 18: before it asks, each not-yet-held item is recorded with held add --ticket finish --kind ask; no item goes to mr finish --open'):
+            assert_one_sentence_of_text(self, step_18,
+                                        [r'before it asks', r'held add --ticket finish --kind ask', r'not yet a held line', r'cumulative review', r'fix needs a decision',
+                                         r'last delta round leaves open', r'finish_cap', r'under conduct no item goes to mr finish --open'],
+                                        'FINISH.md step 18: no one sentence records each owner item with held add --ticket finish --kind ask and sends none to mr finish --open')
+        with self.subTest(rule='AC-16, step 18: a finding the last delta round leaves open is held and asked in a second question before mr finish'):
+            assert_one_sentence_of_text(self, step_18,
+                                        [r'last delta round', r'leaves open', r'held add', r'second question', r'same shape', r'before mr finish'],
+                                        'FINISH.md step 18: no one sentence asks a finding the last delta round leaves open in a second question before mr finish')
+        with self.subTest(rule='AC-16, AC-32, step 19: a flake is held with held add --ticket finish --kind ask and asked in the second question'):
+            assert_one_sentence_of_text(self, step_19,
+                                        [r'\bflake\b', r'held add --ticket finish --kind ask', r'second question'],
+                                        'FINISH.md step 19: no one sentence holds a flake with held add --ticket finish --kind ask for the second question')
+        with self.subTest(rule='AC-16 Amended, D-42: a look difference is fixed first with the touched tests, the look check runs once more, only one still there is held kind ask and asked'):
+            assert_one_sentence_of_text(self, step_19,
+                                        [r'look check', r'difference', r'fix', r'touched tests', r'once more', r'still there', r'held add --ticket finish --kind ask',
+                                         r'second question'],
+                                        'FINISH.md step 19: no one sentence fixes a look difference first and asks only one still there in the second question')
+        with self.subTest(rule='D-42 Amended: the look check and its fix come before the one full verify, so mr reviewed and mr verified are on the final tip'):
+            assert_one_sentence_of_text(self, step_19,
+                                        [r'look check', r'before the one full verify', r'mr reviewed', r'mr verified', r'final tip'],
+                                        'FINISH.md step 19: no one sentence puts the look check and its fix before the one full verify, mr reviewed and mr verified on the final tip')
+
+    def test_conduct_cli_block_has_one_held_add_form_for_the_finish_with_kind_ask(self):
+        """p1-19 ticket 04, AC-32, D-41 (Touches line): the CLI block of conduct's SKILL.md."""
+        lines = self.cli_lines('skills/conduct/SKILL.md', 'held add')
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn(' --ticket finish', lines[0])
+        self.assertIn(' --kind ask', lines[0])
+
     def test_the_finish_repeats_the_fix_and_delta_rounds_for_a_medium_or_higher_up_to_2_extra_rounds_and_verifies_once_after_the_last(self):
         """review-economy ticket 05, AC-16, D-20: one FINISH.md step-18 block."""
         self.one(self.sentences('skills/conduct/FINISH.md'),

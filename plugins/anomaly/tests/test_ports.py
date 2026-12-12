@@ -28,7 +28,7 @@ ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` pri
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
 USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
               ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'),
-              ('outward_confirm', 'ask'), ('finish_cap', 'ask'))   # (name, core default)
+              ('outward_confirm', 'ask'), ('finish_cap', 'ask'), ('open_items', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
@@ -448,7 +448,7 @@ class UserStopsTest(PortsCase):
         return [line for line in out.splitlines() if line.startswith('user_stop ')]
 
     def expected(self, **chosen):
-        """The eight printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        """The nine printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
         return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
@@ -463,6 +463,11 @@ class UserStopsTest(PortsCase):
         self.assertEqual(self.printed(), self.expected(parallel_pick=('ask', 'profile'), high_cap=('auto', 'profile'),
                                                        amend_facts=('ask', 'profile'),
                                                        finish_cap=('auto', 'profile')))   # AC-14, AC-17
+
+    def test_open_items_defaults_to_ask_and_a_profile_user_stops_block_may_set_it_to_auto(self):
+        self.assertIn('user_stop open_items = ask [core default]', self.printed())   # p1-19 AC-10
+        self.write_profile('user_stops:', '  open_items: auto')
+        self.assertEqual(self.printed(), self.expected(open_items=('auto', 'profile')))   # p1-19 AC-10
 
     def test_the_profile_key_sets_finish_cap_to_ask_with_the_source_profile(self):
         self.write_profile('user_stops:', '  finish_cap: ask')

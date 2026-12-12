@@ -3113,7 +3113,8 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no FINISH.md step-18 block has conduct run held close after the <key>-fixes merge from the fixer per-line fixed or dropped list')
         lines = self.cli_lines('skills/conduct/SKILL.md', 'held close')
         self.assertEqual([line.split()[3:6] for line in lines],
-                         [['<unit>', '<n>', '--fixed'], ['<unit>', '<n>', '--dropped'], ['<unit>', '<n>', '--open']], lines)
+                         [['<unit>', '<n>', '--fixed'], ['<unit>', '<n>', '--dropped'], ['<unit>', '<n>', '--accepted'],
+                          ['<unit>', '<n>', '--later']], lines)
 
     def test_the_finish_repeats_the_fix_and_delta_rounds_for_a_medium_or_higher_up_to_2_extra_rounds_and_verifies_once_after_the_last(self):
         """review-economy ticket 05, AC-16, D-20: one FINISH.md step-18 block."""

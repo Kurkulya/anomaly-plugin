@@ -1,6 +1,8 @@
 """Cases of `mr put`, `ready`, `show`, `reviewed` and `verified` that the acceptance tests of ticket 07 (test_mr.py)
 leave open: the order and the keeping of the lines of mr.md, and the errors that say what to run first. The fakes
 and the fixtures are those of test_mr.py; no test runs `gh` or `glab`."""
+import os
+
 from tests.fixtures import assert_cli_error, run_cli
 from tests.test_mr import (LINKS, MR_BODY_FILE, ORIGINS, UNIT, AdhocCase, MrCase, PutSetup, write_text)
 
@@ -89,6 +91,15 @@ class HeldGateTest(PutSetup, MrCase):
         code, out, err = self.run_mr('ready', folder)
         self.assertEqual(code, 0, (out, err))
         self.assertEqual(len(self.calls('ready')), 2)
+
+    def test_ready_refuses_a_held_file_with_a_second_hard_link_and_sends_nothing(self):
+        """`ready` reads held.md through `read_held`, so a hard link would let it read a file outside the unit."""
+        folder = self.unit(link=self.link)
+        self.held(folder, ' · fixed abc1234')
+        os.link(folder / 'held.md', self.repo.root / 'outside.md')
+        assert_cli_error(self, self.run_mr('ready', folder), 'held.md is a hard link, refused')
+        self.assertEqual(self.calls('ready'), [])
+        self.assert_no_tool_call()
 
     def test_put_is_not_refused_because_of_a_held_line_with_no_ending(self):
         """AC-22."""

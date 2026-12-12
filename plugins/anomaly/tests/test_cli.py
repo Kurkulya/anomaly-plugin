@@ -2020,6 +2020,13 @@ class LookWavesTest(unittest.TestCase):
                 self.assertEqual(len(named), 1, f'{heading} does not name WAVES.md on one line')
                 self.assertRegex(named[0], r'\blook\b')
 
+    def test_each_difference_line_of_a_look_report_is_held_as_a_low_fix_of_lens_look(self):
+        """p1-19 ticket 05, AC-8 (conduct half), D-4, D-30."""
+        text = self.WAVES.read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'\bdifference', r'held add', r'\bfix\b', r'\blook\b', r'\bLow\b',
+                                                 r'highest-numbered done ticket', r'\bticket\b'],
+                                    'no WAVES.md rule records each difference line with held add, kind fix, lens look, severity Low, on the highest-numbered done ticket that lists that look AC')
+
     def test_the_finish_points_to_the_screenshot_doc_before_the_ship_step(self):
         """AC-24: the final screenshot step comes before `anomaly:ship`."""
         self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
@@ -3850,13 +3857,36 @@ class StartedSessionTitleTest(unittest.TestCase):
         """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""
         text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
         step = rule_sentences(text.split('\n16. ', 1)[1].replace('`', ''))[0]
-        pointers = [s for s in re.split(r'(?<=\.)\s+', step) if re.search(r'(?i)\bdetach', s)]
-        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that mentions the detach')
+        sentences = re.split(r'(?<=\.)\s+', step)
+        pointers = [s for s in sentences if re.search(r'boundaries\.md', s)]
+        self.assertEqual(len(pointers), 1, 'conduct step 16 has no single sentence that points to boundaries.md')
+        self.assertLessEqual(len([s for s in sentences if re.search(r'(?i)\bdetach', s)]), 2,
+                             'conduct step 16 has more than the pointer sentence and the log sentence that mention the detach')
         pointer = pointers[0]
+        self.assertRegex(pointer, r'(?i)\bdetach')
         self.assertRegex(pointer, r'(?i)started session')
         self.assertRegex(pointer, r'boundaries\.md')
         self.assertNotRegex(pointer, r'(?i)\bchip\b|spawn_task', 'the detach pointer shares its sentence with the chip')
         self.assertNotRegex(pointer, r'mcp__|\b\w+_session\b', 'the detach pointer names a host tool')
+
+    def test_conduct_step_16_logs_the_detach_with_log_add(self):
+        """p1-19 ticket 05, AC-26, D-22."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        step = text.split('\n16. ', 1)[1]
+        assert_one_sentence_of_text(self, step, [r'log add', r'detached <session id>', r'detach refused: <reason>'],
+                                    'no conduct step 16 sentence has log add write detached <session id> or detach refused: <reason>')
+
+    def test_conduct_holds_an_item_for_the_finish_with_held_add_never_a_log_note(self):
+        """p1-19 ticket 05, AC-9, D-3."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'held add', r'log\.md', r'\bnever\b', r'\bfinish\b'],
+                                    'no conduct rule says an item for the finish is recorded with held add, never as a note in log.md')
+
+    def test_kickoff_tells_the_new_session_to_say_in_one_line_at_its_first_turn_that_reports_reach_a_starter(self):
+        """p1-19 ticket 05, AC-27, D-22."""
+        text = (PLUGIN / 'skills' / 'conduct' / 'KICKOFF.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'reports reach a starter', r'\bone line\b', r'first turn'],
+                                    'no KICKOFF.md line tells the new session to say in one line at its first turn that its reports reach a starter session')
 
 
 if __name__ == '__main__':

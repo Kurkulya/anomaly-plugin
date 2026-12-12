@@ -174,7 +174,8 @@ def register(commands, common):
                                 help='append one Open: or Breaking: line per item to finish.md, no line twice; '
                                      'prints the file path')
     finish.add_argument('target', help='a work-unit folder (writes finish.md in it)')
-    for option, help_text in (('--open', 'an item the finish leaves open; it carries " — accepted: <reason>" or " — later: <text>"'),
+    for option, help_text in (('--open', 'an item the finish leaves open; '
+                                         'it carries " — accepted: <reason>" or " — later: <text>"'),
                               ('--breaking', 'a breaking change approved during the finish')):
         finish.add_argument(option, dest='items', action='append', metavar='ITEM',
                             type=lambda item, option=option: (option, item),   # one list, in call order

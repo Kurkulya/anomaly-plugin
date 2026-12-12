@@ -60,7 +60,7 @@ or `Breaking: <item>` (approved at the finish). `mr body` lists an `Open:` line 
 Written only by `held add` and `held close` (`plugins/anomaly/anomaly_loop/held.py`: `LINE` is the shape, `ENDING` the endings), in the unit folder, one line per held finding, no line twice:
 `- <ticket> · <severity> · <lens> · <fix|ask> · <path>:<line> — <problem> — fix: <fix>`, an `ask` line plus ` — ask: <reason>`; ticket is two digits or `finish`, severity `Low` or `Nit` (`Medium` with `ask`).
 The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>`, ` · accepted: <reason>` or ` · later: <ticket or owner, date> <what>`.
-`mr body` lists a line that ends `accepted:` or `later:` under Accepted by owner, and a line with no ending or an old `open:` ending under Still open; a line of another shape is listed as `- <line body> (held)`. `mr ready` refuses a unit with an unended line.
+`mr body` lists a line that ends `accepted:` or `later:` under Accepted by owner, and a line with no ending or an old `open:` ending under Still open; a line of another shape is listed as `- <line body> (held)`. `mr ready` refuses a unit with an unended line or an old `open:` ending.
 
 ## explore.md
 

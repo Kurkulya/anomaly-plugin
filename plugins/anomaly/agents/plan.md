@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Checks a plan before work starts, in spec mode (claims, testable ACs, owned out-of-scope lines, no open question) or tickets mode (order, paths, dependencies, sizing, AC coverage). Read-only. Dispatched only by the anomaly review skill.
+description: Checks a plan before work starts, in spec mode (claims, testable ACs, edge answers, owned out-of-scope lines, no open question) or tickets mode (order, paths, dependencies, sizing, AC coverage). Read-only. Dispatched only by the anomaly review skill.
 tools: Read, Grep, Glob, Bash
 ---
 

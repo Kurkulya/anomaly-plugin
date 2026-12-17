@@ -13,5 +13,6 @@ Check in this order. Run the claim check in the background and say you are waiti
 7. Gates the runner cannot run. An AC whose proof needs a device, an account, or a service the build cannot reach is a risk now: a Medium warning.
 8. Unsettled rule pairs. Two rules of the brief, the stories, or the decisions whose interaction is unsettled are a Blocker only when the finding names one concrete case where the two rules give different actions. A doubt that names no concrete case is not a Blocker.
 9. Proof-kind tags. A `look`, `measure`, or `docs` tag on an AC that states app output or logic a test can fail on is High.
+10. Edge table. For each `behaviour` AC, each row its trigger fits has an answer: an external call — the failure outcome and the timeout; outside input — the validation and the refusal; a state change — the allowed states, who may do it, a repeated or concurrent call; a list, loop or retry over stored or external data — the limit; a new query, table or migration — the index and the way back. The answer is in the AC or an `Edge:` D-n, which may say "not applicable" with a reason. A fitting row with no answer is a Blocker.
 
 Print one finding per line in the agent's shape. Then `fine:` lines for each clean check.

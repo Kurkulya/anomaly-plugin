@@ -2697,7 +2697,7 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
                 ('the search-first line', (r'\bsearch\b', r'\bexisting one\b')),
                 ('the break line', (r'\b(?:code change|break)\b', r'\bfail', r'\bsleep\b')),
                 ('the re-read line', (r're-read', r'\bname\b', r'\bcomment\b', r'\bdocstring\b', r'\btrue\b')),
-                ('the limit line', (r'\blimit\b', r'\bexternal\b', r'\bexplicit result\b', r'\bopen question\b')),
+                ('the limit line', (r'\bcode you add or change\b', r'\blimit\b', r'\bexternal\b', r'\bexplicit result\b', r'\bopen question\b')),
                 tracker),
             'TEST-WRITER.md': (
                 ('the break line', (r'\bbreak\b', r'\bfail again\b', r'\bsleep\b')),
@@ -2719,7 +2719,7 @@ class ApprovedRulesInBriefsTest(unittest.TestCase):
                 self.assertTrue(path.is_file(), f'agents/{name}.md is missing')
                 _, sep, section = path.read_text(encoding='utf-8').partition('\n## How you work')
                 self.assertTrue(sep, f'agents/{name}.md has no How you work section')
-                self.assert_sentence(rule_sentences(section.replace('`', '')), (r'\bgo-ahead\b', r'\bbrief names\b', r'\bnot approval\b'),
+                self.assert_sentence(rule_sentences(section.replace('`', '')), (r'\bgo-ahead\b', r'\bbrief names\b', r'\bnot approval\b', r'\bCLAUDE\.md\b', r'\bhook\b'),
                                      f'no bullet of agents/{name}.md under How you work says the dispatch is the go-ahead to edit what the brief names, not approval for more')
 
 

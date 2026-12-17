@@ -35,7 +35,7 @@ ADR-0043 calls every change to "what a skill tells the model to do" a lever, and
 | Unit | Metric | Baseline |
 |---|---|---|
 | spec edge table | Medium findings at first review per ticket; share of held lines in the unstated-behaviour and failure-path groups | 30 of 97 held Mediums in the unstated-behaviour and failure-path groups (21 + 9); 69 of 97 in the seven groups the edge table names |
-| implementer evidence lines | Low and Nit findings per ticket in the groups duplicates, weak tests, stale names, unbounded work; tickets with 2 or more fix rounds | 40% of 431 tickets |
+| implementer evidence lines | Low and Nit findings per ticket in the groups duplicates, weak tests, no test for a new path, stale names and ids, unbounded work, failure paths; tickets with 2 or more fix rounds | 148 Low or Nit of 432 held findings, 0.34 per ticket over 431 tickets; 40% of 431 tickets |
 | fixable Low or Nit fixed at the ticket | delta rounds per ticket; finish fix rounds per unit | 1.0 to 1.1 delta rounds per ticket |
 | known items for reviewers | held lines per ticket; stale-doc share | 57 of 432 |
 | record of fixed findings | repeats of one defect across the tickets of a unit | none; the audit holds examples only |

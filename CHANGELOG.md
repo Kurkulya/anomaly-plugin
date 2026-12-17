@@ -11,6 +11,21 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.9.3 — 2026-12-18
+
+Changed:
+
+- Every reviewer, in ticket, combined, delta and cumulative mode, now
+  gets the open lines of the unit's `held.md` as known items, and raises
+  one again only when it judges it more severe than its held severity,
+  and at least Medium. Before, only the feature reviewer got them, in
+  cumulative mode, at Medium or higher. See
+  [ADR-0095](docs/adr/0095-a-findings-lever-is-judged-on-real-runs.md).
+- With `asks: at finish`, ticket, combined and delta reviewers no longer
+  report a stale doc file that no `docs` AC names; the finish docs pass
+  owns it. Build now passes `asks: at finish` to review, and the review
+  caller line lists it and the `held.md` path.
+
 ## v0.9.2 — 2026-12-17
 
 Breaking changes (action needed):

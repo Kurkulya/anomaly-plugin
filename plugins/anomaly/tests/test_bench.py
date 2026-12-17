@@ -706,6 +706,8 @@ class FixtureShapeTest(unittest.TestCase):
         self.assertRegex(text, r'^- AC-\d+ \[behaviour\]:')
         self.assertRegex(text, r'(?i)\b(call|calls|request|requests|fetch|fetches|api|http|service)\b')
         self.assertNotRegex(text, r'(?i)fail|error|timeout|time out|refus|unavailable')
+        decisions = (BENCH / 'plan' / 'spec' / 'unit' / 'decisions.md').read_text(encoding='utf-8')
+        self.assertNotRegex(decisions, rf'Edge: {re.search(r"AC-\d+", text).group()}\b')
 
     def test_the_plan_spec_edge_decoy_sits_on_an_edge_decision_that_says_not_applicable_with_a_reason(self):
         item, texts = self.plan_spec_lines('X4')

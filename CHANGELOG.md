@@ -11,6 +11,35 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.9.0 — 2026-12-17
+
+Added:
+
+- The spec gate has a tenth check, the edge table. For each `behaviour`
+  AC, each trigger row that fits needs an answer: an external call,
+  outside input, a state change, a list, loop or retry over stored or
+  external data, or a new query, table or migration. The answer is in the
+  AC or in an `Edge:` decision; a fitting row with no answer is a
+  Blocker, so a spec that passed before may now stop at the gate. See
+  [ADR-0096](docs/adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md).
+- A new decision prefix, `Edge:`. It answers one row of the edge table
+  for one AC (`- D-n: Edge: AC-n, <trigger> → <outcome>`) and may say
+  "not applicable" with a reason.
+- A change aimed at fewer review findings is judged on real runs against
+  a metric and a baseline its unit names before the merge, with no A/B
+  replay. See
+  [ADR-0095](docs/adr/0095-a-findings-lever-is-judged-on-real-runs.md).
+
+Changed:
+
+- `interview` asks the edge rows that fit each behaviour before its
+  close, `specify` answers each fitting row in the AC or an `Edge:`
+  decision, and `slice` copies the `Edge:` decisions of a covered AC into
+  the ticket.
+- The test writer makes sure each `Edge:` decision that states an outcome
+  has a test of that outcome; an extended test counts.
+- The plan-spec bench set has a tenth planted defect and a fourth decoy.
+
 ## v0.8.0 — 2026-12-13
 
 Breaking changes (action needed):

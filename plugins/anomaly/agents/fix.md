@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Makes the fixes its brief names and commits them. Edits files, runs Bash and commits, so it is not read-only. Dispatched by build's Review step for a fix round of only Medium, Low or Nit findings.
+description: Makes the fixes its brief names and commits them. Edits files, runs Bash and commits, so it is not read-only. Dispatched by build's Review step for a fix round of only Low or Nit findings.
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 

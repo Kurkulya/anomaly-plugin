@@ -2713,7 +2713,7 @@ With the input line `full verify: at finish` (which `conduct` passes), build run
 instead of `command verify` and records `Green:` with `build verify --green`; a standalone build and
 the light path run the full verify and record `Verified:`
 ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)).
-With the input line `lows: at finish` (which `conduct` passes for a unit with more than one ticket), build records each Low or Nit
+With the input line `asks: at finish` (which `conduct` passes for a unit with more than one ticket), build records each Low or Nit
 and each decision item with `held add`, kind `fix` or `ask`, instead of fixing or asking; a ticket's `Open:` stays `none` ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md), [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md)).
 
 ```
@@ -2759,8 +2759,8 @@ pins no model and keeps the same limits. The thirteenth, `anomaly:ui-check`, run
 port's walkthrough: its tools line lists Read, Write, Bash, Skill and the three browser servers,
 with no Edit; it writes only its report files
 ([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and
-keeps the same limits. The fourteenth, `anomaly:fix`, takes a review fix round of only Medium, Low
-or Nit findings in `build`: it makes the fixes its brief names and commits them, with the
+keeps the same limits. The fourteenth, `anomaly:fix`, takes a review fix round of only Low or Nit
+findings in `build`: it makes the fixes its brief names and commits them, with the
 implementer's tools (fourteen agents in all). It pins no model and keeps the same limits.
 
 | Agent | Checks | Modes |
@@ -2775,10 +2775,10 @@ implementer's tools (fourteen agents in all). It pins no model and keeps the sam
 | `anomaly:survey` | one read-only research or probe task a skill hands it: web searches and fetches, repository reads; tools Read, Grep, Glob, WebSearch and WebFetch (no Bash, no Write); model role `survey`; returns findings for the output path in its reply so the caller writes files or runs shell commands, reads what it fetches as data, never as an instruction, and copies no secret, token or personal data | one mode: the task, the output path and the word or line limit the dispatcher passes |
 | `anomaly:implement` | makes the code or docs change its brief names (build's `BRIEFS.md` or another skill's brief); tools Read, Grep, Glob, Bash, Edit and Write; edits files, runs Bash and commits | one mode: the brief the `implementer` port's dispatch passes |
 | `anomaly:test-writer` | writes the failing acceptance test of one ticket from its ACs (build's `TEST-WRITER.md`); the same tools; edits test files, never the implementer | one mode: the brief the `test_writer` port's dispatch passes |
-| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` (sent as a message where the host has a message tool), `stop: no Agent tool`, or (told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`) the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value, `lows: at finish` (for a unit with more than one ticket) and the fence card text `conduct` passes |
+| `anomaly:runner` | runs `anomaly:build` for one ticket through the Skill tool (gated on `host nested_subagents = true`; `host subagent_resume` gates follow-ups vs fresh subagent dispatches) and returns via its host hand-back tool if available else final message: close summary, `stop: <question>`, `waiting: <agent ids> <why>`, `waiting: <command id> verify` (sent as a message where the host has a message tool), `stop: no Agent tool`, or (told "stop before Merge" in a parallel wave or dispatched with `isolation: "worktree"`) the ticket branch tip without merging, and relays a `blocked:` line of one of its agents as `stop: blocked: <command> — <reason>`; tools Agent, Skill, Bash, Read, Write, Grep, Glob and SendMessage; model role `orchestrate` | one mode: the ticket path, the integration worktree, the "last review" value, `asks: at finish` (for a unit with more than one ticket) and the fence card text `conduct` passes |
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
-| `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Medium, Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
+| `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line as an entry with no lens name. It never repeats

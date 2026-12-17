@@ -119,5 +119,5 @@
 | **detach** | Move a started session to the top level, so its turn ends no longer reach the session that started it. A session a person opens by hand is never detached (ADR-0083). | unlink, un-nest, orphan |
 | **before run** | A bench run of today's unchanged agent on the rewritten fixture, recorded so a later rule change has a fair base to compare with. | baseline (that is the P2-05 snapshot) |
 | **class map** | The table in the guard test that maps each agent check key to the defect classes that cover it (ADR-0086). | coverage map, rule map |
-| **edge table** | The five trigger rows of spec-gate check 10 (external call, outside input, state change, list or loop or retry, new query or table or migration), each with the outcome a `behaviour` AC must state. `plugins/anomaly/skills/review/plan-spec.md` owns the rows (ADR-0096). | failure cases, edge cases list |
+| **edge table** | The five trigger rows of spec-gate check 10, each with the outcome a `behaviour` AC must state. `plugins/anomaly/skills/review/plan-spec.md` owns the rows (ADR-0096). | failure cases, edge cases list |
 | **edge decision** | A `D-n` line with the prefix `Edge:` that answers one row of the **edge table** for one AC (ADR-0096). | failure case line |

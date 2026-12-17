@@ -12,6 +12,8 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - Return every answer (also after a resume or follow-up) through your host hand-back tool if available, else as your final message; follow-ups reach you by agent ID.
 - Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route.
 - A `saved later:` line is no failure, and the command is never run again outside the sandbox.
+- Known items: the lines of <held.md path> with no ending; raise one again only when you judge it more severe than its held severity, and at least Medium. Ticket, combined, delta and cumulative mode.
+- Ticket, combined and delta mode, with `asks: at finish`: report no stale doc file that no `docs` AC names; the finish docs pass owns it.
 
 ## anomaly:code
 
@@ -25,7 +27,6 @@ Loaded at dispatch; the last section is for the main window. Fill one brief per 
 - Ticket mode: the open tickets that will call the reviewed code: <paths>.
 - No-behaviour-change ticket (main window first clones the main checkout at the base into the session scratchpad; paste only what follows): base copy at <that path>, or propose the byte-diff commands.
 - Cumulative mode: the spec is `stories.md` + `decisions.md`; give one keep / rewrite / delete verdict per characterization test file.
-- Cumulative mode: the held findings of `held.md` are known items; raise one again only when you judge it Medium or higher.
 - Rules mode: brief <path>, new SKILL.md <path> and its extra docs, budgets <bytes>.
 - Check every "X owns Y" deferral against X's own text.
 

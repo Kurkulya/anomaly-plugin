@@ -30,15 +30,16 @@ Standard library only (Python 3.13+). Runtime paths and host/session discovery u
 - **Edit cited files last.** Docs cite other files by `file:line`. Never insert lines above a
   cited line; append, or re-check every cite below the insert. The rule binds cites in tracked
   files only; a cite in a `.anomaly/` note gets an Amended line instead.
-- **Fix cheap Lows before the merge.** Under conduct (a unit with more than one ticket), Lows
-  and Nits, a delta round's included, wait for the finish as held findings, each `fix` or `ask`
-  (ADR-0091, ADR-0094), and a ticket's `Open:` stays `none`. Elsewhere (standalone build, light
-  path, one-ticket unit), at a ticket's close, fix the cheap Low and Nit review findings in the
-  same change, a delta round's included; ask only about items that need a decision. Elsewhere, a
-  Low or Nit raised by a delta round is fixed with the touched tests run and no further delta
-  round (ADR-0066). Elsewhere `Open:` holds only decision items, items kept open on purpose and a
-  delta round's new Medium outside the fixed lines. A fix brief changes only the lines each finding names; when a fix
-  adds a branch, check or clause, the same brief names the test that covers it.
+- **Fix cheap Lows before the merge.** At a ticket's close, conduct included, fix the cheap Low
+  and Nit review findings in the same change, a delta round's included. A Low or Nit raised by a
+  delta round is fixed with the touched tests run and no further delta round (ADR-0066,
+  ADR-0097). Under conduct (a unit with more than one ticket), a Low, Nit or Medium that needs a
+  decision waits for the finish as a held finding of kind `ask` (ADR-0094, ADR-0097), and a
+  ticket's `Open:` stays `none`. Elsewhere (standalone build, light path, one-ticket unit), ask
+  only about items that need a decision; `Open:` holds only decision items, items kept open on
+  purpose and a delta round's new Medium outside the fixed lines. A fix brief changes only the
+  lines each finding names; when a fix adds a branch, check or clause, the same brief names the
+  test that covers it.
 - **Show every case in a display choice.** When asking how output should look, show the exact
   line for every code path the choice touches, not one example.
 - **Start an audit from the roadmap.** An audit of the plugin starts from `.anomaly/roadmap.md` and the last audit note.

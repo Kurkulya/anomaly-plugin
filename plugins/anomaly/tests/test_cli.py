@@ -2992,86 +2992,84 @@ class FreshFixerRoutingTest(unittest.TestCase):
         self.assertIn('\n**Review**', text, 'build SKILL.md has no Review step')
         return rule_sentences(text.split('\n**Review**', 1)[1].split('\n**', 1)[0])
 
-    def test_a_fix_round_of_only_medium_low_or_nit_goes_to_a_fresh_fix_agent_on_the_implement_role_and_effort(self):
-        """AC-16: one sentence names the Medium, Low and Nit round, a fresh anomaly:fix agent, the implement role and effort,
-        and BRIEFS.md's fix-round line."""
+    def test_a_fix_round_of_only_low_or_nit_goes_to_a_fresh_fix_agent_on_the_implement_role_and_effort(self):
+        """lows-at-ticket: one block names the Low and Nit only round, a fresh anomaly:fix agent, the implement role and effort,
+        and BRIEFS.md's fix-round line; no Review block still sends a Medium to the fresh agent."""
         assert_one_sentence(self, self.review_sentences(),
-                            [r'\bMedium\b', r'\bLow\b', r'\bNit\b', r'(?i)\bonly\b', r'(?i)\bfresh\b', r'anomaly:fix',
+                            [r'(?i)\bonly Low or Nit findings\b', r'(?i)\bfresh anomaly:fix\b',
                              r'\bimplement role\b|\brole\b[^.;]{0,20}\bimplement\b', r'(?i)\beffort\b', r'BRIEFS\.md', r'(?i)\bfix-round line\b'],
-                            'no Review sentence sends a Medium, Low or Nit only fix round to a fresh anomaly:fix on the implement role and effort with BRIEFS.md\'s fix-round line')
+                            'no Review sentence sends a Low or Nit only fix round to a fresh anomaly:fix on the implement role and effort with BRIEFS.md\'s fix-round line')
+        self.assertEqual([s for s in self.review_sentences() if re.search(r'\bMedium, Low,? or Nit\b', s)], [],
+                         'a Review sentence still sends a Medium to the fresh anomaly:fix')
 
-    def test_a_fix_round_with_a_blocker_or_high_open_stays_with_the_same_warm_implementer(self):
-        """AC-16: one sentence names Blocker and High and keeps the round with the same warm implementer."""
+    def test_a_fix_round_with_a_blocker_high_or_medium_open_stays_with_the_same_warm_implementer_or_a_fresh_one_without_resume(self):
+        """lows-at-ticket: one block names Blocker, High and Medium and keeps the round with the same warm implementer, a fresh
+        implementer when `host subagent_resume = false`."""
         assert_one_sentence(self, self.review_sentences(),
-                            [r'\bBlocker\b', r'\bHigh\b', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b'],
-                            'no Review sentence keeps a Blocker or High fix round with the same warm implementer')
+                            [r'Blocker, High or Medium open', r'(?i)\bsame\b', r'(?i)\bwarm\b', r'(?i)\bimplementer\b',
+                             r'(?i)fresh implementer', r'host subagent_resume = false'],
+                            'no Review sentence keeps a Blocker, High or Medium fix round with the same warm implementer')
 
     def test_before_the_merge_build_fixes_the_cheap_low_and_nit_findings_on_the_ticket_branch_and_asks_only_about_decisions(self):
         """AC-29, D-12 row 4, ADR-0066: one sentence names the merge, the cheap Low and Nit findings, the ticket branch, delta-round ones
         included, and the ask; no sentence still sends a delta-round finding to Open: as an exception."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)\bbefore the merge\b', r'(?i)\bfix\b', r'(?i)\bcheap\b', r'\bLow\b', r'\bNit\b', r'(?i)\bticket branch\b',
-                             r'(?i)\bdelta round\b', r'(?i)\bincluded\b', r'(?i)\bask only\b', r'(?i)\bdecision\b', r'(?i)without .?lows: at finish'],
+                             r'(?i)\bdelta round\b', r'(?i)\bincluded\b', r'(?i)\bask only\b', r'(?i)\bdecision\b', r'(?i)without .?asks: at finish'],
                             'no Review sentence fixes the cheap Low and Nit findings before the merge, delta-round ones included, and asks only about decisions')
         exceptions = [s for s in self.review_sentences() if re.search(r'(?i)\b(?:except|unless)\b', s) and re.search(r'delta-rounds', s) and re.search(r'Open:', s)]
         self.assertEqual(exceptions, [], 'a Review sentence still leaves a delta-round Low or Nit open')
 
-    def test_with_lows_at_finish_a_fix_round_holds_only_blocker_high_and_medium_and_each_low_or_nit_is_held_add_as_kind_fix_or_ask(self):
-        """p1-19 ticket 03, AC-4, D-10: under `lows: at finish` a fix round holds only Blocker, High and Medium; each Low or Nit,
-        a delta round's included, is recorded with `held add`, kind fix when the finish fixer can do it alone, else kind ask."""
+    def test_with_asks_at_finish_a_decision_low_nit_or_medium_is_held_add_as_kind_ask_and_every_other_low_or_nit_is_fixed_at_the_ticket(self):
+        """lows-at-ticket: the Review step holds the rule word for word, in one block."""
         assert_one_sentence(self, self.review_sentences(),
-                            [r'(?i)lows: at finish', r'\bBlocker\b', r'\bHigh\b', r'\bMedium\b', r'\bLow\b', r'\bNit\b',
-                             r'held add', r'(?i)delta round', r'(?i)\bkind\b[^.;]{0,15}\bfix\b', r'(?i)\bkind\b[^.;]{0,15}\bask\b',
-                             r'(?i)finish fixer', r'(?i)\balone\b'],
-                            'no Review sentence records each Low or Nit with held add, kind fix when the finish fixer can do it alone, else kind ask, under lows: at finish')
+                            [re.escape("With asks: at finish, a Low, Nit or Medium whose fix needs a decision is recorded with held add, kind ask, "
+                                       "and none is asked at the ticket; every other Low and Nit is fixed at the ticket, a delta round's included.")],
+                            'no Review sentence holds the asks: at finish rule: a decision Low, Nit or Medium is held add kind ask, every other Low and Nit is fixed at the ticket')
+        self.assertEqual([s for s in self.review_sentences() if re.search(r'(?i)needs a decision is asked at the ticket', s)], [],
+                         'a Review sentence still asks a decision Low at the ticket')
 
-    def test_with_lows_at_finish_no_low_nit_or_decision_medium_is_asked_at_the_ticket_a_decision_medium_is_held_ask_and_unverified_stays_in_problem(self):
-        """p1-19 ticket 03, AC-4, D-11, D-12: none is asked at the ticket; a Medium whose fix needs a decision is held as kind ask;
-        a finding marked `unverified` keeps that word in `--problem`. D-2: a Medium with a clear fix is still fixed."""
-        sentences = self.review_sentences()
-        assert_one_sentence(self, sentences,
-                            [r'(?i)lows: at finish', r'(?i)\b(?:none|no)\b', r'(?i)\bask(?:ed)?\b', r'(?i)at the ticket'],
-                            'no Review sentence says that under lows: at finish none is asked at the ticket')
-        self.assertEqual([s for s in sentences if re.search(r'(?i)needs a decision is asked at the ticket', s)], [],
-                         'a Review sentence still asks a decision Low or Nit at the ticket')
-        assert_one_sentence(self, sentences,
-                            [r'\bMedium\b', r'(?i)fix needs a decision', r'(?i)\bkind\b[^.;]{0,15}\bask\b', r'held add'],
-                            'no Review sentence holds a Medium whose fix needs a decision as kind ask')
-        assert_one_sentence(self, sentences,
-                            [r'(?i)\bunverified\b', r'--problem'],
-                            'no Review sentence keeps the unverified mark in --problem')
+    def test_no_review_sentence_records_a_low_or_nit_with_held_add_as_kind_fix(self):
+        """lows-at-ticket: a Low or Nit is fixed at the ticket, so no Review block records one with `held add`, kind fix."""
+        self.assertEqual([s for s in self.review_sentences() if re.search(r'held add', s) and re.search(r'(?i)\bkind\b[^.;]{0,15}\bfix\b', s)], [],
+                         'a Review sentence still records a Low or Nit with held add, kind fix')
 
-    def test_with_lows_at_finish_build_holds_a_flake_as_ask_verify_low_and_the_ticket_open_is_none(self):
-        """p1-19 ticket 03, AC-5, D-19: the Verify step records a flake with `held add` (kind ask, lens verify, severity Low) and
-        no longer sends it to `--open`; Close step 3 passes `--open` as `none`."""
+    def test_with_asks_at_finish_the_unverified_mark_stays_in_problem(self):
+        """A finding marked `unverified` keeps that word in `--problem` under the input."""
+        assert_one_sentence(self, self.review_sentences(),
+                            [r'(?i)asks: at finish', r'(?i)\bunverified\b', r'--problem'],
+                            'no Review sentence keeps the unverified mark in --problem under asks: at finish')
+
+    def test_with_asks_at_finish_build_holds_a_flake_as_ask_verify_low_and_the_ticket_open_is_none(self):
+        """The Verify step records a flake with `held add` (kind ask, lens verify, severity Low) and no longer sends it to `--open`;
+        Close step 3 passes `--open` as `none`."""
         text = (self.BUILD.read_text(encoding='utf-8')).replace('`', '')
         verify = text.split('\n**Verify**', 1)[1].split('\n**', 1)[0]
         assert_one_sentence(self, rule_sentences(verify),
-                            [r'(?i)lows: at finish', r'(?i)\bflake\b', r'held add', r'(?i)\bkind\b[^.;]{0,15}\bask\b',
+                            [r'(?i)asks: at finish', r'(?i)\bflake\b', r'held add', r'(?i)\bkind\b[^.;]{0,15}\bask\b',
                              r'(?i)\blens\b[^.;]{0,15}\bverify\b', r'\bLow\b'],
-                            'no Verify sentence holds a flake with held add, kind ask, lens verify, severity Low, under lows: at finish')
+                            'no Verify sentence holds a flake with held add, kind ask, lens verify, severity Low, under asks: at finish')
         self.assertEqual([s for s in rule_sentences(verify) if re.search(r'(?i)\bflake\b[^.;]{0,30}--open', s)], [],
                          'a Verify sentence still sends a flake to --open')
         close = text.split('\n**Close**', 1)[1].split('\n## ', 1)[0]
         assert_one_sentence(self, rule_sentences(close),
-                            [r'(?i)lows: at finish', r'--open', r'\bnone\b'],
-                            'no Close sentence says --open is none under lows: at finish')
+                            [r'(?i)asks: at finish', r'--open', r'\bnone\b'],
+                            'no Close sentence says --open is none under asks: at finish')
 
-    def test_with_lows_at_finish_build_holds_each_difference_of_its_own_look_report_as_fix_look_low(self):
-        """p1-19 ticket 03, AC-8 (build half), D-4, D-30: each difference line of a ticket's own look report is recorded with
-        `held add`, kind fix, lens look, severity Low."""
+    def test_with_asks_at_finish_build_holds_each_difference_of_its_own_look_report_as_fix_look_low(self):
+        """Each difference line of a ticket's own look report is recorded with `held add`, kind fix, lens look, severity Low."""
         text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
         assert_one_sentence(self, rule_sentences(text),
-                            [r'(?i)lows: at finish', r'(?i)\blook report\b', r'(?i)\bdifference\b', r'held add',
+                            [r'(?i)asks: at finish', r'(?i)\blook report\b', r'(?i)\bdifference\b', r'held add',
                              r'(?i)\bkind\b[^.;]{0,15}\bfix\b', r'(?i)\blens\b[^.;]{0,15}\blook\b', r'\bLow\b'],
-                            'no build SKILL.md sentence holds each look difference with held add, kind fix, lens look, severity Low, under lows: at finish')
+                            'no build SKILL.md sentence holds each look difference with held add, kind fix, lens look, severity Low, under asks: at finish')
 
     def test_the_fix_of_a_delta_rounds_lows_and_nits_gets_no_delta_round_and_a_new_reviewed_head(self):
         """ADR-0066: the loop stop lives in build's Review step: that fix runs the touched tests, writes Reviewed: again, no delta round."""
         assert_one_sentence(self, self.review_sentences(),
                             [r'(?i)after any fix round, run a delta round', r'(?i)\bexcept\b', r"(?i)delta round's Lows and Nits",
                              r'(?i)touched tests', r'(?i)ticket reviewed', r'(?i)new head', r'(?i)no delta round',
-                             r'(?i)fresh anomaly:fix', r'(?i)ride along'],
+                             r'(?i)fresh anomaly:fix', r"(?i)ride along with a Medium's fix get its delta round"],
                             'no Review sentence exempts the fix of a delta round\'s Lows and Nits from a delta round, with tests and a new Reviewed: head')
 
     def test_the_briefs_fix_round_line_gives_the_findings_and_the_ticket_range(self):
@@ -3138,7 +3136,7 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
         sentences = self.sentences('skills/build/SKILL.md')
-        self.one(sentences, [r'Blocker or High', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
+        self.one(sentences, [r'Blocker, High or Medium', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
                  'no build sentence stops at high_cap after 2 fix rounds with one more round or a simpler design')
         self.one(sentences, [r'\bauto\b', r'once per ticket', r'log add', r'auto: high_cap'], 'no build sentence logs auto: high_cap once per ticket')
         self.one(self.sentences('skills/build/LIGHT-PATH.md'), [r'high_cap', r'last_ticket', r'\bask\b'],
@@ -3210,30 +3208,63 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no delta-rounds sentence fixes a new Low or Nit with the touched tests run and no further delta round')
         self.one(sentences, [r'Open:', r'\bdecision\b', r'kept open on purpose', r'other new Medium'],
                  'no delta-rounds sentence keeps Open: for decisions, items kept open on purpose and any other new Medium')
-        self.one(sentences, [r'lows: at finish', r'needs a decision', r'other new Medium', r'held add', r'kind ask', r'Open: stays none'],
-                 'no delta-rounds sentence sends a decision Low or Nit and any other new Medium to held add, kind ask, under lows: at finish')
+        self.one(sentences, [r'asks: at finish', r'needs a decision', r'other new Medium', r'held add', r'kind ask', r'Open: stays none'],
+                 'no delta-rounds sentence sends a decision Low or Nit and any other new Medium to held add, kind ask, under asks: at finish')
 
-    def test_with_lows_at_finish_a_delta_round_low_or_nit_needing_no_decision_is_held_and_not_fixed(self):
-        """review-economy ticket 04, AC-11: without the input it is fixed as today (the test above). p1-19 ticket 03, AC-4: the
-        record is `held add`, not a bare "held finding"."""
-        self.one(self.sentences('skills/review/delta-rounds.md'),
-                 [r'lows: at finish', r'new Low or Nit', r'needs no decision', r'held add', r'not fixed'],
-                 'no delta-rounds sentence records a new Low or Nit with held add, not fixed, under lows: at finish')
+    def test_with_asks_at_finish_a_delta_round_low_or_nit_needing_no_decision_is_fixed_with_the_touched_tests_and_no_further_delta_round(self):
+        """lows-at-ticket: with the input the new Low or Nit is fixed as without it; no delta-rounds block records it as not fixed."""
+        sentences = self.sentences('skills/review/delta-rounds.md')
+        self.one(sentences,
+                 [r"fixed, touched tests run, no further delta round, with build's input asks: at finish too"],
+                 'no delta-rounds sentence fixes a new Low or Nit with the touched tests run and no further delta round, with build\'s input asks: at finish too')
+        self.assertEqual([s for s in sentences if re.search(r'not fixed', s)], [], 'a delta-rounds sentence still records a new Low or Nit as not fixed')
 
-    def test_conduct_passes_lows_at_finish_for_a_unit_of_more_than_one_ticket_never_a_one_ticket_unit_and_the_runner_passes_it_to_build(self):
-        """review-economy ticket 04, AC-31 and its Amended line: each place that names `full verify: at finish` also names `lows: at finish`."""
-        token = r'lows: at finish'
+    def test_conduct_passes_asks_at_finish_for_a_unit_of_more_than_one_ticket_never_a_one_ticket_unit_and_the_runner_passes_it_to_build(self):
+        """review-economy ticket 04, AC-31 and its Amended line: each place that names `full verify: at finish` also names `asks: at finish`."""
+        token = r'asks: at finish'
         self.one(self.sentences('skills/conduct/SKILL.md'), [r'Dispatch anomaly:runner', r'last review', token, r'more than one ticket', r'never', r'one-ticket unit'],
-                 'conduct SKILL.md: no step-9 block passes lows: at finish for a unit with more than one ticket and never for a one-ticket unit')
+                 'conduct SKILL.md: no step-9 block passes asks: at finish for a unit with more than one ticket and never for a one-ticket unit')
         self.one(self.sentences('skills/conduct/PARALLEL.md'), [r'Merge in frontier order', r'anomaly:build', r'last review', token],
-                 'PARALLEL.md: no step-6 block passes lows: at finish in the merge-step build call')
+                 'PARALLEL.md: no step-6 block passes asks: at finish in the merge-step build call')
         rules = self.sentences('skills/conduct/RUNNER.md')
-        self.one(rules, [r'Inline fallback', r'anomaly:build', token], 'RUNNER.md: item 1 does not pass lows: at finish to the inline build')
-        self.one(rules, [r'stop: no Agent tool', r'inline', token], 'RUNNER.md: item 2 does not pass lows: at finish to the inline build')
+        self.one(rules, [r'Inline fallback', r'anomaly:build', token], 'RUNNER.md: item 1 does not pass asks: at finish to the inline build')
+        self.one(rules, [r'stop: no Agent tool', r'inline', token], 'RUNNER.md: item 2 does not pass asks: at finish to the inline build')
         runner = self.sentences('agents/runner.md')
-        self.one(runner, [r'The caller passes', r'last review', token], 'runner.md: no input-list paragraph names lows: at finish')
+        self.one(runner, [r'The caller passes', r'last review', token], 'runner.md: no input-list paragraph names asks: at finish')
         self.one(runner, [r'Run anomaly:build', r'last review', token, r'pass(?:es)? (?:it )?on|as given'],
-                 'runner.md: no build-call bullet hands lows: at finish to build')
+                 'runner.md: no build-call bullet hands asks: at finish to build')
+
+    def test_the_old_input_name_is_gone_and_the_new_one_stands_at_each_place_that_held_it(self):
+        """lows-at-ticket: each file that held the build input now holds `asks: at finish` as often as the finished text needs
+        (the rewritten Review step holds it twice, the Verify and Close steps three times, `delta-rounds.md` twice) and none holds the old name."""
+        old = 'lows' + ': at finish'
+        wanted = {'skills/build/SKILL.md': 5, 'skills/review/delta-rounds.md': 2, 'skills/conduct/SKILL.md': 2, 'skills/conduct/PARALLEL.md': 1,
+                  'skills/conduct/RUNNER.md': 2, 'agents/runner.md': 2}
+        paths = {name: PLUGIN / name for name in wanted}
+        paths['docs/reference.md'] = PLUGIN.parent.parent / 'docs' / 'reference.md'
+        wanted['docs/reference.md'] = 2
+        for name, path in paths.items():
+            text = path.read_text(encoding='utf-8').replace('`', '')
+            self.assertEqual(text.count(old), 0, f'{name} still holds the old input name')
+            self.assertEqual(text.count('asks: at finish'), wanted[name], f'{name} does not hold asks: at finish {wanted[name]} times')
+
+    def test_the_fix_agent_takes_a_fix_round_of_only_low_or_nit_findings_and_no_file_names_a_medium_for_it(self):
+        """lows-at-ticket: the `description` of agents/fix.md, the fourteenth-agent sentence and the `anomaly:fix` row of docs/reference.md
+        name a fix round of only Low or Nit findings and none of them names Medium."""
+        agent = (PLUGIN / 'agents' / 'fix.md').read_text(encoding='utf-8')
+        description = next(b for b in rule_sentences(agent) if 'description:' in b)
+        self.assertRegex(description, r'for a fix round of only Low or Nit findings\.')
+        self.assertNotIn('Medium', description)
+        reference = (PLUGIN.parent.parent / 'docs' / 'reference.md').read_text(encoding='utf-8').replace('`', '')
+        blocks = rule_sentences(reference)
+        fourteenth = [b for b in blocks if 'The fourteenth, anomaly:fix' in b]
+        self.assertTrue(fourteenth, 'docs/reference.md has no fourteenth-agent sentence')
+        for block in fourteenth:
+            self.assertRegex(block, r'takes a review fix round of only Low or Nit findings in build')
+            self.assertNotRegex(block, r'only Medium')
+        row = re.search(r'\| anomaly:fix \|.*?(?=\| anomaly:\w|$)', next(b for b in blocks if '| anomaly:fix |' in b)).group(0)
+        self.assertIn('for a review fix round of only Low or Nit findings;', row)
+        self.assertNotIn('Medium', row)
 
     def test_the_finish_delta_round_lows_and_nits_are_fixed_before_mr_finish_open(self):
         """ADR-0066: the step-18 implementer fixes each Low and Nit of the finish delta round on the same fix branch, switched to

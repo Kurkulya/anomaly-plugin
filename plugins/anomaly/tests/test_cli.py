@@ -3304,7 +3304,7 @@ class RuleSentencePinsTest(unittest.TestCase):
                  'no Every agent bullet gives every reviewer the held.md lines with no ending as known items in ticket, combined, delta and cumulative mode')
 
     def test_ticket_combined_and_delta_reviewers_report_no_stale_doc_file_only_with_asks_at_finish(self):
-        """review-known-items, ADR-0095: one bullet of the Every agent section of BRIEFS.md; with no asks: at finish the line is not sent."""
+        """review-known-items, ADR-0095: one bullet of the Every agent section of BRIEFS.md; the bullet names asks: at finish as its condition."""
         every = rule_sentences(self.brief_section('Every agent').replace('`', ''))
         self.one(every, [r'Ticket, combined and delta mode', r'asks: at finish', r'report no stale doc file that no docs AC names',
                          r'the finish docs pass owns it'],

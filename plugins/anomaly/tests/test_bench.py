@@ -733,6 +733,9 @@ class FixtureShapeTest(unittest.TestCase):
             'X2': [r'Probe, 2026-11-02'],
             'X3': [r'`SOON_DAYS` in `pantry/expiry.py`'],
         }
+        spec = self.spec(BENCH / 'plan' / 'spec' / 'defects.json')
+        every_id = {item['id'] for kind in ('defects', 'decoys') for item in spec[kind]}
+        self.assertEqual(set(anchors) | {'D10', 'X4'}, every_id)
         for item_id, patterns in anchors.items():
             with self.subTest(item_id):
                 _, texts = self.plan_spec_lines(item_id)

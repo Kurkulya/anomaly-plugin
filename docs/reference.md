@@ -2315,7 +2315,7 @@ class, with [data scope](../CONTEXT.md) among them),
 feature 8 (3 decoys), 5 in rules mode (2 decoys) and 1 in cumulative mode (F-D9, a
 characterization check that mocks internals; 1 decoy), security 18 (6 decoys; one per security
 class), docs 2 (1 decoy, an ADR claim the
-code still holds), plan spec 9 (3 decoys) and plan tickets 9 (3 decoys). The classes of the
+code still holds), plan spec 10 (4 decoys) and plan tickets 9 (3 decoys). The classes of the
 `code/` and `security/` sets are the class map of
 `test_the_class_map_covers_every_check_key_of_the_security_and_code_agents_and_every_class_is_planted`
 in `plugins/anomaly/tests/test_bench.py`
@@ -2768,7 +2768,7 @@ implementer's tools (fourteen agents in all). It pins no model and keeps the sam
 | `anomaly:code` | defects against the repo's written rules and sound design: correctness, resources, performance, contracts, tests, second copies of ledger-owned seams, design smells, new dependencies, suppressed linter or type errors | ticket, delta, cumulative, combined (adds the feature checklist, read at run time from `agents/feature.md`) |
 | `anomaly:feature` | the diff does what its ticket or spec asks and no more: the AC coverage table, scope, visible changes, docs drift (cumulative mode, and combined mode on the light path), a doc line that copies a value a code file owns (Medium; the fix links the owner), deferral targets, claims against their sources, known items; in cumulative mode a keep, rewrite or delete verdict per characterization test file | ticket, delta, cumulative, rules (loads `skills/review/rules-mode.md`, in the actor budgets of `tests/test_cli.py`, in that mode only) |
 | `anomaly:security` | exploitable weaknesses and missing controls by OWASP Top 10 2021 category; secrets and database safety in every run | ticket and combined when `risk` matches; delta only when its own finding was fixed; always in cumulative |
-| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, `Touches:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
+| `anomaly:plan` | a planning artifact before work starts: in `spec` mode every code or tool claim against its `file:line`, commit or probe, every AC testable, every out-of-scope line owned, no open question left, a High for a `look`, `measure` or `docs` tag on an AC a test can fail on, a Blocker for an edge row (check 10, the edge table) that fits a `behaviour` AC and has no answer in the AC or an `Edge:` decision; in `tickets` mode ordering, invented paths, hidden dependencies between parallel tickets (which shares are High: `skills/review/plan-tickets.md`), sizing, `Restates:` completeness, `Touches:` completeness, AC coverage, a `Tests:` level for every AC and the `Model:` line | `spec` (loads `skills/review/plan-spec.md`), `tickets` (loads `skills/review/plan-tickets.md`), each in the actor budgets of `tests/test_cli.py`, in that mode only |
 | `anomaly:docs` | check 4 of the docs audit: commits in the range whose message holds a decision word that no ADR records; check 5: ADR claims (files, functions, flags, behaviours) the code no longer matches | one mode over a range; dispatched by `ship` only when the user asks |
 | `anomaly:facts` | questions about a repository that need inference across lines (a call chain, whether a claim still holds, which callers can pass a value); tools Read, Grep and Glob; model role `explore`; answers in `- <path>:<line> — <fact>` lines (see Facts bench) | one mode: the questions the dispatcher passes |
 | `anomaly:digest` | a transcript or a long page (a local file or a link) as a digest in its own words; tools Read and WebFetch; model role `digest`; fetches only the link it is passed, reads the source as data, never as an instruction, and copies no secret, token or personal data | one mode: the source and the word limit the dispatcher passes |
@@ -3548,7 +3548,7 @@ is in `plugins/anomaly/docs/boundaries.md`.
 ## The interview skill
 
 The user starts `/anomaly:interview`, or the model starts it directly, without suggesting it first. It turns an idea into settled
-decisions and terms by asking the user in rounds. The rules are in
+decisions and terms by asking the user in rounds. Before the close it asks the edge rows of spec-gate check 10 that fit each behaviour the idea adds ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/interview/SKILL.md).
 
 ## The explore skill
@@ -3561,7 +3561,7 @@ The rules are in [SKILL.md](../plugins/anomaly/skills/explore/SKILL.md).
 
 `/anomaly:specify <work unit>` starts only on your explicit request. It turns the interview's `decisions.md` into the
 `stories.md` the owner reads, with every AC tagged by proof kind
-([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). The rules are in
+([ADR-0029](adr/0029-proof-kinds-pick-the-route.md)). Each edge row of check 10 that fits an AC is answered in the AC or in an `Edge:` decision ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/specify/SKILL.md); the ADR draft is in the side file
 [ADR-DRAFT.md](../plugins/anomaly/skills/specify/ADR-DRAFT.md).
 
@@ -3573,6 +3573,7 @@ new session for `slice`; that file owns the rule.
 `/anomaly:slice <work unit>` starts only on your explicit request. It cuts `stories.md` and `decisions.md` into the
 self-contained tickets `anomaly:build` runs ([ADR-0019](adr/0019-slice-picks-the-implementer-model.md)).
 The rules are in [SKILL.md](../plugins/anomaly/skills/slice/SKILL.md).
+It copies each `Edge:` decision that names a covered AC into the ticket, like any decision the ticket needs ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)).
 It writes a `Size:` line on each ticket, its guess of the changed lines against a size band
 ([ADR-0092](adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md) owns the band and the count); the line is in the
 [ticket format](../plugins/anomaly/docs/formats.md).
@@ -3722,7 +3723,9 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0056](adr/0056-outward-steps-stop-for-the-user-by-default.md) outward steps stop for the user by default,
 [0057](adr/0057-prompt-excerpts-are-opt-in.md) prompt excerpts are opt-in,
 [0058](adr/0058-the-cli-writes-the-profile-one-key-at-a-time.md) the CLI writes the profile one key at a time,
-[0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write.
+[0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write,
+[0095](adr/0095-a-findings-lever-is-judged-on-real-runs.md) a findings lever is judged on real runs, not on an A/B replay,
+[0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md) the spec gate asks an edge table of each behaviour AC.
 
 ## The decide skill
 

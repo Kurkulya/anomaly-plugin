@@ -3730,7 +3730,8 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0058](adr/0058-the-cli-writes-the-profile-one-key-at-a-time.md) the CLI writes the profile one key at a time,
 [0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write,
 [0095](adr/0095-a-findings-lever-is-judged-on-real-runs.md) a findings lever is judged on real runs, not on an A/B replay,
-[0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md) the spec gate asks an edge table of each behaviour AC.
+[0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md) the spec gate asks an edge table of each behaviour AC,
+[0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md) under conduct a fixable Low or Nit is fixed at the ticket again.
 
 ## The decide skill
 

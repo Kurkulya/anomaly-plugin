@@ -37,7 +37,7 @@ Write `.anomaly/<work unit>/stories.md` in the shape of [formats.md](../../docs/
 - One story per capability, in journey order.
 - AC ids are continuous from AC-1 across all stories and never renumbered (formats.md).
 - Tag every AC with its proof kind (`behaviour`, `look`, `measure`, or `docs`); with `explore.md`, a `look` AC names its `Reference:` file.
-- Put source criteria first and verbatim, then the skill's own ACs: one testable sentence each, no Given/When/Then, covering real error paths and not only the happy path.
+- Put source criteria first and verbatim, then the skill's own ACs: one testable sentence each, no Given/When/Then, covering real error paths and not only the happy path. Each edge row that fits an AC is answered in the AC or an `Edge:` D-n; check 10 of [plan-spec.md](../review/plan-spec.md) owns the rows.
 - A changed or withdrawn AC follows the amend rule in formats.md.
 - Every Out of scope line names an owner after `— owner:` that holds the item: another unit, ticket, or ADR, never a `D-n` (a bracketed `(D-n)` citation after the owner is allowed). The owner must exist in the checkout (a unit folder, `ticket NN`, `ADR-NNNN`) or carry `TODO(<owner>, revisit YYYY-MM-DD)`; a person or a skill needs the key. Never write a placeholder owner. If none is known, ask the user who owns it; if the user has none, offer the TODO key with an owner and a date, else keep the line with an empty owner, run `check stories` (it fails on that line), and stop before the gate.
 - On the 6 KB warning, put a split proposal to the user before the review.

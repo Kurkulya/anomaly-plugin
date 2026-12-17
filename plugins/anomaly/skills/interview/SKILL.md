@@ -79,6 +79,7 @@ Reply "all picks" to take every pick.
 - When the user says how the code works, check the code and show any clash.
 - A decision is the user's: present it with options and wait. A question on an open answer waits for the next round, whose frontier is recomputed from the answers.
 - Ask about names when a new file, folder, or term appears, and test a term with an edge case. Report any clash with the glossary at once.
+- Before the close, ask the edge rows of [plan-spec.md](../review/plan-spec.md) check 10 that fit each behaviour the idea adds; a row with an obvious answer goes in the defaults block.
 
 ## After each round
 

@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum).
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum).
     ACTOR_BUDGETS = {
-        'main': {'budget': 175504, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 176653, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -60,14 +60,14 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 50563, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 50676, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
         'reviewer': {'budget': 47902, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
-        'implementer': {'budget': 12707, 'files': [PLUGIN / name for name in (
+        'implementer': {'budget': 12765, 'files': [PLUGIN / name for name in (
             'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
             'skills/conduct/DOCS-PASS.md')]},
         'fix': {'budget': 7186, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
@@ -98,6 +98,13 @@ class SkillFileTest(unittest.TestCase):
             total = sum(path.stat().st_size for path in entry['files'])
             with self.subTest(actor=actor):
                 self.assertLessEqual(total, entry['budget'], f'{actor}: its files sum to {total} B, over its budget of {entry["budget"]} B by {total - entry["budget"]} B')
+
+    def test_the_budget_note_names_the_spec_edge_table_unit_with_old_and_new_numbers(self):
+        """Spec-edge-table ticket 01, AC-14 (D-16 Amended): the note above ACTOR_BUDGETS names the unit with the old and new number of each raise."""
+        note = '\n'.join(line for line in Path(__file__).read_text(encoding='utf-8').splitlines() if line.lstrip().startswith('# Raised for'))
+        for text in ('spec-edge-table', '175504 -> 176653', '50563 -> 50676', '12707 -> 12765'):
+            with self.subTest(note=text):
+                self.assertIn(text, note)
 
     def test_every_agent_and_every_pipeline_skill_is_in_some_actors_files(self):
         """ADR-0050, AC-9 Amended: the files the old size check covered (every agent, every non-loop SKILL.md) each have a budget; the message names the unlisted file."""
@@ -1071,6 +1078,62 @@ class PlanReviewerTest(unittest.TestCase):
     def test_spec_mode_checks_claims_testable_acs_owned_out_of_scope_lines_and_open_questions(self):
         """AC-12."""
         self.items(self.SPEC, ['Code claims', 'Tool claims', 'Testable ACs', 'Out of scope', 'Open questions'])
+
+    def test_check_10_of_the_spec_gate_names_the_five_edge_rows_with_their_answers(self):
+        """Spec-edge-table ticket 01, AC-1: a numbered check 10 that starts `Edge table.`; its one block names the five trigger rows and their answers."""
+        text = self.text(self.SPEC)
+        self.assertRegex(text, re.compile(r'^10\. Edge table\.', re.M), 'plan-spec.md has no numbered check 10 that starts `Edge table.`')
+        assert_one_sentence_of_text(self, text, [r'^Edge table\.', r'external call', r'failure outcome', r'timeout', r'outside input', r'validation', r'refusal',
+                                                 r'state change', r'allowed states', r'who may do it', r'repeated or concurrent call',
+                                                 r'list, loop or retry over stored or external data', r'\blimit\b', r'new query, table or migration', r'\bindex\b', r'way back'],
+                                    'no block of plan-spec.md starts `Edge table.` and names the five trigger rows with their answers')
+
+    def test_check_10_takes_its_answer_from_the_ac_or_an_edge_decision_and_makes_a_fitting_row_with_no_answer_a_blocker(self):
+        """Spec-edge-table ticket 01, AC-2: the same block, in one place."""
+        assert_one_sentence_of_text(self, self.text(self.SPEC), [r'^Edge table\.', r'answer is in the AC or an Edge: D-n', r'not applicable', r'with a reason',
+                                                                 r'fitting row with no answer is a Blocker'],
+                                    'check 10 does not say where the answer is, that an Edge: D-n may say "not applicable" with a reason, and that a fitting row with no answer is a Blocker')
+
+    def test_the_decisions_prefix_line_lists_edge_with_its_shape_and_what_it_answers(self):
+        """Spec-edge-table ticket 01, AC-8."""
+        text = (PLUGIN / 'docs' / 'formats.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'^Prefixes:', r'Edge:', re.escape('- D-n: Edge: AC-n, <trigger> → <outcome>'), r'answers one row of plan-spec check 10 for one AC'],
+                                    'the prefix line of docs/formats.md does not list Edge: with its shape and say it answers one row of plan-spec check 10 for one AC')
+
+    def test_the_specify_ac_rule_answers_each_fitting_edge_row_in_the_ac_or_an_edge_decision_and_names_plan_spec_as_owner(self):
+        """Spec-edge-table ticket 01, AC-9."""
+        assert_one_sentence_of_text(self, (PLUGIN / 'skills' / 'specify' / 'SKILL.md').read_text(encoding='utf-8'),
+                                    [r'real error paths', r'each edge row that fits an AC is answered in the AC or an Edge: D-n', r'plan-spec\.md', r'owns the rows'],
+                                    'the AC rule of specify does not say each fitting edge row is answered in the AC or an Edge: D-n and that plan-spec.md owns the rows')
+
+    def test_the_slice_self_contained_rule_copies_the_edge_decisions_that_name_a_covered_ac(self):
+        """Spec-edge-table ticket 01, AC-10."""
+        assert_one_sentence_of_text(self, (PLUGIN / 'skills' / 'slice' / 'SKILL.md').read_text(encoding='utf-8'),
+                                    [r'^Self-contained:', r'Edge: decisions that name a covered AC are among'],
+                                    'the Self-contained rule of slice does not say the Edge: decisions that name a covered AC are among the D-n lines a ticket copies')
+
+    def test_the_test_writer_brief_ends_with_one_test_per_edge_decision_that_states_an_outcome_and_none_for_a_not_applicable_one(self):
+        """Spec-edge-table ticket 01, AC-11 and its Amended line (D-4 Amended): the last bullet."""
+        sentences = rule_sentences((PLUGIN / 'skills' / 'build' / 'TEST-WRITER.md').read_text(encoding='utf-8').replace('`', ''))
+        assert_one_sentence(self, sentences[-1:], [r'one test per Edge: decision of the ticket that states an outcome', r'not applicable', r'gets no test'],
+                            'the last bullet of TEST-WRITER.md does not say: one test per Edge: decision that states an outcome, none for a "not applicable" one', re.IGNORECASE)
+
+    def test_the_interview_round_asks_the_edge_rows_before_the_close_and_defaults_an_obvious_one(self):
+        """Spec-edge-table ticket 01, AC-12: one bullet under "A round"."""
+        text = (PLUGIN / 'skills' / 'interview' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('\n## A round', text)
+        section = text.split('\n## A round', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence_of_text(self, section, [r'^Before the close', r'ask the edge rows of \[plan-spec\.md\]\([^)]*plan-spec\.md\) check 10', r'fit each behaviour the idea adds',
+                                                    r'obvious answer goes in the defaults block'],
+                                    'no bullet under "A round" of interview says: before the close, ask the edge rows of check 10, and an obvious answer goes in the defaults block')
+
+    def test_the_interview_and_specify_skills_link_the_edge_rows_and_never_copy_them(self):
+        """Spec-edge-table ticket 01, AC-13 (a guard, green before the change)."""
+        for name in ('interview', 'specify'):
+            text = (PLUGIN / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+            for phrase in ('the index and the way back', 'the failure outcome and the timeout'):
+                with self.subTest(skill=name, phrase=phrase):
+                    self.assertNotIn(phrase, text)
 
     def test_tickets_mode_checks_the_seven_slice_checks(self):
         """AC-13: ordering, invented paths, hidden dependencies, sizing, Restates overlap, Touches complete, AC coverage, Tests level."""

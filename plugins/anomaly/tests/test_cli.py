@@ -3026,6 +3026,8 @@ class FreshFixerRoutingTest(unittest.TestCase):
                             [re.escape("With asks: at finish, a Low, Nit or Medium whose fix needs a decision is recorded with held add, kind ask, "
                                        "and none is asked at the ticket; every other Low and Nit is fixed at the ticket, a delta round's included.")],
                             'no Review sentence holds the asks: at finish rule: a decision Low, Nit or Medium is held add kind ask, every other Low and Nit is fixed at the ticket')
+        self.assertEqual([s for s in self.review_sentences() if re.search(r'(?i)needs a decision is asked at the ticket', s)], [],
+                         'a Review sentence still asks a decision Low at the ticket')
 
     def test_no_review_sentence_records_a_low_or_nit_with_held_add_as_kind_fix(self):
         """lows-at-ticket: a Low or Nit is fixed at the ticket, so no Review block records one with `held add`, kind fix."""
@@ -3134,7 +3136,7 @@ class RuleSentencePinsTest(unittest.TestCase):
 
     def test_build_stops_at_high_cap_after_two_fix_rounds_and_at_auto_runs_one_more_round_once_then_asks(self):
         sentences = self.sentences('skills/build/SKILL.md')
-        self.one(sentences, [r'Blocker or High', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
+        self.one(sentences, [r'Blocker, High or Medium', r'2 fix rounds', r'high_cap', r'one more round', r'simpler design'],
                  'no build sentence stops at high_cap after 2 fix rounds with one more round or a simpler design')
         self.one(sentences, [r'\bauto\b', r'once per ticket', r'log add', r'auto: high_cap'], 'no build sentence logs auto: high_cap once per ticket')
         self.one(self.sentences('skills/build/LIGHT-PATH.md'), [r'high_cap', r'last_ticket', r'\bask\b'],
@@ -3250,7 +3252,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         """lows-at-ticket: the `description` of agents/fix.md, the fourteenth-agent sentence and the `anomaly:fix` row of docs/reference.md
         name a fix round of only Low or Nit findings and none of them names Medium."""
         agent = (PLUGIN / 'agents' / 'fix.md').read_text(encoding='utf-8')
-        description = next(line for line in agent.splitlines() if line.startswith('description:'))
+        description = next(b for b in rule_sentences(agent) if 'description:' in b)
         self.assertRegex(description, r'for a fix round of only Low or Nit findings\.')
         self.assertNotIn('Medium', description)
         reference = (PLUGIN.parent.parent / 'docs' / 'reference.md').read_text(encoding='utf-8').replace('`', '')
@@ -3260,7 +3262,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         for block in fourteenth:
             self.assertRegex(block, r'takes a review fix round of only Low or Nit findings in build')
             self.assertNotRegex(block, r'only Medium')
-        row = next(line for line in reference.splitlines() if line.startswith('| anomaly:fix |'))
+        row = re.search(r'\| anomaly:fix \|.*?(?=\| anomaly:\w|$)', next(b for b in blocks if '| anomaly:fix |' in b)).group(0)
         self.assertIn('for a review fix round of only Low or Nit findings;', row)
         self.assertNotIn('Medium', row)
 

@@ -28,5 +28,13 @@ Rules for all stories: dates are local dates. Probe, 2026-11-02: `soon_lines` (p
 - AC-10 [behaviour]: `add_item` writes a name in lower case.
 - AC-11 [behaviour]: `add_item` removes the spaces at both ends of a name.
 
+
+## 8. As a cook, I want a copy of the stock, so that I keep it when the tablet is lost.
+- AC-12 [behaviour]: `sync_stock` calls the backup service with the stock and shows the time of the last copy.
+
+
+
+
+
 ## Out of scope
 - Phone notifications for expiring items

@@ -29,7 +29,7 @@ FIXTURES = (   # (name, defect list, planted defects, decoys)
     ('feature cumulative mode', BENCH / 'feature' / 'cumulative' / 'defects.json', 1, 1),
     ('security', BENCH / 'security' / 'defects.json', 18, 6),
     ('docs', BENCH / 'docs' / 'defects.json', 2, 1),
-    ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 9, 3),
+    ('plan spec', BENCH / 'plan' / 'spec' / 'defects.json', 10, 4),
     ('plan tickets', BENCH / 'plan' / 'tickets' / 'defects.json', 9, 3),
 )
 PLAN_SETS = {'plan spec': 'adr', 'plan tickets': 'tickets'}   # plan fixture name -> its extra folder under unit/
@@ -686,6 +686,59 @@ class FixtureShapeTest(unittest.TestCase):
                     first, last = place['lines']
                     self.assertTrue(1 <= first <= last <= len(lines), (place, len(lines)))
                     self.assertTrue(any(line.strip() for line in lines[first - 1:last]))
+
+    def plan_spec_lines(self, item_id):
+        """The text of each placed line of one item of the plan-spec fixture."""
+        path = BENCH / 'plan' / 'spec' / 'defects.json'
+        item = next((item for kind in ('defects', 'decoys') for item in self.spec(path)[kind] if item['id'] == item_id), None)
+        self.assertIsNotNone(item, f'{item_id} is not in defects.json')
+        texts = []
+        for place in item['places']:
+            lines = (path.parent / 'unit' / place['file']).read_text(encoding='utf-8').splitlines()
+            texts.append((place['file'], ' '.join(lines[place['lines'][0] - 1:place['lines'][1]])))
+        return item, texts
+
+    def test_the_plan_spec_edge_defect_sits_on_a_behaviour_ac_with_an_external_call_and_no_failure_outcome(self):
+        item, texts = self.plan_spec_lines('D10')
+        self.assertEqual((item['class'], item['min_severity']), ('missing edge answer', 'Blocker'))
+        self.assertEqual([file for file, _ in texts], ['stories.md'])
+        text = texts[0][1]
+        self.assertRegex(text, r'^- AC-\d+ \[behaviour\]:')
+        self.assertRegex(text, r'(?i)\b(call|calls|request|requests|fetch|fetches|api|http|service)\b')
+        self.assertNotRegex(text, r'(?i)fail|error|timeout|time out|refus|unavailable')
+        decisions = (BENCH / 'plan' / 'spec' / 'unit' / 'decisions.md').read_text(encoding='utf-8')
+        self.assertNotRegex(decisions, rf'Edge: {re.search(r"AC-\d+", text).group()}\b')
+
+    def test_the_plan_spec_edge_decoy_sits_on_an_edge_decision_that_says_not_applicable_with_a_reason(self):
+        item, texts = self.plan_spec_lines('X4')
+        self.assertEqual([file for file, _ in texts], ['decisions.md'])
+        text = texts[0][1]
+        self.assertRegex(text, r'^- D-\d+: Edge: ')
+        self.assertRegex(text, r'(?i)not applicable')
+        self.assertRegex(text, r'Why: \S')
+
+    def test_every_plan_spec_place_holds_the_text_its_what_describes(self):
+        """A new line above a placed line moves it; each entry must still sit on its own text."""
+        anchors = {
+            'D1': [r'^- D-\d+: `add_item` adds the count'],
+            'D2': [r'pre-commit hook'],
+            'D3': [r'AC-\d+ \[behaviour\]: Expiry handling works correctly'],
+            'D4': [r'^- Phone notifications'],
+            'D5': [r'D-\d+: Open:'],
+            'D6': [r'scratch/window-probe', r'adr/0001-expiry-window'],
+            'D7': [r'barcode scanner'],
+            'D8': [r'Every item added more than 30 days ago', r'no expiry date is never listed'],
+            'D9': [r'AC-\d+ \[look\]: A report line ends'],
+            'X1': [r'TODO\(maintainer, revisit'],
+            'X2': [r'Probe, 2026-11-02'],
+            'X3': [r'`SOON_DAYS` in `pantry/expiry.py`'],
+        }
+        for item_id, patterns in anchors.items():
+            with self.subTest(item_id):
+                _, texts = self.plan_spec_lines(item_id)
+                self.assertEqual(len(texts), len(patterns))
+                for (file, text), pattern in zip(texts, patterns):
+                    self.assertRegex(text, pattern, file)
 
     def test_the_windows_of_two_items_in_one_file_do_not_overlap(self):
         """Defects and decoys alike: a finding in two windows would be credited to the defect, and a

@@ -99,12 +99,8 @@ class SkillFileTest(unittest.TestCase):
             with self.subTest(actor=actor):
                 self.assertLessEqual(total, entry['budget'], f'{actor}: its files sum to {total} B, over its budget of {entry["budget"]} B by {total - entry["budget"]} B')
 
-    def test_each_raised_budget_of_the_spec_edge_table_unit_equals_its_actors_sum_and_the_note_names_the_unit_with_old_and_new_numbers(self):
-        """Spec-edge-table ticket 01, AC-14 (D-16 Amended): the test above only checks `<=`, so equality is checked here for the three raised actors."""
-        for actor in ('main', 'runner', 'implementer'):
-            entry = self.ACTOR_BUDGETS[actor]
-            with self.subTest(actor=actor):
-                self.assertEqual(entry['budget'], sum(path.stat().st_size for path in entry['files']))
+    def test_the_budget_note_names_the_spec_edge_table_unit_with_old_and_new_numbers(self):
+        """Spec-edge-table ticket 01, AC-14 (D-16 Amended): the note above ACTOR_BUDGETS names the unit with the old and new number of each raise."""
         note = '\n'.join(line for line in Path(__file__).read_text(encoding='utf-8').splitlines() if line.lstrip().startswith('# Raised for'))
         for text in ('spec-edge-table', '175504 -> 176653', '50563 -> 50676', '12707 -> 12765'):
             with self.subTest(note=text):

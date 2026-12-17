@@ -3274,12 +3274,51 @@ class RuleSentencePinsTest(unittest.TestCase):
                   r'same fix branch', r'touched tests', r'before any mr finish call', r'no further delta round'],
                  'no FINISH.md sentence has the step-18 implementer fix the finish delta round Lows and Nits on the same fix branch')
 
-    def test_the_cumulative_review_gets_the_held_findings_as_known_items_and_raises_one_again_only_at_medium_or_higher(self):
-        """review-economy ticket 05, AC-14, D-8 and its Amended line: finish step 17 and the cumulative line of BRIEFS.md."""
-        self.one(self.sentences('skills/conduct/FINISH.md'), [r'anomaly:review cumulative', r'held\.md', r'known items', r'Medium or higher'],
-                 'no FINISH.md step-17 block gives the cumulative review the held.md findings as known items, raised again only at Medium or higher')
-        self.one(self.sentences('skills/review/BRIEFS.md'), [r'Cumulative mode', r'held findings', r'known items', r'Medium or higher'],
-                 'no BRIEFS.md cumulative line gives the held findings as known items, raised again only at Medium or higher')
+    def brief_section(self, heading):
+        """The text of one `## heading` section of review/BRIEFS.md."""
+        text = (PLUGIN / 'skills' / 'review' / 'BRIEFS.md').read_text(encoding='utf-8')
+        return text.split(f'\n## {heading}\n', 1)[1].split('\n## ', 1)[0]
+
+    def test_the_cumulative_review_gets_the_held_lines_with_no_ending_as_known_items_and_raises_one_again_only_when_more_severe(self):
+        """review-known-items, ADR-0095: finish step 17 gives the lines of held.md with no ending as known items; no block of
+        step 17 or BRIEFS.md still says a held finding is raised again at Medium or higher; the feature section keeps only the
+        implementer's known items."""
+        self.one(self.sentences('skills/conduct/FINISH.md'),
+                 [r'anomaly:review cumulative', r'lines of held\.md with no ending', r'known items', r'more severe than its held severity', r'at least Medium'],
+                 'no FINISH.md step-17 block gives the cumulative review the held.md lines with no ending as known items, raised again only when more severe and at least Medium')
+        for part in ('skills/conduct/FINISH.md', 'skills/review/BRIEFS.md'):
+            stale = [block for block in self.sentences(part) if re.search(r'held (?:findings|lines?)|held\.md', block, re.IGNORECASE)
+                     and re.search(r'Medium or higher', block, re.IGNORECASE) and re.search(r'raise|known items', block, re.IGNORECASE)
+                     and not re.search(r'kind fix line', block, re.IGNORECASE)]
+            self.assertEqual(stale, [], f'{part} still says a held finding is raised again at Medium or higher')
+        feature = rule_sentences(self.brief_section('anomaly:feature').replace('`', ''))
+        self.one(feature, [r'Known items the implementer reported'], 'the anomaly:feature section lost its line on the implementer known items')
+        self.assertEqual([block for block in feature if re.search(r'held\.md|held findings', block)], [],
+                         'the anomaly:feature section still holds a line on the held findings')
+
+    def test_every_reviewer_gets_the_held_lines_with_no_ending_as_known_items_in_ticket_combined_delta_and_cumulative_mode(self):
+        """review-known-items, ADR-0095: one bullet of the Every agent section of BRIEFS.md."""
+        every = rule_sentences(self.brief_section('Every agent').replace('`', ''))
+        self.one(every, [r'Known items', r'<held\.md path>', r'with no ending', r'raise one again only when you judge it more severe than its held severity',
+                         r'at least Medium', r'\bticket\b', r'\bcombined\b', r'\bdelta\b', r'\bcumulative\b'],
+                 'no Every agent bullet gives every reviewer the held.md lines with no ending as known items in ticket, combined, delta and cumulative mode')
+
+    def test_ticket_combined_and_delta_reviewers_report_no_stale_doc_file_only_with_asks_at_finish(self):
+        """review-known-items, ADR-0095: one bullet of the Every agent section of BRIEFS.md; with no asks: at finish the line is not sent."""
+        every = rule_sentences(self.brief_section('Every agent').replace('`', ''))
+        self.one(every, [r'Ticket, combined and delta mode', r'asks: at finish', r'report no stale doc file that no docs AC names',
+                         r'the finish docs pass owns it'],
+                 'no Every agent bullet has the ticket, combined and delta reviewers report no stale doc file no docs AC names, with asks: at finish')
+
+    def test_build_passes_asks_at_finish_to_the_review_when_it_has_the_input(self):
+        """review-known-items, ADR-0095: one block of the Review step of build/SKILL.md."""
+        self.one(self.sentences('skills/build/SKILL.md'), [r'Run anomaly:review in ticket mode', r'the open tickets calling this code', r'"asks: at finish" when build has it', r'"last review: no"'],
+                 'no build Review-step block passes "asks: at finish" to anomaly:review when build has it')
+
+    def test_the_review_caller_line_lists_asks_at_finish_among_the_inputs(self):
+        """review-known-items, ADR-0095: the caller line of review/SKILL.md."""
+        self.one(self.sentences('skills/review/SKILL.md'), [r'^The caller passes:', r"the implementer's known items", r'"asks: at finish" when the caller has it'],
+                 'the review caller line does not list "asks: at finish" among the inputs')
 
     def test_the_finish_first_fix_round_gets_both_lists_checks_each_held_finding_and_ends_every_held_line_with_held_close(self):
         """review-economy ticket 05, AC-15, D-7: one FINISH.md step-18 block."""

@@ -19,7 +19,7 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 - A met `look` report difference stays a held finding of kind `fix`, fixed at the finish, at the ticket and at the wave check: a later ticket can change the same screen, and the finish runs the look check again on the final tip.
 - Flakes, the finish batch question, the `held close` endings, the `mr ready` refusal and the `open_items` stop stay as ADR-0094 set them.
 - Conduct passes `asks: at finish` for each ticket of a unit with more than one ticket; the runner passes it to build.
-- A fix round with a Medium open stays with the warm implementer, as a round with a Blocker or High does; only a round of Low and Nit findings alone goes to a fresh `anomaly:fix`.
+- A fix round with a Medium open stays with the warm implementer, as a round with a Blocker or High does; only a round of Low and Nit findings alone goes to a fresh `anomaly:fix`; a Medium still open after 2 fix rounds stops at `high_cap`, as a Blocker or High does.
 - The change is judged on real runs (ADR-0095) by delta rounds per ticket and finish fix rounds per unit; baseline 1.0 to 1.1 delta rounds per ticket.
 
 ## Why

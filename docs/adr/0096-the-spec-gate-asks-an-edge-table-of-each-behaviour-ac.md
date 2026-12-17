@@ -2,7 +2,7 @@
 
 Status: Proposed · Date: 2026-12-17 · Owner: VK · Revisit-by: 2027-03-17
 
-Decision: the spec gate gets a tenth check, the edge table. For each `behaviour` AC, each of five trigger rows that fits it must have an answer: an external call (the failure outcome and the timeout); outside input (the validation and the refusal); a state change (the allowed states, who may do it, a repeated or concurrent call); a list, loop or retry over stored or external data (the limit); a new query, table or migration (the index and the way back). The answer is in the AC text or in a decision with the prefix `Edge:`, which may say "not applicable" with a reason. A fitting row with no answer is a Blocker. `interview` asks the rows, `specify` writes the answers, `slice` copies an `Edge:` decision into the ticket like any decision, and the test writer writes one test per `Edge:` decision that states an outcome. There is no separate ticket line for failure cases.
+Decision: the spec gate gets a tenth check, the edge table. For each `behaviour` AC, each of five trigger rows that fits it must have an answer: an external call (the failure outcome and the timeout); outside input (the validation and the refusal); a state change (the allowed states, who may do it, a repeated or concurrent call); a list, loop or retry over stored or external data (the limit); a new query, table or migration (the index and the way back). The answer is in the AC text or in a decision with the prefix `Edge:`, which may say "not applicable" with a reason. A fitting row with no answer is a Blocker. `interview` asks the rows, `specify` writes the answers, `slice` copies an `Edge:` decision into the ticket like any decision, and each `Edge:` decision that states an outcome has a test of that outcome (an extended test counts). There is no separate ticket line for failure cases.
 Why: in an audit of 432 held findings on 2026-12-17, 150 findings and 69 of 97 Mediums were behaviour the spec never stated. `specify` asked for "real error paths", but none of the gate's nine checks looked for them.
 Revisit: when the plan reviewer raises an edge Blocker the owner calls wrong in more than a third of specs; when Medium findings at first review per ticket do not fall after 10 tickets specified with the check; or 2027-03-17.
 
@@ -16,7 +16,7 @@ The spec gate is the `spec` mode of the plan reviewer; its checks live in `skill
 - An edge answer outside the AC text is one line: `- D-n: Edge: AC-n, <trigger> → <outcome>. Why: … Source: …`.
 - A row that fits but needs no outcome is answered with an `Edge:` decision that says "not applicable" and why.
 - `slice` copies each `Edge:` decision that names a covered AC into the ticket.
-- The test writer writes one test per `Edge:` decision of the ticket that states an outcome.
+- Each `Edge:` decision of the ticket that states an outcome has a test of that outcome; an extended test counts.
 - The plan-spec bench fixture plants one missing edge answer and one "not applicable" decoy.
 - The check is a findings lever under ADR-0095 and merges with no A/B replay.
 

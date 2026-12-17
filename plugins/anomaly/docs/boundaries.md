@@ -6,7 +6,7 @@ Where each planning stage ends, and what the user is offered next.
   question (known or found by trying), or stops. It writes `decisions.md` and offers `/anomaly:explore`
   or `/anomaly:specify`.
 - `explore` ends when the user says "settled", or stops. It offers `/anomaly:specify <work unit>`.
-- `specify` ends when `stories.md` passes the spec gate: every claim checked, no open question. It may
+- `specify` ends when `stories.md` passes the spec gate: every claim checked, every fitting edge row answered, no open question. It may
   draft ADRs and add decisions.
 - `slice` ends when the user approves the ticket list and the tickets gate passes. It writes the
   tickets and, when the repo layer sets `command byte_caps`, adds the approved byte-budget raises to

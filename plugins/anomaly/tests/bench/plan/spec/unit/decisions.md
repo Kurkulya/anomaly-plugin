@@ -35,3 +35,10 @@
 - D-35: Error text starts with the item name. Why: the log shows who failed. Source: user, 2026-11-05
 - D-36: The report has no title line. Why: the first line is the first item. Source: user, 2026-11-05
 - D-37: Phone notifications are left out for now — owner: TODO(maintainer, revisit 2027-03-01). Why: the first version has no phone app. Source: user, 2026-11-05
+- D-38: Edge: AC-4, a repeated call with the same name → the count is added again, any cook may call it, and there is no concurrent call. Why: the program has one user at a time. Source: user, 2026-12-17
+- D-39: Edge: AC-5, a name longer than 24 characters → it is cut to 24 characters and never refused. Why: the report layout needs short names. Source: user, 2026-12-17
+- D-40: Edge: AC-7, a repeated call with the same name → the count is lowered again, any cook may call it, and there is no concurrent call. Why: the program has one user at a time. Source: user, 2026-12-17
+- D-41: Edge: AC-8, a call for a name that was already dropped → nothing changes. Why: the stock has no line for that name. Source: user, 2026-12-17
+- D-42: Edge: AC-10, a name with capital letters → it is written in lower case and never refused. Why: "Rice" and "rice" are one item. Source: user, 2026-12-17
+- D-43: Edge: AC-11, a name with spaces at its ends → the spaces are removed and the name is never refused. Why: spaces hide duplicates. Source: user, 2026-12-17
+- D-44: Edge: AC-1, a list over stored data, the limit → not applicable. Why: the stock file is read once and holds one household, so the list is small. Source: user, 2026-12-17

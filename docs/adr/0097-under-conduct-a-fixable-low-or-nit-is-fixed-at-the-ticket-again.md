@@ -8,7 +8,7 @@ Revisit: when delta rounds per ticket rise above 1.1 over the units built after 
 
 ## Context
 
-ADR-0091 made a ticket built under conduct hold each Low and Nit whose fix needs no decision in `held.md`, to be fixed once at the finish. ADR-0094 gave each held line a kind, `fix` or `ask`, and turned every open item of a ticket into a held line. ADR-0093 shipped the hold on a failed replay and declared one calibrate experiment on `fix-rounds-spawn-new-nits`, with the primary metric weighted tokens of build sessions. `calibrate decide` writes no result until the experiment is due, by its check date or earlier by its session count (`run_decide` in `plugins/anomaly/anomaly_loop/calibrate.py`, `experiment_due` in `plugins/anomaly/anomaly_loop/trends.py`), and this change undoes the rule under test, so it merges after 2027-01-01 and after the verdict.
+ADR-0091 made a ticket built under conduct hold each Low and Nit whose fix needs no decision in `held.md`, to be fixed once at the finish. ADR-0094 gave each held line a kind, `fix` or `ask`, and turned every open item of a ticket into a held line. ADR-0093 shipped the hold on a failed replay and declared one calibrate experiment on `fix-rounds-spawn-new-nits`, with the primary metric weighted tokens of build sessions. `calibrate decide` writes no result until the experiment is due, by its check date or earlier by its session count (`run_decide` in `plugins/anomaly/anomaly_loop/calibrate.py`, `experiment_due` in `plugins/anomaly/anomaly_loop/trends.py`), and this change undoes the rule under test; the owner merged it on 2026-12-17 before the experiment was due.
 
 Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goes to a fresh `anomaly:fix`; only a round with a Blocker or High stays with the warm implementer.
 
@@ -21,7 +21,6 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 - Conduct passes `asks: at finish` for each ticket of a unit with more than one ticket; the runner passes it to build.
 - A fix round with a Medium open stays with the warm implementer, as a round with a Blocker or High does; only a round of Low and Nit findings alone goes to a fresh `anomaly:fix`.
 - The change is judged on real runs (ADR-0095) by delta rounds per ticket and finish fix rounds per unit; baseline 1.0 to 1.1 delta rounds per ticket.
-- If the experiment's result is `keep` on weighted tokens, the delta-round numbers go back to the owner before the merge.
 
 ## Why
 
@@ -30,7 +29,7 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 
 ## Alternatives rejected
 
-- Keep the hold until the experiment's verdict alone decides: the verdict measures weighted tokens, not delta rounds, and the owner chose to specify now.
+- Keep the hold until the experiment's verdict alone decides: the verdict measures weighted tokens, not delta rounds, and the owner merged before the verdict.
 - Keep the old input name: it would say "lows wait" for a rule where only decision items wait.
 - Land the warm Medium round in its own unit: a second metric window for a change the owner wants with this one.
 
@@ -40,6 +39,7 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 - [ ] A warm Medium round costs more than a fresh `anomaly:fix` round (ADR-0048's baseline: a mean of 1,311,707 weighted tokens per warm round). Owner: VK · revisit 2027-03-17.
 - [ ] The metric cannot tell the effect of the warm Medium round from the effect of fixing Lows at the ticket. Owner: VK · revisit 2027-03-17.
 - [ ] ADR-0091, ADR-0093 and ADR-0094 keep the old input name in their text. Owner: VK · revisit 2027-03-17.
+- [ ] ADR-0048's pass line, the mean weighted tokens per `anomaly:fix` dispatch, now counts only Low and Nit rounds, so it falls by routing alone; its revisit must not read that fall as the agent's gain. Owner: VK · revisit 2027-03-17.
 
 ## Revisit
 

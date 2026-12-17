@@ -38,7 +38,7 @@
 - D-38: Edge: AC-4, a repeated call with the same name → the count is added again, any cook may call it, and there is no concurrent call. Why: the program has one user at a time. Source: user, 2026-12-17
 - D-39: Edge: AC-5, a name longer than 24 characters → it is cut to 24 characters and never refused. Why: the report layout needs short names. Source: user, 2026-12-17
 - D-40: Edge: AC-7, a repeated call with the same name → the count is lowered again, any cook may call it, and there is no concurrent call. Why: the program has one user at a time. Source: user, 2026-12-17
-- D-41: Edge: AC-8, a call for a name that was already dropped → nothing changes, any cook may call it, and there is no concurrent call. Why: the stock has no line for that name. Source: user, 2026-12-17
+- D-41: Edge: AC-8, a call for a name that was already dropped → the call is refused and the stock does not change, any cook may call it, and there is no concurrent call. Why: the stock has no line for that name. Source: user, 2026-12-17
 - D-42: Edge: AC-10, a name with capital letters → it is written in lower case and never refused. Why: "Rice" and "rice" are one item. Source: user, 2026-12-17
 - D-43: Edge: AC-11, a name with spaces at its ends → the spaces are removed and the name is never refused. Why: spaces hide duplicates. Source: user, 2026-12-17
 - D-44: Edge: AC-1, a list over stored data, the limit → not applicable. Why: the stock file is read once and holds one household, so the list is small. Source: user, 2026-12-17

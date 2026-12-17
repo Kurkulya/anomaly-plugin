@@ -23,3 +23,8 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Blocked by the sandbox, a hook or a permission rule: stop and return `blocked: <command> — <reason>` with your work state, and take no other route.
 - A `saved later:` line is no failure, and the command is never run again outside the sandbox.
 - Fix round: fix these review findings in the diff `<integration>...<ticket tip>`: <findings>. Every fix brief carries the partial-staging recipe, in a worktree or not: write the hunks to a patch file with the Write tool, run `git apply --cached <patch file>`, then check `git diff --cached`.
+- Before you add a constant, helper, query or test setup, search the repo for an existing one and use it.
+- For each test you add, name the code change that makes it fail. Wait on an event or a state, never on `sleep`.
+- Before the last commit, re-read every name, comment and docstring your change touched, and make each one true.
+- In the code you add or change, give every query, and every loop over external data, a limit. Map each failure of an external call to an explicit result. Where no AC, `D-n` or `Amended` line states the limit or the result, report it as an open question.
+- Cite no tracker id (`D-n`, `AC-n`, a ticket number) in code or tests; an ADR id is fine.

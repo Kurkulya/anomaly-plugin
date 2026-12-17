@@ -3287,9 +3287,9 @@ class RuleSentencePinsTest(unittest.TestCase):
                  [r'anomaly:review cumulative', r'lines of held\.md with no ending', r'known items', r'more severe than its held severity', r'at least Medium'],
                  'no FINISH.md step-17 block gives the cumulative review the held.md lines with no ending as known items, raised again only when more severe and at least Medium')
         for part in ('skills/conduct/FINISH.md', 'skills/review/BRIEFS.md'):
-            stale = [block for block in self.sentences(part) if re.search(r'held (?:findings|lines?)|held\.md', block, re.IGNORECASE)
-                     and re.search(r'Medium or higher', block, re.IGNORECASE) and re.search(r'raise|known items', block, re.IGNORECASE)
-                     and not re.search(r'kind fix line', block, re.IGNORECASE)]
+            blocks = [re.sub(r'A kind fix line the cumulative review raises again at Medium or higher.*?stops the run by step 19\'s rule\.', '', block) for block in self.sentences(part)]
+            stale = [block for block in blocks if re.search(r'held (?:findings|lines?)|held\.md', block, re.IGNORECASE)
+                     and re.search(r'Medium or higher', block, re.IGNORECASE) and re.search(r'raise|known items', block, re.IGNORECASE)]
             self.assertEqual(stale, [], f'{part} still says a held finding is raised again at Medium or higher')
         feature = rule_sentences(self.brief_section('anomaly:feature').replace('`', ''))
         self.one(feature, [r'Known items the implementer reported'], 'the anomaly:feature section lost its line on the implementer known items')

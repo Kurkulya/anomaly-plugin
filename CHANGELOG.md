@@ -11,6 +11,28 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.9.2 — 2026-12-17
+
+Breaking changes (action needed):
+
+- The build input `lows: at finish` is renamed `asks: at finish`. Conduct
+  passes the new name for you; if you call build by hand with the old
+  line, write `asks: at finish` instead. See
+  [ADR-0097](docs/adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md).
+
+Changed:
+
+- Under conduct, build fixes each Low and Nit whose fix needs no decision
+  at the ticket again, a delta round's included, as a standalone build
+  does. Only a Low, Nit or Medium whose fix needs a decision waits for the
+  finish as a held finding of kind `ask`; a look difference stays kind
+  `fix`. See
+  [ADR-0097](docs/adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md).
+- A fix round with a Medium open stays with the ticket's warm
+  implementer, as a round with a Blocker or High does; only a round of
+  Low and Nit findings alone goes to a fresh `anomaly:fix`. A Medium
+  still open after 2 fix rounds now stops at `high_cap` too.
+
 ## v0.9.1 — 2026-12-17
 
 Changed:

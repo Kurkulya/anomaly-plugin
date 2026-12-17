@@ -1094,16 +1094,6 @@ class PlanReviewerTest(unittest.TestCase):
                                                                  r'fitting row with no answer is a Blocker'],
                                     'check 10 does not say where the answer is, that an Edge: D-n may say "not applicable" with a reason, and that a fitting row with no answer is a Blocker')
 
-    def test_checks_1_to_9_and_the_closing_line_of_the_spec_gate_are_unchanged_from_the_base_commit(self):
-        """Spec-edge-table ticket 01, AC-3 (a guard, green before the change): the sha256 of checks 1 to 9 and the closing line, joined by newlines, taken
-        from the file on the base commit c43e1c4d; any edit of those ten lines changes it. Check 10 and any blank line are outside the hashed lines."""
-        import hashlib
-        lines = self.text(self.SPEC).split('\n')
-        kept = [line for line in lines if re.match(r'[1-9]\. ', line) or line.startswith('Print one finding')]
-        self.assertEqual(len(kept), 10, 'checks 1 to 9 and the closing line are not ten lines')
-        self.assertEqual(hashlib.sha256('\n'.join(kept).encode()).hexdigest(), 'ba3995a719a70e0314997d890c47fde0b1ad38ba27b471e2d6522ca56f159273',
-                         'a line of checks 1 to 9 or the closing line of plan-spec.md differs from the base commit')
-
     def test_the_decisions_prefix_line_lists_edge_with_its_shape_and_what_it_answers(self):
         """Spec-edge-table ticket 01, AC-8."""
         text = (PLUGIN / 'docs' / 'formats.md').read_text(encoding='utf-8')

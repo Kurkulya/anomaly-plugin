@@ -40,6 +40,7 @@ Since ADR-0048 (2026-10-26), a fix round of only Medium, Low or Nit findings goe
 - [ ] The metric cannot tell the effect of the warm Medium round from the effect of fixing Lows at the ticket. Owner: VK · revisit 2027-03-17.
 - [ ] ADR-0091, ADR-0093 and ADR-0094 keep the old input name in their text. Owner: VK · revisit 2027-03-17.
 - [ ] ADR-0048's pass line, the mean weighted tokens per `anomaly:fix` dispatch, now counts only Low and Nit rounds, so it falls by routing alone; its revisit must not read that fall as the agent's gain. Owner: VK · revisit 2027-03-17.
+- [ ] The user-stop key `high_cap` keeps its name, though it now also stops a Medium still open after 2 fix rounds; a rename would touch every profile. Owner: VK · revisit 2027-03-17.
 
 ## Revisit
 

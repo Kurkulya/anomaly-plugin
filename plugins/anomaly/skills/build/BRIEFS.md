@@ -26,5 +26,5 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Before you add a constant, helper, query or test setup, search the repo for an existing one and use it.
 - For each test you add, name the code change that makes it fail. Wait on an event or a state, never on `sleep`.
 - Before the last commit, re-read every name, comment and docstring your change touched, and make each one true.
-- Give every query, and every loop over external data, a limit. Map each failure of an external call to an explicit result. Where no AC, `D-n` or `Amended` line states the limit or the result, report it as an open question.
+- In the code you add or change, give every query, and every loop over external data, a limit. Map each failure of an external call to an explicit result. Where no AC, `D-n` or `Amended` line states the limit or the result, report it as an open question.
 - Cite no tracker id (`D-n`, `AC-n`, a ticket number) in code or tests; an ADR id is fine.

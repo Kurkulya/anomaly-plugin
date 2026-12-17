@@ -123,17 +123,20 @@ class SkillFileTest(unittest.TestCase):
                 tracker_line),
         }
         for name, lines in wanted.items():
-            sentences = rule_sentences((self.BUILD_SKILL.parent / name).read_text(encoding='utf-8'))
+            text = (self.BUILD_SKILL.parent / name).read_text(encoding='utf-8')
+            sentences = rule_sentences(text)
             for line in lines:
                 with self.subTest(doc=name, line=line[:40]):
                     self.assertIn(line, sentences, f'no bullet of {name} reads: {line}')
+                    self.assertIn(f'- {line}', text.splitlines(), f'{name} holds the line, but not as its own bullet: {line}')
 
     def test_the_three_editing_agents_say_the_dispatch_is_the_go_ahead_to_edit(self):
         """agents/implement.md, fix.md and test-writer.md each hold the go-ahead line as one bullet under `## How you work`."""
         for name in ('implement', 'fix', 'test-writer'):
             with self.subTest(agent=name):
                 text = (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8')
-                section = text.split('\n## How you work', 1)[1]
+                _, sep, section = text.partition('\n## How you work')
+                self.assertTrue(sep, f'agents/{name}.md has no How you work section')
                 self.assertIn('The dispatch is your go-ahead to edit.', rule_sentences(section), f'no bullet of agents/{name}.md under How you work says the dispatch is the go-ahead to edit')
 
     def test_every_agent_and_every_pipeline_skill_is_in_some_actors_files(self):

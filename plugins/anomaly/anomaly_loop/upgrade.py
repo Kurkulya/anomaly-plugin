@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.9.2'
+VERSION = '0.9.3'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -43,6 +43,8 @@ VERSION_TABLE = {
     '0.9.1': 'evidence lines in the build briefs and the go-ahead line in the editing agents',
     '0.9.2': ('fixable lows are fixed at the ticket again, the build input is renamed `asks: at finish`, and '
               'medium fix rounds stay warm'),
+    '0.9.3': ('every reviewer gets the open held lines as known items, and ticket-level reviewers leave stale doc '
+              'files to the finish docs pass'),
 }
 
 DASH = '—'

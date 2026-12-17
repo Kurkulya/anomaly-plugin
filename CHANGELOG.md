@@ -11,6 +11,31 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.9.1 — 2026-12-17
+
+Changed:
+
+- The implementer brief asks for four more things while the agent
+  writes: search the repo for an existing constant, helper, query or
+  test setup before adding one; name the code change that makes each new
+  test fail, and never wait on `sleep`; re-read every touched name,
+  comment and docstring before the last commit; and, in the code it adds
+  or changes, give every query and every loop over external data a limit
+  and map each failed external call to an explicit result, asking when
+  no decision states them. The aim is fewer review findings, judged on
+  real runs. See
+  [ADR-0095](docs/adr/0095-a-findings-lever-is-judged-on-real-runs.md).
+- The test-writer brief asks the test writer to name, for each test, the
+  break of the finished code that would make it fail again, and never to
+  wait on `sleep`.
+- Both briefs say that code and tests cite no tracker id (`D-n`, `AC-n`,
+  a ticket number); an ADR id is fine.
+- The implement, fix and test-writer agents take the dispatch as the
+  go-ahead to edit what the brief names, so an instruction file's
+  planning gate no longer stops them. It is not approval for a
+  permission, setting or CLAUDE.md change, or for a step the sandbox or a
+  hook blocks.
+
 ## v0.9.0 — 2026-12-17
 
 Added:

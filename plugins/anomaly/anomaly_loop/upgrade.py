@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.9.0'
+VERSION = '0.9.1'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -40,6 +40,7 @@ VERSION_TABLE = {
     '0.8.0': ('a held finding has a kind, `held add` needs `--kind`, `held close` has no `--open`, the finish asks '
               'one batch question, and `mr ready` refuses an unanswered held line'),
     '0.9.0': 'the spec gate asks an edge table of each behaviour AC, answered in the AC or an `Edge:` decision',
+    '0.9.1': 'evidence lines in the build briefs and the go-ahead line in the editing agents',
 }
 
 DASH = '—'

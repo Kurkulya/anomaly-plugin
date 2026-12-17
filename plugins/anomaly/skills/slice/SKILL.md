@@ -39,7 +39,7 @@ anomaly worklog add --feature <work unit> --stage slice --session <session-id> -
 
 Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the shape of [formats.md](../../docs/formats.md), including the key line (the line the `key_line` port names).
 
-- Self-contained: `build` reads only the ticket and `seams.md`. Copy every AC it covers verbatim, plus the `D-n` lines it needs.
+- Self-contained: `build` reads only the ticket and `seams.md`. Copy every AC it covers verbatim, plus the `D-n` lines it needs. The `Edge:` decisions that name a covered AC are among those lines.
 - Every `Covers:` AC has a `Tests:` level, and every story AC is in some `Covers:`.
 - No line numbers: write no `path:NN` anchor outside a copied `- D-n:` line and fenced code. Use paths and symbols instead. A copied decision keeps its `Source:` word for word, `file:line` included.
 - A prototype snippet that encodes a decision may go in fenced code.

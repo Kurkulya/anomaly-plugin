@@ -8,7 +8,7 @@ allowed-tools: Bash(anomaly *)
 
 The machine review of each ticket; the one human review is the MR, owned by `conduct`. Findings go back to the caller, never to a report file in the repo.
 
-The caller passes: mode, range (for spec and tickets, the work-unit folder instead), reviewed checkout, work-unit key, ticket number, ticket path (or spec path or task text), and the implementer's known items. For ticket mode it also passes the open tickets that will call the reviewed code; for rules mode, the brief path and the new SKILL.md.
+The caller passes: mode, range (for spec and tickets, the work-unit folder instead), reviewed checkout, work-unit key, ticket number, ticket path (or spec path or task text), the implementer's known items, and "asks: at finish" when the caller has it. For ticket mode it also passes the open tickets that will call the reviewed code; for rules mode, the brief path and the new SKILL.md.
 
 ## The CLI calls
 

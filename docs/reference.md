@@ -2720,6 +2720,9 @@ ticket's `Open:` stays `none`
 ([ADR-0091](adr/0091-under-conduct-lows-and-nits-wait-for-the-finish.md),
 [ADR-0094](adr/0094-a-held-finding-has-a-kind-and-the-owner-answers-before-ready.md),
 [ADR-0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md)).
+Build passes the same input to `anomaly:review`; ticket, combined and delta reviewers then leave a
+stale doc file that no `docs` AC names to the finish docs pass, and every reviewer gets the lines of
+`held.md` with no ending as known items.
 
 ```
 anomaly held add   <work unit folder> --ticket <NN|finish> --severity <Low|Nit|Medium> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind <fix|ask> [--ask '<reason>']

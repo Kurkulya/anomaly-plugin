@@ -4065,5 +4065,43 @@ class StartedSessionTitleTest(unittest.TestCase):
                                     'no KICKOFF.md line tells the new session to say in one line at its first turn that its reports reach a starter session')
 
 
+class ReuseLineTest(unittest.TestCase):
+    """ticket-reuse-line: slice writes a `Reuse:` line on a hit, formats.md shows it, the tickets-mode plan reviewer checks it."""
+    SLICE = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
+    FORMATS = PLUGIN / 'docs' / 'formats.md'
+    TICKETS = PLUGIN / 'skills' / 'review' / 'plan-tickets.md'
+    AGENT = PLUGIN / 'agents' / 'plan.md'
+
+    def test_slice_gives_a_ticket_that_needs_a_new_helper_a_reuse_line_naming_each_existing_one_and_writes_none_without_a_hit(self):
+        assert_one_sentence_of_text(self, self.SLICE.read_text(encoding='utf-8'),
+                                    [r'new helper, constant, query or test setup', r'gets Reuse:', r'grep the repo for an existing one',
+                                     re.escape('name each as <path> (<symbol>)'), r'with no hit, write no line'],
+                                    'no slice bullet gives a ticket that needs a new helper, constant, query or test setup a Reuse: line naming each existing one, and no line without a hit')
+
+    def test_the_ticket_block_of_formats_shows_the_reuse_line_after_restates_and_the_notes_say_it_is_written_only_on_a_hit(self):
+        text = self.FORMATS.read_text(encoding='utf-8')
+        self.assertRegex(text, re.compile(r'^Restates: [^\n]*\nReuse: <path> \(<symbol>\)\n', re.M),
+                         'the ticket block of formats.md has no `Reuse: <path> (<symbol>)` line after `Restates:`')
+        assert_one_sentence_of_text(self, text, [r'^Reuse:', r'only', r'grep found', r'existing helper, constant, query or test setup'],
+                                    'no note of formats.md says Reuse: is written only when slice\'s grep found an existing helper, constant, query or test setup')
+
+    def test_plan_tickets_check_11_is_reuse_complete_and_reports_an_unnamed_hit_as_medium_and_needs_no_line_without_a_hit(self):
+        text = self.TICKETS.read_text(encoding='utf-8')
+        self.assertRegex(text, re.compile(r'^11\. `Reuse:` complete\b', re.M), 'plan-tickets.md has no numbered check 11 that starts `Reuse:` complete')
+        assert_one_sentence_of_text(self, text, [r'^Reuse: complete', r'new helper, constant, query or test setup', r'grep the repo for an existing one',
+                                                 r'hit its Reuse: line does not name', r'\bMedium\b', r'no hit needs no line'],
+                                    'check 11 of plan-tickets.md does not grep for an existing one, report an unnamed hit as Medium and need no line without a hit')
+
+    def test_the_report_item_of_plan_tickets_is_item_12_with_the_words_it_had_as_item_11(self):
+        text = self.TICKETS.read_text(encoding='utf-8')
+        self.assertRegex(text, re.compile(r'^12\. Report with specifics, propose no other plan, and say so when a check is clean\. '
+                                          r'This gate runs last; only a Blocker stops it and the rest go in the handoff\.$', re.M),
+                         'plan-tickets.md has no item 12 with the words of the former report item')
+
+    def test_the_plan_agent_medium_list_names_a_hit_that_reuse_does_not_name(self):
+        assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'^Medium:', r'a hit that Reuse: does not name'],
+                                    'the Medium list of agents/plan.md does not name a hit that Reuse: does not name')
+
+
 if __name__ == '__main__':
     unittest.main()

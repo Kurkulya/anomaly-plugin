@@ -916,7 +916,7 @@ class RaisedCollectTest(Base):
         text = self.hand_sample('idaaa', 'idbbb', 'idccc')
         text = self.fill(text, 'idaaa', 'weak-test', 'spec')
         text = self.fill(text, 'idbbb', 'layout', '')
-        write_text(self.hand_file(), text)
+        write_text(self.hand_file(), 'cause: layout\n' + text)   # a field line above the first block is no block's
         code, out, err = self.hand_run('hand-apply')
         self.assertEqual((code, err), (0, ''))
         self.assertRegex(out, r'(?i)skipped\D*2|2\D*skipped')
@@ -934,6 +934,23 @@ class RaisedCollectTest(Base):
                 self.assertNotIn('idaaa', result[2])
                 self.assertEqual(self.hand_rows(), [])
                 self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        twice = self.fill(good, 'idbbb', 'layout', 'test').replace('cause: layout', 'cause: layout\ncause: brief-x')
+        write_text(self.hand_file(), twice)
+        result = self.hand_run('hand-apply')
+        assert_cli_error(self, result, 'idbbb', 'brief-x')
+        self.assertEqual(self.hand_rows(), [])
+
+    def test_hand_sample_leaves_out_a_row_whose_session_has_no_folder_or_whose_ticket_is_no_number_of_two_digits(self):
+        self.batch_ready()
+        self.ticket_file('04', 'Ticket four\n')
+        self.store_rows(self.raised_row('idaaa'), self.raised_row('idbbb', session='other'),
+                        self.raised_row('idccc', ticket='4'), self.raised_row('idddd', ticket='*'))
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, out.strip(), err), (0, '1', ''))
+        text = self.hand_file().read_text(encoding='utf-8')
+        self.assertIn('idaaa', text)
+        for gone in ('idbbb', 'idccc', 'idddd'):
+            self.assertNotIn(gone, text)
 
     def test_hand_apply_stores_nothing_for_a_kind_that_has_a_hand_label_and_a_second_apply_adds_no_row(self):
         text = self.hand_sample('idaaa')
@@ -977,6 +994,34 @@ class RaisedCollectTest(Base):
         self.assertFalse(self.pending().exists())
         self.assertFalse((self.home / 'finding-labels.jsonl').exists())
         self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def test_hand_apply_with_a_writable_home_skips_a_kind_that_waits_as_a_hand_row_in_the_pending_file(self):
+        text = self.hand_sample('idaaa')
+        self.pending_labels(self.label_row('idaaa', 'cause', by='hand'))
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(), [('idaaa', 'origin', 'slice', 'hand')])
+
+    def test_hand_apply_with_a_writable_home_and_the_pending_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        text = self.hand_sample('idaaa')
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        lock = self.repo / '.anomaly' / 'raised' / 'pending.lock'
+        lock.write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.hand_run('hand-apply')
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
+    def test_hand_apply_with_a_read_only_home_skips_a_kind_that_home_has_as_a_hand_label(self):
+        text = self.hand_sample('idaaa')
+        self.home_labels(self.label_row('idaaa', 'cause', by='hand'))
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        self.read_only_home()
+        code, out, err = self.hand_run('hand-apply')
+        os.chmod(self.home, 0o755)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(self.pending()), [('idaaa', 'origin', 'slice', 'hand')])
 
 
 if __name__ == '__main__':

@@ -43,7 +43,7 @@ HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
@@ -163,6 +163,13 @@ def unit_folder(cwd, unit):
 def ticket_file(unit_dir, number):
     """The first ticket file `<number>-*.md` of the unit folder, or None."""
     return ticket.find_blocker(unit_dir / 'tickets', number)
+
+
+def row_ticket_key(row, folders):
+    """`(cwd, unit, number)` of a stored row: the project folder of its session in `folders`, its safe unit name and
+    its ticket number of NUMBER digits; None when any of the three is missing or wrong."""
+    cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
+    return (cwd, unit, number) if cwd and unit and re.fullmatch(NUMBER, str(number)) else None
 
 
 def ticket_done(unit_dir, number):
@@ -561,7 +568,7 @@ def waiting_rows(home, kind):
     labels = read_label_rows(home / RAISED_LABELS_FILE) \
         + read_label_rows(Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE)
     labelled = model_keys(labels)
-    by_hand = {(row.get('id'), row.get('kind')) for _, row in labels if row and row.get('by') == 'hand'}
+    by_hand = model_keys(labels, 'hand')
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
     return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
 
@@ -587,9 +594,9 @@ def origin_packets(rows, home, limit):
     could not be read (each gives no packet)."""
     folders, tickets = session_folders(home), {}
     for row in rows:
-        cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
-        if cwd and unit and re.fullmatch(NUMBER, str(number)):
-            tickets.setdefault((cwd, unit, number), []).append(row)
+        key = row_ticket_key(row, folders)
+        if key:
+            tickets.setdefault(key, []).append(row)
     packets, unreadable = [], 0
     for (cwd, unit, number), found_rows in tickets.items():
         if len(packets) == limit:
@@ -661,10 +668,10 @@ def run_hand_sample(args, environ):
     for row in files.load_lines(home / RAISED_FINDINGS_FILE):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break
-        cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
-        if row.get('id') in labelled or not (cwd and unit and re.fullmatch(NUMBER, str(number))):
+        key = row_ticket_key(row, folders)
+        if row.get('id') in labelled or not key:
             continue
-        found = ticket_file(unit_folder(cwd, unit), number)
+        found = ticket_file(unit_folder(key[0], key[1]), key[2])
         if found is not None:
             blocks.append(hand_block(row, found))
     if blocks:
@@ -675,20 +682,21 @@ def run_hand_sample(args, environ):
 
 def hand_blocks(text):
     """`(id, {'cause': value, 'origin': value})` for each `## <id>` block of the hand-labels text, a field the block
-    leaves out or empty as ''; a value outside its list refuses the whole text, naming the block and the value."""
+    leaves out or empty as '' (the first filled line of a field counts); a value on any field line of a block that is
+    outside its list refuses the whole text, naming the block and the value."""
     blocks = []
     for line in text.splitlines():
         heading = HAND_HEADING.fullmatch(line)
         field = HAND_FIELD.fullmatch(line)
         if heading:
             blocks.append((heading[1], {'cause': '', 'origin': ''}))
-        elif field and blocks and not blocks[-1][1][field[1]]:
-            blocks[-1][1][field[1]] = field[2]
-    for one, values in blocks:
-        for kind, value in values.items():
+        elif field and blocks:
+            kind, value = field[1], field[2]
             if value and value not in LABEL_VALUES[kind]:
-                raise files.RecordError(f'raised hand-apply: block {one}: {value} is not in the {kind} list; '
-                                        'nothing was written')
+                raise files.RecordError(f'raised hand-apply: block {blocks[-1][0]}: {value} is not in the {kind} '
+                                        'list; nothing was written')
+            if not blocks[-1][1][kind]:
+                blocks[-1][1][kind] = value
     return blocks
 
 
@@ -723,6 +731,9 @@ def run_hand_apply(args, environ):
     target, lock, blocked = label_route(home / RAISED_LABELS_FILE, pending, 'hand')
     with contextlib.ExitStack() as stack:
         hold(stack, lock, 'raised hand-apply')
+        if target != pending:   # a hand row still waiting in the pending file blocks its kind, read under its lock
+            hold(stack, pending.with_name(RAISED_PENDING_LOCK_FILE), 'raised hand-apply')
+            blocked = model_keys(read_label_rows(pending), 'hand')
         stored, skipped = store_hand(target, blocked, blocks)
     print(f'labels stored: {stored}')
     print(f'skipped: {skipped}')

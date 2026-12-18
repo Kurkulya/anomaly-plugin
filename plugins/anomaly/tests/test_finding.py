@@ -114,12 +114,12 @@ class FindingAddTest(FindingCase):
 
     def test_a_new_line_starts_on_its_own_line_in_the_line_ending_of_a_file_with_no_final_newline(self):
         before_other = OTHER.replace('03', '04')
-        for ending, held_text in (('\n', OTHER), ('\r\n', OTHER + '\r\n' + before_other)):
+        for ending, findings_text in (('\n', OTHER), ('\r\n', OTHER + '\r\n' + before_other)):
             with self.subTest(ending=ending):
-                self.findings_file.write_bytes(held_text.encode())
+                self.findings_file.write_bytes(findings_text.encode())
                 code, out, err = self.add()
                 self.assertEqual((code, err), (0, ''), out)
-                self.assertEqual(self.findings_file.read_bytes(), (held_text + ending + LINE + ending).encode())
+                self.assertEqual(self.findings_file.read_bytes(), (findings_text + ending + LINE + ending).encode())
 
     def test_a_findings_file_with_a_second_hard_link_is_refused_and_left_as_it_was(self):
         write_text(self.findings_file, OTHER + '\n')

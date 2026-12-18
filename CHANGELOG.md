@@ -11,6 +11,30 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.11.0 — 2026-12-18
+
+Added:
+
+- New `anomaly raised` commands record every finding that a reviewer raises,
+  not only the fixed ones. `raised collect` stores one row per finding in
+  home, with its unit, ticket and outcome; the session-start hook runs it
+  on changed transcripts only. It is off until the new optional profile key
+  `finding_text: on`. See
+  [ADR-0099](docs/adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md).
+- Each raised finding gets one cause and one origin label from closed lists,
+  stored once in home: `raised batch cause` and `raised batch origin` write
+  what a labeller reads, `raised label` stores its answers, and
+  `raised hand-sample` and `raised hand-apply` let you check a sample by
+  hand. With a read-only home, labels wait in `.anomaly/raised/` in the
+  project and move home at the next session start. See
+  [ADR-0100](docs/adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md).
+- `raised report` counts the findings by cause and origin, shows the
+  `other` share and how far hand and model labels agree, and links each
+  cause to fix rounds, Highs, minutes, tokens and dollars per ticket.
+- New skill `anomaly:findings` runs one analysis session over the report
+  and names the weak points of the pipeline, and new agent `anomaly:label`
+  gives the labels, on the new model role `label` (core default sonnet).
+
 ## v0.10.0 — 2026-12-18
 
 Added:

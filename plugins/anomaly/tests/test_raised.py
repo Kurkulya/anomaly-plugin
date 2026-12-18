@@ -1256,6 +1256,20 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.batch('cause')[1], '1\n')
         self.assertEqual(self.count(self.label(['a · cause: layout · sure'])[1], 'stored'), 1)
         self.assertEqual(self.hand_run('hand-sample')[1].strip(), '1')
+        write_text(self.hand_file(), self.fill(self.hand_file().read_text(encoding='utf-8'), 'a', 'layout', 'spec'))
+        self.assertEqual(self.hand_run('hand-apply')[0], 0)
+        good = [row for row in self.hand_rows() if row[2] in ('layout', 'spec')]
+        self.assertEqual(good, [('a', 'cause', 'layout', 'hand'), ('a', 'origin', 'spec', 'hand')])
+
+    def test_a_home_label_row_that_breaks_the_rules_does_not_block_a_pending_label_under_a_read_only_home(self):
+        self.seed('f1')
+        self.in_project()
+        self.home_labels(files.dump({'id': 'f1', 'kind': 'cause', 'value': 'no-such-cause', 'by': 'model',
+                                     'model': 'sonnet'}))
+        self.read_only_home()
+        out = self.label(['f1 · cause: layout · sure'])[1]
+        os.chmod(self.home, 0o755)
+        self.assertEqual(self.count(out, 'stored'), 1)
 
     def test_collect_leaves_a_pending_hand_row_of_an_id_that_is_no_stored_finding_in_the_pending_file_and_counts_it(self):
         planted = files.dump({'id': 'ghost', 'kind': 'cause', 'value': 'layout', 'by': 'hand'})

@@ -572,7 +572,7 @@ def label_route(labels_path, pending, giver):
     except OSError as error:
         if not denied.is_sandbox_denied(error):
             raise
-        return pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(read_label_rows(labels_path), giver)
+        return pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(valid_rows(read_label_rows(labels_path)), giver)
 
 
 def run_label(args, environ):
@@ -580,7 +580,7 @@ def run_label(args, environ):
     if not profile.finding_text(profile.load_profile(home)):
         print(OFF_LINE)
         return 0
-    model =records.require_one_line('--model', args.model)
+    model = records.require_one_line('--model', args.model)
     privacy.check_text('raised label', 'model', model)
     lines = files.read_input(args.file).splitlines()
     findings = {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)}
@@ -673,7 +673,7 @@ def run_batch(args, environ):
     if not profile.finding_text(profile.load_profile(home)):
         print(OFF_LINE)
         return 0
-    origin =args.kind == 'origin'
+    origin = args.kind == 'origin'
     limit = batch_limit(args.limit, constants.RAISED_ORIGIN_BATCH_LIMIT if origin else constants.RAISED_CAUSE_BATCH_LIMIT)
     out = Path(args.out)
     batch_target(out, origin)
@@ -764,7 +764,7 @@ def store_hand(target, blocked, blocks, findings):
     """Store each filled field of `blocks` (see hand_blocks) as a hand row in the label file `target`; returns
     `(stored, skipped)`. A block whose id is not in `findings` and a block with an empty field are skipped as one; a kind whose id already has a hand label, in
     `target` or in `blocked` (a set of `(id, kind)`), is skipped as one."""
-    seen = blocked | model_keys(read_label_rows(target), 'hand')
+    seen = blocked | model_keys(valid_rows(read_label_rows(target)), 'hand')
     rows, skipped = [], 0
     for one, values in blocks:
         if one not in findings or not all(values.values()):
@@ -793,7 +793,7 @@ def run_hand_apply(args, environ):
         hold(stack, lock, 'raised hand-apply')
         if target != pending:   # a hand row still waiting in the pending file blocks its kind, read under its lock
             hold(stack, pending.with_name(RAISED_PENDING_LOCK_FILE), 'raised hand-apply')
-            blocked = model_keys(read_label_rows(pending), 'hand')
+            blocked = model_keys(valid_rows(read_label_rows(pending)), 'hand')
         stored, skipped = store_hand(target, blocked, blocks,
                                      {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)})
     print(f'labels stored: {stored}')

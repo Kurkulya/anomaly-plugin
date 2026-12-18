@@ -37,7 +37,7 @@ ALT_NONE = 'none'
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect the findings that reviewers raised into home')
+    raised = commands.add_parser('raised', help='collect raised findings and store their labels in home')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
@@ -273,19 +273,19 @@ def run_collect(args, environ):
         print(f'pending labels moved: {counts[4]}')
         print(f'pending lines invalid: {counts[5]}')
         print(f'pending files skipped: {counts[6]}')
+        print(f'pending labels repeated: {counts[7]}')
     return 0
 
 
 def collect_locked(args, environ, home, host_obj, state_files):
     """Read the changed transcripts, add the new rows, keep the scan state and move the pending label rows of the
     projects home knows, all under the lock of the caller; returns `(transcripts read, rows added, lines unparsed,
-    lines refused, pending labels moved, pending lines left invalid, pending files skipped)`."""
+    lines refused, pending labels moved, pending lines left invalid, pending files skipped, pending labels repeated)`."""
     out_path, state_path = state_files
     stamps = scan_stamps(state_path)
-    try:
-        transcripts, _ = host_obj.transcript.reviewer_reports(paths.resolve_projects(args.projects, environ), stamps)
-    except FileNotFoundError:
-        transcripts = []   # no transcript root yet: nothing to read, and the pending labels still move
+    root = paths.resolve_projects(args.projects, environ)
+    # no transcript root yet: nothing to read, and the pending labels still move
+    transcripts = host_obj.transcript.reviewer_reports(root, stamps)[0] if root.is_dir() else []
     stored = files.load_lines(out_path)
     units = {}
     try:
@@ -328,11 +328,13 @@ def pending_row(raw):
 
 
 def move_pending(labels_path, folders):
-    """`(moved, invalid, skipped)` for the pending files of the project folders of `folders`: each valid line of a
-    pending file is appended to `labels_path` and each invalid line stays in the pending file. A project with no
-    pending file is passed over; one whose lock is held after the wait, or whose files cannot be read or written, is
-    counted as skipped and left as it is."""
-    moved = invalid = skipped = 0
+    """`(moved, invalid, skipped, repeated)` for the pending files of the project folders of `folders`, under the
+    `raised.lock` of the caller: each valid line of a pending file is appended to `labels_path` and each invalid line
+    stays in the pending file. A model row whose id and kind `labels_path` already holds as a model label is not
+    appended; it leaves the pending file and counts as repeated. A project with no pending file is passed over; one
+    whose lock is held after the wait, or whose files cannot be read or written, is counted as skipped and left as it
+    is."""
+    moved = invalid = skipped = repeated = 0
     for folder in sorted(set(folders.values())):
         pending = Path(folder) / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
         if not pending.is_file():
@@ -348,14 +350,26 @@ def move_pending(labels_path, folders):
                 checked = [(raw, pending_row(raw)) for raw in lines if raw]
                 good = [raw for raw, row in checked if row]
                 left = [raw for raw, row in checked if not row]
-                if good:
-                    files.append_single_link(labels_path, ''.join(raw + '\n' for raw in good), 'raised collect')
+                known, append, dropped = model_keys(read_label_rows(labels_path)), [], 0
+                for raw, row in checked:
+                    key = (row['id'], row['kind']) if row else None
+                    if row and row['by'] == 'model' and key in known:
+                        dropped += 1
+                        continue
+                    if row:
+                        if row['by'] == 'model':
+                            known.add(key)   # a second model row of the same pending file is dropped too
+                        append.append(raw)
+                if append:
+                    files.append_single_link(labels_path, ''.join(raw + '\n' for raw in append), 'raised collect')
+                if append or dropped:
                     files.write_text_single_link(pending, ''.join(raw + '\n' for raw in left), 'raised collect')
-                moved += len(good)
+                moved += len(append)
+                repeated += dropped
                 invalid += len(left)
         except (OSError, files.RecordError):
             skipped += 1
-    return moved, invalid, skipped
+    return moved, invalid, skipped, repeated
 
 
 def read_label_rows(path):
@@ -462,14 +476,13 @@ def run_label(args, environ):
     pending = Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
     try:
         denied.require_writable([labels_path])
-        target, lock, blocked = labels_path, home / RAISED_LOCK_FILE if args.relabel_other else None, set()
+        target, lock, blocked = labels_path, home / RAISED_LOCK_FILE, set()
     except OSError as error:
         if not denied.is_sandbox_denied(error):
             raise
         target, lock, blocked = pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(read_label_rows(labels_path))
     with contextlib.ExitStack() as stack:
-        if lock:
-            hold(stack, lock)
+        hold(stack, lock)
         stored, skipped = store_labels(target, blocked, lines, model, findings, args.relabel_other)
     print(f'labels stored: {stored}')
     print(f'lines skipped: {skipped}')

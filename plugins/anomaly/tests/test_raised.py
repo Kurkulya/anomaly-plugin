@@ -546,6 +546,43 @@ class RaisedCollectTest(Base):
         os.chmod(self.home, 0o755)
         self.assertFalse(self.pending().exists())
 
+    def test_label_with_the_home_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        self.seed('f1')
+        lock = self.home / 'raised.lock'
+        lock.write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.label(['f1 · cause: weak-test · sure'])
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def pending_with(self, *rows):
+        self.pending().parent.mkdir(parents=True)
+        files.write_lines(self.pending(), list(rows))
+        self.know_session()
+
+    def test_collect_drops_a_pending_model_row_whose_id_and_kind_home_already_labels_and_counts_it(self):
+        self.seed('f1')
+        self.label(['f1 · cause: weak-test · sure'])
+        path = self.home / 'finding-labels.jsonl'
+        before = self.bytes_of(path)
+        self.pending_with(files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'opus'}))
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (0, 1))
+        self.assertEqual(self.bytes_of(path), before)
+        self.assertEqual(self.pending().read_text(encoding='utf-8'), '')
+
+    def test_collect_keeps_and_counts_each_pending_line_that_breaks_a_rule_of_a_label_row(self):
+        good = {'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
+        bad = [{**good, 'value': 'brief'}, {**good, 'by': 'bot'}, {**good, 'extra': 'x'},
+               {**good, 'kind': 'origin', 'value': 'spec', 'evidence': 'mail bob@example.com'}, {**good, 'model': 7}]
+        self.seed('f1')
+        self.pending_with(*[files.dump(row) for row in bad])
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending lines invalid')), (0, 5))
+        self.assertEqual(len(self.pending().read_text(encoding='utf-8').splitlines()), 5)
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

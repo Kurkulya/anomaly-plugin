@@ -975,7 +975,7 @@ class HookFileTest(unittest.TestCase):
         self.assertNotIn('async', nudge_handlers[0])
         self.assertEqual(groups[1]['matcher'], 'startup|resume')
         background = groups[1]['hooks']
-        self.assertEqual([h['args'][1:] for h in background], [['measure', '--quiet'], ['backfill', '--quiet']])
+        self.assertEqual([h['args'][1:] for h in background], [['measure', '--quiet'], ['backfill', '--quiet'], ['raised', 'collect', '--quiet']])
         self.assertTrue(all(h['type'] == 'command' and h['async'] is True for h in background))
         checks = self.config['hooks']['PreToolUse']
         self.assertEqual(len(checks), 1)

@@ -2,6 +2,7 @@ import json
 import re
 import unittest
 
+from anomaly_loop import raised
 from tests.fixtures import SID, run_cli, ts, user
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback
@@ -100,7 +101,7 @@ class RaisedCollectTest(Base):
                 with self.subTest(line=line, host=host):
                     self.write_profile(line)
                     out = self.collect(host=host)
-                    self.assertNotIn('has no transcript importer', out)
+                    self.assertEqual(out.strip(), raised.OFF_LINE)
                     self.assertFalse((self.home / 'raised-findings.jsonl').exists())
 
 

@@ -539,7 +539,9 @@ class RaisedCollectTest(Base):
         write_text(taken_folder / 'old.txt', 'kept\n')
         commands = {'label': ('label', '--file', str(self.root / 'missing.txt'), '--model', 'sonnet'),
                     'batch cause': ('batch', 'cause', '--out', str(taken_file), '--limit', '0'),
-                    'batch origin': ('batch', 'origin', '--out', str(taken_folder), '--limit', 'x')}
+                    'batch origin': ('batch', 'origin', '--out', str(taken_folder), '--limit', 'x'),
+                    'hand-sample': ('hand-sample',), 'hand-apply': ('hand-apply',)}
+        write_text(self.hand_file(), 'kept\n')
         self.read_only_home()
         for line in ('finding_text: off', ''):
             for name, argv in commands.items():
@@ -551,6 +553,7 @@ class RaisedCollectTest(Base):
                     self.assertEqual((code, out.strip(), err), (0, raised.OFF_LINE, ''))
         os.chmod(self.home, 0o755)
         self.assertFalse(self.pending().exists())
+        self.assertEqual(self.hand_file().read_text(encoding='utf-8'), 'kept\n')
         self.assertEqual((taken_file.read_text(encoding='utf-8'), [path.name for path in taken_folder.iterdir()]),
                          ('kept\n', ['old.txt']))
 
@@ -834,6 +837,191 @@ class RaisedCollectTest(Base):
         self.assertFalse((self.root / 'batch.txt').exists())
         self.assertEqual(self.batch('origin'), (0, '0\n', ''))
         self.assertFalse((self.root / 'packets').exists())
+
+    def hand_file(self):
+        return self.repo / '.anomaly' / 'raised' / 'hand-labels.md'
+
+    def hand_run(self, command):
+        return run_cli('raised', command, '--home', str(self.home))
+
+    def hand_ready(self, *ids, **fields):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(one, **fields) for one in ids])
+        self.ticket_file('04', 'Ticket four\n')
+
+    def hand_sample(self, *ids, **fields):
+        self.hand_ready(*ids, **fields)
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, err), (0, ''))
+        return self.hand_file().read_text(encoding='utf-8')
+
+    def fill(self, text, one, cause='', origin=''):
+        """`text` with the empty `cause:` and `origin:` lines of the block of `one` (the first lines of that name after
+        its id) given the values; an empty value leaves the line empty."""
+        for field, value in (('origin', origin), ('cause', cause)):
+            found = re.compile(rf'(?m)^(.*\b{field}:)[ \t]*$').search(text, text.index(one))
+            text = text[:found.end(1)] + (f' {value}' if value else '') + text[found.end(1):]
+        return text
+
+    def hand_rows(self, path=None):
+        path = path or self.home / 'finding-labels.jsonl'
+        if not path.exists():
+            return []
+        rows = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        return sorted((row['id'], row['kind'], row['value'], row['by']) for row in rows if row.get('by') == 'hand')
+
+    def test_hand_sample_writes_a_block_of_each_field_for_a_row_with_a_ticket_file_and_no_hand_label(self):
+        self.batch_ready()
+        self.ticket_file('04', 'Ticket four\n')
+        self.store_rows(
+            self.raised_row('idaaa', lens='docs', severity='Low', round=7, path='src/q.py', line=42,
+                            problem='the first odd thing'),
+            self.raised_row('idbbb', ticket='05', problem='no ticket file'),
+            self.raised_row('idccc', ticket='', problem='no ticket at all'),
+            self.raised_row('idddd', problem='labelled by hand'))
+        self.home_labels(self.label_row('idddd', 'cause', by='hand'), self.label_row('idddd', 'origin', by='hand'))
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'(?<!\d)1(?!\d)')
+        text = self.hand_file().read_text(encoding='utf-8')
+        for fact in ('idaaa', 'docs', 'Low', '7', 'src/q.py:42', '04-work.md', 'the first odd thing'):
+            self.assertIn(fact, text)
+        for gone in ('idbbb', 'idccc', 'idddd'):
+            self.assertNotIn(gone, text)
+        self.assertEqual(len(re.findall(r'(?m)^.*\bcause:[ \t]*$', text)), 1)
+        self.assertEqual(len(re.findall(r'(?m)^.*\borigin:[ \t]*$', text)), 1)
+
+    def test_hand_sample_holds_30_rows_at_most(self):
+        ids = [f'id{number:03d}' for number in range(31)]
+        self.hand_ready(*ids)
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'(?<!\d)30(?!\d)')
+        text = self.hand_file().read_text(encoding='utf-8')
+        self.assertEqual(sum(one in text for one in ids), 30)
+        self.assertEqual(len(re.findall(r'(?m)^.*\bcause:[ \t]*$', text)), 30)
+
+    def test_hand_sample_refuses_when_the_file_exists_and_with_no_row_prints_0_and_writes_no_file(self):
+        self.hand_sample('idaaa')
+        before = self.hand_file().read_bytes()
+        assert_cli_error(self, self.hand_run('hand-sample'), str(self.hand_file()))
+        self.assertEqual(self.hand_file().read_bytes(), before)
+        self.hand_file().unlink()
+        self.store_rows(self.raised_row('idaaa', ticket='05'))
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, out.strip(), err), (0, '0', ''))
+        self.assertFalse(self.hand_file().exists())
+
+    def test_hand_apply_stores_a_hand_cause_and_origin_for_a_full_block_and_skips_and_counts_a_half_filled_one(self):
+        text = self.hand_sample('idaaa', 'idbbb', 'idccc')
+        text = self.fill(text, 'idaaa', 'weak-test', 'spec')
+        text = self.fill(text, 'idbbb', 'layout', '')
+        write_text(self.hand_file(), 'cause: layout\n' + text)   # a field line above the first block is no block's
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'(?i)skipped\D*2|2\D*skipped')
+        self.assertEqual(self.hand_rows(), [('idaaa', 'cause', 'weak-test', 'hand'), ('idaaa', 'origin', 'spec', 'hand')])
+
+    def test_hand_apply_refuses_the_whole_file_naming_the_block_and_a_value_outside_the_lists(self):
+        text = self.hand_sample('idaaa', 'idbbb')
+        good = self.fill(text, 'idaaa', 'weak-test', 'spec')
+        for cause, origin, bad in (('brief-x', 'spec', 'brief-x'), ('layout', 'layout', 'layout'),
+                                   ('spec', 'spec', 'spec')):
+            with self.subTest(cause=cause, origin=origin):
+                write_text(self.hand_file(), self.fill(good, 'idbbb', cause, origin))
+                result = self.hand_run('hand-apply')
+                assert_cli_error(self, result, 'idbbb', bad)
+                self.assertNotIn('idaaa', result[2])
+                self.assertEqual(self.hand_rows(), [])
+                self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        twice = self.fill(good, 'idbbb', 'layout', 'test').replace('cause: layout', 'cause: layout\ncause: brief-x')
+        write_text(self.hand_file(), twice)
+        result = self.hand_run('hand-apply')
+        assert_cli_error(self, result, 'idbbb', 'brief-x')
+        self.assertEqual(self.hand_rows(), [])
+
+    def test_hand_sample_leaves_out_a_row_whose_session_has_no_folder_or_whose_ticket_is_no_number_of_two_digits(self):
+        self.batch_ready()
+        self.ticket_file('04', 'Ticket four\n')
+        self.store_rows(self.raised_row('idaaa'), self.raised_row('idbbb', session='other'),
+                        self.raised_row('idccc', ticket='4'), self.raised_row('idddd', ticket='*'))
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, out.strip(), err), (0, '1', ''))
+        text = self.hand_file().read_text(encoding='utf-8')
+        self.assertIn('idaaa', text)
+        for gone in ('idbbb', 'idccc', 'idddd'):
+            self.assertNotIn(gone, text)
+
+    def test_hand_apply_stores_nothing_for_a_kind_that_has_a_hand_label_and_a_second_apply_adds_no_row(self):
+        text = self.hand_sample('idaaa')
+        self.home_labels(self.label_row('idaaa', 'cause', by='hand'))
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'layout', 'test'))
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(), [('idaaa', 'cause', 'weak-test', 'hand'), ('idaaa', 'origin', 'test', 'hand')])
+        path = self.home / 'finding-labels.jsonl'
+        before = self.bytes_of(path)
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'(?i)skipped\D*[1-9]|[1-9]\D*skipped')
+        self.assertEqual(self.bytes_of(path), before)
+
+    def test_hand_apply_with_a_read_only_home_puts_the_hand_rows_in_the_pending_file_once(self):
+        text = self.hand_sample('idaaa')
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        self.read_only_home()
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        before = self.bytes_of(self.pending())
+        code, out, err = self.hand_run('hand-apply')
+        os.chmod(self.home, 0o755)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(self.pending()),
+                         [('idaaa', 'cause', 'race-order', 'hand'), ('idaaa', 'origin', 'slice', 'hand')])
+        self.assertEqual(self.bytes_of(self.pending()), before)
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
+    def test_hand_apply_with_the_pending_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        text = self.hand_sample('idaaa')
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        lock = self.repo / '.anomaly' / 'raised' / 'pending.lock'
+        lock.write_text('another run', encoding='utf-8')
+        self.read_only_home()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.hand_run('hand-apply')
+        os.chmod(self.home, 0o755)
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse(self.pending().exists())
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def test_hand_apply_with_a_writable_home_skips_a_kind_that_waits_as_a_hand_row_in_the_pending_file(self):
+        text = self.hand_sample('idaaa')
+        self.pending_labels(self.label_row('idaaa', 'cause', by='hand'))
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        code, out, err = self.hand_run('hand-apply')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(), [('idaaa', 'origin', 'slice', 'hand')])
+
+    def test_hand_apply_with_a_writable_home_and_the_pending_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        text = self.hand_sample('idaaa')
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        lock = self.repo / '.anomaly' / 'raised' / 'pending.lock'
+        lock.write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.hand_run('hand-apply')
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
+    def test_hand_apply_with_a_read_only_home_skips_a_kind_that_home_has_as_a_hand_label(self):
+        text = self.hand_sample('idaaa')
+        self.home_labels(self.label_row('idaaa', 'cause', by='hand'))
+        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        self.read_only_home()
+        code, out, err = self.hand_run('hand-apply')
+        os.chmod(self.home, 0o755)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.hand_rows(self.pending()), [('idaaa', 'origin', 'slice', 'hand')])
 
 
 if __name__ == '__main__':

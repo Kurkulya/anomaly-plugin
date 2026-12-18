@@ -36,10 +36,14 @@ LABEL_FIELDS = frozenset(('id', 'kind', 'value', 'by', 'model', 'confidence', 'e
 LABEL_VALUES = {'cause': RAISED_CAUSES, 'origin': RAISED_ORIGINS}
 ALT_PREFIX = 'alt: '
 ALT_NONE = 'none'
+HAND_FILE = 'hand-labels.md'   # in the project's `.anomaly/raised/`
+HAND_SAMPLE_LIMIT = 30
+HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
+HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
@@ -65,6 +69,14 @@ def register(commands, common):
                                        f'{constants.RAISED_CAUSE_BATCH_LIMIT} for cause, '
                                        f'{constants.RAISED_ORIGIN_BATCH_LIMIT} for origin)')
     batch.set_defaults(handler=run_batch)
+    sample = actions.add_parser('hand-sample', parents=[common],
+                                help=f'write {HAND_FILE} with at most {HAND_SAMPLE_LIMIT} stored findings that have a ticket '
+                                     'file and no hand label, for the owner to fill in; prints the count')
+    sample.set_defaults(handler=run_hand_sample)
+    apply = actions.add_parser('hand-apply', parents=[common],
+                               help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
+                                    'file of the project when home is read-only); prints counts only')
+    apply.set_defaults(handler=run_hand_apply)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -151,6 +163,13 @@ def unit_folder(cwd, unit):
 def ticket_file(unit_dir, number):
     """The first ticket file `<number>-*.md` of the unit folder, or None."""
     return ticket.find_blocker(unit_dir / 'tickets', number)
+
+
+def row_ticket_key(row, folders):
+    """`(cwd, unit, number)` of a stored row: the project folder of its session in `folders`, its safe unit name and
+    its ticket number of NUMBER digits; None when any of the three is missing or wrong."""
+    cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
+    return (cwd, unit, number) if cwd and unit and re.fullmatch(NUMBER, str(number)) else None
 
 
 def ticket_done(unit_dir, number):
@@ -416,9 +435,9 @@ def read_label_rows(path):
     return rows
 
 
-def model_keys(rows):
-    """The `(id, kind)` of each model label row of `rows`."""
-    return {(row.get('id'), row.get('kind')) for _, row in rows if row and row.get('by') == 'model'}
+def model_keys(rows, giver='model'):
+    """The `(id, kind)` of each label row of `rows` given by `giver` (`model` or `hand`)."""
+    return {(row.get('id'), row.get('kind')) for _, row in rows if row and row.get('by') == giver}
 
 
 def is_other_cause(row):
@@ -479,12 +498,24 @@ def store_labels(target, blocked, lines, model, findings, relabel):
     return len(rows), skipped
 
 
-def hold(stack, lock):
+def hold(stack, lock, command='raised label'):
     """Hold the lock file `lock` until `stack` closes; a lock that another run still holds after the wait refuses
-    the command with the lock path named, before anything is written."""
+    the command `command` with the lock path named, before anything is written."""
     if not stack.enter_context(files.file_lock(lock, constants.METRICS_LOCK_WAIT_SECONDS,
                                                constants.METRICS_LOCK_STALE_SECONDS)):
-        raise files.RecordError(f'raised label: another run holds {lock}; nothing was written')
+        raise files.RecordError(f'{command}: another run holds {lock}; nothing was written')
+
+
+def label_route(labels_path, pending, giver):
+    """`(target, lock, blocked)` for a label write: home when it is writable, else the pending file of the project,
+    where `blocked` holds the `(id, kind)` that home already has from `giver`."""
+    try:
+        denied.require_writable([labels_path])
+        return labels_path, labels_path.with_name(RAISED_LOCK_FILE), set()
+    except OSError as error:
+        if not denied.is_sandbox_denied(error):
+            raise
+        return pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(read_label_rows(labels_path), giver)
 
 
 def run_label(args, environ):
@@ -498,13 +529,7 @@ def run_label(args, environ):
     findings = {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)}
     labels_path = home / RAISED_LABELS_FILE
     pending = Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
-    try:
-        denied.require_writable([labels_path])
-        target, lock, blocked = labels_path, home / RAISED_LOCK_FILE, set()
-    except OSError as error:
-        if not denied.is_sandbox_denied(error):
-            raise
-        target, lock, blocked = pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(read_label_rows(labels_path))
+    target, lock, blocked = label_route(labels_path, pending, 'model')
     with contextlib.ExitStack() as stack:
         hold(stack, lock)
         stored, skipped = store_labels(target, blocked, lines, model, findings, args.relabel_other)
@@ -543,7 +568,7 @@ def waiting_rows(home, kind):
     labels = read_label_rows(home / RAISED_LABELS_FILE) \
         + read_label_rows(Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE)
     labelled = model_keys(labels)
-    by_hand = {(row.get('id'), row.get('kind')) for _, row in labels if row and row.get('by') == 'hand'}
+    by_hand = model_keys(labels, 'hand')
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
     return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
 
@@ -569,9 +594,9 @@ def origin_packets(rows, home, limit):
     could not be read (each gives no packet)."""
     folders, tickets = session_folders(home), {}
     for row in rows:
-        cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
-        if cwd and unit and re.fullmatch(NUMBER, str(number)):
-            tickets.setdefault((cwd, unit, number), []).append(row)
+        key = row_ticket_key(row, folders)
+        if key:
+            tickets.setdefault(key, []).append(row)
     packets, unreadable = [], 0
     for (cwd, unit, number), found_rows in tickets.items():
         if len(packets) == limit:
@@ -611,4 +636,107 @@ def run_batch(args, environ):
     print(count)
     if unreadable:
         print(f'ticket files unreadable: {unreadable}')
+    return 0
+
+
+def hand_block(row, ticket_path):
+    return '\n'.join([f'## {row.get("id")}',
+                      f'lens: {row.get("lens")} · severity: {row.get("severity")} · round: {row.get("round")}',
+                      f'at: {place(row)}', f'ticket: {ticket_path}', f'problem: {row.get("problem")}',
+                      'cause:', 'origin:']) + '\n'
+
+
+def hand_header():
+    lines = ['# Hand labels', '']
+    for kind, values in LABEL_VALUES.items():
+        lines += [f'Values of `{kind}:`, one per block:', *(f'- {name}: {meaning}' for name, meaning in values.items()), '']
+    return '\n'.join(lines) + '\n'
+
+
+def run_hand_sample(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)) != 'on':
+        print(OFF_LINE)
+        return 0
+    out = Path.cwd() / RAISED_PROJECT_DIR / HAND_FILE
+    if os.path.lexists(out):
+        raise files.RecordError(f'raised hand-sample: {out} already exists; nothing was written')
+    labels = read_label_rows(home / RAISED_LABELS_FILE) \
+        + read_label_rows(Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE)
+    labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
+    folders, blocks = session_folders(home), []
+    for row in files.load_lines(home / RAISED_FINDINGS_FILE):
+        if len(blocks) == HAND_SAMPLE_LIMIT:
+            break
+        key = row_ticket_key(row, folders)
+        if row.get('id') in labelled or not key:
+            continue
+        found = ticket_file(unit_folder(key[0], key[1]), key[2])
+        if found is not None:
+            blocks.append(hand_block(row, found))
+    if blocks:
+        files.write_text(out, hand_header() + '\n'.join(blocks))
+    print(len(blocks))
+    return 0
+
+
+def hand_blocks(text):
+    """`(id, {'cause': value, 'origin': value})` for each `## <id>` block of the hand-labels text, a field the block
+    leaves out or empty as '' (the first filled line of a field counts); a value on any field line of a block that is
+    outside its list refuses the whole text, naming the block and the value."""
+    blocks = []
+    for line in text.splitlines():
+        heading = HAND_HEADING.fullmatch(line)
+        field = HAND_FIELD.fullmatch(line)
+        if heading:
+            blocks.append((heading[1], {'cause': '', 'origin': ''}))
+        elif field and blocks:
+            kind, value = field[1], field[2]
+            if value and value not in LABEL_VALUES[kind]:
+                raise files.RecordError(f'raised hand-apply: block {blocks[-1][0]}: {value} is not in the {kind} '
+                                        'list; nothing was written')
+            if not blocks[-1][1][kind]:
+                blocks[-1][1][kind] = value
+    return blocks
+
+
+def store_hand(target, blocked, blocks):
+    """Store each filled field of `blocks` (see hand_blocks) as a hand row in the label file `target`; returns
+    `(stored, skipped)`. A block with an empty field is skipped as one; a kind whose id already has a hand label, in
+    `target` or in `blocked` (a set of `(id, kind)`), is skipped as one."""
+    seen = blocked | model_keys(read_label_rows(target), 'hand')
+    rows, skipped = [], 0
+    for one, values in blocks:
+        if not all(values.values()):
+            skipped += 1
+            continue
+        for kind, value in values.items():
+            if (one, kind) in seen:
+                skipped += 1
+                continue
+            seen.add((one, kind))
+            rows.append({'id': one, 'kind': kind, 'value': value, 'by': 'hand'})
+    if rows:
+        files.append_single_link(target, ''.join(files.dump(row) + '\n' for row in rows), 'raised hand-apply')
+    return len(rows), skipped
+
+
+def run_hand_apply(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)) != 'on':
+        print(OFF_LINE)
+        return 0
+    blocks = hand_blocks(files.read_input(Path.cwd() / RAISED_PROJECT_DIR / HAND_FILE))
+    pending = Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
+    target, lock, blocked = label_route(home / RAISED_LABELS_FILE, pending, 'hand')
+    with contextlib.ExitStack() as stack:
+        hold(stack, lock, 'raised hand-apply')
+        if target != pending:   # a hand row still waiting in the pending file blocks its kind, read under its lock
+            hold(stack, pending.with_name(RAISED_PENDING_LOCK_FILE), 'raised hand-apply')
+            blocked = model_keys(read_label_rows(pending), 'hand')
+        stored, skipped = store_hand(target, blocked, blocks)
+    print(f'labels stored: {stored}')
+    print(f'skipped: {skipped}')
+    if target == pending and stored:
+        print(f'pending file: {pending}')
     return 0

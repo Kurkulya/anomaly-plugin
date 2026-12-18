@@ -1,3 +1,4 @@
+import os
 import unittest
 
 from anomaly_loop import hosts
@@ -24,7 +25,7 @@ class ReviewerReportsTest(Base):
         self.subagent('agent-r1', [
             user(ts(1), 'Review the ticket.'),
             handback(ts(2), 'm1', 'call-1', 'first round'),
-            handback(ts(2, 1), 'm1', 'call-1', 'first round'),
+            handback(ts(2, 1), 'm1b', 'call-1', 'first round'),
             handback(ts(3), 'm2', 'call-2', 'delta round'),
         ], {'agentType': 'anomaly:code'})
         rows, skipped = self.reports()
@@ -48,6 +49,72 @@ class ReviewerReportsTest(Base):
         ], {'agentType': 'anomaly:security'})
         rows, _ = self.reports()
         self.assertEqual([r['reports'] for r in rows], [['the report']])
+
+    def test_fallback_report_joins_the_entries_of_the_last_assistant_message(self):
+        self.session([user(ts(0), 'start')])
+        self.subagent('agent-r1', [
+            user(ts(1), 'Review the ticket.'),
+            text_reply(ts(2), 'm1', 'early note'),
+            text_reply(ts(3), 'm2', 'part one'),
+            text_reply(ts(3, 1), 'm2', 'part two'),
+        ], {'agentType': 'anomaly:code'})
+        rows, _ = self.reports()
+        self.assertEqual([r['reports'] for r in rows], [['part one\npart two']])
+
+    def test_hand_back_calls_without_an_id_are_separate_reports(self):
+        self.session([user(ts(0), 'start')])
+        self.subagent('agent-r1', [
+            handback(ts(1), 'm1', None, 'one'),
+            handback(ts(2), 'm2', None, 'two'),
+        ], {'agentType': 'anomaly:code'})
+        rows, _ = self.reports()
+        self.assertEqual([r['reports'] for r in rows], [['one', 'two']])
+
+    def test_only_the_hand_back_tool_makes_a_report(self):
+        self.session([user(ts(0), 'start')])
+        entry = assistant(ts(1), 'm1', tools=[('c1', 'NotAHandback', {'message': 'x'})])
+        self.subagent('agent-r1', [entry], {'agentType': 'anomaly:code'})
+        rows, _ = self.reports()
+        self.assertEqual([r['reports'] for r in rows], [[]])
+
+    def test_subagent_of_a_session_without_main_transcript_is_returned(self):
+        self.subagent('agent-r1', [handback(ts(1), 'm1', 'c1', 'orphan')], {'agentType': 'anomaly:code'})
+        rows, skipped = self.reports()
+        self.assertEqual([(r['session_id'], r['reports']) for r in rows], [(SID, ['orphan'])])
+        self.assertEqual(skipped, 0)
+
+    def test_unreadable_transcript_is_skipped_and_counted(self):
+        self.session([user(ts(0), 'start')])
+        base = self.proj / SID / 'subagents'
+        (base / 'agent-r1.jsonl').mkdir(parents=True)
+        (base / 'agent-r1.meta.json').write_text('{"agentType": "anomaly:code"}', encoding='utf-8')
+        rows, skipped = self.reports()
+        self.assertEqual(rows, [])
+        self.assertEqual(skipped, 1)
+
+    def test_missing_parent_transcript_gives_no_parent_prompt(self):
+        self.session([user(ts(0), 'start')])
+        self.subagent('agent-r1', [handback(ts(1), 'm1', 'c1', 'report')],
+                      {'agentType': 'anomaly:code', 'parentAgentId': 'gone'})
+        rows, skipped = self.reports()
+        self.assertIsNone(rows[0]['parent_prompt'])
+        self.assertEqual(skipped, 0)
+
+    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root reads any file')
+    def test_unreadable_parent_transcript_keeps_the_row(self):
+        self.session([user(ts(0), 'start')])
+        self.subagent('agent-run1', [user(ts(1), 'Ticket')], {'agentType': 'general-purpose'})
+        self.subagent('agent-r1', [handback(ts(2), 'm1', 'c1', 'report')],
+                      {'agentType': 'anomaly:code', 'parentAgentId': 'run1'})
+        parent = self.proj / SID / 'subagents' / 'agent-run1.jsonl'
+        parent.chmod(0)
+        try:
+            rows, skipped = self.reports()
+        finally:
+            parent.chmod(0o600)
+        self.assertEqual([r['reports'] for r in rows], [['report']])
+        self.assertIsNone(rows[0]['parent_prompt'])
+        self.assertEqual(skipped, 0)
 
     def test_only_core_reviewer_agent_types(self):
         self.session([user(ts(0), 'start')])

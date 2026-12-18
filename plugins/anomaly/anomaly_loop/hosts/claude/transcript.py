@@ -23,7 +23,8 @@ import re
 from typing import Any
 
 from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
-                          LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES)
+                          LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
+                          SKILL_AGENTS)
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
@@ -38,7 +39,8 @@ MAX_SHAPES = 15
 MAX_TRIGRAMS = 15
 PROMPT_CHARS = 200
 PROMPT_SOURCE_CHARS = 2000
-REVIEWER_AGENTS = ('anomaly:code', 'anomaly:feature', 'anomaly:security', 'anomaly:plan')
+REVIEWER_AGENTS = tuple(f'anomaly:{name}' for name in SKILL_AGENTS['review'])
+HANDBACK_TOOL = 'SubagentHandback'
 
 COMMAND_NAME = re.compile(r'<command-name>\s*/?([^<\s]+)\s*</command-name>')
 INTERRUPT_PREFIX = '[Request interrupted by user'
@@ -571,29 +573,35 @@ def summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_ex
 
 def report_texts(path):
     """The reports of one subagent transcript, in file order: the `message` input of each hand-back tool
-    call, once per tool_use id (the file may write a call twice). Without a hand-back call, the last
-    assistant text is the one report. Returns `(reports, first_timestamp)`."""
-    reports, seen, last_text, started = [], set(), '', None
+    call, once per tool_use id (the file may write a call twice; a call with no id is its own report).
+    Without a hand-back call, the text of the last assistant message (its entries share one message id,
+    joined in file order) is the one report. Returns `(reports, first_timestamp)`."""
+    reports, seen, last_parts, last_id, started = [], set(), [], None, None
     for entry in iter_entries(path):
         if started is None and isinstance(entry.get('timestamp'), str):
             started = entry['timestamp']
         if entry.get('type') != 'assistant':
             continue
-        blocks = content_blocks(entry.get('message'))
+        message = entry.get('message')
+        blocks = content_blocks(message)
         for block in blocks:
-            if block.get('type') != 'tool_use' or 'andback' not in str(block.get('name', '')):
+            if block.get('type') != 'tool_use' or block.get('name') != HANDBACK_TOOL:
                 continue
-            if block.get('id') in seen:
-                continue
-            seen.add(block.get('id'))
+            call_id = block.get('id')
+            if isinstance(call_id, str):
+                if call_id in seen:
+                    continue
+                seen.add(call_id)
             tool_input = block.get('input') if isinstance(block.get('input'), dict) else {}
-            message = tool_input.get('message')
-            if isinstance(message, str) and message.strip():
-                reports.append(message)
+            text = tool_input.get('message')
+            if isinstance(text, str) and text.strip():
+                reports.append(text)
         text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text').strip()
         if text:
-            last_text = text
-    return (reports or ([last_text] if last_text else [])), started
+            message_id = message.get('id') if isinstance(message, dict) else None
+            last_parts = last_parts + [text] if message_id and message_id == last_id else [text]
+            last_id = message_id
+    return (reports or (['\n'.join(last_parts)] if last_parts else [])), started
 
 
 def first_user_text(path):
@@ -613,26 +621,30 @@ def reviewer_reports(root):
     else None). `skipped` counts the transcripts with no readable `.meta.json` object and those whose file
     cannot be read."""
     rows, skipped = [], 0
-    for project_dir, main, subs in list_sessions(root):
-        for path in subs:
-            meta = load_json(meta_path(path), None)
-            if not isinstance(meta, dict):
-                skipped += 1
-                continue
-            if meta.get('agentType') not in REVIEWER_AGENTS:
-                continue
-            parent_prompt, parent = None, meta.get('parentAgentId')
-            try:
-                reports, started = report_texts(path)
+    for project in sorted(p for p in root.iterdir() if p.is_dir()):
+        for session in sorted(p for p in project.iterdir() if p.is_dir()):
+            for path in subagent_files(project / f'{session.name}.jsonl'):
+                meta = load_json(meta_path(path), None)
+                if not isinstance(meta, dict):
+                    skipped += 1
+                    continue
+                if meta.get('agentType') not in REVIEWER_AGENTS:
+                    continue
+                try:
+                    reports, started = report_texts(path)
+                except OSError:
+                    skipped += 1
+                    continue
+                parent_prompt, parent = None, meta.get('parentAgentId')
                 if isinstance(parent, str) and parent:
                     parent_path = path.with_name(f'agent-{parent}.jsonl')
-                    parent_prompt = first_user_text(parent_path) if parent_path.is_file() else None
-            except OSError:
-                skipped += 1
-                continue
-            rows.append({'session_id': main.stem, 'agent_id': path.stem, 'agent_type': meta['agentType'],
-                         'started': started, 'project_dir': project_dir, 'reports': reports,
-                         'parent_prompt': parent_prompt})
+                    try:
+                        parent_prompt = first_user_text(parent_path) if parent_path.is_file() else None
+                    except OSError:
+                        parent_prompt = None
+                rows.append({'session_id': session.name, 'agent_id': path.stem, 'agent_type': meta['agentType'],
+                             'started': started, 'project_dir': project.name, 'reports': reports,
+                             'parent_prompt': parent_prompt})
     return rows, skipped
 
 

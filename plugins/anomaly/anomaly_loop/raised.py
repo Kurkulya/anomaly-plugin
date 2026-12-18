@@ -9,7 +9,7 @@ from . import files, finding, hosts, metrics, paths, privacy, profile, ticket
 from .bench import FINDING, LOOKS_LIKE_FINDING
 from .constants import (METRICS_FILE, RAISED_FINDINGS_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
-from .held import HELD_FILE, KINDS
+from .held import FINISH_TICKET, HELD_FILE
 
 OFF_LINE = 'raised: off (set finding_text: on in the profile)'
 TEXT_FIELDS = ('path', 'problem', 'fix')
@@ -19,10 +19,11 @@ WINDOW_SLACK = timedelta(minutes=2)   # how far a reviewer's first timestamp may
 UNIT_NAME = re.compile(r'\w[\w.-]*')
 NUMBER = rf'\d{{{TICKET_NUMBER_DIGITS}}}'
 # the runner prompt wording `Ticket: <path>` gives the unit and the ticket number
-RUNNER_TICKET = re.compile(rf'Ticket:\s*\S*?/\.anomaly/(?P<unit>{UNIT_NAME.pattern})/tickets/(?P<ticket>{NUMBER})-')
-# a line of `rejected.md`, `findings.md` or `held.md` (the kind is only in `held.md`), up to the place
-KEYED_LINE = re.compile(rf'- (?P<ticket>{NUMBER}) · (?P<severity>\w+) · (?P<lens>[^·]+?) · '
-                        rf'(?:(?:{"|".join(KINDS)}) · )?(?P<path>\S+?):(?P<line>\d+) — ')
+RUNNER_TICKET = re.compile(rf'Ticket:\s*\S*?[\\/]\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
+                           rf'(?P<ticket>{NUMBER})-')
+# a line of `rejected.md`, which has no owner yet, and of `held.md`: held.LINE refuses a High line, which a held line
+# of the acceptance test holds; `findings.md` lines are told by finding.LINE
+OTHER_LINE = re.compile(rf'- (?:{NUMBER}|{FINISH_TICKET}) · \w+ · .+? · .+? — .+')
 
 
 def register(commands, common):
@@ -51,13 +52,14 @@ def refused(match):
 
 
 def clock(value, fmt=None):
-    """The time of a work-unit time (`fmt`) or of an ISO timestamp as a naive datetime; None when it is neither."""
+    """The local time of a work-unit time (`fmt`) or of an ISO timestamp as a naive datetime; None when it is neither."""
     try:
         if fmt:
             return datetime.strptime(value, fmt)
-        return datetime.fromisoformat(value).replace(tzinfo=None)
     except (TypeError, ValueError):
         return None
+    epoch = metrics.parse_ts(value)
+    return None if epoch is None else datetime.fromtimestamp(epoch)
 
 
 def map_unit(transcript, session_rows):
@@ -82,16 +84,20 @@ def name_of(value):
     return value if isinstance(value, str) and UNIT_NAME.fullmatch(value) else ''
 
 
-def read_entries(path):
-    """The `(ticket, lens, severity, path, line)` of each keyed line of a unit file; None when there is no file.
-    A file that cannot be read raises OSError or RecordError."""
+def read_entries(path, shape):
+    """The `(ticket, lens, severity, path, line)` of each line of a unit file that the pattern `shape` of its owner
+    accepts; the fields come from the line's ` · ` parts (the kind of a `held.md` line sits before the place).
+    None when there is no file. A file that cannot be read raises OSError or RecordError."""
     if not path.is_file():
         return None
     entries = []
     for text in files.read_input(path).splitlines():
-        match = KEYED_LINE.match(text)
-        if match:
-            entries.append((match['ticket'], match['lens'], match['severity'], match['path'], int(match['line'])))
+        if not shape.fullmatch(text):
+            continue
+        parts = text[2:].split(' — ', 1)[0].split(' · ')
+        place, _, number = parts[-1].rpartition(':')
+        if len(parts) >= 4 and place and number.isdigit():
+            entries.append((parts[0], parts[2], parts[1], place, int(number)))
     return entries
 
 
@@ -101,7 +107,8 @@ def unit_records(unit_dir):
     if not unit_dir.is_dir():
         return None
     try:
-        return {name: read_entries(unit_dir / name) for name in (REJECTED_FILE, FINDINGS_FILE, HELD_FILE)}
+        return {name: read_entries(unit_dir / name, shape) for name, shape in
+                ((REJECTED_FILE, OTHER_LINE), (FINDINGS_FILE, finding.LINE), (HELD_FILE, OTHER_LINE))}
     except (OSError, files.RecordError):
         return None
 

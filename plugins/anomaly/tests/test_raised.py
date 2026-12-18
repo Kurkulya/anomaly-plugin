@@ -2,8 +2,11 @@ import json
 import re
 import shutil
 import unittest
+from datetime import datetime
 
 from anomaly_loop import files, raised
+from anomaly_loop.constants import TICKET_TIME_FORMAT
+from anomaly_loop.metrics import parse_ts
 from tests.fixtures import SID, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback
@@ -51,9 +54,14 @@ class RaisedCollectTest(Base):
     def work_units(self, *rows):
         files.write_lines(self.home / 'work-units.jsonl', [files.dump(row) for row in rows])
 
+    def local_time(self, clock):
+        """The local clock text of `clock` (HH:MM) on the day the transcript stamps of `ts` use, read as UTC."""
+        moment = datetime.fromtimestamp(parse_ts(f'2026-10-01T{clock}:00Z'))
+        return moment.strftime(TICKET_TIME_FORMAT)
+
     def stage_row(self, feature, stage, started, ended, ticket='', session=SID):
         return {'feature': feature, 'stage': stage, 'session': session, 'ticket': ticket,
-                'started': f'2026-10-01 {started}', 'ended': f'2026-10-01 {ended}'}
+                'started': self.local_time(started), 'ended': self.local_time(ended)}
 
     def mapping(self):
         return [(row['unit'], row['ticket']) for row in self.rows()]
@@ -150,6 +158,19 @@ class RaisedCollectTest(Base):
         self.work_units(self.stage_row('beta', 'review', '09:00', '10:30', '02'))
         self.collect()
         self.assertEqual(self.mapping(), [('alpha', '04')])
+
+    def test_a_windows_runner_prompt_with_backslashes_gives_the_unit_and_ticket(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
+                      prompt=r'Ticket: C:\work\repo\.anomaly\alpha\tickets\04-work.md')
+        self.collect()
+        self.assertEqual(self.mapping(), [('alpha', '04')])
+
+    def test_a_held_line_of_the_finish_ticket_gives_held(self):
+        self.write_unit('alpha', held=['- finish · Nit · code · ask · src/c.py:5 — words — fix: do it'])
+        self.know_session()
+        self.reviewer(finding('Nit', 'src/c.py', 5, 'it leaks', 'plug it'), prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        self.assertEqual(self.outcomes(), {('Nit', 'src/c.py'): 'held'})
 
     def test_a_review_row_of_the_session_whose_window_holds_the_reviewer_start_gives_unit_and_ticket(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))

@@ -532,19 +532,27 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.pending().read_text(encoding='utf-8').splitlines(), [row])
         self.assertFalse((self.home / 'finding-labels.jsonl').exists())
 
-    def test_with_finding_text_off_label_prints_the_off_line_first_and_exits_0_whatever_else_is_wrong(self):
+    def test_with_finding_text_off_label_and_batch_print_the_off_line_first_and_exit_0_whatever_else_is_wrong(self):
         self.in_project()
+        taken_file, taken_folder = self.root / 'taken.txt', self.root / 'taken'
+        write_text(taken_file, 'kept\n')
+        write_text(taken_folder / 'old.txt', 'kept\n')
+        commands = {'label': ('label', '--file', str(self.root / 'missing.txt'), '--model', 'sonnet'),
+                    'batch cause': ('batch', 'cause', '--out', str(taken_file), '--limit', '0'),
+                    'batch origin': ('batch', 'origin', '--out', str(taken_folder), '--limit', 'x')}
         self.read_only_home()
         for line in ('finding_text: off', ''):
-            with self.subTest(line=line):
-                os.chmod(self.home, 0o755)
-                self.write_profile(line)
-                os.chmod(self.home, 0o555)
-                code, out, err = run_cli('raised', 'label', '--file', str(self.root / 'missing.txt'),
-                                         '--model', 'sonnet', '--home', str(self.home))
-                self.assertEqual((code, out.strip(), err), (0, raised.OFF_LINE, ''))
+            for name, argv in commands.items():
+                with self.subTest(line=line, command=name):
+                    os.chmod(self.home, 0o755)
+                    self.write_profile(line)
+                    os.chmod(self.home, 0o555)
+                    code, out, err = run_cli('raised', *argv, '--home', str(self.home))
+                    self.assertEqual((code, out.strip(), err), (0, raised.OFF_LINE, ''))
         os.chmod(self.home, 0o755)
         self.assertFalse(self.pending().exists())
+        self.assertEqual((taken_file.read_text(encoding='utf-8'), [path.name for path in taken_folder.iterdir()]),
+                         ('kept\n', ['old.txt']))
 
     def test_label_with_the_home_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
         self.seed('f1')
@@ -593,6 +601,239 @@ class RaisedCollectTest(Base):
         self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending lines invalid')), (0, 5))
         self.assertEqual(len(self.pending().read_text(encoding='utf-8').splitlines()), 5)
         self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
+    def raised_row(self, one, **fields):
+        return {'id': one, 'session': SID, 'date': '2026-10-01', 'lens': 'code', 'severity': 'High', 'round': 1,
+                'path': 'src/a.py', 'line': 3, 'problem': f'problem of {one}', 'fix': f'fix of {one}',
+                'state': 'observed', 'unit': 'u', 'ticket': '04', 'outcome': 'unknown', **fields}
+
+    def store_rows(self, *rows):
+        files.write_lines(self.home / 'raised-findings.jsonl', [files.dump(row) for row in rows])
+
+    def ticket_file(self, number, text, unit='u', folder=None):
+        write_text((folder or self.repo) / '.anomaly' / unit / 'tickets' / f'{number}-work.md', text)
+
+    def label_row(self, one, kind, by='model'):
+        value = 'weak-test' if kind == 'cause' else 'spec'
+        return files.dump({'id': one, 'kind': kind, 'value': value, 'by': by, **({'model': 'sonnet'} if by == 'model' else {})})
+
+    def home_labels(self, *rows):
+        files.write_lines(self.home / 'finding-labels.jsonl', list(rows))
+
+    def pending_labels(self, *rows):
+        self.pending().parent.mkdir(parents=True, exist_ok=True)
+        files.write_lines(self.pending(), list(rows))
+
+    def batch(self, kind, *extra, target=None):
+        target = target or (self.root / ('batch.txt' if kind == 'cause' else 'packets'))
+        return run_cli('raised', 'batch', kind, '--out', str(target), *extra, '--home', str(self.home))
+
+    def cause_rows(self, path):
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.startswith('{')]
+
+    def packets(self, folder):
+        return [path.read_text(encoding='utf-8') for path in sorted(folder.iterdir()) if path.name != 'rules.md']
+
+    def batch_ready(self):
+        self.in_project()
+        self.know_session()
+
+    def test_a_cause_batch_holds_the_rows_without_a_cause_label_below_a_header_of_the_causes(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a', lens='docs', severity='Low', round=2), self.raised_row('b'),
+                        self.raised_row('c'))
+        self.home_labels(self.label_row('b', 'cause'), self.label_row('c', 'origin'))
+        code, out, err = self.batch('cause')
+        self.assertEqual((code, err), (0, ''))
+        path = self.root / 'batch.txt'
+        text = path.read_text(encoding='utf-8')
+        header = text.partition('\n{')[0]
+        for cause, meaning in constants.RAISED_CAUSES.items():
+            self.assertIn(cause, header)
+            self.assertIn(meaning, header)
+        rows = self.cause_rows(path)
+        self.assertEqual([row['id'] for row in rows], ['a', 'c'])
+        self.assertTrue({'id', 'lens', 'severity', 'round', 'at', 'problem', 'fix'} <= set(rows[0]), rows[0])
+        self.assertEqual({key: rows[0][key] for key in ('lens', 'severity', 'round', 'at', 'problem', 'fix')},
+                         {'lens': 'docs', 'severity': 'Low', 'round': 2, 'at': 'src/a.py:3',
+                          'problem': 'problem of a', 'fix': 'fix of a'})
+
+    def test_a_cause_batch_holds_100_rows_and_a_limit_caps_it(self):
+        self.batch_ready()
+        ids = [f'r{number:03d}' for number in range(101)]
+        self.store_rows(*[self.raised_row(one) for one in ids])
+        self.assertEqual(self.batch('cause')[0], 0)
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ids[:100])
+        self.assertEqual(self.batch('cause', '--limit', '3', target=self.root / 'three.txt')[0], 0)
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'three.txt')], ids[:3])
+
+    def test_an_origin_batch_holds_5_packets_and_a_limit_caps_it(self):
+        self.batch_ready()
+        numbers = [f'{number:02d}' for number in range(1, 7)]
+        self.store_rows(*[self.raised_row(f'r{number}', ticket=number) for number in numbers])
+        for number in numbers:
+            self.ticket_file(number, f'Ticket {number}\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        self.assertEqual(len(self.packets(self.root / 'packets')), 5)
+        self.assertEqual(self.batch('origin', '--limit', '2', target=self.root / 'two')[0], 0)
+        self.assertEqual(len(self.packets(self.root / 'two')), 2)
+
+    def test_an_origin_packet_holds_the_ticket_text_and_a_line_for_each_row_without_an_origin_label(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a', lens='docs', severity='Low', round=2), self.raised_row('b'),
+                        self.raised_row('c', path='src/c.py', line=9), self.raised_row('d', ticket='05'),
+                        self.raised_row('e', ticket='06'))
+        self.home_labels(self.label_row('b', 'origin'), self.label_row('c', 'cause'), self.label_row('e', 'origin'))
+        text = 'Ticket four\nline two\n'
+        self.ticket_file('04', text)
+        self.ticket_file('05', 'Ticket five\n')
+        self.ticket_file('06', 'Ticket six\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        folder = self.root / 'packets'
+        rules = (folder / 'rules.md').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'^\d\. `(\w+)`', rules, re.M), list(constants.RAISED_ORIGINS))
+        self.assertIsNotNone(raised.parse_label('f1 · origin: spec · sure · AC-1 · alt: none'))
+        self.assertIn('<finding id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>', rules)
+        packets = self.packets(folder)
+        self.assertEqual(len(packets), 2)
+        four = next(packet for packet in packets if 'Ticket four' in packet)
+        five = next(packet for packet in packets if 'Ticket five' in packet)
+        self.assertIn(text, four)
+        self.assertIn('a · docs · Low · r2 · src/a.py:3 — problem of a — fix: fix of a', four)
+        self.assertIn('c · code · High · r1 · src/c.py:9 — problem of c — fix: fix of c', four)
+        self.assertNotIn('problem of b', four)
+        self.assertIn('d · code · High · r1 · src/a.py:3 — problem of d — fix: fix of d', five)
+        self.assertNotIn('problem of a', five)
+
+    def test_the_ticket_file_is_found_in_the_cwd_first_folder_of_the_metrics_row_of_the_session(self):
+        self.in_project()
+        elsewhere = self.root / 'elsewhere'
+        write_metrics_rows(self.home, [metrics_row(SID, '2026-10-01', cwd=str(elsewhere))])
+        self.store_rows(self.raised_row('a'), self.raised_row('b', session='no-metrics-row', unit='v'))
+        self.ticket_file('04', 'Found here\n', folder=elsewhere)
+        self.ticket_file('04', 'Hidden\n', unit='v', folder=elsewhere)
+        self.assertEqual(self.batch('origin')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertIn('Found here', packets[0])
+        self.assertNotIn('Hidden', packets[0])
+
+    def test_an_origin_batch_writes_into_an_existing_empty_folder(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'))
+        self.ticket_file('04', 'Ticket four\n')
+        folder = self.root / 'packets'
+        folder.mkdir()
+        self.assertEqual(self.batch('origin')[0], 0)
+        self.assertTrue((folder / 'rules.md').is_file())
+        self.assertEqual(len(self.packets(folder)), 1)
+
+    def test_a_row_whose_ticket_is_not_a_number_gives_no_packet(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='*'))
+        self.ticket_file('04', 'Ticket four\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertNotIn('problem of b', packets[0])
+
+    def test_a_row_with_no_ticket_or_no_ticket_file_gives_no_packet(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'),
+                        self.raised_row('c', unit='', ticket=''))
+        self.ticket_file('04', 'Ticket four\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertIn('Ticket four', packets[0])
+        self.assertNotIn('problem of b', packets[0])
+        self.assertNotIn('problem of c', packets[0])
+
+    def test_a_ticket_file_that_cannot_be_read_gives_no_packet_and_is_counted(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'), self.raised_row('c', ticket='06'))
+        self.ticket_file('04', 'Ticket four\n')
+        (self.repo / '.anomaly' / 'u' / 'tickets' / '05-work.md').mkdir(parents=True)
+        (self.repo / '.anomaly' / 'u' / 'tickets' / '06-work.md').mkdir(parents=True)
+        code, out, err = self.batch('origin')
+        self.assertEqual((code, err), (0, ''))
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertIn('Ticket four', packets[0])
+        self.assertRegex(out, r'(?i)(unreadable|unread|skipped)\D*2|2\D*(unreadable|unread|skipped)')
+
+    def test_a_cause_batch_puts_a_row_with_a_hand_cause_label_first_in_file_order(self):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(one) for one in 'abcd'])
+        self.home_labels(self.label_row('b', 'cause', by='hand'), self.label_row('c', 'origin', by='hand'),
+                         self.label_row('d', 'cause', by='hand'))
+        self.assertEqual(self.batch('cause')[0], 0)
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ['b', 'd', 'a', 'c'])
+        self.assertEqual(self.batch('cause', '--limit', '1', target=self.root / 'one.txt')[0], 0)
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'one.txt')], ['b'])
+
+    def test_an_origin_batch_puts_the_ticket_of_a_row_with_a_hand_origin_label_first(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'), self.raised_row('c', ticket='06'))
+        self.home_labels(self.label_row('a', 'cause', by='hand'), self.label_row('c', 'origin', by='hand'))
+        for number, name in (('04', 'four'), ('05', 'five'), ('06', 'six')):
+            self.ticket_file(number, f'Ticket {name}\n')
+        self.assertEqual(self.batch('origin', '--limit', '1')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertIn('Ticket six', packets[0])
+
+    def test_a_cause_batch_leaves_out_a_row_with_a_model_cause_label_in_the_pending_file(self):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(one) for one in 'abc'])
+        self.pending_labels(self.label_row('a', 'cause'), self.label_row('b', 'origin'))
+        self.assertEqual(self.batch('cause')[0], 0)
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ['b', 'c'])
+
+    def test_an_origin_batch_leaves_out_a_row_with_a_model_origin_label_in_the_pending_file(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'))
+        self.pending_labels(self.label_row('a', 'origin'), self.label_row('b', 'cause'))
+        self.ticket_file('04', 'Ticket four\n')
+        self.ticket_file('05', 'Ticket five\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertIn('Ticket five', packets[0])
+
+    def test_batch_refuses_a_limit_that_is_not_a_whole_number_of_1_or_more_an_out_file_and_an_out_folder_with_files(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'))
+        self.ticket_file('04', 'Ticket four\n')
+        for kind in ('cause', 'origin'):
+            self.assertEqual(self.batch(kind, target=self.root / f'{kind}-ok')[0], 0)
+            for limit in ('0', '-1', 'abc', '1.5'):
+                with self.subTest(kind=kind, limit=limit):
+                    target = self.root / f'{kind}-{limit}'
+                    code, out, err = self.batch(kind, '--limit', limit, target=target)
+                    self.assertEqual((code, out), (2, ''))
+                    self.assertNotIn('Traceback', err)
+                    self.assertFalse(target.exists())
+        taken = self.root / 'taken.txt'
+        write_text(taken, 'kept\n')
+        full = self.root / 'full'
+        write_text(full / 'old.txt', 'kept\n')
+        for kind, target in (('cause', taken), ('origin', taken), ('origin', full)):
+            with self.subTest(kind=kind, target=target.name):
+                code, out, err = self.batch(kind, target=target)
+                self.assertEqual((code, out), (2, ''))
+                self.assertNotIn('Traceback', err)
+        self.assertEqual(taken.read_text(encoding='utf-8'), 'kept\n')
+        self.assertEqual([path.name for path in full.iterdir()], ['old.txt'])
+
+    def test_batch_with_nothing_to_label_prints_0_and_writes_nothing(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'))
+        self.home_labels(self.label_row('a', 'cause'), self.label_row('b', 'cause'))
+        self.assertEqual(self.batch('cause'), (0, '0\n', ''))
+        self.assertFalse((self.root / 'batch.txt').exists())
+        self.assertEqual(self.batch('origin'), (0, '0\n', ''))
+        self.assertFalse((self.root / 'packets').exists())
 
 
 if __name__ == '__main__':

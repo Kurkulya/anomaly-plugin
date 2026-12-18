@@ -1,9 +1,11 @@
 """`raised collect`: one row in `raised-findings.jsonl` (home) for each finding line of each report the reviewer
 transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
 transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape. `raised label` stores the label rows of a labeller in home,
-or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home."""
+or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home.
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin)."""
 import contextlib
 import json
+import os
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -37,7 +39,7 @@ ALT_NONE = 'none'
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings and store their labels in home')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
@@ -54,6 +56,15 @@ def register(commands, common):
     label.add_argument('--relabel-other', action='store_true',
                        help='let a cause label replace a stored model cause of `other`')
     label.set_defaults(handler=run_label)
+    batch = actions.add_parser('batch', parents=[common],
+                               help='write the stored findings that have no model label of a kind as a file of rows '
+                                    '(cause) or a folder of ticket packets (origin) for a labeller; prints the count')
+    batch.add_argument('kind', choices=sorted(LABEL_VALUES), help='the kind of label the batch is for')
+    batch.add_argument('--out', required=True, help='the file (cause) or the new or empty folder (origin) to write')
+    batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
+                                       f'{constants.RAISED_CAUSE_BATCH_LIMIT} for cause, '
+                                       f'{constants.RAISED_ORIGIN_BATCH_LIMIT} for origin)')
+    batch.set_defaults(handler=run_batch)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -132,14 +143,25 @@ def unit_records(unit_dir):
         return None
 
 
+def unit_folder(cwd, unit):
+    """The folder of the unit `unit` in the project folder `cwd`."""
+    return Path(cwd) / '.anomaly' / unit
+
+
+def ticket_file(unit_dir, number):
+    """The first ticket file `<number>-*.md` of the unit folder, or None."""
+    return ticket.find_blocker(unit_dir / 'tickets', number)
+
+
 def ticket_done(unit_dir, number):
     """True when the ticket file `number` of the unit has the status done; False when it is missing or unreadable."""
-    for path in sorted((unit_dir / 'tickets').glob(f'{number}-*.md')):
-        try:
-            return ticket.parse(ticket.read_text(path)).status == TICKET_STATUS_DONE
-        except (OSError, files.RecordError):
-            return False
-    return False
+    path = ticket_file(unit_dir, number)
+    if path is None:
+        return False
+    try:
+        return ticket.parse(ticket.read_text(path)).status == TICKET_STATUS_DONE
+    except (OSError, files.RecordError):
+        return False
 
 
 def outcome_of(row, unit_dir, records):
@@ -181,7 +203,7 @@ def set_outcomes(rows, folders, only_unknown=False):
         if only_unknown and row.get('outcome') != 'unknown':
             continue
         cwd, unit = folders.get(row.get('session')), name_of(row.get('unit'))
-        unit_dir = Path(cwd) / '.anomaly' / unit if cwd and unit else None
+        unit_dir = unit_folder(cwd, unit) if cwd and unit else None
         if unit_dir not in cache:
             cache[unit_dir] = unit_records(unit_dir) if unit_dir else None
         outcome = outcome_of(row, unit_dir, cache[unit_dir])
@@ -490,4 +512,103 @@ def run_label(args, environ):
     print(f'lines skipped: {skipped}')
     if target == pending and stored:
         print(f'pending file: {pending}')
+    return 0
+
+
+def batch_limit(text, default):
+    """The `--limit` text as a whole number of 1 or more; `default` when there is none; else a RecordError."""
+    if text is None:
+        return default
+    if not re.fullmatch(r'[0-9]+', text) or int(text) < 1:
+        raise files.RecordError(f'raised batch: --limit must be a whole number of 1 or more, got {text}')
+    return int(text)
+
+
+def batch_target(out, folder):
+    """Refuse an `--out` that is taken: a folder (`folder`) may exist only when it is empty; a file may not exist."""
+    if folder and out.is_dir():
+        if any(out.iterdir()):
+            raise files.RecordError(f'raised batch: {out} already holds files; nothing was written')
+    elif os.path.lexists(out):
+        raise files.RecordError(f'raised batch: {out} already exists; nothing was written')
+
+
+def place(row):
+    return f'{row.get("path")}:{row.get("line")}'
+
+
+def waiting_rows(home, kind):
+    """The stored rows with no model label of `kind` in home or in the project's pending file, in file order, except
+    that a row with a hand label of `kind` comes first."""
+    labels = read_label_rows(home / RAISED_LABELS_FILE) \
+        + read_label_rows(Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE)
+    labelled = model_keys(labels)
+    by_hand = {(row.get('id'), row.get('kind')) for _, row in labels if row and row.get('by') == 'hand'}
+    rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
+    return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
+
+
+def cause_batch(rows):
+    header = ['Cause list. Give each finding one value:', *(f'- {name}: {meaning}' for name, meaning in RAISED_CAUSES.items()),
+              '', 'Findings, one JSON object per line:']
+    fields = ('id', 'lens', 'severity', 'round')
+    lines = [files.dump({**{name: row.get(name) for name in fields}, 'at': place(row),
+                         'problem': row.get('problem'), 'fix': row.get('fix')}) for row in rows]
+    return '\n'.join(header + lines) + '\n'
+
+
+def packet_text(ticket_text, rows):
+    lines = [f'{row.get("id")} · {row.get("lens")} · {row.get("severity")} · r{row.get("round")} · {place(row)} — '
+             f'{row.get("problem")} — fix: {row.get("fix")}' for row in rows]
+    return f'# Ticket\n\n{ticket_text}\n\n# Findings\n\n' + '\n'.join(lines) + '\n'
+
+
+def origin_packets(rows, home, limit):
+    """`(packets, unreadable)`: the text of at most `limit` packets, one per ticket that has a row of `rows` and a
+    ticket file at `<cwd_first of the row's session>/.anomaly/<unit>/tickets/<NN>-*.md`, and how many ticket files
+    could not be read (each gives no packet)."""
+    folders, tickets = session_folders(home), {}
+    for row in rows:
+        cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
+        if cwd and unit and re.fullmatch(NUMBER, str(number)):
+            tickets.setdefault((cwd, unit, number), []).append(row)
+    packets, unreadable = [], 0
+    for (cwd, unit, number), found_rows in tickets.items():
+        if len(packets) == limit:
+            break
+        found = ticket_file(unit_folder(cwd, unit), number)
+        if found is None:
+            continue
+        try:
+            packets.append(packet_text(ticket.read_text(found), found_rows))
+        except (OSError, files.RecordError):
+            unreadable += 1
+    return packets, unreadable
+
+
+def run_batch(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)) != 'on':
+        print(OFF_LINE)
+        return 0
+    origin = args.kind == 'origin'
+    limit = batch_limit(args.limit, constants.RAISED_ORIGIN_BATCH_LIMIT if origin else constants.RAISED_CAUSE_BATCH_LIMIT)
+    out = Path(args.out)
+    batch_target(out, origin)
+    rows = waiting_rows(home, args.kind)
+    unreadable = 0
+    if origin:
+        packets, unreadable = origin_packets(rows, home, limit)
+        count = len(packets)
+        if packets:
+            for number, text in enumerate(packets, start=1):
+                files.write_text(out / f'{number:03d}.md', text)
+            files.write_text(out / 'rules.md', constants.RAISED_ORIGIN_RULES)
+    else:
+        count = min(len(rows), limit)
+        if count:
+            files.write_text(out, cause_batch(rows[:limit]))
+    print(count)
+    if unreadable:
+        print(f'ticket files unreadable: {unreadable}')
     return 0

@@ -53,6 +53,7 @@ COMMAND_MODULES = {
     'progress': 'progress',
     'mr': 'mr',
     'held': 'held',
+    'finding': 'finding',
     'docs': 'docscan',
     'pkg-facts': 'pkg_facts',
     'terms-grep': 'terms_grep',

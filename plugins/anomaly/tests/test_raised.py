@@ -540,7 +540,7 @@ class RaisedCollectTest(Base):
         commands = {'label': ('label', '--file', str(self.root / 'missing.txt'), '--model', 'sonnet'),
                     'batch cause': ('batch', 'cause', '--out', str(taken_file), '--limit', '0'),
                     'batch origin': ('batch', 'origin', '--out', str(taken_folder), '--limit', 'x'),
-                    'hand-sample': ('hand-sample',), 'hand-apply': ('hand-apply',)}
+                    'hand-sample': ('hand-sample',), 'hand-apply': ('hand-apply',), 'report': ('report',)}
         write_text(self.hand_file(), 'kept\n')
         self.read_only_home()
         for line in ('finding_text: off', ''):
@@ -1022,6 +1022,175 @@ class RaisedCollectTest(Base):
         os.chmod(self.home, 0o755)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.hand_rows(self.pending()), [('idaaa', 'origin', 'slice', 'hand')])
+
+    LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
+
+    def report(self):
+        code, out, err = run_cli('raised', 'report', '--home', str(self.home))
+        self.assertEqual((code, err), (0, ''))
+        return out
+
+    def figure(self, out, label):
+        """The first whole number after `label` at the start of a line of the report; 0 when no line starts so."""
+        found = re.search(rf'^{re.escape(label)}[^\d\n]*(\d+)', out, re.M)
+        return int(found[1]) if found else 0
+
+    def unchecked(self, out, kind):
+        return re.search(rf'^[^\n]*\b{kind}\b[^\n]*labels unchecked', out, re.M) is not None
+
+    def label_of(self, one, kind, value, by):
+        return files.dump({'id': one, 'kind': kind, 'value': value, 'by': by, **({'model': 'sonnet'} if by == 'model' else {})})
+
+    def test_the_report_with_no_stored_row_prints_one_line_and_exits_0_whether_the_file_is_missing_or_empty(self):
+        self.batch_ready()
+        for state in ('missing', 'empty'):
+            with self.subTest(state=state):
+                if state == 'empty':
+                    self.store_rows()
+                code, out, err = run_cli('raised', 'report', '--home', str(self.home))
+                self.assertEqual((code, out.strip(), err), (0, 'raised report: no rows', ''))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'hand'))
+        self.assertEqual(self.report().strip(), 'raised report: no rows')
+
+    def test_the_report_counts_rows_by_lens_severity_round_and_outcome(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a', lens='code', severity='High', round=1, outcome='fixed'),
+                        self.raised_row('b', lens='code', severity='Low', round=1, outcome='held'),
+                        self.raised_row('c', lens='docs', severity='Medium', round=2, outcome='rejected'),
+                        self.raised_row('d', lens='docs', severity='High', round=3, outcome='unknown'),
+                        self.raised_row('e', lens='test', severity='Nit', round=1, outcome='fixed'))
+        out = self.report()
+        self.assertEqual(self.figure(out, 'rows'), 5)
+        self.assertEqual([self.figure(out, f'lens {name}') for name in ('code', 'docs', 'test')], [2, 2, 1])
+        self.assertEqual([self.figure(out, f'severity {name}') for name in ('High', 'Medium', 'Low', 'Nit')],
+                         [2, 1, 1, 1])
+        self.assertEqual((self.figure(out, 'round 1'), self.figure(out, 'round later')), (3, 2))
+        self.assertEqual([self.figure(out, f'outcome {name}') for name in ('fixed', 'held', 'rejected', 'unknown')],
+                         [2, 1, 1, 1])
+
+    def test_the_report_reads_every_stored_row_with_no_cap(self):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(f'r{number}') for number in range(130)])
+        out = self.report()
+        self.assertEqual((self.figure(out, 'rows'), self.figure(out, 'lens code')), (130, 130))
+
+    def test_the_report_counts_causes_the_share_of_other_origins_and_the_rows_that_can_and_cannot_get_an_origin(self):
+        self.batch_ready()
+        self.ticket_file('04', '# 04: work\nStatus: done\n')
+        self.store_rows(self.raised_row('a'), self.raised_row('b'), self.raised_row('c'),
+                        self.raised_row('d', ticket=''), self.raised_row('e', ticket=''),
+                        self.raised_row('f', ticket='05'), self.raised_row('g'))
+        self.home_labels(self.label_of('a', 'cause', 'weak-test', 'model'), self.label_of('a', 'origin', 'spec', 'model'),
+                         self.label_of('b', 'cause', 'other', 'model'), self.label_of('b', 'origin', 'spec', 'model'),
+                         self.label_of('c', 'cause', 'other', 'model'), self.label_of('d', 'cause', 'layout', 'model'))
+        out = self.report()
+        self.assertEqual([self.figure(out, f'cause {name}') for name in ('weak-test', 'other', 'layout')], [1, 2, 1])
+        self.assertEqual(self.figure(out, 'other share'), 50)
+        self.assertEqual(self.figure(out, 'no cause label'), 3)
+        self.assertEqual((self.figure(out, 'origin spec'), self.figure(out, 'origin test')), (2, 0))
+        self.assertEqual((self.figure(out, 'can get origin'), self.figure(out, 'cannot get origin')), (4, 3))
+
+    def test_a_hand_label_beats_a_model_label_of_one_kind_in_every_count_whatever_the_order_or_the_file(self):
+        self.batch_ready()
+        self.ticket_file('04', '# 04: work\nStatus: done\n')
+        self.store_rows(self.raised_row('a'), self.raised_row('b'), self.raised_row('c'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('a', 'cause', 'weak-test', 'hand'),
+                         self.label_of('b', 'cause', 'weak-test', 'hand'), self.label_of('b', 'cause', 'layout', 'model'),
+                         self.label_of('c', 'cause', 'layout', 'model'),
+                         self.label_of('a', 'origin', 'spec', 'model'), self.label_of('a', 'origin', 'test', 'hand'),
+                         self.label_of('b', 'origin', 'test', 'hand'), self.label_of('b', 'origin', 'spec', 'model'),
+                         self.label_of('c', 'origin', 'spec', 'model'))
+        self.pending_labels(self.label_of('c', 'cause', 'duplicate', 'hand'), self.label_of('c', 'origin', 'slice', 'hand'))
+        out = self.report()
+        self.assertEqual([self.figure(out, f'cause {name}') for name in ('weak-test', 'duplicate', 'layout')], [2, 1, 0])
+        self.assertEqual([self.figure(out, f'origin {name}') for name in ('test', 'slice', 'spec')], [2, 1, 0])
+
+    def test_a_pending_label_row_counts_only_when_home_holds_none_of_its_id_kind_and_giver(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('p1'), self.raised_row('p2'), self.raised_row('p3'))
+        self.home_labels(self.label_of('p1', 'cause', 'weak-test', 'model'), self.label_of('p3', 'cause', 'layout', 'model'))
+        self.pending_labels(self.label_of('p1', 'cause', 'layout', 'model'), self.label_of('p2', 'cause', 'layout', 'model'),
+                            self.label_of('p3', 'cause', 'duplicate', 'hand'))
+        out = self.report()
+        self.assertEqual([self.figure(out, f'cause {name}') for name in ('weak-test', 'layout', 'duplicate')], [1, 1, 1])
+        self.assertEqual(self.figure(out, 'no cause label'), 0)
+
+    def test_the_report_prints_the_agreement_of_hand_and_model_labels_and_labels_unchecked_for_each_kind_apart(self):
+        self.batch_ready()
+        self.store_rows(*[self.raised_row(f'r{number:02d}') for number in range(30)])
+
+        def labels(kind, both, agree, hand, model, other):
+            return [self.label_of(f'r{number:02d}', kind, value, by)
+                    for number in range(both) for value, by in ((hand, 'hand'), (model if number < agree else other, 'model'))]
+
+        scenarios = (('30 both, 23 agree and 30 both, 24 agree', (30, 23), (30, 24), True, False),
+                     ('29 both, all agree and 30 both, all agree', (29, 29), (30, 30), True, False),
+                     ('30 both, 24 agree and 30 both, 23 agree', (30, 24), (30, 23), False, True))
+        for name, cause, origin, cause_unchecked, origin_unchecked in scenarios:
+            with self.subTest(name):
+                self.home_labels(*labels('cause', *cause, 'weak-test', 'weak-test', 'layout'),
+                                 *labels('origin', *origin, 'spec', 'spec', 'test'))
+                out = self.report()
+                for kind, (both, agree), unchecked in (('cause', cause, cause_unchecked), ('origin', origin, origin_unchecked)):
+                    found = re.search(rf'^agreement {kind}[^\d\n]*(\d+)[^\d\n]*(\d+)', out, re.M)
+                    self.assertEqual((int(found[1]), int(found[2])), (both, agree))
+                    self.assertEqual(self.unchecked(out, kind), unchecked, (kind, out))
+
+    def test_the_report_prints_per_cause_and_origin_the_tickets_with_median_rounds_highs_minutes_tokens_and_dollars(self):
+        self.in_project()
+        units = {'u': ('su', 900, 0.9), 'v': ('sv', 500, 0.5), 'w': ('sw', 9000, 9.0)}
+        write_metrics_rows(self.home, [metrics_row(session, '2026-10-01', weighted=weighted, cwd=str(self.repo),
+                                                   cost_usd={'total': dollars})
+                                       for session, weighted, dollars in units.values()])
+        tickets = (('u', '01', 1, 0, ('10:00', '10:10')), ('u', '02', 2, 2, ('11:00', '11:20')),
+                   ('u', '03', 9, 7, ('12:00', '13:00')), ('v', '01', 4, 1, ('10:00', '11:30')),
+                   ('w', '01', 6, 3, ('10:00', '10:30')))
+        for unit, number, high, rounds, _ in tickets:
+            self.ticket_file(number, f'# {number}: work\nStatus: done\nMetrics: started 2026-10-01 09:00 · High {high} · '
+                                     f'fix rounds {rounds}\n', unit=unit)
+        self.work_units(*[self.stage_row(unit, 'build', *span, ticket=number, session=units[unit][0])
+                          for unit, number, _, _, span in tickets])
+        self.store_rows(self.raised_row('a1', session='su', unit='u', ticket='01'),
+                        self.raised_row('a2', session='su', unit='u', ticket='01'),
+                        self.raised_row('b', session='su', unit='u', ticket='02'),
+                        self.raised_row('c', session='su', unit='u', ticket='03'),
+                        self.raised_row('d', session='sv', unit='v', ticket='01'),
+                        self.raised_row('e', session='sw', unit='w', ticket='01'),
+                        self.raised_row('f', session='su', unit='u', ticket='01'))
+        self.home_labels(*[self.label_of(one, 'cause', 'weak-test', 'model') for one in ('a1', 'a2', 'b', 'c', 'd', 'e')],
+                         self.label_of('f', 'cause', 'layout', 'model'),
+                         self.label_of('a1', 'origin', 'spec', 'model'), self.label_of('b', 'origin', 'spec', 'model'))
+        out = self.report()
+
+        def line(header):
+            return re.search(rf'^{re.escape(header)}[^\n]*', out, re.M)[0]
+
+        def stat(header, label):
+            return float(re.search(rf'{label}[^\d\n]*?([\d,]*\.?\d+)', line(header))[1].replace(',', ''))
+
+        for header, count, rounds, high, minutes, tokens, dollars in (
+                ('tickets cause weak-test', 5, 2, 4, 30, 500, 0.5), ('tickets cause layout', 1, 0, 1, 10, 300, 0.3),
+                ('tickets origin spec', 2, 1, 1.5, 15, 300, 0.3)):
+            with self.subTest(header):
+                self.assertEqual(self.figure(out, header), count)
+                self.assertEqual([stat(header, label) for label in ('fix rounds', 'High', 'minutes', 'tokens', 'dollars')],
+                                 [rounds, high, minutes, tokens, dollars])
+        self.assertEqual(out.count(self.LINK_LINE), 1)
+
+    def test_the_report_prints_once_the_subagent_seconds_per_type_summed_over_the_sessions_that_hold_a_row(self):
+        self.in_project()
+        seconds = {'s1': {'anomaly:code': 100, 'general-purpose': 40}, 's2': {'anomaly:code': 50},
+                   's3': {'anomaly:code': 1000}}
+        write_metrics_rows(self.home, [metrics_row(session, '2026-10-01', cwd=str(self.repo),
+                                                   subagents={'seconds_by_type': by_type})
+                                       for session, by_type in seconds.items()] +
+                           [metrics_row('s4', '2026-10-01', cwd=str(self.repo))])
+        self.store_rows(self.raised_row('a', session='s1'), self.raised_row('b', session='s1'),
+                        self.raised_row('c', session='s2'), self.raised_row('d', session='s4'))
+        out = self.report()
+        self.assertEqual([self.figure(out, f'subagent seconds {name}') for name in ('anomaly:code', 'general-purpose')],
+                         [150, 40])
+        self.assertEqual(len(re.findall(r'^subagent seconds anomaly:code', out, re.M)), 1)
 
 
 if __name__ == '__main__':

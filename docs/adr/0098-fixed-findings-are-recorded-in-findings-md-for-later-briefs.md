@@ -8,7 +8,7 @@ Revisit: when the metric of ADR-0095 for this lever (repeats of one defect acros
 
 ## Context
 
-`held add` writes `held.md`, the items that wait for the finish. It refuses a Medium of kind `fix` (`plugins/anomaly/anomaly_loop/held.py`, `run_add`), so a Medium fixed at its ticket leaves no text anywhere a later ticket's brief could read. The implementer and test-writer briefs (`plugins/anomaly/skills/build/BRIEFS.md`, `plugins/anomaly/skills/build/TEST-WRITER.md`) pass only the ticket, `seams.md` and `explore.md`.
+`held add` writes `held.md`, the items that wait for the finish. It refuses a Medium of kind `fix` (`plugins/anomaly/anomaly_loop/held.py`, `run_add`), so a Medium fixed at its ticket leaves no text anywhere a later ticket's brief could read. The implementer and test-writer briefs (`plugins/anomaly/skills/build/BRIEFS.md`, `plugins/anomaly/skills/build/TEST-WRITER.md`) pass only the ticket, `seams.md` and (implementer only) `explore.md`.
 
 ## Decision
 

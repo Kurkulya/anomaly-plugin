@@ -128,6 +128,19 @@ class LoadTest(unittest.TestCase):
         self.assertNotIn('prompt_excerpts', profile.PROFILE_KEYS)
         self.assertNotIn('prompt_excerpts', profile.load_profile(self.home).missing)
 
+    def test_optional_finding_text_defaults_to_off_and_the_template_holds_its_commented_line(self):
+        self.assertIn('finding_text', profile.OPTIONAL_KEYS)
+        self.assertEqual(profile.KEY_CARDS['finding_text'].default, 'off')
+        template = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
+        self.assertIn('# finding_text: on', template.read_text(encoding='utf-8').splitlines())
+
+    def test_the_finding_text_reader_returns_the_value_and_none_when_unset_or_a_placeholder(self):
+        for line, expected in (('finding_text: on', 'on'), ('finding_text: off', 'off'), ('', None),
+                               ('finding_text: <on or off>', None)):
+            with self.subTest(line=line):
+                self.write(FULL.replace('\n---\n', f'\n{line}\n---\n', 1) if line else FULL)
+                self.assertEqual(profile.finding_text(profile.load_profile(self.home)), expected)
+
     def test_shipped_template_copied_unchanged_is_not_complete(self):
         template = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
         shutil.copy(template, self.home / 'profile.md')
@@ -432,7 +445,8 @@ class ProfileSetTest(unittest.TestCase):
         before = self.path.read_bytes()
         for key, value in (('no_such_key', 'x'), ('tracker', ''), ('tracker', '   '), ('mr_tool', '<glab or gh>'),
                            ('ticket_key', '[unclosed'), ('prompt_excerpts', 'yes'), ('prompt_excerpts', 'ON'),
-                           ('session_names', 'yes'), ('session_names', 'ON'), ('session_names', '')):
+                           ('session_names', 'yes'), ('session_names', 'ON'), ('session_names', ''),
+                           ('finding_text', 'yes'), ('finding_text', 'ON'), ('finding_text', '')):
             with self.subTest(key=key, value=value):
                 code, out, err = self.set(key, value)
                 self.assertEqual((code, out), (2, ''))
@@ -440,8 +454,13 @@ class ProfileSetTest(unittest.TestCase):
                 self.assertEqual(self.path.read_bytes(), before)
         with self.subTest('AC-7 reason'):
             self.assertIn('profile set: session_names is on or off', self.set('session_names', 'maybe')[2])
+        with self.subTest('finding_text reason names both values'):
+            reason = self.set('finding_text', 'maybe')[2]
+            self.assertRegex(reason, r'\bon\b')
+            self.assertRegex(reason, r'\boff\b')
         for key, value in (('prompt_excerpts', 'on'), ('prompt_excerpts', 'off'),
-                           ('session_names', 'on'), ('session_names', 'off')):
+                           ('session_names', 'on'), ('session_names', 'off'),
+                           ('finding_text', 'on'), ('finding_text', 'off')):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.set(key, value)[0], 0)
                 self.assertEqual(profile.load_profile(self.home).values[key], value)
@@ -498,7 +517,8 @@ class ProfileExplainTest(unittest.TestCase):
 
     def test_values_and_format_labels_print_for_the_keys_d26_lists_and_no_other(self):
         """AC-9 (D-26)."""
-        values = {'mr_tool': 'gh or glab', 'prompt_excerpts': 'on or off', 'session_names': 'on or off'}
+        values = {'mr_tool': 'gh or glab', 'prompt_excerpts': 'on or off', 'session_names': 'on or off',
+                  'finding_text': 'on or off'}
         values_only = ('default_host', 'mr_lines')
         per_line = ('implementers', 'test_writers', 'conventions', 'models', 'models.claude', 'models.antigravity',
                     'models.codex', 'models.cursor', 'models.generic', 'user_stops')
@@ -737,7 +757,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
         self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
         self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
-        self.assertEqual(len(rows), 21)
+        self.assertEqual(len(rows), 22)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():
             with self.subTest(key=key):

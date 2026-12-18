@@ -123,6 +123,7 @@ class SkillFileTest(unittest.TestCase):
                  **dict.fromkeys(['implement', 'test-writer', 'fix'], build_tools),
                  'facts': ['Read', 'Grep', 'Glob'], 'digest': ['Read', 'WebFetch'], 'survey': ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'], 'runner': ['Agent', 'Skill', 'Bash', 'Read', 'Write', 'Grep', 'Glob', 'SendMessage'],
                  'stress': ['Read', 'Grep', 'Glob'],   # AC-9, D-14: read-only, replies with its findings
+                 'label': ['Read', 'Grep', 'Glob'],   # read-only, reads its batch and replies with label lines
                  'ui-check': ['Read', 'Write', 'Bash', 'Skill', 'mcp__Claude_Browser__*', 'mcp__playwright__*', 'mcp__claude-in-chrome__*']}   # AC-24, D-40, D-52: named browser tools, no Edit
         self.assertEqual({path.stem for path in self.agents()}, set(tools))
         for path in self.agents():
@@ -146,6 +147,20 @@ class SkillFileTest(unittest.TestCase):
         for lens_name, token in (('redteam', r'\battacks\b'), ('premortem', r'\bsix months\b'), ('blindspots', r'\bdoes not discuss\b')):
             with self.subTest(lens=lens_name):
                 assert_one_sentence(self, sentences, (rf'\bThe {lens_name} lens\b', token), f'stress.md states no {lens_name} lens')
+
+    def test_the_label_agent_is_read_only_reads_its_batch_names_no_value_and_replies_with_label_lines_only(self):
+        """One block each: the read-only rule, the batch it reads, no cause or origin value of its own, and the two reply shapes."""
+        body = frontmatter.split((PLUGIN / 'agents' / 'label.md').read_text(encoding='utf-8'))[1]
+        sentences = rule_sentences(body.replace('`', ''))
+        for what, patterns in (
+                ('a read-only rule', (r'\bread[- ]only\b', r'\bno file\b|\bwrite no\b|\bnothing else\b')),
+                ('the batch it reads', (r'\breads? the batch\b|\bbatch\b[^.]*\bgiven\b|\bgiven\b[^.]*\bbatch\b', r'\bRead\b')),
+                ('no cause or origin value of its own', (r'\b(names? no|never names?|invents? no)\b', r'\bcause\b', r'\borigin\b', r'\bbatch\b|\bbrief\b')),
+                ('label lines only', (r'\blabel lines?\b', r'\bonly\b')),
+                ('the cause line shape', (re.escape('<id> · cause: <value> · <sure|unsure>'),)),
+                ('the origin line shape', (re.escape('<id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>'),))):
+            with self.subTest(block=what):
+                assert_one_sentence(self, sentences, patterns, f'label.md has no block with {what}', re.IGNORECASE)
 
     DISPATCH_ROLES = tuple(role for role, _ in constants.MODEL_ROLES)
     MODEL_NAME = re.compile(r'\b(?:sonnet|haiku|opus)\b', re.I)

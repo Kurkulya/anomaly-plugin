@@ -155,3 +155,10 @@ An ADR starts with a block of about 1.5 KB, on top, before the long text:
 - Decision: what was decided, in a sentence or two.
 - Why: the reason, with the evidence.
 - Revisit: the event or date that reopens it.
+
+## Raised label files
+
+Two files in the project's `.anomaly/raised/` folder, both written only by the `raised` commands (`plugins/anomaly/anomaly_loop/raised.py`; [ADR-0100](../../../docs/adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)):
+
+- `pending-labels.jsonl`: the label rows that `raised label` and `raised hand-apply` could not write to `finding-labels.jsonl` in home because home was read-only. One JSON object per line, with the fields of `LABEL_FIELDS` (`raised.py`) and a `cause` or `origin` value from `RAISED_CAUSES` or `RAISED_ORIGINS` (`plugins/anomaly/anomaly_loop/constants.py`). `raised report` reads it; `raised collect` moves each valid line to home and leaves an invalid one. The lock `pending.lock` beside it guards it.
+- `hand-labels.md`: the owner's sample of stored findings. `raised hand-sample` writes it (it refuses to replace a file that exists): a header that lists the values of each label kind, then one block for each finding, `## <id>`, the lines `lens: … · severity: … · round: …`, `at:`, `ticket:` and `problem:`, and the two empty lines `cause:` and `origin:` that the owner fills in. `raised hand-apply` reads the filled file and stores each filled field as a hand label.

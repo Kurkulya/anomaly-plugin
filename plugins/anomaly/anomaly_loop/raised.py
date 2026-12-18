@@ -49,7 +49,7 @@ HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
@@ -801,7 +801,7 @@ def ticket_facts(key, builds):
             counts = ticket.metric_counts(ticket.parse(ticket.read_text(found)))
         except (OSError, files.RecordError):
             pass
-    mine = [row for row in builds.get(key[1], ()) if row.get('ticket') == key[2]]
+    mine = [row for row in builds.get(key[1], ()) if row.get('ticket') == key[2] and worklog.minutes_of(row) is not None]
     return counts.get('fix_rounds'), counts.get('high'), worklog.elapsed_minutes(mine) if mine else None
 
 

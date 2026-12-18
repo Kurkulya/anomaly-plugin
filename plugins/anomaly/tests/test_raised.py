@@ -1200,6 +1200,34 @@ class RaisedCollectTest(Base):
         out = self.report()
         self.assertEqual((self.figure(out, 'cause layout'), self.figure(out, 'no cause label')), (1, 2))
 
+    def test_a_build_line_with_no_start_gives_no_minutes_and_a_ticket_file_that_cannot_be_read_gives_no_counts(self):
+        self.batch_ready()
+        self.ticket_file('04', '# 04: work\nStatus: done\nMetrics: started 2026-10-01 09:00 · High 2 · fix rounds 1\n')
+        self.ticket_file('06', '')
+        (self.repo / '.anomaly' / 'u' / 'tickets' / '06-work.md').write_bytes(b'\xff\xfe\x00bad')
+        self.work_units({'feature': 'u', 'stage': 'build', 'session': SID, 'ticket': '04', 'started': '', 'ended': ''})
+        self.store_rows(self.raised_row('a'), self.raised_row('c', ticket='06'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('c', 'cause', 'duplicate', 'model'))
+        out = self.report()
+        self.assertRegex(out, r'(?m)^tickets cause layout: 1 · fix rounds 1 · High 2 · minutes none · ')
+        self.assertRegex(out, r'(?m)^tickets cause duplicate: 1 · fix rounds none · High none · ')
+
+    def test_a_label_of_an_id_with_no_stored_row_changes_no_agreement_and_no_ticket_line_means_no_link_line(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'))
+        self.home_labels(self.label_of('ghost', 'cause', 'layout', 'hand'), self.label_of('ghost', 'cause', 'layout', 'model'))
+        out = self.report()
+        self.assertEqual(re.search(r'(?m)^agreement cause.*$', out)[0], 'agreement cause: both 0, agree 0')
+        self.assertNotIn(self.LINK_LINE, out)
+
+    def test_a_pending_model_row_is_left_out_when_home_holds_a_model_row_of_its_id_and_kind_that_is_not_valid(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('x'))
+        self.home_labels(self.label_of('x', 'cause', 'no-such-cause', 'model'))
+        self.pending_labels(self.label_of('x', 'cause', 'layout', 'model'))
+        out = self.report()
+        self.assertEqual((self.figure(out, 'cause layout'), self.figure(out, 'no cause label')), (0, 1))
+
     def test_a_ticket_with_no_file_no_counts_or_no_build_line_and_a_unit_with_no_work_unit_line_print_none_for_that_value(self):
         self.batch_ready()
         self.ticket_file('04', '# 04: work\nStatus: done\nMetrics: started 2026-10-01 09:00\n')

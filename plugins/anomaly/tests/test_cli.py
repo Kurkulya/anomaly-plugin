@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, upgrade, worklog
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -82,7 +82,7 @@ class SkillFileTest(unittest.TestCase):
         """Every Markdown file under agents/, at any depth: Claude Code loads each one as an agent."""
         return sorted((PLUGIN / 'agents').rglob('*.md'))
 
-    def test_the_skills_are_exactly_the_four_loop_skills_and_the_pipeline_skills(self):
+    def test_the_skills_are_exactly_the_loop_skills_and_the_pipeline_skills(self):
         self.assertEqual({path.parent.name for path in self.skills()}, {*constants.LOOP_SKILLS, *ALLOWED_TOOLS_SKILLS})
 
     def test_every_skill_and_agent_description_fits_in_250_characters(self):
@@ -4167,12 +4167,15 @@ class FindingsSkillTest(unittest.TestCase):
     def one_sentence(self, patterns, message):
         assert_one_sentence_of_text(self, self.text(), patterns, message)
 
+    def test_the_skill_explains_before_a_decision(self):
+        assert_explains_before_a_decision(self, self.text())
+
     def test_skill_agents_maps_findings_to_label(self):
         self.assertEqual(constants.SKILL_AGENTS.get('findings'), ('label',))
 
     def test_the_skill_runs_raised_report_first_and_again_after_the_replies_are_stored(self):
-        text = self.text().replace('`', '')
-        self.assertGreaterEqual(len(re.findall(r'raised report', text)), 2, 'SKILL.md of findings runs raised report fewer than two times')
+        self.one_sentence([r'^Run anomaly raised report\.', r'raised: off'],
+                          'no step of findings SKILL.md runs raised report first')
         self.one_sentence([r'raised report', r'\bagain\b', r'raised label|stor'],
                           'no sentence of findings SKILL.md runs raised report again after the replies are stored')
 
@@ -4194,6 +4197,7 @@ class FindingsSkillTest(unittest.TestCase):
         for shape in ('cause <key>', 'other share', 'no cause label', 'labels unchecked', 'tickets <cause|origin> <value>', 'subagent seconds <type>'):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
+        self.assertIn(raised.LINK_LINE, text)
         self.one_sentence([r'a link, not a proof', r'tokens', r'dollars', r'averages?'],
                           'no sentence of findings SKILL.md says the tokens and dollars of a tickets line are unit averages, a link, not a proof')
 

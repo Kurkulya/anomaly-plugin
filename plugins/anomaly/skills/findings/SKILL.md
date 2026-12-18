@@ -18,7 +18,7 @@ anomaly raised report
 
 1. Run `anomaly raised report`. On a line that says `raised: off`, say that the profile key `finding_text` is not `on`, and stop.
 2. Label at most one cause batch and one origin batch per run, unless the user asks for more.
-3. For a cause batch, run `anomaly raised batch cause --out <file>`. For an origin batch, run `anomaly raised batch origin --out <new or empty folder>`. Both take `--limit <N>` and print the count of rows or packets written; a count of 0 means nothing is waiting, so skip that batch.
+3. For a cause batch, run `anomaly raised batch cause --out <new file>`. For an origin batch, run `anomaly raised batch origin --out <new or empty folder>`. Keep the default `--limit` (100 rows for a cause batch, 5 packets for an origin batch) unless the user asks for more. The command prints the count of rows or packets written; for a cause batch a count of 0 means nothing is waiting, for an origin batch it means no packet could be built; skip a batch with a count of 0.
 4. Dispatch `anomaly:label` on the `label` role (model, then effort if set) with the file or folder of the batch and the kind of label, and store its reply with `anomaly raised label --file <reply file> --model <model name>`, one reply file per batch.
 5. Run `anomaly raised report` again, after the replies of the batches are stored.
 

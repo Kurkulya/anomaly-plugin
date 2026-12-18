@@ -1,15 +1,19 @@
 """`raised collect`: one row in `raised-findings.jsonl` (home) for each finding line of each report the reviewer
 transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
-transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape."""
+transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape. `raised label` stores the label rows of a labeller in home,
+or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home."""
 import contextlib
+import json
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import constants, denied, files, finding, hosts, metrics, paths, privacy, profile, ticket
+from . import constants, denied, files, finding, hosts, metrics, paths, privacy, profile, records, ticket
 from .bench import FINDING, LOOKS_LIKE_FINDING
-from .constants import (METRICS_FILE, RAISED_FINDINGS_FILE, RAISED_LOCK_FILE, RAISED_SCAN_FILE, TICKET_NUMBER_DIGITS,
-                        TICKET_STATUS_DONE, TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
+from .constants import (METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE,
+                        RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE, RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR,
+                        RAISED_SCAN_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE, TICKET_TIME_FORMAT,
+                        WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
 from .held import FINISH_TICKET, HELD_FILE
 from .held import LINE as HELD_LINE
 
@@ -25,6 +29,11 @@ RUNNER_TICKET = re.compile(rf'Ticket:\s*\S*?[\\/]\.anomaly[\\/](?P<unit>{UNIT_NA
                            rf'(?P<ticket>{NUMBER})-')
 # a line of `rejected.md`, which has no owner yet; `findings.md` and `held.md` lines are told by their owners' patterns
 REJECTED_LINE = re.compile(rf'- (?:{NUMBER}|{FINISH_TICKET}) · \w+ · .+? · .+? — .+')
+LABEL_CONFIDENCE = ('sure', 'unsure')
+LABEL_FIELDS = frozenset(('id', 'kind', 'value', 'by', 'model', 'confidence', 'evidence', 'alt'))
+LABEL_VALUES = {'cause': RAISED_CAUSES, 'origin': RAISED_ORIGINS}
+ALT_PREFIX = 'alt: '
+ALT_NONE = 'none'
 
 
 def register(commands, common):
@@ -37,6 +46,14 @@ def register(commands, common):
                                             f'then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
     collect.set_defaults(handler=run_collect)
+    label = actions.add_parser('label', parents=[common],
+                               help='store the label lines of a file as model rows in finding-labels.jsonl (the '
+                                    'pending file of the project when home is read-only); prints counts only')
+    label.add_argument('--file', required=True, help='the label lines, one per finding (`-` for standard input)')
+    label.add_argument('--model', required=True, help='the name of the model that gave the labels')
+    label.add_argument('--relabel-other', action='store_true',
+                       help='let a cause label replace a stored model cause of `other`')
+    label.set_defaults(handler=run_label)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -253,16 +270,22 @@ def run_collect(args, environ):
         print(f'rows added: {counts[1]}')
         print(f'lines unparsed: {counts[2]}')
         print(f'lines refused: {counts[3]}')
-        print('pending labels moved: 0')
+        print(f'pending labels moved: {counts[4]}')
+        print(f'pending lines invalid: {counts[5]}')
+        print(f'pending files skipped: {counts[6]}')
     return 0
 
 
 def collect_locked(args, environ, home, host_obj, state_files):
-    """Read the changed transcripts, add the new rows and keep the scan state, all under the lock of the caller;
-    returns `(transcripts read, rows added, lines unparsed, lines refused)`."""
+    """Read the changed transcripts, add the new rows, keep the scan state and move the pending label rows of the
+    projects home knows, all under the lock of the caller; returns `(transcripts read, rows added, lines unparsed,
+    lines refused, pending labels moved, pending lines left invalid, pending files skipped)`."""
     out_path, state_path = state_files
     stamps = scan_stamps(state_path)
-    transcripts, _ = host_obj.transcript.reviewer_reports(paths.resolve_projects(args.projects, environ), stamps)
+    try:
+        transcripts, _ = host_obj.transcript.reviewer_reports(paths.resolve_projects(args.projects, environ), stamps)
+    except FileNotFoundError:
+        transcripts = []   # no transcript root yet: nothing to read, and the pending labels still move
     stored = files.load_lines(out_path)
     units = {}
     try:
@@ -281,4 +304,175 @@ def collect_locked(args, environ, home, host_obj, state_files):
     if transcripts:
         stamps.update({transcript['transcript']: transcript['stamp'] for transcript in transcripts})
         files.write_lines(state_path, [files.dump({'transcripts': stamps})])
-    return len(transcripts), len(rows), unparsed, refusals
+    return (len(transcripts), len(rows), unparsed, refusals, *move_pending(home / RAISED_LABELS_FILE, folders))
+
+
+def pending_row(raw):
+    """The label row of a pending line, or None when the line is not a valid one: a JSON object of known fields with
+    text values, a kind and a value of its list, a giver of `model` or `hand`, and no text the privacy check refuses."""
+    try:
+        row = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(row, dict) or not set(row) <= LABEL_FIELDS or not all(isinstance(one, str) for one in row.values()):
+        return None
+    if not row.get('id') or row.get('value') not in LABEL_VALUES.get(row.get('kind'), ()) \
+            or row.get('by') not in ('model', 'hand'):
+        return None
+    try:
+        for key, one in row.items():
+            privacy.check_text('raised collect', key, one)
+    except files.RecordError:
+        return None
+    return row
+
+
+def move_pending(labels_path, folders):
+    """`(moved, invalid, skipped)` for the pending files of the project folders of `folders`: each valid line of a
+    pending file is appended to `labels_path` and each invalid line stays in the pending file. A project with no
+    pending file is passed over; one whose lock is held after the wait, or whose files cannot be read or written, is
+    counted as skipped and left as it is."""
+    moved = invalid = skipped = 0
+    for folder in sorted(set(folders.values())):
+        pending = Path(folder) / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
+        if not pending.is_file():
+            continue
+        try:
+            with files.file_lock(pending.with_name(RAISED_PENDING_LOCK_FILE), constants.METRICS_LOCK_WAIT_SECONDS,
+                                 constants.METRICS_LOCK_STALE_SECONDS) as held:
+                if not held:
+                    skipped += 1
+                    continue
+                files.check_single_link(pending, 'raised collect')
+                lines = files.read_input(pending, keep_bom=True).split('\n')
+                checked = [(raw, pending_row(raw)) for raw in lines if raw]
+                good = [raw for raw, row in checked if row]
+                left = [raw for raw, row in checked if not row]
+                if good:
+                    files.append_single_link(labels_path, ''.join(raw + '\n' for raw in good), 'raised collect')
+                    files.write_text_single_link(pending, ''.join(raw + '\n' for raw in left), 'raised collect')
+                moved += len(good)
+                invalid += len(left)
+        except (OSError, files.RecordError):
+            skipped += 1
+    return moved, invalid, skipped
+
+
+def read_label_rows(path):
+    """`(raw line, row)` for each line of a label file, the row None when the line is no JSON object; [] when the
+    file is missing. A file that cannot be read raises OSError or RecordError."""
+    try:
+        text = files.read_input(path, keep_bom=True)
+    except FileNotFoundError:
+        return []
+    lines = text.split('\n')
+    if lines[-1] == '':
+        lines.pop()
+    rows = []
+    for raw in lines:
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            row = None
+        rows.append((raw, row if isinstance(row, dict) else None))
+    return rows
+
+
+def model_keys(rows):
+    """The `(id, kind)` of each model label row of `rows`."""
+    return {(row.get('id'), row.get('kind')) for _, row in rows if row and row.get('by') == 'model'}
+
+
+def is_other_cause(row):
+    return bool(row) and (row.get('by'), row.get('kind'), row.get('value')) == ('model', 'cause', 'other')
+
+
+def parse_label(line):
+    """The label fields of a label line (`id`, `kind`, `value`, `confidence`, and for an origin `evidence` and `alt`),
+    or None when its shape is wrong, its value is outside its list or its evidence is refused."""
+    parts = line.split(' · ')
+    kind, _, value = parts[1].partition(': ') if len(parts) > 1 else ('', '', '')
+    if len(parts) < 3 or not parts[0] or value not in LABEL_VALUES.get(kind, ()) or parts[2] not in LABEL_CONFIDENCE:
+        return None
+    label = {'id': parts[0], 'kind': kind, 'value': value, 'confidence': parts[2]}
+    if kind == 'cause':
+        return label if len(parts) == 3 else None
+    alt = parts[-1][len(ALT_PREFIX):]
+    if len(parts) < 5 or not parts[-1].startswith(ALT_PREFIX) or alt != ALT_NONE and alt not in RAISED_ORIGINS:
+        return None
+    evidence = ' · '.join(parts[3:-1])
+    try:
+        evidence = records.require_one_line('evidence', evidence)
+        privacy.check_text('raised label', 'evidence', evidence)
+    except files.RecordError:
+        return None
+    return {**label, 'evidence': evidence, 'alt': alt}
+
+
+def store_labels(target, blocked, lines, model, findings, relabel):
+    """Check each of `lines` and store the good ones as model rows in the label file `target`; returns `(stored,
+    skipped)`. A line is skipped when it is no label line, its id is not in `findings`, or its id and kind already
+    have a model label, in `target` or in `blocked` (a set of `(id, kind)`). With `relabel` a cause label replaces a
+    model cause of `other` of `target` (not one of `blocked`): the file is written again in one step without that
+    row, every other row as it was; else the rows are appended."""
+    existing = read_label_rows(target)
+    seen = blocked | model_keys(existing)
+    replaceable = {(row.get('id'), 'cause') for _, row in existing if is_other_cause(row)} - blocked if relabel else set()
+    rows, replaced, skipped = [], set(), 0
+    for line in lines:
+        label = parse_label(line)
+        key = (label['id'], label['kind']) if label else None
+        replacing = key in replaceable
+        if label is None or label['id'] not in findings or key in seen and not replacing:
+            skipped += 1
+            continue
+        replaceable.discard(key)
+        seen.add(key)
+        if replacing:
+            replaced.add(key)
+        rows.append({'id': label['id'], 'kind': label['kind'], 'value': label['value'], 'by': 'model',
+                     'model': model, **{name: label[name] for name in ('confidence', 'evidence', 'alt') if name in label}})
+    text = ''.join(files.dump(row) + '\n' for row in rows)
+    if replaced:
+        kept = [raw for raw, row in existing if not (is_other_cause(row) and (row.get('id'), 'cause') in replaced)]
+        files.write_text_single_link(target, ''.join(raw + '\n' for raw in kept) + text, 'raised label')
+    elif rows:
+        files.append_single_link(target, text, 'raised label')
+    return len(rows), skipped
+
+
+def hold(stack, lock):
+    """Hold the lock file `lock` until `stack` closes; a lock that another run still holds after the wait refuses
+    the command with the lock path named, before anything is written."""
+    if not stack.enter_context(files.file_lock(lock, constants.METRICS_LOCK_WAIT_SECONDS,
+                                               constants.METRICS_LOCK_STALE_SECONDS)):
+        raise files.RecordError(f'raised label: another run holds {lock}; nothing was written')
+
+
+def run_label(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)) != 'on':
+        print(OFF_LINE)
+        return 0
+    model = records.require_one_line('--model', args.model)
+    privacy.check_text('raised label', 'model', model)
+    lines = files.read_input(args.file).splitlines()
+    findings = {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)}
+    labels_path = home / RAISED_LABELS_FILE
+    pending = Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
+    try:
+        denied.require_writable([labels_path])
+        target, lock, blocked = labels_path, home / RAISED_LOCK_FILE if args.relabel_other else None, set()
+    except OSError as error:
+        if not denied.is_sandbox_denied(error):
+            raise
+        target, lock, blocked = pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(read_label_rows(labels_path))
+    with contextlib.ExitStack() as stack:
+        if lock:
+            hold(stack, lock)
+        stored, skipped = store_labels(target, blocked, lines, model, findings, args.relabel_other)
+    print(f'labels stored: {stored}')
+    print(f'lines skipped: {skipped}')
+    if target == pending and stored:
+        print(f'pending file: {pending}')
+    return 0

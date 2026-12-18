@@ -388,3 +388,34 @@ BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never
 RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`
 RAISED_SCAN_FILE = 'raised-scan.json'   # in home: the stamps of the transcripts the last `raised collect` read
 RAISED_LOCK_FILE = 'raised.lock'   # in home: held by a `raised collect` run from reading the stored rows to the end of its writes (ADR-0026)
+RAISED_LABELS_FILE = 'finding-labels.jsonl'   # in home: one row per label of a raised finding, never changed once written
+RAISED_PENDING_LABELS_FILE = 'pending-labels.jsonl'   # in the project's `.anomaly/raised/`: label rows written while home was read-only
+RAISED_PENDING_LOCK_FILE = 'pending.lock'   # beside RAISED_PENDING_LABELS_FILE: held while a run reads or writes it
+RAISED_PROJECT_DIR = Path('.anomaly') / 'raised'
+RAISED_CAUSES = {   # the cause label values, in order, each with its meaning; `other` stays last (ADR-0095, Context table)
+    'docs-stale': 'a doc is stale after a change',
+    'weak-test': 'a test cannot fail, or is timing-based',
+    'unstated-behaviour': 'a behaviour was chosen silently, where nothing states it',
+    'duplicate': 'a helper, constant or test setup is duplicated',
+    'untrue-name': 'a name, comment or id is no longer true',
+    'failure-path': 'a failure path is mis-mapped or swallowed',
+    'unvalidated-input': 'an input is not validated',
+    'untested-branch': 'a new branch or path has no test',
+    'race-order': 'a race, an ordering or a lifecycle problem',
+    'unbounded-work': 'work that is unbounded or unthrottled',
+    'missing-guard': 'a state or ownership guard is missing',
+    'data-safety': 'a missing index or constraint, or an unsafe migration',
+    'unclear-text': 'instruction or doc text that is unclear, cannot apply, or contradicts another rule',
+    'layout': 'line length, alignment, wrap or numbering order',
+    'wrong-result': 'a wrong value or answer on some input',
+    'rule-broken': 'a written rule of the repository is broken',
+    'other': 'none of the above',
+}
+RAISED_ORIGINS = {   # the origin label values, in the order of the questions that pick them (explore/origin-rules.md)
+    'review': 'the finding is wrong: it misreads the ticket or objects to what the ticket asks for or allows',
+    'spec': 'the ticket is silent on the point, or its own text holds the flaw',
+    'slice': 'the ticket implies a change in a place its Touches line does not list',
+    'convention': 'a rule of the repository that lives outside the ticket, which the ticket does not cite',
+    'test': 'the defect is in a test, or a test for a stated criterion is missing',
+    'implement': 'the ticket states what is needed, or plain craft in a touched file was not done',
+}

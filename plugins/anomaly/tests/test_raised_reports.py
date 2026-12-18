@@ -1,4 +1,5 @@
 import os
+import sys
 import unittest
 
 from anomaly_loop import hosts
@@ -100,6 +101,7 @@ class ReviewerReportsTest(Base):
         self.assertIsNone(rows[0]['parent_prompt'])
         self.assertEqual(skipped, 0)
 
+    @unittest.skipIf(sys.platform == 'win32', 'chmod cannot make a file unreadable on Windows')
     @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root reads any file')
     def test_unreadable_parent_transcript_keeps_the_row(self):
         self.session([user(ts(0), 'start')])

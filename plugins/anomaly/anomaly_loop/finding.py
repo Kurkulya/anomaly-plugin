@@ -9,7 +9,7 @@ from .files import RecordError
 FINDINGS_FILE = 'findings.md'
 SEVERITIES = ('Medium', 'Low', 'Nit')
 # the shape `run_add` writes
-LINE = re.compile(rf'- \d{{2}} · ({"|".join(SEVERITIES)}) · .+? · .+? — .+')
+LINE = re.compile(rf'- \d{{2}} · ({"|".join(SEVERITIES)}) · [^·]+? · [^·]+? — .+')
 
 
 def register(commands, common):

@@ -260,6 +260,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('browse', 'sonnet'),
     ('orchestrate', 'opus'),         # the build runner
     ('stress', 'opus'),              # the stress agent, one dispatch per stress lens
+    ('label', 'sonnet'),             # the label agent, one dispatch per batch
 )
 MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',

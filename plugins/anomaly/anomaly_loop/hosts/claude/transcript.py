@@ -38,6 +38,7 @@ MAX_SHAPES = 15
 MAX_TRIGRAMS = 15
 PROMPT_CHARS = 200
 PROMPT_SOURCE_CHARS = 2000
+REVIEWER_AGENTS = ('anomaly:code', 'anomaly:feature', 'anomaly:security', 'anomaly:plan')
 
 COMMAND_NAME = re.compile(r'<command-name>\s*/?([^<\s]+)\s*</command-name>')
 INTERRUPT_PREFIX = '[Request interrupted by user'
@@ -568,6 +569,73 @@ def summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_ex
     return build_row(acc, session_id, project_dir, ticket_key), prompts
 
 
+def report_texts(path):
+    """The reports of one subagent transcript, in file order: the `message` input of each hand-back tool
+    call, once per tool_use id (the file may write a call twice). Without a hand-back call, the last
+    assistant text is the one report. Returns `(reports, first_timestamp)`."""
+    reports, seen, last_text, started = [], set(), '', None
+    for entry in iter_entries(path):
+        if started is None and isinstance(entry.get('timestamp'), str):
+            started = entry['timestamp']
+        if entry.get('type') != 'assistant':
+            continue
+        blocks = content_blocks(entry.get('message'))
+        for block in blocks:
+            if block.get('type') != 'tool_use' or 'andback' not in str(block.get('name', '')):
+                continue
+            if block.get('id') in seen:
+                continue
+            seen.add(block.get('id'))
+            tool_input = block.get('input') if isinstance(block.get('input'), dict) else {}
+            message = tool_input.get('message')
+            if isinstance(message, str) and message.strip():
+                reports.append(message)
+        text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text').strip()
+        if text:
+            last_text = text
+    return (reports or ([last_text] if last_text else [])), started
+
+
+def first_user_text(path):
+    """The text of the first user entry of the transcript `path`; None when it has none."""
+    for entry in iter_entries(path):
+        if entry.get('type') == 'user':
+            blocks = content_blocks(entry.get('message'))
+            return '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text')
+    return None
+
+
+def reviewer_reports(root):
+    """Walk the subagent transcripts under `root` and return `(rows, skipped)`. A row is one transcript of a
+    core reviewer agent (REVIEWER_AGENTS): `session_id`, `agent_id`, `agent_type`, `started` (its first
+    timestamp), `project_dir`, `reports` (see `report_texts`) and `parent_prompt` (the first user text of the
+    parent agent's transcript when its `.meta.json` names a `parentAgentId` whose transcript is readable,
+    else None). `skipped` counts the transcripts with no readable `.meta.json` object and those whose file
+    cannot be read."""
+    rows, skipped = [], 0
+    for project_dir, main, subs in list_sessions(root):
+        for path in subs:
+            meta = load_json(meta_path(path), None)
+            if not isinstance(meta, dict):
+                skipped += 1
+                continue
+            if meta.get('agentType') not in REVIEWER_AGENTS:
+                continue
+            parent_prompt, parent = None, meta.get('parentAgentId')
+            try:
+                reports, started = report_texts(path)
+                if isinstance(parent, str) and parent:
+                    parent_path = path.with_name(f'agent-{parent}.jsonl')
+                    parent_prompt = first_user_text(parent_path) if parent_path.is_file() else None
+            except OSError:
+                skipped += 1
+                continue
+            rows.append({'session_id': main.stem, 'agent_id': path.stem, 'agent_type': meta['agentType'],
+                         'started': started, 'project_dir': project_dir, 'reports': reports,
+                         'parent_prompt': parent_prompt})
+    return rows, skipped
+
+
 def file_stamp(path):
     stat = path.stat()
     return [stat.st_mtime_ns, stat.st_size]
@@ -600,3 +668,7 @@ class ClaudeTranscriptImporter:
                   prompt_excerpts: str | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return `(row, prompts)` for one Claude transcript session."""
         return summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
+
+    def reviewer_reports(self, root: Path) -> tuple[list[dict[str, Any]], int]:
+        """Return `(rows, skipped)`: every report of each core reviewer transcript under `root`."""
+        return reviewer_reports(root)

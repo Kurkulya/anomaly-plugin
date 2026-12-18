@@ -4083,7 +4083,7 @@ class ReuseLineTest(unittest.TestCase):
         self.assertRegex(text, re.compile(r'^Restates: [^\n]*\nReuse: <path> \(<symbol>\)\n', re.M),
                          'the ticket block of formats.md has no `Reuse: <path> (<symbol>)` line after `Restates:`')
         assert_one_sentence_of_text(self, text, [r'^Reuse:', r'only', r'grep found', r'existing helper, constant, query or test setup', r'comma-separated'],
-                                    'no note of formats.md says Reuse: is written only when slice\'s grep found an existing helper, constant, query or test setup')
+                                    'no note of formats.md says Reuse: is written only when slice\'s grep found an existing helper, constant, query or test setup, with comma-separated entries')
 
     def test_plan_tickets_check_11_is_reuse_complete_and_reports_an_unnamed_hit_as_medium_and_needs_no_line_without_a_hit(self):
         text = self.TICKETS.read_text(encoding='utf-8')

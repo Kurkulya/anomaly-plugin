@@ -419,3 +419,20 @@ RAISED_ORIGINS = {   # the origin label values, in the order of the questions th
     'test': 'the defect is in a test, or a test for a stated criterion is missing',
     'implement': 'the ticket states what is needed, or plain craft in a touched file was not done',
 }
+RAISED_CAUSE_BATCH_LIMIT = 100   # rows of one `raised batch cause` file when `--limit` is not given
+RAISED_ORIGIN_BATCH_LIMIT = 5   # ticket packets of one `raised batch origin` folder when `--limit` is not given
+RAISED_ORIGIN_RULES = """# Origin rules
+
+Judge a finding only from the ticket in its own packet. Ask the questions in order and stop at the first yes.
+
+1. `review`: Is the finding WRONG? It misreads the ticket, or it objects to something the ticket explicitly asks for or allows. A finding that is right but needs the owner's decision is NOT `review`; go on.
+2. `spec`: Is the ticket silent on the behaviour or wording the finding is about, so the implementer had to choose? Or does the flaw sit in the ticket's own text (an acceptance criterion, a decision line, a term it uses), so an implementer who followed the ticket exactly would still get the finding? An `Open:` or `decision` note in the ticket about the same point is a sign of this.
+3. `slice`: Do the ticket's own criteria or decisions imply a change in a file or place that its `Touches:` line (or stated scope) does not list, and the finding is about that missed place?
+4. `convention`: Is the finding about a rule of the repository that lives outside the ticket (a naming, citing, layout, numbering or style convention, a rule of another doc) and the ticket does not state or cite that rule?
+5. `test`: Is the defect in a test, or is it a missing test, for a criterion the ticket states?
+6. `implement`: Otherwise: the ticket states what is needed, or it is plain craft in a file the change touched (a bug, a stale doc, comment or name, a duplicate), and the implementer did not do it.
+
+Rules: one value per finding; never a value outside the six. Evidence is the ticket line the label rests on: an AC id, a D id, a ticket field name (`Touches`, `Open`, `Notes`), or `not in ticket`. Confidence is `unsure` only when a later question would also be a yes and the ticket cannot decide; then the other value is named as `alt`.
+
+Reply line: `<finding id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>`.
+"""

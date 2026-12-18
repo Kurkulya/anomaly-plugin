@@ -3735,6 +3735,10 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [r'\bprompt_excerpts\b', r'\bonly\b', r'\bon\b', r'\boff\b'],
                             'no setup rule limits prompt_excerpts to on or off')
 
+    def test_a_rule_names_finding_text_its_default_off_and_that_it_stores_finding_text(self):
+        assert_one_sentence(self, self.sentences(), [r'\bfinding_text\b', r'\bdefault\b', r'\boff\b', r'\bfinding text\b'],
+                            'no setup rule names finding_text, its default off and that it stores finding text')
+
     def test_a_rule_names_the_value_lines_profile_set_refuses(self):
         """AC-10 Amended."""
         assert_one_sentence(self, self.sentences(), [r'\bvalue line\b', r'---', r'starts with #', r'\brefused\b'],

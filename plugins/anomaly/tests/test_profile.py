@@ -750,7 +750,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
         self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
         self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
-        self.assertEqual(len(rows), 21)
+        self.assertEqual(len(rows), 22)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():
             with self.subTest(key=key):

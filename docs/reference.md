@@ -2723,6 +2723,7 @@ ticket's `Open:` stays `none`
 Build passes the same input to `anomaly:review`; ticket, combined and delta reviewers then leave a
 stale doc file that no `docs` AC names to the finish docs pass, and every reviewer gets the lines of
 `held.md` with no ending as known items.
+After each fix round at a ticket, build runs `finding add` once for each Medium, Low or Nit finding the round fixed; the implementer, fixer and test-writer briefs carry the lines of `finding list --limit 15` as findings not to repeat, and leave the line out when there are none ([ADR-0098](adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md)).
 
 ```
 anomaly held add   <work unit folder> --ticket <NN|finish> --severity <Low|Nit|Medium> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind <fix|ask> [--ask '<reason>']

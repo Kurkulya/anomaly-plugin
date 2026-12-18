@@ -143,14 +143,25 @@ def unit_records(unit_dir):
         return None
 
 
+def unit_folder(cwd, unit):
+    """The folder of the unit `unit` in the project folder `cwd`."""
+    return Path(cwd) / '.anomaly' / unit
+
+
+def ticket_file(unit_dir, number):
+    """The first ticket file `<number>-*.md` of the unit folder, or None."""
+    return ticket.find_blocker(unit_dir / 'tickets', number)
+
+
 def ticket_done(unit_dir, number):
     """True when the ticket file `number` of the unit has the status done; False when it is missing or unreadable."""
-    for path in sorted((unit_dir / 'tickets').glob(f'{number}-*.md')):
-        try:
-            return ticket.parse(ticket.read_text(path)).status == TICKET_STATUS_DONE
-        except (OSError, files.RecordError):
-            return False
-    return False
+    path = ticket_file(unit_dir, number)
+    if path is None:
+        return False
+    try:
+        return ticket.parse(ticket.read_text(path)).status == TICKET_STATUS_DONE
+    except (OSError, files.RecordError):
+        return False
 
 
 def outcome_of(row, unit_dir, records):
@@ -192,7 +203,7 @@ def set_outcomes(rows, folders, only_unknown=False):
         if only_unknown and row.get('outcome') != 'unknown':
             continue
         cwd, unit = folders.get(row.get('session')), name_of(row.get('unit'))
-        unit_dir = Path(cwd) / '.anomaly' / unit if cwd and unit else None
+        unit_dir = unit_folder(cwd, unit) if cwd and unit else None
         if unit_dir not in cache:
             cache[unit_dir] = unit_records(unit_dir) if unit_dir else None
         outcome = outcome_of(row, unit_dir, cache[unit_dir])
@@ -559,13 +570,13 @@ def origin_packets(rows, home, limit):
     folders, tickets = session_folders(home), {}
     for row in rows:
         cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
-        if cwd and unit and number:
+        if cwd and unit and re.fullmatch(NUMBER, str(number)):
             tickets.setdefault((cwd, unit, number), []).append(row)
     packets, unreadable = [], 0
     for (cwd, unit, number), found_rows in tickets.items():
         if len(packets) == limit:
             break
-        found = ticket.find_blocker(Path(cwd) / '.anomaly' / unit / 'tickets', number)
+        found = ticket_file(unit_folder(cwd, unit), number)
         if found is None:
             continue
         try:

@@ -654,9 +654,9 @@ class RaisedCollectTest(Base):
         rows = self.cause_rows(path)
         self.assertEqual([row['id'] for row in rows], ['a', 'c'])
         self.assertTrue({'id', 'lens', 'severity', 'round', 'at', 'problem', 'fix'} <= set(rows[0]), rows[0])
-        self.assertEqual({key: rows[0][key] for key in ('lens', 'severity', 'round', 'problem', 'fix')},
-                         {'lens': 'docs', 'severity': 'Low', 'round': 2, 'problem': 'problem of a',
-                          'fix': 'fix of a'})
+        self.assertEqual({key: rows[0][key] for key in ('lens', 'severity', 'round', 'at', 'problem', 'fix')},
+                         {'lens': 'docs', 'severity': 'Low', 'round': 2, 'at': 'src/a.py:3',
+                          'problem': 'problem of a', 'fix': 'fix of a'})
 
     def test_a_cause_batch_holds_100_rows_and_a_limit_caps_it(self):
         self.batch_ready()
@@ -691,8 +691,9 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.batch('origin')[0], 0)
         folder = self.root / 'packets'
         rules = (folder / 'rules.md').read_text(encoding='utf-8')
-        for origin in constants.RAISED_ORIGINS:
-            self.assertIn(origin, rules)
+        self.assertEqual(re.findall(r'^\d\. `(\w+)`', rules, re.M), list(constants.RAISED_ORIGINS))
+        self.assertIsNotNone(raised.parse_label('f1 · origin: spec · sure · AC-1 · alt: none'))
+        self.assertIn('<finding id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>', rules)
         packets = self.packets(folder)
         self.assertEqual(len(packets), 2)
         four = next(packet for packet in packets if 'Ticket four' in packet)
@@ -716,6 +717,25 @@ class RaisedCollectTest(Base):
         self.assertEqual(len(packets), 1)
         self.assertIn('Found here', packets[0])
         self.assertNotIn('Hidden', packets[0])
+
+    def test_an_origin_batch_writes_into_an_existing_empty_folder(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'))
+        self.ticket_file('04', 'Ticket four\n')
+        folder = self.root / 'packets'
+        folder.mkdir()
+        self.assertEqual(self.batch('origin')[0], 0)
+        self.assertTrue((folder / 'rules.md').is_file())
+        self.assertEqual(len(self.packets(folder)), 1)
+
+    def test_a_row_whose_ticket_is_not_a_number_gives_no_packet(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='*'))
+        self.ticket_file('04', 'Ticket four\n')
+        self.assertEqual(self.batch('origin')[0], 0)
+        packets = self.packets(self.root / 'packets')
+        self.assertEqual(len(packets), 1)
+        self.assertNotIn('problem of b', packets[0])
 
     def test_a_row_with_no_ticket_or_no_ticket_file_gives_no_packet(self):
         self.batch_ready()

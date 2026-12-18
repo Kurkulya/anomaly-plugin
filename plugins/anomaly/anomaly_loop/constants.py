@@ -187,7 +187,7 @@ TICKET_STATUS_WONTFIX = 'wontfix'
 
 # ---------- pipeline skills ----------
 
-LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess')   # every other skill is a pipeline skill
+LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess', 'findings')   # every other skill is a pipeline skill
 PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that make a session 'plan' (ADR-0033)
 RESEARCH_SKILLS = ('decide', 'research')                      # the skills that make a session 'research' (ADR-0041)
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
@@ -203,6 +203,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'ship': ('docs',),
     'assess': ('digest',),
     'observe': ('digest',),
+    'findings': ('label',),
 }
 SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
     'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default

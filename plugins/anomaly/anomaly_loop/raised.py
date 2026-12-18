@@ -10,6 +10,7 @@ from .bench import FINDING, LOOKS_LIKE_FINDING
 from .constants import (METRICS_FILE, RAISED_FINDINGS_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
                         TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
 from .held import FINISH_TICKET, HELD_FILE
+from .held import LINE as HELD_LINE
 
 OFF_LINE = 'raised: off (set finding_text: on in the profile)'
 TEXT_FIELDS = ('path', 'problem', 'fix')
@@ -21,9 +22,8 @@ NUMBER = rf'\d{{{TICKET_NUMBER_DIGITS}}}'
 # the runner prompt wording `Ticket: <path>` gives the unit and the ticket number
 RUNNER_TICKET = re.compile(rf'Ticket:\s*\S*?[\\/]\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
                            rf'(?P<ticket>{NUMBER})-')
-# a line of `rejected.md`, which has no owner yet, and of `held.md`: held.LINE refuses a High line, which a held line
-# of the acceptance test holds; `findings.md` lines are told by finding.LINE
-OTHER_LINE = re.compile(rf'- (?:{NUMBER}|{FINISH_TICKET}) · \w+ · .+? · .+? — .+')
+# a line of `rejected.md`, which has no owner yet; `findings.md` and `held.md` lines are told by their owners' patterns
+REJECTED_LINE = re.compile(rf'- (?:{NUMBER}|{FINISH_TICKET}) · \w+ · .+? · .+? — .+')
 
 
 def register(commands, common):
@@ -108,7 +108,7 @@ def unit_records(unit_dir):
         return None
     try:
         return {name: read_entries(unit_dir / name, shape) for name, shape in
-                ((REJECTED_FILE, OTHER_LINE), (FINDINGS_FILE, finding.LINE), (HELD_FILE, OTHER_LINE))}
+                ((REJECTED_FILE, REJECTED_LINE), (FINDINGS_FILE, finding.LINE), (HELD_FILE, HELD_LINE))}
     except (OSError, files.RecordError):
         return None
 

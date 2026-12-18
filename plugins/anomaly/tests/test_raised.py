@@ -203,11 +203,11 @@ class RaisedCollectTest(Base):
                         findings=['- 04 · Medium · code · src/b.py:4 — reworded problem',
                                   '- 04 · Low · code · src/e.py:7 — other severity',
                                   '- 04 · Low · security · src/f.py:8 — other lens'],
-                        held=['- 04 · High · code · fix · src/c.py:5 — other words — fix: do it'])
+                        held=['- 04 · Medium · code · fix · src/c.py:5 — other words — fix: do it'])
         self.know_session()
         self.reviewer('\n'.join([finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'),
                                  finding('Medium', 'src/b.py', 4, 'it breaks', 'repair it'),
-                                 finding('High', 'src/c.py', 5, 'it leaks', 'plug it'),
+                                 finding('Medium', 'src/c.py', 5, 'it leaks', 'plug it'),
                                  finding('Low', 'src/d.py', 6, 'no line for it', 'x'),
                                  finding('Nit', 'src/e.py', 7, 'severity differs', 'x'),
                                  finding('Low', 'src/f.py', 8, 'lens differs', 'x')]),

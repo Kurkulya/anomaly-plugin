@@ -2733,6 +2733,13 @@ anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | 
 line, and refuses a line that already has an ending, except an old `open:` ending, replaced once. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
 
+```
+anomaly finding add  <work unit folder> --ticket <NN> --severity <Medium|Low|Nit> --lens <lens> --at <path:line> --problem '<problem>'
+anomaly finding list <work unit folder> --limit <n>
+```
+
+`finding add` appends one line to the unit's `findings.md` and refuses a line twice; `finding list` prints at most n lines, Medium first, then Low and Nit, newest first in each group, and prints nothing when the file is missing or empty.
+
 ## The review skill
 
 `anomaly:review` reviews one diff in a named mode by dispatching the reviewer agents (see Reviewer
@@ -3474,6 +3481,7 @@ its name.
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `held add|close`: the held findings of a work unit (held.md)
+- `finding add|list`: the fixed findings of a work unit (findings.md)
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label

@@ -23,10 +23,6 @@ Reply with label lines only, one per item, with a middle dot (U+00B7) between th
 <id> · cause: <value> · <sure|unsure>
 ```
 
-An origin line:
-
-```
-<id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>
-```
+An origin line has the shape of the `Reply line` of `rules.md` in the batch folder.
 
 No other line: no heading, no prose, no summary.

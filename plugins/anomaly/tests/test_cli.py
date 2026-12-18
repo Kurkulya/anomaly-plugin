@@ -158,7 +158,7 @@ class SkillFileTest(unittest.TestCase):
                 ('no cause or origin value of its own', (r'\b(names? no|never names?|invents? no)\b', r'\bcause\b', r'\borigin\b', r'\bbatch\b|\bbrief\b')),
                 ('label lines only', (r'\blabel lines?\b', r'\bonly\b')),
                 ('the cause line shape', (re.escape('<id> · cause: <value> · <sure|unsure>'),)),
-                ('the origin line shape', (re.escape('<id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>'),))):
+                ('the origin line shape in rules.md', (r'\borigin line\b', r'\bReply line\b', re.escape('rules.md')))):
             with self.subTest(block=what):
                 assert_one_sentence(self, sentences, patterns, f'label.md has no block with {what}', re.IGNORECASE)
 
@@ -4178,6 +4178,10 @@ class FindingsSkillTest(unittest.TestCase):
                           'no step of findings SKILL.md runs raised report first')
         self.one_sentence([r'raised report', r'\bagain\b', r'raised label|stor'],
                           'no sentence of findings SKILL.md runs raised report again after the replies are stored')
+
+    def test_the_skill_stops_on_no_rows_and_says_the_session_start_hook_or_raised_collect_fills_them(self):
+        self.one_sentence([r'raised report: no rows', r'session-start hook', r'raised collect', r'\bstop\b'],
+                          'no step of findings SKILL.md stops on no rows and names the session-start hook and raised collect')
 
     def test_the_skill_labels_at_most_one_cause_batch_and_one_origin_batch_unless_the_user_asks_for_more(self):
         self.one_sentence([r'at most one cause batch', r'one origin batch', r'unless the user asks'],

@@ -620,11 +620,16 @@ def reviewer_reports(root, stamps=None):
     parent agent's transcript when its `.meta.json` names a `parentAgentId` whose transcript is readable,
     else None), `transcript` (its path as text) and `stamp` (its `file_stamp`). A transcript whose path is in
     `stamps` with the same stamp is not read and has no row. `skipped` counts the transcripts with no
-    readable `.meta.json` object and those whose file cannot be read."""
+    readable `.meta.json` object, those whose file cannot be read and each project folder that cannot be listed."""
     stamps = stamps or {}
     rows, skipped = [], 0
     for project in sorted(p for p in root.iterdir() if p.is_dir()):
-        for session in sorted(p for p in project.iterdir() if p.is_dir()):
+        try:
+            sessions = sorted(p for p in project.iterdir() if p.is_dir())
+        except OSError:
+            skipped += 1
+            continue
+        for session in sessions:
             for path in subagent_files(project / f'{session.name}.jsonl'):
                 meta = load_json(meta_path(path), None)
                 if not isinstance(meta, dict):

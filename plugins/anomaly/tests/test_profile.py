@@ -134,9 +134,9 @@ class LoadTest(unittest.TestCase):
         template = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
         self.assertIn('# finding_text: on', template.read_text(encoding='utf-8').splitlines())
 
-    def test_the_finding_text_reader_returns_the_value_and_none_when_unset_or_a_placeholder(self):
-        for line, expected in (('finding_text: on', 'on'), ('finding_text: off', 'off'), ('', None),
-                               ('finding_text: <on or off>', None)):
+    def test_the_finding_text_reader_is_true_only_for_on(self):
+        for line, expected in (('finding_text: on', True), ('finding_text: off', False), ('', False),
+                               ('finding_text: <on or off>', False), ('finding_text: ON', False)):
             with self.subTest(line=line):
                 self.write(FULL.replace('\n---\n', f'\n{line}\n---\n', 1) if line else FULL)
                 self.assertEqual(profile.finding_text(profile.load_profile(self.home)), expected)

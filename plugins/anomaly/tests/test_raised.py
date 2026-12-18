@@ -73,6 +73,7 @@ class RaisedCollectTest(Base):
         return {(row['severity'], row['path']): row['outcome'] for row in self.rows()}
 
     def collect(self, host='claude'):
+        self.projects.mkdir(parents=True, exist_ok=True)
         code, out, err = run_cli('raised', 'collect', '--host', host, '--home', str(self.home),
                                  '--projects', str(self.projects))
         self.assertEqual((code, err), (0, ''))
@@ -206,12 +207,13 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.mapping(), [('alpha', '')])
 
     def test_a_session_that_no_rule_maps_still_gets_its_row_with_unit_and_ticket_empty(self):
-        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        same = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
+        self.reviewer(same, same)   # two identical lines with no unit stay two rows
         self.work_units(self.stage_row('alpha', 'review', '08:00', '09:50', '01'),
                         self.stage_row('beta', 'review', '08:00', '09:57', '02'))
         out = self.collect()
-        self.assertEqual(self.mapping(), [('', '')])
-        self.assertEqual(self.count(out, 'rows added'), 1)
+        self.assertEqual(self.mapping(), [('', ''), ('', '')])
+        self.assertEqual(self.count(out, 'rows added'), 2)
 
     def test_outcome_comes_from_the_rejected_findings_and_held_lines_by_lens_severity_and_place(self):
         self.write_unit('alpha',
@@ -393,7 +395,7 @@ class RaisedCollectTest(Base):
         files.write_lines(self.home / 'raised-findings.jsonl', [files.dump({'id': one}) for one in ids])
 
     def in_project(self):
-        self.repo.mkdir(parents=True, exist_ok=True)
+        (self.repo / '.anomaly').mkdir(parents=True, exist_ok=True)
         before = os.getcwd()
         os.chdir(self.repo)
         self.addCleanup(os.chdir, before)
@@ -588,11 +590,13 @@ class RaisedCollectTest(Base):
         hand = files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'hand'})
         self.seed('f1', 'f2')
         files.write_lines(self.home / 'finding-labels.jsonl', [hand])
-        self.pending_with(files.dump(model), files.dump({**model, 'model': 'opus'}), hand)
+        twin = files.dump({'id': 'f2', 'kind': 'origin', 'value': 'spec', 'by': 'hand'})
+        self.pending_with(files.dump(model), files.dump({**model, 'model': 'opus'}), hand, twin, twin)
         out = self.collect()
-        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (1, 2))
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (2, 3))
         self.assertEqual(len(self.stored('cause', 'f2')), 1)
         self.assertEqual(len(self.stored('cause', 'f1')), 1)
+        self.assertEqual(len(self.stored('origin', 'f2')), 1)
 
     def test_collect_keeps_and_counts_each_pending_line_that_breaks_a_rule_of_a_label_row(self):
         good = {'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
@@ -916,10 +920,11 @@ class RaisedCollectTest(Base):
         text = self.hand_sample('idaaa', 'idbbb', 'idccc')
         text = self.fill(text, 'idaaa', 'weak-test', 'spec')
         text = self.fill(text, 'idbbb', 'layout', '')
-        write_text(self.hand_file(), 'cause: layout\n' + text)   # a field line above the first block is no block's
+        unknown = '\n## idzzz\ncause: layout\norigin: test\n'   # a filled block of an id that is no stored finding
+        write_text(self.hand_file(), 'cause: layout\n' + text + unknown)   # a field line above the first block is no block's
         code, out, err = self.hand_run('hand-apply')
         self.assertEqual((code, err), (0, ''))
-        self.assertRegex(out, r'(?i)skipped\D*2|2\D*skipped')
+        self.assertRegex(out, r'(?i)skipped\D*3|3\D*skipped')
         self.assertEqual(self.hand_rows(), [('idaaa', 'cause', 'weak-test', 'hand'), ('idaaa', 'origin', 'spec', 'hand')])
 
     def test_hand_apply_refuses_the_whole_file_naming_the_block_and_a_value_outside_the_lists(self):
@@ -934,11 +939,13 @@ class RaisedCollectTest(Base):
                 self.assertNotIn('idaaa', result[2])
                 self.assertEqual(self.hand_rows(), [])
                 self.assertFalse((self.home / 'finding-labels.jsonl').exists())
-        twice = self.fill(good, 'idbbb', 'layout', 'test').replace('cause: layout', 'cause: layout\ncause: brief-x')
-        write_text(self.hand_file(), twice)
-        result = self.hand_run('hand-apply')
-        assert_cli_error(self, result, 'idbbb', 'brief-x')
-        self.assertEqual(self.hand_rows(), [])
+        for second, bad in (('brief-x', 'brief-x'), ('weak-test', 'twice')):
+            with self.subTest(second=second):
+                twice = self.fill(good, 'idbbb', 'layout', 'test').replace('cause: layout', f'cause: layout\ncause: {second}')
+                write_text(self.hand_file(), twice)
+                result = self.hand_run('hand-apply')
+                assert_cli_error(self, result, 'idbbb', bad)
+                self.assertEqual(self.hand_rows(), [])
 
     def test_hand_sample_leaves_out_a_row_whose_session_has_no_folder_or_whose_ticket_is_no_number_of_two_digits(self):
         self.batch_ready()
@@ -1239,6 +1246,76 @@ class RaisedCollectTest(Base):
                 self.assertEqual(self.figure(out, f'tickets cause {cause}'), 1)
                 self.assertRegex(out, rf'(?m)^tickets cause {cause}: 1 · fix rounds none · High none · minutes none · '
                                       r'tokens none · dollars none$')
+
+    def test_a_home_label_row_that_breaks_the_rules_of_a_label_row_counts_as_no_label_in_batch_label_and_hand_sample(self):
+        self.batch_ready()
+        self.ticket_file('04', 'Ticket four\n')
+        self.store_rows(self.raised_row('a'))
+        self.home_labels(*[files.dump({'id': 'a', 'kind': 'cause', 'value': 'no-such-cause', 'by': by,
+                                       **({'model': 'sonnet'} if by == 'model' else {})}) for by in ('model', 'hand')])
+        self.assertEqual(self.batch('cause')[1], '1\n')
+        self.assertEqual(self.count(self.label(['a · cause: layout · sure'])[1], 'stored'), 1)
+        self.assertEqual(self.hand_run('hand-sample')[1].strip(), '1')
+
+    def test_collect_leaves_a_pending_hand_row_of_an_id_that_is_no_stored_finding_in_the_pending_file_and_counts_it(self):
+        planted = files.dump({'id': 'ghost', 'kind': 'cause', 'value': 'layout', 'by': 'hand'})
+        self.seed('f1')
+        self.pending_with(files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'hand'}), planted)
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending lines invalid')), (1, 1))
+        self.assertEqual(self.stored('cause', 'ghost'), [])
+        self.assertEqual(self.pending().read_text(encoding='utf-8').splitlines(), [planted])
+
+    def test_collect_with_a_missing_transcript_folder_is_refused_naming_it_and_exits_2(self):
+        missing = self.root / 'nowhere'
+        result = run_cli('raised', 'collect', '--host', 'claude', '--home', str(self.home), '--projects', str(missing))
+        assert_cli_error(self, result, f'transcript folder not found: {missing}')
+
+    def test_collect_quiet_with_a_missing_transcript_folder_prints_nothing_and_still_moves_the_pending_rows(self):
+        self.seed('f1')
+        self.pending_with(files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'hand'}))
+        result = run_cli('raised', 'collect', '--host', 'claude', '--home', str(self.home),
+                         '--projects', str(self.root / 'nowhere'), '--quiet')
+        self.assertEqual(result, (0, '', ''))
+        self.assertEqual(len(self.stored('cause', 'f1')), 1)
+
+    def test_label_to_the_pending_file_from_a_folder_with_no_anomaly_folder_is_refused_and_writes_nothing(self):
+        self.seed('f1')
+        bare = self.root / 'bare'
+        bare.mkdir()
+        before = os.getcwd()
+        os.chdir(bare)
+        self.addCleanup(os.chdir, before)
+        self.read_only_home()
+        result = self.label(['f1 · cause: weak-test · sure'])
+        os.chmod(self.home, 0o755)
+        assert_cli_error(self, result, 'no .anomaly folder')
+        self.assertEqual(list(bare.iterdir()), [])
+
+    def test_the_report_goes_on_without_the_ticket_cost_and_seconds_lines_when_the_metrics_file_cannot_be_read(self):
+        self.batch_ready()
+        self.ticket_file('04', '# 04: work\nStatus: done\n')
+        self.store_rows(self.raised_row('a'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'))
+        write_text(self.home / 'metrics.jsonl', 'not json\n')
+        out = self.report()
+        self.assertEqual(self.figure(out, 'rows'), 1)
+        self.assertNotIn('tickets cause', out)
+        self.assertNotIn('subagent seconds', out)
+
+    def test_the_dollars_of_a_tickets_line_say_how_many_units_have_no_full_price(self):
+        self.in_project()
+        write_metrics_rows(self.home, [metrics_row('su', '2026-10-01', weighted=900, cwd=str(self.repo), cost_usd={'total': 0.9}),
+                                       metrics_row('sv', '2026-10-01', weighted=500, cwd=str(self.repo))])
+        for unit in ('u', 'v'):
+            self.ticket_file('01', '# 01: work\nStatus: done\n', unit=unit)
+        self.work_units(*[self.stage_row(unit, 'build', '10:00', '10:10', ticket='01', session=session)
+                          for unit, session in (('u', 'su'), ('v', 'sv'))])
+        self.store_rows(self.raised_row('a', session='su', unit='u', ticket='01'),
+                        self.raised_row('b', session='sv', unit='v', ticket='01'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('b', 'cause', 'layout', 'model'))
+        out = self.report()
+        self.assertRegex(out, r'(?m)^tickets cause layout: 2 · .* · dollars [\d.,]+ \(1 of 2 units without a full price\)$')
 
 
 if __name__ == '__main__':

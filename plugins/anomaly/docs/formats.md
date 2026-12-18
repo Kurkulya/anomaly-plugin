@@ -93,6 +93,7 @@ Gate: <date or outside step>
 What to build: <behaviour, 1-3 sentences>
 Touches: <paths and symbols, new ones marked, no line numbers>
 Restates: <files that repeat a changed rule>
+Reuse: <path> (<symbol>)
 Out of scope: <one line, when a sibling ticket owns it>
 
 - [ ] AC-2: <verbatim>
@@ -103,6 +104,7 @@ Decisions:
 - An AC is copied with its proof-kind tag, if it has one: `- [ ] AC-2 [look]: <verbatim>`. The light-path draft check, the ticking of `ticket result` and `ticket amend --after` read both shapes.
 - The key line is the line the `key_line` port names (core `Key:`, shown above). It holds a tracker key or `no-ticket`.
 - `Gate:` only when the ticket was gated. `Restates:` only on a ticket that changes a rule.
+- `Reuse:` only when slice's grep found an existing helper, constant, query or test setup; entries are comma-separated.
 - `Model:` is the implementer's model role; a ticket without it runs on `implement`.
 - `Size:` is slice's guess of the ticket's changed lines; the reason after the dash is for a ticket outside the band. The band and the count are in [ADR-0092](../../../docs/adr/0092-slice-aims-a-ticket-at-100-to-400-changed-lines.md).
 - `conduct next` reads the file paths of `Touches:` for its parallel pick (`touched_paths` in `anomaly_loop/ticket.py`); a bracketed note is never read for paths, so write each path outside brackets.

@@ -1,4 +1,4 @@
-"""Static checks over the text the pipeline ships (ADR-0010): skills other than the four loop
+"""Static checks over the text the pipeline ships (ADR-0010): skills other than the five loop
 skills, their extra docs, the agent files and the files under docs/. They pass while those files do
 not exist and bite as soon as a file is added.
 

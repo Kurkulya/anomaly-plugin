@@ -63,8 +63,8 @@ claude plugin install anomaly@anomaly-local
 ```
 
 Inside a running session, run `/reload-plugins` (or start a new session). The five loop skills,
-`anomaly:measure`, `anomaly:observe`, `anomaly:calibrate`, `anomaly:assess` and `anomaly:findings`, should now be
-listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
+`anomaly:measure`, `anomaly:observe`, `anomaly:calibrate`, `anomaly:assess` and `anomaly:findings`,
+should now be listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
 Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
@@ -163,7 +163,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
-| `finding_text` | optional: `on` lets `raised collect` store the text of the findings of reviewer reports in `raised-findings.jsonl`, and the other `raised` commands run only with it. Unset or `off` (the core default): nothing is stored and a `raised` command prints the `raised: off` line; any other value counts as `off`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
+| `finding_text` | optional: `on` lets `raised collect` store the text of the findings of reviewer reports in `raised-findings.jsonl`, and the other `raised` commands run only with it. Unset or `off` (the core default): nothing is stored and a `raised` command prints the `raised: off` line (nothing under `raised collect --quiet`); any other value counts as `off`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
@@ -1575,7 +1575,7 @@ anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key 
 - `raised label --file <file> --model <name> [--relabel-other]`: stores the label lines of a file (`-` is standard input), as the labeller prints them, as model rows. A line is skipped when it is no label line, its finding is unknown, or the finding already has a model label of that kind. `--relabel-other` lets a cause label replace a stored model cause of `other`. With a read-only home the rows go to the project's `.anomaly/raised/pending-labels.jsonl`.
 - `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
 - `raised hand-sample`: writes `.anomaly/raised/hand-labels.md` with a sample of stored findings that have a ticket file and no hand label, for the owner to fill in; it refuses to replace a file that exists.
-- `raised hand-apply`: stores the filled `hand-labels.md` as hand rows. A hand label wins over a model label.
+- `raised hand-apply`: stores the filled `hand-labels.md` as hand rows; a block counts only with both `cause:` and `origin:` filled. A hand label wins over a model label.
 - `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, and the agreement of hand and model labels. A label kind prints `labels unchecked` until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised.py` is met. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds.
 
 ## The fork lane

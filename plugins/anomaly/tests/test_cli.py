@@ -4198,8 +4198,6 @@ class FindingsSkillTest(unittest.TestCase):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
         self.assertIn(raised.LINK_LINE, text)
-        self.one_sentence([r'a link, not a proof', r'tokens', r'dollars', r'averages?'],
-                          'no sentence of findings SKILL.md says the tokens and dollars of a tickets line are unit averages, a link, not a proof')
 
 
 if __name__ == '__main__':

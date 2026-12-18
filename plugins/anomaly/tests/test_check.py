@@ -1145,6 +1145,14 @@ class CheckSliceTest(unittest.TestCase):
                 self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
                 self.assert_error('01-first.md:9:', cite, 'path')
 
+    def test_a_reuse_line_of_path_and_symbol_passes_and_one_with_a_path_anchor_is_refused(self):
+        """ticket-reuse-line: `Reuse: <path> (<symbol>)` is no anchor; `<path>:NN` in it is."""
+        body = '\nTouches: a/new.py\nReuse: plugins/anomaly/anomaly_loop/check.py (line_anchor)\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body))
+        self.assertEqual(self.slice(), ([], []))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=body.replace(' (line_anchor)', ':42')))
+        self.assert_error('01-first.md:10:', 'check.py:42', 'path')
+
     def test_a_host_and_port_after_a_scheme_or_an_at_sign_is_not_a_path_with_a_line_number(self):
         for host in ('https://example.com:8080', 'postgres://db.internal:5432', 'user@example.co.uk:443'):
             with self.subTest(host=host):

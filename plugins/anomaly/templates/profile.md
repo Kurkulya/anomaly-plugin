@@ -82,6 +82,7 @@ models:
   browse: <model>
   orchestrate: <model>
   stress: <model>
+  label: <model>
 # Optional: user stops set to `auto` or `ask`, one `name: value` per indented line.
 # Names and core defaults: see User stops in the reference.
 # user_stops:
@@ -94,6 +95,9 @@ models:
 # prompt_excerpts: on
 # Optional: `off` stops the stage starts from printing the `session name:` line. Core default: on.
 # session_names: off
+# Optional: `on` lets the raised commands keep the text of review findings in your home folder.
+# Core default: off, no finding text kept.
+# finding_text: on
 ---
 
 Free text after the closing line is ignored.

@@ -187,7 +187,7 @@ TICKET_STATUS_WONTFIX = 'wontfix'
 
 # ---------- pipeline skills ----------
 
-LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess')   # every other skill is a pipeline skill
+LOOP_SKILLS = ('measure', 'observe', 'calibrate', 'assess', 'findings')   # every other skill is a pipeline skill
 PLAN_SKILLS = ('interview', 'specify', 'slice', 'explore')    # the skills that make a session 'plan' (ADR-0033)
 RESEARCH_SKILLS = ('decide', 'research')                      # the skills that make a session 'research' (ADR-0041)
 PLUGIN_AGENTS_DIR = 'agents'         # the plugin's agent files: <plugin folder>/agents/<agent>.md
@@ -203,6 +203,7 @@ SKILL_AGENTS = {                     # the agents each skill dispatches, whose a
     'ship': ('docs',),
     'assess': ('digest',),
     'observe': ('digest',),
+    'findings': ('label',),
 }
 SKILL_PORT_AGENTS = {                # the agents a skill dispatches through a port: port -> the agent of its core default,
     'build': {'implementer': 'implement', 'test_writer': 'test-writer'},   # whose addenda print only on that default
@@ -260,6 +261,7 @@ MODEL_ROLES = (                      # (role, core default), in the order `ports
     ('browse', 'sonnet'),
     ('orchestrate', 'opus'),         # the build runner
     ('stress', 'opus'),              # the stress agent, one dispatch per stress lens
+    ('label', 'sonnet'),             # the label agent, one dispatch per batch
 )
 MODEL_FALLBACKS = {                  # a role left out, or set to `none` in the override, takes the resolved role named here
     'review_code': 'review',
@@ -384,3 +386,54 @@ SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
+RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`
+RAISED_SCAN_FILE = 'raised-scan.json'   # in home: the stamps of the transcripts the last `raised collect` read
+RAISED_LOCK_FILE = 'raised.lock'   # in home: held by a `raised collect` run from reading the stored rows to the end of its writes (ADR-0026)
+RAISED_LABELS_FILE = 'finding-labels.jsonl'   # in home: one row per label of a raised finding; a row is only appended, and only `--relabel-other` drops a model `other` cause
+RAISED_PENDING_LABELS_FILE = 'pending-labels.jsonl'   # in the project's `.anomaly/raised/`: label rows written while home was read-only
+RAISED_PENDING_LOCK_FILE = 'pending.lock'   # beside RAISED_PENDING_LABELS_FILE: held while a run reads or writes it
+RAISED_PROJECT_DIR = Path('.anomaly') / 'raised'
+RAISED_CAUSES = {   # the cause label values, in order, each with its meaning; `other` stays last (ADR-0095, Context table)
+    'docs-stale': 'a doc is stale after a change',
+    'weak-test': 'a test cannot fail, or is timing-based',
+    'unstated-behaviour': 'a behaviour was chosen silently, where nothing states it',
+    'duplicate': 'a helper, constant or test setup is duplicated',
+    'untrue-name': 'a name, comment or id is no longer true',
+    'failure-path': 'a failure path is mis-mapped or swallowed',
+    'unvalidated-input': 'an input is not validated',
+    'untested-branch': 'a new branch or path has no test',
+    'race-order': 'a race, an ordering or a lifecycle problem',
+    'unbounded-work': 'work that is unbounded or unthrottled',
+    'missing-guard': 'a state or ownership guard is missing',
+    'data-safety': 'a missing index or constraint, or an unsafe migration',
+    'unclear-text': 'instruction or doc text that is unclear, cannot apply, or contradicts another rule',
+    'layout': 'line length, alignment, wrap or numbering order',
+    'wrong-result': 'a wrong value or answer on some input',
+    'rule-broken': 'a written rule of the repository is broken',
+    'other': 'none of the above',
+}
+RAISED_ORIGINS = {   # the origin label values, in the order of the questions that pick them (explore/origin-rules.md)
+    'review': 'the finding is wrong: it misreads the ticket or objects to what the ticket asks for or allows',
+    'spec': 'the ticket is silent on the point, or its own text holds the flaw',
+    'slice': 'the ticket implies a change in a place its Touches line does not list',
+    'convention': 'a rule of the repository that lives outside the ticket, which the ticket does not cite',
+    'test': 'the defect is in a test, or a test for a stated criterion is missing',
+    'implement': 'the ticket states what is needed, or plain craft in a touched file was not done',
+}
+RAISED_CAUSE_BATCH_LIMIT = 100   # rows of one `raised batch cause` file when `--limit` is not given
+RAISED_ORIGIN_BATCH_LIMIT = 5   # ticket packets of one `raised batch origin` folder when `--limit` is not given
+RAISED_ORIGIN_RULES = """# Origin rules
+
+Judge a finding only from the ticket in its own packet. Ask the questions in order and stop at the first yes.
+
+1. `review`: Is the finding WRONG? It misreads the ticket, or it objects to something the ticket explicitly asks for or allows. A finding that is right but needs the owner's decision is NOT `review`; go on.
+2. `spec`: Is the ticket silent on the behaviour or wording the finding is about, so the implementer had to choose? Or does the flaw sit in the ticket's own text (an acceptance criterion, a decision line, a term it uses), so an implementer who followed the ticket exactly would still get the finding? An `Open:` or `decision` note in the ticket about the same point is a sign of this.
+3. `slice`: Do the ticket's own criteria or decisions imply a change in a file or place that its `Touches:` line (or stated scope) does not list, and the finding is about that missed place?
+4. `convention`: Is the finding about a rule of the repository that lives outside the ticket (a naming, citing, layout, numbering or style convention, a rule of another doc) and the ticket does not state or cite that rule?
+5. `test`: Is the defect in a test, or is it a missing test, for a criterion the ticket states?
+6. `implement`: Otherwise: the ticket states what is needed, or it is plain craft in a file the change touched (a bug, a stale doc, comment or name, a duplicate), and the implementer did not do it.
+
+Rules: one value per finding; never a value outside the six. Evidence is the ticket line the label rests on: an AC id, a D id, a ticket field name (`Touches`, `Open`, `Notes`), or `not in ticket`. Confidence is `unsure` only when a later question would also be a yes and the ticket cannot decide; then the other value is named as `alt`.
+
+Reply line: `<finding id> · origin: <value> · <sure|unsure> · <evidence> · alt: <value|none>`.
+"""

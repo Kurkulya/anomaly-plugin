@@ -122,8 +122,14 @@ def run_close(args, environ):
 
 
 # the shape `run_add` writes, no ending; the kind is absent in an old line, and an `ask` reason ends the `fix:` text
-LINE = re.compile(rf'- (.+?) · (?:{"|".join(HELD_SEVERITIES)}) · .+? · '
-                  rf'(?:(?:{"|".join(KINDS)}) · )?.+? — (.+) — fix: .+')
+LINE = re.compile(rf'- (?P<ticket>.+?) · (?P<severity>{"|".join(HELD_SEVERITIES)}) · (?P<lens>.+?) · '
+                  rf'(?:(?:{"|".join(KINDS)}) · )?(?P<place>.+?) — (?P<problem>.+) — fix: .+')
+
+
+def fields(body):
+    """`(ticket, severity, lens, place)` of a `held.md` line `body` without its ending, else None."""
+    match = LINE.fullmatch(body)
+    return match.group('ticket', 'severity', 'lens', 'place') if match else None
 
 
 def unanswered(body):
@@ -143,7 +149,7 @@ def open_findings(lines):
             text = body[:ending.start()] if ending else body
             match = LINE.fullmatch(text)
             if match:
-                found.append((match.group(1), match.group(2)))
+                found.append((match['ticket'], match['problem']))
             elif text.strip():
                 found.append((None, text.strip().removeprefix('- ')))
     return found
@@ -171,7 +177,7 @@ def answered_findings(lines):
             text = body[:ending.start()]
             match = LINE.fullmatch(text)
             if match:
-                found.append((match.group(1), match.group(2), answer))
+                found.append((match['ticket'], match['problem'], answer))
             elif text.strip():
                 found.append((None, text.strip().removeprefix('- '), answer))
     return found

@@ -1,0 +1,946 @@
+"""`raised collect`: one row in `raised-findings.jsonl` (home) for each finding line of each report the reviewer
+transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
+transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape. `raised label` stores the label rows of a labeller in home,
+or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home.
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
+`raised report` prints counts only."""
+import contextlib
+import json
+import os
+import re
+import statistics
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import constants, denied, files, finding, held, hosts, metrics, paths, privacy, profile, records, ticket, worklog
+from .bench import FINDING, LOOKS_LIKE_FINDING
+from .constants import (METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE,
+                        RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE, RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR,
+                        RAISED_SCAN_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE, TICKET_TIME_FORMAT,
+                        WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
+from .held import FINISH_TICKET, HELD_FILE
+
+OFF_LINE = 'raised: off (set finding_text: on in the profile)'
+TEXT_FIELDS = ('path', 'problem', 'fix')
+FINDINGS_FILE = finding.FINDINGS_FILE
+REJECTED_FILE = 'rejected.md'
+WINDOW_SLACK = timedelta(minutes=2)   # how far a reviewer's first timestamp may fall outside a review row's window
+UNIT_NAME = re.compile(r'\w[\w.-]*')
+NUMBER = rf'\d{{{TICKET_NUMBER_DIGITS}}}'
+# the runner prompt wording `Ticket: <path>` gives the unit and the ticket number
+RUNNER_TICKET = re.compile(rf'Ticket:\s*\S*?[\\/]\.anomaly[\\/](?P<unit>{UNIT_NAME.pattern})[\\/]tickets[\\/]'
+                           rf'(?P<ticket>{NUMBER})-')
+# a line of `rejected.md`, whose writer is the `reject-record` unit; `findings.md` and `held.md` lines are told by their owners' patterns
+REJECTED_LINE = re.compile(rf'- (?P<ticket>{NUMBER}|{FINISH_TICKET}) · (?P<severity>\w+) · (?P<lens>.+?) · (?P<place>.+?) — .+')
+LABEL_CONFIDENCE = ('sure', 'unsure')
+LABEL_FIELDS = frozenset(('id', 'kind', 'value', 'by', 'model', 'confidence', 'evidence', 'alt'))
+LABEL_VALUES = {'cause': RAISED_CAUSES, 'origin': RAISED_ORIGINS}
+ALT_PREFIX = 'alt: '
+ALT_NONE = 'none'
+HAND_FILE = 'hand-labels.md'   # in the project's `.anomaly/raised/`
+HAND_SAMPLE_LIMIT = 30
+CHECKED_ROWS = 30   # rows with both a hand and a model label of a kind before the report trusts the model labels
+CHECKED_PERCENT = 80   # share of those rows on which the two labels agree
+LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
+HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
+HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
+
+
+def register(commands, common):
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets')
+    actions = raised.add_subparsers(dest='action', required=True, metavar='action')
+    collect = actions.add_parser('collect', parents=[common],
+                                 help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
+                                      'prints counts only')
+    collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
+                                            f'then {paths.DEFAULT_PROJECTS})')
+    collect.add_argument('--quiet', action='store_true', help='print nothing')
+    collect.set_defaults(handler=run_collect)
+    label = actions.add_parser('label', parents=[common],
+                               help='store the label lines of a file as model rows in finding-labels.jsonl (the '
+                                    'pending file of the project when home is read-only); prints counts only')
+    label.add_argument('--file', required=True, help='the label lines, one per finding (`-` for standard input)')
+    label.add_argument('--model', required=True, help='the name of the model that gave the labels')
+    label.add_argument('--relabel-other', action='store_true',
+                       help='let a cause label replace a stored model cause of `other`')
+    label.set_defaults(handler=run_label)
+    batch = actions.add_parser('batch', parents=[common],
+                               help='write the stored findings that have no model label of a kind as a file of rows '
+                                    '(cause) or a folder of ticket packets (origin) for a labeller; prints the count')
+    batch.add_argument('kind', choices=sorted(LABEL_VALUES), help='the kind of label the batch is for')
+    batch.add_argument('--out', required=True, help='the file (cause) or the new or empty folder (origin) to write')
+    batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
+                                       f'{constants.RAISED_CAUSE_BATCH_LIMIT} for cause, '
+                                       f'{constants.RAISED_ORIGIN_BATCH_LIMIT} for origin)')
+    batch.set_defaults(handler=run_batch)
+    sample = actions.add_parser('hand-sample', parents=[common],
+                                help=f'write {HAND_FILE} with at most {HAND_SAMPLE_LIMIT} stored findings that have a ticket '
+                                     'file and no hand label, for the owner to fill in; prints the count')
+    sample.set_defaults(handler=run_hand_sample)
+    apply = actions.add_parser('hand-apply', parents=[common],
+                               help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
+                                    'file of the project when home is read-only); prints counts only')
+    apply.set_defaults(handler=run_hand_apply)
+    report = actions.add_parser('report', parents=[common],
+                                help='print counts of the stored findings, their labels, their tickets and the '
+                                     'subagent seconds; a hand label beats a model label')
+    report.set_defaults(handler=run_report)
+
+
+def row_id(session_id, agent_id, round_number, place):
+    return f'{session_id}:{agent_id}:{round_number}:{place}'
+
+
+def refused(match):
+    """True when the privacy check refuses the path, the problem or the fix of a finding line."""
+    for field in TEXT_FIELDS:
+        try:
+            privacy.check_text('raised collect', field, match[field])
+        except files.RecordError:
+            return True
+    return False
+
+
+def clock(value, fmt=None):
+    """The local time of a work-unit time (`fmt`) or of an ISO timestamp as a naive datetime; None when it is neither."""
+    try:
+        if fmt:
+            return datetime.strptime(value, fmt)
+    except (TypeError, ValueError):
+        return None
+    epoch = metrics.parse_ts(value)
+    return None if epoch is None else datetime.fromtimestamp(epoch)
+
+
+def map_unit(transcript, session_rows):
+    """`(unit, ticket)` of a reviewer transcript by the first rule that fits: the ticket path in the first message of
+    its runner; the review row of its session whose window, with slack, holds its first timestamp; the one unit of
+    its session (no ticket); else `('', '')`."""
+    found = RUNNER_TICKET.search(transcript.get('parent_prompt') or '')
+    if found:
+        return found['unit'], found['ticket']
+    started = clock(transcript.get('started'))
+    for row in session_rows:
+        begin, end = clock(row.get('started'), TICKET_TIME_FORMAT), clock(row.get('ended'), TICKET_TIME_FORMAT)
+        if row.get('stage') == WORKLOG_REVIEW_STAGE and started and begin and end \
+                and begin - WINDOW_SLACK <= started <= end + WINDOW_SLACK and name_of(row.get('feature')):
+            return row['feature'], row['ticket'] if isinstance(row.get('ticket'), str) else ''
+    units = {row.get('feature') for row in session_rows if name_of(row.get('feature'))}
+    return (units.pop(), '') if len(units) == 1 else ('', '')
+
+
+def name_of(value):
+    """The value when it is a text that is safe as a folder name of a unit, else ''."""
+    return value if isinstance(value, str) and UNIT_NAME.fullmatch(value) else ''
+
+
+def rejected_fields(body):
+    """`(ticket, severity, lens, place)` of a `rejected.md` line, else None."""
+    match = REJECTED_LINE.fullmatch(body)
+    return match.group('ticket', 'severity', 'lens', 'place') if match else None
+
+
+def read_entries(path, reader):
+    """The `(ticket, lens, severity, path, line)` of each line of a unit file that the field reader `reader` of its
+    owner accepts (it returns `(ticket, severity, lens, place)` or None). None when there is no file. A file that
+    cannot be read raises OSError or RecordError."""
+    if not path.is_file():
+        return None
+    entries = []
+    for text in files.read_input(path).splitlines():
+        found = reader(text)
+        if not found:
+            continue
+        number_ticket, severity, lens, at = found
+        place, _, number = at.rpartition(':')
+        if place and number.isdigit():
+            entries.append((number_ticket, lens, severity, place, int(number)))
+    return entries
+
+
+def unit_records(unit_dir):
+    """The entries of `rejected.md`, `findings.md` and `held.md` of a unit folder, each None when the file is
+    missing; None when the folder is not on disk or one of the files cannot be read."""
+    if not unit_dir.is_dir():
+        return None
+    try:
+        return {name: read_entries(unit_dir / name, reader) for name, reader in
+                ((REJECTED_FILE, rejected_fields), (FINDINGS_FILE, finding.fields), (HELD_FILE, held.fields))}
+    except (OSError, files.RecordError):
+        return None
+
+
+def unit_folder(cwd, unit):
+    """The folder of the unit `unit` in the project folder `cwd`."""
+    return Path(cwd) / '.anomaly' / unit
+
+
+def ticket_file(unit_dir, number):
+    """The first ticket file `<number>-*.md` of the unit folder, or None."""
+    return ticket.find_blocker(unit_dir / 'tickets', number)
+
+
+def row_ticket_key(row, folders):
+    """`(cwd, unit, number)` of a stored row: the project folder of its session in `folders`, its safe unit name and
+    its ticket number of NUMBER digits; None when any of the three is missing or wrong."""
+    cwd, unit, number = folders.get(row.get('session')), name_of(row.get('unit')), row.get('ticket')
+    return (cwd, unit, number) if cwd and unit and re.fullmatch(NUMBER, str(number)) else None
+
+
+def ticket_done(unit_dir, number):
+    """True when the ticket file `number` of the unit has the status done; False when it is missing or unreadable."""
+    path = ticket_file(unit_dir, number)
+    if path is None:
+        return False
+    try:
+        return ticket.parse(ticket.read_text(path)).status == TICKET_STATUS_DONE
+    except (OSError, files.RecordError):
+        return False
+
+
+def outcome_of(row, unit_dir, records):
+    """`fixed`, `held`, `rejected` or `unknown` for a row by the entries `records` of its unit folder `unit_dir`;
+    `rejected` without a `rejected.md` only for a Medium, Low or Nit of a done ticket that has a line in
+    `findings.md`."""
+    if records is None:
+        return 'unknown'
+    place = (row.get('lens'), row.get('severity'), row.get('path'), row.get('line'))
+    for name, outcome in ((REJECTED_FILE, 'rejected'), (FINDINGS_FILE, 'fixed'), (HELD_FILE, 'held')):
+        if place in {entry[1:] for entry in records[name] or ()}:
+            return outcome
+    number = row.get('ticket')
+    if records[REJECTED_FILE] is None and records[FINDINGS_FILE] is not None and number \
+            and row.get('severity') in finding.SEVERITIES \
+            and any(entry[0] == number for entry in records[FINDINGS_FILE]) and ticket_done(unit_dir, number):
+        return 'rejected'
+    return 'unknown'
+
+
+def metric_rows(home):
+    """The rows of `metrics.jsonl` of home; [] when the file cannot be read."""
+    try:
+        return files.load_lines(home / METRICS_FILE)
+    except (OSError, files.RecordError):
+        return []
+
+
+def session_folders(home, rows=None):
+    """session id -> `cwd_first` of its metrics row (the first row of a session) of `rows` (default: the metrics rows
+    of home); {} when the file cannot be read."""
+    rows = metric_rows(home) if rows is None else rows
+    folders = {}
+    for row in rows:
+        if isinstance(row.get('cwd_first'), str) and row['cwd_first']:
+            folders.setdefault(row.get('session_id'), row['cwd_first'])
+    return folders
+
+
+def set_outcomes(rows, folders, only_unknown=False):
+    """Set the `outcome` of each row of `rows`; with `only_unknown` a row changes only from `unknown` to another
+    value. Returns how many rows changed."""
+    cache, changed = {}, 0
+    for row in rows:
+        if only_unknown and row.get('outcome') != 'unknown':
+            continue
+        cwd, unit = folders.get(row.get('session')), name_of(row.get('unit'))
+        unit_dir = unit_folder(cwd, unit) if cwd and unit else None
+        if unit_dir not in cache:
+            cache[unit_dir] = unit_records(unit_dir) if unit_dir else None
+        outcome = outcome_of(row, unit_dir, cache[unit_dir])
+        if outcome != row.get('outcome'):
+            row['outcome'] = outcome
+            changed += 1
+    return changed
+
+
+def collect_rows(transcripts, known, units, same):
+    """`(rows, unparsed, refused)` for the reports of these transcripts: a row for each full-shape line whose id is
+    not in `known` yet, and whose unit, lens, place and problem are not in `same` yet (a row with a unit adds its
+    own to both). `units` maps a session id to its rows of `work-units.jsonl`. A line that looks like a finding
+    and breaks the shape is counted, never stored."""
+    rows, unparsed, refusals = [], 0, 0
+    for transcript in transcripts:
+        lens = transcript['agent_type'].rpartition(':')[2]
+        unit, ticket_number = map_unit(transcript, units.get(transcript['session_id'], ()))
+        for round_number, report in enumerate(transcript['reports'], start=1):
+            for place, line in enumerate(report.splitlines()):
+                match = FINDING.match(line)
+                if not match:
+                    unparsed += bool(LOOKS_LIKE_FINDING.match(line))
+                    continue
+                if refused(match):
+                    refusals += 1
+                    continue
+                found = row_id(transcript['session_id'], transcript['agent_id'], round_number, place)
+                if found in known:
+                    continue
+                same_line = (unit, lens, match['path'], int(match['line']), match['problem'])
+                if unit and same_line in same:
+                    continue
+                known.add(found)
+                same.add(same_line)
+                rows.append({'id': found, 'session': transcript['session_id'],
+                             'date': metrics.day(transcript['started']), 'lens': lens,
+                             'severity': match['severity'], 'round': round_number, 'path': match['path'],
+                             'line': int(match['line']), 'problem': match['problem'], 'fix': match['fix'],
+                             'state': match['state'], 'unit': unit, 'ticket': ticket_number, 'outcome': 'unknown'})
+    return rows, unparsed, refusals
+
+
+def scan_stamps(state_path):
+    """The transcript path -> stamp map of the last run; {} when the state file is missing or cannot be read."""
+    try:
+        state = files.load_lines(state_path)
+    except (OSError, files.RecordError):
+        return {}
+    stamps = state[0].get('transcripts') if state else None
+    return stamps if isinstance(stamps, dict) else {}
+
+
+def run_collect(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    loaded = profile.load_profile(home)
+    if not profile.finding_text(loaded):
+        if not args.quiet:
+            print(OFF_LINE)
+        return 0
+    host_obj = hosts.get_host(paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded)))
+    if host_obj.transcript is None:
+        if not args.quiet:
+            print(f'raised collect: skipped, host {host_obj.name} has no transcript importer')
+        return 0
+    out_path, state_path, lock_path = home / RAISED_FINDINGS_FILE, home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
+    with contextlib.ExitStack() as stack:
+        try:   # the calm route covers the home only: the probe and the lock, not the scan
+            denied.require_writable([out_path, state_path, lock_path])
+            held = stack.enter_context(files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
+                                                       constants.METRICS_LOCK_STALE_SECONDS))
+        except OSError as error:
+            if not denied.is_sandbox_denied(error):
+                raise
+            if not args.quiet:
+                print('raised collect: skipped, home is read-only; the session-start hook collects')
+            return 0
+        if held:
+            counts = collect_locked(args, environ, home, host_obj, (out_path, state_path))
+    if not held:
+        if not args.quiet:
+            print(f'raised collect: skipped, another run holds {lock_path}')
+        return 0
+    if not args.quiet:
+        print(f'transcripts read: {counts[0]}')
+        print(f'rows added: {counts[1]}')
+        print(f'lines unparsed: {counts[2]}')
+        print(f'lines refused: {counts[3]}')
+        print(f'pending labels moved: {counts[4]}')
+        print(f'pending lines invalid: {counts[5]}')
+        print(f'pending files skipped: {counts[6]}')
+        print(f'pending labels repeated: {counts[7]}')
+    return 0
+
+
+def collect_locked(args, environ, home, host_obj, state_files):
+    """Read the changed transcripts, add the new rows, keep the scan state and move the pending label rows of the
+    projects home knows, all under the lock of the caller; returns `(transcripts read, rows added, lines unparsed,
+    lines refused, pending labels moved, pending lines left invalid, pending files skipped, pending labels repeated)`."""
+    out_path, state_path = state_files
+    stamps = scan_stamps(state_path)
+    root = paths.resolve_projects(args.projects, environ)
+    if root.is_dir():
+        transcripts = host_obj.transcript.reviewer_reports(root, stamps)[0]
+    elif args.quiet:   # the session-start hook: no transcript root yet reads nothing, and the pending labels still move
+        transcripts = []
+    else:
+        raise paths.PathError(f'transcript folder not found: {root}')
+    stored = files.load_lines(out_path)
+    units = {}
+    try:
+        for unit_row in files.load_lines(home / WORK_UNITS_FILE):
+            units.setdefault(unit_row.get('session'), []).append(unit_row)
+    except (OSError, files.RecordError):
+        units = {}   # an unreadable work-units file maps no row by rules 2 and 3
+    same = {(row.get('unit'), row.get('lens'), row.get('path'), row.get('line'), row.get('problem')) for row in stored}
+    rows, unparsed, refusals = collect_rows(transcripts, {row.get('id') for row in stored}, units, same)
+    folders = session_folders(home)
+    set_outcomes(rows, folders)
+    if set_outcomes(stored, folders, only_unknown=True):
+        files.write_lines(out_path, [files.dump(row) for row in stored + rows])
+    elif rows:
+        files.append_lines(out_path, rows)
+    if transcripts:
+        stamps.update({transcript['transcript']: transcript['stamp'] for transcript in transcripts})
+        files.write_lines(state_path, [files.dump({'transcripts': stamps})])
+    return (len(transcripts), len(rows), unparsed, refusals, *move_pending(home / RAISED_LABELS_FILE, folders, {row.get('id') for row in stored + rows}))
+
+
+def pending_row(raw):
+    """The label row of a pending line, or None when the line is not a valid one: a JSON object of known fields with
+    text values, a kind and a value of its list, a giver of `model` or `hand`, and no text the privacy check refuses."""
+    try:
+        row = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(row, dict) or not set(row) <= LABEL_FIELDS or not all(isinstance(one, str) for one in row.values()):
+        return None
+    if not row.get('id') or row.get('value') not in LABEL_VALUES.get(row.get('kind'), ()) \
+            or row.get('by') not in ('model', 'hand'):
+        return None
+    try:
+        for key, one in row.items():
+            privacy.check_text('raised collect', key, one)
+    except files.RecordError:
+        return None
+    return row
+
+
+def home_has(row, raw, known, same):
+    """True when the label file already holds the pending label `row` (its line `raw`): a model row when `known`, the
+    `(id, kind)` of the model labels of the file, holds its id and kind; a hand row when `same`, the lines of the file,
+    holds its line."""
+    return (row['id'], row['kind']) in known if row['by'] == 'model' else raw in same
+
+
+def pending_file(folder):
+    """The pending label file of the project folder `folder`."""
+    return Path(folder) / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE
+
+
+def hand_file(folder):
+    """The hand-labels file of the project folder `folder`."""
+    return Path(folder) / RAISED_PROJECT_DIR / HAND_FILE
+
+
+def require_project(target, pending, command):
+    """Refuse the command `command` when its label write goes to the pending file `pending` (`target`) and the current
+    folder holds no `.anomaly` folder, where `raised collect` would never look for it."""
+    if target == pending and not (Path.cwd() / '.anomaly').is_dir():
+        raise files.RecordError(f'{command}: {Path.cwd()} has no .anomaly folder, so the pending file would never be '
+                                'collected; run it from the project folder; nothing was written')
+
+
+def move_pending(labels_path, folders, ids):
+    """`(moved, invalid, skipped, repeated)` for the pending files of the project folders of `folders`, under the
+    `raised.lock` of the caller: each valid line of a pending file whose id is in `ids` (the stored findings) is
+    appended to `labels_path` and each invalid line, or valid line of another id, stays in the pending file and counts
+    as invalid. A model row whose id and kind `labels_path` already holds as a model label is not
+    appended; it leaves the pending file and counts as repeated. A project with no pending file is passed over; one
+    whose lock is held after the wait, or whose files cannot be read or written, is counted as skipped and left as it
+    is."""
+    moved = invalid = skipped = repeated = 0
+    for folder in sorted(set(folders.values())):
+        pending = pending_file(folder)
+        if not pending.is_file():
+            continue
+        try:
+            with files.file_lock(pending.with_name(RAISED_PENDING_LOCK_FILE), constants.METRICS_LOCK_WAIT_SECONDS,
+                                 constants.METRICS_LOCK_STALE_SECONDS) as held:
+                if not held:
+                    skipped += 1
+                    continue
+                files.check_single_link(pending, 'raised collect')
+                lines = files.read_input(pending, keep_bom=True).split('\n')
+                checked = [(raw, row if row and row['id'] in ids else None)
+                           for raw, row in ((raw, pending_row(raw)) for raw in lines if raw)]
+                left = [raw for raw, row in checked if not row]
+                home_rows = read_label_rows(labels_path)
+                known, same, append, dropped = model_keys(home_rows), {raw for raw, _ in home_rows}, [], 0
+                for raw, row in checked:
+                    if row and home_has(row, raw, known, same):
+                        dropped += 1
+                        continue
+                    if row:   # a repeat inside this pending file is dropped too
+                        if row['by'] == 'model':
+                            known.add((row['id'], row['kind']))
+                        else:
+                            same.add(raw)
+                        append.append(raw)
+                if append:
+                    files.append_single_link(labels_path, ''.join(raw + '\n' for raw in append), 'raised collect')
+                if append or dropped:
+                    files.write_text_single_link(pending, ''.join(raw + '\n' for raw in left), 'raised collect')
+                moved += len(append)
+                repeated += dropped
+                invalid += len(left)
+        except (OSError, files.RecordError):
+            skipped += 1
+    return moved, invalid, skipped, repeated
+
+
+def read_label_rows(path):
+    """`(raw line, row)` for each line of a label file, the row None when the line is no JSON object; [] when the
+    file is missing. A file that cannot be read raises OSError or RecordError."""
+    try:
+        text = files.read_input(path, keep_bom=True)
+    except FileNotFoundError:
+        return []
+    lines = text.split('\n')
+    if lines[-1] == '':
+        lines.pop()
+    rows = []
+    for raw in lines:
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            row = None
+        rows.append((raw, row if isinstance(row, dict) else None))
+    return rows
+
+
+def model_keys(rows, giver='model'):
+    """The `(id, kind)` of each label row of `rows` given by `giver` (`model` or `hand`)."""
+    return {(row.get('id'), row.get('kind')) for _, row in rows if row and row.get('by') == giver}
+
+
+def valid_rows(rows):
+    """`rows` of `read_label_rows` with the row of each line that pending_row refuses as None, so it counts as no label."""
+    return [(raw, pending_row(raw)) for raw, _ in rows]
+
+
+def is_other_cause(row):
+    return bool(row) and (row.get('by'), row.get('kind'), row.get('value')) == ('model', 'cause', 'other')
+
+
+def parse_label(line):
+    """The label fields of a label line (`id`, `kind`, `value`, `confidence`, and for an origin `evidence` and `alt`),
+    or None when its shape is wrong, its value is outside its list or its evidence is refused."""
+    parts = line.split(' · ')
+    kind, _, value = parts[1].partition(': ') if len(parts) > 1 else ('', '', '')
+    if len(parts) < 3 or not parts[0] or value not in LABEL_VALUES.get(kind, ()) or parts[2] not in LABEL_CONFIDENCE:
+        return None
+    label = {'id': parts[0], 'kind': kind, 'value': value, 'confidence': parts[2]}
+    if kind == 'cause':
+        return label if len(parts) == 3 else None
+    alt = parts[-1][len(ALT_PREFIX):]
+    if len(parts) < 5 or not parts[-1].startswith(ALT_PREFIX) or alt != ALT_NONE and alt not in RAISED_ORIGINS:
+        return None
+    evidence = ' · '.join(parts[3:-1])
+    try:
+        evidence = records.require_one_line('evidence', evidence)
+        privacy.check_text('raised label', 'evidence', evidence)
+    except files.RecordError:
+        return None
+    return {**label, 'evidence': evidence, 'alt': alt}
+
+
+def store_labels(target, blocked, lines, model, findings, relabel):
+    """Check each of `lines` and store the good ones as model rows in the label file `target`; returns `(stored,
+    skipped)`. A line is skipped when it is no label line, its id is not in `findings`, or its id and kind already
+    have a model label, in `target` or in `blocked` (a set of `(id, kind)`). With `relabel` a cause label replaces a
+    model cause of `other` of `target` (not one of `blocked`): the file is written again in one step without that
+    row, every other row as it was; else the rows are appended."""
+    existing = read_label_rows(target)
+    seen = blocked | model_keys(valid_rows(existing))
+    replaceable = {(row.get('id'), 'cause') for _, row in existing if is_other_cause(row)} - blocked if relabel else set()
+    rows, replaced, skipped = [], set(), 0
+    for line in lines:
+        label = parse_label(line)
+        key = (label['id'], label['kind']) if label else None
+        replacing = key in replaceable
+        if label is None or label['id'] not in findings or key in seen and not replacing:
+            skipped += 1
+            continue
+        replaceable.discard(key)
+        seen.add(key)
+        if replacing:
+            replaced.add(key)
+        rows.append({'id': label['id'], 'kind': label['kind'], 'value': label['value'], 'by': 'model',
+                     'model': model, **{name: label[name] for name in ('confidence', 'evidence', 'alt') if name in label}})
+    text = ''.join(files.dump(row) + '\n' for row in rows)
+    if replaced:
+        kept = [raw for raw, row in existing if not (is_other_cause(row) and (row.get('id'), 'cause') in replaced)]
+        files.write_text_single_link(target, ''.join(raw + '\n' for raw in kept) + text, 'raised label')
+    elif rows:
+        files.append_single_link(target, text, 'raised label')
+    return len(rows), skipped
+
+
+def hold(stack, lock, command='raised label'):
+    """Hold the lock file `lock` until `stack` closes; a lock that another run still holds after the wait refuses
+    the command `command` with the lock path named, before anything is written."""
+    if not stack.enter_context(files.file_lock(lock, constants.METRICS_LOCK_WAIT_SECONDS,
+                                               constants.METRICS_LOCK_STALE_SECONDS)):
+        raise files.RecordError(f'{command}: another run holds {lock}; nothing was written')
+
+
+def label_route(labels_path, pending, giver):
+    """`(target, lock, blocked)` for a label write: home when it is writable, else the pending file of the project,
+    where `blocked` holds the `(id, kind)` that home already has from `giver`."""
+    try:
+        denied.require_writable([labels_path])
+        return labels_path, labels_path.with_name(RAISED_LOCK_FILE), set()
+    except OSError as error:
+        if not denied.is_sandbox_denied(error):
+            raise
+        return pending, pending.with_name(RAISED_PENDING_LOCK_FILE), model_keys(valid_rows(read_label_rows(labels_path)), giver)
+
+
+def run_label(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if not profile.finding_text(profile.load_profile(home)):
+        print(OFF_LINE)
+        return 0
+    model = records.require_one_line('--model', args.model)
+    privacy.check_text('raised label', 'model', model)
+    lines = files.read_input(args.file).splitlines()
+    findings = {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)}
+    labels_path = home / RAISED_LABELS_FILE
+    pending = pending_file(Path.cwd())
+    target, lock, blocked = label_route(labels_path, pending, 'model')
+    require_project(target, pending, 'raised label')
+    with contextlib.ExitStack() as stack:
+        hold(stack, lock)
+        stored, skipped = store_labels(target, blocked, lines, model, findings, args.relabel_other)
+    print(f'labels stored: {stored}')
+    print(f'lines skipped: {skipped}')
+    if target == pending and stored:
+        print(f'pending file: {pending}')
+    return 0
+
+
+def batch_limit(text, default):
+    """The `--limit` text as a whole number of 1 or more; `default` when there is none; else a RecordError."""
+    if text is None:
+        return default
+    if not re.fullmatch(r'[0-9]+', text) or int(text) < 1:
+        raise files.RecordError(f'raised batch: --limit must be a whole number of 1 or more, got {text}')
+    return int(text)
+
+
+def batch_target(out, folder):
+    """Refuse an `--out` that is taken: a folder (`folder`) may exist only when it is empty; a file may not exist."""
+    if folder and out.is_dir():
+        if any(out.iterdir()):
+            raise files.RecordError(f'raised batch: {out} already holds files; nothing was written')
+    elif os.path.lexists(out):
+        raise files.RecordError(f'raised batch: {out} already exists; nothing was written')
+
+
+def place(row):
+    return f'{row.get("path")}:{row.get("line")}'
+
+
+def waiting_rows(home, kind):
+    """The stored rows with no model label of `kind` in home or in the project's pending file, in file order, except
+    that a row with a hand label of `kind` comes first."""
+    labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
+    labelled = model_keys(labels)
+    by_hand = model_keys(labels, 'hand')
+    rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
+    return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
+
+
+def cause_batch(rows):
+    header = ['Cause list. Give each finding one value:', *(f'- {name}: {meaning}' for name, meaning in RAISED_CAUSES.items()),
+              '', 'Findings, one JSON object per line:']
+    fields = ('id', 'lens', 'severity', 'round')
+    lines = [files.dump({**{name: row.get(name) for name in fields}, 'at': place(row),
+                         'problem': row.get('problem'), 'fix': row.get('fix')}) for row in rows]
+    return '\n'.join(header + lines) + '\n'
+
+
+def packet_text(ticket_text, rows):
+    lines = [f'{row.get("id")} · {row.get("lens")} · {row.get("severity")} · r{row.get("round")} · {place(row)} — '
+             f'{row.get("problem")} — fix: {row.get("fix")}' for row in rows]
+    return f'# Ticket\n\n{ticket_text}\n\n# Findings\n\n' + '\n'.join(lines) + '\n'
+
+
+def origin_packets(rows, home, limit):
+    """`(packets, unreadable)`: the text of at most `limit` packets, one per ticket that has a row of `rows` and a
+    ticket file at `<cwd_first of the row's session>/.anomaly/<unit>/tickets/<NN>-*.md`, and how many ticket files
+    could not be read (each gives no packet)."""
+    folders, tickets = session_folders(home), {}
+    for row in rows:
+        key = row_ticket_key(row, folders)
+        if key:
+            tickets.setdefault(key, []).append(row)
+    packets, unreadable = [], 0
+    for (cwd, unit, number), found_rows in tickets.items():
+        if len(packets) == limit:
+            break
+        found = ticket_file(unit_folder(cwd, unit), number)
+        if found is None:
+            continue
+        try:
+            packets.append(packet_text(ticket.read_text(found), found_rows))
+        except (OSError, files.RecordError):
+            unreadable += 1
+    return packets, unreadable
+
+
+def run_batch(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if not profile.finding_text(profile.load_profile(home)):
+        print(OFF_LINE)
+        return 0
+    origin = args.kind == 'origin'
+    limit = batch_limit(args.limit, constants.RAISED_ORIGIN_BATCH_LIMIT if origin else constants.RAISED_CAUSE_BATCH_LIMIT)
+    out = Path(args.out)
+    batch_target(out, origin)
+    rows = waiting_rows(home, args.kind)
+    unreadable = 0
+    if origin:
+        packets, unreadable = origin_packets(rows, home, limit)
+        count = len(packets)
+        if packets:
+            for number, text in enumerate(packets, start=1):
+                files.write_text(out / f'{number:03d}.md', text)
+            files.write_text(out / 'rules.md', constants.RAISED_ORIGIN_RULES)
+    else:
+        count = min(len(rows), limit)
+        if count:
+            files.write_text(out, cause_batch(rows[:limit]))
+    print(count)
+    if unreadable:
+        print(f'ticket files unreadable: {unreadable}')
+    return 0
+
+
+def hand_block(row, ticket_path):
+    return '\n'.join([f'## {row.get("id")}',
+                      f'lens: {row.get("lens")} · severity: {row.get("severity")} · round: {row.get("round")}',
+                      f'at: {place(row)}', f'ticket: {ticket_path}', f'problem: {row.get("problem")}',
+                      'cause:', 'origin:']) + '\n'
+
+
+def hand_header():
+    lines = ['# Hand labels', '']
+    for kind, values in LABEL_VALUES.items():
+        lines += [f'Values of `{kind}:`, one per block:', *(f'- {name}: {meaning}' for name, meaning in values.items()), '']
+    return '\n'.join(lines) + '\n'
+
+
+def run_hand_sample(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if not profile.finding_text(profile.load_profile(home)):
+        print(OFF_LINE)
+        return 0
+    out = hand_file(Path.cwd())
+    if os.path.lexists(out):
+        raise files.RecordError(f'raised hand-sample: {out} already exists; nothing was written')
+    labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
+    labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
+    folders, blocks = session_folders(home), []
+    for row in files.load_lines(home / RAISED_FINDINGS_FILE):
+        if len(blocks) == HAND_SAMPLE_LIMIT:
+            break
+        key = row_ticket_key(row, folders)
+        if row.get('id') in labelled or not key:
+            continue
+        found = ticket_file(unit_folder(key[0], key[1]), key[2])
+        if found is not None:
+            blocks.append(hand_block(row, found))
+    if blocks:
+        files.write_text(out, hand_header() + '\n'.join(blocks))
+    print(len(blocks))
+    return 0
+
+
+def hand_blocks(text):
+    """`(id, {'cause': value, 'origin': value})` for each `## <id>` block of the hand-labels text, a field the block
+    leaves out or empty as ''; a value on any field line of a block that is outside its list, or a block that names a
+    field twice, refuses the whole text, naming the block."""
+    blocks, named = [], set()
+    for line in text.splitlines():
+        heading = HAND_HEADING.fullmatch(line)
+        field = HAND_FIELD.fullmatch(line)
+        if heading:
+            blocks.append((heading[1], {'cause': '', 'origin': ''}))
+            named = set()
+        elif field and blocks:
+            kind, value = field[1], field[2]
+            if value and value not in LABEL_VALUES[kind]:
+                raise files.RecordError(f'raised hand-apply: block {blocks[-1][0]}: {value} is not in the {kind} '
+                                        'list; nothing was written')
+            if kind in named:
+                raise files.RecordError(f'raised hand-apply: block {blocks[-1][0]} names {kind}: twice; '
+                                        'nothing was written')
+            named.add(kind)
+            blocks[-1][1][kind] = value
+    return blocks
+
+
+def store_hand(target, blocked, blocks, findings):
+    """Store each filled field of `blocks` (see hand_blocks) as a hand row in the label file `target`; returns
+    `(stored, skipped)`. A block whose id is not in `findings` and a block with an empty field are skipped as one; a kind whose id already has a hand label, in
+    `target` or in `blocked` (a set of `(id, kind)`), is skipped as one."""
+    seen = blocked | model_keys(valid_rows(read_label_rows(target)), 'hand')
+    rows, skipped = [], 0
+    for one, values in blocks:
+        if one not in findings or not all(values.values()):
+            skipped += 1
+            continue
+        for kind, value in values.items():
+            if (one, kind) in seen:
+                skipped += 1
+                continue
+            seen.add((one, kind))
+            rows.append({'id': one, 'kind': kind, 'value': value, 'by': 'hand'})
+    if rows:
+        files.append_single_link(target, ''.join(files.dump(row) + '\n' for row in rows), 'raised hand-apply')
+    return len(rows), skipped
+
+
+def run_hand_apply(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if not profile.finding_text(profile.load_profile(home)):
+        print(OFF_LINE)
+        return 0
+    blocks = hand_blocks(files.read_input(hand_file(Path.cwd())))
+    pending = pending_file(Path.cwd())
+    target, lock, blocked = label_route(home / RAISED_LABELS_FILE, pending, 'hand')
+    with contextlib.ExitStack() as stack:
+        hold(stack, lock, 'raised hand-apply')
+        if target != pending:   # a hand row still waiting in the pending file blocks its kind, read under its lock
+            hold(stack, pending.with_name(RAISED_PENDING_LOCK_FILE), 'raised hand-apply')
+            blocked = model_keys(valid_rows(read_label_rows(pending)), 'hand')
+        stored, skipped = store_hand(target, blocked, blocks,
+                                     {row.get('id') for row in files.load_lines(home / RAISED_FINDINGS_FILE)})
+    print(f'labels stored: {stored}')
+    print(f'skipped: {skipped}')
+    if target == pending and stored:
+        print(f'pending file: {pending}')
+    return 0
+
+
+def report_labels(home):
+    """`{kind: {id: {giver: value}}}` of the valid label rows (pending_row) of home and then of the project's pending
+    file, the first row of an id, kind and giver counting. A pending row that home already holds (home_has) is left
+    out, the rule `raised collect` moves pending rows by."""
+    home_rows = read_label_rows(home / RAISED_LABELS_FILE)
+    waiting = read_label_rows(pending_file(Path.cwd()))
+    known, same = model_keys(home_rows), {raw for raw, _ in home_rows}
+    found = {kind: {} for kind in LABEL_VALUES}
+    for raw, is_waiting in [(raw, False) for raw, _ in home_rows] + [(raw, True) for raw, _ in waiting]:
+        row = pending_row(raw)
+        if row and not (is_waiting and home_has(row, raw, known, same)):
+            found[row['kind']].setdefault(row['id'], {}).setdefault(row['by'], row['value'])
+    return found
+
+
+def label_of(givers):
+    """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
+    return givers.get('hand') or givers.get('model') if givers else None
+
+
+def agreement(labels, ids):
+    """`(both, agree)`: of the ids `ids`, how many have a hand and a model label in `labels` (one kind) and how many
+    of those two labels are equal."""
+    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and 'model' in givers]
+    return len(both), sum(givers['hand'] == givers['model'] for givers in both)
+
+
+def middle(values, template):
+    """The median of the values that are not None as `template` formats it; `none` when there is no value."""
+    values = [value for value in values if value is not None]
+    return template.format(statistics.median(values)) if values else 'none'
+
+
+def cached_ticket_file(cache, key):
+    """`ticket_file` of the ticket `key` (cwd, unit, number), looked up once per key in the dict `cache`."""
+    if key not in cache:
+        cache[key] = ticket_file(unit_folder(key[0], key[1]), key[2])
+    return cache[key]
+
+
+def ticket_facts(key, builds, found):
+    """`(fix rounds, High count, elapsed minutes)` of the ticket `key` (cwd, unit, number) whose ticket file is `found`
+    (or None): the counts of the `Metrics:` line of its ticket file and the elapsed minutes of its `build` lines; each
+    None when its source has no value (no file, a file that cannot be read, no such count, no build line)."""
+    counts = {}
+    if found is not None:
+        try:
+            counts = ticket.metric_counts(ticket.parse(ticket.read_text(found)))
+        except (OSError, files.RecordError):
+            pass
+    mine = [row for row in builds.get(key[1], ()) if row.get('ticket') == key[2] and worklog.minutes_of(row) is not None]
+    return counts.get('fix_rounds'), counts.get('high'), worklog.elapsed_minutes(mine) if mine else None
+
+
+def ticket_line(kind, value, keys, facts, costs):
+    """The `tickets <kind> <value>` line: the tickets `keys`, and the medians of their `facts` and, over the units
+    that hold them, of their `costs` (weighted tokens, dollars per merged ticket and the count of sessions without a
+    price); the dollars end `(N of M units without a full price)` when N of the M units that have a cost have one."""
+    units = [costs[unit] for unit in {key[1] for key in keys} if unit in costs]
+    dollars = middle([cost[1] for cost in units], "{:,.2f}")
+    unpriced = sum(bool(cost[2]) for cost in units)
+    if unpriced:
+        dollars += f' ({unpriced} of {len(units)} units without a full price)'
+    return ' · '.join([f'tickets {kind} {value}: {len(keys)}',
+                       f'fix rounds {middle([facts[key][0] for key in keys], "{:g}")}',
+                       f'High {middle([facts[key][1] for key in keys], "{:g}")}',
+                       f'minutes {middle([facts[key][2] for key in keys], "{:,.1f}")}',
+                       f'tokens {middle([cost[0] for cost in units], "{:,.0f}")}',
+                       f'dollars {dollars}'])
+
+
+def count_lines(name, counts):
+    return [f'{name} {value}: {count}' for value, count in sorted(counts.items(), key=lambda item: (-item[1], str(item[0])))]
+
+
+def run_report(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if not profile.finding_text(profile.load_profile(home)):
+        print(OFF_LINE)
+        return 0
+    rows = files.load_lines(home / RAISED_FINDINGS_FILE)
+    if not rows:
+        print('raised report: no rows')
+        return 0
+    labels = report_labels(home)
+    ids = {row.get('id') for row in rows}
+    lines = [f'rows: {len(rows)}', *count_lines('lens', Counter(row.get('lens') for row in rows)),
+             *count_lines('severity', Counter(row.get('severity') for row in rows)),
+             *count_lines('round', Counter('1' if row.get('round') == 1 else 'later' for row in rows)),
+             *count_lines('outcome', Counter(row.get('outcome') for row in rows))]
+    by_kind = {kind: [label_of(labels[kind].get(row.get('id'))) for row in rows] for kind in LABEL_VALUES}
+    causes, labelled = Counter(value for value in by_kind['cause'] if value), sum(bool(value) for value in by_kind['cause'])
+    measured_rows = metric_rows(home)   # read once: an unreadable file gives no cost, minutes or seconds line source
+    folders, found_files, can = session_folders(home, measured_rows), {}, 0
+    lines += count_lines('cause', causes)
+    lines.append(f'other share: {round(100 * causes["other"] / labelled)}%' if labelled else 'other share: none')
+    lines += [f'no cause label: {len(rows) - labelled}', *count_lines('origin', Counter(value for value in by_kind['origin'] if value))]
+    for row in rows:
+        key = row_ticket_key(row, folders)
+        if key and cached_ticket_file(found_files, key) is not None:
+            can += 1
+    lines += [f'can get origin: {can}', f'cannot get origin: {len(rows) - can}']
+    for kind in LABEL_VALUES:
+        both, agree = agreement(labels[kind], ids)
+        lines.append(f'agreement {kind}: both {both}, agree {agree}')
+        if both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both:
+            lines.append(f'{kind}: labels unchecked')
+    lines += ticket_lines(home, rows, folders, by_kind, measured_rows, found_files)
+    print('\n'.join(lines))
+    return 0
+
+
+def ticket_lines(home, rows, folders, by_kind, measured_rows, found_files):
+    """The `tickets` lines of the causes and the origins, the line of the cost link and the `subagent seconds` lines;
+    `measured_rows` are the metrics rows and `found_files` the ticket files found so far (see cached_ticket_file)."""
+    measured = {row.get('session_id'): row for row in measured_rows}
+    units, builds = {}, {}
+    for row in records.load_work_units(home):
+        units.setdefault(row.get('feature'), []).append(row)
+        if row.get('stage') == constants.WORKLOG_BUILD_STAGE:
+            builds.setdefault(row.get('feature'), []).append(row)
+    tickets = {kind: {} for kind in LABEL_VALUES}
+    for index, row in enumerate(rows):
+        key = row_ticket_key(row, folders)
+        for kind in LABEL_VALUES:
+            if key and by_kind[kind][index]:
+                tickets[kind].setdefault(by_kind[kind][index], set()).add(key)
+    facts = {key: ticket_facts(key, builds, cached_ticket_file(found_files, key)) for found in tickets.values() for keys in found.values() for key in keys}
+    costs = {}
+    for unit in {key[1] for key in facts}:
+        if unit in units:
+            report = worklog.unit_report(unit, units[unit], measured)
+            costs[unit] = (worklog.weighted_per_merged(report), worklog.dollars_per_merged(report),
+                           worklog.unpriced_sessions(report))
+    lines = [ticket_line(kind, value, keys, facts, costs)
+             for kind, values in LABEL_VALUES.items() for value in values for keys in [tickets[kind].get(value)] if keys]
+    if lines:
+        lines.append(LINK_LINE)
+    seconds = metrics.sum_subagent_seconds([measured[session] for session in {row.get('session') for row in rows}
+                                            if session in measured], 'seconds_by_type')
+    return lines + [f'subagent seconds {name}: {value:.0f}' for name, value in sorted(seconds.items())]

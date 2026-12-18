@@ -62,9 +62,9 @@ claude plugin marketplace add <path-to-this-repo>
 claude plugin install anomaly@anomaly-local
 ```
 
-Inside a running session, run `/reload-plugins` (or start a new session). The four loop skills,
-`anomaly:measure`, `anomaly:observe`, `anomaly:calibrate` and `anomaly:assess`, should now be
-listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
+Inside a running session, run `/reload-plugins` (or start a new session). The five loop skills,
+`anomaly:measure`, `anomaly:observe`, `anomaly:calibrate`, `anomaly:assess` and `anomaly:findings`,
+should now be listed, and the pipeline skills `anomaly:build`, `anomaly:conduct`, `anomaly:review`,
 `anomaly:ship`, `anomaly:diagnose`, `anomaly:architecture`, `anomaly:research`, `anomaly:decide` and
 `anomaly:tests` beside them, and `anomaly:interview`, `anomaly:setup`, `anomaly:specify` and `anomaly:slice` too.
 Only `/anomaly:explore` is slash-only: it is not in that list, and you start it by typing it.
@@ -163,11 +163,12 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
+| `finding_text` | optional: `on` lets `raised collect` store the text of the findings of reviewer reports in `raised-findings.jsonl`, and the other `raised` commands run only with it. Unset or `off` (the core default): nothing is stored and a `raised` command prints the `raised: off` line (nothing under `raised collect --quiet`); any other value counts as `off`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
 
 After changing `ticket_key`, run `measure --full` so old rows are rescanned.
 
 The required keys (`tracker` to `issue_source`) are `PROFILE_KEYS` and the optional ones
-(`build_skills` to `session_names`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
+(`build_skills` to `finding_text`, including `default_host` and `models.<host>`) are `OPTIONAL_KEYS`, both in `plugins/anomaly/anomaly_loop/profile.py`.
 The pipeline reads some of them as ports (see Ports and the repo layer). A repository's override
 file may set those port keys, `models` / `models.<host>:`, and `user_stops` (see User stops) for that repository alone;
 the missing keys are still counted from `profile.md` only.
@@ -375,7 +376,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:364`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:366`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -432,6 +433,7 @@ model deep_analysis = opus [core default]
 model browse = sonnet [core default]
 model orchestrate = opus [core default]
 model stress = opus [core default]
+model label = sonnet [core default]
 user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
@@ -515,6 +517,10 @@ Everything under `home`:
 | `addenda/<skill>.md`, `addenda/agents/<agent>.md` | optional: your extra rules for one skill or agent of this plugin, at most 5 lines, written by `calibrate fix --addendum` (format below) |
 | `bench-runs.jsonl` | the bench history: one row per run of one set, written by `bench run` (`BENCH_RUNS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; row keys under [Bench run](#bench-run)) |
 | `REPLAY_RECORD_FILE`, `REPLAY_ARM_RECORD_FILE`, `REPLAY_REVIEW_FILE` (`anomaly_loop/bench.py`) | a bench home only: the run records of `bench replay` and a review answer it refused (see Replay bench) |
+| `raised-findings.jsonl` | one row per finding line of the reviewer reports, written by `raised collect` and only with `finding_text: on` (`RAISED_FINDINGS_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see raised, [ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)) |
+| `finding-labels.jsonl` | one row per label of a raised finding, a `cause` or an `origin` from a model or from a hand; a row is only appended, and only `raised label --relabel-other` drops a model `other` cause (`RAISED_LABELS_FILE`; [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)) |
+| `raised-scan.json` | the stamps of the transcripts the last `raised collect` read, so a run reads only the changed ones (`RAISED_SCAN_FILE`) |
+| `raised.lock` | the lock a `raised collect` run holds from reading the stored rows to the end of its writes, with the wait and stale times of `metrics.lock`; `raised label` and `raised hand-apply` hold it while home takes their label rows (`RAISED_LOCK_FILE`) |
 
 ### Anomaly file
 
@@ -673,7 +679,7 @@ changes). The skill is `anomaly:measure`; run it first on hosts with an importer
 digest and `calibrate` read these rows (`calibrate` runs it for you).
 
 On Claude Code, the plugin also runs `measure --quiet` on its own: an async `SessionStart` (`startup|resume`) hook in
-`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` (neither waits for the other), and `conduct` runs it
+`plugins/anomaly/hooks/hooks.json` runs it at session start and resume, together with `backfill` and `raised collect --quiet` (none waits for the others), and `conduct` runs it
 once in its Report step (step 13), just before step 13 prints the wave report from `conduct next`'s
 `report` field. `--quiet`
 prints nothing on success or on a skip, and hides the `home:` notice; an error still prints its
@@ -1075,7 +1081,7 @@ anomaly nudge [--home <dir>] [--data <dir>] [--user-config <dir>] [--plugin-root
 ```
 
 On Claude Code, `plugins/anomaly/hooks/hooks.json` runs this on `SessionStart` (`"matcher": "startup|resume|clear|compact"`), in
-its own group ([ADR-0073](adr/0073-nudge-runs-on-clear-and-compact.md)); `measure` and `backfill` run in a second `startup|resume` group and start together, neither waiting for the other.
+its own group ([ADR-0073](adr/0073-nudge-runs-on-clear-and-compact.md)); `measure`, `backfill` and `raised collect --quiet` run in a second `startup|resume` group and start together, none waiting for the others.
 In the first session of an ISO week it prints one line when an open problem
 has a score of 4 or more, or an experiment is due (a batch experiment counts once in the line's
 count); otherwise nothing. The week is marked in
@@ -1114,8 +1120,8 @@ context) and `hookSpecificOutput` (`additionalContext: "anomaly session: <sessio
 JSON on stdin holds a valid `session_id`); hosts without `hooks` emit `{"systemMessage": line}` when
 a line exists. The hook gets `home` and `data` from `ANOMALY_HOME` / `CLAUDE_PLUGIN_OPTION_HOME` and
 `ANOMALY_DATA` (or OS defaults). On `claude`, when `CLAUDE_PLUGIN_OPTION_HOME` is set and not an unfilled `${...}` placeholder, `ANOMALY_HOME` is not and `CLAUDE_ENV_FILE` is set, it appends `export ANOMALY_HOME=<shell-quoted option home>` to that file (the hook appends it again on `clear` and `compact`; a probe showed that a `clear` starts a new env file), so later Bash calls resolve the same `home` ([ADR-0071](adr/0071-session-start-hook-exports-anomaly-home.md)); a failed write changes neither the output nor the exit code 0. It starts `python` from the `PATH` without a
-shell. On a system where the command is only `python3`, change all five `command` values (the nudge,
-the `measure` and `backfill` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
+shell. On a system where the command is only `python3`, change all six `command` values (the nudge,
+the `measure`, `backfill` and `raised collect` runs, the subagent Bash check and the session-name hook) in `plugins/anomaly/hooks/hooks.json`.
 
 ### The subagent Bash check
 
@@ -1561,6 +1567,17 @@ anomaly assess record [--home <dir>] --slug <slug> (--source <link | text | key 
   and the idea's slug in the session place. When `home` is in a git repository, only the
   files written (the idea, and for `adopt` the anomaly and `INDEX.md`) are committed, with
   `chore(anomaly): assess <slug> (<verdict>)`; the command prints one `commit:` line.
+
+### raised
+
+`raised` (`plugins/anomaly/anomaly_loop/raised.py`) records every finding a reviewer raised and the labels of those findings. It stores finding text, so each action runs only with `finding_text: on` in the profile; with the key off it prints `raised: off (set finding_text: on in the profile)` and stops ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md)). A **cause** and an **origin** label each take one value of a closed list, `RAISED_CAUSES` and `RAISED_ORIGINS` in `plugins/anomaly/anomaly_loop/constants.py` ([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The files are in Data layout; the two project files are in [formats.md](../plugins/anomaly/docs/formats.md).
+
+- `raised collect [--projects <dir>] [--quiet]`: reads the changed reviewer transcripts through the host's transcript importer and adds one row per finding line to `raised-findings.jsonl`; it also moves the valid lines of the pending label files of the projects it knows to `finding-labels.jsonl`. It holds `raised.lock`, prints counts only, and skips (with one line, nothing under `--quiet`) when home is read-only or another run holds the lock. On Claude Code an async `SessionStart` (`startup|resume`) hook in `plugins/anomaly/hooks/hooks.json` runs it with `--quiet`. `--projects` is the transcript root (default: `ANOMALY_PROJECTS`, then the projects default of `paths.py`); a missing transcript root exits 2 with `transcript folder not found`, except under `--quiet`, which reads no transcript and still moves the pending lines. It moves only the pending lines whose finding is stored; the rest stay in the file.
+- `raised label --file <file> --model <name> [--relabel-other]`: stores the label lines of a file (`-` is standard input), as the labeller prints them, as model rows. A line is skipped when it is no label line, its finding is unknown, or the finding already has a model label of that kind. `--relabel-other` lets a cause label replace a stored model cause of `other`. With a read-only home the rows go to the project's `.anomaly/raised/pending-labels.jsonl`; when the current folder has no `.anomaly` folder, the command is refused (exit 2) and writes nothing.
+- `raised batch <cause|origin> --out <path> [--limit <n>]`: writes the stored findings that have no model label of that kind, for a labeller: one file for a cause, a new or empty folder of ticket packets and the origin rules for an origin. It prints the count. `--limit` defaults to `RAISED_CAUSE_BATCH_LIMIT` or `RAISED_ORIGIN_BATCH_LIMIT` in `constants.py`.
+- `raised hand-sample`: writes `.anomaly/raised/hand-labels.md` with a sample of stored findings that have a ticket file and no hand label, for the owner to fill in; it refuses to replace a file that exists.
+- `raised hand-apply`: stores the filled `hand-labels.md` as hand rows; a block counts only with both `cause:` and `origin:` filled and an id that is a stored finding (else it is skipped); a block that names a field twice refuses the whole file. A hand label wins over a model label.
+- `raised report`: prints counts only: the rows by lens, severity, round and outcome, the labels by cause and origin, the share of `other`, and the agreement of hand and model labels. A label kind prints `labels unchecked` until the hand check of `CHECKED_ROWS` and `CHECKED_PERCENT` in `raised.py` is met. It also prints the tickets of each cause and origin with their cost, marked as a link and not a proof, and the subagent seconds.
 
 ## The fork lane
 
@@ -2780,7 +2797,10 @@ with no Edit; it writes only its report files
 ([ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)). It pins no model and
 keeps the same limits. The fourteenth, `anomaly:fix`, takes a review fix round of only Low or Nit
 findings in `build`: it makes the fixes its brief names and commits them, with the
-implementer's tools (fourteen agents in all). It pins no model and keeps the same limits.
+implementer's tools. It pins no model and keeps the same limits. The fifteenth, `anomaly:label`, is read-only
+and gives the labels of one batch of raised findings back as label lines
+([ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)); it is
+dispatched on the model role `label` (fifteen agents in all).
 
 | Agent | Checks | Modes |
 |---|---|---|
@@ -2798,6 +2818,7 @@ implementer's tools (fourteen agents in all). It pins no model and keeps the sam
 | `anomaly:stress` | argues against a draft recommendation: real flaws only, each claim checked against the files, each finding with its source, ranked by its effect on the recommendation; tools Read, Grep and Glob; model role `stress`; writes no file, the main session writes `decide/NN-stress-<lens>.md` | one mode per stress lens: `redteam`, `premortem` or `blindspots`; the lens rules are owned by `plugins/anomaly/agents/stress.md` (`## Lenses`) |
 | `anomaly:ui-check` | the ticket's UI ACs in a browser, from the brief its dispatch passes (build's `UI-CHECK.md` as the core default); tools `Read, Write, Bash, Skill, mcp__Claude_Browser__*, mcp__playwright__*, mcp__claude-in-chrome__*`; writes only its report files; model role `browse`; reports one line per UI AC, met, not met or cannot judge, with its proof | one mode: the brief, the UI ACs, the `app` lines of `ports` and any report path the `ui_check` port's dispatch passes |
 | `anomaly:fix` | makes the fixes its brief names (build's `BRIEFS.md` fix-round line) for a review fix round of only Low or Nit findings; tools Read, Grep, Glob, Bash, Edit and Write; model role `implement`; edits files, runs Bash and commits | one mode: the brief build's Review step passes |
+| `anomaly:label` | labels the cause or the origin of each finding or ticket packet of one batch, from the values the batch carries; tools Read, Grep and Glob; model role `label`; writes no file, replies with label lines only, which `raised label` stores | one mode: the batch, the label values and the label kind the `findings` skill passes |
 
 `anomaly:docs` is not a lens of the `review` skill and is not in the `reviewers` port, so `lens tally`
 does not accept the lens `docs` unless the profile adds the agent to its `reviewers` line as an entry with no lens name. It never repeats
@@ -3494,6 +3515,7 @@ its name.
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
 - `doctor`: check the install: version, python, home and profile.md keys, saving no file; the sandbox fence card is `preflight`
+- `raised collect|label|batch|hand-sample|hand-apply|report`: collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.
@@ -3656,6 +3678,10 @@ optional overview (`profile explain --optional`), lets you pick the optional key
 The rules are in [SKILL.md](../plugins/anomaly/skills/setup/SKILL.md); the guide for a new user is
 [setup.md](setup.md).
 
+## The findings skill
+
+`anomaly:findings` is the fifth loop skill, beside `measure`, `observe`, `calibrate` and `assess`. It gives each stored raised finding a cause and an origin label, then names the weak points of the pipeline from the counts of `anomaly raised report` (see raised). The script counts; the model only labels, through the agent `anomaly:label` on the model role `label`, and names the weak points. It changes no skill, agent or rule text, and it stops at once when the profile key `finding_text` is not `on` ([ADR-0099](adr/0099-every-raised-finding-is-recorded-in-home-from-reviewer-transcripts.md), [ADR-0100](adr/0100-a-raised-finding-gets-one-cause-and-one-origin-label-from-closed-lists.md)). The rules are in [SKILL.md](../plugins/anomaly/skills/findings/SKILL.md).
+
 ## Development
 
 Run the tests from the plugin folder:
@@ -3673,7 +3699,7 @@ override file in home. When neither the profile nor an override file gives one, 
 check is skipped.
 
 `tests/test_pipeline_files.py` and `tests/test_cli.py` hold the static checks over the text of the
-pipeline (every skill except the four loop skills, its extra docs, the agent files and the files
+pipeline (every skill except the five loop skills, its extra docs, the agent files and the files
 under `plugins/anomaly/docs/`). They pass while those files do not exist. Once they do:
 
 - A skill's description and an agent's description are 250 characters or fewer; the files each of

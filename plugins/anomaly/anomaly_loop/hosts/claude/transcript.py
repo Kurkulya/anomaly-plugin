@@ -23,7 +23,8 @@ import re
 from typing import Any
 
 from ...constants import (ACTIVE_GAP_SECONDS, LATE_RESUME_SECONDS, LONG_PROMPT_FACTORS,
-                          LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES)
+                          LONG_PROMPT_PRICES, LONG_PROMPT_TOKENS, MODEL_FACTORS, PRICE_PARTS, PRICES,
+                          SKILL_AGENTS)
 
 # Relative price ratios per token kind (input = 1); only the ratios matter here.
 # TODO(VK, revisit 2027-02-28): re-check the weights against current list prices — see ADR-0002
@@ -38,6 +39,8 @@ MAX_SHAPES = 15
 MAX_TRIGRAMS = 15
 PROMPT_CHARS = 200
 PROMPT_SOURCE_CHARS = 2000
+REVIEWER_AGENTS = tuple(f'anomaly:{name}' for name in SKILL_AGENTS['review'])
+HANDBACK_TOOL = 'SubagentHandback'
 
 COMMAND_NAME = re.compile(r'<command-name>\s*/?([^<\s]+)\s*</command-name>')
 INTERRUPT_PREFIX = '[Request interrupted by user'
@@ -568,6 +571,93 @@ def summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_ex
     return build_row(acc, session_id, project_dir, ticket_key), prompts
 
 
+def report_texts(path):
+    """The reports of one subagent transcript, in file order: the `message` input of each hand-back tool
+    call, once per tool_use id (the file may write a call twice; a call with no id is its own report).
+    Without a hand-back call, the text of the last assistant message (its entries share one message id,
+    joined in file order) is the one report. Returns `(reports, first_timestamp)`."""
+    reports, seen, last_parts, last_id, started = [], set(), [], None, None
+    for entry in iter_entries(path):
+        if started is None and isinstance(entry.get('timestamp'), str):
+            started = entry['timestamp']
+        if entry.get('type') != 'assistant':
+            continue
+        message = entry.get('message')
+        blocks = content_blocks(message)
+        for block in blocks:
+            if block.get('type') != 'tool_use' or block.get('name') != HANDBACK_TOOL:
+                continue
+            call_id = block.get('id')
+            if isinstance(call_id, str):
+                if call_id in seen:
+                    continue
+                seen.add(call_id)
+            tool_input = block.get('input') if isinstance(block.get('input'), dict) else {}
+            text = tool_input.get('message')
+            if isinstance(text, str) and text.strip():
+                reports.append(text)
+        text = '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text').strip()
+        if text:
+            message_id = message.get('id') if isinstance(message, dict) else None
+            last_parts = last_parts + [text] if message_id and message_id == last_id else [text]
+            last_id = message_id
+    return (reports or (['\n'.join(last_parts)] if last_parts else [])), started
+
+
+def first_user_text(path):
+    """The text of the first user entry of the transcript `path`; None when it has none."""
+    for entry in iter_entries(path):
+        if entry.get('type') == 'user':
+            blocks = content_blocks(entry.get('message'))
+            return '\n'.join(str(b.get('text', '')) for b in blocks if b.get('type') == 'text')
+    return None
+
+
+def reviewer_reports(root, stamps=None):
+    """Walk the subagent transcripts under `root` and return `(rows, skipped)`. A row is one transcript of a
+    core reviewer agent (REVIEWER_AGENTS): `session_id`, `agent_id`, `agent_type`, `started` (its first
+    timestamp), `project_dir`, `reports` (see `report_texts`), `parent_prompt` (the first user text of the
+    parent agent's transcript when its `.meta.json` names a `parentAgentId` whose transcript is readable,
+    else None), `transcript` (its path as text) and `stamp` (its `file_stamp`). A transcript whose path is in
+    `stamps` with the same stamp is not read and has no row. `skipped` counts the transcripts with no
+    readable `.meta.json` object, those whose file cannot be read and each project folder that cannot be listed."""
+    stamps = stamps or {}
+    rows, skipped = [], 0
+    for project in sorted(p for p in root.iterdir() if p.is_dir()):
+        try:
+            sessions = sorted(p for p in project.iterdir() if p.is_dir())
+        except OSError:
+            skipped += 1
+            continue
+        for session in sessions:
+            for path in subagent_files(project / f'{session.name}.jsonl'):
+                meta = load_json(meta_path(path), None)
+                if not isinstance(meta, dict):
+                    skipped += 1
+                    continue
+                if meta.get('agentType') not in REVIEWER_AGENTS:
+                    continue
+                try:
+                    stamp = file_stamp(path)
+                    if stamps.get(str(path)) == stamp:
+                        continue
+                    reports, started = report_texts(path)
+                except OSError:
+                    skipped += 1
+                    continue
+                parent_prompt, parent = None, meta.get('parentAgentId')
+                if isinstance(parent, str) and parent:
+                    parent_path = path.with_name(f'agent-{parent}.jsonl')
+                    try:
+                        parent_prompt = first_user_text(parent_path) if parent_path.is_file() else None
+                    except OSError:
+                        parent_prompt = None
+                rows.append({'session_id': session.name, 'agent_id': path.stem, 'agent_type': meta['agentType'],
+                             'started': started, 'project_dir': project.name, 'reports': reports,
+                             'parent_prompt': parent_prompt, 'transcript': str(path), 'stamp': stamp})
+    return rows, skipped
+
+
 def file_stamp(path):
     stat = path.stat()
     return [stat.st_mtime_ns, stat.st_size]
@@ -600,3 +690,8 @@ class ClaudeTranscriptImporter:
                   prompt_excerpts: str | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return `(row, prompts)` for one Claude transcript session."""
         return summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
+
+    def reviewer_reports(self, root: Path,
+                         stamps: dict[str, list[int]] | None = None) -> tuple[list[dict[str, Any]], int]:
+        """Return `(rows, skipped)`: every report of each core reviewer transcript under `root` whose stamp is not in `stamps`."""
+        return reviewer_reports(root, stamps)

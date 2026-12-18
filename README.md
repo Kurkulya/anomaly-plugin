@@ -73,6 +73,7 @@ work → measure → observe ("retro") → calibrate (weekly)
 | `anomaly:observe` | Records what went wrong and what went well in a session. |
 | `anomaly:calibrate` | The weekly review: ranks the backlog and fixes one batch as an experiment. |
 | `anomaly:assess` | Judges a new link or idea against your recorded evidence. |
+| `anomaly:findings` | Gives each finding a reviewer raised a cause and an origin label, then names the weak points of the pipeline. |
 | `anomaly:setup` | Fills your profile, with a plain-words key card for each key. |
 
 **Audits and decisions**: `anomaly:architecture` audits a repo, `anomaly:tests` finds tests you can

@@ -76,6 +76,14 @@ class TranscriptImporter(Protocol):
         """Return `(row, prompts)` for one session without writing files or stdout."""
         ...
 
+    def reviewer_reports(self, root: Path,
+                         stamps: dict[str, list[int]] | None = None) -> tuple[list[dict[str, Any]], int]:
+        """Return `(rows, skipped)`: for each core reviewer subagent transcript under `root`, its reports in
+        file order, what places it, its `transcript` path and its `stamp`; a transcript whose stamp equals the
+        one in `stamps` (path -> stamp of the last run) is not read; `skipped` counts transcripts that could
+        not be read."""
+        ...
+
 
 @runtime_checkable
 class ReplayRunner(Protocol):

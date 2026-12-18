@@ -9,7 +9,13 @@ from .files import RecordError
 FINDINGS_FILE = 'findings.md'
 SEVERITIES = ('Medium', 'Low', 'Nit')
 # the shape `run_add` writes
-LINE = re.compile(rf'- \d{{2}} · ({"|".join(SEVERITIES)}) · .+? · .+? — .+')
+LINE = re.compile(rf'- (?P<ticket>\d{{2}}) · (?P<severity>{"|".join(SEVERITIES)}) · (?P<lens>.+?) · (?P<place>.+?) — .+')
+
+
+def fields(body):
+    """`(ticket, severity, lens, place)` of a `findings.md` line `body` of the shape `run_add` writes, else None."""
+    match = LINE.fullmatch(body)
+    return match.group('ticket', 'severity', 'lens', 'place') if match else None
 
 
 def register(commands, common):
@@ -69,7 +75,7 @@ def run_list(args, environ):
     for body, _ in reversed(ticket.split_lines(files.read_input(path))):   # newest first
         match = LINE.fullmatch(body)
         if match:
-            found.append((match.group(1) != 'Medium', body))
+            found.append((match['severity'] != 'Medium', body))
     found.sort(key=lambda item: item[0])   # stable: Medium first, each group keeps newest first
     for _, body in found[:int(args.limit)]:
         print(body)

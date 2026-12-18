@@ -187,7 +187,7 @@ class RaisedCollectTest(Base):
     @unittest.skipUnless(hasattr(time, 'tzset'), 'no tzset on this platform')
     def test_the_review_window_is_compared_in_local_time_in_a_zone_that_is_not_utc(self):
         self.addCleanup(time.tzset)
-        zone = mock.patch.dict(os.environ, {'TZ': 'Asia/Tokyo'})
+        zone = mock.patch.dict(os.environ, {'TZ': 'JST-9'})
         zone.start()
         self.addCleanup(zone.stop)
         time.tzset()

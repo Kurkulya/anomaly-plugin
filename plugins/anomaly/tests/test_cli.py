@@ -4155,5 +4155,48 @@ class ReuseLineTest(unittest.TestCase):
                                     'the Medium list of agents/plan.md does not name a hit that Reuse: does not name')
 
 
+class FindingsSkillTest(unittest.TestCase):
+    """Finding-causes ticket 11: the `findings` skill. One rule_sentences check per rule, backticks removed, key words only;
+    a missing SKILL.md fails each test with the message below. The all-skills checks (folder set, description length) cover the folder."""
+    SKILL = PLUGIN / 'skills' / 'findings' / 'SKILL.md'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/findings/SKILL.md is missing')
+        return frontmatter.split(self.SKILL.read_text(encoding='utf-8'))[1]
+
+    def one_sentence(self, patterns, message):
+        assert_one_sentence_of_text(self, self.text(), patterns, message)
+
+    def test_skill_agents_maps_findings_to_label(self):
+        self.assertEqual(constants.SKILL_AGENTS.get('findings'), ('label',))
+
+    def test_the_skill_runs_raised_report_first_and_again_after_the_replies_are_stored(self):
+        text = self.text().replace('`', '')
+        self.assertGreaterEqual(len(re.findall(r'raised report', text)), 2, 'SKILL.md of findings runs raised report fewer than two times')
+        self.one_sentence([r'raised report', r'\bagain\b', r'raised label|stor'],
+                          'no sentence of findings SKILL.md runs raised report again after the replies are stored')
+
+    def test_the_skill_labels_at_most_one_cause_batch_and_one_origin_batch_unless_the_user_asks_for_more(self):
+        self.one_sentence([r'at most one cause batch', r'one origin batch', r'unless the user asks'],
+                          'no sentence of findings SKILL.md limits a run to at most one cause batch and one origin batch unless the user asks for more')
+
+    def test_the_skill_dispatches_anomaly_label_on_the_label_role_and_stores_its_reply_with_raised_label(self):
+        self.one_sentence([r'anomaly:label', r'\blabel role\b', r'raised label', r'\breply\b'],
+                          'no sentence of findings SKILL.md dispatches anomaly:label on the label role and stores its reply with raised label')
+
+    def test_the_skill_names_weak_points_with_the_report_counts_and_changes_no_skill_agent_or_rule_text(self):
+        self.one_sentence([r'weak points', r'\bcounts?\b'], 'no sentence of findings SKILL.md names the weak points with the report counts')
+        self.one_sentence([r'\b(?:no|never|not)\b', r'\bskill\b', r'\bagent\b', r'\brule text\b'],
+                          'no sentence of findings SKILL.md says to change no skill, agent or rule text')
+
+    def test_the_skill_names_every_report_line_shape_it_reads_weak_points_from(self):
+        text = self.text().replace('`', '')
+        for shape in ('cause <key>', 'other share', 'no cause label', 'labels unchecked', 'tickets <cause|origin> <value>', 'subagent seconds <type>'):
+            with self.subTest(shape=shape):
+                self.assertIn(shape, text)
+        self.one_sentence([r'a link, not a proof', r'tokens', r'dollars', r'averages?'],
+                          'no sentence of findings SKILL.md says the tokens and dollars of a tickets line are unit averages, a link, not a proof')
+
+
 if __name__ == '__main__':
     unittest.main()

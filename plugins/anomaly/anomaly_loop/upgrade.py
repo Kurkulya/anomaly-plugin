@@ -22,7 +22,7 @@ from . import hosts, paths, profile
 from .files import RecordError, write_lines
 from .flags import plural
 
-VERSION = '0.9.3'
+VERSION = '0.10.0'
 
 VERSION_TABLE = {
     '0.2.0': 'removed `worklog report`, `conduct status`, the `upstream` command and port, and the `/anomaly:pilot` skill',
@@ -45,6 +45,8 @@ VERSION_TABLE = {
               'medium fix rounds stay warm'),
     '0.9.3': ('every reviewer gets the open held lines as known items, and ticket-level reviewers leave stale doc '
               'files to the finish docs pass'),
+    '0.10.0': ('the new `anomaly finding add` and `anomaly finding list` record fixed findings for later briefs, '
+               'and slice names existing helpers in a `Reuse:` line'),
 }
 
 DASH = '—'

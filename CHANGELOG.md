@@ -11,6 +11,27 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.10.0 — 2026-12-18
+
+Added:
+
+- New `anomaly finding add` and `anomaly finding list` commands. `finding
+  add` appends one fixed review finding (Medium, Low or Nit) to the unit's
+  `findings.md` and refuses a line twice; `finding list --limit <n>` prints
+  at most n lines, Medium first, then the newest. See
+  [ADR-0098](docs/adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md).
+
+Changed:
+
+- Build records each finding fixed at a ticket with `finding add`, and the
+  implementer and test-writer briefs now list up to 15 findings fixed in
+  earlier tickets of the unit, so the same defect is not written again. See
+  [ADR-0098](docs/adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md).
+- Slice adds a `Reuse:` line to a ticket that needs a new helper, constant,
+  query or test setup: it searches the repo for an existing one and names
+  each hit. The tickets-mode plan reviewer raises a Medium for a hit the
+  line does not name.
+
 ## v0.9.3 — 2026-12-18
 
 Changed:

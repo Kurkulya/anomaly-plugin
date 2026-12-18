@@ -3494,6 +3494,7 @@ its name.
 - `scratch`: print the temp path where a skill writes a per-session input file
 - `preflight`: print the fence card: write probes, tool versions and deny rules, saving no file
 - `doctor`: check the install: version, python, home and profile.md keys, saving no file; the sandbox fence card is `preflight`
+- `raised collect`: collect the findings that reviewers raised into home
 
 Errors, including a usage error such as an unknown command or a missing option, print as one
 line starting with `anomaly:` and exit with status 2.

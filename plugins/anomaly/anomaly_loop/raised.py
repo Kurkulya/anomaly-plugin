@@ -2,15 +2,18 @@
 transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
 transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape. `raised label` stores the label rows of a labeller in home,
 or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home.
-`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin)."""
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
+`raised report` prints counts only."""
 import contextlib
 import json
 import os
 import re
+import statistics
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import constants, denied, files, finding, hosts, metrics, paths, privacy, profile, records, ticket
+from . import constants, denied, files, finding, hosts, metrics, paths, privacy, profile, records, ticket, worklog
 from .bench import FINDING, LOOKS_LIKE_FINDING
 from .constants import (METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE,
                         RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE, RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR,
@@ -38,6 +41,9 @@ ALT_PREFIX = 'alt: '
 ALT_NONE = 'none'
 HAND_FILE = 'hand-labels.md'   # in the project's `.anomaly/raised/`
 HAND_SAMPLE_LIMIT = 30
+CHECKED_ROWS = 30   # rows with both a hand and a model label of a kind before the report trusts the model labels
+CHECKED_PERCENT = 80   # share of those rows on which the two labels agree
+LINK_LINE = 'a link, not a proof: tokens and dollars are unit averages'
 HAND_HEADING = re.compile(r'## (\S.*?)[ \t]*')
 HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
@@ -77,6 +83,10 @@ def register(commands, common):
                                help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
                                     'file of the project when home is read-only); prints counts only')
     apply.set_defaults(handler=run_hand_apply)
+    report = actions.add_parser('report', parents=[common],
+                                help='print counts of the stored findings, their labels, their tickets and the '
+                                     'subagent seconds; a hand label beats a model label')
+    report.set_defaults(handler=run_report)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -368,6 +378,13 @@ def pending_row(raw):
     return row
 
 
+def home_has(row, raw, known, same):
+    """True when the label file already holds the pending label `row` (its line `raw`): a model row when `known`, the
+    `(id, kind)` of the model labels of the file, holds its id and kind; a hand row when `same`, the lines of the file,
+    holds its line."""
+    return (row['id'], row['kind']) in known if row['by'] == 'model' else raw in same
+
+
 def move_pending(labels_path, folders):
     """`(moved, invalid, skipped, repeated)` for the pending files of the project folders of `folders`, under the
     `raised.lock` of the caller: each valid line of a pending file is appended to `labels_path` and each invalid line
@@ -393,13 +410,12 @@ def move_pending(labels_path, folders):
                 home_rows = read_label_rows(labels_path)
                 known, same, append, dropped = model_keys(home_rows), {raw for raw, _ in home_rows}, [], 0
                 for raw, row in checked:
-                    key = (row['id'], row['kind']) if row else None
-                    if row and (key in known if row['by'] == 'model' else raw in same):
+                    if row and home_has(row, raw, known, same):
                         dropped += 1
                         continue
                     if row:   # a repeat inside this pending file is dropped too
                         if row['by'] == 'model':
-                            known.add(key)
+                            known.add((row['id'], row['kind']))
                         else:
                             same.add(raw)
                         append.append(raw)
@@ -740,3 +756,131 @@ def run_hand_apply(args, environ):
     if target == pending and stored:
         print(f'pending file: {pending}')
     return 0
+
+
+def report_labels(home):
+    """`{kind: {id: {giver: value}}}` of the valid label rows (pending_row) of home and then of the project's pending
+    file, the first row of an id, kind and giver counting. A pending row that home already holds (home_has) is left
+    out, the rule `raised collect` moves pending rows by."""
+    home_rows = read_label_rows(home / RAISED_LABELS_FILE)
+    waiting = read_label_rows(Path.cwd() / RAISED_PROJECT_DIR / RAISED_PENDING_LABELS_FILE)
+    known, same = model_keys(home_rows), {raw for raw, _ in home_rows}
+    found = {kind: {} for kind in LABEL_VALUES}
+    for raw, is_waiting in [(raw, False) for raw, _ in home_rows] + [(raw, True) for raw, _ in waiting]:
+        row = pending_row(raw)
+        if row and not (is_waiting and home_has(row, raw, known, same)):
+            found[row['kind']].setdefault(row['id'], {}).setdefault(row['by'], row['value'])
+    return found
+
+
+def label_of(givers):
+    """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
+    return givers.get('hand') or givers.get('model') if givers else None
+
+
+def agreement(labels, ids):
+    """`(both, agree)`: of the ids `ids`, how many have a hand and a model label in `labels` (one kind) and how many
+    of those two labels are equal."""
+    both = [givers for one, givers in labels.items() if one in ids and 'hand' in givers and 'model' in givers]
+    return len(both), sum(givers['hand'] == givers['model'] for givers in both)
+
+
+def middle(values, template):
+    """The median of the values that are not None as `template` formats it; `none` when there is no value."""
+    values = [value for value in values if value is not None]
+    return template.format(statistics.median(values)) if values else 'none'
+
+
+def ticket_facts(key, builds):
+    """`(fix rounds, High count, elapsed minutes)` of the ticket `key` (cwd, unit, number): the counts of the
+    `Metrics:` line of its ticket file and the elapsed minutes of its `build` lines; each None when its source has
+    no value (no file, a file that cannot be read, no such count, no build line)."""
+    counts, found = {}, ticket_file(unit_folder(key[0], key[1]), key[2])
+    if found is not None:
+        try:
+            counts = ticket.metric_counts(ticket.parse(ticket.read_text(found)))
+        except (OSError, files.RecordError):
+            pass
+    mine = [row for row in builds.get(key[1], ()) if row.get('ticket') == key[2]]
+    return counts.get('fix_rounds'), counts.get('high'), worklog.elapsed_minutes(mine) if mine else None
+
+
+def ticket_line(kind, value, keys, facts, costs):
+    """The `tickets <kind> <value>` line: the tickets `keys`, and the medians of their `facts` and, over the units
+    that hold them, of their `costs` (weighted tokens and dollars per merged ticket)."""
+    units = {key[1] for key in keys}
+    return ' · '.join([f'tickets {kind} {value}: {len(keys)}',
+                       f'fix rounds {middle([facts[key][0] for key in keys], "{:g}")}',
+                       f'High {middle([facts[key][1] for key in keys], "{:g}")}',
+                       f'minutes {middle([facts[key][2] for key in keys], "{:,.1f}")}',
+                       f'tokens {middle([costs[unit][0] for unit in units if unit in costs], "{:,.0f}")}',
+                       f'dollars {middle([costs[unit][1] for unit in units if unit in costs], "{:,.2f}")}'])
+
+
+def count_lines(name, counts):
+    return [f'{name} {value}: {count}' for value, count in sorted(counts.items(), key=lambda item: (-item[1], str(item[0])))]
+
+
+def run_report(args, environ):
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)) != 'on':
+        print(OFF_LINE)
+        return 0
+    rows = files.load_lines(home / RAISED_FINDINGS_FILE)
+    if not rows:
+        print('raised report: no rows')
+        return 0
+    labels = report_labels(home)
+    ids = {row.get('id') for row in rows}
+    lines = [f'rows: {len(rows)}', *count_lines('lens', Counter(row.get('lens') for row in rows)),
+             *count_lines('severity', Counter(row.get('severity') for row in rows)),
+             *count_lines('round', Counter('1' if row.get('round') == 1 else 'later' for row in rows)),
+             *count_lines('outcome', Counter(row.get('outcome') for row in rows))]
+    by_kind = {kind: [label_of(labels[kind].get(row.get('id'))) for row in rows] for kind in LABEL_VALUES}
+    causes, labelled = Counter(value for value in by_kind['cause'] if value), sum(bool(value) for value in by_kind['cause'])
+    folders, keys, can = session_folders(home), {}, 0
+    lines += count_lines('cause', causes)
+    lines.append(f'other share: {round(100 * causes["other"] / labelled)}%' if labelled else 'other share: none')
+    lines += [f'no cause label: {len(rows) - labelled}', *count_lines('origin', Counter(value for value in by_kind['origin'] if value))]
+    for row in rows:
+        key = row_ticket_key(row, folders)
+        if key and ticket_file(unit_folder(key[0], key[1]), key[2]) is not None:
+            can += 1
+    lines += [f'can get origin: {can}', f'cannot get origin: {len(rows) - can}']
+    for kind in LABEL_VALUES:
+        both, agree = agreement(labels[kind], ids)
+        lines.append(f'agreement {kind}: both {both}, agree {agree}')
+        if both < CHECKED_ROWS or agree * 100 < CHECKED_PERCENT * both:
+            lines.append(f'{kind}: labels unchecked')
+    lines += ticket_lines(home, rows, folders, by_kind)
+    print('\n'.join(lines))
+    return 0
+
+
+def ticket_lines(home, rows, folders, by_kind):
+    """The `tickets` lines of the causes and the origins, the line of the cost link and the `subagent seconds` lines."""
+    measured = {row.get('session_id'): row for row in files.load_lines(home / METRICS_FILE)}
+    units, builds = {}, {}
+    for row in records.load_work_units(home):
+        units.setdefault(row.get('feature'), []).append(row)
+        if row.get('stage') == constants.WORKLOG_BUILD_STAGE:
+            builds.setdefault(row.get('feature'), []).append(row)
+    tickets = {kind: {} for kind in LABEL_VALUES}
+    for index, row in enumerate(rows):
+        key = row_ticket_key(row, folders)
+        for kind in LABEL_VALUES:
+            if key and by_kind[kind][index]:
+                tickets[kind].setdefault(by_kind[kind][index], set()).add(key)
+    facts = {key: ticket_facts(key, builds) for found in tickets.values() for keys in found.values() for key in keys}
+    costs = {}
+    for unit in {key[1] for key in facts}:
+        if unit in units:
+            report = worklog.unit_report(unit, units[unit], measured)
+            costs[unit] = (worklog.weighted_per_merged(report), worklog.dollars_per_merged(report))
+    lines = [ticket_line(kind, value, keys, facts, costs)
+             for kind, values in LABEL_VALUES.items() for value in values for keys in [tickets[kind].get(value)] if keys]
+    if lines:
+        lines.append(LINK_LINE)
+    seconds = metrics.sum_subagent_seconds([measured[session] for session in {row.get('session') for row in rows}
+                                            if session in measured], 'seconds_by_type')
+    return lines + [f'subagent seconds {name}: {value:.0f}' for name, value in sorted(seconds.items())]

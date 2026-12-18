@@ -1192,6 +1192,26 @@ class RaisedCollectTest(Base):
                          [150, 40])
         self.assertEqual(len(re.findall(r'^subagent seconds anomaly:code', out, re.M)), 1)
 
+    def test_the_report_counts_no_label_row_that_breaks_the_rules_of_a_label_row(self):
+        self.batch_ready()
+        self.store_rows(self.raised_row('a'), self.raised_row('b'), self.raised_row('c'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('b', 'cause', 'no-such-cause', 'model'),
+                         self.label_of('c', 'cause', 'layout', 'robot'), 'not json')
+        out = self.report()
+        self.assertEqual((self.figure(out, 'cause layout'), self.figure(out, 'no cause label')), (1, 2))
+
+    def test_a_ticket_with_no_file_no_counts_or_no_build_line_and_a_unit_with_no_work_unit_line_print_none_for_that_value(self):
+        self.batch_ready()
+        self.ticket_file('04', '# 04: work\nStatus: done\nMetrics: started 2026-10-01 09:00\n')
+        self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'))
+        self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('b', 'cause', 'duplicate', 'model'))
+        out = self.report()
+        for cause in ('layout', 'duplicate'):
+            with self.subTest(cause):
+                self.assertEqual(self.figure(out, f'tickets cause {cause}'), 1)
+                self.assertRegex(out, rf'(?m)^tickets cause {cause}: 1 · fix rounds none · High none · minutes none · '
+                                      r'tokens none · dollars none$')
+
 
 if __name__ == '__main__':
     unittest.main()

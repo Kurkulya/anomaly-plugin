@@ -371,15 +371,28 @@ def elapsed_per_merged(report):
     return report.elapsed / report.merged if report.merged else None
 
 
+def weighted_per_merged(report):
+    """The weighted tokens per merged ticket of a UnitReport, or None when it merged no ticket."""
+    return report.weighted / report.merged if report.merged else None
+
+
+def dollars_per_merged(report):
+    """The list-price dollars per merged ticket of a UnitReport, or None when it merged no ticket or none of its
+    sessions has a price."""
+    without = report.unpriced + len(report.unmeasured)   # a session with no metrics row has no price either
+    return None if not report.merged or without and without == len(report.held) else report.dollars / report.merged
+
+
 def cost_line(report):
     """The `cost:` line of a UnitReport."""
     cost = f'cost: weighted tokens {report.weighted:,.0f}'
     if report.merged:
         without = report.unpriced + len(report.unmeasured)   # a session with no metrics row has no price either
-        dollars = 'none' if without and without == len(report.held) else f'{report.dollars / report.merged:,.2f}'
+        priced = dollars_per_merged(report)
+        dollars = 'none' if priced is None else f'{priced:,.2f}'
         if without:
             dollars += f' ({without} of {len(report.held)} sessions without a price)'
-        cost += (f', weighted tokens per merged ticket {report.weighted / report.merged:,.0f}'
+        cost += (f', weighted tokens per merged ticket {weighted_per_merged(report):,.0f}'
                  f', minutes per merged ticket {report.build_minutes / report.merged:,.1f}'
                  f', list-price dollars per merged ticket {dollars}'
                  f', elapsed minutes per merged ticket {elapsed_per_merged(report):,.1f}')

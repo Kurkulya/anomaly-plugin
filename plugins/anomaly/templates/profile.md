@@ -94,7 +94,7 @@ models:
 # prompt_excerpts: on
 # Optional: `off` stops the stage starts from printing the `session name:` line. Core default: on.
 # session_names: off
-# Optional: `on` lets the raised commands keep the text of review findings in the data folder.
+# Optional: `on` lets the raised commands keep the text of review findings in your home folder.
 # Core default: off, no finding text kept.
 # finding_text: on
 ---

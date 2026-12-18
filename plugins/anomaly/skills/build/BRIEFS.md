@@ -28,3 +28,4 @@ Loaded at dispatch of the `implementer` port and of `anomaly:fix` (SKILL.md's Re
 - Before the last commit, re-read every name, comment and docstring your change touched, and make each one true.
 - In the code you add or change, give every query, and every loop over external data, a limit. Map each failure of an external call to an explicit result. Where no AC, `D-n` or `Amended` line states the limit or the result, report it as an open question.
 - Cite no tracker id (`D-n`, `AC-n`, a ticket number) in code or tests; an ADR id is fine.
+- Findings fixed in earlier tickets of this unit; do not repeat them: <the lines of `finding list`>. Fill it from `anomaly finding list <work-unit folder> --limit 15`; leave this line out when the call prints nothing.

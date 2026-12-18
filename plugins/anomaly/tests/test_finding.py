@@ -69,7 +69,7 @@ class FindingAddTest(FindingCase):
     def test_an_option_value_with_a_line_break_is_refused_naming_the_option_and_writes_nothing(self):
         for option in ('ticket', 'lens', 'at', 'problem'):
             with self.subTest(option=option):
-                value = '02\n' if option == 'ticket' else 'one\ntwo'
+                value = '0\n2' if option == 'ticket' else 'one\ntwo'
                 assert_cli_error(self, self.add(**{option: value}), f'--{option}')
                 self.assertFalse(self.findings_file.exists())
 
@@ -111,6 +111,15 @@ class FindingAddTest(FindingCase):
             self.skipTest(f'cannot make a symlink here: {error}')
         assert_cli_error(self, self.add(), 'findings.md')
         self.assertEqual(outside.read_text(encoding='utf-8'), OTHER + '\n')
+
+    def test_a_new_line_starts_on_its_own_line_in_the_line_ending_of_a_file_with_no_final_newline(self):
+        before_other = OTHER.replace('03', '04')
+        for ending, held_text in (('\n', OTHER), ('\r\n', OTHER + '\r\n' + before_other)):
+            with self.subTest(ending=ending):
+                self.findings_file.write_bytes(held_text.encode())
+                code, out, err = self.add()
+                self.assertEqual((code, err), (0, ''), out)
+                self.assertEqual(self.findings_file.read_bytes(), (held_text + ending + LINE + ending).encode())
 
     def test_a_findings_file_with_a_second_hard_link_is_refused_and_left_as_it_was(self):
         write_text(self.findings_file, OTHER + '\n')

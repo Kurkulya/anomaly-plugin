@@ -32,6 +32,7 @@ def register(commands, common):
 
 
 def findings_path(target, command):
+    # require_folder returns the unit's held.md path; its parent is the work-unit folder
     return held.require_folder(target, command).parent / FINDINGS_FILE
 
 
@@ -41,10 +42,7 @@ def run_add(args, environ):
         raise RecordError(f'finding add: --severity {args.severity} is refused; it is {", ".join(SEVERITIES[:-1])} or {SEVERITIES[-1]}')
     fields = {}
     for option in ('ticket', 'lens', 'at', 'problem'):
-        value = getattr(args, option)
-        if records.has_line_break(value):   # require_one_line strips a trailing break, which is still a break
-            raise RecordError(f'finding add: --{option} must be one non-empty line')
-        fields[option] = records.require_one_line(f'finding add: --{option}', value)
+        fields[option] = records.require_one_line(f'finding add: --{option}', getattr(args, option))
     if not re.fullmatch(r'\d{2}', fields['ticket']):
         raise RecordError(f'finding add: --ticket {fields["ticket"]} is refused; it is two digits')
     for option in fields:

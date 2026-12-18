@@ -1003,12 +1003,15 @@ class RaisedCollectTest(Base):
         self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
 
     def test_hand_apply_with_a_writable_home_skips_a_kind_that_waits_as_a_hand_row_in_the_pending_file(self):
-        text = self.hand_sample('idaaa')
-        self.pending_labels(self.label_row('idaaa', 'cause', by='hand'))
-        write_text(self.hand_file(), self.fill(text, 'idaaa', 'race-order', 'slice'))
+        text = self.hand_sample('idaaa', 'idbbb')
+        broken = files.dump({'id': 'idbbb', 'kind': 'cause', 'value': 'no-such-cause', 'by': 'hand'})
+        self.pending_labels(self.label_row('idaaa', 'cause', by='hand'), broken)   # a broken pending row blocks nothing
+        text = self.fill(self.fill(text, 'idaaa', 'race-order', 'slice'), 'idbbb', 'layout', 'test')
+        write_text(self.hand_file(), text)
         code, out, err = self.hand_run('hand-apply')
         self.assertEqual((code, err), (0, ''))
-        self.assertEqual(self.hand_rows(), [('idaaa', 'origin', 'slice', 'hand')])
+        self.assertEqual(self.hand_rows(), [('idaaa', 'origin', 'slice', 'hand'), ('idbbb', 'cause', 'layout', 'hand'),
+                                            ('idbbb', 'origin', 'test', 'hand')])
 
     def test_hand_apply_with_a_writable_home_and_the_pending_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
         text = self.hand_sample('idaaa')

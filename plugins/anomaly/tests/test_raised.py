@@ -10,7 +10,7 @@ from unittest import mock
 from anomaly_loop import constants, files, raised
 from anomaly_loop.constants import TICKET_TIME_FORMAT
 from anomaly_loop.metrics import parse_ts
-from tests.fixtures import SID, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
+from tests.fixtures import SID, assert_cli_error, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback
 
@@ -383,6 +383,216 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.collect_with('--quiet', host='antigravity'), (0, '', ''))
         self.write_profile('finding_text: off')
         self.assertEqual(self.collect_with('--quiet'), (0, '', ''))
+
+    CAUSES = ('docs-stale', 'weak-test', 'unstated-behaviour', 'duplicate', 'untrue-name', 'failure-path',
+              'unvalidated-input', 'untested-branch', 'race-order', 'unbounded-work', 'missing-guard', 'data-safety',
+              'unclear-text', 'layout', 'wrong-result', 'rule-broken', 'other')
+    ORIGINS = ('review', 'spec', 'slice', 'convention', 'test', 'implement')
+
+    def seed(self, *ids):
+        files.write_lines(self.home / 'raised-findings.jsonl', [files.dump({'id': one}) for one in ids])
+
+    def in_project(self):
+        self.repo.mkdir(parents=True, exist_ok=True)
+        before = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, before)
+
+    def label(self, lines, *extra, model='sonnet'):
+        path = self.root / 'labels.txt'
+        path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+        return run_cli('raised', 'label', '--file', str(path), '--model', model, '--home', str(self.home), *extra)
+
+    def stored(self, kind, one, path=None):
+        path = path or self.home / 'finding-labels.jsonl'
+        if not path.exists():
+            return []
+        rows = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        return [row for row in rows if row.get('id') == one and kind in row.values()]
+
+    def bytes_of(self, path):
+        return path.read_bytes() if path.exists() else b''
+
+    def read_only_home(self):
+        before = os.stat(self.home).st_mode
+        os.chmod(self.home, 0o555)
+        self.addCleanup(lambda: self.home.exists() and os.chmod(self.home, before))
+        if os.access(self.home, os.W_OK):
+            self.skipTest('this system lets a read-only folder be written')
+
+    def pending(self):
+        return self.repo / '.anomaly' / 'raised' / 'pending-labels.jsonl'
+
+    def test_label_stores_the_good_lines_as_model_rows_and_counts_every_line_it_skips(self):
+        self.seed('f1', 'f2')
+        code, out, err = self.label([
+            'f1 · cause: weak-test · sure',
+            'f1 · origin: spec · unsure · the brief says so · alt: slice',
+            'f2 · cause: not-a-cause · sure',
+            'f9 · cause: layout · sure',
+            'a line with no shape at all',
+            'f2 · origin: spec · sure · mail bob@example.com · alt: none',
+            'f2 · origin: test · sure · the first half of an evidence',
+            'which goes on in a second line · alt: none',
+            'f2 · origin: brief · sure · evidence · alt: none'])
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual((self.count(out, 'stored'), self.count(out, 'skipped')), (2, 7))
+        text = (self.home / 'finding-labels.jsonl').read_text(encoding='utf-8')
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertNotIn('example.com', text)
+        (cause,), (origin,) = self.stored('cause', 'f1'), self.stored('origin', 'f1')
+        self.assertTrue({'weak-test', 'model', 'sonnet'} <= set(cause.values()), cause)
+        self.assertTrue({'spec', 'model', 'sonnet', 'the brief says so', 'slice'} <= set(origin.values()), origin)
+        self.assertEqual(self.stored('cause', 'f2') + self.stored('origin', 'f2'), [])
+
+    def test_the_lists_hold_the_17_causes_and_the_6_origins_and_nothing_else(self):
+        causes = [f'c{number}' for number in range(len(self.CAUSES))]
+        origins = [f'o{number}' for number in range(len(self.ORIGINS) + 1)]
+        self.seed(*causes, *origins)
+        lines = [f'{one} · cause: {value} · sure' for one, value in zip(causes, self.CAUSES)]
+        lines += [f'{one} · origin: {value} · sure · evidence · alt: none' for one, value in zip(origins, self.ORIGINS)]
+        lines.append(f'{origins[-1]} · origin: brief · sure · evidence · alt: none')
+        code, out, err = self.label(lines)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual((self.count(out, 'stored'), self.count(out, 'skipped')), (len(self.CAUSES) + 6, 1))
+
+    def test_a_second_model_label_is_skipped_and_only_relabel_other_replaces_a_cause_of_other(self):
+        self.seed('f1', 'f2')
+        self.label(['f1 · cause: weak-test · sure', 'f2 · cause: other · unsure'])
+        path = self.home / 'finding-labels.jsonl'
+        before = self.bytes_of(path)
+        out = self.label(['f1 · cause: layout · sure', 'f2 · cause: layout · sure'], model='opus')[1]
+        self.assertEqual((self.count(out, 'stored'), self.count(out, 'skipped')), (0, 2))
+        self.assertEqual(self.bytes_of(path), before)
+        out = self.label(['f1 · cause: layout · sure', 'f2 · cause: layout · sure'], '--relabel-other', model='opus')[1]
+        self.assertEqual((self.count(out, 'stored'), self.count(out, 'skipped')), (1, 1))
+        self.assertEqual([set(row.values()) >= {'weak-test'} for row in self.stored('cause', 'f1')], [True])
+        (replaced,) = self.stored('cause', 'f2')
+        self.assertTrue({'layout', 'opus'} <= set(replaced.values()) and 'other' not in replaced.values(), replaced)
+
+    def test_a_label_row_already_stored_is_never_changed_when_more_rows_are_appended(self):
+        self.seed('f1', 'f2')
+        self.label(['f1 · cause: weak-test · sure'])
+        path = self.home / 'finding-labels.jsonl'
+        first = self.bytes_of(path)
+        self.label(['f2 · cause: layout · sure'])
+        after = self.bytes_of(path)
+        self.assertTrue(after.startswith(first) and after.endswith(b'\n'))
+        self.assertEqual(len(after.splitlines()), 2)
+
+    def test_a_read_only_home_gets_the_rows_in_the_pending_file_which_collect_then_moves_home(self):
+        self.seed('f1', 'f2')
+        self.in_project()
+        self.read_only_home()
+        code, out, err = self.label(['f1 · cause: weak-test · sure', 'f2 · cause: layout · sure'])
+        os.chmod(self.home, 0o755)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual((self.count(out, 'stored'), self.count(out, 'skipped')), (2, 0))
+        self.assertIn(str(self.pending()), out)
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        self.assertEqual(len(self.stored('cause', 'f1', self.pending())), 1)
+        with self.pending().open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write('not a label row\n')
+        self.know_session()
+        out = self.collect()
+        self.assertEqual(self.count(out, 'pending labels moved'), 2)
+        self.assertRegex(out, r'(?i)(invalid|left)\D*1|1\D*(invalid|left)')
+        self.assertEqual(len(self.stored('cause', 'f1')) + len(self.stored('cause', 'f2')), 2)
+        self.assertEqual(self.pending().read_text(encoding='utf-8').splitlines(), ['not a label row'])
+
+    def test_label_with_the_pending_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        self.seed('f1')
+        self.in_project()
+        lock = self.repo / '.anomaly' / 'raised' / 'pending.lock'
+        lock.parent.mkdir(parents=True)
+        lock.write_text('another run', encoding='utf-8')
+        self.read_only_home()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.label(['f1 · cause: weak-test · sure'])
+        os.chmod(self.home, 0o755)
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse(self.pending().exists())
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def test_collect_leaves_a_project_whose_pending_lock_is_held_counts_it_and_goes_on(self):
+        self.seed('f1')
+        self.know_session()
+        self.pending().parent.mkdir(parents=True)
+        row = files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'})
+        files.write_lines(self.pending(), [row])
+        lock = self.pending().with_name('pending.lock')
+        lock.write_text('another run', encoding='utf-8')
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, out, err = self.collect_with()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'rows added')), (0, 1))
+        self.assertRegex(out, r'(?i)(held|locked|skipped)\D*1|1\D*(held|locked|skipped)')
+        self.assertEqual(self.pending().read_text(encoding='utf-8').splitlines(), [row])
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+
+    def test_with_finding_text_off_label_prints_the_off_line_first_and_exits_0_whatever_else_is_wrong(self):
+        self.in_project()
+        self.read_only_home()
+        for line in ('finding_text: off', ''):
+            with self.subTest(line=line):
+                os.chmod(self.home, 0o755)
+                self.write_profile(line)
+                os.chmod(self.home, 0o555)
+                code, out, err = run_cli('raised', 'label', '--file', str(self.root / 'missing.txt'),
+                                         '--model', 'sonnet', '--home', str(self.home))
+                self.assertEqual((code, out.strip(), err), (0, raised.OFF_LINE, ''))
+        os.chmod(self.home, 0o755)
+        self.assertFalse(self.pending().exists())
+
+    def test_label_with_the_home_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
+        self.seed('f1')
+        lock = self.home / 'raised.lock'
+        lock.write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.label(['f1 · cause: weak-test · sure'])
+        assert_cli_error(self, result, str(lock))
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def pending_with(self, *rows):
+        self.pending().parent.mkdir(parents=True)
+        files.write_lines(self.pending(), list(rows))
+        self.know_session()
+
+    def test_collect_drops_a_pending_model_row_whose_id_and_kind_home_already_labels_and_counts_it(self):
+        self.seed('f1')
+        self.label(['f1 · cause: weak-test · sure'])
+        path = self.home / 'finding-labels.jsonl'
+        before = self.bytes_of(path)
+        self.pending_with(files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'opus'}))
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (0, 1))
+        self.assertEqual(self.bytes_of(path), before)
+        self.assertEqual(self.pending().read_text(encoding='utf-8'), '')
+
+    def test_collect_moves_one_of_two_pending_model_rows_of_one_id_and_kind_and_never_repeats_a_hand_row(self):
+        model = {'id': 'f2', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
+        hand = files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'hand'})
+        self.seed('f1', 'f2')
+        files.write_lines(self.home / 'finding-labels.jsonl', [hand])
+        self.pending_with(files.dump(model), files.dump({**model, 'model': 'opus'}), hand)
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (1, 2))
+        self.assertEqual(len(self.stored('cause', 'f2')), 1)
+        self.assertEqual(len(self.stored('cause', 'f1')), 1)
+
+    def test_collect_keeps_and_counts_each_pending_line_that_breaks_a_rule_of_a_label_row(self):
+        good = {'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
+        bad = [{**good, 'value': 'brief'}, {**good, 'by': 'bot'}, {**good, 'extra': 'x'},
+               {**good, 'kind': 'origin', 'value': 'spec', 'evidence': 'mail bob@example.com'}, {**good, 'model': 7}]
+        self.seed('f1')
+        self.pending_with(*[files.dump(row) for row in bad])
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending lines invalid')), (0, 5))
+        self.assertEqual(len(self.pending().read_text(encoding='utf-8').splitlines()), 5)
+        self.assertFalse((self.home / 'finding-labels.jsonl').exists())
 
 
 if __name__ == '__main__':

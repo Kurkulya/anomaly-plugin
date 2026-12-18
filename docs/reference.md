@@ -2723,6 +2723,10 @@ ticket's `Open:` stays `none`
 Build passes the same input to `anomaly:review`; ticket, combined and delta reviewers then leave a
 stale doc file that no `docs` AC names to the finish docs pass, and every reviewer gets the lines of
 `held.md` with no ending as known items.
+After each fix round at a ticket, build runs `finding add` once for each Medium, Low or Nit
+finding the round fixed; the implementer, fixer and test-writer briefs carry the lines of
+`finding list --limit 15` as findings not to repeat, and leave the line out when there are none
+([ADR-0098](adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md)).
 
 ```
 anomaly held add   <work unit folder> --ticket <NN|finish> --severity <Low|Nit|Medium> --lens <lens> --at <path:line> --problem '<problem>' --fix '<fix>' --kind <fix|ask> [--ask '<reason>']
@@ -2732,6 +2736,13 @@ anomaly held close <work unit folder> <n> (--fixed <sha> | --dropped <reason> | 
 `held add` appends one line to the unit's `held.md` and refuses a line twice; `--ask` is needed with `--kind ask` and refused with `fix`, and `Medium` goes only with `ask`; `held close` ends the n-th
 line, and refuses a line that already has an ending, except an old `open:` ending, replaced once. Only these two commands write
 `held.md`; its line shape is in [formats.md](../plugins/anomaly/docs/formats.md) (the `held.md` section).
+
+```
+anomaly finding add  <work unit folder> --ticket <NN> --severity <Medium|Low|Nit> --lens <lens> --at <path:line> --problem '<problem>'
+anomaly finding list <work unit folder> --limit <n>
+```
+
+`finding add` appends one line to the unit's `findings.md` and refuses a line twice; `finding list` prints at most n lines, Medium first, then Low and Nit, newest first in each group, and prints nothing when the file is missing or empty.
 
 ## The review skill
 
@@ -3474,6 +3485,7 @@ its name.
 - `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `held add|close`: the held findings of a work unit (held.md)
+- `finding add|list`: the fixed findings of a work unit (findings.md)
 - `docs scan`: checks of the docs of a repository
 - `pkg-facts`: print the same registry facts for every package, one row each
 - `terms-grep`: grep terms pages for clause words; the output is the evidence for an Absent label
@@ -3734,7 +3746,8 @@ Design decisions and their reasons are recorded as ADRs in `docs/adr/`:
 [0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md) ui-check lists its tools and keeps Bash and Write,
 [0095](adr/0095-a-findings-lever-is-judged-on-real-runs.md) a findings lever is judged on real runs, not on an A/B replay,
 [0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md) the spec gate asks an edge table of each behaviour AC,
-[0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md) under conduct a fixable Low or Nit is fixed at the ticket again.
+[0097](adr/0097-under-conduct-a-fixable-low-or-nit-is-fixed-at-the-ticket-again.md) under conduct a fixable Low or Nit is fixed at the ticket again,
+[0098](adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md) fixed findings are recorded in findings.md for later briefs.
 
 ## The decide skill
 

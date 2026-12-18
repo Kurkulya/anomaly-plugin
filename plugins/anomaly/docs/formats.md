@@ -62,6 +62,12 @@ Written only by `held add` and `held close` (`plugins/anomaly/anomaly_loop/held.
 The finish ends each line with one of ` · fixed <sha>`, ` · dropped: <reason>`, ` · accepted: <reason>` or ` · later: <ticket or owner, date> <what>`.
 `mr body` lists a line that ends `accepted:` or `later:` under Accepted by owner, and a line with no ending or an old `open:` ending under Still open; a line of another shape is listed as `- <line body> (held)`. `mr ready` refuses a unit with an unended line or an old `open:` ending.
 
+## findings.md
+
+Written only by `finding add` (`plugins/anomaly/anomaly_loop/finding.py`), in the unit folder, one line per finding fixed at a ticket, no line twice:
+`- <ticket> · <severity> · <lens> · <path>:<line> — <problem>`; ticket is two digits, severity `Medium`, `Low` or `Nit`. The finish writes no line.
+`finding list --limit <n>` prints at most n lines for a brief: the Medium lines first, then the Low and Nit lines, newest first in each group; a line of another shape is skipped ([ADR-0098](../../../docs/adr/0098-fixed-findings-are-recorded-in-findings-md-for-later-briefs.md)).
+
 ## explore.md
 
 Written by `explore` only when the user says "settled", in the unit folder; its decisions go to `decisions.md`

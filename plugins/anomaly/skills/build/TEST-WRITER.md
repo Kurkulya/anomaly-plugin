@@ -17,3 +17,4 @@ Loaded at dispatch of the `test_writer` port: a separate agent, never the implem
 - Each `Edge:` decision of the ticket that states an outcome has a test of that outcome (an extended test counts); a "not applicable" one gets none.
 - For each test, name in your report the one break of the finished code that would make it fail again. Wait on an event or a state, never on `sleep`.
 - Cite no tracker id (`D-n`, `AC-n`, a ticket number) in code or tests; an ADR id is fine.
+- Findings fixed in earlier tickets of this unit; do not repeat them: <the lines of `finding list`>. Fill it from `anomaly finding list <work-unit folder> --limit 15`; leave this line out when the call prints nothing.

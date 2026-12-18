@@ -385,3 +385,4 @@ SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
+RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`

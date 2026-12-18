@@ -1,8 +1,11 @@
 import json
+import os
 import re
 import shutil
+import time
 import unittest
 from datetime import datetime
+from unittest import mock
 
 from anomaly_loop import files, raised
 from anomaly_loop.constants import TICKET_TIME_FORMAT
@@ -181,6 +184,19 @@ class RaisedCollectTest(Base):
         self.collect()
         self.assertEqual(self.mapping(), [('beta', '02')])
 
+    @unittest.skipUnless(hasattr(time, 'tzset'), 'no tzset on this platform')
+    def test_the_review_window_is_compared_in_local_time_in_a_zone_that_is_not_utc(self):
+        self.addCleanup(time.tzset)
+        zone = mock.patch.dict(os.environ, {'TZ': 'Asia/Tokyo'})
+        zone.start()
+        self.addCleanup(zone.stop)
+        time.tzset()
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.work_units(self.stage_row('alpha', 'review', '09:00', '09:30', '01'),
+                        self.stage_row('beta', 'review', '09:50', '10:00', '02'))
+        self.collect()
+        self.assertEqual(self.mapping(), [('beta', '02')])
+
     def test_a_session_with_one_unit_and_no_window_match_gives_the_unit_and_no_ticket(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
         self.work_units(self.stage_row('alpha', 'review', '08:00', '08:30', '01'),
@@ -221,6 +237,13 @@ class RaisedCollectTest(Base):
         self.reviewer(finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'), prompt=self.ticket_prompt('alpha'))
         self.collect()
         self.assertEqual(self.outcomes(), {('Low', 'src/a.py'): 'unknown'})
+
+    def test_a_rejected_line_of_the_finish_ticket_gives_rejected(self):
+        self.write_unit('alpha', rejected=['- finish · Low · code · src/a.py:3 — n — why: w'])
+        self.know_session()
+        self.reviewer(finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'), prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        self.assertEqual(self.outcomes(), {('Low', 'src/a.py'): 'rejected'})
 
     def test_a_unit_folder_that_is_not_on_disk_gives_unknown(self):
         self.write_unit('alpha', rejected=['- 04 · Low · code · src/a.py:3 — noise — why: not a bug'])

@@ -27,6 +27,12 @@
             "command": "python",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py", "backfill", "--quiet"],
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py", "raised", "collect", "--quiet"],
+            "async": true
           }
         ]
       }

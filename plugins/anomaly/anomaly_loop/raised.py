@@ -1,14 +1,15 @@
 """`raised collect`: one row in `raised-findings.jsonl` (home) for each finding line of each report the reviewer
 transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
 transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape."""
+import contextlib
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import files, finding, hosts, metrics, paths, privacy, profile, ticket
+from . import constants, denied, files, finding, hosts, metrics, paths, privacy, profile, ticket
 from .bench import FINDING, LOOKS_LIKE_FINDING
-from .constants import (METRICS_FILE, RAISED_FINDINGS_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
-                        TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
+from .constants import (METRICS_FILE, RAISED_FINDINGS_FILE, RAISED_LOCK_FILE, RAISED_SCAN_FILE, TICKET_NUMBER_DIGITS,
+                        TICKET_STATUS_DONE, TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
 from .held import FINISH_TICKET, HELD_FILE
 from .held import LINE as HELD_LINE
 
@@ -34,6 +35,7 @@ def register(commands, common):
                                       'prints counts only')
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then {paths.DEFAULT_PROJECTS})')
+    collect.add_argument('--quiet', action='store_true', help='print nothing')
     collect.set_defaults(handler=run_collect)
 
 
@@ -206,18 +208,61 @@ def collect_rows(transcripts, known, units, same):
     return rows, unparsed, refusals
 
 
+def scan_stamps(state_path):
+    """The transcript path -> stamp map of the last run; {} when the state file is missing or cannot be read."""
+    try:
+        state = files.load_lines(state_path)
+    except (OSError, files.RecordError):
+        return {}
+    stamps = state[0].get('transcripts') if state else None
+    return stamps if isinstance(stamps, dict) else {}
+
+
 def run_collect(args, environ):
     home = paths.resolve_home(args.home, environ)
     loaded = profile.load_profile(home)
     if profile.finding_text(loaded) != 'on':
-        print(OFF_LINE)
+        if not args.quiet:
+            print(OFF_LINE)
         return 0
     host_obj = hosts.get_host(paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded)))
     if host_obj.transcript is None:
-        print(f'raised collect: skipped, host {host_obj.name} has no transcript importer')
+        if not args.quiet:
+            print(f'raised collect: skipped, host {host_obj.name} has no transcript importer')
         return 0
-    transcripts, _ = host_obj.transcript.reviewer_reports(paths.resolve_projects(args.projects, environ))
-    out_path = home / RAISED_FINDINGS_FILE
+    out_path, state_path, lock_path = home / RAISED_FINDINGS_FILE, home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
+    with contextlib.ExitStack() as stack:
+        try:   # the calm route covers the home only: the probe and the lock, not the scan
+            denied.require_writable([out_path, state_path, lock_path])
+            held = stack.enter_context(files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
+                                                       constants.METRICS_LOCK_STALE_SECONDS))
+        except OSError as error:
+            if not denied.is_sandbox_denied(error):
+                raise
+            if not args.quiet:
+                print('raised collect: skipped, home is read-only; the session-start hook collects')
+            return 0
+        if held:
+            counts = collect_locked(args, environ, home, host_obj, (out_path, state_path))
+    if not held:
+        if not args.quiet:
+            print(f'raised collect: skipped, another run holds {lock_path}')
+        return 0
+    if not args.quiet:
+        print(f'transcripts read: {counts[0]}')
+        print(f'rows added: {counts[1]}')
+        print(f'lines unparsed: {counts[2]}')
+        print(f'lines refused: {counts[3]}')
+        print('pending labels moved: 0')
+    return 0
+
+
+def collect_locked(args, environ, home, host_obj, state_files):
+    """Read the changed transcripts, add the new rows and keep the scan state, all under the lock of the caller;
+    returns `(transcripts read, rows added, lines unparsed, lines refused)`."""
+    out_path, state_path = state_files
+    stamps = scan_stamps(state_path)
+    transcripts, _ = host_obj.transcript.reviewer_reports(paths.resolve_projects(args.projects, environ), stamps)
     stored = files.load_lines(out_path)
     units = {}
     try:
@@ -233,9 +278,7 @@ def run_collect(args, environ):
         files.write_lines(out_path, [files.dump(row) for row in stored + rows])
     elif rows:
         files.append_lines(out_path, rows)
-    print(f'transcripts read: {len(transcripts)}')
-    print(f'rows added: {len(rows)}')
-    print(f'lines unparsed: {unparsed}')
-    print(f'lines refused: {refusals}')
-    print('pending labels moved: 0')
-    return 0
+    if transcripts:
+        stamps.update({transcript['transcript']: transcript['stamp'] for transcript in transcripts})
+        files.write_lines(state_path, [files.dump({'transcripts': stamps})])
+    return len(transcripts), len(rows), unparsed, refusals

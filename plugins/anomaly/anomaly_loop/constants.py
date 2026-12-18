@@ -386,3 +386,5 @@ SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<u
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
 RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`
+RAISED_SCAN_FILE = 'raised-scan.json'   # in home: the stamps of the transcripts the last `raised collect` read
+RAISED_LOCK_FILE = 'raised.lock'   # in home: held by a `raised collect` run from reading the stored rows to the end of its writes (ADR-0026)

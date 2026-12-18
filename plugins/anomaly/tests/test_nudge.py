@@ -962,7 +962,7 @@ class HookFileTest(unittest.TestCase):
         self.config = json.loads(HOOKS_FILE.read_text(encoding='utf-8'))
 
     def test_a_nudge_only_group_runs_on_clear_and_compact_too_while_measure_and_backfill_stay_on_startup_and_resume(self):
-        """AC-1 (adhoc), AC-20, AC-11, D-7: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure and backfill stay async on startup|resume; PreToolUse guards subagent Bash."""
+        """AC-1 (adhoc), AC-20, AC-11, D-7: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure, backfill and raised collect stay async on startup|resume; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart', 'UserPromptSubmit'])
         self.assertIn('measure', self.config['description'])

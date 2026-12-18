@@ -255,6 +255,7 @@ class RaisedCollectTest(Base):
     def inferred(self, status='done', findings=('- 04 · Medium · code · src/x.py:1 — a fixed one',), rejected=None):
         shutil.rmtree(self.repo, ignore_errors=True)
         (self.home / 'raised-findings.jsonl').unlink(missing_ok=True)
+        (self.home / 'raised-scan.json').unlink(missing_ok=True)
         self.write_unit('alpha', **{name: body for name, body in (('findings', findings), ('rejected', rejected))
                                     if body is not None})
         write_text(self.repo / '.anomaly' / 'alpha' / 'tickets' / '04-work.md', f'# 04: Work\nStatus: {status}\n')
@@ -311,21 +312,19 @@ class RaisedCollectTest(Base):
 
     def test_a_rerun_reads_no_unchanged_transcript_and_a_changed_one_is_read_again_without_a_double_row(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.reviewer(finding('High', 'src/c.py', 5, 'it leaks', 'close it'), name='agent-r2')
         first = self.collect()
-        self.assertEqual((self.count(first, 'transcripts read'), self.count(first, 'rows added')), (1, 1))
-        findings = self.home / 'raised-findings.jsonl'
-        findings.unlink()
+        self.assertEqual((self.count(first, 'transcripts read'), self.count(first, 'rows added')), (2, 2))
         second = self.collect()
         self.assertEqual((self.count(second, 'transcripts read'), self.count(second, 'rows added')), (0, 0))
-        self.assertFalse(findings.exists())
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
                       finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo'))
         third = self.collect()
-        self.assertEqual((self.count(third, 'transcripts read'), self.count(third, 'rows added')), (1, 2))
-        self.assertEqual(sorted(row['path'] for row in self.rows()), ['src/a.py', 'src/b.py'])
+        self.assertEqual((self.count(third, 'transcripts read'), self.count(third, 'rows added')), (1, 1))
+        self.assertEqual(sorted(row['path'] for row in self.rows()), ['src/a.py', 'src/b.py', 'src/c.py'])
         fourth = self.collect()
         self.assertEqual((self.count(fourth, 'transcripts read'), self.count(fourth, 'rows added')), (0, 0))
-        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(len(self.rows()), 3)
 
     def test_the_lock_is_held_from_reading_the_stored_rows_to_the_end_of_the_write(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
@@ -335,7 +334,7 @@ class RaisedCollectTest(Base):
 
         def watch(real):
             def call(path, *args, **kwargs):
-                if os.path.basename(path) == 'raised-findings.jsonl':
+                if os.path.basename(path) in ('raised-findings.jsonl', 'raised-scan.json'):
                     seen.append(lock.exists())
                 return real(path, *args, **kwargs)
             return call

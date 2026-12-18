@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime
 from unittest import mock
 
-from anomaly_loop import files, raised
+from anomaly_loop import constants, files, raised
 from anomaly_loop.constants import TICKET_TIME_FORMAT
 from anomaly_loop.metrics import parse_ts
 from tests.fixtures import SID, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
@@ -255,6 +255,7 @@ class RaisedCollectTest(Base):
     def inferred(self, status='done', findings=('- 04 · Medium · code · src/x.py:1 — a fixed one',), rejected=None):
         shutil.rmtree(self.repo, ignore_errors=True)
         (self.home / 'raised-findings.jsonl').unlink(missing_ok=True)
+        (self.home / 'raised-scan.json').unlink(missing_ok=True)
         self.write_unit('alpha', **{name: body for name, body in (('findings', findings), ('rejected', rejected))
                                     if body is not None})
         write_text(self.repo / '.anomaly' / 'alpha' / 'tickets' / '04-work.md', f'# 04: Work\nStatus: {status}\n')
@@ -304,6 +305,84 @@ class RaisedCollectTest(Base):
         after = self.rows()
         self.assertEqual([row['outcome'] for row in after], ['fixed', 'rejected'])
         self.assertEqual([{**row, 'outcome': ''} for row in after], [{**row, 'outcome': ''} for row in before])
+
+    def collect_with(self, *extra, host='claude'):
+        return run_cli('raised', 'collect', '--host', host, '--home', str(self.home),
+                       '--projects', str(self.projects), *extra)
+
+    def test_a_rerun_reads_no_unchanged_transcript_and_a_changed_one_is_read_again_without_a_double_row(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.reviewer(finding('High', 'src/c.py', 5, 'it leaks', 'close it'), name='agent-r2')
+        first = self.collect()
+        self.assertEqual((self.count(first, 'transcripts read'), self.count(first, 'rows added')), (2, 2))
+        second = self.collect()
+        self.assertEqual((self.count(second, 'transcripts read'), self.count(second, 'rows added')), (0, 0))
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
+                      finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo'))
+        third = self.collect()
+        self.assertEqual((self.count(third, 'transcripts read'), self.count(third, 'rows added')), (1, 1))
+        self.assertEqual(sorted(row['path'] for row in self.rows()), ['src/a.py', 'src/b.py', 'src/c.py'])
+        fourth = self.collect()
+        self.assertEqual((self.count(fourth, 'transcripts read'), self.count(fourth, 'rows added')), (0, 0))
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_the_lock_is_held_from_reading_the_stored_rows_to_the_end_of_the_write(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        lock = self.home / 'raised.lock'
+        seen = []
+        load, write, append = files.load_lines, files.write_lines, files.append_lines
+
+        def watch(real):
+            def call(path, *args, **kwargs):
+                if os.path.basename(path) in ('raised-findings.jsonl', 'raised-scan.json'):
+                    seen.append(lock.exists())
+                return real(path, *args, **kwargs)
+            return call
+
+        with mock.patch.object(files, 'load_lines', watch(load)), mock.patch.object(files, 'write_lines', watch(write)), \
+                mock.patch.object(files, 'append_lines', watch(append)):
+            self.collect()
+        self.assertGreaterEqual(len(seen), 2)
+        self.assertTrue(all(seen), seen)
+        self.assertFalse(lock.exists())
+
+    def test_a_run_that_finds_the_lock_held_skips_with_one_line_exits_0_and_writes_nothing(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        lock = self.home / 'raised.lock'
+        lock.write_text('another run', encoding='utf-8')
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            code, out, err = self.collect_with()
+            quiet = self.collect_with('--quiet')
+        self.assertEqual((code, out.splitlines(), err), (0, [f'raised collect: skipped, another run holds {lock}'], ''))
+        self.assertEqual(quiet, (0, '', ''))
+        self.assertFalse((self.home / 'raised-findings.jsonl').exists())
+        self.assertFalse((self.home / 'raised-scan.json').exists())
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+
+    def test_a_read_only_home_skips_with_one_line_exits_0_and_writes_nothing(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        before = sorted(p.name for p in self.home.iterdir())
+        os.chmod(self.home, 0o555)
+        try:
+            if os.access(self.home, os.W_OK):
+                self.skipTest('this system lets a read-only folder be written')
+            code, out, err = self.collect_with()
+            quiet = self.collect_with('--quiet')
+            after = sorted(p.name for p in self.home.iterdir())
+        finally:
+            os.chmod(self.home, 0o755)
+        skip = 'raised collect: skipped, home is read-only; the session-start hook collects'
+        self.assertEqual((code, out.splitlines(), err), (0, [skip], ''))
+        self.assertEqual(quiet, (0, '', ''))
+        self.assertEqual(after, before)
+
+    def test_quiet_prints_no_line_at_all_whatever_the_run_does(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.assertEqual(self.collect_with('--quiet'), (0, '', ''))
+        self.assertEqual(len(self.rows()), 1)
+        self.assertEqual(self.collect_with('--quiet', host='antigravity'), (0, '', ''))
+        self.write_profile('finding_text: off')
+        self.assertEqual(self.collect_with('--quiet'), (0, '', ''))
 
 
 if __name__ == '__main__':

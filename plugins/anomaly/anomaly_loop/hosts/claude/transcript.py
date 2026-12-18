@@ -613,13 +613,15 @@ def first_user_text(path):
     return None
 
 
-def reviewer_reports(root):
+def reviewer_reports(root, stamps=None):
     """Walk the subagent transcripts under `root` and return `(rows, skipped)`. A row is one transcript of a
     core reviewer agent (REVIEWER_AGENTS): `session_id`, `agent_id`, `agent_type`, `started` (its first
-    timestamp), `project_dir`, `reports` (see `report_texts`) and `parent_prompt` (the first user text of the
+    timestamp), `project_dir`, `reports` (see `report_texts`), `parent_prompt` (the first user text of the
     parent agent's transcript when its `.meta.json` names a `parentAgentId` whose transcript is readable,
-    else None). `skipped` counts the transcripts with no readable `.meta.json` object and those whose file
-    cannot be read."""
+    else None), `transcript` (its path as text) and `stamp` (its `file_stamp`). A transcript whose path is in
+    `stamps` with the same stamp is not read and has no row. `skipped` counts the transcripts with no
+    readable `.meta.json` object and those whose file cannot be read."""
+    stamps = stamps or {}
     rows, skipped = [], 0
     for project in sorted(p for p in root.iterdir() if p.is_dir()):
         for session in sorted(p for p in project.iterdir() if p.is_dir()):
@@ -631,6 +633,9 @@ def reviewer_reports(root):
                 if meta.get('agentType') not in REVIEWER_AGENTS:
                     continue
                 try:
+                    stamp = file_stamp(path)
+                    if stamps.get(str(path)) == stamp:
+                        continue
                     reports, started = report_texts(path)
                 except OSError:
                     skipped += 1
@@ -644,7 +649,7 @@ def reviewer_reports(root):
                         parent_prompt = None
                 rows.append({'session_id': session.name, 'agent_id': path.stem, 'agent_type': meta['agentType'],
                              'started': started, 'project_dir': project.name, 'reports': reports,
-                             'parent_prompt': parent_prompt})
+                             'parent_prompt': parent_prompt, 'transcript': str(path), 'stamp': stamp})
     return rows, skipped
 
 
@@ -681,6 +686,7 @@ class ClaudeTranscriptImporter:
         """Return `(row, prompts)` for one Claude transcript session."""
         return summarize_session(session_id, project_dir, main, subs, ticket_key, prompt_excerpts)
 
-    def reviewer_reports(self, root: Path) -> tuple[list[dict[str, Any]], int]:
-        """Return `(rows, skipped)`: every report of each core reviewer transcript under `root`."""
-        return reviewer_reports(root)
+    def reviewer_reports(self, root: Path,
+                         stamps: dict[str, list[int]] | None = None) -> tuple[list[dict[str, Any]], int]:
+        """Return `(rows, skipped)`: every report of each core reviewer transcript under `root` whose stamp is not in `stamps`."""
+        return reviewer_reports(root, stamps)

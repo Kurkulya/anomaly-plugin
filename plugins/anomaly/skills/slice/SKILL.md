@@ -47,6 +47,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - Add `Gate:` when a date or an outside step blocks the ticket.
 - A ticket that changes a rule gets `Restates:`, listing the files that repeat it, found by grepping for each wording of the rule (its key terms, synonyms, and id) in skills, agents, docs, and the README.
 - `Touches:` is complete: for each path, symbol, command name and literal value the ticket changes, grep the tests, fixtures and callers, and list every file the change must edit; leave out a hit that needs no edit.
+- A ticket that needs a new helper, constant, query or test setup gets `Reuse:`: grep the repo for an existing one and name each as `<path> (<symbol>)`. With no hit, write no line.
 - Write `Size: ~<n> lines` on each ticket, with ` — <reason>` when it stays outside the band, a spike ticket included.
 - Set `Model:` to `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns in `seams.md` or in the seam row → ticket table of step 3; else `implement`.
 - `Out of scope:` names the sibling ticket that owns the next thing.

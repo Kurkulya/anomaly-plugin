@@ -1,6 +1,8 @@
 import os
 import sys
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from anomaly_loop import hosts
 from tests.fixtures import SID, assistant, ts, user
@@ -92,6 +94,22 @@ class ReviewerReportsTest(Base):
         rows, skipped = self.reports()
         self.assertEqual(rows, [])
         self.assertEqual(skipped, 1)
+
+    def test_a_project_folder_that_cannot_be_listed_is_counted_and_the_others_are_still_read(self):
+        self.session([user(ts(0), 'start')])
+        self.subagent('agent-r1', [handback(ts(1), 'm1', 'c1', 'report')], {'agentType': 'anomaly:code'})
+        bad = self.projects / 'unreadable'
+        bad.mkdir()
+        real = Path.iterdir
+
+        def listing(folder):
+            if folder == bad:
+                raise PermissionError('denied')
+            return real(folder)
+
+        with mock.patch.object(Path, 'iterdir', listing):
+            rows, skipped = self.reports()
+        self.assertEqual(([r['reports'] for r in rows], skipped), ([['report']], 1))
 
     def test_missing_parent_transcript_gives_no_parent_prompt(self):
         self.session([user(ts(0), 'start')])

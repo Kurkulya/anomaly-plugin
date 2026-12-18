@@ -572,6 +572,17 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.bytes_of(path), before)
         self.assertEqual(self.pending().read_text(encoding='utf-8'), '')
 
+    def test_collect_moves_one_of_two_pending_model_rows_of_one_id_and_kind_and_never_repeats_a_hand_row(self):
+        model = {'id': 'f2', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
+        hand = files.dump({'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'hand'})
+        self.seed('f1', 'f2')
+        files.write_lines(self.home / 'finding-labels.jsonl', [hand])
+        self.pending_with(files.dump(model), files.dump({**model, 'model': 'opus'}), hand)
+        out = self.collect()
+        self.assertEqual((self.count(out, 'pending labels moved'), self.count(out, 'pending labels repeated')), (1, 2))
+        self.assertEqual(len(self.stored('cause', 'f2')), 1)
+        self.assertEqual(len(self.stored('cause', 'f1')), 1)
+
     def test_collect_keeps_and_counts_each_pending_line_that_breaks_a_rule_of_a_label_row(self):
         good = {'id': 'f1', 'kind': 'cause', 'value': 'layout', 'by': 'model', 'model': 'sonnet'}
         bad = [{**good, 'value': 'brief'}, {**good, 'by': 'bot'}, {**good, 'extra': 'x'},

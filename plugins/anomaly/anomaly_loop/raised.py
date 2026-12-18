@@ -348,17 +348,19 @@ def move_pending(labels_path, folders):
                 files.check_single_link(pending, 'raised collect')
                 lines = files.read_input(pending, keep_bom=True).split('\n')
                 checked = [(raw, pending_row(raw)) for raw in lines if raw]
-                good = [raw for raw, row in checked if row]
                 left = [raw for raw, row in checked if not row]
-                known, append, dropped = model_keys(read_label_rows(labels_path)), [], 0
+                home_rows = read_label_rows(labels_path)
+                known, same, append, dropped = model_keys(home_rows), {raw for raw, _ in home_rows}, [], 0
                 for raw, row in checked:
                     key = (row['id'], row['kind']) if row else None
-                    if row and row['by'] == 'model' and key in known:
+                    if row and (key in known if row['by'] == 'model' else raw in same):
                         dropped += 1
                         continue
-                    if row:
+                    if row:   # a repeat inside this pending file is dropped too
                         if row['by'] == 'model':
-                            known.add(key)   # a second model row of the same pending file is dropped too
+                            known.add(key)
+                        else:
+                            same.add(raw)
                         append.append(raw)
                 if append:
                     files.append_single_link(labels_path, ''.join(raw + '\n' for raw in append), 'raised collect')

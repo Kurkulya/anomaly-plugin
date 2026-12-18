@@ -3566,6 +3566,38 @@ class RuleSentencePinsTest(unittest.TestCase):
                  [r'--lower', r'stored again', r'again, lower', r'judged wrong', r'\bonly\b'],
                  'no review sentence passes --lower only after the counts were stored again, lower, for a finding judged wrong')
 
+    def test_build_records_each_fixed_medium_low_or_nit_finding_with_finding_add_after_a_fix_round_and_the_finish_writes_none(self):
+        """unit-lessons, ADR-0098: the Review step writes `findings.md`; a repeat is skipped, any other refusal asks."""
+        lines = self.cli_lines('skills/build/SKILL.md', 'finding add')
+        self.assertEqual(len(lines), 1, lines)
+        for flag in ('<work-unit folder>', '--ticket', '--severity', '--lens', '--at', '--problem'):
+            self.assertIn(flag, lines[0], f'the finding add CLI line lacks {flag}')
+        sentences = self.sentences('skills/build/SKILL.md')
+        self.one(sentences, [r'after each fix round', r'delta round\'s fix included', r'finding add', r'once for each Medium, Low or Nit finding'],
+                 'no build sentence runs finding add once for each Medium, Low or Nit finding after each fix round, a delta round\'s fix included')
+        self.one(sentences, [r'finding add', r'skip a line it refuses as already in findings\.md', r'any other refusal stop and ask the user',
+                             r'stop: question in a runner'],
+                 'no build sentence skips an already-recorded line and stops with a question on any other refusal')
+        self.assertEqual(self.cli_lines('skills/conduct/FINISH.md', 'finding add'), [], 'FINISH.md has a finding add call')
+        self.assertFalse([s for s in self.sentences('skills/conduct/FINISH.md') if 'finding add' in s], 'a FINISH.md sentence names finding add')
+
+    def earlier_findings_block(self, part):
+        """The index and the sentences of `part`, to find the brief bullet that carries the findings fixed in earlier tickets."""
+        sentences = self.sentences(part)
+        self.one(sentences, [r'Findings fixed in earlier tickets of this unit; do not repeat them: <the lines of finding list>',
+                             r'anomaly finding list <work-unit folder> --limit 15', r'leave this line out when the call prints nothing'],
+                 f'no sentence of {part} carries the earlier fixed findings line, its finding list call and the leave-out rule')
+        return sentences
+
+    def test_the_implementer_and_fixer_brief_carries_the_lines_of_finding_list_and_leaves_the_line_out_when_the_call_prints_nothing(self):
+        self.earlier_findings_block('skills/build/BRIEFS.md')
+
+    def test_the_test_writer_brief_carries_the_findings_line_below_its_extend_an_existing_test_bullet(self):
+        sentences = self.earlier_findings_block('skills/build/TEST-WRITER.md')
+        extend = next(i for i, s in enumerate(sentences) if s.startswith('Extend an existing test'))
+        carried = next(i for i, s in enumerate(sentences) if s.startswith('Findings fixed in earlier tickets of this unit'))
+        self.assertGreater(carried, extend, 'the findings line is not below the Extend an existing test bullet')
+
 
 class ReadmeMeasureReadsEveryProjectTest(unittest.TestCase):
     """Prompt-excerpts ticket, AC-21, D-8: the README rules, each by key tokens inside one rule sentence."""

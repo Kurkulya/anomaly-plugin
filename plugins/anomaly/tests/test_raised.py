@@ -1,9 +1,10 @@
 import json
 import re
+import shutil
 import unittest
 
-from anomaly_loop import raised
-from tests.fixtures import SID, run_cli, ts, user
+from anomaly_loop import files, raised
+from tests.fixtures import SID, metrics_row, run_cli, ts, user, write_metrics_rows, write_text
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback
 
@@ -19,17 +20,46 @@ class RaisedCollectTest(Base):
     def setUp(self):
         super().setUp()
         self.home = self.root / 'home'
+        self.repo = self.root / 'repo'
         self.write_profile('finding_text: on')
 
     def write_profile(self, line):
         self.home.mkdir(exist_ok=True)
         (self.home / 'profile.md').write_text(f'---\n{line}\n---\n', encoding='utf-8', newline='\n')
 
-    def reviewer(self, *reports, name='agent-r1'):
+    def reviewer(self, *reports, name='agent-r1', prompt=None, minute=1):
         self.session([user(ts(0), 'start')])
-        calls = [handback(ts(1, number), f'm{number}', f'call-{number}', report)
+        calls = [handback(ts(minute, number), f'm{number}', f'call-{number}', report)
                  for number, report in enumerate(reports)]
-        self.subagent(name, calls, {'agentType': 'anomaly:code'})
+        meta = {'agentType': 'anomaly:code'}
+        if prompt is not None:
+            runner = f'run-{name}'
+            self.subagent(f'agent-{runner}', [user(ts(0, 30), prompt)], {'agentType': 'general-purpose'})
+            meta['parentAgentId'] = runner
+        self.subagent(name, calls, meta)
+
+    def ticket_prompt(self, unit, number='04'):
+        return f'Ticket: {self.repo}/.anomaly/{unit}/tickets/{number}-work.md'
+
+    def write_unit(self, unit, **lines):
+        for name, body in lines.items():
+            write_text(self.repo / '.anomaly' / unit / f'{name}.md', '\n'.join(body) + '\n')
+
+    def know_session(self, cwd=None):
+        write_metrics_rows(self.home, [metrics_row(SID, '2026-10-01', cwd=str(cwd or self.repo))])
+
+    def work_units(self, *rows):
+        files.write_lines(self.home / 'work-units.jsonl', [files.dump(row) for row in rows])
+
+    def stage_row(self, feature, stage, started, ended, ticket='', session=SID):
+        return {'feature': feature, 'stage': stage, 'session': session, 'ticket': ticket,
+                'started': f'2026-10-01 {started}', 'ended': f'2026-10-01 {ended}'}
+
+    def mapping(self):
+        return [(row['unit'], row['ticket']) for row in self.rows()]
+
+    def outcomes(self):
+        return {(row['severity'], row['path']): row['outcome'] for row in self.rows()}
 
     def collect(self, host='claude'):
         code, out, err = run_cli('raised', 'collect', '--host', host, '--home', str(self.home),
@@ -70,8 +100,9 @@ class RaisedCollectTest(Base):
         self.assertNotIn('it breaks', out)
 
     def test_a_second_collect_of_the_same_transcript_gives_the_same_ids_and_adds_no_row(self):
-        same = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
-        self.reviewer('\n'.join([same, same]), same)
+        self.reviewer('\n'.join([finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
+                                 finding('High', 'src/a.py', 4, 'it breaks', 'repair it')]),
+                      finding('High', 'src/a.py', 5, 'it breaks', 'repair it'))
         self.collect()
         first = [row['id'] for row in self.rows()]
         self.assertEqual(len(set(first)), 3)
@@ -103,6 +134,132 @@ class RaisedCollectTest(Base):
                     out = self.collect(host=host)
                     self.assertEqual(out.strip(), raised.OFF_LINE)
                     self.assertFalse((self.home / 'raised-findings.jsonl').exists())
+
+    def test_the_same_unit_lens_place_and_problem_give_one_row_and_a_second_unit_keeps_its_own(self):
+        first = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
+        other = finding('High', 'src/a.py', 3, 'it also leaks', 'repair it')
+        for unit, name in (('alpha', 'agent-ra'), ('beta', 'agent-rb')):
+            self.reviewer('\n'.join([first, first, other]), first, name=name, prompt=self.ticket_prompt(unit))
+        self.collect()
+        self.assertEqual([(row['unit'], row['problem'], row['round']) for row in self.rows()],
+                         [('alpha', 'it breaks', 1), ('alpha', 'it also leaks', 1),
+                          ('beta', 'it breaks', 1), ('beta', 'it also leaks', 1)])
+
+    def test_a_runner_prompt_with_a_ticket_path_gives_the_unit_and_ticket_before_any_other_rule(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'), prompt=self.ticket_prompt('alpha', '04'))
+        self.work_units(self.stage_row('beta', 'review', '09:00', '10:30', '02'))
+        self.collect()
+        self.assertEqual(self.mapping(), [('alpha', '04')])
+
+    def test_a_review_row_of_the_session_whose_window_holds_the_reviewer_start_gives_unit_and_ticket(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.work_units(self.stage_row('alpha', 'review', '09:00', '09:30', '01'),
+                        self.stage_row('beta', 'review', '09:50', '10:00', '02'),
+                        self.stage_row('gamma', 'build', '09:55', '10:10', '03'),
+                        self.stage_row('delta', 'review', '10:00', '10:05', '05', session='other'))
+        self.collect()
+        self.assertEqual(self.mapping(), [('beta', '02')])
+
+    def test_a_session_with_one_unit_and_no_window_match_gives_the_unit_and_no_ticket(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.work_units(self.stage_row('alpha', 'review', '08:00', '08:30', '01'),
+                        self.stage_row('alpha', 'build', '08:30', '08:50', '02'),
+                        self.stage_row('zeta', 'review', '10:00', '10:05', '05', session='other'))
+        self.collect()
+        self.assertEqual(self.mapping(), [('alpha', '')])
+
+    def test_a_session_that_no_rule_maps_still_gets_its_row_with_unit_and_ticket_empty(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.work_units(self.stage_row('alpha', 'review', '08:00', '09:50', '01'),
+                        self.stage_row('beta', 'review', '08:00', '09:57', '02'))
+        out = self.collect()
+        self.assertEqual(self.mapping(), [('', '')])
+        self.assertEqual(self.count(out, 'rows added'), 1)
+
+    def test_outcome_comes_from_the_rejected_findings_and_held_lines_by_lens_severity_and_place(self):
+        self.write_unit('alpha',
+                        rejected=['- 04 · Low · code · src/a.py:3 — noise words — why: not a bug'],
+                        findings=['- 04 · Medium · code · src/b.py:4 — reworded problem',
+                                  '- 04 · Low · code · src/e.py:7 — other severity',
+                                  '- 04 · Low · security · src/f.py:8 — other lens'],
+                        held=['- 04 · High · code · fix · src/c.py:5 — other words — fix: do it'])
+        self.know_session()
+        self.reviewer('\n'.join([finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'),
+                                 finding('Medium', 'src/b.py', 4, 'it breaks', 'repair it'),
+                                 finding('High', 'src/c.py', 5, 'it leaks', 'plug it'),
+                                 finding('Low', 'src/d.py', 6, 'no line for it', 'x'),
+                                 finding('Nit', 'src/e.py', 7, 'severity differs', 'x'),
+                                 finding('Low', 'src/f.py', 8, 'lens differs', 'x')]),
+                      prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        self.assertEqual([row['outcome'] for row in self.rows()],
+                         ['rejected', 'fixed', 'held', 'unknown', 'unknown', 'unknown'])
+
+    def test_a_session_with_no_metrics_row_gets_unknown_even_when_its_unit_folder_holds_a_line(self):
+        self.write_unit('alpha', rejected=['- 04 · Low · code · src/a.py:3 — noise — why: not a bug'])
+        self.reviewer(finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'), prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        self.assertEqual(self.outcomes(), {('Low', 'src/a.py'): 'unknown'})
+
+    def test_a_unit_folder_that_is_not_on_disk_gives_unknown(self):
+        self.write_unit('alpha', rejected=['- 04 · Low · code · src/a.py:3 — noise — why: not a bug'])
+        self.know_session(cwd=self.root / 'elsewhere')
+        self.reviewer(finding('Low', 'src/a.py', 3, 'it is noisy', 'drop it'), prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        self.assertEqual(self.outcomes(), {('Low', 'src/a.py'): 'unknown'})
+
+    def inferred(self, status='done', findings=('- 04 · Medium · code · src/x.py:1 — a fixed one',), rejected=None):
+        shutil.rmtree(self.repo, ignore_errors=True)
+        (self.home / 'raised-findings.jsonl').unlink(missing_ok=True)
+        self.write_unit('alpha', **{name: body for name, body in (('findings', findings), ('rejected', rejected))
+                                    if body is not None})
+        write_text(self.repo / '.anomaly' / 'alpha' / 'tickets' / '04-work.md', f'# 04: Work\nStatus: {status}\n')
+        self.know_session()
+        self.reviewer('\n'.join(finding(severity, f'src/{severity}.py', 1, 'a problem', 'x')
+                                for severity in ('Blocker', 'High', 'Medium', 'Low', 'Nit')),
+                      prompt=self.ticket_prompt('alpha'))
+        self.collect()
+        return {row['severity']: row['outcome'] for row in self.rows()}
+
+    def test_an_unmatched_medium_low_or_nit_of_a_done_ticket_with_a_findings_line_is_rejected(self):
+        self.assertEqual(self.inferred(), {'Blocker': 'unknown', 'High': 'unknown', 'Medium': 'rejected',
+                                           'Low': 'rejected', 'Nit': 'rejected'})
+
+    def test_no_rejected_is_inferred_without_a_done_ticket_a_findings_line_of_it_or_with_a_rejected_file(self):
+        unknown = dict.fromkeys(('Blocker', 'High', 'Medium', 'Low', 'Nit'), 'unknown')
+        cases = {'ticket not done': dict(status='in-progress'),
+                 'no findings.md': dict(findings=None),
+                 'no findings line of the ticket': dict(findings=('- 03 · Medium · code · src/x.py:1 — other',)),
+                 'a rejected.md exists': dict(rejected=('- 04 · Low · code · src/y.py:2 — n — why: w',))}
+        for label, case in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.inferred(**case), unknown)
+
+    def test_a_later_collect_raises_unknown_once_and_a_gone_unit_folder_keeps_the_outcome(self):
+        self.know_session()
+        self.reviewer('\n'.join([finding('Medium', 'src/a.py', 1, 'one', 'x'), finding('Low', 'src/b.py', 2, 'two', 'x')]),
+                      prompt=self.ticket_prompt('alpha'))
+        self.write_unit('alpha', notes=['nothing yet'])
+        self.collect()
+        before = self.rows()
+        self.assertEqual([row['outcome'] for row in before], ['unknown', 'unknown'])
+        self.write_unit('alpha', findings=['- 04 · Medium · code · src/a.py:1 — done'])
+        out = self.collect()
+        self.assertEqual(self.count(out, 'rows added'), 0)
+        self.assertEqual([row['outcome'] for row in self.rows()], ['fixed', 'unknown'])
+        self.write_unit('alpha', rejected=['- 04 · Medium · code · src/a.py:1 — n — why: w',
+                                           '- 04 · Low · code · src/b.py:2 — n — why: w'])
+        self.collect()
+        self.assertEqual([row['outcome'] for row in self.rows()], ['fixed', 'rejected'])
+        (self.repo / '.anomaly' / 'alpha' / 'rejected.md').unlink()
+        self.write_unit('alpha', held=['- 04 · Low · code · fix · src/b.py:2 — n — fix: f'])
+        self.collect()
+        self.assertEqual([row['outcome'] for row in self.rows()], ['fixed', 'rejected'])
+        shutil.rmtree(self.repo / '.anomaly' / 'alpha')
+        self.collect()
+        after = self.rows()
+        self.assertEqual([row['outcome'] for row in after], ['fixed', 'rejected'])
+        self.assertEqual([{**row, 'outcome': ''} for row in after], [{**row, 'outcome': ''} for row in before])
 
 
 if __name__ == '__main__':

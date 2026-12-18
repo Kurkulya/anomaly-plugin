@@ -67,7 +67,7 @@ class SessionKindTest(TrendsCase):
 
     def test_a_session_that_used_a_planning_skill_is_plan_and_one_that_used_a_loop_skill_is_loop(self):
         for kind, names in (('plan', ('interview', 'specify', 'slice', 'explore')),
-                            ('loop', ('calibrate', 'measure', 'observe', 'assess'))):
+                            ('loop', ('calibrate', 'measure', 'observe', 'assess', 'findings'))):
             for name in names:
                 with self.subTest(kind=kind, skill=name):
                     self.assertEqual(self.kind(metrics_row('s1', '2026-10-01', skills=[name])), kind)

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, records, upgrade, worklog
+from anomaly_loop import addenda, cli, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -82,7 +82,7 @@ class SkillFileTest(unittest.TestCase):
         """Every Markdown file under agents/, at any depth: Claude Code loads each one as an agent."""
         return sorted((PLUGIN / 'agents').rglob('*.md'))
 
-    def test_the_skills_are_exactly_the_four_loop_skills_and_the_pipeline_skills(self):
+    def test_the_skills_are_exactly_the_loop_skills_and_the_pipeline_skills(self):
         self.assertEqual({path.parent.name for path in self.skills()}, {*constants.LOOP_SKILLS, *ALLOWED_TOOLS_SKILLS})
 
     def test_every_skill_and_agent_description_fits_in_250_characters(self):
@@ -4153,6 +4153,51 @@ class ReuseLineTest(unittest.TestCase):
     def test_the_plan_agent_medium_list_names_a_hit_that_reuse_does_not_name(self):
         assert_one_sentence_of_text(self, self.AGENT.read_text(encoding='utf-8'), [r'^Medium:', r'a hit that Reuse: does not name'],
                                     'the Medium list of agents/plan.md does not name a hit that Reuse: does not name')
+
+
+class FindingsSkillTest(unittest.TestCase):
+    """Finding-causes ticket 11: the `findings` skill. One rule_sentences check per rule, backticks removed, key words only;
+    a missing SKILL.md fails each test with the message below. The all-skills checks (folder set, description length) cover the folder."""
+    SKILL = PLUGIN / 'skills' / 'findings' / 'SKILL.md'
+
+    def text(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/findings/SKILL.md is missing')
+        return frontmatter.split(self.SKILL.read_text(encoding='utf-8'))[1]
+
+    def one_sentence(self, patterns, message):
+        assert_one_sentence_of_text(self, self.text(), patterns, message)
+
+    def test_the_skill_explains_before_a_decision(self):
+        assert_explains_before_a_decision(self, self.text())
+
+    def test_skill_agents_maps_findings_to_label(self):
+        self.assertEqual(constants.SKILL_AGENTS.get('findings'), ('label',))
+
+    def test_the_skill_runs_raised_report_first_and_again_after_the_replies_are_stored(self):
+        self.one_sentence([r'^Run anomaly raised report\.', r'raised: off'],
+                          'no step of findings SKILL.md runs raised report first')
+        self.one_sentence([r'raised report', r'\bagain\b', r'raised label|stor'],
+                          'no sentence of findings SKILL.md runs raised report again after the replies are stored')
+
+    def test_the_skill_labels_at_most_one_cause_batch_and_one_origin_batch_unless_the_user_asks_for_more(self):
+        self.one_sentence([r'at most one cause batch', r'one origin batch', r'unless the user asks'],
+                          'no sentence of findings SKILL.md limits a run to at most one cause batch and one origin batch unless the user asks for more')
+
+    def test_the_skill_dispatches_anomaly_label_on_the_label_role_and_stores_its_reply_with_raised_label(self):
+        self.one_sentence([r'anomaly:label', r'\blabel role\b', r'raised label', r'\breply\b'],
+                          'no sentence of findings SKILL.md dispatches anomaly:label on the label role and stores its reply with raised label')
+
+    def test_the_skill_names_weak_points_with_the_report_counts_and_changes_no_skill_agent_or_rule_text(self):
+        self.one_sentence([r'weak points', r'\bcounts?\b'], 'no sentence of findings SKILL.md names the weak points with the report counts')
+        self.one_sentence([r'\b(?:no|never|not)\b', r'\bskill\b', r'\bagent\b', r'\brule text\b'],
+                          'no sentence of findings SKILL.md says to change no skill, agent or rule text')
+
+    def test_the_skill_names_every_report_line_shape_it_reads_weak_points_from(self):
+        text = self.text().replace('`', '')
+        for shape in ('cause <key>', 'other share', 'no cause label', 'labels unchecked', 'tickets <cause|origin> <value>', 'subagent seconds <type>'):
+            with self.subTest(shape=shape):
+                self.assertIn(shape, text)
+        self.assertIn(raised.LINK_LINE, text)
 
 
 if __name__ == '__main__':

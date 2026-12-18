@@ -82,6 +82,7 @@ models:
   browse: <model>
   orchestrate: <model>
   stress: <model>
+  label: <model>
 # Optional: user stops set to `auto` or `ask`, one `name: value` per indented line.
 # Names and core defaults: see User stops in the reference.
 # user_stops:

@@ -17,6 +17,7 @@ ROLE_DEFAULTS = {
     'browse': 'flash',
     'orchestrate': 'pro',
     'stress': 'pro',
+    'label': 'flash',
 }
 MODEL_HINT = f'must be one of {", ".join(VALID_MODELS)}'
 

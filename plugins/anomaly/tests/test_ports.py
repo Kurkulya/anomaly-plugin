@@ -19,7 +19,7 @@ IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the cor
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
 MODEL_ROLES = ('explore', 'implement', 'implement_wide', 'digest', 'survey', 'review', 'review_code',
-               'review_feature', 'review_security', 'review_combined', 'deep_analysis', 'browse', 'orchestrate', 'stress')
+               'review_feature', 'review_security', 'review_combined', 'deep_analysis', 'browse', 'orchestrate', 'stress', 'label')
 REVIEW_LENSES = ('review_code', 'review_feature', 'review_security')
 COMBINED = 'review_combined'   # cost-levers ticket 01: the combined-mode review role, falls back to `review_code`
 EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
@@ -321,7 +321,8 @@ class ModelRolesTest(PortsCase):
             'deep_analysis': ('opus', 'core default'),
             'browse': ('sonnet', 'core default'),
             'orchestrate': ('opus', 'core default'),
-            'stress': ('opus', 'core default')})   # AC-14: the printed line `model stress = opus [core default]`
+            'stress': ('opus', 'core default'),   # AC-14: the printed line `model stress = opus [core default]`
+            'label': ('sonnet', 'core default')})
         self.assertEqual({role: found[role][0] for role in (*REVIEW_LENSES, COMBINED)},
                          {role: 'opus' for role in (*REVIEW_LENSES, COMBINED)})   # the combined role keeps today's model
 

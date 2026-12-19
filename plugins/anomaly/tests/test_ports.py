@@ -13,7 +13,8 @@ from tests.fixtures import GitFixture, SharedRepoMixin, run_cli, write_text
 
 LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
-              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder'}
+              'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder',
+              'reference_source'}
 COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
@@ -82,6 +83,7 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['commit'][0], 'type(scope): summary')
         self.assertEqual(found['branch'][0], 'feat/<slug>')
         self.assertIn('built-in browser preview', found['feedback'][0])   # workflow-routes ticket 07, AC-5
+        self.assertEqual(found['reference_source'], ('the user names or saves the files', 'core default'))
 
     def test_implementer_test_writer_and_ui_check_core_defaults_name_their_dispatch(self):
         """AC-10: the two plugin agents are the core defaults; an adapter in the profile or the override file still
@@ -119,6 +121,10 @@ class PortTableTest(PortsCase):
         self.assertEqual(found['mr'], ('some-mr-skill', 'profile'))
         self.assertEqual(found['ci'], ('some-ci-tool', 'profile'))
         self.assertEqual(found['ui_check'], ('some-checker', 'profile'))
+
+    def test_a_profile_value_replaces_the_reference_source_core_default(self):
+        self.write_profile('reference_source: claude-design')
+        self.assertEqual(self.section(self.ports(), 'port')['reference_source'], ('claude-design', 'profile'))
 
     def test_an_environment_reviewer_is_added_beside_the_three_lenses(self):
         self.write_profile('reviewers: environment-reviewer, environment-security-reviewer')
@@ -290,7 +296,7 @@ class ProfileKeysTest(unittest.TestCase):
         keys = {key for _, _, key, _ in constants.PORTS} | {constants.MODELS_KEY}
         new = keys - set(profile.PROFILE_KEYS)
         self.assertEqual(new, {'test_writers', 'conventions', 'reviewers', 'gather', 'ci', 'models',
-                               'feedback', 'key_line', 'adr_folder'})
+                               'feedback', 'key_line', 'adr_folder', 'reference_source'})
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
@@ -817,6 +823,7 @@ class RepoLayerTest(PortsCase):
                  ('mr_tool', 'mr', 'override-mr'), ('commit_style', 'commit', 'override-commit'),
                  ('branch_pattern', 'branch', 'override-branch'), ('verify_ui', 'ui_check', 'override-ui'),
                  ('feedback', 'feedback', 'override-feedback'),
+                 ('reference_source', 'reference_source', 'override-source'),
                  ('key_line', 'key_line', 'Override'), ('adr_folder', 'adr_folder', 'docs/override/'))
         self.assertEqual({key for key, _, _ in table}, {key for _, _, key, _ in constants.PORTS})
         modes = {name: mode for name, mode, _, _ in constants.PORTS}
@@ -1127,6 +1134,10 @@ class ForStageTest(PortsCase):
                             and LINE.fullmatch(line)[2].split('.')[0] in names]
                 self.assertEqual(out.splitlines(), expected)
                 parse(out)
+
+    def test_only_the_interview_stage_lists_the_reference_source_port(self):
+        listed = [stage for stage, names in self.stage_table().items() if 'reference_source' in names]
+        self.assertEqual(listed, ['interview'])
 
     def test_an_unknown_stage_is_one_error_line_naming_the_known_stages_and_exit_2(self):
         """AC-17."""

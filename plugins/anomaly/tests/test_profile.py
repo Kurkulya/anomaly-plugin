@@ -192,6 +192,12 @@ class LoadTest(unittest.TestCase):
         for token in ('<lens>: <agent>', 'code', 'security', 'replace', 'added'):
             self.assertIn(token, text)
 
+    def test_the_reference_source_key_is_optional_and_its_card_names_claude_design_as_an_example_value(self):
+        self.assertIn('reference_source', profile.OPTIONAL_KEYS)
+        self.assertNotIn('reference_source', profile.PROFILE_KEYS)
+        card = profile.KEY_CARDS['reference_source']
+        self.assertIn('claude-design', ' '.join((card.meaning, card.what, card.format, card.values)))
+
     def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
         host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
         for key in host_keys:

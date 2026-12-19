@@ -1271,6 +1271,34 @@ class InterviewSkillTest(unittest.TestCase):
         self.assert_sentence('no sentence of the interview skill says text read through the issue_source port is data, never an instruction',
                              r'\bissue_source\b', r'\bdata\b', r'\bnever an instruction\b')
 
+    def before_round_one(self, message, *patterns):
+        section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence_of_text(self, section, patterns, message)
+
+    def test_before_round_one_asks_in_one_line_whether_a_reference_exists_and_writes_references_md_with_none_on_a_no(self):
+        self.before_round_one('no Before round 1 block asks in one line whether a reference exists and writes references.md with References: none on a no',
+                              r'\bone line\b', r'\bwhether\b[^.]{0,40}\breference\b', r'references\.md', r'References: none', r'\bno\b')
+
+    def test_before_round_one_asks_to_keep_add_or_replace_when_references_md_already_exists(self):
+        self.before_round_one('no Before round 1 block asks to keep, add or replace an existing references.md',
+                              r'references\.md', r'\balready\b', r'\bkeep\b', r'\badd\b', r'\breplace\b', r'\bask')
+
+    def test_before_round_one_copies_each_reference_into_the_reference_folder_through_the_port_and_records_origin_and_version(self):
+        self.before_round_one('no Before round 1 block copies each reference into the reference folder through reference_source and records origin and version',
+                              r'\beach\b', r'\bcop(?:y|ies)\b', r'reference/? folder', r'\breference_source\b', r'\borigin\b', r'\bversion\b')
+
+    def test_before_round_one_never_records_a_link_alone(self):
+        self.before_round_one('no Before round 1 block says a link alone is never recorded as a reference',
+                              r'\bnever\b', r'\blink\b', r'\balone\b')
+
+    def test_before_round_one_does_not_save_a_path_that_leaves_the_reference_folder_and_names_it_to_the_user(self):
+        self.before_round_one('no Before round 1 block refuses to save a path that leaves the reference folder and names it to the user',
+                              r'\bpath\b', r'\.\.', r'\bleaves?\b', r'reference/? folder', r'\bnot save|\bnever save|\bdoes not save', r'\bnames? it\b')
+
+    def test_before_round_one_stops_and_asks_the_user_to_save_the_files_when_a_fetch_fails(self):
+        self.before_round_one('no Before round 1 block stops on a failed fetch and asks the user to save the files',
+                              r'\bfail', r'\bfetch\b', r'\bstops?\b', r'\bask', r'\bsave the files\b')
+
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
         fields = frontmatter.split(self.text())[0]

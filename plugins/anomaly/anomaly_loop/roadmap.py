@@ -5,7 +5,6 @@ are found by header name and any other column, any text outside tables and any t
 ignored. Run in a linked worktree, the command reads the file of the main checkout, where `.anomaly/` lives.
 `roadmap check` exits 0 with no problem and 1 with at least one (errors exit 2 through the CLI's own handling)."""
 import re
-from pathlib import Path
 from typing import NamedTuple
 
 from . import files, gitrepo
@@ -37,7 +36,7 @@ class Problem(NamedTuple):
     text: str
 
 
-class Table(NamedTuple):
+class Roadmap(NamedTuple):
     rows: list
     problems: list
 
@@ -104,7 +103,10 @@ def read_table(text):
     rows, problems = [], []
     for first, block in table_blocks(text.splitlines()):
         header = split_cells(block[0])
-        if 'ID' not in header or len(block) < 2 or not is_alignment_row(split_cells(block[1])):
+        if 'ID' not in header:
+            continue
+        if len(block) < 2 or not is_alignment_row(split_cells(block[1])):
+            problems.append(Problem(first, 'the table has an ID column but no alignment row'))
             continue
         columns = {}
         for index, name in enumerate(header):
@@ -121,7 +123,7 @@ def read_table(text):
                 problems.append(Problem(number, f'the row has {len(cells)} cells, the table has {len(header)} columns'))
             elif 'Status' in columns and row.status not in STATUSES:
                 problems.append(Problem(number, f"status '{row.status}' is not one of {', '.join(STATUSES)}"))
-    return Table(rows, problems)
+    return Roadmap(rows, problems)
 
 
 def read_rows(text):
@@ -132,7 +134,7 @@ def read_rows(text):
 def roadmap_text(args):
     """The text of the main checkout's roadmap file, or None when it has none."""
     repo = gitrepo.repo_for(args.repo)
-    path = Path(gitrepo.main_checkout(repo)) / ROADMAP_FILE
+    path = gitrepo.shared_root(repo, repo) / ROADMAP_FILE
     return files.read_input(path) if path.is_file() else None
 
 

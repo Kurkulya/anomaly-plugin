@@ -16,7 +16,7 @@ Three designs were compared: units that hold child units to any depth; flat rows
 
 ## Decision
 
-- **Storage.** One table file per repo. Columns are found by header name: `ID`, `Status` and `Depends on` are required, `Parent` and `Unit` are optional, other columns are ignored. Text outside tables is ignored.
+- **Storage.** One table file per repo. Columns are found by header name: `ID`, `Status` and `Depends on` are required, `Parent`, `Unit`, `Title` and `Evidence` are optional, other columns are ignored. Text outside tables is ignored.
 - **Identity.** An ID is a free token and never encodes the parent, so a row keeps its ID when it moves. IDs are never renumbered or reused.
 - **Hierarchy.** Any row may be a parent. A row has at most one parent. The check refuses a tree deeper than 4 levels.
 - **Dependencies.** Any row may depend on any row. A dependency on a parent waits for all its children, and a parent's dependencies hold for each child. A cycle, and a row that depends on its own ancestor or descendant, are refused. A ticket never depends on a ticket of another unit.

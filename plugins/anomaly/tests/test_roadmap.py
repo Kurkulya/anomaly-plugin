@@ -2,7 +2,6 @@
 Two layers, one per behaviour: the cell and column rules are proved on the reader alone with file text, and the
 command is proved through the CLI against a temporary git repository (the missing file, the main checkout from a
 linked worktree, the summary line and the problem lines)."""
-import re
 import tempfile
 import unittest
 from datetime import date
@@ -101,24 +100,27 @@ class RoadmapCheckTest(CheckCase):
             '| A-3 | Three | — | idea |\n'
             '| A-4 | Four | — | idea | — | extra |\n'
         ))
-        code, out, err = self.check()
-        lines = out.splitlines()
-        self.assertEqual((code, err), (1, ''))
-        for number in (4, 5, 6):
-            self.assertEqual(len([ln for ln in lines if re.match(rf'\S*roadmap\.md:{number}: \S', ln)]), 1, out)
-        self.assertEqual(len([ln for ln in lines if re.match(r'\S*roadmap\.md:\d+: ', ln)]), 3, out)
-        self.assertRegex(lines[-1], r'^roadmap check: \d+ rows, 3 problems, 0 warnings$')
+        self.assertEqual(self.check(), (1, (
+            f"{ROADMAP_FILE}:4: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
+            f'{ROADMAP_FILE}:5: the row has 4 cells, the table has 5 columns\n'
+            f'{ROADMAP_FILE}:6: the row has 6 cells, the table has 5 columns\n'
+            'roadmap check: 4 rows, 3 problems, 0 warnings\n'), ''))
 
     def test_a_table_with_id_but_no_status_or_no_depends_on_is_a_problem_each(self):
         self.roadmap(
             '| ID | Title | Depends on |\n|---|---|---|\n| A-1 | One | — |\n\n'
             '| ID | Title | Status |\n|---|---|---|\n| B-1 | Two | idea |\n'
         )
-        code, out, err = self.check()
-        lines = out.splitlines()
-        self.assertEqual((code, err), (1, ''))
-        self.assertEqual(len([ln for ln in lines if re.match(r'\S*roadmap\.md:\d+: \S', ln)]), 2, out)
-        self.assertRegex(lines[-1], r'^roadmap check: \d+ rows, 2 problems, 0 warnings$')
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:1: the table has an ID column but no Status column\n'
+            f'{ROADMAP_FILE}:5: the table has an ID column but no Depends on column\n'
+            'roadmap check: 2 rows, 2 problems, 0 warnings\n'), ''))
+
+    def test_a_table_with_id_but_no_alignment_row_is_a_problem_on_its_header_line(self):
+        self.roadmap('# Roadmap\n\n| ID | Status | Depends on |\n| A-1 | idea | — |\n')
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:3: the table has an ID column but no alignment row\n'
+            'roadmap check: 0 rows, 1 problems, 0 warnings\n'), ''))
 
 
 if __name__ == '__main__':

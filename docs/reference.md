@@ -160,6 +160,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `user_stops` | optional: eight user stops set to `auto` or `ask`, one `name: value` per indented line (see User stops) |
 | `key_line` | optional port: the name of the ticket line that holds the key (core default `Key`) |
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
+| `reference_source` | optional port: where the interview fetches the files of an outside reference, such as `claude-design` (core default: the user names or saves the files); the value may end with the command that renders a local page to a PNG, which the CLI stores as text and does not check. The steps of one source are in its file under `plugins/anomaly/skills/interview/reference/sources/` |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
@@ -236,10 +237,11 @@ anomaly ports [--home <dir>] [--repo <dir>] [--host <host>] [--for <stage>]
 | `ci` | replace | `ci` | no CI gate |
 | `mr` | replace | `mr_tool` | print the MR body to paste |
 | `commit`, `branch` | replace | `commit_style`, `branch_pattern` | `type(scope): summary`, `feat/<slug>` |
-| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; explicit `tools:` allowlist (`Read`, `Write` for reports, `Bash` for `cp`, `Skill`, and browser MCP servers; no `Edit`, no inherited connectors; [ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)), uses `app` facts from the repo layer, compares each `look` AC against its `explore.md` reference when given, and writes the `look` report and copies screenshots under `.anomaly/<unit>/proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
+| `ui_check` | replace | `verify_ui` | built-in browser walkthrough of the ticket's UI ACs, dispatched as `anomaly:ui-check` on the `browse` model role and effort; explicit `tools:` allowlist (`Read`, `Write` for reports, `Bash` for `cp`, `Skill`, and browser MCP servers; no `Edit`, no inherited connectors; [ADR-0059](adr/0059-ui-check-lists-its-tools-and-keeps-bash-and-write.md)), uses `app` facts from the repo layer, compares each `look` AC against the picture it names from `explore.md` or `references.md` when given, and writes the `look` report and copies screenshots under `.anomaly/<unit>/proof/` (`plugins/anomaly/skills/build/UI-CHECK.md`) |
 | `feedback` | replace | `feedback` | built-in browser preview: how `explore` shows each turn's result ([ADR-0030](adr/0030-explore-settles-a-result-before-specify.md)) |
 | `key_line` | replace | `key_line` | `Key`: the name of the ticket line that holds the key |
 | `adr_folder` | replace | `adr_folder` | `docs/adr/`: the repo folder ADR drafts are moved to; `check stories` looks up `ADR-NNNN` owners there |
+| `reference_source` | replace | `reference_source` | the user names or saves the files: how the interview fetches the files of an outside reference, listed for the `interview` stage only |
 
 Replace: the adapter takes the core default's place. Add: the adapter's names (separated by
 commas or lines, optionally inside one pair of `[ ]`) are listed after the core default's.
@@ -344,7 +346,7 @@ ci: <none, or the CI tool>
 
 A port key (`implementers`, `test_writers`, `conventions`, `reviewers`, `gather`, `tracker`,
 `issue_source`, `ci`, `mr_tool`, `commit_style`, `branch_pattern`, `verify_ui`, `feedback`, `key_line`,
-`adr_folder`) set here wins over `profile.md` for this repository and prints the
+`adr_folder`, `reference_source`) set here wins over `profile.md` for this repository and prints the
 source `override` (replace port) or `core default + override` (add or extend port, which then
 lists the core default and only this value; in `reviewers` with a lens line, the base line drops the
 replaced core reviewer, a value of only lens lines keeps the base line's `core default` source, and each lens
@@ -410,6 +412,7 @@ port ui_check = built-in browser walkthrough of the ticket's UI ACs [core defaul
 port feedback = built-in browser preview [core default]
 port key_line = Key [core default]
 port adr_folder = docs/adr/ [core default]
+port reference_source = the user names or saves the files [core default]
 repo name = demo [checkout]
 repo override = <home>/repos/demo.md [absent]
 repo base = main [core default]
@@ -2953,7 +2956,17 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   counts, so an ADR on another branch fails, and any other file (a README, a skill) is no owner. A
   path with a root or a drive is no owner. A person or a skill needs the key. A work-unit folder
   that is not `<root>/.anomaly/<unit>` gets one layout error and no
-  owner lookup. Only the first `— owner:` starts the owner; it ends at the first `. Why:` or
+  owner lookup. It also refuses, in every unit, an AC that names in backticks a `reference/<file>`
+  or `explore/<file>` path (the whole span, ending in a file name) that is not a file of the unit
+  folder, a path with `..` or a leading `/` included. When the folder has a `references.md`, it
+  refuses a line that is no `Origin:` line, `Reference:` line, `References: none` or blank, a
+  `References: none` in a file with a `Reference:` line, a `Reference:` line above any `Origin:`
+  line, an `Origin:` line with no `Reference:` line under it, a `Reference:` line whose file or
+  `values:` file is not in the unit folder, and a `Reference:` line that no AC and no Out of
+  scope line with an owner names (the line number or file is named; the rules are
+  `references_errors` and `named_reference_errors` in `plugins/anomaly/anomaly_loop/check.py`,
+  the line shapes are in [`formats.md`](../plugins/anomaly/docs/formats.md)).
+  Only the first `— owner:` starts the owner; it ends at the first `. Why:` or
   `. Source:`; a plain `owner:` elsewhere is ignored. Warnings, never a failure: `stories.md` over
   6 KB, `decisions.md` over 8 KB, and a bad cite in a `- D-<n>:` line of `decisions.md` (a
   `path:NN` whose file is not under the repo root, or has fewer lines, or the line is 0; a backticked quote right
@@ -2976,7 +2989,10 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
-  URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too).
+  URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too); an
+  AC that names a `reference/<file>` or `explore/<file>` path that is not a file of the unit
+  folder, as in `check stories` (`named_reference_errors` in `plugins/anomaly/anomaly_loop/check.py`);
+  it does not read `references.md`.
   Warnings: a ticket over 5 KB, not counting its copied `D-n`, `T-n` and AC blocks with their
   `Amended` lines (`ticket.copied_blocks`; `SLICE_WARN_BYTES` in `anomaly_loop/check.py`); a ticket
   whose `Touches:` names `README.md` or the glossary file with no `docs` AC in its `Covers:` (the
@@ -3582,7 +3598,7 @@ ADRs are read from the working folder even when git ignores them.
 
 ## Planning formats
 
-The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, tickets,
+The planning skills share their file shapes (`stories.md`, `decisions.md`, `explore.md`, `references.md`, tickets,
 `log.md`, triage words, the next-step offer, the ADR front block) in
 `plugins/anomaly/docs/formats.md`. Where each planning stage ends, and when `/clear` may be offered,
 is in `plugins/anomaly/docs/boundaries.md`.
@@ -3590,7 +3606,7 @@ is in `plugins/anomaly/docs/boundaries.md`.
 ## The interview skill
 
 The user starts `/anomaly:interview`, or the model starts it directly, without suggesting it first. It turns an idea into settled
-decisions and terms by asking the user in rounds. Before the close it asks the edge rows of spec-gate check 10 that fit each behaviour the idea adds ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
+decisions and terms by asking the user in rounds. Before round 1 it asks whether an outside reference exists, and at the first `D-n` it saves each one under the unit's `reference/` folder and lists it in `references.md`, fetched as the `reference_source` port says; the steps of one source are read from its source profile in the skill's `reference/sources/` folder, only when the port value names that source. Before the close it asks the edge rows of spec-gate check 10 that fit each behaviour the idea adds ([ADR-0096](adr/0096-the-spec-gate-asks-an-edge-table-of-each-behaviour-ac.md)). The rules are in
 [SKILL.md](../plugins/anomaly/skills/interview/SKILL.md).
 
 ## The explore skill

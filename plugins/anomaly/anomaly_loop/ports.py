@@ -74,7 +74,7 @@ STAGE_PORTS = {   # stage (a skill folder) -> the ports and roles its SKILL.md n
     'diagnose': ('gather', 'explore', 'ui_check', 'browse'),
     'explore': ('feedback', 'implementer', 'implement'),
     'findings': ('label',),
-    'interview': ('issue_source', 'gather', 'explore'),
+    'interview': ('issue_source', 'gather', 'explore', 'reference_source'),
     'measure': (),
     'observe': ('digest',),
     'research': ('survey',),

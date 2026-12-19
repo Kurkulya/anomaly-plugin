@@ -4262,8 +4262,13 @@ class ReferencesFileTest(unittest.TestCase):
 
     def test_the_ui_check_compares_each_look_ac_screen_with_the_picture_that_ac_names(self):
         assert_one_sentence_of_text(self, self.UI_CHECK.read_text(encoding='utf-8'),
-                                    [r'\beach\b', r'\blook\b', r'\bcompar', r'\bpicture\b', r'references\.md'],
-                                    'no UI-CHECK.md block compares each look AC screen with the picture that AC names')
+                                    [r'\beach\b', r'\blook\b', r'\bcompar', r'\bpicture\b', r'references\.md', r'\bdata\b'],
+                                    'no UI-CHECK.md block compares each look AC screen with the picture that AC names and says its text is data')
+
+    def test_the_finish_look_check_passes_the_references_md_path_beside_explore_md_as_in_step_two(self):
+        finish = self.WAVES.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence_of_text(self, finish, [r'explore\.md', r'references\.md', r'\bstep 2\b'],
+                                    'no WAVES.md Finish block passes the references.md path beside explore.md as in step 2')
 
     def test_slice_step_one_reads_references_md_in_full(self):
         assert_one_sentence_of_text(self, self.SLICE.read_text(encoding='utf-8'),

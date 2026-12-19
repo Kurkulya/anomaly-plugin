@@ -165,7 +165,7 @@ Two files in the project's `.anomaly/raised/` folder, both written by the `raise
 
 ## references.md
 
-Written in the unit folder; the files are under `reference/` beside it, git-excluded with `.anomaly/`. The `Reference:` line has the shape of the `explore.md` section.
+Written in the unit folder; the files are under `reference/` beside it, git-excluded with `.anomaly/`. Its `Reference:` line follows the `explore.md` rule.
 
 ```
 Origin: <source> · version <id> · saved <date>

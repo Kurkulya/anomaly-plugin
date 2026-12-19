@@ -1277,11 +1277,15 @@ class InterviewSkillTest(unittest.TestCase):
 
     def test_before_round_one_asks_in_one_line_whether_a_reference_exists_and_writes_references_md_with_none_on_a_no(self):
         self.before_round_one('no Before round 1 block asks in one line whether a reference exists and writes references.md with References: none on a no',
-                              r'\bone line\b', r'\bwhether\b[^.]{0,40}\breference\b', r'references\.md', r'References: none', r'\bno\b')
+                              r'\bone line\b', r'\bwhether\b[^.]{0,40}\breference\b', r'references\.md', r'References: none', r'\bno\b', r'\bevery unit\b', r'\bfirst\b', r'D-n')
 
     def test_before_round_one_asks_to_keep_add_or_replace_when_references_md_already_exists(self):
         self.before_round_one('no Before round 1 block asks to keep, add or replace an existing references.md',
-                              r'references\.md', r'\balready\b', r'\bkeep\b', r'\badd\b', r'\breplace\b', r'\bask')
+                              r'references\.md', r'\balready\b', r'\bkeep\b', r'\badd\b', r'\breplace\b', r'\bask', r'\bnever overwrite\b')
+
+    def test_after_each_round_names_references_md_and_the_reference_folder_as_the_exception_to_decisions_md_only(self):
+        self.assert_sentence('no sentence of the interview skill names decisions.md, references.md and the reference folder together',
+                             r'decisions\.md', r'references\.md', r'reference folder')
 
     def test_before_round_one_copies_each_reference_into_the_reference_folder_through_the_port_and_records_origin_and_version(self):
         self.before_round_one('no Before round 1 block copies each reference into the reference folder through reference_source and records origin and version',

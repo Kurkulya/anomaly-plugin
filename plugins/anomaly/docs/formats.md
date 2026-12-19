@@ -32,7 +32,7 @@ Amended <date>: <what changed> — <why>
   automated test), `look` (a screenshot check), `measure` (a measured number) or `docs` (a review of a doc
   that is the deliverable); app output text is `behaviour`. An untagged AC counts as `behaviour`.
   `check stories` refuses any other word in the brackets, case included, and any other text before the
-  colon; the line still counts as that AC (ADR-0029). With `explore.md`, a `look` AC names its reference file, the `explore/<file>` of a `Reference:` line, in the criterion, after the colon.
+  colon; the line still counts as that AC (ADR-0029). With `explore.md` or `references.md`, a `look` AC names its reference file, the `explore/<file>` or `reference/<file>` of a `Reference:` line, in the criterion, after the colon.
 - An Out of scope line needs the marker `— owner:`. Only the first `— owner:` starts the owner. It is a unit, ticket or ADR that holds the item, never a `D-n`; a `D-n` in brackets after it, such as `(D-3)`, is a citation and is allowed. A plain `owner:` elsewhere is ignored. The owner must exist in the checkout (a unit folder under `.anomaly/` other than this unit, written with or without backticks, bare or as a path; a ticket file of this unit as `ticket NN`, or of another unit as ``ticket NN of `<unit>` `` (the ticket is in that unit's `tickets/`; "in `<unit>`" names no ticket), or the path of a ticket or ADR file; an ADR file as `ADR-NNNN`, found in the folder the `adr_folder` port names (core `docs/adr/`) or in the `adr/` of a unit folder) or carry `TODO(<owner>, revisit YYYY-MM-DD)` with a real date. A unit is never the owner of its own item. A person or a skill needs the key; a placeholder is never an owner. `check stories` finds the owners from the folder `<root>/.anomaly/<unit>`; a work unit anywhere else gets one layout error.
 
 ## decisions.md
@@ -79,7 +79,7 @@ Tip: <sha>
 Reference: explore/<file> — <what it shows>
 ```
 
-One `Reference:` line per file: a screenshot or a probe output.
+One `Reference:` line per file: a screenshot or a probe output. This line shape is the one rule for `explore.md` and `references.md`.
 
 ## Ticket
 
@@ -162,3 +162,18 @@ Two files in the project's `.anomaly/raised/` folder, both written by the `raise
 
 - `pending-labels.jsonl`: the label rows of `raised label` and `raised hand-apply` written while home was read-only. One JSON object per line: the fields of `LABEL_FIELDS` (`raised.py`) and a value from `RAISED_CAUSES` or `RAISED_ORIGINS` (`constants.py`). `raised report` reads it; `raised collect` moves each valid line of a stored finding to home (one whose label home holds is dropped), the rest stay. `pending.lock` guards it.
 - `hand-labels.md`: the owner's sample of stored findings. `raised hand-sample` writes it (it never overwrites a file): a header that lists the values of each label kind, then a block per finding, `## <id>`, the lines `lens: … · severity: … · round: …`, `at:`, `ticket:` and `problem:`, and the empty lines `cause:` and `origin:`. `raised hand-apply` stores a filled block as up to two hand labels, one per kind with none yet, skips a block with an empty field or an unstored id, and refuses the whole file when a block names a field twice.
+
+## references.md
+
+Written in the unit folder; the files are under `reference/` beside it, git-excluded with `.anomaly/`. The `Reference:` line has the shape of the `explore.md` section.
+
+```
+Origin: <source> · version <id> · saved <date>
+Reference: reference/<file> — <what it shows>
+```
+
+One `Origin:` line per source, with its `Reference:` lines under it; the version is `no version` when the source has none.
+
+Only a file an AC can name gets a `Reference:` line. A picture's line may name the file with its exact values after `values:`, as in `Reference: reference/night.png — request diagram, night; values: reference/canvas/Night.dc.html`.
+
+A unit with no reference has the file with the one line `References: none`.

@@ -2959,10 +2959,10 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   owner lookup. It also refuses, in every unit, an AC that names in backticks a `reference/<file>`
   or `explore/<file>` path (the whole span, ending in a file name) that is not a file of the unit
   folder, a path with `..` or a leading `/` included. When the folder has a `references.md`, it
-  refuses a line that is no `Origin:` line, `Reference:` line, `References: none` or blank, a
-  `References: none` in a file with a `Reference:` line, a `Reference:` line above any `Origin:`
-  line, an `Origin:` line with no `Reference:` line under it, a `Reference:` line whose file or
-  `values:` file is not in the unit folder, and a `Reference:` line that no AC and no Out of
+  refuses a line that is no `Origin:` line, `Reference:` line, `References: none` or blank (an `Origin:` or `Reference:` line that lacks a field of its shape is refused too),
+  a `References: none` in a file with a `Reference:` line, a `Reference:` line above any `Origin:` line, an `Origin:` line with no `Reference:` line under it,
+  a `Reference:` line whose file or `values:` file is not in the unit folder, and a
+  `Reference:` line that no AC and no Out of
   scope line with an owner names (the line number or file is named; the rules are
   `references_errors` and `named_reference_errors` in `plugins/anomaly/anomaly_loop/check.py`,
   the line shapes are in [`formats.md`](../plugins/anomaly/docs/formats.md)).

@@ -11,6 +11,41 @@ A release starts with a pull request that sets the new number in both files and 
 release-only key, whose public half is in `.github/allowed_signers`, and publishes a GitHub
 Release with that section as its notes (ADR-0068).
 
+## v0.12.0 — 2026-12-19
+
+Added:
+
+- A work unit can carry outside references, such as a design, as saved
+  files. The new `references.md` file of a unit lists each source in an
+  `Origin:` line with its version and date, and each saved file in a
+  `Reference:` line under it; a unit with none holds `References: none`.
+  The specify, slice, build and conduct skills read it beside
+  `explore.md`, so a reference reaches the spec, the tickets, the
+  implementer brief and the UI check as a file, not as a link. See
+  [ADR-0101](docs/adr/0101-a-unit-carries-outside-references-as-snapshots.md).
+- New optional port `reference_source` names where references come from
+  and, after the name, the command that renders a local page to a PNG.
+  It is listed for the interview stage, and setup shows its key card.
+- New source profile `claude-design` for the interview: it saves a
+  snapshot of a design canvas with no step from you, renders one PNG per
+  artboard on a local server, and asks you for the PNGs when a save is
+  refused or a render fails. See
+  [ADR-0102](docs/adr/0102-a-claude-design-snapshot-is-drawn-locally-with-the-canvas-runtime.md).
+
+Changed:
+
+- The interview asks before round 1, in every unit, whether a reference
+  exists. At the first decision it writes `references.md` and copies each
+  reference into the `reference` folder of the unit; it never records a
+  link alone, and it never overwrites an existing `references.md` without
+  your answer.
+- `check stories` and `check slice` refuse an AC that names a
+  `reference/` or `explore/` file that is not in the unit folder.
+  `check stories` also checks `references.md`: the shape and fields of
+  each line, the order of `Origin:` and `Reference:` lines, that each
+  file exists, and that an AC or an owned out-of-scope line names each
+  reference.
+
 ## v0.11.0 — 2026-12-18
 
 Added:

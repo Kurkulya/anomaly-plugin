@@ -125,3 +125,5 @@
 | **raised finding** | One finding line of a reviewer's report, whatever happened to it later, stored as one row of `raised-findings.jsonl` (ADR-0099). | fixed finding (that is a line of `findings.md`), held finding |
 | **cause** | The kind of defect a raised finding shows, one value of a fixed list (`RAISED_CAUSES` in `anomaly_loop/constants.py`; ADR-0100). | defect class (that is a check group of a reviewer lens, ADR-0086), group |
 | **origin** | The step that could have stopped a finding before review, stored as one label of the finding, one value of a fixed list (`RAISED_ORIGINS` in `anomaly_loop/constants.py`; ADR-0100). | stage (that is a pipeline step), escape, missed at |
+| **reference** | A file saved in the unit folder that an AC can name, made by explore or copied from outside. | design file, mockup, attachment |
+| **reference source** | Where an outside reference comes from, such as a design canvas or files the user saves; the `reference_source` port says how it is fetched. An explore reference has none. | design source, origin tool |

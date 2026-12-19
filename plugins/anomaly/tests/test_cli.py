@@ -1289,7 +1289,7 @@ class InterviewSkillTest(unittest.TestCase):
 
     def test_before_round_one_copies_each_reference_into_the_reference_folder_through_the_port_and_records_origin_and_version(self):
         self.before_round_one('no Before round 1 block copies each reference into the reference folder through reference_source and records origin and version',
-                              r'\beach\b', r'\bcop(?:y|ies)\b', r'reference/? folder', r'\breference_source\b', r'\borigin\b', r'\bversion\b', r'\bfirst\b', r'references\.md')
+                              r'\beach\b', r'\bcop(?:y|ies)\b', r'reference/? folder', r'\breference_source\b', r'\borigin\b', r'\bfirst D-n\b[^;]*\bcopy each reference\b', r'\bversion in references\.md')
 
     def test_before_round_one_never_records_a_link_alone(self):
         self.before_round_one('no Before round 1 block says a link alone is never recorded as a reference',

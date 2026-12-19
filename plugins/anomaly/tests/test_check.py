@@ -1113,6 +1113,8 @@ class CheckStoriesTest(unittest.TestCase):
         self.put_references(self.ORIGIN + self.A_LINE, named_by_ac=False)
         self.put(stories=GOOD_STORIES.replace('the thing', 'the thing `reference/a.png`'))
         self.assertEqual(self.stories(), ([], []))
+
+    def test_a_reference_line_named_only_by_an_out_of_scope_line_without_an_owner_is_an_error(self):
         self.put_references(self.ORIGIN + self.A_LINE, named_by_ac=False)
         self.put(stories=GOOD_STORIES.replace('the thing', 'the thing `reference/a.png`').replace(' — owner: ticket 05', ''))
         self.reference_errors('references.md', 'named by no AC')
@@ -1126,6 +1128,10 @@ class CheckStoriesTest(unittest.TestCase):
     def test_an_origin_line_missing_a_field_is_a_line_of_no_known_shape(self):
         self.put_references('Origin: design tool · saved 2026-12-19\n' + self.A_LINE)
         self.reference_errors('references.md:1', 'no known shape')
+
+    def test_an_origin_line_with_no_version_is_a_line_of_a_known_shape(self):
+        self.put_references('Origin: x · no version · saved 2026-12-19\n' + self.A_LINE)
+        self.assertEqual(self.stories(), ([], []))
 
     def test_a_reference_line_with_no_text_part_is_a_line_of_no_known_shape(self):
         self.put_references(self.ORIGIN + 'Reference: reference/a.png\n')

@@ -63,6 +63,7 @@ COMMAND_MODULES = {
     'preflight': 'preflight',
     'doctor': 'upgrade',
     'raised': 'raised',
+    'roadmap': 'roadmap',
 }
 COMMANDS = tuple(dict.fromkeys(COMMAND_MODULES.values()))   # subcommand modules, by name, in help order
 

@@ -21,7 +21,7 @@ PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'com
 OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
                  'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
                  'models.cursor', 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines',
-                 'prompt_excerpts', 'session_names', 'finding_text')
+                 'prompt_excerpts', 'session_names', 'finding_text', 'reference_source')
 KNOWN_KEYS = PROFILE_KEYS + OPTIONAL_KEYS
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
@@ -326,6 +326,11 @@ KEY_CARDS = {
         'the tool that shows the explore result',
         'A tool or command that shows how the built work behaves, such as an emulator or curl.',
         'The explore skill.', PORT_DEFAULTS['feedback']),
+    'reference_source': KeyCard(
+        'how the interview fetches the files of a reference',
+        'A reference is an outside file the work follows, such as a design. This names the source and how its '
+        'files are fetched, such as `claude-design`.',
+        'The interview skill.', PORT_DEFAULTS['reference_source']),
     'models': models_card('claude'),
     **{f'models.{host}': models_card(host) for host in DEFAULT_HOST_VALUES},
     'user_stops': KeyCard(

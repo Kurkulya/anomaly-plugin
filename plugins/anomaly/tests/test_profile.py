@@ -192,6 +192,12 @@ class LoadTest(unittest.TestCase):
         for token in ('<lens>: <agent>', 'code', 'security', 'replace', 'added'):
             self.assertIn(token, text)
 
+    def test_the_reference_source_key_is_optional_and_its_card_names_claude_design_as_an_example_value(self):
+        self.assertIn('reference_source', profile.OPTIONAL_KEYS)
+        self.assertNotIn('reference_source', profile.PROFILE_KEYS)
+        card = profile.KEY_CARDS['reference_source']
+        self.assertIn('claude-design', ' '.join((card.meaning, card.what, card.format, card.values)))
+
     def test_all_five_host_model_keys_are_optional_and_listed_in_template(self):
         host_keys = ('models.claude', 'models.antigravity', 'models.codex', 'models.cursor', 'models.generic')
         for key in host_keys:
@@ -544,8 +550,8 @@ class ProfileExplainTest(unittest.TestCase):
                 self.assertFalse([line for line in lines if line.startswith(('Values:', 'Format:'))])
 
     def test_now_shows_the_value_not_set_the_placeholder_or_none_by_key_kind(self):
-        """AC-10 (D-14 Amended): `none (keeps the core default)` is for the 15 port keys only."""
-        self.assertEqual(len(self.PORT_KEYS), 15)
+        """AC-10 (D-14 Amended): `none (keeps the core default)` is for the 16 port keys only."""
+        self.assertEqual(len(self.PORT_KEYS), 16)
         self.profile('tracker: a board', 'mr_tool: <glab or gh>', 'ci: none', 'build_skills: none', 'mr_lines: 900')
         self.assertIn('Now: a board', self.card('tracker'))
         self.assertIn('Now: 900', self.card('mr_lines'))
@@ -757,7 +763,7 @@ class ProfileExplainTest(unittest.TestCase):
         rows = self.rows(lines, profile.OPTIONAL_KEYS)
         self.assertCellsInOrder(lines[1], '', ['key', 'meaning', 'now', 'default'])
         self.assertTrue(lines[1].rstrip().endswith('default'), 'default is the last header word')
-        self.assertEqual(len(rows), 22)
+        self.assertEqual(len(rows), 23)
         now = {'build_skills': 'none', 'mr_lines': '900', 'models.claude': 'explore: sonnet; build: opus'}
         for key, row in rows.items():
             with self.subTest(key=key):

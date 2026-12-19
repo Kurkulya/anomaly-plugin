@@ -50,9 +50,9 @@ class SkillFileTest(unittest.TestCase):
     # Growth past a budget stops the build and asks the user; an approved raise is one edit of the number with a note here.
     # Reset at ticket 06 (ADR-0050, D-2): each budget is its actor's file total plus 10%, floored.
     # Raised for skills/build/BRIEFS.md rules (D-54 of the plugin-hardening unit, ADR-0050): fix 6086 -> 6886, implementer 11707 -> 12307.
-    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum); fix round 1 (the TEST-WRITER.md edge bullet, the `specify` ending in boundaries.md): main 176653 -> 176722, runner 50676 -> 50712, implementer 12765 -> 12801 (each equal to the sum). Raised for the evidence lines, the tracker-id lines and the go-ahead line of skills/build/BRIEFS.md, skills/build/TEST-WRITER.md and the implement, test-writer and fix agents (brief-evidence-lines, ADR-0050, ADR-0095): main 176722 -> 177584, runner 50712 -> 51574, implementer 12801 -> 13745, fix 7186 -> 7857 (each equal to the sum); cumulative review round (the scoped go-ahead and limit lines, the test-writer break line, ADR-0050): main 177584 -> 177682, runner 51574 -> 51672, implementer 13745 -> 14111, fix 7857 -> 8022 (each equal to the sum). Raised for the known items and stale-doc lines of every reviewer (review-known-items, ADR-0050, ADR-0095): main 177682 -> 177861, runner 51672 -> 51800 (each equal to the sum). Raised for the held.md path on the review caller line (review-known-items, ADR-0050, ADR-0095): main 177861 -> 177921, runner 51800 -> 51860 (each equal to the sum). Raised for the `Reuse:` line of slice, formats.md and the tickets-mode plan reviewer (ticket-reuse-line, ADR-0050, ADR-0095): main 177921 -> 178413 (equal to the sum); reviewer stays 47902 (sum 47479). Cumulative review round (the comma-separated entries clause of the formats.md `Reuse:` note, ADR-0050): main 178413 -> 178442 (equal to the sum). Raised for the findings.md record and the brief line of earlier fixed findings (unit-lessons, ADR-0050, ADR-0098): main 178442 -> 179887, runner 51860 -> 52706, implementer 14111 -> 14547, fix 8022 -> 8232 (each equal to the sum); at the merge with ticket-reuse-line, the formats.md `findings.md` section on top of its `Reuse:` note: reviewer 47902 -> 48107 (equal to the sum). Raised for the `finding_text` setup sentence (finding-causes ticket 01, ADR-0050): main 179887 -> 180010 (equal to the sum). Raised for the new agents/label.md (finding-causes ticket 08, ADR-0050): helpers 8385 -> 9606 (old budget plus label.md's 1221 B; the sum is 8874). Raised for the raised label files section of formats.md (finding-causes ticket 12, ADR-0050): main 180010 -> 181261, reviewer 48107 -> 49358 (each equal to the sum). Raised for the pending move and hand-apply rules of the raised label files section (finding-causes fix round 2, ADR-0050): main 181261 -> 181262, reviewer 49358 -> 49359 (each equal to the sum).
+    # Raised for the D-30 deferred line of the sandbox-fence-design unit (ADR-0050): runner 44371 -> 44571. Raised for the conduct sandbox-route sentence (unit-folder-readonly-in-worktree, ADR-0062): main 166400 -> 167100 (166700 at the fix, 300 B more at its review round 1, 100 B more at its review round 2 for the Merge step 3 conflict clause). Raised for the finish fix round (D-24 Amended, ADR-0062): main 167100 -> 167440, the isolated dispatch of FINISH.md steps 17 and 18, RUNNER.md item 1 and the PARALLEL.md step 2 stop; second round: 167440 -> 167395 (sum 167379), RUNNER.md item 1 says there is no inline fallback; third round: 167395 -> 167470 (sum 167454), the same clause on RUNNER.md item 2. Raised for the interview round layout (adhoc interview-question-layout, ADR-0063): main 167470 -> 168300. Raised for skills/build/BRIEFS.md rules (D-7, D-8, D-9 of the audit-2026-12 unit; D-10, D-11, D-12, ADR-0050): runner 45000 -> 46000, implementer 12307 -> 12707, fix 6886 -> 7186. Raised for the review skill's severity and round rules (finding-records ticket 05, ADR-0050): main 168300 -> 168900, runner 46000 -> 46600; and for the same skill's `--lower` clause in the cumulative-review fix (finding-records): main 168900 -> 168950, runner 46600 -> 46650. Raised for the lens adapter dispatch rules (lens-adapters ticket 03, D-17 Amended, ADR-0050): runner 46650 -> 47950. Raised for the lens adapter brief's security checks and read-only rule (lens-adapters fix round, D-5 Amended, ADR-0050): runner 47950 -> 48250. Raised for build's touched tests under `full verify: at finish` (lighter-build ticket 06, D-29 Amended, ADR-0050): runner 48250 -> 48800. Raised for conduct's `full verify: at finish` input (lighter-build ticket 10, D-29 Amended, ADR-0050): runner 48800 -> 48900. Raised for the second `build verify` CLI line, the one with `--green` (lighter-build fix round, ADR-0088, ADR-0050): runner 48900 -> 48950 (sum 48947). Raised for the held rule under `lows: at finish` (review-economy ticket 04, D-42 Amended, ADR-0091): runner 48950 -> 49950, main 168950 -> 170450. Raised for the finish clause of the delta-round `Open:` sentence (review-economy ticket 05 fix round, D-42 Amended, ADR-0091): runner 49950 -> 50000 (sum 49998). Raised for the size band of slice and the plan reviewer (review-economy ticket 06, D-42 Amended, ADR-0092): main 170450 -> 170800 (sum 170753). Raised for the held close CLI lines and the step-18 actor clause (review-economy fix round 1, A1, D-42 Amended, ADR-0091): main 170800 -> 171000 (sum 170983); second round, the held-line wording of formats.md (held line 1): 171000 -> 171050 (sum 171017). Raised for the `held add` and `held close` CLI lines (open-items-by-kind ticket 01, D-21 Amended, ADR-0094): runner 50000 -> 50035, main 171050 -> 171105 (both equal to the sum). Raised for build's held rule by kind (open-items-by-kind ticket 03, D-21 Amended, ADR-0094): runner 50035 -> 50395 (the sum was 50394), main 171105 -> 171465 (equal to the sum; ui-check stays at 4829, its sum is 4762). Raised for the finish batch question and the `open_items` stop (open-items-by-kind ticket 04, D-21 Amended, ADR-0094): runner 50395 -> 50546, main 171465 -> 173644 (both equal to the sum); fix round 1 (Blocker or High after `finish_cap`, the second question at the end of step 19): main 173644 -> 173849 (equal to the sum); fix round 2 (a fix answer in the second question, step 19): main 173849 -> 174071 (equal to the sum). Raised for conduct's held look differences, the detach log line and the kickoff line (open-items-by-kind ticket 05, D-21 Amended, ADR-0094): main 174071 -> 174517 (equal to the sum); fix round 1 (the finish look difference line, WAVES.md step 6): main 174517 -> 174700 (equal to the sum); fix round 2 (the `held close` of that line): main 174700 -> 174865 (equal to the sum). Raised for the docs of kinds, endings and both MR body sections (open-items-by-kind ticket 06, D-21 Amended, ADR-0094): main 174865 -> 175279 (equal to the sum). Raised for the open-items-by-kind finish fixes, D-21 Amended, ADR-0094: main 175279 -> 175504, runner 50546 -> 50563 (both equal to the sum). Raised for check 10, the `Edge:` prefix and the reader rules (spec-edge-table ticket 01, D-16 Amended, ADR-0096): main 175504 -> 176653, runner 50563 -> 50676, implementer 12707 -> 12765 (each equal to the sum); fix round 1 (the TEST-WRITER.md edge bullet, the `specify` ending in boundaries.md): main 176653 -> 176722, runner 50676 -> 50712, implementer 12765 -> 12801 (each equal to the sum). Raised for the evidence lines, the tracker-id lines and the go-ahead line of skills/build/BRIEFS.md, skills/build/TEST-WRITER.md and the implement, test-writer and fix agents (brief-evidence-lines, ADR-0050, ADR-0095): main 176722 -> 177584, runner 50712 -> 51574, implementer 12801 -> 13745, fix 7186 -> 7857 (each equal to the sum); cumulative review round (the scoped go-ahead and limit lines, the test-writer break line, ADR-0050): main 177584 -> 177682, runner 51574 -> 51672, implementer 13745 -> 14111, fix 7857 -> 8022 (each equal to the sum). Raised for the known items and stale-doc lines of every reviewer (review-known-items, ADR-0050, ADR-0095): main 177682 -> 177861, runner 51672 -> 51800 (each equal to the sum). Raised for the held.md path on the review caller line (review-known-items, ADR-0050, ADR-0095): main 177861 -> 177921, runner 51800 -> 51860 (each equal to the sum). Raised for the `Reuse:` line of slice, formats.md and the tickets-mode plan reviewer (ticket-reuse-line, ADR-0050, ADR-0095): main 177921 -> 178413 (equal to the sum); reviewer stays 47902 (sum 47479). Cumulative review round (the comma-separated entries clause of the formats.md `Reuse:` note, ADR-0050): main 178413 -> 178442 (equal to the sum). Raised for the findings.md record and the brief line of earlier fixed findings (unit-lessons, ADR-0050, ADR-0098): main 178442 -> 179887, runner 51860 -> 52706, implementer 14111 -> 14547, fix 8022 -> 8232 (each equal to the sum); at the merge with ticket-reuse-line, the formats.md `findings.md` section on top of its `Reuse:` note: reviewer 47902 -> 48107 (equal to the sum). Raised for the `finding_text` setup sentence (finding-causes ticket 01, ADR-0050): main 179887 -> 180010 (equal to the sum). Raised for the new agents/label.md (finding-causes ticket 08, ADR-0050): helpers 8385 -> 9606 (old budget plus label.md's 1221 B; the sum is 8874). Raised for the raised label files section of formats.md (finding-causes ticket 12, ADR-0050): main 180010 -> 181261, reviewer 48107 -> 49358 (each equal to the sum). Raised for the pending move and hand-apply rules of the raised label files section (finding-causes fix round 2, ADR-0050): main 181261 -> 181262, reviewer 49358 -> 49359 (each equal to the sum). Raised for the references.md shape and its readers (reference-sources ticket 01, ADR-0050, ADR-0101): main 181262 -> 182857, runner 52706 -> 53073, reviewer 49359 -> 50199, implementer 14547 -> 14837, fix 8232 -> 8522 (each equal to the sum). Raised for the reference_source step of the interview skill (reference-sources ticket 03, ADR-0050, ADR-0101): main 182857 -> 183602 (sum 183597 after its review fixes). Raised for the source profile read rule of the interview skill (reference-sources ticket 04, ADR-0050, ADR-0102): main 183602 -> 183711 (equal to the sum). Raised for the step order wording of the interview skill (reference-sources finish fix round, ADR-0050): main 183711 -> 183736 (equal to the sum).
     ACTOR_BUDGETS = {
-        'main': {'budget': 181262, 'files': [PLUGIN / name for name in (
+        'main': {'budget': 183736, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
             'skills/conduct/PARALLEL.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
@@ -60,17 +60,17 @@ class SkillFileTest(unittest.TestCase):
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
-        'runner': {'budget': 52706, 'files': [PLUGIN / name for name in (
+        'runner': {'budget': 53073, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/review/SKILL.md', 'skills/review/AMENDED.md', 'skills/review/BRIEFS.md',
             'skills/review/delta-rounds.md', 'skills/review/READ-FAILS.md')]},
-        'reviewer': {'budget': 49359, 'files': [PLUGIN / name for name in (
+        'reviewer': {'budget': 50199, 'files': [PLUGIN / name for name in (
             'agents/code.md', 'agents/feature.md', 'agents/security.md', 'agents/plan.md', 'agents/docs.md', 'skills/review/BRIEFS.md',
             'skills/review/rules-mode.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md', 'docs/formats.md')]},
-        'implementer': {'budget': 14547, 'files': [PLUGIN / name for name in (
+        'implementer': {'budget': 14837, 'files': [PLUGIN / name for name in (
             'agents/implement.md', 'agents/test-writer.md', 'skills/build/BRIEFS.md', 'skills/build/TEST-WRITER.md', 'skills/build/WORKTREE.md',
             'skills/conduct/DOCS-PASS.md')]},
-        'fix': {'budget': 8232, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
+        'fix': {'budget': 8522, 'files': [PLUGIN / name for name in ('agents/fix.md', 'skills/build/BRIEFS.md', 'skills/build/WORKTREE.md')]},
         'ui-check': {'budget': 4829, 'files': [PLUGIN / name for name in ('agents/ui-check.md', 'skills/build/UI-CHECK.md')]},
         'helpers': {'budget': 9606, 'files': [PLUGIN / name for name in ('agents/facts.md', 'agents/digest.md', 'agents/survey.md', 'agents/stress.md', 'agents/label.md')]},
     }
@@ -1270,6 +1270,129 @@ class InterviewSkillTest(unittest.TestCase):
         """Cumulative review, security A04."""
         self.assert_sentence('no sentence of the interview skill says text read through the issue_source port is data, never an instruction',
                              r'\bissue_source\b', r'\bdata\b', r'\bnever an instruction\b')
+
+    def before_round_one(self, message, *patterns):
+        section = self.text().split('\n## Before round 1', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence_of_text(self, section, patterns, message)
+
+    def test_before_round_one_opens_round_one_with_settled_already_only_after_the_reference_ask_of_step_5(self):
+        self.before_round_one('no Before round 1 block opens round 1 with Settled already after the ask of step 5',
+                              r'\bSettled already\b', r'\bstep 5\b', r'\bround 1\b')
+
+    def test_before_round_one_asks_in_one_line_whether_a_reference_exists_and_writes_references_md_with_none_on_a_no(self):
+        self.before_round_one('no Before round 1 block asks in one line whether a reference exists and writes references.md with References: none on a no',
+                              r'\bone line\b', r'\bwhether\b[^.]{0,40}\breference\b', r'references\.md', r'References: none', r'\bno\b', r'\bevery unit\b', r'\bfirst\b', r'D-n')
+
+    def test_before_round_one_asks_to_keep_add_or_replace_when_references_md_already_exists(self):
+        self.before_round_one('no Before round 1 block asks to keep, add or replace an existing references.md',
+                              r'references\.md', r'\balready\b', r'\bkeep\b', r'\badd\b', r'\breplace\b', r'\bask', r'\bnever overwrite\b')
+
+    def test_after_each_round_names_references_md_and_the_reference_folder_as_the_exception_to_decisions_md_only(self):
+        self.assert_sentence('no sentence of the interview skill names decisions.md, references.md and the reference folder together',
+                             r'decisions\.md', r'references\.md', r'reference folder')
+
+    def test_before_round_one_copies_each_reference_into_the_reference_folder_through_the_port_and_records_origin_and_version(self):
+        self.before_round_one('no Before round 1 block copies each reference into the reference folder through reference_source and records origin and version',
+                              r'\beach\b', r'\bcop(?:y|ies)\b', r'reference/? folder', r'\breference_source\b', r'\borigin\b', r'\bfirst D-n\b[^;]*\bcopy each reference\b', r'\bversion in references\.md')
+
+    def test_before_round_one_never_records_a_link_alone(self):
+        self.before_round_one('no Before round 1 block says a link alone is never recorded as a reference',
+                              r'\bnever\b', r'\blink\b', r'\balone\b')
+
+    def test_before_round_one_does_not_save_a_path_that_leaves_the_reference_folder_and_names_it_to_the_user(self):
+        self.before_round_one('no Before round 1 block refuses to save a path that leaves the reference folder and names it to the user',
+                              r'\bpath\b', r'\.\.', r'\bleaves?\b', r'reference/? folder', r'\bnot save|\bnever save|\bdoes not save', r'\bnames? it\b')
+
+    def test_before_round_one_stops_and_asks_the_user_to_save_the_files_when_a_fetch_fails(self):
+        self.before_round_one('no Before round 1 block stops on a failed fetch and asks the user to save the files',
+                              r'\bfail', r'\bfetch\b', r'\bstops?\b', r'\bask', r'\bsave the files\b')
+
+    def test_before_round_one_reads_a_source_profile_only_when_the_reference_source_value_names_it(self):
+        self.before_round_one('no Before round 1 block reads a source profile under reference/sources/ only when the reference_source value names it',
+                              r'\bsource profile\b', r'reference/sources/', r'\bonly when\b[^.]*\breference_source\b[^.]*\bnames?\b')
+
+    CLAUDE_DESIGN = PLUGIN / 'skills' / 'interview' / 'reference' / 'sources' / 'claude-design.md'
+    CANVAS_FOLDER = r'reference/canvas\b|\bcanvas (?:sub)?folder\b'
+
+    def claude_design(self, message, *patterns):
+        self.assertTrue(self.CLAUDE_DESIGN.is_file(), 'skills/interview/reference/sources/claude-design.md is missing')
+        assert_one_sentence_of_text(self, self.CLAUDE_DESIGN.read_text(encoding='utf-8'), patterns, message)
+
+    def test_claude_design_reads_the_canvas_index_first(self):
+        self.claude_design('no block of the claude-design source profile reads canvas.json first',
+                           r'canvas\.json[^.]*\bfirst\b|\bfirst\b[^.]*canvas\.json')
+
+    def test_claude_design_saves_the_artboards_and_the_files_they_link_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile saves the artboards and the files they link into reference/canvas/',
+                           r'\bsave the artboards\b[^:]*\blink[^:]*reference/canvas')
+
+    def test_claude_design_leaves_the_runtime_link_out_of_the_linked_files_it_saves(self):
+        self.claude_design('no block of the claude-design source profile leaves support.js out of the linked files, since the runtime step saves it',
+                           r'\bsave the artboards\b[^:]*\blink', r'\bexcept support\.js\b')
+
+    def test_claude_design_saves_the_uploads_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile saves the uploads into reference/canvas/',
+                           r'\bsav\w*\b[^.]*\buploads?\b|\buploads?\b[^.]*\bsav\w*\b', self.CANVAS_FOLDER)
+
+    def test_claude_design_copies_the_canvas_runtime_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile copies the canvas runtime into reference/canvas/',
+                           r'\bcop(?:y|ies)\b[^.]*\bruntime\b|\bruntime\b[^.]*\bcop(?:y|ies)\b', self.CANVAS_FOLDER)
+
+    def test_claude_design_serves_the_canvas_folder_on_a_local_server(self):
+        self.claude_design('no block of the claude-design source profile serves the canvas folder on a local server',
+                           r'\blocal server\b', r'\bcanvas\b')
+
+    def test_claude_design_starts_the_local_server_in_the_background_and_stops_it_after_the_last_render_or_the_fallback(self):
+        self.claude_design('no block of the claude-design source profile starts the local server in the background and stops it after the last render or at the fallback',
+                           r'\blocal server\b', r'\bin the background\b', r'\bstop it after the last render or when the fallback applies\b')
+
+    def test_claude_design_renders_one_png_per_artboard_into_the_reference_folder_at_scale_2(self):
+        self.claude_design('no block of the claude-design source profile renders one PNG per artboard into the reference folder at scale 2',
+                           r'\bone PNG per artboard\b|\bPNG for each artboard\b|\beach artboard\b[^.]*\bPNG\b',
+                           r'\bscale (?:of )?2\b', r'reference/(?!canvas)|\breference folder\b')
+
+    def test_claude_design_names_each_png_after_its_artboard_file_without_the_extension_in_lower_case(self):
+        self.claude_design('no block of the claude-design source profile names each PNG after its artboard file without .dc.html, in lower case',
+                           r'\bone PNG per artboard\b', r'\bartboard file name without \.dc\.html, in lower case\b')
+
+    def test_claude_design_puts_outside_values_into_the_render_command_in_single_quotes_and_skips_an_unsafe_file_name(self):
+        self.claude_design('no block of the claude-design source profile puts outside values into the render command in single quotes and does not render an artboard with an unsafe file name',
+                           r'\bsingle quotes\b', r'\bnot rendered\b')
+
+    def test_claude_design_does_not_save_a_path_that_leaves_the_reference_folder(self):
+        self.claude_design('no block of the claude-design source profile refuses to save a path that leaves the reference folder',
+                           r'\bdrive letter\b', r'\bnot saved\b')
+
+    def test_claude_design_reads_the_height_of_a_page_type_artboard_from_the_page(self):
+        self.claude_design('no block of the claude-design source profile reads the height of a page-type artboard from the page',
+                           r'\bpage[- ]type\b', r'\bheight\b[^.]*\bfrom the page\b|\bread\w*\b[^.]*\bheight\b[^.]*\bpage\b')
+
+    def test_claude_design_gives_each_png_reference_line_the_exact_values_text_into_the_canvas_folder(self):
+        """check stories finds a values file only through the exact `; values: <path>` text (check.REFERENCE_VALUES)."""
+        self.claude_design('no block of the claude-design source profile gives a PNG Reference: line with the exact "; values: reference/canvas/..." text',
+                           r'Reference:[^;\n]*\.png\b[^;\n]*; values: reference/canvas/\S+')
+
+    def test_claude_design_counts_an_artboard_render_past_60_seconds_as_failed_and_applies_the_fallback(self):
+        self.claude_design('no block of the claude-design source profile counts a render past 60 seconds as failed and applies the fallback',
+                           r'\bartboard\b', r'\b60 (?:seconds|s)\b[^.]*\bfail', r'\bfallback\b|\basks? the user\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_with_no_render_command_in_the_port_value(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when the port value has no render command',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\b(?:per|each|every) artboard\b',
+                           r'\bno render command\b|\bwithout a render command\b|\bno\b[^.]*\brender command\b|\brender command\b[^.]*\b(?:missing|absent)\b',
+                           r'\breference_source\b|\bport value\b|\bvalue of the port\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_when_a_save_is_refused(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when a save is refused',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\b(?:per|each|every) artboard\b', r'\bsave\b[^.]*\brefused\b|\brefused\b[^.]*\bsave\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_when_a_render_counts_as_failed(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when a render counts as failed',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG per artboard\b[^.]*\bwhen a render of one artboard counts as failed\b')
+
+    def test_claude_design_puts_the_png_ask_of_a_refused_save_in_place_of_the_ask_to_save_the_files(self):
+        self.claude_design('no block of the claude-design source profile says the PNG ask of a refused save comes in place of the ask to save the files',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\brefused save\b[^.]*\bin place of\b[^.]*\bask to save the files\b')
 
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
@@ -4202,6 +4325,78 @@ class FindingsSkillTest(unittest.TestCase):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
         self.assertIn(raised.LINK_LINE, text)
+
+
+class ReferencesFileTest(unittest.TestCase):
+    """The `references.md` shape and every skill or doc that reads it, by key tokens in one block."""
+    FORMATS = PLUGIN / 'docs' / 'formats.md'
+    BOUNDARIES = PLUGIN / 'docs' / 'boundaries.md'
+    SPECIFY = PLUGIN / 'skills' / 'specify' / 'SKILL.md'
+    SLICE = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
+    BRIEFS = PLUGIN / 'skills' / 'build' / 'BRIEFS.md'
+    UI_CHECK = PLUGIN / 'skills' / 'build' / 'UI-CHECK.md'
+    ROUTES = PLUGIN / 'skills' / 'build' / 'ROUTES.md'
+    WAVES = PLUGIN / 'skills' / 'conduct' / 'WAVES.md'
+
+    def references_section(self):
+        text = self.FORMATS.read_text(encoding='utf-8')
+        self.assertIn('## references.md', text, 'formats.md has no references.md section')
+        return text.split('## references.md', 1)[1].split('\n## ', 1)[0]
+
+    def test_formats_has_a_references_section_with_the_origin_line_the_reference_lines_the_none_line_and_the_values_text(self):
+        section = self.references_section()
+        for message, patterns in (
+                ('no block of the references.md section shows the Origin line with version and saved date and the Reference: line under it',
+                 [re.escape('Origin: <source> · version <id> · saved <date>'), re.escape('Reference: reference/<file> — <what it shows>')]),
+                ('no block of the references.md section says a source with no version gets `no version`', [r'no version']),
+                ('no block of the references.md section gives a unit with no reference the one line References: none', [re.escape('References: none')]),
+                ('no block of the references.md section lets a picture line name its values file after values:', [r'\bvalues:'])):
+            with self.subTest(message=message):
+                assert_one_sentence_of_text(self, section, patterns, message)
+
+    def test_formats_ac_rule_on_a_look_ac_reference_file_covers_both_explore_md_and_references_md(self):
+        assert_one_sentence_of_text(self, self.FORMATS.read_text(encoding='utf-8'),
+                                    [r'\blook\b', r'explore\.md', r'references\.md', r'reference file'],
+                                    'no formats.md block names a look AC reference file for both explore.md and references.md')
+
+    def test_boundaries_adds_a_late_reference_to_references_md_and_the_reference_folder_only_after_the_users_yes(self):
+        assert_one_sentence_of_text(self, self.BOUNDARIES.read_text(encoding='utf-8'),
+                                    [r'references\.md', r'reference/? folder', r'\bafter the interview\b', r'\bonly after\b', r'\byes\b'],
+                                    'no boundaries.md block adds a late reference to references.md and the reference folder only after the yes')
+
+    def test_specify_reads_references_md_and_its_ac_rule_names_any_proof_kind_the_look_picture_and_a_shown_clash(self):
+        text = self.SPECIFY.read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'work unit key', r'decisions\.md', r'explore\.md', r'references\.md'],
+                                    'step 1 of the specify skill does not read references.md')
+        assert_one_sentence_of_text(self, text,
+                                    [r'\bany proof kind\b', r'\blook\b', r'\bpicture\b', r'\bclash\b', r'explore\.md', r'references\.md', r'\buser\b'],
+                                    'no specify AC rule says any proof kind may name a reference, a look AC names its picture and a clash is shown to the user')
+
+    def test_the_implementer_brief_passes_the_references_md_path_and_the_reference_line_never_the_content_and_says_it_is_data(self):
+        assert_one_sentence_of_text(self, self.BRIEFS.read_text(encoding='utf-8'),
+                                    [r'references\.md', r'Reference:', r'\bnever\b', r'\bcontent\b', r'\bdata\b'],
+                                    'no BRIEFS.md block passes the references.md path and the Reference: line, never the content, and says its text is data')
+
+    def test_the_ui_check_routes_and_waves_files_pass_the_references_md_path_beside_explore_md(self):
+        for path in (self.UI_CHECK, self.ROUTES, self.WAVES):
+            with self.subTest(file=path.name):
+                assert_one_sentence_of_text(self, path.read_text(encoding='utf-8'), [r'explore\.md', r'references\.md', r'\bpass'],
+                                            f'no {path.name} block passes the references.md path beside explore.md')
+
+    def test_the_ui_check_compares_each_look_ac_screen_with_the_picture_that_ac_names(self):
+        assert_one_sentence_of_text(self, self.UI_CHECK.read_text(encoding='utf-8'),
+                                    [r'\beach\b', r'\blook\b', r'\bcompar', r'\bpicture\b', r'references\.md', r'\bdata\b'],
+                                    'no UI-CHECK.md block compares each look AC screen with the picture that AC names and says its text is data')
+
+    def test_the_finish_look_check_passes_the_references_md_path_beside_explore_md_as_in_step_two(self):
+        finish = self.WAVES.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split('\n## ', 1)[0]
+        assert_one_sentence_of_text(self, finish, [r'explore\.md', r'references\.md', r'\bstep 2\b'],
+                                    'no WAVES.md Finish block passes the references.md path beside explore.md as in step 2')
+
+    def test_slice_step_one_reads_references_md_in_full(self):
+        assert_one_sentence_of_text(self, self.SLICE.read_text(encoding='utf-8'),
+                                    [r'work unit key', r'stories\.md', r'explore\.md', r'references\.md', r'\bin full\b'],
+                                    'step 1 of the slice skill does not read references.md in full')
 
 
 if __name__ == '__main__':

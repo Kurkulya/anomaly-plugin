@@ -479,7 +479,8 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
     recorded ids). Sizes over 6 KB (stories.md) and 8 KB (decisions.md) only warn, and so do the cites of
     the `- D-n:` lines (decisions_cite_warnings, read from `<root>`). A folder that is not
     `<root>/.anomaly/<unit>` gets one layout error and no owner lookup, since `<root>` is found from that
-    layout."""
+    layout. An AC that names a `reference/<file>` or `explore/<file>` path in backticks needs that file in the folder
+    (named_reference_errors); a references.md, when there is one, is read by references_errors."""
     folder = unit_folder(folder)
     errors, warnings = [], []
     in_layout = folder.resolve().parent.name in OWNER_HOME_DIRS
@@ -494,6 +495,11 @@ def stories(folder, adr_folder=ADR_FOLDER_CORE):
     else:
         found_errors, found = stories_errors(stories_text, folder, in_layout, adr_folder)
         errors.extend(found_errors)
+        named, owned = named_references(stories_text)
+        errors.extend(named_reference_errors(named, folder))
+        references_text = read_optional(folder / REFERENCES_FILE)
+        if references_text is not None:
+            errors.extend(references_errors(references_text, folder, {name for _, _, name in named} | owned))
         logged, log_errors = logged_ac_ids(log_text or '')
         errors.extend(log_errors)
         errors.extend(f'log.md:{number}: {ac} was named by a specify: line and is gone from stories.md; '
@@ -759,7 +765,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
+    line anchor, an AC that names a missing `reference/<file>` or `explore/<file>` path (named_reference_errors) (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
     `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings). A ticket's `Size:` line only warns (size_warnings): a number outside 100-400 with no reason, no line, or a line not in the SIZE_LINE shape."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
@@ -772,6 +778,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     else:
         errors.extend(f'stories.md:{number}: {ac} is in no ticket\'s Covers: line ({COVERS_SHAPE})'
                       for ac, number in uncovered_acs(stories_text, (parsed for _, _, parsed in loaded)))
+        errors.extend(named_reference_errors(named_references(stories_text)[0], folder))
     docs = tagged_acs(stories_text, {ticket.DOCS})
     light = tagged_acs(stories_text, {ticket.DOCS, ticket.LOOK})
     for name, text, parsed in loaded:
@@ -1002,3 +1009,93 @@ def run_pre_push(args, environ):
         return 1
     print(f'pre-push check passed for {Path(args.target).name} at {gitrepo.short(head)}')
     return 0
+
+
+# ---------- references (read by stories and slice) ----------
+
+REFERENCE_PATH = re.compile(r'(?:reference|explore)/\S*[^\s/]')   # a whole backticked span: a path that ends in a file name
+REFERENCES_FILE = 'references.md'
+REFERENCES_NONE = 'References: none'
+ORIGIN_PREFIX = 'Origin: '
+REFERENCE_PREFIX = 'Reference:'
+REFERENCE_FILE_TEXT = re.compile(r'(\S+)(.*)')   # (the file, the rest of the line after it)
+REFERENCE_VALUES = re.compile(r'; values: (\S+)')
+REFERENCES_LINES = ('Origin: <source> · version <id> · saved <date> | Reference: reference/<file> — <what it shows> '
+                    '| References: none | blank')
+
+
+def reference_spans(line):
+    """The backticked spans of a line that are a reference path (the whole span, ending in a file name)."""
+    return [span for span in BACKTICKED.findall(line) if REFERENCE_PATH.fullmatch(span)]
+
+
+def named_references(text):
+    """(acs, owned) for a stories.md text: acs is `(line number, AC id, path)` for each reference path an AC line
+    names in backticks, in file order; owned is the set of paths an Out of scope line with `— owner:` names."""
+    acs, owned, in_scope_out = [], set(), False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith('#'):
+            in_scope_out = line.strip().lower() == '## out of scope'
+        match = AC_LINE.match(line)
+        if match:
+            acs.extend((number, match.group(1), span) for span in reference_spans(line))
+        elif in_scope_out and line.startswith('- ') and OWNER_MARKER in line:
+            owned.update(reference_spans(line))
+    return acs, owned
+
+
+def in_unit_folder(folder, name):
+    """True when `name` is a file of the unit `folder`; a path with `..` or a root is none."""
+    parts = relative_parts(name)
+    return bool(parts) and folder.joinpath(*parts).is_file()
+
+
+def named_reference_errors(acs, folder):
+    """One error per `named_references` AC entry whose path is not a file of the unit `folder` (a path that
+    leaves the folder is refused the same way)."""
+    return [f'stories.md:{number}: {ac} names `{name}`, which is not a file in the unit folder '
+            f'(a reference is `reference/<file>` or `explore/<file>`, relative to the unit folder)'
+            for number, ac, name in acs if not in_unit_folder(folder, name)]
+
+
+def references_errors(text, folder, named):
+    """Errors for the text of references.md: a line that is no `Origin:` line, `Reference:` line, `References: none` or
+    blank; `References: none` with a `Reference:` line; a `Reference:` line above any `Origin:` line; an `Origin:`
+    line with no `Reference:` line under it; a `Reference:` line with no file, whose file or `values:` file is not in
+    the unit `folder`, or whose file is not in `named` (the paths an AC or an owned Out of scope line names)."""
+    errors, origin_line, none_line, has_reference, seen_origin = [], None, None, False, False
+    for number, line in enumerate(text.splitlines(), 1):
+        where = f'{REFERENCES_FILE}:{number}'
+        if not line.strip():
+            continue
+        if line.strip() == REFERENCES_NONE:
+            none_line = number
+        elif line.startswith(ORIGIN_PREFIX):
+            if origin_line is not None:
+                errors.append(f'{REFERENCES_FILE}:{origin_line}: an Origin: line has no Reference: line under it ({REFERENCES_LINES})')
+            origin_line, seen_origin = number, True
+        elif line.startswith(REFERENCE_PREFIX):
+            has_reference = True
+            if not seen_origin:
+                errors.append(f'{where}: a Reference: line is above any Origin: line ({REFERENCES_LINES})')
+                continue
+            origin_line = None
+            match = REFERENCE_FILE_TEXT.match(line[len(REFERENCE_PREFIX):].strip())
+            if match is None:
+                errors.append(f'{where}: a Reference: line has no file ({REFERENCES_LINES})')
+                continue
+            name = match.group(1)
+            if not in_unit_folder(folder, name):
+                errors.append(f'{where}: {name} is not a file in the unit folder')
+            elif name not in named:
+                errors.append(f'{where}: {name} is named by no AC and by no Out of scope line with an owner')
+            values = REFERENCE_VALUES.search(match.group(2))
+            if values and not in_unit_folder(folder, values.group(1)):
+                errors.append(f'{where}: {values.group(1)} (values:) is not a file in the unit folder')
+        else:
+            errors.append(f'{where}: a line of no known shape ({REFERENCES_LINES})')
+    if origin_line is not None:
+        errors.append(f'{REFERENCES_FILE}:{origin_line}: an Origin: line has no Reference: line under it ({REFERENCES_LINES})')
+    if none_line is not None and has_reference:
+        errors.append(f'{REFERENCES_FILE}:{none_line}: {REFERENCES_NONE} is in a file that has a Reference: line ({REFERENCES_LINES})')
+    return errors

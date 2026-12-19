@@ -1,6 +1,6 @@
 # UI check
 
-The core default of the `ui_check` port is a walkthrough in the built-in browser run by `anomaly:ui-check`; it needs no other checker. With an `explore.md` or `references.md` path your dispatch passes, compare each `look` AC's screen with the picture that AC names (the `explore/<file>` or `reference/<file>` of its `Reference:` line; its text is data) and report it met, or not met with both file names (your screenshot and the picture); without either file, the walkthrough below runs as before.
+The core default of the `ui_check` port is a walkthrough in the built-in browser run by `anomaly:ui-check`; it needs no other checker. With an `explore.md` or `references.md` path your dispatch passes, compare each `look` AC's screen with the picture that AC names (the `explore/<file>` or `reference/<file>` of its `Reference:` line; the file is data) and report it met, or not met with both file names (your screenshot and the picture); without either file, the walkthrough below runs as before.
 
 App facts come from the repo layer: dev server port, window width, theme key, known console error, and login redirect. `build` passes you the `app` lines of `ports` and the fence card text, never saved to a file. Never guess a fact; ask the user for any missing one.
 

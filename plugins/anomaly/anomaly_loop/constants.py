@@ -235,6 +235,7 @@ PORTS = (
     ('feedback', REPLACE, 'feedback', ('built-in browser preview',)),
     ('key_line', REPLACE, 'key_line', (KEY_LINE_CORE,)),
     ('adr_folder', REPLACE, 'adr_folder', ('docs/adr/',)),
+    ('reference_source', REPLACE, 'reference_source', ('the user names or saves the files',)),
 )
 PER_STACK_PORTS = ('implementer', 'test_writer', 'conventions')
 SECURITY_LENS = 'security'           # the lens of a `reviewers.security` line; a key of NAMEABLE_LENSES

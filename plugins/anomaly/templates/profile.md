@@ -57,6 +57,9 @@ ci: <ci tool>
 # The tool or command that shows the explore stage's result, such as an emulator, a probe script
 # or curl. Core default: the built-in browser preview.
 feedback: <tool or command>
+# Where the interview fetches the files of a reference, such as `claude-design`.
+# Core default: the user names or saves the files.
+reference_source: <source>
 # The line that holds the ticket key. Core default: Key.
 key_line: <line name>
 # The repo folder ADR drafts are moved to. Core default: docs/adr/.

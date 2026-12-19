@@ -36,3 +36,4 @@ The PNG is the only faithful picture an agent can get without the user. The artb
 - A canvas that other people have written to is untested; the save tool's own description says it then refuses the multi-file save.
 - Script-driven or endless motion shows whatever moment the screenshot is taken at.
 - A web font needs network at render time.
+- The render runs the scripts of outside artboards in a local browser, which can reach other local services with the user's network access; accepted because an artboard draws no bound value without its scripts, and the server binds 127.0.0.1 and is stopped after the last render.

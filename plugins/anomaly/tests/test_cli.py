@@ -4204,5 +4204,72 @@ class FindingsSkillTest(unittest.TestCase):
         self.assertIn(raised.LINK_LINE, text)
 
 
+class ReferencesFileTest(unittest.TestCase):
+    """The `references.md` shape and every skill or doc that reads it, by key tokens in one block."""
+    FORMATS = PLUGIN / 'docs' / 'formats.md'
+    BOUNDARIES = PLUGIN / 'docs' / 'boundaries.md'
+    SPECIFY = PLUGIN / 'skills' / 'specify' / 'SKILL.md'
+    SLICE = PLUGIN / 'skills' / 'slice' / 'SKILL.md'
+    BRIEFS = PLUGIN / 'skills' / 'build' / 'BRIEFS.md'
+    UI_CHECK = PLUGIN / 'skills' / 'build' / 'UI-CHECK.md'
+    ROUTES = PLUGIN / 'skills' / 'build' / 'ROUTES.md'
+    WAVES = PLUGIN / 'skills' / 'conduct' / 'WAVES.md'
+
+    def references_section(self):
+        text = self.FORMATS.read_text(encoding='utf-8')
+        self.assertIn('## references.md', text, 'formats.md has no references.md section')
+        return text.split('## references.md', 1)[1].split('\n## ', 1)[0]
+
+    def test_formats_has_a_references_section_with_the_origin_line_the_reference_lines_the_none_line_and_the_values_text(self):
+        section = self.references_section()
+        for message, patterns in (
+                ('no block of the references.md section shows the Origin line with version and saved date and the Reference: line under it',
+                 [re.escape('Origin: <source> · version <id> · saved <date>'), re.escape('Reference: reference/<file> — <what it shows>')]),
+                ('no block of the references.md section says a source with no version gets `no version`', [r'no version']),
+                ('no block of the references.md section gives a unit with no reference the one line References: none', [re.escape('References: none')]),
+                ('no block of the references.md section lets a picture line name its values file after values:', [r'\bvalues:'])):
+            with self.subTest(message=message):
+                assert_one_sentence_of_text(self, section, patterns, message)
+
+    def test_formats_ac_rule_on_a_look_ac_reference_file_covers_both_explore_md_and_references_md(self):
+        assert_one_sentence_of_text(self, self.FORMATS.read_text(encoding='utf-8'),
+                                    [r'\blook\b', r'explore\.md', r'references\.md', r'reference file'],
+                                    'no formats.md block names a look AC reference file for both explore.md and references.md')
+
+    def test_boundaries_adds_a_late_reference_to_references_md_and_the_reference_folder_only_after_the_users_yes(self):
+        assert_one_sentence_of_text(self, self.BOUNDARIES.read_text(encoding='utf-8'),
+                                    [r'references\.md', r'reference/? folder', r'\bafter the interview\b', r'\bonly after\b', r'\byes\b'],
+                                    'no boundaries.md block adds a late reference to references.md and the reference folder only after the yes')
+
+    def test_specify_reads_references_md_and_its_ac_rule_names_any_proof_kind_the_look_picture_and_a_shown_clash(self):
+        text = self.SPECIFY.read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, text, [r'work unit key', r'decisions\.md', r'explore\.md', r'references\.md'],
+                                    'step 1 of the specify skill does not read references.md')
+        assert_one_sentence_of_text(self, text,
+                                    [r'\bany proof kind\b', r'\blook\b', r'\bpicture\b', r'\bclash\b', r'explore\.md', r'references\.md', r'\buser\b'],
+                                    'no specify AC rule says any proof kind may name a reference, a look AC names its picture and a clash is shown to the user')
+
+    def test_the_implementer_brief_passes_the_references_md_path_and_the_reference_line_never_the_content_and_says_it_is_data(self):
+        assert_one_sentence_of_text(self, self.BRIEFS.read_text(encoding='utf-8'),
+                                    [r'references\.md', r'Reference:', r'\bnever\b', r'\bcontent\b', r'\bdata\b'],
+                                    'no BRIEFS.md block passes the references.md path and the Reference: line, never the content, and says its text is data')
+
+    def test_the_ui_check_routes_and_waves_files_pass_the_references_md_path_beside_explore_md(self):
+        for path in (self.UI_CHECK, self.ROUTES, self.WAVES):
+            with self.subTest(file=path.name):
+                assert_one_sentence_of_text(self, path.read_text(encoding='utf-8'), [r'explore\.md', r'references\.md', r'\bpass'],
+                                            f'no {path.name} block passes the references.md path beside explore.md')
+
+    def test_the_ui_check_compares_each_look_ac_screen_with_the_picture_that_ac_names(self):
+        assert_one_sentence_of_text(self, self.UI_CHECK.read_text(encoding='utf-8'),
+                                    [r'\beach\b', r'\blook\b', r'\bcompar', r'\bpicture\b', r'references\.md'],
+                                    'no UI-CHECK.md block compares each look AC screen with the picture that AC names')
+
+    def test_slice_step_one_reads_references_md_in_full(self):
+        assert_one_sentence_of_text(self, self.SLICE.read_text(encoding='utf-8'),
+                                    [r'work unit key', r'stories\.md', r'explore\.md', r'references\.md', r'\bin full\b'],
+                                    'step 1 of the slice skill does not read references.md in full')
+
+
 if __name__ == '__main__':
     unittest.main()

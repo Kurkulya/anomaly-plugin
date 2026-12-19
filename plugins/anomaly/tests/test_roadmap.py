@@ -122,6 +122,12 @@ class RoadmapCheckTest(CheckCase):
             f'{ROADMAP_FILE}:3: the table has an ID column but no alignment row\n'
             'roadmap check: 0 rows, 1 problems, 0 warnings\n'), ''))
 
+    def test_an_alignment_row_with_fewer_cells_than_the_header_is_a_problem_on_the_header_line(self):
+        self.roadmap('# Roadmap\n\n| ID | Status | Depends on |\n|---|---|\n| A-1 | idea | — |\n')
+        self.assertEqual(self.check(), (1, (
+            f'{ROADMAP_FILE}:3: the table has an ID column but no alignment row\n'
+            'roadmap check: 0 rows, 1 problems, 0 warnings\n'), ''))
+
 
 if __name__ == '__main__':
     unittest.main()

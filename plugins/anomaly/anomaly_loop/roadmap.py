@@ -105,7 +105,7 @@ def read_table(text):
         header = split_cells(block[0])
         if 'ID' not in header:
             continue
-        if len(block) < 2 or not is_alignment_row(split_cells(block[1])):
+        if len(block) < 2 or not is_alignment_row(split_cells(block[1])) or len(split_cells(block[1])) != len(header):
             problems.append(Problem(first, 'the table has an ID column but no alignment row'))
             continue
         columns = {}

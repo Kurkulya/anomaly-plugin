@@ -40,3 +40,4 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
   above says for a host that cannot start a session.
 - Put commands for the user in the final message, not before a dialog. Start each git command handed
   to the user with `git --no-pager`.
+- A reference that arrives after the interview is added to `references.md` and the `reference/` folder by the stage that learns of it, only after the user's yes.

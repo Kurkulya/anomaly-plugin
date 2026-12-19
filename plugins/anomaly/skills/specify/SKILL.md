@@ -24,7 +24,7 @@ anomaly worklog name <work unit> slice
 
 ## Before it writes
 
-1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md` and any `explore.md`. No `decisions.md`: look the unit up in `work-units.jsonl` in the home folder and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:specify` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: go on, step 4 runs the `gather` port for every fact.
+1. The argument is the work unit key. Read `.anomaly/<work unit>/decisions.md`, any `explore.md` and any `references.md`. No `decisions.md`: look the unit up in `work-units.jsonl` in the home folder and in other repos' `.anomaly/` before calling it missing. Found in another repo: say the unit folder path and to run `/anomaly:specify` there, then stop; found only in `work-units.jsonl`: say the stages and dates it shows, ask where the folder is, then stop; found nowhere: go on, step 4 runs the `gather` port for every fact.
 2. If any `Open:` item remains in `decisions.md`, stop before writing anything. Name each item, send the user back to `/anomaly:interview`, write no `stories.md`, no `log.md` line, and no ADR, and run no review. No open question reaches the gate.
 3. Run `worklog start`, then `ports`. Read the glossary file (default `CONTEXT.md`) and the ADRs of every branch with Glob and Read, never from memory. Make sure `.anomaly/` is in `.git/info/exclude`.
 4. For any fact a story needs that `decisions.md` lacks, run the `gather` port (repo code and docs; adapters add tracker and backend lookups). Report a failed lookup and never guess. Tracker lookups happen here only, never after. Summarize a long source page with a link; keep source ACs verbatim or mark them `not specified`.
@@ -36,7 +36,7 @@ Write `.anomaly/<work unit>/stories.md` in the shape of [formats.md](../../docs/
 
 - One story per capability, in journey order.
 - AC ids are continuous from AC-1 across all stories and never renumbered (formats.md).
-- Tag every AC with its proof kind (`behaviour`, `look`, `measure`, or `docs`); with `explore.md`, a `look` AC names its `Reference:` file.
+- Tag every AC with its proof kind (`behaviour`, `look`, `measure`, or `docs`); with `explore.md` or `references.md`, an AC of any proof kind may name a reference, a `look` AC that has one names its picture (PNG) file, and a clash between the two files is shown to the user.
 - Put source criteria first and verbatim, then the skill's own ACs: one testable sentence each, no Given/When/Then, covering real error paths and not only the happy path. Each edge row that fits an AC is answered in the AC or an `Edge:` D-n; check 10 of [plan-spec.md](../review/plan-spec.md) owns the rows.
 - A changed or withdrawn AC follows the amend rule in formats.md.
 - Every Out of scope line names an owner after `— owner:` that holds the item: another unit, ticket, or ADR, never a `D-n` (a bracketed `(D-n)` citation after the owner is allowed). The owner must exist in the checkout (a unit folder, `ticket NN`, `ADR-NNNN`) or carry `TODO(<owner>, revisit YYYY-MM-DD)`; a person or a skill needs the key. Never write a placeholder owner. If none is known, ask the user who owns it; if the user has none, offer the TODO key with an owner and a date, else keep the line with an empty owner, run `check stories` (it fails on that line), and stop before the gate.

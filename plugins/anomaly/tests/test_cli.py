@@ -1320,7 +1320,11 @@ class InterviewSkillTest(unittest.TestCase):
 
     def test_claude_design_saves_the_artboards_and_the_files_they_link_into_the_canvas_folder(self):
         self.claude_design('no block of the claude-design source profile saves the artboards and the files they link into reference/canvas/',
-                           r'\bsav\w*\b[^.]*\bartboards?\b[^.]*\blink', self.CANVAS_FOLDER)
+                           r'\bsave the artboards\b[^:]*\blink[^:]*reference/canvas')
+
+    def test_claude_design_leaves_the_runtime_link_out_of_the_linked_files_it_saves(self):
+        self.claude_design('no block of the claude-design source profile leaves support.js out of the linked files, since the runtime step saves it',
+                           r'\bsave the artboards\b[^:]*\blink', r'\bexcept support\.js\b')
 
     def test_claude_design_saves_the_uploads_into_the_canvas_folder(self):
         self.claude_design('no block of the claude-design source profile saves the uploads into reference/canvas/',
@@ -1334,10 +1338,18 @@ class InterviewSkillTest(unittest.TestCase):
         self.claude_design('no block of the claude-design source profile serves the canvas folder on a local server',
                            r'\blocal server\b', r'\bcanvas\b')
 
+    def test_claude_design_starts_the_local_server_in_the_background_and_stops_it_after_the_last_render_or_the_fallback(self):
+        self.claude_design('no block of the claude-design source profile starts the local server in the background and stops it after the last render or at the fallback',
+                           r'\blocal server\b', r'\bin the background\b', r'\bstop it after the last render or when the fallback applies\b')
+
     def test_claude_design_renders_one_png_per_artboard_into_the_reference_folder_at_scale_2(self):
         self.claude_design('no block of the claude-design source profile renders one PNG per artboard into the reference folder at scale 2',
                            r'\bone PNG per artboard\b|\bPNG for each artboard\b|\beach artboard\b[^.]*\bPNG\b',
                            r'\bscale (?:of )?2\b', r'reference/(?!canvas)|\breference folder\b')
+
+    def test_claude_design_names_each_png_after_its_artboard_file_without_the_extension_in_lower_case(self):
+        self.claude_design('no block of the claude-design source profile names each PNG after its artboard file without .dc.html, in lower case',
+                           r'\bone PNG per artboard\b', r'\bartboard file name without \.dc\.html, in lower case\b')
 
     def test_claude_design_reads_the_height_of_a_page_type_artboard_from_the_page(self):
         self.claude_design('no block of the claude-design source profile reads the height of a page-type artboard from the page',
@@ -1361,6 +1373,14 @@ class InterviewSkillTest(unittest.TestCase):
     def test_claude_design_asks_the_user_for_one_png_per_artboard_when_a_save_is_refused(self):
         self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when a save is refused',
                            r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\b(?:per|each|every) artboard\b', r'\bsave\b[^.]*\brefused\b|\brefused\b[^.]*\bsave\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_when_a_render_counts_as_failed(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when a render counts as failed',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG per artboard\b[^.]*\bwhen a render of one artboard counts as failed\b')
+
+    def test_claude_design_puts_the_png_ask_of_a_refused_save_in_place_of_the_ask_to_save_the_files(self):
+        self.claude_design('no block of the claude-design source profile says the PNG ask of a refused save comes in place of the ask to save the files',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\brefused save\b[^.]*\bin place of\b[^.]*\bask to save the files\b')
 
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""

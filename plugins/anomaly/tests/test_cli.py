@@ -1303,6 +1303,65 @@ class InterviewSkillTest(unittest.TestCase):
         self.before_round_one('no Before round 1 block stops on a failed fetch and asks the user to save the files',
                               r'\bfail', r'\bfetch\b', r'\bstops?\b', r'\bask', r'\bsave the files\b')
 
+    def test_before_round_one_reads_a_source_profile_only_when_the_reference_source_value_names_it(self):
+        self.before_round_one('no Before round 1 block reads a source profile under reference/sources/ only when the reference_source value names it',
+                              r'\bsource profile\b', r'reference/sources/', r'\bonly when\b[^.]*\breference_source\b[^.]*\bnames?\b')
+
+    CLAUDE_DESIGN = PLUGIN / 'skills' / 'interview' / 'reference' / 'sources' / 'claude-design.md'
+    CANVAS_FOLDER = r'reference/canvas\b|\bcanvas (?:sub)?folder\b'
+
+    def claude_design(self, message, *patterns):
+        self.assertTrue(self.CLAUDE_DESIGN.is_file(), 'skills/interview/reference/sources/claude-design.md is missing')
+        assert_one_sentence_of_text(self, self.CLAUDE_DESIGN.read_text(encoding='utf-8'), patterns, message)
+
+    def test_claude_design_reads_the_canvas_index_first(self):
+        self.claude_design('no block of the claude-design source profile reads canvas.json first',
+                           r'canvas\.json[^.]*\bfirst\b|\bfirst\b[^.]*canvas\.json')
+
+    def test_claude_design_saves_the_artboards_and_the_files_they_link_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile saves the artboards and the files they link into reference/canvas/',
+                           r'\bsav\w*\b[^.]*\bartboards?\b[^.]*\blink', self.CANVAS_FOLDER)
+
+    def test_claude_design_saves_the_uploads_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile saves the uploads into reference/canvas/',
+                           r'\bsav\w*\b[^.]*\buploads?\b|\buploads?\b[^.]*\bsav\w*\b', self.CANVAS_FOLDER)
+
+    def test_claude_design_copies_the_canvas_runtime_into_the_canvas_folder(self):
+        self.claude_design('no block of the claude-design source profile copies the canvas runtime into reference/canvas/',
+                           r'\bcop(?:y|ies)\b[^.]*\bruntime\b|\bruntime\b[^.]*\bcop(?:y|ies)\b', self.CANVAS_FOLDER)
+
+    def test_claude_design_serves_the_canvas_folder_on_a_local_server(self):
+        self.claude_design('no block of the claude-design source profile serves the canvas folder on a local server',
+                           r'\blocal server\b', r'\bcanvas\b')
+
+    def test_claude_design_renders_one_png_per_artboard_into_the_reference_folder_at_scale_2(self):
+        self.claude_design('no block of the claude-design source profile renders one PNG per artboard into the reference folder at scale 2',
+                           r'\bone PNG per artboard\b|\bPNG for each artboard\b|\beach artboard\b[^.]*\bPNG\b',
+                           r'\bscale (?:of )?2\b', r'reference/(?!canvas)|\breference folder\b')
+
+    def test_claude_design_reads_the_height_of_a_page_type_artboard_from_the_page(self):
+        self.claude_design('no block of the claude-design source profile reads the height of a page-type artboard from the page',
+                           r'\bpage[- ]type\b', r'\bheight\b[^.]*\bfrom the page\b|\bread\w*\b[^.]*\bheight\b[^.]*\bpage\b')
+
+    def test_claude_design_gives_each_png_reference_line_the_exact_values_text_into_the_canvas_folder(self):
+        """check stories finds a values file only through the exact `; values: <path>` text (check.REFERENCE_VALUES)."""
+        self.claude_design('no block of the claude-design source profile gives a PNG Reference: line with the exact "; values: reference/canvas/..." text',
+                           r'Reference:[^;\n]*\.png\b[^;\n]*; values: reference/canvas/\S+')
+
+    def test_claude_design_counts_an_artboard_render_past_60_seconds_as_failed_and_applies_the_fallback(self):
+        self.claude_design('no block of the claude-design source profile counts a render past 60 seconds as failed and applies the fallback',
+                           r'\bartboard\b', r'\b60 (?:seconds|s)\b[^.]*\bfail', r'\bfallback\b|\basks? the user\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_with_no_render_command_in_the_port_value(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when the port value has no render command',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\b(?:per|each|every) artboard\b',
+                           r'\bno render command\b|\bwithout a render command\b|\bno\b[^.]*\brender command\b|\brender command\b[^.]*\b(?:missing|absent)\b',
+                           r'\breference_source\b|\bport value\b|\bvalue of the port\b')
+
+    def test_claude_design_asks_the_user_for_one_png_per_artboard_when_a_save_is_refused(self):
+        self.claude_design('no block of the claude-design source profile asks the user for one PNG per artboard when a save is refused',
+                           r'\bask\w*\b[^.]*\buser\b[^.]*\bPNG\b', r'\b(?:per|each|every) artboard\b', r'\bsave\b[^.]*\brefused\b|\brefused\b[^.]*\bsave\b')
+
     def test_the_interview_skill_is_model_invocable_and_its_description_says_when_to_use_it(self):
         """AC-1 (D-16): no `disable-model-invocation` key; the description gives the use-when trigger."""
         fields = frontmatter.split(self.text())[0]

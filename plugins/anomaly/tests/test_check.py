@@ -1126,8 +1126,15 @@ class CheckStoriesTest(unittest.TestCase):
         self.reference_errors('references.md:2')
 
     def test_an_origin_line_with_no_reference_line_under_it_is_an_error_naming_its_line_number(self):
-        self.put_references(self.ORIGIN + self.A_LINE + self.ORIGIN)
-        self.reference_errors('references.md:3')
+        for case, text, fragment in (('at_the_end', self.ORIGIN + self.A_LINE + self.ORIGIN, 'references.md:3'),
+                                     ('before_another_origin', self.ORIGIN + self.ORIGIN + self.A_LINE, 'references.md:1')):
+            with self.subTest(case=case):
+                self.put_references(text)
+                self.reference_errors(fragment)
+
+    def test_a_reference_line_with_no_file_is_an_error_naming_its_line_number(self):
+        self.put_references(self.ORIGIN + 'Reference: — the screen\n')
+        self.reference_errors('references.md:2', 'has no file')
 
     def test_a_reference_line_whose_file_is_missing_is_an_error_naming_the_file_whoever_names_it(self):
         line = 'Reference: reference/b.png — other\n'

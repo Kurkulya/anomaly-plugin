@@ -6,10 +6,11 @@
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
               work-unit folder, or in an ad-hoc ticket; each stale or missing line is one line, exit 1
   stories     exit 1 when stories.md or decisions.md of a work unit breaks the shapes in
-              docs/formats.md; oversize files and a bad D-n cite only warn
+              docs/formats.md, or an AC names a missing reference/ or explore/ file, or references.md
+              breaks its shape, order or files; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
               a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
               Touches: names README.md or the glossary file with no docs AC in its Covers:, or whose Size: line is missing, in another shape or outside 100-400 with no reason. Prints as
               `stories` does (`slice check passed`); with no error the `wave N:` lines and a
               `critical path:` line print after the warnings, before the passed line.
@@ -358,12 +359,7 @@ def stories_errors(text, folder, look_up_owners=True, adr_folder=ADR_FOLDER_CORE
     outside brackets, or an owner that is not found in the checkout and has no TODO key (the work-unit
     `folder` and the `adr_folder` resolve the names; `look_up_owners=False` skips that last check). Also the ids found."""
     found, errors = ac_ids(text)
-    in_scope_out = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith('#'):
-            in_scope_out = line.strip().lower() == '## out of scope'
-        if not in_scope_out or not line.startswith('- ') or AC_LINE.match(line):
-            continue
+    for number, line in out_of_scope_lines(text):
         if OWNER_MARKER not in line:
             errors.append(f'stories.md:{number}: an Out of scope line needs the marker — owner: ({OWNER_SHAPE})')
         elif owner_names_decision(line):
@@ -765,7 +761,7 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
     line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
-    line anchor, an AC that names a missing `reference/<file>` or `explore/<file>` path (named_reference_errors) (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
+    line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked), an AC that names a missing `reference/<file>` or `explore/<file>` path (named_reference_errors). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
     `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings). A ticket's `Size:` line only warns (size_warnings): a number outside 100-400 with no reason, no line, or a line not in the SIZE_LINE shape."""
     folder = unit_folder(folder)
     tickets_dir = folder / 'tickets'
@@ -890,7 +886,9 @@ def register(commands, common):
                      'port names (the override file in --home of the checked folder\'s repo, over the profile)\n'
                      'and in the adr/ of every unit folder)\n'
                      'and carries no TODO(<owner>, revisit YYYY-MM-DD) key with a real date, a work-unit folder\n'
-                     'that is not <root>/.anomaly/<unit> (one error, no owner lookup).\n'
+                     'that is not <root>/.anomaly/<unit> (one error, no owner lookup), an AC that names a reference/<file> or\n'
+                     'explore/<file> path in backticks that is not a file of the folder, and a references.md of a wrong\n'
+                     'shape, order or file (a missing file or values: file, a Reference: line no AC or Out of scope owner names).\n'
                      'Warnings: stories.md over 6 KB, decisions.md over 8 KB, and in a D-n line a path:NN cite\n'
                      'whose file is not under <root> or whose line is past the end or is 0, or a `quote` right before\n'
                      'a cite that is not within 2 lines of it (a bare :NN follows the last path cite; a line\n'
@@ -910,7 +908,8 @@ def register(commands, common):
                      'line anchor (not in a fenced block or a copied - D-n: or - T-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'
-                     'too). Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
+                     'too), an AC that names a reference/<file> or explore/<file> path in backticks that is not a file of the folder.\n'
+                     'Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
                      'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC; a ticket whose Size: line is missing, not ~<n> lines, or outside 100-400 with no reason.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
                      'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
@@ -1029,17 +1028,27 @@ def reference_spans(line):
     return [span for span in BACKTICKED.findall(line) if REFERENCE_PATH.fullmatch(span)]
 
 
-def named_references(text):
-    """(acs, owned) for a stories.md text: acs is `(line number, AC id, path)` for each reference path an AC line
-    names in backticks, in file order; owned is the set of paths an Out of scope line with `— owner:` names."""
-    acs, owned, in_scope_out = [], set(), False
+def out_of_scope_lines(text):
+    """`(line number, line)` for each `- ` line under the `## Out of scope` heading of a stories.md text that is
+    no AC line, in file order (`stories_errors` and `named_references` both read them)."""
+    in_scope_out = False
     for number, line in enumerate(text.splitlines(), 1):
         if line.startswith('#'):
             in_scope_out = line.strip().lower() == '## out of scope'
+        if in_scope_out and line.startswith('- ') and not AC_LINE.match(line):
+            yield number, line
+
+
+def named_references(text):
+    """(acs, owned) for a stories.md text: acs is `(line number, AC id, path)` for each reference path an AC line
+    names in backticks, in file order; owned is the set of paths an Out of scope line with `— owner:` names."""
+    acs, owned = [], set()
+    for number, line in enumerate(text.splitlines(), 1):
         match = AC_LINE.match(line)
         if match:
             acs.extend((number, match.group(1), span) for span in reference_spans(line))
-        elif in_scope_out and line.startswith('- ') and OWNER_MARKER in line:
+    for _, line in out_of_scope_lines(text):
+        if OWNER_MARKER in line:
             owned.update(reference_spans(line))
     return acs, owned
 
@@ -1080,8 +1089,9 @@ def references_errors(text, folder, named):
                 errors.append(f'{where}: a Reference: line is above any Origin: line ({REFERENCES_LINES})')
                 continue
             origin_line = None
-            match = REFERENCE_FILE_TEXT.match(line[len(REFERENCE_PREFIX):].strip())
-            if match is None:
+            after = line[len(REFERENCE_PREFIX):].strip()
+            match = REFERENCE_FILE_TEXT.match(after)
+            if match is None or after.startswith('—'):
                 errors.append(f'{where}: a Reference: line has no file ({REFERENCES_LINES})')
                 continue
             name = match.group(1)

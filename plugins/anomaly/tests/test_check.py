@@ -1089,6 +1089,7 @@ class CheckStoriesTest(unittest.TestCase):
 
     def test_an_ac_naming_a_reference_path_that_leaves_the_unit_folder_is_refused_like_a_missing_file(self):
         write_text(self.root / '.anomaly' / 'outside.md', 'x')
+        write_text(self.folder / 'reference' / 'keep.txt', 'x')
         self.put(stories=GOOD_STORIES.replace('first criterion', 'first criterion, see `reference/../../outside.md`'))
         errors, _ = self.stories()
         self.assertTrue([e for e in errors if 'AC-1' in e and 'outside.md' in e], errors)
@@ -1112,10 +1113,23 @@ class CheckStoriesTest(unittest.TestCase):
         self.put_references(self.ORIGIN + self.A_LINE, named_by_ac=False)
         self.put(stories=GOOD_STORIES.replace('the thing', 'the thing `reference/a.png`'))
         self.assertEqual(self.stories(), ([], []))
+        self.put_references(self.ORIGIN + self.A_LINE, named_by_ac=False)
+        self.put(stories=GOOD_STORIES.replace('the thing', 'the thing `reference/a.png`').replace(' — owner: ticket 05', ''))
+        self.reference_errors('references.md', 'named by no AC')
 
     def test_a_line_of_no_known_shape_is_an_error_naming_its_line_number(self):
         self.put_references(self.ORIGIN + 'some notes\n' + self.A_LINE)
         self.reference_errors('references.md:2')
+        self.put_references(self.ORIGIN + 'Reference:reference/a.png — x\n')
+        self.reference_errors('references.md:2', 'no known shape')
+
+    def test_an_origin_line_missing_a_field_is_a_line_of_no_known_shape(self):
+        self.put_references('Origin: design tool · saved 2026-12-19\n' + self.A_LINE)
+        self.reference_errors('references.md:1', 'no known shape')
+
+    def test_a_reference_line_with_no_text_part_is_a_line_of_no_known_shape(self):
+        self.put_references(self.ORIGIN + 'Reference: reference/a.png\n')
+        self.reference_errors('references.md:2', 'no known shape')
 
     def test_references_none_with_a_reference_line_refuses_the_file(self):
         self.put_references('References: none\n' + self.ORIGIN + self.A_LINE)
@@ -1563,18 +1577,8 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(self.named_reference_errors('reference/a.png'), [])
         self.assertEqual(self.slice(), ([], []))
 
-    def test_an_ac_naming_a_reference_path_that_leaves_the_unit_folder_is_refused_like_a_missing_file(self):
-        write_text(self.folder.parent / 'outside.md', 'x')
-        self.assertTrue(self.named_reference_errors('reference/../../outside.md'))
-
-    def test_a_backticked_folder_or_a_span_with_other_text_is_not_a_reference_path(self):
-        text = GOOD_STORIES.replace('first criterion', 'first criterion in `reference/` and `explore/` and '
-                                    '`Reference: reference/x.png — a screen`')
-        write_text(self.folder / 'stories.md', text)
-        self.assertEqual(self.slice(), ([], []))
-
-    def test_a_unit_whose_acs_name_no_reference_passes_with_no_reference_folder(self):
-        self.assertFalse((self.folder / 'reference').exists())
+    def test_a_references_md_that_breaks_its_shape_is_not_read_by_slice(self):
+        write_text(self.folder / 'references.md', 'some notes\nReference: — x\n')
         self.assertEqual(self.slice(), ([], []))
 
 

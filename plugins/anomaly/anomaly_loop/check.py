@@ -1016,7 +1016,7 @@ REFERENCE_PATH = re.compile(r'(?:reference|explore)/\S*[^\s/]')   # a whole back
 REFERENCES_FILE = 'references.md'
 REFERENCES_NONE = 'References: none'
 ORIGIN_PREFIX = 'Origin: '
-REFERENCE_PREFIX = 'Reference:'
+REFERENCE_PREFIX = 'Reference: '
 REFERENCE_FILE_TEXT = re.compile(r'(\S+)(.*)')   # (the file, the rest of the line after it)
 REFERENCE_VALUES = re.compile(r'; values: (\S+)')
 REFERENCES_LINES = ('Origin: <source> · version <id> · saved <date> | Reference: reference/<file> — <what it shows> '
@@ -1067,11 +1067,29 @@ def named_reference_errors(acs, folder):
             for number, ac, name in acs if not in_unit_folder(folder, name)]
 
 
+def origin_fields_ok(line):
+    """True when an `Origin:` line holds three ` · ` parts: a source, `no version` or `version <id>`, `saved <date>`."""
+    parts = line[len(ORIGIN_PREFIX):].split(' · ')
+    if len(parts) != 3:
+        return False
+    source, version, saved = (part.strip() for part in parts)
+    return bool(source) and (version == 'no version' or version.startswith('version ') and bool(version[8:].strip())) \
+        and saved.startswith('saved ') and bool(saved[6:].strip())
+
+
+def reference_text_ok(rest):
+    """True when the part of a `Reference:` line after its file is ` — <text>`, with `; values: <path>` allowed after."""
+    return rest.startswith(' — ') and bool(rest[3:].split('; values:')[0].strip())
+
+
 def references_errors(text, folder, named):
     """Errors for the text of references.md: a line that is no `Origin:` line, `Reference:` line, `References: none` or
     blank; `References: none` with a `Reference:` line; a `Reference:` line above any `Origin:` line; an `Origin:`
     line with no `Reference:` line under it; a `Reference:` line with no file, whose file or `values:` file is not in
-    the unit `folder`, or whose file is not in `named` (the paths an AC or an owned Out of scope line names)."""
+    the unit `folder`, or whose file is not in `named` (the paths an AC or an owned Out of scope line names).
+    An `Origin:` line is `Origin: <source> · version <id> · saved <date>` (the middle part may be `no version`); a
+    `Reference:` line is `Reference: <file> — <text>`, with an optional `; values: <path>` after the text; a line
+    without these fields is a line of no known shape."""
     errors, origin_line, none_line, has_reference, seen_origin = [], None, None, False, False
     for number, line in enumerate(text.splitlines(), 1):
         where = f'{REFERENCES_FILE}:{number}'
@@ -1082,6 +1100,8 @@ def references_errors(text, folder, named):
         elif line.startswith(ORIGIN_PREFIX):
             if origin_line is not None:
                 errors.append(f'{REFERENCES_FILE}:{origin_line}: an Origin: line has no Reference: line under it ({REFERENCES_LINES})')
+            if not origin_fields_ok(line):
+                errors.append(f'{where}: a line of no known shape ({REFERENCES_LINES})')
             origin_line, seen_origin = number, True
         elif line.startswith(REFERENCE_PREFIX):
             has_reference = True
@@ -1093,6 +1113,9 @@ def references_errors(text, folder, named):
             match = REFERENCE_FILE_TEXT.match(after)
             if match is None or after.startswith('—'):
                 errors.append(f'{where}: a Reference: line has no file ({REFERENCES_LINES})')
+                continue
+            if not reference_text_ok(match.group(2)):
+                errors.append(f'{where}: a line of no known shape ({REFERENCES_LINES})')
                 continue
             name = match.group(1)
             if not in_unit_folder(folder, name):

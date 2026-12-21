@@ -993,7 +993,7 @@ class PlanningDocsTest(unittest.TestCase):
     def test_boundaries_offers_a_new_session_after_slice_and_still_never_clears_between_planning_stages(self):
         """AC-6, D-34."""
         sentences = self.context_sentences()
-        assert_one_sentence(self, sentences, [r'(?i)new session', r'(?i)\bafter `slice`'],
+        assert_one_sentence(self, sentences, [r'(?i)new session', r'(?i)\bafter `slice`', r'(?i)\bon a no\b[^.;]*`/clear` once'],
                             'no Context sentence offers a new session after slice')
         assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
                             'no Context sentence never offers `/clear` between the planning stages')
@@ -1011,6 +1011,9 @@ class PlanningDocsTest(unittest.TestCase):
                         r'(?i)\bno lookup by title\b'):
             with self.subTest(ac='T-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
+        for pattern in (r'(?i)\ba yes to another question\b[^.]*\bis a no\b', r'(?i)\bno answer\b[^.]*\bis a no\b'):
+            with self.subTest(adr='0108', pattern=pattern):
+                self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\brefused\b', r'(?i)\bone line\b', r'(?i)\bstops? nothing\b|\b(?:not|never)\b[^.]{0,20}\bstop'):
             with self.subTest(ac='AC-2', pattern=pattern):
                 self.assertRegex(detach, pattern)
@@ -1022,13 +1025,13 @@ class PlanningDocsTest(unittest.TestCase):
                             'no Context sentence says to plan in one window up to about 200k tokens')
         self.assertNotIn('150k', self.doc_text(self.BOUNDARIES), 'boundaries.md still says 150k')
 
-    def test_boundaries_offers_a_slice_session_card_past_the_planning_line_after_specify_on_a_capable_host(self):
-        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole card rule."""
+    def test_boundaries_offers_a_slice_session_past_the_planning_line_after_specify_on_a_capable_host(self):
+        """detach-started-sessions ticket 03, AC-10, D-11, D-13: one block holds the whole offer rule."""
         assert_one_sentence(self, self.context_sentences(),
                             [r'(?i)\bpast\b', r'(?i)\bafter `specify`', r'(?i)can start a session', r'`worklog name <unit> slice`',
                              r'(?i)\bnew session\b', r'`/anomaly:slice <unit>`', r'(?i)\bonly on the user.s yes\b',
                              r'(?i)\btitle\b', r'(?i)\bdetach'],
-                            'no Context block offers a slice session card past the line after specify with the worklog name title, detached')
+                            'no Context block offers a slice session past the line after specify with the worklog name title, detached')
 
     def test_boundaries_tells_the_user_a_fresh_window_is_safer_before_specify_and_on_a_host_that_cannot_start_a_session(self):
         """detach-started-sessions ticket 03, AC-11, D-11, D-13."""
@@ -1036,12 +1039,12 @@ class PlanningDocsTest(unittest.TestCase):
                             [r'(?i)\bbefore `specify`', r'(?i)cannot start a session', r'(?i)\bfresh window is the safer place\b'],
                             'no Context sentence says a fresh window is the safer place before specify and on a host that cannot start a session')
 
-    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_card(self):
-        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the card gives the fresh-window hint."""
+    def test_boundaries_falls_back_to_the_fresh_window_hint_when_the_user_declines_the_slice_offer(self):
+        """detach-started-sessions ticket 03, Amended 2026-12-09 (user): a no to the offer gives the fresh-window hint."""
         assert_one_sentence(self, self.context_sentences(),
                             [r'`worklog name <unit> slice`', r'`/anomaly:slice <unit>`', r'(?i)\bon a no\b|declin',
                              r'(?i)\bfresh window is the safer place\b'],
-                            'no Context block of the slice card says a fresh window is the safer place when the user declines it')
+                            'no Context block of the slice offer says a fresh window is the safer place when the user declines it')
 
     def test_boundaries_puts_commands_in_the_final_message_and_hands_git_commands_with_no_pager(self):
         """AC-42, D-36."""
@@ -1816,8 +1819,8 @@ class SliceSkillTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)\bask\b[^.;]*\bstart a new session', r'(?i)runs that command',
                                               r'(?i)only on the user.s yes', r'(?i)when step 4 names a command'],
                             'no After the gate sentence asks to start a new session that runs the command, started only on the user\'s yes')
-        assert_one_sentence(self, sentences, [r'(?i)\botherwise\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
-                            'no After the gate sentence offers `/clear`, then the command, otherwise')
+        assert_one_sentence(self, sentences, [r'(?i)\bon a no, or if the host cannot start a session\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
+                            'no After the gate sentence offers `/clear`, then the command, on a no or a host that starts no session')
         self.assertFalse(re.search(r'mcp__|\b\w+_session\b|wake_when_done|get_window_layout', self.text()), 'the skill names a host tool')
 
 
@@ -4195,6 +4198,7 @@ class StartedSessionTitleTest(unittest.TestCase):
         step = text.split('\n16. ', 1)[1]
         assert_one_sentence(self, rule_sentences(step.replace('`', '')),
                             [r'\bask\b[^.;]*\bstart a new session', r"only on the user's yes", r'worklog name', r'\btitle\b',
+                             r'\bshow the text\b[^.;]*\bask\b', r'context_stop[^.;]*\bis that yes\b', r'boundaries\.md',
                              r'conduct next', r'\bon a no or on plain CLI\b[^.;]*\bprint\b'],
                             'no conduct step 16 asks, then starts the session with the worklog name as its title', re.IGNORECASE)
         self.assertNotRegex(text, r'(?i)\bchip\b|spawn_task|fresh-session card', 'conduct still starts a session from a chip or card')

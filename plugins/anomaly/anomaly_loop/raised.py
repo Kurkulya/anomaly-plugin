@@ -213,8 +213,8 @@ def rejected_fields(body):
 
 
 def read_entries(path, reader):
-    """The `(ticket, lens, severity, path, line)` of each line of a unit file that the field reader `reader` of its
-    owner accepts (it returns `(ticket, severity, lens, place)` or None). None when there is no file. A file that
+    """The `(ticket, lens, severity, place fingerprint)` of each line of a unit file that the field reader `reader` of
+    its owner accepts (it returns `(ticket, severity, lens, place)` or None). None when there is no file. A file that
     cannot be read raises OSError or RecordError."""
     if not path.is_file():
         return None
@@ -226,7 +226,7 @@ def read_entries(path, reader):
         number_ticket, severity, lens, at = found
         place, _, number = at.rpartition(':')
         if place and number.isdigit():
-            entries.append((number_ticket, lens, severity, place, int(number)))
+            entries.append((number_ticket, lens, severity, fingerprint(place_text(place, int(number)))))
     return entries
 
 
@@ -278,8 +278,7 @@ def outcome_of(row, unit_dir, records):
         return 'unknown'
     wanted = (row.get('lens'), row.get('severity'), row.get('place'))
     for name, outcome in ((REJECTED_FILE, 'rejected'), (FINDINGS_FILE, 'fixed'), (HELD_FILE, 'held')):
-        if wanted in {(lens, severity, fingerprint(f'{path}:{line}'))
-                      for _, lens, severity, path, line in records[name] or ()}:
+        if wanted in {entry[1:] for entry in records[name] or ()}:
             return outcome
     number = row.get('ticket')
     if records[REJECTED_FILE] is None and records[FINDINGS_FILE] is not None and number \
@@ -701,8 +700,13 @@ def batch_target(out, folder):
         raise files.RecordError(f'raised batch: {out} already exists; nothing was written')
 
 
+def place_text(path, line):
+    """The `<path>:<line>` text of a place, the one the `place` fingerprint is made of."""
+    return f'{path}:{line}'
+
+
 def place(row):
-    return f'{row.get("path")}:{row.get("line")}'
+    return place_text(row.get('path'), row.get('line'))
 
 
 def sample_order(name):

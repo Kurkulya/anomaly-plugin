@@ -335,6 +335,22 @@ class RaisedCollectTest(Base):
                 self.assertFalse((self.home / 'raised-text.jsonl').exists())
                 self.assert_no_text_in_home('it breaks', 'repair it', 'src/a.py')
 
+    def test_a_key_turned_off_while_collect_waits_for_the_lock_stores_no_text(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.write_profile('finding_text: on')
+        take_lock = files.file_lock
+
+        def turned_off_during_the_wait(path, wait, stale):
+            self.write_profile('finding_text: off')
+            return take_lock(path, wait, stale)
+
+        with mock.patch.object(files, 'file_lock', turned_off_during_the_wait):
+            out = self.collect()
+        self.assertIn('rows added: 1', out.splitlines())
+        self.assertEqual([set(row) for row in self.rows()], [KEYS])
+        self.assertFalse((self.home / 'raised-text.jsonl').exists())
+        self.assert_no_text_in_home('it breaks', 'repair it', 'src/a.py')
+
     def test_the_same_unit_lens_place_and_problem_give_one_row_and_a_second_unit_keeps_its_own(self):
         first = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
         other = finding('High', 'src/a.py', 3, 'it also leaks', 'repair it')

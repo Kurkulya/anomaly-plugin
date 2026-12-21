@@ -12,7 +12,7 @@ Revisit: when fewer than 24 of the owner's 30 hand labels match; when `other` pa
 
 - **Where the list stands.** Each of the four agent files holds the keys with their meanings, and a test keeps both equal to the list in code. Their size limits rise by the exact bytes added.
 - **No guess.** A missing or unknown word is stored as no cause.
-- **The proof.** This is a lever, but its aim is a new field, not speed, cost or fewer findings. So neither the A/B replay of ADR-0040 nor the real runs of ADR-0095 can judge it. It merges on the review benchmarks: 3 runs per set before and after, no set loses more than 1 planted defect, and at least 80% of the causes match an answer list the owner approved before the runs. If it fails, the reviewer part leaves the unit and ADR-0106 ships alone.
+- **The proof.** This is a lever, but its aim is a new field, not speed, cost or fewer findings. So neither the A/B replay of ADR-0040 nor the real runs of ADR-0095 can judge it. It merges on the review benchmarks: 3 runs per set before and after, no set loses more than 1 planted defect, and at least 80% of the causes match an answer list the owner approved before the runs. The first try held the names alone and matched 72% of the causes, so the owner allowed one second try with the meanings, against the same answer list and mark. If that fails too, the reviewer part leaves the unit and ADR-0106 ships alone.
 - **The check on real findings.** After the release the owner labels 30 real findings by hand, on a home that keeps the text. The hand sample puts findings with a reviewer cause first, in the order of ADR-0105, and hides that cause.
 
 ## Alternatives rejected

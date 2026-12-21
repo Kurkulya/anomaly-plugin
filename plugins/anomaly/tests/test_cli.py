@@ -998,13 +998,13 @@ class PlanningDocsTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'Never offer `/clear` between', r'`interview`', r'`specify`', r'`slice`'],
                             'no Context sentence never offers `/clear` between the planning stages')
 
-    def test_boundaries_detaches_a_started_session_at_the_first_turn_and_a_refusal_stops_nothing(self):
-        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3."""
+    def test_boundaries_starts_a_session_with_no_card_detaches_it_in_the_same_turn_and_a_refusal_stops_nothing(self):
+        """detach-started-sessions ticket 01, AC-1, AC-2, AC-4, D-1 to D-3; no card and the same turn: ADR-0108."""
         block = [s for s in self.context_sentences() if re.search(r'(?i)\bstarting session detaches\b', s)]
         self.assertEqual(len(block), 1, 'the Context section has no single block that owns the detach rule')
         detach = block[0]
-        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)first turn',
-                        r'(?i)if the host can detach a started session'):
+        for pattern in (r'(?i)\bstarted\b', r'(?i)\bstarting session detaches\b', r'(?i)\bin the same turn\b',
+                        r'(?i)\bnever\b[^.]*\bcard\b', r'(?i)if the host can detach a started session'):
             with self.subTest(ac='AC-1', pattern=pattern):
                 self.assertRegex(detach, pattern)
         for pattern in (r'(?i)\bonly the session its own start created\b', r'(?i)\bopens? by hand is never detached\b',
@@ -1809,13 +1809,13 @@ class SliceSkillTest(unittest.TestCase):
         assert_one_sentence(self, sentences, [r'exactly 1', re.escape('`ticket gate`'), r'(?i)\bno command\b.*\bgate holds\b'],
                             'no After the gate sentence gives build for exactly 1 only when the gate passes, else no command')
 
-    def test_the_end_proposes_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
+    def test_the_end_asks_to_start_a_new_session_on_a_capable_host_else_offers_clear_and_names_no_host_tool(self):
         """AC-5, D-33: a new session is started only on the user's yes; otherwise `/clear`, then the command. The
         skill names no host tool (no `mcp__` prefix, `*_session`, `wake_when_done` or `get_window_layout` name)."""
         sentences = self.after_gate_sentences()
-        assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)propose a new session', r'(?i)runs that command',
+        assert_one_sentence(self, sentences, [r'(?i)host can start a session', r'(?i)\bask\b[^.;]*\bstart a new session', r'(?i)runs that command',
                                               r'(?i)only on the user.s yes', r'(?i)when step 4 names a command'],
-                            'no After the gate sentence proposes a new session that runs the command, started only on the user\'s yes')
+                            'no After the gate sentence asks to start a new session that runs the command, started only on the user\'s yes')
         assert_one_sentence(self, sentences, [r'(?i)\botherwise\b', re.escape('`/clear`'), r'(?i)\bthen the command\b'],
                             'no After the gate sentence offers `/clear`, then the command, otherwise')
         self.assertFalse(re.search(r'mcp__|\b\w+_session\b|wake_when_done|get_window_layout', self.text()), 'the skill names a host tool')
@@ -2019,10 +2019,10 @@ class ConductSkillTest(unittest.TestCase):
         self.assertTrue(self.KICKOFF.is_file(), 'skills/conduct/KICKOFF.md is missing')
         self.assertTrue(self.PARALLEL.is_file(), 'skills/conduct/PARALLEL.md is missing')
 
-    def test_the_kickoff_doc_is_named_once_and_only_in_the_chip_mode_step(self):
+    def test_the_kickoff_doc_is_named_once_and_only_in_the_fresh_session_step(self):
         """AC-60, KICKOFF half: one line of SKILL.md names it, outside the frontmatter, and that line or the
-        heading above it says "chip". The check is on the text of the line, so the skill's step layout stays free."""
-        self.assertRegex(named_once_about(self, self.text(), self.KICKOFF), r'(?i)\bchip\b')
+        heading above it says "fresh session". The check is on the text of the line, so the skill's step layout stays free."""
+        self.assertRegex(named_once_about(self, self.text(), self.KICKOFF), r'(?i)\bfresh session\b')
 
     def test_the_parallel_doc_is_named_once_and_only_in_the_parallel_pick_step(self):
         """AC-60, PARALLEL half: one line of SKILL.md names it, outside the frontmatter, and that line or the
@@ -2309,7 +2309,7 @@ class LookWavesTest(unittest.TestCase):
                           'the met report path is not limited to the tickets that hold the wave proof')
 
     def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
-        """Ticket 06 review round 1, AC-34 Amended line: a fresh or chip session never reads WAVES.md unless KICKOFF.md
+        """Ticket 06 review round 1, AC-34 Amended line: a fresh session never reads WAVES.md unless KICKOFF.md
         names the open wave proofs and the doc."""
         lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
         self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
@@ -2549,7 +2549,7 @@ class ParallelRunnersTest(unittest.TestCase):
 class AmendedFactLinesTest(unittest.TestCase):
     """Autopilot-runner ticket 07 (AC-24, AC-25, AC-26, D-17, D-36 and their Amended lines): the feature reviewer labels each
     proposed Amended line `fact` or `decision`; review's main window writes `fact` lines with no question when `amend_facts`
-    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before the fresh-session card at
+    is `auto`; conduct asks the held `decision` lines in one yes at its next real stop, before step 16's question at
     `fresh_session`. The runner's hand-back of those lines is BuildRunnerTest's. The class sits at the end of the file.
     Short phrases, lower case, backticks and line breaks folded away, so the wording around them stays free."""
     BRIEFS = PLUGIN / 'skills' / 'review' / 'BRIEFS.md'
@@ -3255,7 +3255,7 @@ class RuleSentencePinsTest(unittest.TestCase):
         prefix = f'{constants.CLI_COMMAND} {command}'
         return [line for line in (PLUGIN / part).read_text(encoding='utf-8').splitlines() if line.startswith(prefix)]
 
-    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_card(self):
+    def test_conduct_step_15_writes_the_fresh_session_log_line_after_the_decision_yes_and_before_step_16s_question(self):
         """`conduct next` reads the `fresh session` line (conduct.FRESH_TEXT)."""
         self.one(self.sentences('skills/conduct/SKILL.md'), [r'log add', r'fresh session', r'\byes\b', r"step 16"],
                  'no conduct sentence writes the fresh session log line after the yes and before step 16')
@@ -4189,12 +4189,15 @@ class StartedSessionTitleTest(unittest.TestCase):
         self.assertEqual(len([line for line in text.splitlines() if line.startswith(f'{constants.CLI_COMMAND} worklog name ')]), 1,
                          'the slice command list has no single `worklog name` line')
 
-    def test_conduct_step_16_gives_the_chip_the_worklog_name_as_its_title(self):
+    def test_conduct_step_16_starts_the_session_on_the_users_yes_with_the_worklog_name_as_its_title_and_no_chip(self):
+        """ADR-0108: a chip or card is started by the user's click, and the host may refuse to detach that session."""
         text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
         step = text.split('\n16. ', 1)[1]
         assert_one_sentence(self, rule_sentences(step.replace('`', '')),
-                            [r'\bchip\b', r'worklog name', r'\btitle\b', r'conduct next'],
-                            'no conduct step 16 gives the chip the worklog name as its title', re.IGNORECASE)
+                            [r'\bask\b[^.;]*\bstart a new session', r"only on the user's yes", r'worklog name', r'\btitle\b',
+                             r'conduct next', r'\bon a no or on plain CLI\b[^.;]*\bprint\b'],
+                            'no conduct step 16 asks, then starts the session with the worklog name as its title', re.IGNORECASE)
+        self.assertNotRegex(text, r'(?i)\bchip\b|spawn_task|fresh-session card', 'conduct still starts a session from a chip or card')
 
     def test_slice_step_5_says_the_started_session_is_detached_as_boundaries_says(self):
         """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4."""
@@ -4205,7 +4208,7 @@ class StartedSessionTitleTest(unittest.TestCase):
                             'no slice step 5 says the started session is detached as boundaries.md says', re.IGNORECASE)
 
     def test_conduct_step_16_points_to_boundaries_for_the_detach_in_its_own_sentence(self):
-        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the chip sentence."""
+        """detach-started-sessions ticket 01, AC-3, AC-4, D-2, D-4: apart from the start sentence."""
         text = (PLUGIN / 'skills' / 'conduct' / 'SKILL.md').read_text(encoding='utf-8')
         step = rule_sentences(text.split('\n16. ', 1)[1].replace('`', ''))[0]
         sentences = re.split(r'(?<=\.)\s+', step)
@@ -4217,7 +4220,7 @@ class StartedSessionTitleTest(unittest.TestCase):
         self.assertRegex(pointer, r'(?i)\bdetach')
         self.assertRegex(pointer, r'(?i)started session')
         self.assertRegex(pointer, r'boundaries\.md')
-        self.assertNotRegex(pointer, r'(?i)\bchip\b|spawn_task', 'the detach pointer shares its sentence with the chip')
+        self.assertNotRegex(pointer, r'worklog name', 'the detach pointer shares its sentence with the start')
         self.assertNotRegex(pointer, r'mcp__|\b\w+_session\b', 'the detach pointer names a host tool')
 
     def test_conduct_step_16_logs_the_detach_with_log_add(self):

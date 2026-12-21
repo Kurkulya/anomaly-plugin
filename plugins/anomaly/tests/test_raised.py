@@ -286,6 +286,13 @@ class RaisedCollectTest(Base):
         self.collect()
         self.assertEqual(files.load_lines(path), texts)
 
+    def test_a_host_without_a_transcript_importer_still_splits_the_old_rows(self):
+        self.write_old(self.raised_row('a'))
+        out = self.collect(host='antigravity')
+        self.assertEqual(out.strip(), 'raised collect: skipped, host antigravity has no transcript importer')
+        self.assertEqual([(row['id'], set(row)) for row in self.rows()], [('a', KEYS)])
+        self.assertEqual([(row['id'], row['problem']) for row in self.text_rows()], [('a', 'problem of a')])
+
     def test_with_finding_text_off_or_unset_nothing_is_stored_and_the_host_check_does_not_run(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
         for line in ('finding_text: off', ''):

@@ -670,9 +670,22 @@ class RaisedCollectTest(Base):
         ids = [f'r{number:03d}' for number in range(101)]
         self.store_rows(*[self.raised_row(one) for one in ids])
         self.assertEqual(self.batch('cause')[0], 0)
-        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ids[:100])
+        batch = [row['id'] for row in self.cause_rows(self.root / 'batch.txt')]
+        self.assertEqual((len(batch), len(set(batch) & set(ids))), (100, 100))
         self.assertEqual(self.batch('cause', '--limit', '3', target=self.root / 'three.txt')[0], 0)
-        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'three.txt')], ids[:3])
+        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'three.txt')], batch[:3])
+
+    def test_a_cause_batch_is_drawn_from_the_whole_file_and_is_the_same_whatever_the_file_order(self):
+        self.batch_ready()
+        rows = [self.raised_row(f'{part}{number:02d}') for part in ('early', 'late') for number in range(50)]
+        batches = []
+        for name, stored in (('one.txt', rows), ('two.txt', rows[::-1])):
+            self.store_rows(*stored)
+            self.assertEqual(self.batch('cause', '--limit', '20', target=self.root / name)[0], 0)
+            batches.append([row['id'] for row in self.cause_rows(self.root / name)])
+        for part in ('early', 'late'):
+            self.assertGreaterEqual(sum(one.startswith(part) for one in batches[0]), 5, batches[0])
+        self.assertEqual(batches[0], batches[1])
 
     def test_an_origin_batch_holds_5_packets_and_a_limit_caps_it(self):
         self.batch_ready()
@@ -769,15 +782,14 @@ class RaisedCollectTest(Base):
         self.assertIn('Ticket four', packets[0])
         self.assertRegex(out, r'(?i)(unreadable|unread|skipped)\D*2|2\D*(unreadable|unread|skipped)')
 
-    def test_a_cause_batch_puts_a_row_with_a_hand_cause_label_first_in_file_order(self):
+    def test_a_cause_batch_puts_the_rows_with_a_hand_cause_label_first(self):
         self.batch_ready()
         self.store_rows(*[self.raised_row(one) for one in 'abcd'])
         self.home_labels(self.label_row('b', 'cause', by='hand'), self.label_row('c', 'origin', by='hand'),
                          self.label_row('d', 'cause', by='hand'))
         self.assertEqual(self.batch('cause')[0], 0)
-        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ['b', 'd', 'a', 'c'])
-        self.assertEqual(self.batch('cause', '--limit', '1', target=self.root / 'one.txt')[0], 0)
-        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'one.txt')], ['b'])
+        batch = [row['id'] for row in self.cause_rows(self.root / 'batch.txt')]
+        self.assertEqual((set(batch[:2]), set(batch[2:])), ({'b', 'd'}, {'a', 'c'}))
 
     def test_an_origin_batch_puts_the_ticket_of_a_row_with_a_hand_origin_label_first(self):
         self.batch_ready()
@@ -904,6 +916,11 @@ class RaisedCollectTest(Base):
         text = self.hand_file().read_text(encoding='utf-8')
         self.assertEqual(sum(one in text for one in ids), 30)
         self.assertEqual(len(re.findall(r'(?m)^.*\bcause:[ \t]*$', text)), 30)
+
+    def test_hand_sample_is_drawn_from_the_whole_file(self):
+        text = self.hand_sample(*[f'{part}{number:02d}' for part in ('early', 'late') for number in range(50)])
+        for part in ('early', 'late'):
+            self.assertGreaterEqual(len(set(re.findall(rf'{part}\d\d', text))), 8, text)
 
     def test_hand_sample_refuses_when_the_file_exists_and_with_no_row_prints_0_and_writes_no_file(self):
         self.hand_sample('idaaa')

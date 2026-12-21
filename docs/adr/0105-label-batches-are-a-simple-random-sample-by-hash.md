@@ -11,7 +11,7 @@ Revisit: when a report must compare units with each other; when a cause that mat
 ## Decision
 
 - One function, `sample_order` in `raised.py`, gives the order for all three picks.
-- An origin batch orders tickets, not findings. A packet holds every waiting finding of its ticket, so with an order by finding a ticket with many findings would come first more often.
+- An origin batch orders tickets, not findings. A packet holds every waiting finding of its ticket, so with an order by finding a ticket with many findings would come first more often. So an origin batch is a random sample of tickets, not of single findings (a cluster sample), and shares from a few packets vary more.
 - No label is dropped or changed, as ADR-0100 says. Labels stored before this order stay in the shares of `raised report` and lean to the oldest sessions.
 
 ## Why
@@ -29,4 +29,4 @@ Revisit: when a report must compare units with each other; when a cause that mat
 
 - [ ] A unit with few findings may get no place in a batch. Owner: VK · revisit 2027-03-21.
 - [ ] The shares of the first report after this change still hold the labels of the old order. Owner: VK · revisit 2027-03-21.
-- [ ] Hand-labelled findings are chosen first, so a batch smaller than the hand sample holds only those. Owner: VK · revisit 2027-03-21.
+- [ ] Hand-labelled findings are chosen first, so a batch smaller than the hand sample holds only those. The hand sample draws findings, so a ticket with many findings is more likely to be in it, and the first origin batches lean to such tickets. Owner: VK · revisit 2027-03-21.

@@ -243,8 +243,7 @@ class RaisedCollectTest(Base):
                 self.home_labels(self.label_row('a', 'cause', by='hand'), self.label_row('b', 'origin'))
                 labels = self.bytes_of(self.home / 'finding-labels.jsonl')
                 out = self.collect()
-                if line.endswith('off'):
-                    self.assertEqual(out.strip(), raised.OFF_LINE)
+                self.assertIn('rows added: 0', out.splitlines())
                 self.assertEqual(self.rows(), [
                     {**{key: value for key, value in row.items() if key not in TEXT_KEYS}, 'cause': '',
                      'file_kind': kind, 'place': fingerprint(at), 'repeat': fingerprint(f'{at}:{row["problem"]}')}
@@ -309,15 +308,48 @@ class RaisedCollectTest(Base):
         self.assertEqual([(row['id'], set(row)) for row in self.rows()], [('a', KEYS)])
         self.assertEqual([(row['id'], row['problem']) for row in self.text_rows()], [('a', 'problem of a')])
 
-    def test_with_finding_text_off_or_unset_nothing_is_stored_and_the_host_check_does_not_run(self):
+    def home_files(self):
+        return {path.name: path.read_bytes() for path in self.home.iterdir() if path.is_file()}
+
+    def assert_no_text_in_home(self, *fragments):
+        for name, content in self.home_files().items():
+            if name != 'profile.md':
+                for fragment in fragments:
+                    self.assertNotIn(fragment.encode('utf-8'), content, name)
+
+    def unreadable_profile(self):
+        """A profile that says `on` but is not UTF-8, so it cannot be read."""
+        self.home.mkdir(exist_ok=True)
+        (self.home / 'profile.md').write_bytes(b'---\nfinding_text: on\n---\n\xff\n')
+
+    def test_with_finding_text_off_unset_or_unreadable_collect_stores_neutral_rows_and_no_finding_text(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
-        for line in ('finding_text: off', ''):
-            for host in ('claude', 'antigravity'):
-                with self.subTest(line=line, host=host):
-                    self.write_profile(line)
-                    out = self.collect(host=host)
-                    self.assertEqual(out.strip(), raised.OFF_LINE)
-                    self.assertFalse((self.home / 'raised-findings.jsonl').exists())
+        for line in ('finding_text: off', '', None):
+            with self.subTest(line=line):
+                self.unreadable_profile() if line is None else self.write_profile(line)
+                (self.home / 'raised-findings.jsonl').unlink(missing_ok=True)
+                (self.home / 'raised-scan.json').unlink(missing_ok=True)
+                out = self.collect()
+                self.assertIn('rows added: 1', out.splitlines())
+                self.assertEqual([set(row) for row in self.rows()], [KEYS])
+                self.assertFalse((self.home / 'raised-text.jsonl').exists())
+                self.assert_no_text_in_home('it breaks', 'repair it', 'src/a.py')
+
+    def test_a_key_turned_off_while_collect_waits_for_the_lock_stores_no_text(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.write_profile('finding_text: on')
+        take_lock = files.file_lock
+
+        def turned_off_during_the_wait(path, wait, stale):
+            self.write_profile('finding_text: off')
+            return take_lock(path, wait, stale)
+
+        with mock.patch.object(files, 'file_lock', turned_off_during_the_wait):
+            out = self.collect()
+        self.assertIn('rows added: 1', out.splitlines())
+        self.assertEqual([set(row) for row in self.rows()], [KEYS])
+        self.assertFalse((self.home / 'raised-text.jsonl').exists())
+        self.assert_no_text_in_home('it breaks', 'repair it', 'src/a.py')
 
     def test_the_same_unit_lens_place_and_problem_give_one_row_and_a_second_unit_keeps_its_own(self):
         first = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
@@ -590,7 +622,10 @@ class RaisedCollectTest(Base):
         self.assertEqual(len(self.rows()), 1)
         self.assertEqual(self.collect_with('--quiet', host='antigravity'), (0, '', ''))
         self.write_profile('finding_text: off')
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
+                      finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo'))
         self.assertEqual(self.collect_with('--quiet'), (0, '', ''))
+        self.assertEqual(len(self.rows()), 2)
 
     CAUSES = ('docs-stale', 'weak-test', 'unstated-behaviour', 'duplicate', 'untrue-name', 'failure-path',
               'unvalidated-input', 'untested-branch', 'race-order', 'unbounded-work', 'missing-guard', 'data-safety',
@@ -740,15 +775,14 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.pending().read_text(encoding='utf-8').splitlines(), [row])
         self.assertFalse((self.home / 'finding-labels.jsonl').exists())
 
-    def test_with_finding_text_off_label_and_batch_print_the_off_line_first_and_exit_0_whatever_else_is_wrong(self):
+    def test_with_finding_text_off_batch_and_hand_sample_print_the_off_line_first_and_exit_0_whatever_else_is_wrong(self):
         self.in_project()
         taken_file, taken_folder = self.root / 'taken.txt', self.root / 'taken'
         write_text(taken_file, 'kept\n')
         write_text(taken_folder / 'old.txt', 'kept\n')
-        commands = {'label': ('label', '--file', str(self.root / 'missing.txt'), '--model', 'sonnet'),
-                    'batch cause': ('batch', 'cause', '--out', str(taken_file), '--limit', '0'),
+        commands = {'batch cause': ('batch', 'cause', '--out', str(taken_file), '--limit', '0'),
                     'batch origin': ('batch', 'origin', '--out', str(taken_folder), '--limit', 'x'),
-                    'hand-sample': ('hand-sample',), 'hand-apply': ('hand-apply',), 'report': ('report',)}
+                    'hand-sample': ('hand-sample',)}
         write_text(self.hand_file(), 'kept\n')
         self.read_only_home()
         for line in ('finding_text: off', ''):
@@ -764,6 +798,21 @@ class RaisedCollectTest(Base):
         self.assertEqual(self.hand_file().read_text(encoding='utf-8'), 'kept\n')
         self.assertEqual((taken_file.read_text(encoding='utf-8'), [path.name for path in taken_folder.iterdir()]),
                          ('kept\n', ['old.txt']))
+
+    def test_with_finding_text_off_or_unset_label_hand_apply_and_report_run(self):
+        self.in_project()
+        for line in ('finding_text: off', ''):
+            with self.subTest(line=line):
+                self.write_profile(line)
+                (self.home / 'finding-labels.jsonl').unlink(missing_ok=True)
+                self.seed('f1', 'f2')
+                self.assertEqual(self.label(['f1 · cause: weak-test · sure']), (0, 'labels stored: 1\nlines skipped: 0\n', ''))
+                write_text(self.hand_file(), '## f2\ncause: layout\norigin: spec\n')
+                self.assertEqual(run_cli('raised', 'hand-apply', '--home', str(self.home)),
+                                 (0, 'labels stored: 2\nskipped: 0\n', ''))
+                code, out, err = run_cli('raised', 'report', '--home', str(self.home))
+                self.assertEqual((code, err), (0, ''))
+                self.assertIn('rows: 2', out.splitlines())
 
     def test_label_with_the_home_lock_held_after_the_wait_is_refused_and_writes_nothing(self):
         self.seed('f1')
@@ -826,15 +875,15 @@ class RaisedCollectTest(Base):
 
     def store_rows(self, *rows):
         """Store `rows` of `raised_row` split: the neutral row in one file, its text by id in the other."""
-        neutral, texts = [], []
-        for row in rows:
-            at = f'{row["path"]}:{row["line"]}'
-            neutral.append({**{key: value for key, value in row.items() if key not in TEXT_KEYS}, 'cause': '',
-                            'file_kind': 'source', 'place': fingerprint(at),
-                            'repeat': fingerprint(f'{at}:{row["problem"]}')})
-            texts.append({key: row[key] for key in ('id', *TEXT_KEYS)})
-        self.write_old(*neutral)
-        files.write_lines(self.home / 'raised-text.jsonl', [files.dump(row) for row in texts])
+        self.write_old(*[self.neutral(row) for row in rows])
+        files.write_lines(self.home / 'raised-text.jsonl',
+                          [files.dump({key: row[key] for key in ('id', *TEXT_KEYS)}) for row in rows])
+
+    def neutral(self, row, cause=''):
+        """The neutral row of a `raised_row` whose path is a source file."""
+        at = f'{row["path"]}:{row["line"]}'
+        return {**{key: value for key, value in row.items() if key not in TEXT_KEYS}, 'cause': cause,
+                'file_kind': 'source', 'place': fingerprint(at), 'repeat': fingerprint(f'{at}:{row["problem"]}')}
 
     def ticket_file(self, number, text, unit='u', folder=None):
         write_text((folder or self.repo) / '.anomaly' / unit / 'tickets' / f'{number}-work.md', text)
@@ -1603,6 +1652,134 @@ class RaisedCollectTest(Base):
         self.home_labels(self.label_of('a', 'cause', 'layout', 'model'), self.label_of('b', 'cause', 'layout', 'model'))
         out = self.report()
         self.assertRegex(out, r'(?m)^tickets cause layout: 2 · .* · dollars [\d.,]+ \(1 of 2 units without a full price\)$')
+
+    def forget(self, *extra):
+        return run_cli('raised', 'forget-text', *extra, '--home', str(self.home))
+
+    def store_text_to_forget(self):
+        """Split rows `a` and `b`, the row `c` not split yet, and the two files a stopped write leaves."""
+        a, b, c = (self.raised_row(one, line=line) for one, line in (('a', 3), ('b', 4), ('c', 5)))
+        self.store_rows(a, b)
+        with (self.home / 'raised-findings.jsonl').open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write(files.dump(c) + '\n')
+        for name in ('raised-text.jsonl.tmp', 'raised-findings.jsonl.tmp'):
+            write_text(self.home / name, files.dump(a) + '\n')
+        return a, b, c
+
+    def test_forget_text_counts_the_texts_and_those_with_no_cause_from_any_giver_and_changes_no_file(self):
+        self.write_profile('finding_text: off')
+        # no cause: `a` (split) and `e` (not split yet); a reviewer cause: `b`; a label cause: `c` model, `d` hand;
+        # `f` has no text, so it is in neither number
+        a, c, d = self.raised_row('a'), self.raised_row('c'), self.raised_row('d')
+        b = self.raised_row('b')
+        self.store_rows(a, b, c, d)
+        self.write_old(self.neutral(a), self.neutral(b, 'weak-test'), self.neutral(c), self.neutral(d),
+                       self.neutral(self.raised_row('f')), self.raised_row('e'))
+        self.home_labels(self.label_row('a', 'origin'), self.label_row('c', 'cause'),
+                         self.label_row('d', 'cause', by='hand'))
+        before = self.home_files()
+        self.assertEqual(self.forget(), (0, 'forget-text: 5 texts stored; 2 of these findings have no cause from any '
+                                            'giver; run again with --write to remove them\n', ''))
+        self.assertEqual(self.home_files(), before)
+
+    def test_forget_text_with_no_stored_text_says_so_with_and_without_write(self):
+        self.write_profile('finding_text: off')
+        nothing = (0, 'forget-text: no text stored\n', '')
+        self.assertEqual((self.forget(), self.forget('--write')), (nothing, nothing))
+        self.write_old(self.neutral(self.raised_row('a')))
+        before = self.home_files()
+        self.assertEqual((self.forget(), self.forget('--write')), (nothing, nothing))
+        self.assertEqual(self.home_files(), before)
+
+    def test_forget_text_sees_the_text_of_a_leftover_tmp_file_alone_and_write_removes_it(self):
+        self.write_profile('finding_text: off')
+        row = self.raised_row('a')
+        self.write_old(self.neutral(row))
+        for name in ('raised-text.jsonl.tmp', 'raised-findings.jsonl.tmp'):
+            with self.subTest(name):
+                write_text(self.home / name, files.dump(row) + '\n')
+                before = self.home_files()
+                code, out, err = self.forget()
+                self.assertEqual((code, err), (0, ''))
+                self.assertNotIn('no text stored', out)
+                self.assertEqual(self.home_files(), before)
+                code, out, err = self.forget('--write')
+                self.assertEqual((code, err), (0, ''))
+                self.assertFalse((self.home / name).exists())
+                self.assertEqual(self.rows(), [self.neutral(row)])
+
+    def test_forget_text_write_removes_all_text_keeps_rows_and_labels_and_a_second_run_finds_none(self):
+        self.write_profile('')
+        a, b, c = self.store_text_to_forget()
+        self.home_labels(self.label_row('a', 'cause'), self.label_row('c', 'origin', by='hand'))
+        write_text(self.home / 'finding-labels.jsonl.tmp', 'left alone\n')
+        labels = (self.home / 'finding-labels.jsonl', self.home / 'finding-labels.jsonl.tmp')
+        before = [self.bytes_of(path) for path in labels]
+        self.assertEqual(self.forget('--write'), (0, 'forget-text: removed 3 texts\n', ''))
+        self.assertEqual(self.rows(), [self.neutral(row) for row in (a, b, c)])
+        self.assertEqual([self.bytes_of(path) for path in labels], before)
+        self.assert_no_text_in_home('problem of', 'fix of', 'src/a.py')
+        for name in ('raised-text.jsonl.tmp', 'raised-findings.jsonl.tmp'):
+            self.assertFalse((self.home / name).exists(), name)
+        self.assertEqual(self.forget('--write'), (0, 'forget-text: no text stored\n', ''))
+
+    def test_forget_text_write_never_writes_the_text_of_an_unsplit_row_to_the_text_file(self):
+        self.write_profile('finding_text: off')
+        row = self.raised_row('a')
+        self.write_old(row)
+        written = []
+
+        def watch(real):
+            def call(path, data, *args, **kwargs):
+                if os.path.basename(path).startswith('raised-text.jsonl'):
+                    written.append(str(data))
+                return real(path, data, *args, **kwargs)
+            return call
+
+        names = ('write_text', 'write_text_single_link', 'append_lines', 'append_single_link')
+        with mock.patch.multiple(files, **{name: watch(getattr(files, name)) for name in names}):
+            self.assertEqual(self.forget('--write'), (0, 'forget-text: removed 1 texts\n', ''))
+        self.assertEqual([data for data in written if 'problem of' in data], [])
+        self.assertEqual(self.rows(), [self.neutral(row)])
+
+    def test_forget_text_is_refused_while_finding_text_is_on_with_and_without_write(self):
+        self.store_text_to_forget()
+        before = self.home_files()
+        for extra in ((), ('--write',)):
+            with self.subTest(extra=extra):
+                result = self.forget(*extra)
+                assert_cli_error(self, result, 'finding_text')
+                self.assertRegex(result[2], r'\boff\b')
+                self.assertEqual(self.home_files(), before)
+
+    def test_forget_text_runs_with_a_profile_that_cannot_be_read(self):
+        self.unreadable_profile()
+        self.store_rows(self.raised_row('a'))
+        self.assertEqual(self.forget(), (0, 'forget-text: 1 texts stored; 1 of these findings have no cause from any '
+                                            'giver; run again with --write to remove them\n', ''))
+        self.assertEqual(self.forget('--write'), (0, 'forget-text: removed 1 texts\n', ''))
+        self.assert_no_text_in_home('problem of', 'fix of', 'src/a.py')
+
+    def test_forget_text_write_with_the_home_lock_held_after_the_wait_is_refused_and_removes_nothing(self):
+        self.write_profile('finding_text: off')
+        self.store_text_to_forget()
+        lock = self.home / 'raised.lock'
+        lock.write_text('another run', encoding='utf-8')
+        before = self.home_files()
+        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+            result = self.forget('--write')
+        assert_cli_error(self, result, str(lock))
+        self.assertEqual(self.home_files(), before)
+
+    def test_forget_text_write_on_a_home_that_cannot_be_written_is_refused_and_removes_nothing(self):
+        self.write_profile('finding_text: off')
+        self.store_text_to_forget()
+        before = self.home_files()
+        self.read_only_home()
+        result = self.forget('--write')
+        os.chmod(self.home, 0o755)
+        assert_cli_error(self, result, str(self.home / 'raised'))
+        self.assertEqual(self.home_files(), before)
 
 
 if __name__ == '__main__':

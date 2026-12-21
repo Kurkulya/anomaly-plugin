@@ -1,11 +1,13 @@
 """`raised collect`: one row without text in `raised-findings.jsonl` (home) for each finding line of each report the
-reviewer transcripts hold, and its text in `raised-text.jsonl` unless the privacy check refuses the line. It collects
-only with the profile key `finding_text: on`; a stored row that holds its text is split over the two files first, with
-the key off too. The host's transcript importer reads the reports and the collector never guesses the fields of a line
-that breaks the shape. `raised label` stores the label rows of a labeller in home,
-or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home.
-`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
-`raised report` prints counts only."""
+reviewer transcripts hold, and, only with the profile key `finding_text: on`, its text in `raised-text.jsonl` unless the
+privacy check refuses the line. A stored row that holds its text is split over the two files first, with the key off too.
+The host's transcript importer reads the reports and the collector never guesses the fields of a line that breaks the
+shape. `raised label` stores the label rows of a labeller in home, or in the project's pending file when home is
+read-only, and `raised collect` moves the pending rows home.
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); it and
+`raised hand-sample` need the text, so they run only with the key on.
+`raised report` prints counts only. `raised forget-text` counts the stored text and with `--write` removes it from home,
+only with the key not on."""
 import contextlib
 import hashlib
 import json
@@ -58,11 +60,11 @@ HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets and remove the stored finding text')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl '
-                                      'and its text to raised-text.jsonl; prints counts only')
+                                      'and, with finding_text: on, its text to raised-text.jsonl; prints counts only')
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
@@ -96,6 +98,12 @@ def register(commands, common):
                                 help='print counts of the stored findings, their labels, their tickets and the '
                                      'subagent seconds; a hand label beats a model label')
     report.set_defaults(handler=run_report)
+    forget = actions.add_parser('forget-text', parents=[common],
+                                help='count the stored finding texts (path, line, problem and fix), and with --write '
+                                     'remove them; refused while finding_text is on')
+    forget.add_argument('--write', action='store_true',
+                        help='remove the texts; the rows without text and the labels stay')
+    forget.set_defaults(handler=run_forget_text)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -155,16 +163,27 @@ def add_texts(text_path, texts):
         files.write_lines(text_path, [files.dump(row) for row in stored + missing])
 
 
+def holds_text(row):
+    """True for a stored row not split yet: it still holds its text (it has a `problem`)."""
+    return 'problem' in row
+
+
+def write_neutral(out_path, rows):
+    """Write the findings file again in one step with `rows`, each row that holds its text as its neutral row, with no
+    cause."""
+    files.write_lines(out_path, [files.dump(neutral_row(row, '') if holds_text(row) else row) for row in rows])
+
+
 def split_old_rows(out_path, text_path):
-    """Split each stored row that holds its text (it has a `problem`): first its text row is added to the text file,
-    then the findings file is written again in one step with its neutral row, with no cause. A file with no such row
-    is not written."""
+    """Split each stored row that holds its text (holds_text): first its text row is added to the text file, then the
+    findings file is written again in one step with its neutral row (write_neutral). A file with no such row is not
+    written."""
     rows = files.load_lines(out_path)
-    old = [row for row in rows if 'problem' in row]
+    old = [row for row in rows if holds_text(row)]
     if not old:
         return
     add_texts(text_path, [text_row(row) for row in old])
-    files.write_lines(out_path, [files.dump(neutral_row(row, '') if 'problem' in row else row) for row in rows])
+    write_neutral(out_path, rows)
 
 
 def with_text(home, rows):
@@ -376,8 +395,6 @@ def scan_stamps(state_path):
 
 def run_collect(args, environ):
     home = paths.resolve_home(args.home, environ)
-    loaded = profile.load_profile(home)
-    collecting = profile.finding_text(loaded)
     out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
     state_path, lock_path = home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
     host_obj = None
@@ -394,18 +411,15 @@ def run_collect(args, environ):
             return 0
         if held:
             split_old_rows(out_path, text_path)   # with the key off too, and on a host with no transcript importer
-            if collecting:
-                host = paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded))
-                host_obj = hosts.get_host(host)
-                if host_obj.transcript is not None:
-                    counts = collect_locked(args, environ, home, host_obj, (out_path, text_path, state_path))
+            loaded = profile.load_profile(home)   # after the lock wait, so a key turned off meanwhile keeps text out
+            keep_text = profile.finding_text(loaded)
+            host = paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded))
+            host_obj = hosts.get_host(host)
+            if host_obj.transcript is not None:
+                counts = collect_locked(args, environ, home, host_obj, (out_path, text_path, state_path), keep_text)
     if not held:
         if not args.quiet:
             print(f'raised collect: skipped, another run holds {lock_path}')
-        return 0
-    if not collecting:
-        if not args.quiet:
-            print(OFF_LINE)
         return 0
     if host_obj.transcript is None:
         if not args.quiet:
@@ -423,11 +437,11 @@ def run_collect(args, environ):
     return 0
 
 
-def collect_locked(args, environ, home, host_obj, state_files):
-    """Read the changed transcripts, add the new text rows and then the new neutral rows, keep the scan state and
-    move the pending label rows of the projects home knows, all under the lock of the caller; returns `(transcripts
-    read, rows added, lines unparsed, lines refused, pending labels moved, pending lines left invalid, pending files
-    skipped, pending labels repeated)`."""
+def collect_locked(args, environ, home, host_obj, state_files, keep_text):
+    """Read the changed transcripts, add the new text rows (only with `keep_text`) and then the new neutral rows, keep
+    the scan state and move the pending label rows of the projects home knows, all under the lock of the caller; returns
+    `(transcripts read, rows added, lines unparsed, lines refused, pending labels moved, pending lines left invalid,
+    pending files skipped, pending labels repeated)`."""
     out_path, text_path, state_path = state_files
     stamps = scan_stamps(state_path)
     root = paths.resolve_projects(args.projects, environ)
@@ -448,7 +462,8 @@ def collect_locked(args, environ, home, host_obj, state_files):
     rows, texts, unparsed, refusals = collect_rows(transcripts, {row.get('id') for row in stored}, units, same)
     folders = session_folders(home)
     set_outcomes(rows, folders)
-    add_texts(text_path, texts)   # before the neutral rows, so a run that stops between the two loses no text
+    if keep_text:
+        add_texts(text_path, texts)   # before the neutral rows, so a run that stops between the two loses no text
     if set_outcomes(stored, folders, only_unknown=True):
         files.write_lines(out_path, [files.dump(row) for row in stored + rows])
     elif rows:
@@ -662,9 +677,6 @@ def label_route(labels_path, pending, giver):
 
 def run_label(args, environ):
     home = paths.resolve_home(args.home, environ)
-    if not profile.finding_text(profile.load_profile(home)):
-        print(OFF_LINE)
-        return 0
     model = records.require_one_line('--model', args.model)
     privacy.check_text('raised label', 'model', model)
     lines = files.read_input(args.file).splitlines()
@@ -884,9 +896,6 @@ def store_hand(target, blocked, blocks, findings):
 
 def run_hand_apply(args, environ):
     home = paths.resolve_home(args.home, environ)
-    if not profile.finding_text(profile.load_profile(home)):
-        print(OFF_LINE)
-        return 0
     blocks = hand_blocks(files.read_input(hand_file(Path.cwd())))
     pending = pending_file(Path.cwd())
     target, lock, blocked = label_route(home / RAISED_LABELS_FILE, pending, 'hand')
@@ -922,6 +931,41 @@ def report_labels(home):
 def label_of(givers):
     """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
     return givers.get('hand') or givers.get('model') if givers else None
+
+
+def run_forget_text(args, environ):
+    """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
+    many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
+    into its neutral row and remove the text file and the temporary files a stopped write leaves."""
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)):
+        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
+                                'off first; nothing was written')
+    out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
+    text_files = [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, out_path))]
+    with contextlib.ExitStack() as stack:
+        if args.write:
+            lock_path = home / RAISED_LOCK_FILE
+            denied.require_writable([out_path, *text_files, lock_path])
+            hold(stack, lock_path, 'raised forget-text')
+        rows = [row for _, row in read_label_rows(out_path) if row]
+        unsplit = {row.get('id') for row in rows if holds_text(row)}
+        ids = unsplit | {row.get('id') for _, row in read_label_rows(text_path) if row}
+        if not unsplit and not any(os.path.lexists(path) for path in text_files):
+            print('forget-text: no text stored')
+        elif args.write:
+            if unsplit:   # never through the text file, which would hold the text once more
+                write_neutral(out_path, rows)
+            for path in text_files:
+                path.unlink(missing_ok=True)
+            print(f'forget-text: removed {len(ids)} texts')
+        else:
+            labels = report_labels(home)['cause']
+            named = {row.get('id') for row in rows if row.get('cause')}
+            bare = sum(one not in named and not label_of(labels.get(one)) for one in ids)
+            print(f'forget-text: {len(ids)} texts stored; {bare} of these findings have no cause from any giver; '
+                  'run again with --write to remove them')
+    return 0
 
 
 def agreement(labels, ids):
@@ -981,9 +1025,6 @@ def count_lines(name, counts):
 
 def run_report(args, environ):
     home = paths.resolve_home(args.home, environ)
-    if not profile.finding_text(profile.load_profile(home)):
-        print(OFF_LINE)
-        return 0
     rows = files.load_lines(home / RAISED_FINDINGS_FILE)
     if not rows:
         print('raised report: no rows')

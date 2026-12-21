@@ -1,6 +1,6 @@
 # ADR-0083: A started session is detached from its starter
 
-Status: Proposed; extends [ADR-0071](0071-a-started-session-gets-its-name-at-start.md); partly supersedes ADR-0043 (the wait of a lever the replay cannot run) · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
+Status: Proposed; extends [ADR-0071](0071-a-started-session-gets-its-name-at-start.md); partly supersedes ADR-0043 (the wait of a lever the replay cannot run); partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (the card, and the detach at the first turn after the start) · Date: 2026-12-09 · Owner: VK · Revisit-by: 2027-03-09
 
 Decision: after a starter (slice step 5, conduct's card, the session card before slice) has started a session, the starting session detaches it at its first turn after the start, where the host can detach a started session. A refused detach prints one line and stops nothing. Past the planning context line, now about 200k tokens, the planning stages offer a session card only before slice.
 Why: on the desktop app a started session reports each turn end to the session that started it and wakes it when it is idle. The app's session list showed a chain of four such sessions during the probe of 2026-12-09, each one started by the one above. The starter needs none of these reports: the work unit's files carry the state. The app has no switch for the reports; detaching is the only way to stop them.

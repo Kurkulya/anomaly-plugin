@@ -1,6 +1,6 @@
 # ADR-0071: A started session gets its name at start, from `worklog name`
 
-Status: Proposed; extends ADR-0069 · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
+Status: Proposed; extends ADR-0069; partly superseded by [ADR-0108](0108-a-session-starts-on-a-yes-not-from-a-card.md) (conduct's chip as a starter) · Date: 2026-12-07 · Owner: VK · Revisit-by: 2027-03-07
 
 Decision: the starters that open a session for the user (slice step 5, conduct's chip) run `worklog name` and pass the name as the new session's title at start. `worklog name <key> <stage>` prints the stage's own form, the one `worklog start` prints (build `<unit> · build · <NN>`, conduct `<unit> · conduct · from <NN>`, conduct with no `--ticket` `<unit> · conduct`), so one function owns the name parts. The session-name hook is not changed.
 Why: the desktop app keeps a title a tool gave a session (its record's `titleSource: tool`, set by `start_session` or a chip title) and takes a title change from the CLI only for `titleSource: auto`. The hook of ADR-0069 writes a `custom-title` record that the app then ignores for a started session. The rule is the app's, not anomaly's; the only way to a right title there is to give it at start.

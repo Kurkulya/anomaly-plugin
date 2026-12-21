@@ -1,6 +1,6 @@
 # ADR-0108: A session starts on a yes, not from a card
 
-Status: Proposed; partly supersedes [ADR-0083](0083-a-started-session-is-detached-from-its-starter.md) (the card, and the detach at the first turn after the start) · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
+Status: Proposed; partly supersedes [ADR-0083](0083-a-started-session-is-detached-from-its-starter.md) (the card, and the detach at the first turn after the start), [ADR-0035](0035-user-stops-decided-by-conduct-next.md) (the fresh-session card) and [ADR-0071](0071-a-started-session-gets-its-name-at-start.md) (conduct's chip as a starter) · Date: 2026-12-22 · Owner: VK · Revisit-by: 2027-03-22
 
 Decision: a starter (slice step 5, conduct step 16, the session offer before slice) asks the user whether to start the next session. On the yes it starts the session itself and detaches it in the same turn. It never proposes the session as a card or chip that the user clicks.
 Why: a session started from a card stays nested under its starter. The starter learns of the click only on its next turn, and after slice or conduct that turn often never comes. The desktop app's detach tool now also says that it refuses a session the user started from a suggested task.
@@ -19,9 +19,10 @@ The refusal is read from the tool's description on 2026-12-22. It was not probed
 ## Decision
 
 - The rule sits once in `boundaries.md`; slice step 5 and conduct step 16 point to it.
-- With `context_stop` at `auto`, conduct still starts no session without a yes. The question takes the place of the click on the card, so the user acts once, as before.
-- On a no, or on a host that starts no session, conduct prints the kickoff text.
-- The rest of ADR-0083 stands: the starter detaches, a refused detach prints one line and stops nothing, and the context line of 200k tokens stays. Its exception to ADR-0043 covers this change too: it acts only on how a session is started, so it merges on its skill-text tests plus one check by a person.
+- With `context_stop` at `auto`, conduct still starts no session without a yes. The question takes the place of the click on the card, so the user acts once, as before. At `ask`, a fresh session picked at that stop is the yes.
+- A yes to another question, a dismissed question or no answer is a no. Conduct shows the kickoff text before it asks.
+- On a no, or on a host that starts no session, conduct prints the kickoff text, and slice offers `/clear` and the command.
+- The rest of ADR-0083 stands: the starter detaches, a refused detach prints one line and stops nothing, and the context line of 200k tokens stays. Its exception to ADR-0043 covers this change too: it acts only on how a session is started, so it merges on its skill-text tests plus one check by a person, made before the merge.
 
 ## Alternatives rejected
 
@@ -33,4 +34,4 @@ The refusal is read from the tool's description on 2026-12-22. It was not probed
 
 - [ ] The session is nested for a moment, between the start and the detach. Owner: VK · revisit 2027-03-22.
 - [ ] Sessions the desktop app proposes by itself, outside these starters, still nest. Owner: VK · revisit 2027-03-22.
-- [ ] A person has not yet checked a start and detach in one turn with the new text. Owner: VK · revisit 2027-03-22.
+- [ ] The yes is held by skill text only; no code checks it. Owner: VK · revisit 2027-03-22.

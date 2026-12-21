@@ -73,7 +73,7 @@ anomaly preflight --repo <main>
 
 ## Fresh session
 
-16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), ask whether to start a new session with the text, and start it only on the user's yes, with the name (the text after `session name: `) as its title; on a no or on plain CLI, print it as text. Detach the started session as boundaries.md says. After the detach, `log add` writes `detached <session id>`, or `detach refused: <reason>` when the host refuses it. Never run `/clear`.
+16. Fill KICKOFF.md (unit folder, branch, `<wt>`, base, last wave, open wave proofs, next tickets, and open decisions). In the desktop app, run `worklog name <key> conduct` (`--ticket` the first entry of the `tickets` of `conduct next`; none when the action carries none, as `fresh_session` and `finish`), show the text and ask whether to start a new session with it, and start it only on the user's yes, as boundaries.md says (a fresh session just picked at `context_stop` is that yes), with the name (the text after `session name: `) as its title; on a no or on plain CLI, print it as text. Detach the started session as boundaries.md says. After the detach, `log add` writes `detached <session id>`, or `detach refused: <reason>` when the host refuses it. Never run `/clear`.
 
 ## Finish: `frontier` says the unit is finished
 

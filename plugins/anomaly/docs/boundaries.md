@@ -23,14 +23,15 @@ Each stage ends with one line naming the next skill (shape in `formats.md`).
 - After `slice`, if the host can start a session, run `worklog name` first (`<unit> conduct --ticket
   <NN>` for conduct, `<unit> build --ticket <NN>` for build, `<NN>` the first startable ticket), offer a
   new session that runs the next command, and start it only on the user's yes, with the name (the text
-  after `session name: `) as the new session's title. Otherwise offer `/clear` once, because the tickets are
-  self-contained; the model never runs it, only the user does.
+  after `session name: `) as the new session's title. On a no, or if the host cannot start a
+  session, offer `/clear` once, because the tickets are self-contained; the model never runs it, only the
+  user does.
 - Offer a session as a question, never as a card the user clicks: a host may refuse to detach
-  a session the user started. On the yes, start it; the starting session detaches it in the same turn,
-  if the host can detach a started session, so its turn ends do not reach the starter. A
-  refused detach prints one line to the user and stops nothing. The starter detaches only the session its
-  own start created, with no lookup by title and no pick of the newest session; a session a person opens
-  by hand is never detached.
+  a session the user started. A yes to another question, a dismissed question or no answer is a no. On
+  the yes, start it; the starting session detaches it in the same turn, if the host can detach a started
+  session, so its turn ends do not reach the starter. A refused detach prints one line to the user and stops
+  nothing. The starter detaches only the session its own start created, with no lookup by title and no
+  pick of the newest session; a session a person opens by hand is never detached.
 - Plan in one window up to about 200k tokens of context. Past that zone, finish the stage at hand and
   write its files. Before `specify`, or if the host cannot start a session, tell the user a fresh
   window is the safer place for the next one.

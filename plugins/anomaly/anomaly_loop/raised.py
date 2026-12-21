@@ -6,7 +6,8 @@ shape. `raised label` stores the label rows of a labeller in home, or in the pro
 read-only, and `raised collect` moves the pending rows home.
 `raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); it and
 `raised hand-sample` need the text, so they run only with the key on.
-`raised report` prints counts only."""
+`raised report` prints counts only. `raised forget-text` counts the stored text and with `--write` removes it from home,
+only with the key not on."""
 import contextlib
 import hashlib
 import json
@@ -59,7 +60,7 @@ HAND_FIELD = re.compile(r'(cause|origin):[ \t]*(.*?)[ \t]*')
 
 
 def register(commands, common):
-    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets')
+    raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets and remove the stored finding text')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl '
@@ -97,6 +98,12 @@ def register(commands, common):
                                 help='print counts of the stored findings, their labels, their tickets and the '
                                      'subagent seconds; a hand label beats a model label')
     report.set_defaults(handler=run_report)
+    forget = actions.add_parser('forget-text', parents=[common],
+                                help='count the stored finding texts (path, line, problem and fix), and with --write '
+                                     'remove them; refused while finding_text is on')
+    forget.add_argument('--write', action='store_true',
+                        help='remove the texts; the rows without text and the labels stay')
+    forget.set_defaults(handler=run_forget_text)
 
 
 def row_id(session_id, agent_id, round_number, place):
@@ -914,6 +921,42 @@ def report_labels(home):
 def label_of(givers):
     """The value of a label of one id and kind by its givers: the hand label, else the model label, else None."""
     return givers.get('hand') or givers.get('model') if givers else None
+
+
+def run_forget_text(args, environ):
+    """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
+    many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
+    into its neutral row and remove the text file and the temporary files a stopped write leaves."""
+    home = paths.resolve_home(args.home, environ)
+    if profile.finding_text(profile.load_profile(home)):
+        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
+                                'off first; nothing was written')
+    out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
+    text_files = [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, out_path))]
+    with contextlib.ExitStack() as stack:
+        if args.write:
+            lock_path = home / RAISED_LOCK_FILE
+            denied.require_writable([out_path, *text_files, lock_path])
+            hold(stack, lock_path, 'raised forget-text')
+        rows = [row for _, row in read_label_rows(out_path) if row]
+        unsplit = {row.get('id') for row in rows if 'problem' in row}
+        ids = unsplit | {row.get('id') for _, row in read_label_rows(text_path) if row}
+        if not unsplit and not any(os.path.lexists(path) for path in text_files):
+            print('forget-text: no text stored')
+        elif args.write:
+            if unsplit:   # never through the text file, which would hold the text once more
+                files.write_lines(out_path, [files.dump(neutral_row(row, '') if 'problem' in row else row)
+                                             for row in rows])
+            for path in text_files:
+                path.unlink(missing_ok=True)
+            print(f'forget-text: removed {len(ids)} texts')
+        else:
+            labels = report_labels(home)['cause']
+            named = {row.get('id') for row in rows if row.get('cause')}
+            bare = sum(one not in named and not label_of(labels.get(one)) for one in ids)
+            print(f'forget-text: {len(ids)} texts stored; {bare} of these findings have no cause from any giver; '
+                  'run again with --write to remove them')
+    return 0
 
 
 def agreement(labels, ids):

@@ -395,8 +395,6 @@ def scan_stamps(state_path):
 
 def run_collect(args, environ):
     home = paths.resolve_home(args.home, environ)
-    loaded = profile.load_profile(home)
-    keep_text = profile.finding_text(loaded)
     out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
     state_path, lock_path = home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
     host_obj = None
@@ -413,6 +411,8 @@ def run_collect(args, environ):
             return 0
         if held:
             split_old_rows(out_path, text_path)   # with the key off too, and on a host with no transcript importer
+            loaded = profile.load_profile(home)   # after the lock wait, so a key turned off meanwhile keeps text out
+            keep_text = profile.finding_text(loaded)
             host = paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded))
             host_obj = hosts.get_host(host)
             if host_obj.transcript is not None:

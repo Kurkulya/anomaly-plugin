@@ -1,3 +1,5 @@
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -14,12 +16,21 @@ from tests.fixtures import SID, assert_cli_error, metrics_row, run_cli, ts, user
 from tests.test_metrics import Base
 from tests.test_raised_reports import handback
 
-KEYS = {'id', 'session', 'date', 'lens', 'severity', 'round', 'path', 'line', 'problem', 'fix', 'state',
-        'unit', 'ticket', 'outcome'}
+KEYS = {'id', 'session', 'date', 'lens', 'severity', 'round', 'state', 'unit', 'ticket', 'outcome', 'cause',
+        'file_kind', 'place', 'repeat'}
+TEXT_KEYS = ('path', 'line', 'problem', 'fix')
 
 
 def finding(severity, path, line, problem, fix, state='observed'):
     return f'- [{severity}] {path}:{line} — {problem} — fix: {fix} — {state}'
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+class Stop(BaseException):
+    """A run that ends in the middle of its writes; no handler of the command catches it."""
 
 
 class RaisedCollectTest(Base):
@@ -70,7 +81,34 @@ class RaisedCollectTest(Base):
         return [(row['unit'], row['ticket']) for row in self.rows()]
 
     def outcomes(self):
-        return {(row['severity'], row['path']): row['outcome'] for row in self.rows()}
+        texts = self.texts()
+        return {(row['severity'], texts[row['id']]['path']): row['outcome'] for row in self.rows()}
+
+    def text_rows(self):
+        path = self.home / 'raised-text.jsonl'
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+
+    def texts(self):
+        return {row['id']: row for row in self.text_rows()}
+
+    def stored_files(self):
+        return [self.bytes_of(self.home / name) for name in ('raised-findings.jsonl', 'raised-text.jsonl')]
+
+    @contextlib.contextmanager
+    def stopped_at_the_neutral_write(self):
+        """The command run inside stops where it would write `raised-findings.jsonl`."""
+        def stop_there(real):
+            def call(path, *args, **kwargs):
+                if os.path.basename(path) == 'raised-findings.jsonl':
+                    raise Stop
+                return real(path, *args, **kwargs)
+            return call
+
+        with mock.patch.object(files, 'write_text', stop_there(files.write_text)), \
+                mock.patch.object(files, 'append_lines', stop_there(files.append_lines)), self.assertRaises(Stop):
+            yield
 
     def collect(self, host='claude'):
         self.projects.mkdir(parents=True, exist_ok=True)
@@ -92,7 +130,7 @@ class RaisedCollectTest(Base):
         self.assertEqual(out.strip(), 'raised collect: skipped, host antigravity has no transcript importer')
         self.assertFalse((self.home / 'raised-findings.jsonl').exists())
 
-    def test_a_full_shape_line_is_a_row_with_its_round_and_the_output_holds_counts_only(self):
+    def test_a_full_shape_line_is_a_neutral_row_and_a_text_row_with_its_round_and_the_output_holds_counts_only(self):
         self.reviewer('\n'.join([finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
                                  finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo', 'unverified')]),
                       finding('Medium', 'src/a.py', 5, 'still wrong', 'repair again'))
@@ -100,11 +138,18 @@ class RaisedCollectTest(Base):
         rows = self.rows()
         self.assertEqual([set(row) for row in rows], [KEYS] * 3)
         self.assertEqual([row['round'] for row in rows], [1, 1, 2])
-        self.assertEqual([(row['severity'], row['path'], row['line'], row['state']) for row in rows],
-                         [('High', 'src/a.py', 3, 'observed'), ('Low', 'src/b.py', 9, 'unverified'),
-                          ('Medium', 'src/a.py', 5, 'observed')])
-        self.assertEqual((rows[0]['problem'], rows[0]['fix'], rows[0]['session']),
-                         ('it breaks', 'repair it', SID))
+        self.assertEqual([(row['severity'], row['state'], row['cause'], row['file_kind']) for row in rows],
+                         [('High', 'observed', '', 'source'), ('Low', 'unverified', '', 'source'),
+                          ('Medium', 'observed', '', 'source')])
+        self.assertEqual([(row['place'], row['repeat']) for row in rows],
+                         [(fingerprint(at), fingerprint(f'{at}:{problem}')) for at, problem in
+                          (('src/a.py:3', 'it breaks'), ('src/b.py:9', 'a typo'), ('src/a.py:5', 'still wrong'))])
+        self.assertEqual(self.text_rows(),
+                         [{'id': row['id'], 'path': path, 'line': line, 'problem': problem, 'fix': fix}
+                          for row, (path, line, problem, fix) in zip(rows, (
+                              ('src/a.py', 3, 'it breaks', 'repair it'), ('src/b.py', 9, 'a typo', 'fix the typo'),
+                              ('src/a.py', 5, 'still wrong', 'repair again')))])
+        self.assertEqual(rows[0]['session'], SID)
         self.assertEqual({(row['unit'], row['ticket'], row['outcome']) for row in rows}, {('', '', 'unknown')})
         self.assertEqual([self.count(out, label) for label in
                           ('transcripts read', 'rows added', 'unparsed', 'refused', 'pending labels moved')],
@@ -126,16 +171,143 @@ class RaisedCollectTest(Base):
         self.reviewer('\n'.join([finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
                                  '- [High] **src/a.py:4** — bold path — fix: none — observed']))
         out = self.collect()
-        self.assertEqual([row['line'] for row in self.rows()], [3])
+        self.assertEqual([row['place'] for row in self.rows()], [fingerprint('src/a.py:3')])
         self.assertEqual((self.count(out, 'unparsed'), self.count(out, 'refused')), (1, 0))
 
-    def test_a_line_the_privacy_check_refuses_adds_no_row_and_is_counted(self):
+    def test_a_line_the_privacy_check_refuses_gets_a_neutral_row_and_no_text_row_and_is_counted(self):
         self.reviewer('\n'.join([finding('High', 'src/a.py', 3, 'it breaks', 'repair it'),
                                  finding('High', 'src/a.py', 4, 'mail bob@example.com about it', 'repair it')]))
         out = self.collect()
-        self.assertEqual([row['line'] for row in self.rows()], [3])
-        self.assertNotIn('example.com', (self.home / 'raised-findings.jsonl').read_text(encoding='utf-8'))
-        self.assertEqual((self.count(out, 'unparsed'), self.count(out, 'refused')), (0, 1))
+        rows = self.rows()
+        self.assertEqual([row['place'] for row in rows], [fingerprint('src/a.py:3'), fingerprint('src/a.py:4')])
+        self.assertEqual([row['id'] for row in self.text_rows()], [rows[0]['id']])
+        for stored in self.stored_files():
+            self.assertNotIn(b'example.com', stored)
+        self.assertEqual([self.count(out, label) for label in ('rows added', 'unparsed', 'refused')], [2, 0, 1])
+
+    def test_the_cause_at_the_end_of_a_line_is_stored_and_a_missing_or_unknown_one_is_empty(self):
+        lines = [finding('High', 'src/a.py', number, 'it breaks', 'repair it') for number in (1, 2, 3)]
+        self.reviewer('\n'.join([f'{lines[0]} · cause: weak-test', lines[1], f'{lines[2]} · cause: not-a-cause']))
+        out = self.collect()
+        self.assertEqual([row['cause'] for row in self.rows()], ['weak-test', '', ''])
+        self.assertEqual((self.count(out, 'rows added'), self.count(out, 'unparsed')), (3, 0))
+
+    def test_the_file_kind_of_a_row_comes_from_its_path(self):
+        kinds = {
+            'test': ('test/a.py', 'src/tests/a.py', 'src/__tests__/a.ts', 'spec/a.rb', 'lib/specs/a.rb',
+                     'e2e/login.ts', 'src/test_a.py', 'src/a_test.go', 'src/a.test.ts', 'src/a.spec.ts',
+                     'tests/notes.md', 'e2e/data.json', 'Tests/A.py', 'src/TEST_A.PY', r'src\tests\a.py'),
+            'docs': ('a.md', 'docs/a.mdx', 'a.rst', 'a.txt', 'a.adoc', 'README.MD'),
+            'other': ('Makefile', 'a.json', 'a.jsonl', 'a.yaml', 'a.yml', 'a.toml', 'a.ini', 'a.cfg', 'a.lock',
+                      'a.xml', 'a.csv', 'a.svg', 'A.JSON'),
+            'source': ('src/a.py', 'docs/a.py', 'src/latest/a.py', 'src/testing/a.py', 'src/contest.py', 'src/test.py'),
+        }
+        cases = [(path, kind) for kind, paths_of_kind in kinds.items() for path in paths_of_kind]
+        self.reviewer('\n'.join(finding('Low', path, 1, 'a problem', 'x') for path, _ in cases))
+        self.collect()
+        rows = self.rows()
+        self.assertEqual(len(rows), len(cases))
+        for (path, kind), row in zip(cases, rows):
+            with self.subTest(path=path):
+                self.assertEqual(row.get('file_kind'), kind)
+
+    def test_a_run_that_stops_after_the_text_write_loses_and_doubles_nothing_on_the_next_run(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
+        self.projects.mkdir(parents=True, exist_ok=True)
+        with self.stopped_at_the_neutral_write():
+            self.collect()
+        self.assertEqual([row['problem'] for row in self.text_rows()], ['it breaks'])
+        self.assertFalse((self.home / 'raised-scan.json').exists())
+        self.collect()
+        self.assertEqual([row['id'] for row in self.text_rows()], [row['id'] for row in self.rows()])
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_a_stored_row_with_no_text_gets_none_when_its_transcript_is_read_again(self):
+        first = finding('High', 'src/a.py', 3, 'it breaks', 'repair it')
+        self.reviewer(first)
+        self.collect()
+        (self.home / 'raised-text.jsonl').unlink(missing_ok=True)
+        self.reviewer(first, finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo'))
+        self.collect()
+        self.assertEqual([row['problem'] for row in self.text_rows()], ['a typo'])
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_the_first_collect_splits_each_old_row_into_a_neutral_and_a_text_row_once(self):
+        old = [self.raised_row('a', path='tests/a.py', outcome='held'),
+               self.raised_row('b', line=9, state='unverified', outcome='fixed', unit='', ticket='')]
+        for line in ('finding_text: on', 'finding_text: off'):
+            with self.subTest(line):
+                self.write_profile(line)
+                (self.home / 'raised-text.jsonl').unlink(missing_ok=True)
+                self.write_old(*old)
+                self.home_labels(self.label_row('a', 'cause', by='hand'), self.label_row('b', 'origin'))
+                labels = self.bytes_of(self.home / 'finding-labels.jsonl')
+                out = self.collect()
+                if line.endswith('off'):
+                    self.assertEqual(out.strip(), raised.OFF_LINE)
+                self.assertEqual(self.rows(), [
+                    {**{key: value for key, value in row.items() if key not in TEXT_KEYS}, 'cause': '',
+                     'file_kind': kind, 'place': fingerprint(at), 'repeat': fingerprint(f'{at}:{row["problem"]}')}
+                    for row, kind, at in zip(old, ('test', 'source'), ('tests/a.py:3', 'src/a.py:9'))])
+                self.assertEqual(self.text_rows(), [{key: row[key] for key in ('id', *TEXT_KEYS)} for row in old])
+                self.assertEqual(self.bytes_of(self.home / 'finding-labels.jsonl'), labels)
+                split = self.stored_files()
+                self.collect()
+                self.assertEqual(self.stored_files(), split)
+
+    def test_an_old_row_added_after_the_split_is_split_at_the_next_run(self):
+        self.write_old(self.raised_row('a'))
+        self.collect()
+        with (self.home / 'raised-findings.jsonl').open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write(files.dump(self.raised_row('b', line=9)) + '\n')
+        self.collect()
+        self.assertEqual([set(row) for row in self.rows()], [KEYS] * 2)
+        self.assertEqual([(row['id'], row['problem']) for row in self.text_rows()],
+                         [('a', 'problem of a'), ('b', 'problem of b')])
+
+    def test_a_split_that_stops_after_the_text_write_ends_on_the_next_run_with_nothing_lost_or_doubled(self):
+        self.write_old(self.raised_row('a'), self.raised_row('b', line=9))
+        before = self.bytes_of(self.home / 'raised-findings.jsonl')
+        self.projects.mkdir(parents=True, exist_ok=True)
+        with self.stopped_at_the_neutral_write():
+            self.collect()
+        self.assertEqual([row['id'] for row in self.text_rows()], ['a', 'b'])
+        self.assertEqual(self.bytes_of(self.home / 'raised-findings.jsonl'), before)
+        self.collect()
+        self.assertEqual([row['id'] for row in self.text_rows()], ['a', 'b'])
+        self.assertEqual([(row['id'], set(row)) for row in self.rows()], [('a', KEYS), ('b', KEYS)])
+
+    def test_a_torn_last_line_of_the_text_file_takes_no_text_of_the_split_with_it(self):
+        old = [self.raised_row('a'), self.raised_row('b', line=9)]
+        self.write_old(*old)
+        texts = [{key: row[key] for key in ('id', *TEXT_KEYS)} for row in old]
+        path = self.home / 'raised-text.jsonl'
+        path.write_text(files.dump(texts[0]) + '\n' + files.dump(texts[1])[:20], encoding='utf-8', newline='\n')
+        self.collect()
+        self.assertEqual(files.load_lines(path), texts)
+
+    def test_a_text_file_that_cannot_be_read_stops_the_run_and_both_files_stay_as_they_were(self):
+        self.write_old(self.raised_row('a'))
+        path = self.home / 'raised-text.jsonl'
+        files.write_lines(path, [files.dump({'id': 'kept'})])
+        before = self.stored_files()
+        self.projects.mkdir(parents=True, exist_ok=True)
+        os.chmod(path, 0o200)   # write-only: the write probe of the command passes
+        try:
+            if os.access(path, os.R_OK):
+                self.skipTest('this system lets a write-only file be read')
+            result = self.collect_with()
+        finally:
+            os.chmod(path, 0o644)
+        assert_cli_error(self, result, 'raised-text.jsonl')
+        self.assertEqual(self.stored_files(), before)
+
+    def test_a_host_without_a_transcript_importer_still_splits_the_old_rows(self):
+        self.write_old(self.raised_row('a'))
+        out = self.collect(host='antigravity')
+        self.assertEqual(out.strip(), 'raised collect: skipped, host antigravity has no transcript importer')
+        self.assertEqual([(row['id'], set(row)) for row in self.rows()], [('a', KEYS)])
+        self.assertEqual([(row['id'], row['problem']) for row in self.text_rows()], [('a', 'problem of a')])
 
     def test_with_finding_text_off_or_unset_nothing_is_stored_and_the_host_check_does_not_run(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
@@ -153,9 +325,19 @@ class RaisedCollectTest(Base):
         for unit, name in (('alpha', 'agent-ra'), ('beta', 'agent-rb')):
             self.reviewer('\n'.join([first, first, other]), first, name=name, prompt=self.ticket_prompt(unit))
         self.collect()
-        self.assertEqual([(row['unit'], row['problem'], row['round']) for row in self.rows()],
+        self.reviewer(first, name='agent-rc', prompt=self.ticket_prompt('alpha'))
+        self.assertEqual(self.count(self.collect(), 'rows added'), 0)
+        texts = self.texts()
+        self.assertEqual([(row['unit'], texts[row['id']]['problem'], row['round']) for row in self.rows()],
                          [('alpha', 'it breaks', 1), ('alpha', 'it also leaks', 1),
                           ('beta', 'it breaks', 1), ('beta', 'it also leaks', 1)])
+
+    def test_a_line_that_repeats_a_row_stored_before_the_update_adds_no_row(self):
+        self.write_old(self.raised_row('a', unit='alpha', problem='it breaks'))
+        self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'), prompt=self.ticket_prompt('alpha'))
+        self.assertEqual(self.count(self.collect(), 'rows added'), 0)
+        self.assertEqual([(row['id'], row.get('repeat')) for row in self.rows()],
+                         [('a', fingerprint('src/a.py:3:it breaks'))])
 
     def test_a_runner_prompt_with_a_ticket_path_gives_the_unit_and_ticket_before_any_other_rule(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'), prompt=self.ticket_prompt('alpha', '04'))
@@ -290,6 +472,8 @@ class RaisedCollectTest(Base):
         self.collect()
         before = self.rows()
         self.assertEqual([row['outcome'] for row in before], ['unknown', 'unknown'])
+        self.assertEqual([row.get('place') for row in before], [fingerprint('src/a.py:1'), fingerprint('src/b.py:2')])
+        (self.home / 'raised-text.jsonl').unlink(missing_ok=True)   # the later runs have only the fingerprint
         self.write_unit('alpha', findings=['- 04 · Medium · code · src/a.py:1 — done'])
         out = self.collect()
         self.assertEqual(self.count(out, 'rows added'), 0)
@@ -323,7 +507,7 @@ class RaisedCollectTest(Base):
                       finding('Low', 'src/b.py', 9, 'a typo', 'fix the typo'))
         third = self.collect()
         self.assertEqual((self.count(third, 'transcripts read'), self.count(third, 'rows added')), (1, 1))
-        self.assertEqual(sorted(row['path'] for row in self.rows()), ['src/a.py', 'src/b.py', 'src/c.py'])
+        self.assertEqual(sorted(row['path'] for row in self.text_rows()), ['src/a.py', 'src/b.py', 'src/c.py'])
         fourth = self.collect()
         self.assertEqual((self.count(fourth, 'transcripts read'), self.count(fourth, 'rows added')), (0, 0))
         self.assertEqual(len(self.rows()), 3)
@@ -348,35 +532,57 @@ class RaisedCollectTest(Base):
         self.assertTrue(all(seen), seen)
         self.assertFalse(lock.exists())
 
-    def test_a_run_that_finds_the_lock_held_skips_with_one_line_exits_0_and_writes_nothing(self):
+    def test_a_run_that_finds_the_lock_held_writes_and_splits_nothing_and_the_next_run_splits(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
         lock = self.home / 'raised.lock'
-        lock.write_text('another run', encoding='utf-8')
-        with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
-            code, out, err = self.collect_with()
-            quiet = self.collect_with('--quiet')
-        self.assertEqual((code, out.splitlines(), err), (0, [f'raised collect: skipped, another run holds {lock}'], ''))
-        self.assertEqual(quiet, (0, '', ''))
-        self.assertFalse((self.home / 'raised-findings.jsonl').exists())
-        self.assertFalse((self.home / 'raised-scan.json').exists())
-        self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+        for line in ('finding_text: on', 'finding_text: off'):
+            with self.subTest(line):
+                self.write_profile(line)
+                (self.home / 'raised-findings.jsonl').unlink(missing_ok=True)
+                (self.home / 'raised-text.jsonl').unlink(missing_ok=True)
+                (self.home / 'raised-scan.json').unlink(missing_ok=True)
+                self.write_old(self.raised_row('old', line=9))
+                before = self.stored_files()
+                lock.write_text('another run', encoding='utf-8')
+                with mock.patch.object(constants, 'METRICS_LOCK_WAIT_SECONDS', 0.2):
+                    code, out, err = self.collect_with()
+                    quiet = self.collect_with('--quiet')
+                self.assertEqual((code, out.splitlines(), err),
+                                 (0, [f'raised collect: skipped, another run holds {lock}'], ''))
+                self.assertEqual(quiet, (0, '', ''))
+                self.assertEqual(self.stored_files(), before)
+                self.assertFalse((self.home / 'raised-scan.json').exists())
+                self.assertEqual(lock.read_text(encoding='utf-8'), 'another run')
+                lock.unlink()
+                self.collect()
+                self.assertEqual(set(self.rows()[0]), KEYS)
 
-    def test_a_read_only_home_skips_with_one_line_exits_0_and_writes_nothing(self):
+    def test_a_read_only_home_writes_and_splits_nothing_and_the_next_run_splits(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
-        before = sorted(p.name for p in self.home.iterdir())
-        os.chmod(self.home, 0o555)
-        try:
-            if os.access(self.home, os.W_OK):
-                self.skipTest('this system lets a read-only folder be written')
-            code, out, err = self.collect_with()
-            quiet = self.collect_with('--quiet')
-            after = sorted(p.name for p in self.home.iterdir())
-        finally:
-            os.chmod(self.home, 0o755)
         skip = 'raised collect: skipped, home is read-only; the session-start hook collects'
-        self.assertEqual((code, out.splitlines(), err), (0, [skip], ''))
-        self.assertEqual(quiet, (0, '', ''))
-        self.assertEqual(after, before)
+        for line in ('finding_text: on', 'finding_text: off'):
+            with self.subTest(line):
+                self.write_profile(line)
+                (self.home / 'raised-text.jsonl').unlink(missing_ok=True)
+                (self.home / 'raised-scan.json').unlink(missing_ok=True)
+                self.write_old(self.raised_row('old', line=9))
+                stored = self.stored_files()
+                before = sorted(p.name for p in self.home.iterdir())
+                os.chmod(self.home, 0o555)
+                try:
+                    if os.access(self.home, os.W_OK):
+                        self.skipTest('this system lets a read-only folder be written')
+                    code, out, err = self.collect_with()
+                    quiet = self.collect_with('--quiet')
+                    after = sorted(p.name for p in self.home.iterdir())
+                finally:
+                    os.chmod(self.home, 0o755)
+                self.assertEqual((code, out.splitlines(), err), (0, [skip], ''))
+                self.assertEqual(quiet, (0, '', ''))
+                self.assertEqual(after, before)
+                self.assertEqual(self.stored_files(), stored)
+                self.collect()
+                self.assertEqual(set(self.rows()[0]), KEYS)
 
     def test_quiet_prints_no_line_at_all_whatever_the_run_does(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
@@ -614,8 +820,21 @@ class RaisedCollectTest(Base):
                 'path': 'src/a.py', 'line': 3, 'problem': f'problem of {one}', 'fix': f'fix of {one}',
                 'state': 'observed', 'unit': 'u', 'ticket': '04', 'outcome': 'unknown', **fields}
 
-    def store_rows(self, *rows):
+    def write_old(self, *rows):
+        """Store `rows` of `raised_row` as they are: the old shape, with the text in the row."""
         files.write_lines(self.home / 'raised-findings.jsonl', [files.dump(row) for row in rows])
+
+    def store_rows(self, *rows):
+        """Store `rows` of `raised_row` split: the neutral row in one file, its text by id in the other."""
+        neutral, texts = [], []
+        for row in rows:
+            at = f'{row["path"]}:{row["line"]}'
+            neutral.append({**{key: value for key, value in row.items() if key not in TEXT_KEYS}, 'cause': '',
+                            'file_kind': 'source', 'place': fingerprint(at),
+                            'repeat': fingerprint(f'{at}:{row["problem"]}')})
+            texts.append({key: row[key] for key in ('id', *TEXT_KEYS)})
+        self.write_old(*neutral)
+        files.write_lines(self.home / 'raised-text.jsonl', [files.dump(row) for row in texts])
 
     def ticket_file(self, number, text, unit='u', folder=None):
         write_text((folder or self.repo) / '.anomaly' / unit / 'tickets' / f'{number}-work.md', text)
@@ -686,6 +905,25 @@ class RaisedCollectTest(Base):
         for part in ('early', 'late'):
             self.assertGreaterEqual(sum(one.startswith(part) for one in batches[0]), 5, batches[0])
         self.assertEqual(batches[0], batches[1])
+
+    def test_batch_and_hand_sample_read_the_text_by_id_and_pass_over_an_id_with_no_text(self):
+        self.batch_ready()
+        self.ticket_file('04', 'Ticket four\n')
+        self.store_rows(self.raised_row('idaaa'), self.raised_row('idbare'), self.raised_row('idccc', line=9))
+        texts = self.text_rows()
+        files.write_lines(self.home / 'raised-text.jsonl',
+                          [files.dump(row) for row in texts[::-1] if row['id'] != 'idbare'])
+        self.assertEqual(self.batch('cause')[0], 0)
+        batch = self.cause_rows(self.root / 'batch.txt')
+        self.assertEqual(sorted((row['id'], row['at'], row['problem']) for row in batch),
+                         [('idaaa', 'src/a.py:3', 'problem of idaaa'), ('idccc', 'src/a.py:9', 'problem of idccc')])
+        self.assertEqual(self.batch('origin')[0], 0)
+        (packet,) = self.packets(self.root / 'packets')
+        self.assertIn('src/a.py:9 — problem of idccc — fix: fix of idccc', packet)
+        self.assertNotIn('idbare', packet)
+        code, out, err = self.hand_run('hand-sample')
+        self.assertEqual((code, out.strip(), err), (0, '2', ''))
+        self.assertNotIn('idbare', self.hand_file().read_text(encoding='utf-8'))
 
     def test_an_origin_batch_holds_5_packets_and_a_limit_caps_it(self):
         self.batch_ready()

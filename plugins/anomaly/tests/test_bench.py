@@ -424,6 +424,12 @@ class CausesTest(ScoreCase):
         second = (finding('High', 'a.py', 11),)
         self.assertEqual(self.cause_lines(path, first, second), ['causes: 2 of 3 match (67%)'])
 
+    def test_with_no_planted_defect_found_in_any_run_the_line_says_there_is_nothing_to_match(self):
+        path = self.plugin_set([defect('D1')], {'code': {'D1': ['weak-test']}})
+        elsewhere = (caused('High', 'z.py', 1, 'weak-test'),)
+        self.assertEqual(self.cause_lines(path, elsewhere, ('fine: nothing to report',)),
+                         ['causes: n/a (0 found defects)'])
+
     def test_only_the_defect_list_of_a_plugin_set_with_an_answer_list_entry_prints_the_line(self):
         run = (caused('High', 'a.py', 11, 'weak-test'),)
         answers = {'code': {'D1': ['weak-test']}}
@@ -439,11 +445,14 @@ class CausesTest(ScoreCase):
         self.assertEqual(self.cause_lines(docs, run), [])
 
     def test_an_answer_list_that_does_not_fit_the_set_is_refused_naming_the_file_and_the_id(self):
-        cases = (('unknown_cause', {'QX-7': ['weak-test', 'no-such-cause']}, 'QX-7'),
-                 ('unknown_defect', {'QX-7': ['weak-test'], 'ZZ-9': ['other']}, 'ZZ-9'))
-        for case, entry, ident in cases:
+        one = [defect('QX-7')]
+        cases = (('unknown_cause', one, {'QX-7': ['weak-test', 'no-such-cause']}, 'QX-7'),
+                 ('unknown_defect', one, {'QX-7': ['weak-test'], 'ZZ-9': ['other']}, 'ZZ-9'),
+                 ('planted_defect_without_an_answer', [*one, defect('ZZ-9', file='b.py')], {'QX-7': ['weak-test']},
+                  'ZZ-9'))
+        for case, planted, entry, ident in cases:
             with self.subTest(case=case):
-                path = self.plugin_set([defect('QX-7')], {'code': entry})
+                path = self.plugin_set(planted, {'code': entry})
                 self.assert_error(self.score(path, self.write_run(finding('High', 'a.py', 11))), 'causes.json', ident)
 
 

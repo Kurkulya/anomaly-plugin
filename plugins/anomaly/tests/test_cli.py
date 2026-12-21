@@ -359,13 +359,15 @@ class SkillFileTest(unittest.TestCase):
         return self.DOCS_AGENT.read_text(encoding='utf-8').splitlines()
 
     def test_the_docs_agent_names_the_finding_line_shape_the_other_agents_print(self):
-        """AC-52: the shape line of code, feature and plan (security adds a label field, so it is not the model)."""
+        """AC-52: the shape line of code, feature and plan (security adds a label field, so it is not the model). A reviewer
+        may add its cause after the state; the docs agent's line ends with the state."""
         shape = (f'- [<{"|".join(constants.FINDING_SEVERITIES)}>] <path>:<line> — <problem> — fix: <fix> '
                  f'— <{"|".join(constants.FINDING_STATES)}>')
         self.assertIn(shape, self.docs_agent_lines())
         for name in ('code', 'feature', 'plan'):
             with self.subTest(agent=name):
-                self.assertIn(shape, (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').splitlines())
+                lines = (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8').splitlines()
+                self.assertIn(shape, [line.removesuffix(' · cause: <cause>') for line in lines])
 
     def test_only_the_feature_agent_loads_the_rules_mode_doc(self):
         loaders = [path.stem for path in self.agents() if 'skills/review/rules-mode.md' in path.read_text(encoding='utf-8')]
@@ -639,6 +641,23 @@ class SkillFileTest(unittest.TestCase):
                             for s in routes), 'the exception to CLI-only .anomaly edits does not cover the screenshot copies')
         self.assertTrue(any(re.search(r'(?i)\bpass', s) and re.search(r'(?i)\babsolute\b', s) and 'explore.md' in s and re.search(r'(?i)\breport path\b', s)
                             for s in routes), 'ROUTES.md does not pass the absolute report and explore.md paths')
+
+    def test_each_reviewer_agent_ends_its_finding_line_with_a_cause_from_the_closed_list(self):
+        """ADR-0107: the shape line ends with the cause, one block lists the cause names (comma-separated, backticks
+        optional) and a sentence says to pick the main one, or `other`."""
+        ending = f' — <{"|".join(constants.FINDING_STATES)}> · cause: <cause>'
+        for name in ('code', 'feature', 'security', 'plan'):
+            text = (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8')
+            with self.subTest(agent=name, fact='finding shape'):
+                shapes = [line for line in text.splitlines() if line.startswith('- [<')]
+                self.assertTrue(shapes and all(line.endswith(ending) for line in shapes), shapes)
+            with self.subTest(agent=name, fact='cause names'):
+                runs = [run.split(', ') for block in rule_sentences(text.replace('`', ''))
+                        for run in re.findall(r'[a-z-]+(?:, [a-z-]+)+', block)]
+                self.assertEqual(sorted(max(runs, key=len, default=[])), sorted(constants.RAISED_CAUSES))
+            with self.subTest(agent=name, fact='pick rule'):
+                assert_one_sentence_of_text(self, text, [r'\bmain one\b', r'\bor other\b'],
+                                            f'no block of {name}.md says to pick the main cause, or other')
 
 
 

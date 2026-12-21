@@ -5,6 +5,7 @@ or in the project's pending file when home is read-only, and `raised collect` mo
 `raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
 `raised report` prints counts only."""
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -620,14 +621,20 @@ def place(row):
     return f'{row.get("path")}:{row.get("line")}'
 
 
+def sample_order(name):
+    """Sort key that mixes what `name` (a row's id, a ticket's key) names over all dates and units: its sha256, so the
+    order looks random, is the same on each run and does not depend on the file order (ADR-0105)."""
+    return hashlib.sha256(str(name).encode('utf-8')).hexdigest()
+
+
 def waiting_rows(home, kind):
-    """The stored rows with no model label of `kind` in home or in the project's pending file, in file order, except
-    that a row with a hand label of `kind` comes first."""
+    """`(rows, by_hand)`: the stored rows with no model label of `kind` in home or in the project's pending file, in
+    `sample_order`, except that a row with a hand label of `kind` comes first; and the ids of the hand labels."""
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = model_keys(labels)
-    by_hand = model_keys(labels, 'hand')
+    by_hand = {id_ for id_, label_kind in model_keys(labels, 'hand') if label_kind == kind}
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
-    return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
+    return sorted(rows, key=lambda row: (row.get('id') not in by_hand, sample_order(row.get('id')))), by_hand
 
 
 def cause_batch(rows):
@@ -645,24 +652,26 @@ def packet_text(ticket_text, rows):
     return f'# Ticket\n\n{ticket_text}\n\n# Findings\n\n' + '\n'.join(lines) + '\n'
 
 
-def origin_packets(rows, home, limit):
+def origin_packets(rows, by_hand, home, limit):
     """`(packets, unreadable)`: the text of at most `limit` packets, one per ticket that has a row of `rows` and a
     ticket file at `<cwd_first of the row's session>/.anomaly/<unit>/tickets/<NN>-*.md`, and how many ticket files
-    could not be read (each gives no packet)."""
+    could not be read (each gives no packet). A ticket with a row of `by_hand` comes first; the rest are in the
+    `sample_order` of the ticket, so its count of rows does not move it."""
     folders, tickets = session_folders(home), {}
     for row in rows:
         key = row_ticket_key(row, folders)
         if key:
             tickets.setdefault(key, []).append(row)
     packets, unreadable = [], 0
-    for (cwd, unit, number), found_rows in tickets.items():
+    order = sorted(tickets, key=lambda key: (all(row.get('id') not in by_hand for row in tickets[key]), sample_order(key)))
+    for cwd, unit, number in order:
         if len(packets) == limit:
             break
         found = ticket_file(unit_folder(cwd, unit), number)
         if found is None:
             continue
         try:
-            packets.append(packet_text(ticket.read_text(found), found_rows))
+            packets.append(packet_text(ticket.read_text(found), tickets[cwd, unit, number]))
         except (OSError, files.RecordError):
             unreadable += 1
     return packets, unreadable
@@ -677,10 +686,10 @@ def run_batch(args, environ):
     limit = batch_limit(args.limit, constants.RAISED_ORIGIN_BATCH_LIMIT if origin else constants.RAISED_CAUSE_BATCH_LIMIT)
     out = Path(args.out)
     batch_target(out, origin)
-    rows = waiting_rows(home, args.kind)
+    rows, by_hand = waiting_rows(home, args.kind)
     unreadable = 0
     if origin:
-        packets, unreadable = origin_packets(rows, home, limit)
+        packets, unreadable = origin_packets(rows, by_hand, home, limit)
         count = len(packets)
         if packets:
             for number, text in enumerate(packets, start=1):
@@ -721,7 +730,7 @@ def run_hand_sample(args, environ):
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
     folders, blocks = session_folders(home), []
-    for row in files.load_lines(home / RAISED_FINDINGS_FILE):
+    for row in sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=lambda row: sample_order(row.get('id'))):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break
         key = row_ticket_key(row, folders)

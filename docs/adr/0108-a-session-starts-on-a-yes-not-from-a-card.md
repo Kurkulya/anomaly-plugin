@@ -19,9 +19,9 @@ The refusal is read from the tool's description on 2026-12-22. It was not probed
 ## Decision
 
 - The rule sits once in `boundaries.md`; slice step 5 and conduct step 16 point to it.
-- With `context_stop` at `auto`, conduct still starts no session without a yes. The question takes the place of the click on the card, so the user acts once, as before. At `ask`, a fresh session picked at that stop is the yes.
+- With `context_stop` at `auto`, conduct still starts no session without a yes. The question takes the place of the click on the card, so the user acts once, as before. At `ask`, a fresh session the user picks at that stop is the yes; conduct's own `auto` choice never is.
 - A yes to another question, a dismissed question or no answer is a no. Conduct shows the kickoff text before it asks.
-- On a no, or on a host that starts no session, conduct prints the kickoff text, and slice offers `/clear` and the command.
+- On a no, or on a host that starts no session, conduct leaves the kickoff text it has shown, and slice offers `/clear` and the command.
 - The rest of ADR-0083 stands: the starter detaches, a refused detach prints one line and stops nothing, and the context line of 200k tokens stays. Its exception to ADR-0043 covers this change too: it acts only on how a session is started, so it merges on its skill-text tests plus one check by a person, made before the merge.
 
 ## Alternatives rejected
@@ -34,4 +34,5 @@ The refusal is read from the tool's description on 2026-12-22. It was not probed
 
 - [ ] The session is nested for a moment, between the start and the detach. Owner: VK · revisit 2027-03-22.
 - [ ] Sessions the desktop app proposes by itself, outside these starters, still nest. Owner: VK · revisit 2027-03-22.
+- [ ] With `context_stop` at `ask`, the user picks the fresh session before conduct shows the kickoff text. Owner: VK · revisit 2027-03-22.
 - [ ] The yes is held by skill text only; no code checks it. Owner: VK · revisit 2027-03-22.

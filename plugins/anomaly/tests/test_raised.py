@@ -1675,6 +1675,23 @@ class RaisedCollectTest(Base):
         self.assertEqual((self.forget(), self.forget('--write')), (nothing, nothing))
         self.assertEqual(self.home_files(), before)
 
+    def test_forget_text_sees_the_text_of_a_leftover_tmp_file_alone_and_write_removes_it(self):
+        self.write_profile('finding_text: off')
+        row = self.raised_row('a')
+        self.write_old(self.neutral(row))
+        for name in ('raised-text.jsonl.tmp', 'raised-findings.jsonl.tmp'):
+            with self.subTest(name):
+                write_text(self.home / name, files.dump(row) + '\n')
+                before = self.home_files()
+                code, out, err = self.forget()
+                self.assertEqual((code, err), (0, ''))
+                self.assertNotIn('no text stored', out)
+                self.assertEqual(self.home_files(), before)
+                code, out, err = self.forget('--write')
+                self.assertEqual((code, err), (0, ''))
+                self.assertFalse((self.home / name).exists())
+                self.assertEqual(self.rows(), [self.neutral(row)])
+
     def test_forget_text_write_removes_all_text_keeps_rows_and_labels_and_a_second_run_finds_none(self):
         self.write_profile('')
         a, b, c = self.store_text_to_forget()

@@ -5,6 +5,7 @@ or in the project's pending file when home is read-only, and `raised collect` mo
 `raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
 `raised report` prints counts only."""
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -620,14 +621,20 @@ def place(row):
     return f'{row.get("path")}:{row.get("line")}'
 
 
+def sample_order(row):
+    """Sort key that mixes the rows of all dates and units: the sha256 of the id, so the order looks random, is the
+    same on each run and does not depend on the file order."""
+    return hashlib.sha256(str(row.get('id')).encode('utf-8')).hexdigest()
+
+
 def waiting_rows(home, kind):
-    """The stored rows with no model label of `kind` in home or in the project's pending file, in file order, except
-    that a row with a hand label of `kind` comes first."""
+    """The stored rows with no model label of `kind` in home or in the project's pending file, in `sample_order`,
+    except that a row with a hand label of `kind` comes first."""
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = model_keys(labels)
     by_hand = model_keys(labels, 'hand')
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
-    return sorted(rows, key=lambda row: (row.get('id'), kind) not in by_hand)
+    return sorted(rows, key=lambda row: ((row.get('id'), kind) not in by_hand, sample_order(row)))
 
 
 def cause_batch(rows):
@@ -721,7 +728,7 @@ def run_hand_sample(args, environ):
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
     folders, blocks = session_folders(home), []
-    for row in files.load_lines(home / RAISED_FINDINGS_FILE):
+    for row in sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=sample_order):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break
         key = row_ticket_key(row, folders)

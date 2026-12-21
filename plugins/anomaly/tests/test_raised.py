@@ -658,7 +658,7 @@ class RaisedCollectTest(Base):
         for cause, meaning in constants.RAISED_CAUSES.items():
             self.assertIn(cause, header)
             self.assertIn(meaning, header)
-        rows = self.cause_rows(path)
+        rows = sorted(self.cause_rows(path), key=lambda row: row['id'])
         self.assertEqual([row['id'] for row in rows], ['a', 'c'])
         self.assertTrue({'id', 'lens', 'severity', 'round', 'at', 'problem', 'fix'} <= set(rows[0]), rows[0])
         self.assertEqual({key: rows[0][key] for key in ('lens', 'severity', 'round', 'at', 'problem', 'fix')},
@@ -807,7 +807,7 @@ class RaisedCollectTest(Base):
         self.store_rows(*[self.raised_row(one) for one in 'abc'])
         self.pending_labels(self.label_row('a', 'cause'), self.label_row('b', 'origin'))
         self.assertEqual(self.batch('cause')[0], 0)
-        self.assertEqual([row['id'] for row in self.cause_rows(self.root / 'batch.txt')], ['b', 'c'])
+        self.assertEqual(sorted(row['id'] for row in self.cause_rows(self.root / 'batch.txt')), ['b', 'c'])
 
     def test_an_origin_batch_leaves_out_a_row_with_a_model_origin_label_in_the_pending_file(self):
         self.batch_ready()

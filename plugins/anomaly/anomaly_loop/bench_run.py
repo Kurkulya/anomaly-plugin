@@ -246,7 +246,7 @@ def last_rows(history):
 
 
 class JobPlan(NamedTuple):
-    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort, caps and answer list."""
     plugin: Path
     agent: str
     agent_file: Path

@@ -295,9 +295,12 @@ class ScoreTest(RunCase):
         self.assertTrue(kept, files_of(self.data))
         self.assertEqual(list(lines)[:-1], self.score_lines(text))
         self.assertIn('causes: 1 of 1 match (100%)', lines)
+
+    def test_a_user_fixture_prints_no_causes_line_even_when_it_is_a_copy_of_a_plugin_set(self):
         own = self.root / 'own-fixture'
         shutil.copytree(BENCH / 'code', own)
-        lines = self.run_set('code', FakeRunner(result_text=text), fixture_dir=str(own), agent='mine')
+        runner = FakeRunner(result_text=f'{FINDING} · cause: rule-broken')
+        lines = self.run_set('code', runner, fixture_dir=str(own), agent='mine')
         self.assertIn('fixture code: 13 planted defects, 4 decoys', lines)
         self.assertEqual([line for line in lines if line.startswith('causes:')], [])
 
@@ -315,6 +318,13 @@ class RefusalTest(RunCase):
         for name in SETS:
             self.assertIn(name, message)
         self.assertEqual(list(self.scratch_root.iterdir()), [])
+
+    def test_an_answer_list_that_does_not_fit_the_set_is_refused_before_any_run(self):
+        sets = self.plugin / 'tests' / 'bench'
+        shutil.copytree(BENCH / 'code', sets / 'code')
+        (sets / 'causes.json').write_text('{"code": {"D1": ["no-such-cause"]}}', encoding='utf-8')
+        with mock.patch.object(paths, 'DEFAULT_PLUGIN_ROOT', self.plugin):
+            self.refused('code', FakeRunner(), 'causes.json', 'defect D1: unknown cause no-such-cause')
 
     def test_a_plugin_folder_without_the_agents_file_is_refused_with_the_path_named(self):
         (self.plugin / 'agents' / 'code.md').unlink()

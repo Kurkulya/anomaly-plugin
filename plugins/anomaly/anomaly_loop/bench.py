@@ -12,10 +12,10 @@ the defect class) and a `what` (free text); neither is used for matching. A deco
 A finding line is the one every agent prints (AC-55):
 `- [<severity>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>`; the line is split
 at the last ` — fix: `; text after the state word (`unverified (not run)`, no em dash in it) is
-ignored, except an optional ` · cause: <cause>` at the end of the line. Other lines are prose and are ignored. A line that starts like a finding (a bullet, `*`,
-`+`, `1.` or `- **`, then a severity word in brackets, in any case) but has another shape is
-refused, so a broken line cannot turn into a silent miss; a bracket word that is not a severity
-(`- [Done]`, `- [README](...)`) is prose.
+ignored, except an optional ` · cause: <cause>` at the end of the line. Other lines are prose and are
+ignored. A line that starts like a finding (a bullet, `*`, `+`, `1.` or `- **`, then a severity word
+in brackets, in any case) but has another shape is refused, so a broken line cannot turn into a silent
+miss; a bracket word that is not a severity (`- [Done]`, `- [README](...)`) is prose.
 
 Scoring (AC-14), per run:
 - A finding matches a defect when it names the planted file with a line inside the planted range

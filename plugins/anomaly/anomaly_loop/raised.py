@@ -428,10 +428,9 @@ def run_collect(args, environ):
 
 def collect_locked(args, environ, home, host_obj, state_files, keep_text):
     """Read the changed transcripts, add the new text rows (only with `keep_text`) and then the new neutral rows, keep
-    the scan state and
-    move the pending label rows of the projects home knows, all under the lock of the caller; returns `(transcripts
-    read, rows added, lines unparsed, lines refused, pending labels moved, pending lines left invalid, pending files
-    skipped, pending labels repeated)`."""
+    the scan state and move the pending label rows of the projects home knows, all under the lock of the caller; returns
+    `(transcripts read, rows added, lines unparsed, lines refused, pending labels moved, pending lines left invalid,
+    pending files skipped, pending labels repeated)`."""
     out_path, text_path, state_path = state_files
     stamps = scan_stamps(state_path)
     root = paths.resolve_projects(args.projects, environ)

@@ -57,8 +57,8 @@ The shared scale; a CWE id is optional.
 One finding per line, in this exact shape, with em dashes (U+2014):
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <label> <name>: <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <label> <name>: <problem> — fix: <fix> — <observed|unverified> · cause: <cause>
 ```
 
-The problem text starts with the two-digit label and the public name, such as `A03 Injection:`. A secret in code is A07, a secret or personal data in a log is A09, an unguarded destructive database change is A04. `<path>:<line>` is one line of the changed code; the problem quotes the code at that line, never a secret value. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, nothing after it.
+The problem text starts with the two-digit label and the public name, such as `A03 Injection:`. A secret in code is A07, a secret or personal data in a log is A09, an unguarded destructive database change is A04. `<path>:<line>` is one line of the changed code; the problem quotes the code at that line, never a secret value. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, then ` · cause: <cause>`, where `<cause>` is one of: docs-stale, weak-test, unstated-behaviour, duplicate, untrue-name, failure-path, unvalidated-input, untested-branch, race-order, unbounded-work, missing-guard, data-safety, unclear-text, layout, wrong-result, rule-broken, other. Pick the main one, or `other` when none fits.
 Then one line for each category checked and clean, never starting with a bracket, such as `fine: A05 Security Misconfiguration — <what you checked>`. Stay within the word limit.

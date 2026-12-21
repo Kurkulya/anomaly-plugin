@@ -41,8 +41,8 @@ Only a Blocker stops the gate; everything else goes into the handoff as a warnin
 One finding per line, in this exact shape, with em dashes (U+2014):
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified> · cause: <cause>
 ```
 
-`<path>:<line>` is one line of the artifact the finding is about (`stories.md`, `decisions.md` or a ticket file), and the problem quotes the text at that line. A code claim that is wrong is quoted from the artifact; put the code `file:line` you read in the problem text. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, nothing after it. A file read at the tip is observed for what it holds; anything else is unverified and Medium at most.
+`<path>:<line>` is one line of the artifact the finding is about (`stories.md`, `decisions.md` or a ticket file), and the problem quotes the text at that line. A code claim that is wrong is quoted from the artifact; put the code `file:line` you read in the problem text. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, then ` · cause: <cause>`, where `<cause>` is one of: docs-stale, weak-test, unstated-behaviour, duplicate, untrue-name, failure-path, unvalidated-input, untested-branch, race-order, unbounded-work, missing-guard, data-safety, unclear-text, layout, wrong-result, rule-broken, other. Pick the main one, or `other` when none fits. A file read at the tip is observed for what it holds; anything else is unverified and Medium at most.
 Then one line for each clean check, never starting with a bracket: `fine: <class> — <what you checked>`. Stay within the word limit.

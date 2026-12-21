@@ -56,8 +56,8 @@ Generic advice with no line and no concrete fix is not a finding.
 One finding per line, in this exact shape, with em dashes (U+2014):
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified> · cause: <cause>
 ```
 
-`<path>:<line>` is one line of the changed code, never a doc, ledger, or ticket line (quote a doc line in the problem text). The problem quotes the code or the test title at that line. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, nothing after it.
+`<path>:<line>` is one line of the changed code, never a doc, ledger, or ticket line (quote a doc line in the problem text). The problem quotes the code or the test title at that line. The bracket holds the severity word only. The fix always follows ` — fix: `, and the line ends with `observed` or `unverified`, then ` · cause: <cause>`, where `<cause>` is one of: docs-stale, weak-test, unstated-behaviour, duplicate, untrue-name, failure-path, unvalidated-input, untested-branch, race-order, unbounded-work, missing-guard, data-safety, unclear-text, layout, wrong-result, rule-broken, other. Pick the main one, or `other` when none fits.
 Then one line for each clean class, never starting with a bracket: `fine: <class> — <what you checked>`. Then the new seams, if any. Stay within the word limit.

@@ -2344,11 +2344,15 @@ in `plugins/anomaly/tests/test_bench.py`
 Each findings file is the text of one run. A finding is one line in the shape every reviewer agent prints:
 
 ```
-- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>
+- [<Blocker|High|Medium|Low|Nit>] <path>:<line> — <problem> — fix: <fix> — <observed|unverified>[ · cause: <cause>]
 ```
 
 The dashes are em dashes (U+2014), and the line splits at the last ` — fix: `. Text after the
-state word (`— unverified (not run)`, with no em dash in it) is ignored; the agents still end the
+state word (`— unverified (not run)`, with no em dash in it) is ignored, except an optional
+` · cause: <cause>` at the end of the line, which is read. The `anomaly:code`, `anomaly:feature`,
+`anomaly:security` and `anomaly:plan` agents end the line with it, `<cause>` being one key of
+`RAISED_CAUSES` in `plugins/anomaly/anomaly_loop/constants.py`
+([ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)); `anomaly:docs` ends the
 line with the state word. Other lines (headings, "fine" lines, tables, a bullet such as
 `- [Done] ...` or `- [README](...)`) are ignored. A line that starts like a finding (a bullet,
 `*`, `+`, `1.` or `- **`, then a severity word in brackets, in any case) but has another shape
@@ -2841,8 +2845,11 @@ touched; for an ADR claim, the ADR line that holds the claim. The `docs/` fixtur
 review: its `commits.md` gives the two commit messages to use when you build the repository (first
 `base/`, then `change/`), and the agent reviews the whole history.
 
-Each of the first five agents prints one finding per line in the shape above, with the fix always after ` — fix: `
-and nothing after the closing `observed` or `unverified`; then a `fine: <class> — ...` line for
+Each of the first five agents prints one finding per line in the shape above, with the fix always after ` — fix: `.
+The code, feature, security and plan agents end the line with ` · cause: <cause>`, one key of
+`RAISED_CAUSES` in `plugins/anomaly/anomaly_loop/constants.py`
+([ADR-0107](adr/0107-the-reviewer-names-the-cause-of-each-finding.md)); `anomaly:docs` prints
+nothing after the closing `observed` or `unverified`. Then comes a `fine: <class> — ...` line for
 each clean class or category. It asks no questions. It never runs tests, builds or other repo
 code, so a test outcome is unverified unless a cited CI log shows it; the only runs are the ones
 its brief names (`anomaly:code` on a scratch copy of real data, `anomaly:feature`'s

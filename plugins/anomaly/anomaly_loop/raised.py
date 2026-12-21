@@ -1,6 +1,8 @@
-"""`raised collect`: one row in `raised-findings.jsonl` (home) for each finding line of each report the reviewer
-transcripts hold. It stores finding text, so it runs only with the profile key `finding_text: on`; the host's
-transcript importer reads the reports and the collector never guesses the fields of a line that breaks the shape. `raised label` stores the label rows of a labeller in home,
+"""`raised collect`: one row without text in `raised-findings.jsonl` (home) for each finding line of each report the
+reviewer transcripts hold, and its text in `raised-text.jsonl` unless the privacy check refuses the line. It collects
+only with the profile key `finding_text: on`; a stored row that holds its text is split over the two files first, with
+the key off too. The host's transcript importer reads the reports and the collector never guesses the fields of a line
+that breaks the shape. `raised label` stores the label rows of a labeller in home,
 or in the project's pending file when home is read-only, and `raised collect` moves the pending rows home.
 `raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin).
 `raised report` prints counts only."""
@@ -18,12 +20,19 @@ from . import constants, denied, files, finding, held, hosts, metrics, paths, pr
 from .bench import FINDING, LOOKS_LIKE_FINDING
 from .constants import (METRICS_FILE, RAISED_CAUSES, RAISED_FINDINGS_FILE, RAISED_LABELS_FILE, RAISED_LOCK_FILE,
                         RAISED_ORIGINS, RAISED_PENDING_LABELS_FILE, RAISED_PENDING_LOCK_FILE, RAISED_PROJECT_DIR,
-                        RAISED_SCAN_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE, TICKET_TIME_FORMAT,
-                        WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
+                        RAISED_SCAN_FILE, RAISED_TEXT_FILE, TICKET_NUMBER_DIGITS, TICKET_STATUS_DONE,
+                        TICKET_TIME_FORMAT, WORK_UNITS_FILE, WORKLOG_REVIEW_STAGE)
 from .held import FINISH_TICKET, HELD_FILE
 
 OFF_LINE = 'raised: off (set finding_text: on in the profile)'
-TEXT_FIELDS = ('path', 'problem', 'fix')
+TEXT_FIELDS = ('path', 'line', 'problem', 'fix')   # of a finding, kept in RAISED_TEXT_FILE and not in the neutral row
+CHECKED_FIELDS = ('path', 'problem', 'fix')   # the text fields the privacy check reads
+# the kind of file of a finding by its path, in lower case; `test` wins over `docs`, `docs` over `other`
+TEST_FOLDERS = frozenset(('test', 'tests', '__tests__', 'spec', 'specs', 'e2e'))
+TEST_STEM_ENDS = ('_test', '.test', '.spec')
+DOCS_EXTENSIONS = frozenset(('.md', '.mdx', '.rst', '.txt', '.adoc'))
+OTHER_EXTENSIONS = frozenset(('', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.lock', '.xml', '.csv',
+                              '.svg'))
 FINDINGS_FILE = finding.FINDINGS_FILE
 REJECTED_FILE = 'rejected.md'
 WINDOW_SLACK = timedelta(minutes=2)   # how far a reviewer's first timestamp may fall outside a review row's window
@@ -52,8 +61,8 @@ def register(commands, common):
     raised = commands.add_parser('raised', help='collect raised findings, store their labels in home and batch them for a labeller and sample and apply hand labels and print counts of the rows, labels and tickets')
     actions = raised.add_subparsers(dest='action', required=True, metavar='action')
     collect = actions.add_parser('collect', parents=[common],
-                                 help='add one row per finding line of the reviewer reports to raised-findings.jsonl; '
-                                      'prints counts only')
+                                 help='add one row per finding line of the reviewer reports to raised-findings.jsonl '
+                                      'and its text to raised-text.jsonl; prints counts only')
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
                                             f'then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
@@ -95,12 +104,71 @@ def row_id(session_id, agent_id, round_number, place):
 
 def refused(match):
     """True when the privacy check refuses the path, the problem or the fix of a finding line."""
-    for field in TEXT_FIELDS:
+    for field in CHECKED_FIELDS:
         try:
             privacy.check_text('raised collect', field, match[field])
         except files.RecordError:
             return True
     return False
+
+
+def fingerprint(text):
+    """The first 16 hex characters of the sha256 of `text`: it tells two places or lines apart without holding them."""
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+def file_kind(path):
+    """`test`, `docs`, `other` or `source` for the file at `path`, by its folders, its name and its extension; letter
+    case is ignored and `\\` counts as `/`."""
+    *folders, name = path.replace('\\', '/').lower().split('/')
+    stem, extension = os.path.splitext(name)
+    if TEST_FOLDERS.intersection(folders) or name.startswith('test_') or stem.endswith(TEST_STEM_ENDS):
+        return 'test'
+    if extension in DOCS_EXTENSIONS:
+        return 'docs'
+    return 'other' if extension in OTHER_EXTENSIONS else 'source'
+
+
+def neutral_row(row, cause):
+    """The row of `raised-findings.jsonl` for a row `row` that holds its text: its fields but those of TEXT_FIELDS,
+    with `cause`, the kind of file and the fingerprints `place` (path and line) and `repeat` (path, line and
+    problem)."""
+    at = place(row)
+    return {**{name: value for name, value in row.items() if name not in TEXT_FIELDS}, 'cause': cause,
+            'file_kind': file_kind(str(row.get('path'))), 'place': fingerprint(at),
+            'repeat': fingerprint(f'{at}:{row.get("problem")}')}
+
+
+def text_row(row):
+    """The row of `raised-text.jsonl` for a row `row` that holds its text."""
+    return {name: row.get(name) for name in ('id', *TEXT_FIELDS)}
+
+
+def add_texts(text_path, texts):
+    """Append each of the text rows `texts` whose id the text file does not hold yet."""
+    stored = {row.get('id') for row in files.load_lines(text_path)}
+    missing = [row for row in texts if row['id'] not in stored]
+    if missing:
+        files.append_lines(text_path, missing)
+
+
+def split_old_rows(out_path, text_path):
+    """Split each stored row that holds its text (it has a `problem`): first its text row is added to the text file,
+    then the findings file is written again in one step with its neutral row, with no cause. A file with no such row
+    is not written."""
+    rows = files.load_lines(out_path)
+    old = [row for row in rows if 'problem' in row]
+    if not old:
+        return
+    add_texts(text_path, [text_row(row) for row in old])
+    files.write_lines(out_path, [files.dump(neutral_row(row, '') if 'problem' in row else row) for row in rows])
+
+
+def with_text(home, rows):
+    """Those of the stored `rows` whose id the text file of home holds, each with the path, line, problem and fix of
+    that id."""
+    texts = {row.get('id'): row for row in files.load_lines(home / RAISED_TEXT_FILE)}
+    return [{**row, **texts[row.get('id')]} for row in rows if row.get('id') in texts]
 
 
 def clock(value, fmt=None):
@@ -206,9 +274,10 @@ def outcome_of(row, unit_dir, records):
     `findings.md`."""
     if records is None:
         return 'unknown'
-    place = (row.get('lens'), row.get('severity'), row.get('path'), row.get('line'))
+    wanted = (row.get('lens'), row.get('severity'), row.get('place'))
     for name, outcome in ((REJECTED_FILE, 'rejected'), (FINDINGS_FILE, 'fixed'), (HELD_FILE, 'held')):
-        if place in {entry[1:] for entry in records[name] or ()}:
+        if wanted in {(lens, severity, fingerprint(f'{path}:{line}'))
+                      for _, lens, severity, path, line in records[name] or ()}:
             return outcome
     number = row.get('ticket')
     if records[REJECTED_FILE] is None and records[FINDINGS_FILE] is not None and number \
@@ -256,11 +325,12 @@ def set_outcomes(rows, folders, only_unknown=False):
 
 
 def collect_rows(transcripts, known, units, same):
-    """`(rows, unparsed, refused)` for the reports of these transcripts: a row for each full-shape line whose id is
-    not in `known` yet, and whose unit, lens, place and problem are not in `same` yet (a row with a unit adds its
-    own to both). `units` maps a session id to its rows of `work-units.jsonl`. A line that looks like a finding
-    and breaks the shape is counted, never stored."""
-    rows, unparsed, refusals = [], 0, 0
+    """`(rows, texts, unparsed, refused)` for the reports of these transcripts: a neutral row for each full-shape line
+    whose id is not in `known` yet, and whose unit, lens and `repeat` fingerprint are not in `same` yet (every new row
+    adds its id to `known` and its own three to `same`; a row with no unit is never a repeat), and the text row of
+    each of those rows whose line the privacy check does not refuse. `units` maps a session id to its rows of
+    `work-units.jsonl`. A line that looks like a finding and breaks the shape is counted, never stored."""
+    rows, texts, unparsed, refusals = [], [], 0, 0
     for transcript in transcripts:
         lens = transcript['agent_type'].rpartition(':')[2]
         unit, ticket_number = map_unit(transcript, units.get(transcript['session_id'], ()))
@@ -270,23 +340,26 @@ def collect_rows(transcripts, known, units, same):
                 if not match:
                     unparsed += bool(LOOKS_LIKE_FINDING.match(line))
                     continue
-                if refused(match):
-                    refusals += 1
-                    continue
+                withheld = refused(match)
+                refusals += withheld
                 found = row_id(transcript['session_id'], transcript['agent_id'], round_number, place)
                 if found in known:
                     continue
-                same_line = (unit, lens, match['path'], int(match['line']), match['problem'])
+                full = {'id': found, 'session': transcript['session_id'],
+                        'date': metrics.day(transcript['started']), 'lens': lens,
+                        'severity': match['severity'], 'round': round_number, 'path': match['path'],
+                        'line': int(match['line']), 'problem': match['problem'], 'fix': match['fix'],
+                        'state': match['state'], 'unit': unit, 'ticket': ticket_number, 'outcome': 'unknown'}
+                row = neutral_row(full, match['cause'] if match['cause'] in RAISED_CAUSES else '')
+                same_line = (unit, lens, row['repeat'])
                 if unit and same_line in same:
                     continue
                 known.add(found)
                 same.add(same_line)
-                rows.append({'id': found, 'session': transcript['session_id'],
-                             'date': metrics.day(transcript['started']), 'lens': lens,
-                             'severity': match['severity'], 'round': round_number, 'path': match['path'],
-                             'line': int(match['line']), 'problem': match['problem'], 'fix': match['fix'],
-                             'state': match['state'], 'unit': unit, 'ticket': ticket_number, 'outcome': 'unknown'})
-    return rows, unparsed, refusals
+                rows.append(row)
+                if not withheld:
+                    texts.append(text_row(full))
+    return rows, texts, unparsed, refusals
 
 
 def scan_stamps(state_path):
@@ -302,19 +375,13 @@ def scan_stamps(state_path):
 def run_collect(args, environ):
     home = paths.resolve_home(args.home, environ)
     loaded = profile.load_profile(home)
-    if not profile.finding_text(loaded):
-        if not args.quiet:
-            print(OFF_LINE)
-        return 0
-    host_obj = hosts.get_host(paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded)))
-    if host_obj.transcript is None:
-        if not args.quiet:
-            print(f'raised collect: skipped, host {host_obj.name} has no transcript importer')
-        return 0
-    out_path, state_path, lock_path = home / RAISED_FINDINGS_FILE, home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
+    collecting = profile.finding_text(loaded)
+    out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
+    state_path, lock_path = home / RAISED_SCAN_FILE, home / RAISED_LOCK_FILE
+    host_obj = None
     with contextlib.ExitStack() as stack:
-        try:   # the calm route covers the home only: the probe and the lock, not the scan
-            denied.require_writable([out_path, state_path, lock_path])
+        try:   # the calm route covers the home only: the probe and the lock, not the split or the scan
+            denied.require_writable([out_path, text_path, state_path, lock_path])
             held = stack.enter_context(files.file_lock(lock_path, constants.METRICS_LOCK_WAIT_SECONDS,
                                                        constants.METRICS_LOCK_STALE_SECONDS))
         except OSError as error:
@@ -324,10 +391,23 @@ def run_collect(args, environ):
                 print('raised collect: skipped, home is read-only; the session-start hook collects')
             return 0
         if held:
-            counts = collect_locked(args, environ, home, host_obj, (out_path, state_path))
+            split_old_rows(out_path, text_path)   # with the key off too, and on a host with no transcript importer
+            if collecting:
+                host = paths.resolve_host(getattr(args, 'host', None), environ, profile.default_host(loaded))
+                host_obj = hosts.get_host(host)
+                if host_obj.transcript is not None:
+                    counts = collect_locked(args, environ, home, host_obj, (out_path, text_path, state_path))
     if not held:
         if not args.quiet:
             print(f'raised collect: skipped, another run holds {lock_path}')
+        return 0
+    if not collecting:
+        if not args.quiet:
+            print(OFF_LINE)
+        return 0
+    if host_obj.transcript is None:
+        if not args.quiet:
+            print(f'raised collect: skipped, host {host_obj.name} has no transcript importer')
         return 0
     if not args.quiet:
         print(f'transcripts read: {counts[0]}')
@@ -342,10 +422,11 @@ def run_collect(args, environ):
 
 
 def collect_locked(args, environ, home, host_obj, state_files):
-    """Read the changed transcripts, add the new rows, keep the scan state and move the pending label rows of the
-    projects home knows, all under the lock of the caller; returns `(transcripts read, rows added, lines unparsed,
-    lines refused, pending labels moved, pending lines left invalid, pending files skipped, pending labels repeated)`."""
-    out_path, state_path = state_files
+    """Read the changed transcripts, add the new text rows and then the new neutral rows, keep the scan state and
+    move the pending label rows of the projects home knows, all under the lock of the caller; returns `(transcripts
+    read, rows added, lines unparsed, lines refused, pending labels moved, pending lines left invalid, pending files
+    skipped, pending labels repeated)`."""
+    out_path, text_path, state_path = state_files
     stamps = scan_stamps(state_path)
     root = paths.resolve_projects(args.projects, environ)
     if root.is_dir():
@@ -361,10 +442,11 @@ def collect_locked(args, environ, home, host_obj, state_files):
             units.setdefault(unit_row.get('session'), []).append(unit_row)
     except (OSError, files.RecordError):
         units = {}   # an unreadable work-units file maps no row by rules 2 and 3
-    same = {(row.get('unit'), row.get('lens'), row.get('path'), row.get('line'), row.get('problem')) for row in stored}
-    rows, unparsed, refusals = collect_rows(transcripts, {row.get('id') for row in stored}, units, same)
+    same = {(row.get('unit'), row.get('lens'), row.get('repeat')) for row in stored}
+    rows, texts, unparsed, refusals = collect_rows(transcripts, {row.get('id') for row in stored}, units, same)
     folders = session_folders(home)
     set_outcomes(rows, folders)
+    add_texts(text_path, texts)   # before the neutral rows, so a run that stops between the two loses no text
     if set_outcomes(stored, folders, only_unknown=True):
         files.write_lines(out_path, [files.dump(row) for row in stored + rows])
     elif rows:
@@ -628,13 +710,15 @@ def sample_order(name):
 
 
 def waiting_rows(home, kind):
-    """`(rows, by_hand)`: the stored rows with no model label of `kind` in home or in the project's pending file, in
-    `sample_order`, except that a row with a hand label of `kind` comes first; and the ids of the hand labels."""
+    """`(rows, by_hand)`: the stored rows that have their text (with_text) and no model label of `kind` in home or in
+    the project's pending file, in `sample_order`, except that a row with a hand label of `kind` comes first; and the
+    ids of the hand labels."""
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = model_keys(labels)
     by_hand = {id_ for id_, label_kind in model_keys(labels, 'hand') if label_kind == kind}
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
-    return sorted(rows, key=lambda row: (row.get('id') not in by_hand, sample_order(row.get('id')))), by_hand
+    order = sorted(rows, key=lambda row: (row.get('id') not in by_hand, sample_order(row.get('id'))))
+    return with_text(home, order), by_hand
 
 
 def cause_batch(rows):
@@ -730,7 +814,8 @@ def run_hand_sample(args, environ):
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
     folders, blocks = session_folders(home), []
-    for row in sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=lambda row: sample_order(row.get('id'))):
+    stored = sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=lambda row: sample_order(row.get('id')))
+    for row in with_text(home, stored):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break
         key = row_ticket_key(row, folders)

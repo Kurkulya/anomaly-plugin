@@ -123,7 +123,7 @@ def session_names(profile):
 
 
 def finding_text(profile):
-    """True only when the profile's `finding_text` is `on` (the default is off): the raised commands run only for True."""
+    """True only when the profile's `finding_text` is `on` (default off): collecting and the other raised commands need it."""
     value = profile.values.get('finding_text')
     return is_set(value) and value.strip() == 'on'
 

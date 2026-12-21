@@ -146,8 +146,9 @@ def text_row(row):
 
 def add_texts(text_path, texts):
     """Add each of the text rows `texts` whose id the text file does not hold yet: the file is written again in one step
-    with its rows and then those, so a torn last line swallows none of them. With none missing it is not written."""
-    stored = files.load_lines(text_path)
+    with its rows and then those, so a torn last line swallows none of them. With none missing it is not written. A
+    text file that cannot be read raises OSError or RecordError, and nothing is written."""
+    stored = [row for _, row in read_label_rows(text_path) if row]
     known = {row.get('id') for row in stored}
     missing = [row for row in texts if row['id'] not in known]
     if missing:
@@ -552,8 +553,8 @@ def move_pending(labels_path, folders, ids):
 
 
 def read_label_rows(path):
-    """`(raw line, row)` for each line of a label file, the row None when the line is no JSON object; [] when the
-    file is missing. A file that cannot be read raises OSError or RecordError."""
+    """`(raw line, row)` for each line of a label file or of the text file, the row None when the line is no JSON
+    object; [] when the file is missing. A file that cannot be read raises OSError or RecordError."""
     try:
         text = files.read_input(path, keep_bom=True)
     except FileNotFoundError:

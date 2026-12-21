@@ -286,6 +286,22 @@ class RaisedCollectTest(Base):
         self.collect()
         self.assertEqual(files.load_lines(path), texts)
 
+    def test_a_text_file_that_cannot_be_read_stops_the_run_and_both_files_stay_as_they_were(self):
+        self.write_old(self.raised_row('a'))
+        path = self.home / 'raised-text.jsonl'
+        files.write_lines(path, [files.dump({'id': 'kept'})])
+        before = self.stored_files()
+        self.projects.mkdir(parents=True, exist_ok=True)
+        os.chmod(path, 0o200)   # write-only: the write probe of the command passes
+        try:
+            if os.access(path, os.R_OK):
+                self.skipTest('this system lets a write-only file be read')
+            result = self.collect_with()
+        finally:
+            os.chmod(path, 0o644)
+        assert_cli_error(self, result, 'raised-text.jsonl')
+        self.assertEqual(self.stored_files(), before)
+
     def test_a_host_without_a_transcript_importer_still_splits_the_old_rows(self):
         self.write_old(self.raised_row('a'))
         out = self.collect(host='antigravity')

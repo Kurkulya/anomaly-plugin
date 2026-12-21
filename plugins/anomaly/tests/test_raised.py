@@ -791,6 +791,21 @@ class RaisedCollectTest(Base):
         batch = [row['id'] for row in self.cause_rows(self.root / 'batch.txt')]
         self.assertEqual((set(batch[:2]), set(batch[2:])), ({'b', 'd'}, {'a', 'c'}))
 
+    def test_an_origin_batch_gives_a_ticket_the_same_place_however_many_findings_it_has(self):
+        self.batch_ready()
+        numbers = [f'{number:02d}' for number in range(1, 9)]
+        rows = [self.raised_row(f'r{number}', ticket=number) for number in numbers]
+        for number in numbers:
+            self.ticket_file(number, f'Ticket {number}\n')
+        def order(name):
+            self.assertEqual(self.batch('origin', '--limit', '8', target=self.root / name)[0], 0)
+            return [re.search(r'Ticket (\d\d)', packet)[1] for packet in self.packets(self.root / name)]
+        self.store_rows(*rows)
+        before = order('one')
+        self.assertEqual(sorted(before), numbers)
+        self.store_rows(*rows, *[self.raised_row(f'more{number}', ticket=before[-1]) for number in range(30)])
+        self.assertEqual(order('many'), before)
+
     def test_an_origin_batch_puts_the_ticket_of_a_row_with_a_hand_origin_label_first(self):
         self.batch_ready()
         self.store_rows(self.raised_row('a'), self.raised_row('b', ticket='05'), self.raised_row('c', ticket='06'))

@@ -101,7 +101,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 
-The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L47)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
+The `data` folder holds throwaway state: the scan state (`measure-state.json`), the prompt cache (`cache/prompts.jsonl`, filled only with `prompt_excerpts: on` in the profile, redacted, pruned after 30 days), the nudge marker (`nudge-week`), the `bench stale` marker (`BENCH_STALE_MARKER_FILE` in `plugins/anomaly/anomaly_loop/constants.py`; see [The weekly nudge](#the-weekly-nudge)), the raw answer of each `bench run` run (the `bench-run/` folder, named by [`RAW_FOLDER`](../plugins/anomaly/anomaly_loop/bench_run.py#L48)), the last seen version (`last-seen-version`), the per-run lens counts (`lens-tally.jsonl`, written by `lens tally add`) with the batch built from them (`lens-batch-<session>.json`, written by `lens tally sum`), and the stage start times (`worklog-starts.jsonl`, append-only, written by `worklog start` and `worklog add`). Per-session skill files (`observe-batch-<session>.json`, `assess-source-<session>.txt`, `assess-body-<session>.txt`) are written to `<temp>/anomaly` via `anomaly scratch <name>`.
 
 The data folder must not be inside `home`: throwaway state is never written into `home` (the one
 exception is `metrics.lock`, the lock of a `measure` run, because `home` is the one folder a hook
@@ -2382,6 +2382,14 @@ stops the command with its file and line number, so a broken line cannot count a
   problem text, written `A03`, `OWASP-A03`, `A03:2021` or `A03-Injection` (a one-digit form
   needs the prefix or the suffix: `OWASP-A3`, `A3:2021`; a bare `A1` is no label), or the public
   category name alone (`Injection`, `Broken Access Control`, ...), whichever stands first.
+- **`causes:`** is the last line of the block, printed by `bench score` and `bench run` only for the
+  `defects.json` of a set of the plugin with an entry in
+  [`causes.json`](../plugins/anomaly/tests/bench/causes.json). A finding line may end with
+  `· cause: <cause>` (the names are `RAISED_CAUSES` in `anomaly_loop/constants.py`). Each found
+  defect counts once in each run: its first finding that counts it as found must name a cause the
+  list accepts, and a finding with no cause is no match. The line reads
+  `causes: <n> of <m> match (<p>%)`, or `causes: n/a (0 found defects)`. An entry that does not fit
+  the set stops the command ([`load_answers`](../plugins/anomaly/anomaly_loop/bench_run.py)).
 - Give one to three findings files, one for each run. The output has one line for each run, then
   the median of each number over the runs (the mean of the two for two runs). Pass bars are
   not printed; they belong to the agent's own acceptance criteria (see Reviewer agents).
@@ -2575,7 +2583,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1106`](../plugins/anomaly/anomaly_loop/bench.py#L1106), exit 2).
+([`bench.py:1120`](../plugins/anomaly/anomaly_loop/bench.py#L1120), exit 2).
 
 ```
 anomaly bench replay <config.json>

@@ -660,7 +660,6 @@ class SkillFileTest(unittest.TestCase):
                                             f'no block of {name}.md says to pick the main cause, or other')
 
 
-
 class ReferenceTest(unittest.TestCase):
     REFERENCE = PLUGIN.parent.parent / 'docs' / 'reference.md'
 

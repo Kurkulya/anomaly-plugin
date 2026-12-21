@@ -163,16 +163,27 @@ def add_texts(text_path, texts):
         files.write_lines(text_path, [files.dump(row) for row in stored + missing])
 
 
+def holds_text(row):
+    """True for a stored row not split yet: it still holds its text (it has a `problem`)."""
+    return 'problem' in row
+
+
+def write_neutral(out_path, rows):
+    """Write the findings file again in one step with `rows`, each row that holds its text as its neutral row, with no
+    cause."""
+    files.write_lines(out_path, [files.dump(neutral_row(row, '') if holds_text(row) else row) for row in rows])
+
+
 def split_old_rows(out_path, text_path):
-    """Split each stored row that holds its text (it has a `problem`): first its text row is added to the text file,
-    then the findings file is written again in one step with its neutral row, with no cause. A file with no such row
-    is not written."""
+    """Split each stored row that holds its text (holds_text): first its text row is added to the text file, then the
+    findings file is written again in one step with its neutral row (write_neutral). A file with no such row is not
+    written."""
     rows = files.load_lines(out_path)
-    old = [row for row in rows if 'problem' in row]
+    old = [row for row in rows if holds_text(row)]
     if not old:
         return
     add_texts(text_path, [text_row(row) for row in old])
-    files.write_lines(out_path, [files.dump(neutral_row(row, '') if 'problem' in row else row) for row in rows])
+    write_neutral(out_path, rows)
 
 
 def with_text(home, rows):
@@ -938,14 +949,13 @@ def run_forget_text(args, environ):
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
         rows = [row for _, row in read_label_rows(out_path) if row]
-        unsplit = {row.get('id') for row in rows if 'problem' in row}
+        unsplit = {row.get('id') for row in rows if holds_text(row)}
         ids = unsplit | {row.get('id') for _, row in read_label_rows(text_path) if row}
         if not unsplit and not any(os.path.lexists(path) for path in text_files):
             print('forget-text: no text stored')
         elif args.write:
             if unsplit:   # never through the text file, which would hold the text once more
-                files.write_lines(out_path, [files.dump(neutral_row(row, '') if 'problem' in row else row)
-                                             for row in rows])
+                write_neutral(out_path, rows)
             for path in text_files:
                 path.unlink(missing_ok=True)
             print(f'forget-text: removed {len(ids)} texts')

@@ -109,6 +109,15 @@ class RunCase(unittest.TestCase):
         options.update(changes)
         return bench_run().run_set(name, **options)
 
+    def score_lines(self, *texts):
+        """What `bench score` prints for these answers of the `code` set."""
+        answers = [self.root / f'answer{number}.txt' for number in range(1, len(texts) + 1)]
+        for path, text in zip(answers, texts):
+            path.write_text(text, encoding='utf-8')
+        code, out, err = run_cli('bench', 'score', str(BENCH / 'code' / 'defects.json'), *map(str, answers))
+        self.assertEqual(code, 0, err)
+        return out.splitlines()
+
     def refused(self, name, runner, *fragments, **changes):
         with self.assertRaises(RecordError) as caught:
             self.run_set(name, runner, **changes)
@@ -280,13 +289,17 @@ class PromptTest(RunCase):
 
 class ScoreTest(RunCase):
     def test_the_raw_output_is_kept_in_the_data_folder_and_scored_by_bench_score_code(self):
-        text = f'RAWMARK prose\n{FINDING}\n'
+        text = f'RAWMARK prose\n{FINDING} · cause: rule-broken\n'
         lines = self.run_set('code', FakeRunner(result_text=text))
         kept = [path for path in files_of(self.data) if 'RAWMARK' in (self.data / path).read_text(encoding='utf-8')]
         self.assertTrue(kept, files_of(self.data))
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
-        run = bench.score_run(fixture, bench.parse_findings(text, 'run'))
-        self.assertEqual(list(lines)[:-1], bench.render(fixture, [run]))
+        self.assertEqual(list(lines)[:-1], self.score_lines(text))
+        self.assertIn('causes: 1 of 1 match (100%)', lines)
+        own = self.root / 'own-fixture'
+        shutil.copytree(BENCH / 'code', own)
+        lines = self.run_set('code', FakeRunner(result_text=text), fixture_dir=str(own), agent='mine')
+        self.assertIn('fixture code: 13 planted defects, 4 decoys', lines)
+        self.assertEqual([line for line in lines if line.startswith('causes:')], [])
 
 
 class RefusalTest(RunCase):
@@ -970,14 +983,13 @@ class ChooseSetsTest(RunCase):
         self.assertEqual(len((self.home / 'bench-runs.jsonl').read_text(encoding='utf-8').splitlines()), 1)
 
     def test_runs_n_starts_the_set_n_times_and_scores_the_median_as_bench_score_does(self):
-        texts = [FINDING, 'no findings', FINDING]
+        texts = [f'{FINDING} · cause: rule-broken', 'no findings', f'{FINDING} · cause: weak-test']
         runner = SequenceRunner(texts)
         code, lines = self.command(runner, set='code', runs=3)
         self.assertEqual(code, 0)
         self.assertEqual(len(runner.calls), 3)
-        fixture = bench.load_fixture(str(BENCH / 'code' / 'defects.json'))
-        scored = [bench.score_run(fixture, bench.parse_findings(text, 'run')) for text in texts]
-        self.assertEqual(lines[:-1], bench.render(fixture, scored))
+        self.assertEqual(lines[:-1], self.score_lines(*texts))
+        self.assertIn('causes: 1 of 2 match (50%)', lines)
 
     def reseed(self, **changes):
         history = self.home / 'bench-runs.jsonl'

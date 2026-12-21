@@ -145,11 +145,13 @@ def text_row(row):
 
 
 def add_texts(text_path, texts):
-    """Append each of the text rows `texts` whose id the text file does not hold yet."""
-    stored = {row.get('id') for row in files.load_lines(text_path)}
-    missing = [row for row in texts if row['id'] not in stored]
+    """Add each of the text rows `texts` whose id the text file does not hold yet: the file is written again in one step
+    with its rows and then those, so a torn last line swallows none of them. With none missing it is not written."""
+    stored = files.load_lines(text_path)
+    known = {row.get('id') for row in stored}
+    missing = [row for row in texts if row['id'] not in known]
     if missing:
-        files.append_lines(text_path, missing)
+        files.write_lines(text_path, [files.dump(row) for row in stored + missing])
 
 
 def split_old_rows(out_path, text_path):

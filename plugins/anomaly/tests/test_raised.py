@@ -277,6 +277,15 @@ class RaisedCollectTest(Base):
         self.assertEqual([row['id'] for row in self.text_rows()], ['a', 'b'])
         self.assertEqual([(row['id'], set(row)) for row in self.rows()], [('a', KEYS), ('b', KEYS)])
 
+    def test_a_torn_last_line_of_the_text_file_takes_no_text_of_the_split_with_it(self):
+        old = [self.raised_row('a'), self.raised_row('b', line=9)]
+        self.write_old(*old)
+        texts = [{key: row[key] for key in ('id', *TEXT_KEYS)} for row in old]
+        path = self.home / 'raised-text.jsonl'
+        path.write_text(files.dump(texts[0]) + '\n' + files.dump(texts[1])[:20], encoding='utf-8', newline='\n')
+        self.collect()
+        self.assertEqual(files.load_lines(path), texts)
+
     def test_with_finding_text_off_or_unset_nothing_is_stored_and_the_host_check_does_not_run(self):
         self.reviewer(finding('High', 'src/a.py', 3, 'it breaks', 'repair it'))
         for line in ('finding_text: off', ''):

@@ -643,18 +643,19 @@ class SkillFileTest(unittest.TestCase):
                             for s in routes), 'ROUTES.md does not pass the absolute report and explore.md paths')
 
     def test_each_reviewer_agent_ends_its_finding_line_with_a_cause_from_the_closed_list(self):
-        """ADR-0107: the shape line ends with the cause, one block lists the cause names (comma-separated, backticks
-        optional) and a sentence says to pick the main one, or `other`."""
+        """ADR-0107: the shape line ends with the cause, one block lists each cause as `name (meaning)`, joined with
+        `; ` in the order of the constant (backticks optional), and a sentence says to pick the main one, or `other`."""
         ending = f' — <{"|".join(constants.FINDING_STATES)}> · cause: <cause>'
+        causes = '; '.join(f'{cause} ({meaning})' for cause, meaning in constants.RAISED_CAUSES.items())
         for name in ('code', 'feature', 'security', 'plan'):
             text = (PLUGIN / 'agents' / f'{name}.md').read_text(encoding='utf-8')
             with self.subTest(agent=name, fact='finding shape'):
                 shapes = [line for line in text.splitlines() if line.startswith('- [<')]
                 self.assertTrue(shapes and all(line.endswith(ending) for line in shapes), shapes)
             with self.subTest(agent=name, fact='cause names'):
-                runs = [run.split(', ') for block in rule_sentences(text.replace('`', ''))
-                        for run in re.findall(r'[a-z-]+(?:, [a-z-]+)+', block)]
-                self.assertEqual(sorted(max(runs, key=len, default=[])), sorted(constants.RAISED_CAUSES))
+                runs = [run for block in rule_sentences(text.replace('`', ''))
+                        for run in re.findall(r'[\w-]+ \([^()]*\)(?:; [\w-]+ \([^()]*\))+', block)]
+                self.assertEqual(max(runs, key=len, default=''), causes)
             with self.subTest(agent=name, fact='pick rule'):
                 assert_one_sentence_of_text(self, text, [r'\bmain one\b', r'\bor other\b'],
                                             f'no block of {name}.md says to pick the main cause, or other')

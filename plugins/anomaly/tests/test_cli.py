@@ -2468,6 +2468,12 @@ class MergeTurnSkillTest(RuleDocsCase):
                           r'\ba stopped ticket \(RUNS\.md item 4\)'],
                          'no SKILL.md rule names the reason and asks the user when ticket gate exits 1', self.blocks((self.CONDUCT,)))
 
+    def test_an_inline_build_of_an_existing_ticket_branch_first_takes_in_the_integration_tip(self):
+        self.assert_rule([r'\bbefore an inline build \(items 1 to 3\) of a ticket whose branch exists, merge the integration tip '
+                          r'into that branch in <wt>'],
+                         'no RUNNER.md rule merges the integration tip into an existing ticket branch before an inline build',
+                         self.blocks((BuildRunnerTest.RUNNER_DOC,)))
+
     def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
         self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
                                                  'branch, after the tip merge and before its own merge')

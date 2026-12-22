@@ -3419,6 +3419,13 @@ class RuleSentencePinsTest(unittest.TestCase):
         self.one(runner, [r'Run anomaly:build', r'last review', token, r'pass(?:es)? (?:it )?on|as given'],
                  'runner.md: no build-call bullet hands asks: at finish to build')
 
+    def test_conduct_passes_inline_to_conduct_next_after_the_spawn_depth_warning_and_after_a_no_agent_tool_stop(self):
+        rules = self.sentences('skills/conduct/RUNNER.md')
+        self.one(rules, [r'Inline fallback', r'spawn-depth warning', r'conduct next', r'--inline\b'],
+                 'RUNNER.md: item 1 does not pass --inline to conduct next after the spawn-depth warning')
+        self.one(rules, [r'stop: no Agent tool', r'conduct next', r'--inline\b'],
+                 'RUNNER.md: item 2 does not pass --inline to conduct next')
+
     def test_the_old_input_name_is_gone_and_the_new_one_stands_at_each_place_that_held_it(self):
         """lows-at-ticket, review-known-items: each file that held the build input now holds `asks: at finish` as often as the finished text needs
         (the Review step holds it three times, the Verify and Close steps three times, `delta-rounds.md` twice) and none holds the old name."""

@@ -318,6 +318,42 @@ class ConductNextTest(test_progress.ProgressCase):
             self.write_profile()
             self.assertEqual(len(self.started()), 4)
 
+    def test_with_fewer_places_than_ready_tickets_the_longest_unfinished_chain_behind_starts_first(self):
+        """The length of the chain of unfinished tickets behind a ticket decides, not their number; a tie takes the
+        lower number. In the last case the blocked tickets hold a blocker cycle and the command still ends."""
+        for label, limit, tickets, chosen in (
+                ('a higher number with the longer chain', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '02'}}, ['02']),
+                ('a tie', 1, {'01': {}, '02': {}, '03': {'blocked': '02'}, '04': {'blocked': '01'}}, ['01']),
+                ('a chain of two against three directly behind', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '02'}, '04': {'blocked': '03'},
+                  '05': {'blocked': '01'}, '06': {'blocked': '01'}, '07': {'blocked': '01'}}, ['02']),
+                ('a done ticket behind', 1,
+                 {'01': {}, '02': {}, '03': {'blocked': '01', 'status': 'done'}, '04': {'blocked': '02'}}, ['02']),
+                ('two places', 2,
+                 {'01': {}, '02': {}, '03': {}, '04': {'blocked': '02'}, '05': {'blocked': '03'},
+                  '06': {'blocked': '05'}}, ['02', '03']),
+                ('a blocker cycle behind', 1,
+                 {'01': {}, '02': {'blocked': '01, 03'}, '03': {'blocked': '02'}}, ['01'])):
+            with self.subTest(label):
+                self.write_profile(f'parallel_tickets: {limit}')
+                self.only_these({f'{number}-part': self.apart(number, **kwargs) for number, kwargs in tickets.items()})
+                self.assertEqual(sorted(self.started()), [f'{number}-part' for number in chosen])
+
+    def test_inline_or_a_host_with_no_nested_agents_makes_the_ticket_limit_1(self):
+        """`parallel_tickets` is 4 in the profile."""
+        self.write_profile('parallel_tickets: 4')
+        ready = {'01-alpha': self.apart('01'), '02-bravo': self.apart('02'), '03-charlie': self.apart('03')}
+        for extra, count in ((('--host', 'claude'), 3), (('--inline',), 1), (('--host', 'codex'), 1),
+                             (('--host', 'antigravity'), 1), (('--host', 'generic'), 1)):
+            with self.subTest(extra=extra):
+                self.only_these(ready)
+                self.assertEqual(len(self.started(*extra)), count)
+                if count == 1:
+                    found = self.decision('--running', '01', *extra)
+                    self.assertEqual(found[ACTION], WAIT, found)
+                    self.assertIn('no free place', found[REASON])
+
     def test_a_named_ticket_counts_as_running_until_it_is_done(self):
         """A named ticket takes a place and is not started again, before its status is `in-progress` too; a named
         done ticket takes none, and a number given twice counts once."""
@@ -429,6 +465,15 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assert_keys(found, SCHEMA, ACTION, REASON)
                 for word in words:
                     self.assertIn(word, found[REASON])
+        with self.subTest('a stopped ticket beside open blockers'):
+            self.write_profile()
+            self.only_these({'01-alpha': running, '02-bravo': self.apart('02', status='in-progress'),
+                             '03-charlie': self.apart('03', blocked='01')})
+            found = self.decision('--running', '01,02', '--stopped', '02')
+            self.assertEqual((found[SCHEMA], found[ACTION]), (2, WAIT), found)
+            self.assert_keys(found, SCHEMA, ACTION, REASON)
+            for word in ('02-bravo', 'stopped', '03-charlie', 'blocked by'):
+                self.assertIn(word, found[REASON])
 
     def test_a_short_path_and_its_long_form_or_a_folder_and_a_file_in_it_are_one_seam_owner(self):
         """A short path matches its long form (a `/`-bounded suffix) and a folder matches a file under it, in either
@@ -462,8 +507,9 @@ class ConductNextTest(test_progress.ProgressCase):
                 self.assertTrue(found[REASON], found)
 
     def test_a_ticket_in_progress_gives_ask_user_naming_it_whether_or_not_another_can_start(self):
-        """AC-18 (Amended): `stop` is `in_progress`; the reason names the ticket; it comes before the wave and, with
-        nothing else startable, before the frontier stop; only the context stop at 300000 comes first."""
+        """`stop` is `in_progress`; the reason names the ticket; it comes before the start and, with nothing else
+        startable, before the frontier stop. A red tip and the context limit at 300000 come before it, and it comes
+        before the stopped tickets."""
         self.unit({'01-alpha': slice_ticket('01', status='done'),
                    '02-bravo': slice_ticket('02', blocked='01', status='in-progress'),
                    '03-charlie': touching('03', 'src/c.py', blocked='01')})
@@ -682,6 +728,111 @@ class ConductNextTest(test_progress.ProgressCase):
         write_text(self.folder / 'log.md', FRESH_LINE)
         found = self.decision()
         self.assertEqual((found[ACTION], found[AT]), (FRESH_SESSION, FRESH_AT))
+
+    def test_at_the_context_limit_a_running_ticket_that_is_not_stopped_gives_wait_naming_the_limit(self):
+        """A named ticket that is neither done nor stopped is waited for; else the context stop applies as with
+        nothing running. Below the limit the ready ticket starts."""
+        over = str(CONTEXT_LIMIT + 1)
+        for stops in ('auto', 'ask'):
+            self.write_user_stops(context_stop=stops)
+            limit_action = (FRESH_SESSION, None) if stops == 'auto' else (ASK_USER, 'context_stop')
+            for label, status, extra, waits in (
+                    ('one running', 'in-progress', ('--running', '02'), True),
+                    ('named before it is in progress', 'ready-for-agent', ('--running', '02'), True),
+                    ('one of two stopped', 'in-progress', ('--running', '02,03', '--stopped', '02'), True),
+                    ('one running beside one not named', 'in-progress', ('--running', '02'), True),
+                    ('every running one stopped', 'in-progress', ('--running', '02,03', '--stopped', '02,03'), False),
+                    ('the named one done', 'done', ('--running', '02'), False)):
+                with self.subTest(label, context_stop=stops):
+                    other = 'in-progress' if '02,03' in extra or 'not named' in label else 'ready-for-agent'
+                    self.only_these({'02-bravo': self.apart('02', status=status),
+                                     '03-charlie': self.apart('03', status=other),
+                                     '04-delta': self.apart('04')})
+                    found = self.decision('--context', over, *extra)
+                    if waits:
+                        self.assertEqual(found[ACTION], WAIT, found)
+                        self.assertIn(str(CONTEXT_LIMIT), found[REASON])
+                        self.assert_keys(found, SCHEMA, ACTION, REASON)
+                        self.assertEqual(self.decision('--context', str(CONTEXT_LIMIT), *extra)[ACTION], WAIT)
+                    else:
+                        self.assertEqual((found[ACTION], found.get(STOP)), limit_action, found)
+        with self.subTest('below the limit'):
+            self.only_these({'02-bravo': self.apart('02', status='in-progress'), '04-delta': self.apart('04')})
+            self.assertEqual(self.started('--running', '02', '--context', str(CONTEXT_LIMIT - 1)), ['04-delta'])
+
+    def test_a_red_tip_asks_the_user_before_every_other_check(self):
+        """With a running ticket too: it cannot merge on a red tip, so a wait would never end."""
+        running = {'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02')}
+        done = {'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='done')}
+        unnamed = {'01-alpha': self.apart('01', status='in-progress'),
+                   '02-bravo': self.apart('02', status='in-progress')}
+        for label, tickets, extra, log_text in (
+                ('nothing running', {'01-alpha': self.apart('01')}, (), ''),
+                ('a running ticket', running, ('--running', '01'), ''),
+                ('every ticket done', done, (), ''),
+                ('over the context limit', running, ('--context', str(CONTEXT_LIMIT)), ''),
+                ('over the limit with a running ticket', running,
+                 ('--running', '01', '--context', str(CONTEXT_LIMIT)), ''),
+                ('over a ticket in progress that is not named', unnamed, ('--running', '01'), ''),
+                ('over the fresh session line', running, ('--running', '01'), FRESH_LINE)):
+            with self.subTest(label):
+                self.only_these(tickets)
+                write_text(self.folder / 'log.md', log_text)
+                found = self.decision('--red', *extra)
+                self.assertEqual((found[SCHEMA], found[ACTION], found.get(STOP)), (2, ASK_USER, 'red_tip'), found)
+                self.assertTrue(found[REASON], found)
+                self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
+
+    def test_a_ticket_in_progress_that_is_not_named_comes_before_the_stopped_tickets(self):
+        self.only_these({'01-alpha': self.apart('01', status='in-progress'),
+                         '02-bravo': self.apart('02', status='in-progress')})
+        found = self.decision('--running', '01', '--stopped', '01')
+        self.assertEqual((found[ACTION], found.get(STOP)), (ASK_USER, IN_PROGRESS), found)
+        self.assertIn('02-bravo', found[REASON])
+
+    def test_a_stopped_ticket_starts_nothing_and_asks_once_no_other_running_ticket_goes_on(self):
+        """A ticket is ready and places are free. `wait` while another running ticket goes on, else the question;
+        only a stopped ticket is called stopped."""
+        ready = {'03-charlie': self.apart('03')}
+        both = {'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02', status='in-progress')}
+        with self.subTest('another one goes on'):
+            self.only_these({**both, **ready})
+            self.assertEqual(self.started('--running', '01,02'), ['03-charlie'])   # without the stop it starts
+            found = self.decision('--running', '01,02', '--stopped', '02')
+            self.assertEqual(found[ACTION], WAIT, found)
+            self.assert_keys(found, SCHEMA, ACTION, REASON)
+            said = [part for part in found[REASON].split(';') if 'stopped' in part]
+            self.assertTrue(any('02-bravo' in part for part in said), found)
+            self.assertFalse(any('01-alpha' in part for part in said), found)
+        done_other = {'01-alpha': self.apart('01', status='done'), '02-bravo': self.apart('02', status='in-progress')}
+        for label, tickets, running, stopped, named, not_named in (
+                ('every running one stopped', both, '01,02', '01,02', ('01-alpha', '02-bravo'), ()),
+                ('the only running one', {'02-bravo': both['02-bravo']}, '02', '02', ('02-bravo',), ()),
+                ('the other one is done', done_other, '01,02', '02', ('02-bravo',), ('01-alpha',))):
+            with self.subTest(label):
+                self.only_these({**tickets, **ready})
+                found = self.decision('--running', running, '--stopped', stopped)
+                self.assertEqual((found[ACTION], found.get(STOP)), (ASK_USER, 'stopped'), found)
+                self.assert_keys(found, SCHEMA, ACTION, STOP, REASON)
+                for stem in named:
+                    self.assertIn(stem, found[REASON])
+                for stem in not_named:
+                    self.assertNotIn(stem, found[REASON])
+
+    def test_a_stopped_number_that_is_not_running_or_is_no_ticket_number_exits_2(self):
+        self.only_these({'01-alpha': self.apart('01', status='in-progress'), '02-bravo': self.apart('02')})
+        self.assertEqual(self.decision('--running', '01', '--stopped', '01')[ACTION], ASK_USER)   # the option is read
+        for label, extra, fragment in (
+                ('not in --running', ('--running', '01', '--stopped', '02'), '02'),
+                ('no --running', ('--stopped', '01'), '01'),
+                ('with a red tip', ('--red', '--running', '01', '--stopped', '02'), '02'),
+                ('one digit', ('--running', '01', '--stopped', '1'), '(NN)'),
+                ('an empty number', ('--running', '01', '--stopped', '01,,02'), '(NN)')):
+            with self.subTest(label):
+                result = self.run_next(*extra)
+                assert_cli_error(self, result, fragment)
+                self.assertNotIn('unrecognized', result[2])
+                self.assertEqual(result[1], '')
 
     def test_an_unfilled_home_placeholder_prints_its_notice_on_stderr_and_leaves_stdout_one_json_line(self):
         """The notice `cli.main` prints on stdout for other commands would break the JSON line."""

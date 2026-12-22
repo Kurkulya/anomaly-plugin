@@ -2916,7 +2916,7 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:133). An error (a missing ticket, a
+  command, which takes no `--repo` (check.py:134). An error (a missing ticket, a
   head that is not a commit) is one `anomaly:` line
   and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
   runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)

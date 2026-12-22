@@ -1389,11 +1389,12 @@ class CheckSliceTest(unittest.TestCase):
         return [l for l in out.splitlines() if not l.startswith(('warning: ', 'slice check passed'))]
 
     def assert_plan(self, start, after, waits, critical):
-        """The four parts in this order; the order of the `after` lines and of the `waits for` lines is free."""
+        """The four parts in this order; the `after` lines in the order given, the order of the `waits for` lines
+        is free."""
         lines = self.plan_output()
         split = 1 + len(after)
-        self.assertEqual([lines[:1], sorted(lines[1:split]), sorted(lines[split:-1]), lines[-1:]],
-                         [[start], sorted(after), sorted(waits), [critical]], lines)
+        self.assertEqual([lines[:1], lines[1:split], sorted(lines[split:-1]), lines[-1:]],
+                         [[start], after, sorted(waits), [critical]], lines)
 
     def test_the_plan_lists_one_line_per_set_of_one_two_or_three_blockers_and_a_shared_file_alone_makes_no_wait(self):
         """02 and 03 list the same file and share no seam helper."""
@@ -1403,11 +1404,11 @@ class CheckSliceTest(unittest.TestCase):
                                            body=same_file))
         self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=same_file))
         self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)'))
-        self.put('05-fifth', slice_ticket('05', covers='none', blocked='02 (uses its code), 03 (uses its code)'))
-        self.put('06-sixth', slice_ticket(
-            '06', covers='none', blocked='01 (uses its code), 02 (uses its code), 03 (uses its code)'))
+        self.put('05-fifth', slice_ticket(
+            '05', covers='none', blocked='01 (uses its code), 02 (uses its code), 03 (uses its code)'))
+        self.put('06-sixth', slice_ticket('06', covers='none', blocked='02 (uses its code), 03 (uses its code)'))
         self.assert_plan('at the start: 01',
-                         ['after 01: 02, 03, 04', 'after 02 and 03: 05', 'after 01, 02 and 03: 06'],
+                         ['after 01: 02, 03, 04', 'after 02 and 03: 06', 'after 01, 02 and 03: 05'],
                          [], 'critical path: 01 → 02 → 05 (3 of 6 tickets)')
 
     def test_a_pair_with_shared_helpers_and_no_blocker_chain_gets_one_waits_line_naming_them_in_ledger_order(self):

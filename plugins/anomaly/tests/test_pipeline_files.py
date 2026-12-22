@@ -810,9 +810,14 @@ class BlockedStopTest(unittest.TestCase):
 
     def test_a_blocked_stop_lets_the_other_runners_reach_their_merge_then_asks_the_user_with_no_wave(self):
         blocks = [s for s in self.sentences('skills/conduct/RUNNER.md') if 'relays' in s and 'blocked:' in s]
-        self.assertTrue(any(re.search(r'other runners', s) and re.search(r'up to its merge', s) and re.search(r'asks the user', s)
+        self.assertTrue(any(re.search(r'other running tickets go on to their merge', s) and re.search(r'asks the user', s)
                             and not re.search(r'\bwave\b', s) for s in blocks),
-                        'no relay block, free of waves, lets the other runners finish up to their merge and has conduct ask the user')
+                        'no relay block, free of waves, lets the other running tickets go on to their merge and has conduct ask the user')
+
+    def test_a_new_runner_resumes_a_ticket_after_a_run_with_no_result_or_a_cleared_blocked_stop(self):
+        self.assert_sentence('skills/conduct/RUNNER.md', (r'run with no result', r'once the user cleared an item 9 stop',
+                                                          r'a new runner resumes that ticket from its ticket lines'),
+                             'no sentence that resumes a ticket after a run with no result or a cleared item 9 stop')
 
     def test_conduct_sends_a_relayed_blocked_stop_no_answer_and_item_3_leaves_it_out(self):
         self.assert_sentence('skills/conduct/RUNNER.md', (r'blocked:', r'no answer'), 'no sentence that sends a relayed blocked: stop no answer')
@@ -899,8 +904,13 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_a_runner_in_a_harness_worktree_switches_to_an_existing_ticket_branch_and_runs_command_install(self):
         """A ticket branch left by a stopped run is reused."""
-        self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', r'git switch <ticket branch>', r'\bexists\b', r'command install'),
-                             'no sentence that switches to an existing ticket branch and runs command install under isolation: "worktree"')
+        switch = r'git switch --ignore-other-worktrees <ticket branch>'
+        with self.subTest(file='agents/runner.md'):
+            self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', switch, r'\bexists\b', r'command install'),
+                                 'no sentence that switches to an existing ticket branch and runs command install under isolation: "worktree"')
+        with self.subTest(file='run loop docs'):
+            self.assert_loop_sentence((r'first command', switch, r'\bexists\b'),
+                                      'no sentence that switches to an existing ticket branch past the worktree that still holds it')
 
     def test_with_writable_worktrees_no_the_integration_worktree_is_entered_with_the_enter_worktree_tool(self):
         """AC-19, D-24."""
@@ -957,8 +967,8 @@ class ConductWorktreePlaceTest(unittest.TestCase):
 
     def test_with_writable_worktrees_no_a_leftover_worktree_is_named_and_left_to_the_harness_sweep(self):
         """AC-19, D-24."""
-        self.assert_loop_sentence((r'leftover worktree', r'named', r'left to the harness sweep'),
-                             'no sentence that names a leftover worktree and leaves it to the harness sweep')
+        self.assert_loop_sentence((r'leftover worktree', r'branch it still holds', r'named', r'left to the harness sweep'),
+                             'no sentence that names a leftover worktree and its branch and leaves them to the harness sweep')
 
     def test_the_runs_doc_does_not_say_isolation_is_refused_from_a_worktree_session(self):
         """ADR-0062: a dispatch with isolation works after the enter-worktree tool."""

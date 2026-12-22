@@ -2056,7 +2056,7 @@ class ConductSkillTest(unittest.TestCase):
 
     def test_after_each_merge_hand_back_or_answer_conduct_runs_next_with_the_running_tickets_and_starts_what_it_returns(self):
         self.assert_loop([r'conduct next', r'--running\b', r'\bafter (?:a |an )?(?:each|every)\b', r'\bmerge\b', r'hand-?back', r'\banswer\b',
-                          r'\bstarts?\b[^.;]*\b(?:returns?|gives?|names?|tickets)\b'],
+                          r"\bmerge \(step 13's call\)", r'\bstarts?\b[^.;]*\b(?:returns?|gives?|names?|tickets)\b'],
                          'no rule runs conduct next with --running after each merge, hand-back and answer, and starts what it returns')
         self.assertEqual([block for block in self.loop_blocks() if re.search(r'(?i)\bno second call\b', block)], [],
                          'a rule still allows no second conduct next call')
@@ -2073,6 +2073,10 @@ class ConductSkillTest(unittest.TestCase):
     def test_with_no_nested_agents_one_ticket_at_a_time_builds_in_the_main_window_in_the_integration_worktree(self):
         self.assert_loop([r'nested|spawn-depth', r'\bone (?:ticket )?at a time\b', r'\binline\b|\bmain window\b', r'<wt>'],
                          'no rule builds one ticket at a time in the main window, in <wt>, with no nested agents')
+
+    def test_a_runner_with_no_agent_tool_makes_conduct_pass_inline_from_that_stop_on_before_the_wait(self):
+        self.assert_loop([r'stop: no Agent tool', r'--inline\b[^.;]*\bfrom this stop on\b.*\bonce the other running tickets\b'],
+                         'no rule passes --inline from the `stop: no Agent tool` stop on, before the wait for the other tickets')
 
     def test_on_the_wait_action_conduct_goes_on_waiting_for_the_running_tickets(self):
         assert_one_sentence(self, self.loop_blocks(),
@@ -2128,7 +2132,9 @@ class ConductSkillTest(unittest.TestCase):
 
     def test_the_skill_handles_exactly_the_actions_conduct_next_returns(self):
         actions = (conduct.START, conduct.WAIT, conduct.ASK_USER, conduct.FRESH_SESSION, conduct.FINISH, conduct.DONE)
-        assert_one_sentence(self, rule_sentences(self.text()), [rf'`{action}`' for action in actions],
+        handled = (r'`start` starts its `tickets`', r'`finish` goes to Finish', r'`done` stops',
+                   r'`fresh_session` goes to step 15', r'`frontier` returns to step 2')
+        assert_one_sentence(self, rule_sentences(self.text()), [*(rf'`{action}`' for action in actions), *handled],
                             f'no SKILL.md block handles each of {", ".join(actions)}')
         for gone in (r'`wave`', r'\bparallel_pick\b'):
             with self.subTest(gone=gone):
@@ -2690,6 +2696,9 @@ class ParallelRunnersTest(unittest.TestCase):
                             'build has no sentence that hands back the branch tip without merging', re.IGNORECASE)
         self.assertEqual([s for s in sentences if re.search(self.STOP, s, re.IGNORECASE) and re.search(r'(?i)\bwave\b', s)], [],
                          'build still ties "stop before Merge" to a wave')
+        assert_one_sentence(self, sentences, [re.escape(self.STOP), r'CI check that would stop is reported with the tip',
+                                              r'does not stop the hand-back', r'run the CI check on the current integration tip'],
+                            'build lets a CI check stop the hand-back at "stop before Merge", or does not run it again at Merge', re.IGNORECASE)
 
     def test_builds_start_runs_worklog_start_in_step_1_before_ticket_set_status_in_step_5(self):
         """Dogfood finding 1, moved here from ConductSkillTest: the
@@ -3528,8 +3537,9 @@ class RuleSentencePinsTest(unittest.TestCase):
         loop = [block.replace('`', '') for block in ConductSkillTest.loop_blocks()]
         self.one(loop, [r'anomaly:runner', r'last review', token, r'more than one ticket', r'never', r'one-ticket unit'],
                  'conduct docs: no runner dispatch block passes asks: at finish for a unit with more than one ticket and never for a one-ticket unit')
-        self.one(self.sentences('skills/conduct/RUNS.md'), [r'enter at Merge', r'anomaly:build', r'last review', token],
-                 'RUNS.md: no block passes asks: at finish in the merge-step build call')
+        self.one(self.sentences('skills/conduct/RUNS.md'),
+                 [r'enter at Merge', r'anomaly:build', r'last review: no" \("yes" for a one-ticket unit\)', token],
+                 'RUNS.md: no block passes asks: at finish and last review no, yes for a one-ticket unit, in the merge-step build call')
         rules = self.sentences('skills/conduct/RUNNER.md')
         self.one(rules, [r'Inline fallback', r'anomaly:build', token], 'RUNNER.md: item 1 does not pass asks: at finish to the inline build')
         self.one(rules, [r'stop: no Agent tool', r'inline', token], 'RUNNER.md: item 2 does not pass asks: at finish to the inline build')

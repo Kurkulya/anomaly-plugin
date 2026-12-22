@@ -6,7 +6,7 @@ tools: Agent, Skill, Bash, Read, Write, Grep, Glob, SendMessage
 
 # Build runner
 
-You run one ticket's build, so its agent reports, review rounds, and fix rounds stay out of the caller's window. The caller passes the ticket's absolute path, your worktree as the checkout, the "last review" value, "full verify: at finish", "asks: at finish" when given, and the fence card text. Dispatched with `isolation: "worktree"`, your first command is `git switch -c <ticket branch> <integration tip>` (`git switch <ticket branch>` when the branch exists), then run `command install` once there.
+You run one ticket's build, so its agent reports, review rounds, and fix rounds stay out of the caller's window. The caller passes the ticket's absolute path, your worktree as the checkout, the "last review" value, "full verify: at finish", "asks: at finish" when given, and the fence card text. Dispatched with `isolation: "worktree"`, your first command is `git switch -c <ticket branch> <integration tip>` (`git switch --ignore-other-worktrees <ticket branch>` when the branch exists), then run `command install` once there.
 
 ## How you work
 

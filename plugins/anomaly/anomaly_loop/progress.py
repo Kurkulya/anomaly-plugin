@@ -114,7 +114,7 @@ def warn_unreadable_log(folder, warnings):
     try:
         log.entries(folder)
     except READ_ERRORS as error:
-        warnings.append(f'{log.FILE_NAME} cannot be read, wave shows 0: {error}')
+        warnings.append(f'{log.FILE_NAME} cannot be read: {error}')
 
 
 def unit_report(home, unit, warnings, host=None):

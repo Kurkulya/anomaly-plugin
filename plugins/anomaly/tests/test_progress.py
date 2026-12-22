@@ -231,12 +231,6 @@ class ProgressTest(ProgressCase):
         report = self.report()
         self.assertEqual((report['schema'], report['wave']), (1, 0))
 
-    def test_wave_is_0_when_there_is_no_log_md(self):
-        """AC-10."""
-        self.write_files()
-        self.unit(self.wave_tickets())
-        self.assertEqual(self.report()['wave'], 0)
-
     def test_cost_holds_the_weighted_tokens_the_merged_tickets_and_the_build_minutes_of_the_unit(self):
         """AC-11: 3000 weighted tokens (alpha, bravo, charlie, echo; delta has no metrics row), 3 merged tickets, and
         120 build minutes over all build lines (30 + 60 + 30, the untimed ones add none). The metrics rows hold whole

@@ -204,7 +204,7 @@ def step_object(folder, repo, home, context, host=None, environ=None):
     another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
     before the frontier question, which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready`
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of
-    the unit (see frontier.read) or a user_stops or mr_lines problem (ports.checked) raises RecordError."""
+    the unit (see frontier.read) or a problem ports.checked refuses (user_stops, mr_lines, ...) raises RecordError."""
     tickets, entries = frontier.read(folder)
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}

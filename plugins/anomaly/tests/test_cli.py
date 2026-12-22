@@ -2710,6 +2710,13 @@ class BuildStopsTest(unittest.TestCase):
             assert_one_sentence_of_text(self, routes, [r'\blook\b', r'\bmeasure\b', r'verify again', self.FULL_VERIFY_INPUT, r'touched tests', not_full],
                                         'ROUTES.md: no one sentence makes the verify again after an unmet look or measure AC the touched tests under the input')
 
+    def test_the_wide_tests_rule_runs_the_touched_tests_only_when_unset_and_counts_no_start_or_a_timeout_as_red(self):
+        assert_one_sentence_of_text(self, self.BUILD.read_text(encoding='utf-8'),
+                                    [r'command wide_tests', r'\b(?:unset|unresolved)\b', r'\btouched tests only\b|\bonly the touched tests\b',
+                                     r'\b(?:cannot|does not) start\b', r'\b10 minutes\b', r'\bred\b'],
+                                    'build SKILL.md: no one paragraph, bullet or step says `command wide_tests` unset runs the '
+                                    'touched tests only, and no start or more than 10 minutes counts as red')
+
     def test_close_passes_suites_zero_under_the_input(self):
         """Lighter-build ticket 06, AC-12, D-23: a ticket closed under the input gets `full suites 0` in its Metrics line."""
         close = self.BUILD.read_text(encoding='utf-8').split('**Close**', 1)[1].split('## Commits', 1)[0]

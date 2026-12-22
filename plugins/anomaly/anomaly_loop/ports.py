@@ -1,5 +1,6 @@
 """`ports`: the one injection point of the pipeline (ADR-0007). It resolves the profile and the repo
-layer into the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR budget.
+layer into the adapter of every port, the repo-layer commands, the model roles, the user stops and the budgets (MR
+size, ticket limit).
 
 resolve() returns that structure and render() turns it into lines; other commands call resolve(), port(),
 command() and profile_models(), never the printer. resolve() reads the profile and the repo layer's git facts
@@ -34,7 +35,8 @@ and source of its MODEL_FALLBACKS role (`review`, or `review_code` for `review_c
 `name: auto|ask` line per user stop (constants.USER_STOPS, ADR-0035); any other name or value is a problem.
 The `mr_lines` key (profile only: not an override key, so the override file lists it as unknown) holds the MR size
 budget in changed lines (constants.MR_LINES_DEFAULT when not set); a value that is not a positive whole number is a
-problem.
+problem. The `parallel_tickets` key, profile only too, holds the ticket limit, the most tickets of one work unit that
+run at once (constants.PARALLEL_TICKETS_DEFAULT when not set), and takes the same values.
 `ports` also warns (stderr) for each of the env vars in constants.OVERRIDING_ENV that is set, and when
 constants.SPAWN_DEPTH_ENV is an integer below constants.MIN_SPAWN_DEPTH (any other value: no warning).
 
@@ -51,8 +53,8 @@ from pathlib import Path
 
 from . import frontmatter, gitrepo, hosts, paths, profile, repolayer
 from .constants import (ADD, MODEL_FALLBACKS, MODEL_ROLES, MODELS_KEY, MR_LINES_DEFAULT,
-                        MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY,
-                        USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
+                        MR_LINES_KEY, NAMEABLE_LENSES, OVERRIDE_NONE, PARALLEL_TICKETS_DEFAULT, PARALLEL_TICKETS_KEY,
+                        PER_STACK_PORTS, PORTS, REPLACE, REVIEWERS_KEY, USER_STOP_VALUES, USER_STOPS, USER_STOPS_KEY)
 from .files import RecordError
 from .profile import is_set, list_names, one_line
 from .repolayer import Setting
@@ -112,6 +114,7 @@ class Resolution:
     models: dict                  # role -> Setting
     user_stops: dict              # user stop name -> Setting, in constants.USER_STOPS order
     mr_lines: Setting             # the MR size budget in changed lines, its value a whole number as text
+    parallel_tickets: Setting     # the ticket limit, its value a whole number as text
     home: Path
     folder: Path                  # a folder of the repository whose layer `layer` holds
     layer: repolayer.RepoLayer    # the repo layer of `folder`; its repository files are read on first use of commands
@@ -146,8 +149,8 @@ def _combine_profile_models(values, model_keys):
 
 
 def resolve(home, folder=None, host=None, environ=None):
-    """The ports, model roles, user stops, host capabilities, and MR size budget from the profile in `home`
-    with the adapter values of the override file of the repository that holds `folder` (default: the current
+    """The ports, model roles, user stops, host capabilities, MR size budget and ticket limit from the profile in
+    `home` with the adapter values of the override file of the repository that holds `folder` (default: the current
     folder) laid over them (merged), and that repo layer."""
     folder = Path(folder) if folder else Path.cwd()
     layer = repolayer.read(folder, home)
@@ -160,8 +163,10 @@ def resolve(home, folder=None, host=None, environ=None):
     models, model_problems = resolve_models(values, origins, host=active_host)
     stops, stop_problems = resolve_user_stops(values, origins)
     budget, budget_problems = resolve_mr_lines(values)
-    return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, home=Path(home), folder=folder,
-                      layer=layer, problems=problems + model_problems + stop_problems + budget_problems,
+    limit, limit_problems = resolve_parallel_tickets(values)
+    return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, parallel_tickets=limit,
+                      home=Path(home), folder=folder, layer=layer,
+                      problems=problems + model_problems + stop_problems + budget_problems + limit_problems,
                       host=active_host, host_name=host_name)
 
 
@@ -480,17 +485,27 @@ def resolve_user_stops(values, origins=None):
 
 def resolve_mr_lines(values):
     """(budget, problems) from the merged values: the MR size budget as a Setting, from the `mr_lines` key or
-    MR_LINES_DEFAULT. Only the profile sets it: the key is not in OVERRIDE_KEYS, so merged() lays no override value
-    over it. A set value that is not a positive whole number is a problem naming the profile and the value; the
-    budget then keeps its core default."""
-    value = values.get(MR_LINES_KEY, '')
+    MR_LINES_DEFAULT, checked by _resolve_count."""
+    return _resolve_count(values, MR_LINES_KEY, MR_LINES_DEFAULT, 'changed lines')
+
+
+def resolve_parallel_tickets(values):
+    """(limit, problems) from the merged values: the ticket limit as a Setting, from the `parallel_tickets` key or
+    PARALLEL_TICKETS_DEFAULT, checked by _resolve_count."""
+    return _resolve_count(values, PARALLEL_TICKETS_KEY, PARALLEL_TICKETS_DEFAULT, 'tickets')
+
+
+def _resolve_count(values, key, default, unit):
+    """(setting, problems) of a count key. Only the profile sets it: the key is not in OVERRIDE_KEYS, so merged()
+    lays no override value over it. A set value that is not a positive whole number is a problem naming the profile,
+    the key and the value; the setting then keeps its core default."""
+    value = values.get(key, '')
     if not is_set(value):
-        return Setting(str(MR_LINES_DEFAULT), CORE), ()
+        return Setting(str(default), CORE), ()
     value = one_line(value)
     if re.fullmatch(r'[0-9]+', value) and int(value) > 0:
         return Setting(str(int(value)), PROFILE), ()
-    return Setting(str(MR_LINES_DEFAULT), CORE), (f'{PROFILE} key {MR_LINES_KEY}: {value!r} must be a positive '
-                                                  'whole number of changed lines',)
+    return Setting(str(default), CORE), (f'{PROFILE} key {key}: {value!r} must be a positive whole number of {unit}',)
 
 
 def entry(section, name, value, source):
@@ -541,6 +556,8 @@ def render(resolution):
     lines += model_lines(resolution)
     lines += [entry('user_stop', name, setting.value, setting.source) for name, setting in resolution.user_stops.items()]
     lines += host_lines(resolution)
+    lines.append(entry('budget', PARALLEL_TICKETS_KEY, resolution.parallel_tickets.value,
+                       resolution.parallel_tickets.source))
     lines.append(entry('budget', MR_LINES_KEY, resolution.mr_lines.value, resolution.mr_lines.source))
     return lines
 
@@ -550,7 +567,7 @@ def render(resolution):
 def register(commands, common):
     command = commands.add_parser('ports', parents=[common],
                                   help='print the adapter of every port, the repo-layer commands, the model roles, '
-                                       'the user stops and the MR size budget')
+                                       'the user stops, the MR size budget and the ticket limit')
     command.add_argument('--repo', help=gitrepo.REPO_HELP)
     command.add_argument('--for', dest='stage', help='print only the port and model lines this stage uses')
     command.set_defaults(handler=run_ports)

@@ -1,5 +1,5 @@
 {
-  "description": "Once a week, in the first session, tell the user when the anomaly backlog needs them; run measure, backfill and raised collect in the background at session start and resume; deny shell file writes in subagents; apply the session name on each prompt",
+  "description": "Once a week, in the first session, tell the user when the anomaly backlog needs them; run measure, backfill and raised collect in the background at session start and resume; deny shell file writes in subagents; apply the session name on each prompt; tell the main window and anomaly subagents how to open plugin files",
   "hooks": {
     "SessionStart": [
       {
@@ -57,6 +57,19 @@
             "type": "command",
             "command": "python",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py", "session-name"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^anomaly:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py", "subagent-note"],
             "timeout": 10
           }
         ]

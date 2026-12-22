@@ -28,7 +28,7 @@ anomaly log add <unit> --stage conduct '<event>' '<next event>'
 anomaly ci watch <tip> --max-min 30 --repo <wt>
 anomaly worklog add --feature <key> --stage conduct --session <session-id> --docs <unit>
 anomaly measure --quiet
-anomaly conduct next <unit> --json --context <estimate>
+anomaly conduct next <unit> --json --context <estimate> --running <NN,NN> --stopped <NN,NN> --red --inline
 anomaly mr reviewed <unit> <tip> --repo <wt>
 anomaly mr verified <unit> <tip> --repo <wt>
 anomaly mr finish <unit> --breaking '<item>'

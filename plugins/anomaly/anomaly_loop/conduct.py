@@ -70,8 +70,8 @@ def register(commands, common):
 
 
 def running_option(text):
-    """The argparse type of `--running` and `--stopped`: ticket numbers (records.is_ticket_number) with `,` between them, each
-    once."""
+    """The argparse type of `--running` and `--stopped`: ticket numbers (records.is_ticket_number) with `,` between
+    them, each once."""
     numbers = text.split(',')
     if not all(map(records.is_ticket_number, numbers)):
         raise argparse.ArgumentTypeError(f'ticket numbers (NN) with commas between them, got: {text}')
@@ -159,8 +159,8 @@ def chain_lengths(blockers):
 def start_picks(startable, running, places, ledger):
     """(chosen, held): the startable tickets to start now beside the running ones, and why each held one cannot.
     Both lists are [(stem, touched paths)], `startable` in the order to take them and `running` in ticket order;
-    `places` is what the ticket limit leaves free. A ticket is chosen, in that order, while a place is free and it shares no helper (shared_helpers) with a running or
-    chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
+    `places` is what the ticket limit leaves free. A ticket is chosen, in that order, while a place is free and it
+    shares no helper (shared_helpers) with a running or chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
     while a running one has no touched path nothing is chosen. `held` names those causes, not the lack of a place."""
     held = [f'{stem} is running and lists no path in Touches:, so nothing starts beside it'
             for stem, touched in running if not touched]
@@ -217,8 +217,8 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     which starts nothing: `wait` while another running ticket goes on, else `ask_user`; then what the frontier gives.
     The tickets that can start beside the running ones give `start` (start_picks), the one with the longest chain
     behind it (chain_lengths) taken first and on a tie the lower number; with a running ticket and none to start the
-    step is `wait`, its reason naming every cause. With none running, every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
-    its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
+    step is `wait`, its reason naming every cause. With none running, every ticket done is `done` when mr.md has a
+    `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
     another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
     before the frontier question, which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready`
     still writes the line (D-56). A stop whose user_stops value is `ask` becomes `ask_user` naming it. An error of

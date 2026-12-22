@@ -2445,6 +2445,9 @@ class MergeTurnSkillTest(RuleDocsCase):
         self.assert_rule([r'\b(?:(?:2|two) failed (?:tries|attempts)|second failed (?:try|attempt)|failed (?:twice|two times))\b',
                           r'\bticket\b', rf'\bstops?\b{CLAUSE}\basks?\b{CLAUSE}\buser\b', NEXT_TAKES_THE_TURN],
                          'no rule stops and asks the user after 2 failed tries on one ticket and passes the merge turn on')
+        self.assert_rule([r'\bafter 2 failed tries\b',
+                          r'\bthe user(?:’s|\'s) answer sets that ticket(?:’s|\'s) failed tries back to 0, so the next message carries 0\b'],
+                         'no rule sets the failed tries of a ticket back to 0 with the user’s answer')
 
     def test_a_behaviour_ui_check_with_stop_before_merge_runs_at_the_merge_turn_and_not_in_verify(self):
         build = self.blocks((PLUGIN / 'skills' / 'build' / 'SKILL.md',))

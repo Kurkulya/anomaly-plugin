@@ -390,7 +390,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:369`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:368`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -450,7 +450,6 @@ model browse = sonnet [core default]
 model orchestrate = opus [core default]
 model stress = opus [core default]
 model label = sonnet [core default]
-user_stop parallel_pick = auto [core default]
 user_stop context_stop = auto [core default]
 user_stop last_ticket = auto [core default]
 user_stop observe_offer = auto [core default]
@@ -481,14 +480,13 @@ with a space after the colon:
 
 ```
 user_stops:
-  parallel_pick: ask
+  context_stop: ask
   high_cap: auto
   finish_cap: auto
 ```
 
 | Name | Core default | The stop |
 |---|---|---|
-| `parallel_pick` | `auto` | conduct's pick between parallel and sequential, from the PARALLEL.md checklist |
 | `context_stop` | `auto` | conduct's stop at the context limit of `conduct next` (see Next step): at `auto` it only asks whether to start the fresh session (a session starts only on your yes); at `ask` it asks whether to go on here or start a fresh session |
 | `last_ticket` | `auto` | build's close question "last ticket of the session?"; at `auto` build answers it from `frontier` (see The build skill) |
 | `observe_offer` | `auto` | ship's observe offer: at `auto`, `conduct`'s finish (or `build`, called directly by you, after a last-ticket close) runs observe's auto mode, and ship called by `conduct` offers nothing; at `ask` ship offers `/anomaly:observe` |
@@ -507,11 +505,16 @@ the two values. `ports` prints each name as
 with the user; interview, specify, slice and explore keep every stop.
 
 **Breaking change.** Before this key, conduct asked at each of these stops. Now, with no
-`user_stops:` key, conduct no longer asks the parallel pick, the go-on-or-fresh-session question or
+`user_stops:` key, conduct no longer asks the go-on-or-fresh-session question or
 "last ticket of the session?", writes Amended lines that only fix facts without a yes, and observe
 records without its table. Amended lines labelled `decision` no longer stop at each review's end:
 conduct asks for them at its next real stop. To get a question back, set its name to `ask`, for example
 `context_stop: ask` under `user_stops:` in `profile.md`.
+
+`parallel_pick` is no user stop any more: the ticket limit, `parallel_tickets` (see Ticket limit),
+replaces it ([ADR-0109](adr/0109-conduct-starts-a-ticket-when-its-blockers-are-merged.md)). For an old
+`parallel_pick` line, in the profile or the override file, `ports` prints one `warning:` line that names the
+file and goes on.
 
 ## Data layout
 

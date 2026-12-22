@@ -933,6 +933,23 @@ def label_of(givers):
     return givers.get('hand') or givers.get('model') if givers else None
 
 
+def text_paths(home):
+    """The files of home that hold finding texts only: the text file, and the temporary files a stopped write of it or
+    of the findings file leaves."""
+    text_path = home / RAISED_TEXT_FILE
+    return [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, home / RAISED_FINDINGS_FILE))]
+
+
+def stored_text(home):
+    """`(rows, unsplit, ids, stored)`: the rows of the findings file, the ids of those not split yet (holds_text), the
+    ids of the findings with a text in them or in the text file, and whether home holds any text: such a row or one of
+    text_paths."""
+    rows = [row for _, row in read_label_rows(home / RAISED_FINDINGS_FILE) if row]
+    unsplit = {row.get('id') for row in rows if holds_text(row)}
+    ids = unsplit | {row.get('id') for _, row in read_label_rows(home / RAISED_TEXT_FILE) if row}
+    return rows, unsplit, ids, bool(unsplit) or any(os.path.lexists(path) for path in text_paths(home))
+
+
 def run_forget_text(args, environ):
     """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
     many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
@@ -941,17 +958,14 @@ def run_forget_text(args, environ):
     if profile.finding_text(profile.load_profile(home)):
         raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
                                 'off first; nothing was written')
-    out_path, text_path = home / RAISED_FINDINGS_FILE, home / RAISED_TEXT_FILE
-    text_files = [text_path, *(path.with_name(path.name + '.tmp') for path in (text_path, out_path))]
+    out_path, text_files = home / RAISED_FINDINGS_FILE, text_paths(home)
     with contextlib.ExitStack() as stack:
         if args.write:
             lock_path = home / RAISED_LOCK_FILE
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
-        rows = [row for _, row in read_label_rows(out_path) if row]
-        unsplit = {row.get('id') for row in rows if holds_text(row)}
-        ids = unsplit | {row.get('id') for _, row in read_label_rows(text_path) if row}
-        if not unsplit and not any(os.path.lexists(path) for path in text_files):
+        rows, unsplit, ids, stored = stored_text(home)
+        if not stored:
             print('forget-text: no text stored')
         elif args.write:
             if unsplit:   # never through the text file, which would hold the text once more

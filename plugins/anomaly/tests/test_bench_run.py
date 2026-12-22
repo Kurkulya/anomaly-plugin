@@ -19,7 +19,7 @@ from unittest import mock
 
 from anomaly_loop import bench, paths
 from anomaly_loop.files import RecordError
-from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, write_jsonl
+from tests.fixtures import BENCH, PLUGIN, TICKET_KEY, assistant, run_cli, ts, user, write_jsonl
 
 REAL_POPEN = subprocess.Popen
 SETS = ('code', 'security', 'feature', 'feature-rules', 'feature-cumulative', 'docs', 'plan-spec', 'plan-tickets')
@@ -105,7 +105,8 @@ class RunCase(unittest.TestCase):
 
     def run_set(self, name, runner, **changes):
         options = {'host': 'claude', 'runner': runner, 'plugin': self.plugin, 'data': self.data, 'home': self.home,
-                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0, 'environ': {}}
+                   'models': MODELS, 'max_usd': 1.0, 'max_minutes': 1.0,
+                   'environ': {paths.PROJECTS_ENV: str(self.root / 'projects')}}
         options.update(changes)
         return bench_run().run_set(name, **options)
 
@@ -458,7 +459,7 @@ class HistoryRowTest(RunCase):
     """Each run appends one row to `bench-runs.jsonl` in the anomaly home (ticket 03)."""
     KEYS = {'date', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'run', 'runs',
             'found', 'missed', 'false_high', 'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'capped',
-            'mode', 'prompt_sha', 'agent_sha', 'call', 'crashed'}
+            'mode', 'prompt_sha', 'agent_sha', 'call', 'crashed', 'model_ids'}
     HEX = re.compile(r'[0-9a-f]{64}')
 
     def rows(self):
@@ -490,6 +491,7 @@ class HistoryRowTest(RunCase):
         self.assertIsNone(row['effort'])
         self.assertIsNone(row['lost'])
         self.assertIsNone(row['usd'])
+        self.assertIsNone(row['model_ids'])
         for key in ('fixture_sha', 'prompt_sha', 'agent_sha'):
             self.assertRegex(row[key], self.HEX)
         self.assertEqual(row['prompt_sha'], hashlib.sha256(bench_run().PROMPTS['ticket'].encode('utf-8')).hexdigest())
@@ -548,6 +550,22 @@ class HistoryRowTest(RunCase):
         expected = bench.session_dollars('s', projects, TICKET_KEY)
         self.assertIsNotNone(expected)
         self.assertEqual(self.rows()[0]['usd'], expected)
+
+    def test_model_ids_are_the_sorted_exact_models_of_the_run_transcript_and_its_subagent_files(self):
+        project = self.root / 'projects' / 'project'
+        write_jsonl(project / 's.jsonl', [assistant(ts(1), 's-1', model='claude-opus-5-5'),
+                                          assistant(ts(2), 's-2', model='claude-opus-5-5')])
+        write_jsonl(project / 's' / 'subagents' / 'agent-a1.jsonl',
+                    [assistant(ts(3), 's-3', model='claude-mystery-1-20261001')])
+        self.run_set('code', FakeRunner())
+        row = self.rows()[0]
+        self.assertEqual(row.get('model_ids'), ['claude-mystery-1-20261001', 'claude-opus-5-5'])
+        self.assertEqual(row['model'], 'm-code')
+
+    def test_model_ids_of_a_run_transcript_with_no_model_call_are_an_empty_list(self):
+        write_jsonl(self.root / 'projects' / 'project' / 's.jsonl', [user(ts(1), 'go')])
+        self.run_set('code', FakeRunner())
+        self.assertEqual(self.rows()[0]['model_ids'], [])
 
     def test_sha_is_null_outside_git_and_dirty_follows_uncommitted_files_in_a_git_plugin_folder(self):
         self.run_set('code', FakeRunner())
@@ -1153,7 +1171,7 @@ class DocsTest(unittest.TestCase):
         self.assertTrue(keys, 'the bench run section has no row-key paragraph')
         for key in ('call', 'host', 'set', 'agent', 'model', 'effort', 'plugin', 'sha', 'dirty', 'fixture_sha', 'runs',
                     'mode', 'prompt_sha', 'agent_sha', 'date', 'run', 'capped', 'found', 'missed', 'false_high',
-                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed'):
+                    'found_ids', 'recall', 'precision', 'lost', 'usd', 'minutes', 'crashed', 'model_ids'):
             self.assertIn(f'`{key}`', keys.split('The score keys')[0], f'the row-key list lacks `{key}`')
         for token in ('vs last: none (first row for', 'vs last: none (fixture|prompt changed since', 'vs last <date>'):
             self.assertTrue(any(token in block and block.startswith('```') for block in blocks),

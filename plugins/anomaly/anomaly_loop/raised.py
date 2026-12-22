@@ -67,7 +67,7 @@ def register(commands, common):
                                  help='add one row per finding line of the reviewer reports to raised-findings.jsonl '
                                       'and, with finding_text: on, its text to raised-text.jsonl; prints counts only')
     collect.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
-                                            f'then {paths.DEFAULT_PROJECTS})')
+                                            f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
     collect.add_argument('--quiet', action='store_true', help='print nothing')
     collect.set_defaults(handler=run_collect)
     label = actions.add_parser('label', parents=[common],

@@ -492,6 +492,20 @@ class FileAtTest(RepoCase):
         self.assertEqual(gitrepo.file_at(self.repo.root, sha, 'na me/é.md'), 'x\n')
 
 
+class FirstParentLineTest(RepoCase):
+    def test_a_commit_that_came_in_by_the_second_parent_of_a_merge_is_not_on_the_line(self):
+        self.repo.write('base.md', 'x\n')
+        base = self.repo.commit(['base.md'], 'chore: start', date(2026, 10, 1))
+        self.repo.git('switch', '-q', '-c', 'side')
+        self.repo.write('side.md', 'x\n')
+        side = self.repo.commit(['side.md'], 'chore: side', date(2026, 10, 2))
+        self.repo.git('switch', '-q', '-c', 'work', base)
+        self.repo.git('merge', '--no-ff', '-q', '-m', 'merge side', 'side', when=date(2026, 10, 3))
+        head = self.repo.git('rev-parse', 'HEAD').strip()
+        self.assertIsNone(gitrepo.first_parent_line(self.repo.root, side, head))
+        self.assertEqual([commit.sha for commit in gitrepo.first_parent_line(self.repo.root, base, head)], [head])
+
+
 class ChangedFilesTest(RepoCase):
     """changed_files(repo, range) gives Change(status, path, old_path): one letter A, M, D, R, C or T;
     old_path is the path before a rename or copy and '' otherwise."""

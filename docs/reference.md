@@ -2906,7 +2906,7 @@ over the profile. `check slice` also reads the `glossary_file` key from the prof
 (`run_slice` in `anomaly_loop/check.py`); no override file applies to it.
 
 ```
-anomaly check pre-merge <ticket> [--head <rev>] [--repo <dir>]
+anomaly check pre-merge <ticket> [--head <rev>] [--onto <branch>] [--repo <dir>]
 anomaly check pre-push  <work-unit folder | ad-hoc ticket> [--repo <dir>]
 anomaly check stories     <work-unit folder> [--home <dir>]
 anomaly check slice       <work-unit folder> [--home <dir>]
@@ -2921,23 +2921,33 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   merged (`--head`, a commit id or a branch; default `HEAD` of `--repo`) and the acceptance test
   is unchanged since its red commit (a ticket with no `behaviour` AC has no red commit), and the ticket has a
   `Proof:` line for each of `look` and `measure` its ACs use, a `Red:` line or not.
+  `Reviewed:` may name an older commit when only clean merges of the integration branch came after it
+  ([ADR-0111](adr/0111-a-ticket-branch-takes-in-the-tip-and-is-tested-before-it-merges.md)): every commit on
+  the first-parent line from it to the head has exactly two parents, the second one is on the integration
+  branch, and `git merge-tree --write-tree` of the two parents gives the tree of that commit. `--onto <branch>`
+  names the integration branch; without it the branch checked out in `--repo` counts. The older review is
+  refused when that branch already holds the head. `Green:` or `Verified:` must still name the head, and the
+  test file is compared at the `Reviewed:` commit. A refused review is the `Reviewed:` line: it names the first
+  commit that is not such a merge, had a conflict or holds a hand edit, or gives git's reason when git cannot
+  repeat the merge (a missing object). A `Reviewed:` commit that is not on that first-parent line fails as
+  "not the head".
   Every failed rule is one line on stdout, named by its ticket
   line: `Reviewed:`, `Green:` or `Verified:` (no line, not a commit id, not a commit of this repository, or
-  not the head; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
+  not the head, for `Reviewed:` only when the older review is not kept; with neither `Green:` nor `Verified:` one line names both) ([ADR-0088](adr/0088-under-conduct-a-ticket-merges-on-its-touched-tests.md)), `Red:` (no `Red:` line, so the test cannot be checked), `Test:` (the test file at the head
   differs from the file at the `Red:` commit, or is gone) and `Proof:` (see below). The exit code is 1, as for
   `ticket gate`. A `Reviewed:`, `Green:` or `Verified:` line ends with `; fix: ticket reviewed <ticket> <sha>`,
   `; fix: ticket green <ticket> <sha>` (with neither line, `… or ticket verified <ticket> <sha>`) or `; fix: ticket verified <ticket> <sha>`, a `Red:` line for a path not in the red commit with
   `; fix: ticket red <ticket> <sha> <paths>`, and a `Test:` line with no `Red-changed:` line with
   `; fix: ticket red <ticket> --changed '<reason>'` (`check.fix_suffix`); the command ends with
   ` --repo <path>` when the check got `--repo` (`check.repo_option`), except the `ticket red … --changed`
-  command, which takes no `--repo` (check.py:134). An error (a missing ticket, a
-  head that is not a commit) is one `anomaly:` line
-  and exit 2. Nothing is written except the index's file stats: `git update-index --refresh`
-  runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
+  command, which takes no `--repo` (check.py:171). An error (a missing ticket, a
+  `--head` or `--onto` that is not a commit) is one `anomaly:` line
+  and exit 2. Nothing is written except the index's file stats and the objects git may add when it repeats a
+  merge: `git update-index --refresh` runs first, so a file that is dirty by its stat only (a line-ending change, a touched file)
   cannot make the merge that follows refuse; run it in the checkout that will merge. A lock on
   the index is an error (`anomaly:` line, exit 2). It takes an adhoc ticket like any other.
 - Commit ids in the ticket are normalised with git first, so a 7 to 12 digit id equals the full
-  one. The test file is read from git at both commits, never from the working folder.
+  one. The test file is read from git at the two commits compared, never from the working folder.
 - A `Red-changed:` line (`ticket red <ticket> --changed <reason>`) excuses a change to the test
   file since the `Red:` commit, and also a missing `Red:` line (an untagged docs-only ticket has no
   acceptance test); the check then passes with a `note:` line that repeats the reason. The

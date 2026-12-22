@@ -1,6 +1,7 @@
 """check: the invariants the pipeline enforces from ticket files and git, as one command.
 
-  pre-merge   exit 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being merged, the
+  pre-merge   exit 0 only when `Reviewed:` and one of `Green:` or `Verified:` name the head being merged
+              (`Reviewed:` may be older when only clean merges of the integration branch came after it), the
               acceptance test is unchanged since its red commit (or the ticket notes why, or it has no
               behaviour AC), and the ticket has its `Proof:` lines
   pre-push    exit 0 only when `Reviewed:` and `Verified:` both name the current head: in the mr.md of a
@@ -24,13 +25,19 @@ warning as `warning: <file>: ...`; it exits 1 on any error, 0 otherwise (clean p
 
 The next two paragraphs are about pre-merge only. Each failed invariant is one line on stdout, named
 by its ticket line (`Reviewed:`, `Green:`, `Verified:`, `Red:`, `Test:`, `Proof:`), and the exit code is 1, as for
-`ticket gate`; an error (a missing ticket, a head that is not a commit) is one `anomaly:` line and
-exit 2. Nothing is written but the index's file stats: `git update-index --refresh` runs first, so a
-file dirty by its stat only (for example a line-ending change) cannot make the merge that follows
-refuse. A passing check prints a `note:` line for a test file excused by `Red-changed:`, then one
-`passed` line. The ticket lines are read with ticket.load; every commit id in them is normalised
-with git before it is compared, so a short id equals the full one. The test file is read from git
-at the `Red:` commit and at the head.
+`ticket gate`; an error (a missing ticket, a `--head` or `--onto` that is not a commit) is one `anomaly:`
+line and exit 2. Only the index's file stats and the objects of a repeated merge are written:
+`git update-index --refresh` runs first, so a file dirty by its stat only (for example a line-ending
+change) cannot make the merge that follows refuse. A passing check prints a `note:` line for a test
+file excused by `Red-changed:`, then one `passed` line. The ticket lines are read with ticket.load;
+every commit id in them is normalised with git before it is compared, so a short id equals the full
+one. The test file is read from git at the `Red:` commit and at the head, or at the `Reviewed:`
+commit when an older review is kept.
+
+An older review is kept (ADR-0111, review_kept) when every commit on the first-parent line from the
+`Reviewed:` commit to the head is a two-parent merge whose second parent is on the integration branch
+(`--onto`, else the checked-out branch) and `git merge-tree` repeats it to the same tree, and that
+branch does not already hold the head.
 
 A `Red-changed:` line excuses a change to the test file since the `Red:` commit, and also a missing
 `Red:` line (a docs-only ticket has no acceptance test); the check then passes and prints the reason
@@ -69,23 +76,51 @@ def repo_option(repo_arg):
     return f' --repo {shlex.quote(repo_arg)}' if repo_arg else ''
 
 
-def head_problem(repo, key, value, head, what='merged', fix=None):
+def head_problem(repo, key, value, head, what='merged', fix=None, why=''):
     """One line when the ticket's `<key>:` value is not the head being `what` (merged, or pushed), else None.
-    The line ends with the `fix` command when one is given."""
+    `why` follows that statement when the value is a commit other than the head; the line ends with the `fix`
+    command when one is given."""
     if not value:
         return f'{key}: no {key}: line; the head being {what} ({gitrepo.short(head)}) has no record{fix_suffix(fix)}'
     found = ticket.named_commit(repo, value)
     if found is None:
         return f'{key}: {ticket.not_a_commit(value)}{fix_suffix(fix)}'
     if found != head:
-        return f'{key}: {value} is not the head being {what} ({gitrepo.short(head)}){fix_suffix(fix)}'
+        return f'{key}: {value} is not the head being {what} ({gitrepo.short(head)}){why}{fix_suffix(fix)}'
     return None
 
 
-def acceptance_test_result(repo, parsed, head, target, repo_arg=None):
-    """(problem, note) for the acceptance test rule: the file at the head equals the file at the
-    `Red:` commit, or a `Red-changed:` line says why it changed or why there is no `Red:` line. Each
-    test path of the line is checked; the first problem wins over any note. At most one of the two is set.
+def review_kept(repo, reviewed, head, onto, onto_name):
+    """(kept, why) for a `Reviewed:` commit that is not the head. It is kept when every commit on the first-parent
+    line from it to the head is a merge of the integration branch (the commit `onto`, called `onto_name` in
+    messages) that git can repeat without a conflict to the same tree (ADR-0111), unless that branch already
+    holds the head. `why` says what is wrong for the refused line; '' when the reviewed commit is not on that
+    line, so there is nothing to add."""
+    try:
+        commits = gitrepo.first_parent_line(repo, reviewed, head)
+        if commits is None:
+            return False, ''
+        if gitrepo.is_ancestor(repo, head, onto):
+            return False, f'; {onto_name} already holds the head, so it cannot show which merges came after the review'
+        for commit in commits:
+            refused = f'; the review is not kept: {gitrepo.short(commit.sha)}'
+            if len(commit.parents) != 2 or not gitrepo.is_ancestor(repo, commit.parents[1], onto):
+                return False, f'{refused} is not a two-parent merge of a commit on {onto_name}'
+            tree = gitrepo.merged_tree(repo, *commit.parents)
+            if tree is None:
+                return False, f'{refused} is a merge that had a conflict'
+            if tree != commit.tree:
+                return False, f'{refused} is a merge that holds a hand edit'
+    except gitrepo.GitError as error:
+        return False, f'; the review is not kept, git cannot check the later commits: {error}'
+    return True, ''
+
+
+def acceptance_test_result(repo, parsed, commit, target, repo_arg=None, where='the head'):
+    """(problem, note) for the acceptance test rule: the file at `commit` (called `where` in messages: the head,
+    or the reviewed commit of a kept review) equals the file at the `Red:` commit, or a `Red-changed:`
+    line says why it changed or why there is no `Red:` line. Each test path of the line is checked;
+    the first problem wins over any note. At most one of the two is set.
     A ticket with ACs and no `behaviour` one needs no `Red:` line; its `Proof:` lines are checked apart (proof_problem)."""
     reasons = '; '.join(parsed.red_changed)
     if parsed.red is None:
@@ -101,7 +136,8 @@ def acceptance_test_result(repo, parsed, head, target, repo_arg=None):
     red = ticket.named_commit(repo, sha)
     if red is None:
         return f'Red: {ticket.not_a_commit(sha)}', None
-    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), head, parsed.red_changed, reasons, target, repo_arg)
+    results = [test_file_result(repo, red, path.strip().replace('\\', '/'), commit, parsed.red_changed, reasons, target,
+                                repo_arg, where)
                for path in paths.split(TICKET_FIELD_SEPARATOR)]
     problems = [problem for problem, _ in results if problem]
     notes = [note for _, note in results if note]
@@ -118,32 +154,41 @@ def proof_problem(parsed):
             + '; a ticket needs one for each look and measure kind its ACs use (record it with ticket proof)')
 
 
-def test_file_result(repo, red, path, head, red_changed, reasons, target, repo_arg=None):
+def test_file_result(repo, red, path, commit, red_changed, reasons, target, repo_arg=None, where='the head'):
     """(problem, note) for one test path of the `Red:` line, as acceptance_test_result describes. A problem
     ends with the `ticket red` command for the ticket `target` that fixes it."""
     at_red = gitrepo.file_at(repo, red, path)
     if at_red is None:
         fix = f'ticket red {shlex.quote(target)} <sha> <paths>{repo_option(repo_arg)}'
         return f'Red: {path} is not in the red commit {gitrepo.short(red)}{fix_suffix(fix)}', None
-    at_head = gitrepo.file_at(repo, head, path)
-    if at_head == at_red:
+    found = gitrepo.file_at(repo, commit, path)
+    if found == at_red:
         return None, None
     if red_changed:
         return None, f'note: {path} changed since its red commit {gitrepo.short(red)}; the ticket says why: {reasons}'
-    what = 'is not in the head' if at_head is None else 'changed'
+    changed = 'changed' if where == 'the head' else f'changed at {where}'
+    what = f'is not in {where}' if found is None else changed
     fix = f"ticket red {shlex.quote(target)} --changed '<reason>'"
     return (f'Test: {path} {what} since its red commit {gitrepo.short(red)} and the ticket has no Red-changed: line'
             f'{fix_suffix(fix)}'), None
 
 
-def pre_merge(repo, parsed, head, target, repo_arg=None):
-    """(problems, notes) for a ticket (the reference `target` as given) and the head being merged. A fix command
-    ends with ` --repo <repo_arg>` when the check got one."""
-    def checked(key, value):
+def pre_merge(repo, parsed, head, target, onto, onto_name, repo_arg=None):
+    """(problems, notes) for a ticket (the reference `target` as given), the head being merged and the integration
+    branch (the commit `onto`, called `onto_name` in messages). A fix command ends with ` --repo <repo_arg>` when
+    the check got one."""
+    def checked(key, value, why=''):
         return head_problem(repo, key, value, head,
-                            fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}')
+                            fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}', why=why)
     green, verified = checked('Green', parsed.green), checked('Verified', parsed.verified)
-    problems = [checked('Reviewed', parsed.reviewed)]
+    tested, where = head, 'the head'   # the commit whose test file is compared
+    reviewed = parsed.reviewed and ticket.named_commit(repo, parsed.reviewed)
+    kept, why = False, ''
+    if reviewed and reviewed != head:
+        kept, why = review_kept(repo, reviewed, head, onto, onto_name)
+    if kept:
+        tested, where = reviewed, f'the reviewed commit {gitrepo.short(reviewed)}'
+    problems = [None if kept else checked('Reviewed', parsed.reviewed, why)]
     if green and verified:   # neither line names the head
         if not parsed.green and not parsed.verified:
             tail = f' {shlex.quote(target)} <sha>{repo_option(repo_arg)}'
@@ -152,7 +197,7 @@ def pre_merge(repo, parsed, head, target, repo_arg=None):
                             f'{fix_suffix(fix)}')
         else:
             problems += [problem for problem, value in ((green, parsed.green), (verified, parsed.verified)) if value]
-    problem, note = acceptance_test_result(repo, parsed, head, target, repo_arg)
+    problem, note = acceptance_test_result(repo, parsed, tested, target, repo_arg, where)
     problems += [problem, proof_problem(parsed)]
     return [line for line in problems if line], [note] if note else []
 
@@ -884,16 +929,23 @@ def register(commands, common):
         help='exit 0 only when the ticket may be merged; name each failed invariant (exit 1)',
         description=('Exit 0 only when Reviewed: and one of Green: or Verified: name the head being merged and the\n'
                      'acceptance test is unchanged since its Red: commit, or a Red-changed: line says why.\n'
+                     'Reviewed: may name an older commit when every first-parent commit after it is a two-parent\n'
+                     'merge of the integration branch (--onto) that git repeats without a conflict to the same\n'
+                     'tree, and that branch does not already hold the head; the test file is then compared at\n'
+                     'the Reviewed: commit. Green: or Verified: must still name the head.\n'
                      'Each failed invariant is one line on stdout and the exit code is 1; an error is exit 2.\n'
                      'A Red-changed: line also excuses a missing Red: line (a docs-only ticket); the reason\n'
                      'is printed as a note: line. ticket red removes earlier Red-changed: lines when it\n'
                      'records the first Red: line or a different sha. A ticket with no behaviour AC needs no\n'
                      'Red: line. Every ticket needs a Proof: line (ticket proof) for each of look and measure\n'
                      'its ACs use, a Red: line or not; Proof: look wave <n> counts. Nothing is written except the index\'s\n'
-                     'file stats (git update-index --refresh runs first); run it in the checkout that will merge.'))
+                     'file stats (git update-index --refresh runs first) and the objects git may add when it\n'
+                     'repeats a merge; run it in the checkout that will merge.'))
     merge.add_argument('ticket', help='path of the ticket file')
     merge.add_argument('--head', default='HEAD',
                        help='the commit being merged: a commit id or a branch (default: HEAD of --repo)')
+    merge.add_argument('--onto', metavar='BRANCH',
+                       help='the integration branch whose clean merges keep an older review (default: HEAD of --repo)')
     merge.add_argument('--repo', help=gitrepo.REPO_HELP)
     merge.set_defaults(handler=run_pre_merge)
     push = actions.add_parser(
@@ -1015,8 +1067,10 @@ def run_pre_merge(args, environ):
     parsed = ticket.parse(ticket.read_text(path), slug=Path(path).stem)
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
+    onto_name = 'HEAD' if args.onto is None else args.onto
+    onto = gitrepo.require_commit(repo, onto_name)
     gitrepo.refresh_index(repo)
-    problems, notes = pre_merge(repo, parsed, head, args.ticket, args.repo)
+    problems, notes = pre_merge(repo, parsed, head, args.ticket, onto, onto_name, args.repo)
     if problems:
         for line in problems:
             print(line)

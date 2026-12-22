@@ -979,17 +979,6 @@ class HookFileTest(unittest.TestCase):
         groups = self.config['hooks']['SessionStart']
         self.assertEqual(sorted(self.config['hooks']),
                          ['PreToolUse', 'SessionStart', 'SubagentStart', 'UserPromptSubmit'])
-        notes = self.config['hooks']['SubagentStart']
-        self.assertEqual(len(notes), 1)
-        for agent_type, matches in (('anomaly:test-writer', True), ('general-purpose', False),
-                                    ('other-anomaly:reviewer', False)):
-            with self.subTest(agent_type=agent_type):
-                self.assertEqual(bool(re.search(notes[0]['matcher'], agent_type)), matches)
-        self.assertEqual(len(notes[0]['hooks']), 1)
-        note = notes[0]['hooks'][0]
-        self.assertEqual((note['type'], note['command']), ('command', 'python'))
-        self.assertEqual(note['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'subagent-note'])
-        self.assertNotIn('async', note)
         self.assertIn('measure', self.config['description'])
         self.assertEqual(len(groups), 2)
         self.assertEqual(groups[0]['matcher'], 'startup|resume|clear|compact')
@@ -1007,6 +996,19 @@ class HookFileTest(unittest.TestCase):
         self.assertEqual(checks[0]['matcher'], 'Bash')
         self.assertEqual(len(checks[0]['hooks']), 1)
         self.assertEqual(checks[0]['hooks'][0]['type'], 'command')
+
+    def test_the_subagent_note_hook_matches_only_anomaly_agents(self):
+        notes = self.config['hooks']['SubagentStart']
+        self.assertEqual(len(notes), 1)
+        for agent_type, matches in (('anomaly:test-writer', True), ('general-purpose', False),
+                                    ('other-anomaly:reviewer', False)):
+            with self.subTest(agent_type=agent_type):
+                self.assertEqual(bool(re.search(notes[0]['matcher'], agent_type)), matches)
+        self.assertEqual(len(notes[0]['hooks']), 1)
+        note = notes[0]['hooks'][0]
+        self.assertEqual((note['type'], note['command']), ('command', 'python'))
+        self.assertEqual(note['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'subagent-note'])
+        self.assertNotIn('async', note)
 
     def test_the_commands_run_the_plugin_script_without_a_shell_and_without_user_config(self):
         handler = self.config['hooks']['SessionStart'][0]['hooks'][0]

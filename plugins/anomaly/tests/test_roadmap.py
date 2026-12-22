@@ -1,7 +1,8 @@
 """Tests for the roadmap table reader (`anomaly_loop.roadmap.read_rows`) and `roadmap check`.
 Two layers, one per behaviour: the cell and column rules are proved on the reader alone with file text, and the
 command is proved through the CLI against a temporary git repository (the missing file, the main checkout from a
-linked worktree, the summary line, the problem lines, the `can start:` line and the `--graph` diagram)."""
+linked worktree, the summary line, the problem lines, the warning lines, the `can start:` line and the `--graph`
+diagram)."""
 import re
 import tempfile
 import unittest
@@ -115,6 +116,23 @@ class CheckCase(unittest.TestCase):
                 classes.setdefault(name, []).append(statement[2])
         return labels, arrows, classes
 
+    def unit(self, name, *labels):
+        """A work unit folder; with labels, its `mr.md` has one line for each."""
+        folder = self.repo.root / '.anomaly' / name
+        folder.mkdir(parents=True, exist_ok=True)
+        if labels:
+            write_text(folder / 'mr.md', ''.join(f'{label}: 0123abc feat/{name}\n' for label in labels))
+
+    def check_lines(self):
+        """(exit code, output lines) of `check`, the warning lines sorted: their order among themselves is free."""
+        code, out, err = self.check()
+        self.assertEqual(err, '', out)
+        lines = out.splitlines()
+        at = [index for index, line in enumerate(lines) if line.startswith('warning: ')]
+        if at:
+            lines[at[0]:at[-1] + 1] = sorted(lines[at[0]:at[-1] + 1])
+        return code, lines
+
 
 class RoadmapCheckTest(CheckCase):
     def test_a_missing_roadmap_file_prints_one_line_and_exits_0(self):
@@ -126,15 +144,18 @@ class RoadmapCheckTest(CheckCase):
 
     def test_a_linked_worktree_reads_the_roadmap_of_the_main_checkout(self):
         """The worktree has no `.anomaly/roadmap.md` of its own (the folder is git-excluded); the main checkout's
-        file has two rows."""
+        file has two rows, and its finished unit that no row names gives the warning."""
         self.repo.write('README', 'x\n')
         self.repo.commit(['README'], 'init', date(2026, 10, 1))
+        self.unit('u-lost', 'Ready')
         self.roadmap(HEADER + '| A-1 | One | — | done | — |\n| A-2 | Two | A-1 | planned | — |\n')
         linked = self.repo.root.parent / 'linked'
         self.repo.git('worktree', 'add', '-q', str(linked), '-b', 'side')
         self.assertFalse((linked / ROADMAP_FILE).exists())
-        self.assertEqual(self.check(linked),
-                         (0, 'can start: A-2\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.assertEqual(self.check(linked), (0, (
+            'warning: unit u-lost is finished, but no roadmap row names it\n'
+            'can start: A-2\n'
+            'roadmap check: 2 rows, 0 problems, 1 warnings\n'), ''))
 
     def test_a_status_outside_the_five_and_a_wrong_cell_count_are_problems_with_file_and_line(self):
         """Lines: 1 header, 2 rule, 3 good row, 4 bad status, 5 one cell short, 6 one cell too many."""
@@ -297,6 +318,88 @@ class RoadmapCheckTest(CheckCase):
         self.assertEqual(self.check(flags=('--graph',)), (1, (
             f"{ROADMAP_FILE}:5: status 'started' is not one of idea, planned, in-unit, done, dropped\n"
             'roadmap check: 3 rows, 1 problems, 0 warnings\n'), ''))
+
+    def test_a_finished_unit_that_no_unit_cell_names_is_a_warning(self):
+        """Finished is a `Ready` or a `Merged` line. A `Unit` cell of any table names a unit, a table with no `ID`
+        column or no alignment row included; a title or plain text does not. `adhoc` is not a unit."""
+        self.unit('u-ready', 'Ready')
+        self.unit('u-merged', 'Merged')
+        self.unit('u-prose', 'Ready')
+        self.unit('u-row', 'Ready')
+        self.unit('u-listed', 'Merged')
+        self.unit('adhoc', 'Ready')
+        self.unit('u-gated', 'MR', 'Reviewed', 'Verified')
+        self.unit('u-bare')
+        self.unit('u-unaligned', 'Ready')
+        self.roadmap('Prose about u-prose.\n\n' + HEADER + '| Ka | u-prose | — | done | u-row |\n\n'
+                     '| Work | Unit |\n|---|---|\n| outside the rows | `.anomaly/u-listed/` |\n\n'
+                     '| Work | Unit |\n| no alignment row | u-unaligned |\n')
+        self.assertEqual(self.check_lines(), (0, [
+            'warning: unit u-merged is finished, but no roadmap row names it',
+            'warning: unit u-prose is finished, but no roadmap row names it',
+            'warning: unit u-ready is finished, but no roadmap row names it',
+            'can start: none',
+            'roadmap check: 1 rows, 0 problems, 3 warnings']))
+
+    def test_an_in_unit_row_whose_units_are_all_finished_is_a_warning(self):
+        """No line for a row with no unit, with one unit that is not finished or has no folder, or with another
+        status."""
+        for name in ('u-one', 'u-two', 'u-three', 'u-four', 'u-five', 'u-done', 'u-planned'):
+            self.unit(name, 'Ready' if name != 'u-three' else 'Merged')
+        self.unit('u-open')
+        self.roadmap(HEADER + (
+            '| Ka | One | — | in-unit | u-one |\n'
+            '| Kb | Two | — | in-unit | u-two, u-three |\n'
+            '| Kc | Some | — | in-unit | u-four, u-open |\n'
+            '| Kd | None | — | in-unit | — |\n'
+            '| Ke | Open | — | in-unit | u-open |\n'
+            '| Kf | Gone | — | in-unit | u-gone |\n'
+            '| Kg | Half | — | in-unit | u-five, u-gone |\n'
+            '| Kh | Done | — | done | u-done |\n'
+            '| Ki | Planned | — | planned | u-planned |\n'
+        ))
+        self.assertEqual(self.check_lines(), (0, [
+            'warning: Ka is in-unit, but its unit is finished',
+            'warning: Kb is in-unit, but its units are finished',
+            'can start: Ki',
+            'roadmap check: 9 rows, 0 problems, 2 warnings']))
+
+    def test_warnings_follow_the_problem_lines_and_keep_the_exit_code(self):
+        self.unit('u-lost', 'Ready')
+        self.unit('u-one', 'Ready')
+        self.roadmap(HEADER + '| Ka | One | — | in-unit | u-one |\n| Kb | Two | — | started | — |\n')
+        self.assertEqual(self.check_lines(), (1, [
+            f"{ROADMAP_FILE}:4: status 'started' is not one of idea, planned, in-unit, done, dropped",
+            'warning: Ka is in-unit, but its unit is finished',
+            'warning: unit u-lost is finished, but no roadmap row names it',
+            'roadmap check: 2 rows, 1 problems, 2 warnings']))
+
+    def test_an_mr_file_that_cannot_be_read_is_a_warning_and_the_check_goes_on(self):
+        """The file is not UTF-8. One such unit is in an `in-unit` row, one is in no row; a finished unit comes
+        after both."""
+        for name in ('u-a-row', 'u-b-lost'):
+            self.unit(name)
+            (self.repo.root / '.anomaly' / name / 'mr.md').write_bytes(b'\xff\xfe\n')
+        self.unit('u-c-lost', 'Ready')
+        self.roadmap(HEADER + '| Ka | One | — | in-unit | u-a-row |\n')
+        self.assertEqual(self.check_lines(), (0, [
+            'warning: unit u-a-row: mr.md cannot be read',
+            'warning: unit u-b-lost: mr.md cannot be read',
+            'warning: unit u-c-lost is finished, but no roadmap row names it',
+            'can start: none',
+            'roadmap check: 1 rows, 0 problems, 3 warnings']))
+
+    def test_graph_prints_no_warning_line_with_or_without_a_problem(self):
+        self.unit('u-lost', 'Ready')
+        linked = HEADER + '| Ka | One | — | planned | — |\n| Kb | Two | Ka | planned | — |\n'
+        self.roadmap(linked)
+        self.assertIn('warning: unit u-lost is finished, but no roadmap row names it', self.check_lines()[1])
+        self.diagram()
+        self.roadmap(linked + '| Kc | Three | — | started | — |\n')
+        code, out, err = self.check(flags=('--graph',))
+        self.assertEqual((code, err), (1, ''), out)
+        self.assertNotIn('warning: ', out)
+        self.assertTrue(out.endswith('roadmap check: 3 rows, 1 problems, 1 warnings\n'), out)
 
 
 if __name__ == '__main__':

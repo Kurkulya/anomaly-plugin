@@ -21,7 +21,7 @@ per ISO week, and claim their own week marker BENCH_STALE_MARKER_FILE only when 
 
 Output: a single JSON object combining `{"systemMessage": "<line>"}` (shown to the user when
 the backfill line or a weekly nudge is set) and/or `{"hookSpecificOutput": ...}` (on Claude, injecting the session id
-from hook stdin JSON via `additionalContext` without adding plain stdout to the model's context).
+from hook stdin JSON and the plugin read rule via `additionalContext` without adding plain stdout to the model's context).
 """
 import hashlib
 import json

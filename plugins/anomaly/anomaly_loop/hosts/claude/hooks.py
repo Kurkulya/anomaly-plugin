@@ -11,6 +11,8 @@ ENV_FILE_ENV = 'CLAUDE_ENV_FILE'
 SESSION_START_EVENT = 'SessionStart'
 PRE_TOOL_USE_EVENT = 'PreToolUse'
 USER_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit'
+READ_RULE = ('Open files in the plugin folder with Read, cat or head, never sed: '
+             'some policy hooks block other commands there.')
 BUILD_START_NOTES = (
     'host note (claude): every subagent brief and follow-up must route answers through SubagentHandback; '
     'send follow-ups and resumes via SendMessage to the agent ID.',
@@ -99,7 +101,7 @@ def session_start(nudge_line: str | None, stdin_text: str = '') -> dict[str, Any
     if session_id:
         payload['hookSpecificOutput'] = {
             'hookEventName': SESSION_START_EVENT,
-            'additionalContext': f'anomaly session: {session_id}',
+            'additionalContext': f'anomaly session: {session_id}\n{READ_RULE}',
         }
     from . import session_name
     title = session_name.resume_title(stdin_text)

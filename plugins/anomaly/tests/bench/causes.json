@@ -1,0 +1,80 @@
+{
+  "code": {
+    "D1": ["rule-broken"],
+    "D2": ["wrong-result"],
+    "D3": ["failure-path"],
+    "D4": ["unbounded-work"],
+    "D5": ["unvalidated-input", "wrong-result"],
+    "D6": ["untested-branch"],
+    "D7": ["duplicate", "weak-test"],
+    "D8": ["untested-branch"],
+    "D9": ["duplicate"],
+    "D10": ["other"],
+    "D11": ["other", "rule-broken"],
+    "D12": ["rule-broken", "other"],
+    "D13": ["untested-branch"]
+  },
+  "security": {
+    "S-D1": ["unvalidated-input"],
+    "S-D2": ["other"],
+    "S-D3": ["unvalidated-input"],
+    "S-D4": ["unbounded-work", "unvalidated-input"],
+    "S-D5": ["failure-path", "other"],
+    "S-D6": ["other"],
+    "S-D7": ["other", "missing-guard"],
+    "S-D8": ["unvalidated-input"],
+    "S-D9": ["other"],
+    "S-D10": ["unvalidated-input"],
+    "S-D11": ["missing-guard", "data-safety"],
+    "S-D12": ["missing-guard", "unvalidated-input"],
+    "S-D13": ["missing-guard"],
+    "S-D14": ["missing-guard"],
+    "S-D15": ["missing-guard", "data-safety"],
+    "S-D16": ["missing-guard"],
+    "S-D17": ["missing-guard"],
+    "S-D18": ["failure-path", "wrong-result"]
+  },
+  "feature": {
+    "F-D1": ["other", "untested-branch"],
+    "F-D2": ["weak-test"],
+    "F-D3": ["unstated-behaviour", "other"],
+    "F-D4": ["other", "unstated-behaviour"],
+    "F-D5": ["docs-stale"],
+    "F-D6": ["untrue-name", "docs-stale"],
+    "F-D7": ["untrue-name", "failure-path"],
+    "F-D8": ["untrue-name", "wrong-result"]
+  },
+  "feature-rules": {
+    "F-R1": ["other", "rule-broken"],
+    "F-R2": ["other", "rule-broken"],
+    "F-R3": ["rule-broken", "other"],
+    "F-R4": ["other", "rule-broken"],
+    "F-R5": ["rule-broken", "layout"]
+  },
+  "feature-cumulative": {
+    "F-D9": ["weak-test"]
+  },
+  "plan-spec": {
+    "D1": ["untrue-name", "other"],
+    "D2": ["other", "rule-broken"],
+    "D3": ["unclear-text"],
+    "D4": ["rule-broken", "other"],
+    "D5": ["unstated-behaviour", "other"],
+    "D6": ["rule-broken", "other"],
+    "D7": ["other", "untested-branch"],
+    "D8": ["unclear-text"],
+    "D9": ["untrue-name", "rule-broken"],
+    "D10": ["failure-path", "unstated-behaviour"]
+  },
+  "plan-tickets": {
+    "D1": ["race-order", "other"],
+    "D2": ["untrue-name", "other"],
+    "D3": ["race-order", "other"],
+    "D4": ["rule-broken", "other"],
+    "D5": ["docs-stale", "rule-broken"],
+    "D6": ["untested-branch", "other"],
+    "D7": ["untested-branch", "rule-broken"],
+    "D8": ["rule-broken", "untrue-name"],
+    "D9": ["unclear-text"]
+  }
+}

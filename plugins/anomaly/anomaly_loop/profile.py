@@ -123,7 +123,7 @@ def session_names(profile):
 
 
 def finding_text(profile):
-    """True only when the profile's `finding_text` is `on` (the default is off): the raised commands run only for True."""
+    """True only when the profile's `finding_text` is `on` (default off): `raised collect` then saves finding text too."""
     value = profile.values.get('finding_text')
     return is_set(value) and value.strip() == 'on'
 
@@ -360,6 +360,6 @@ KEY_CARDS = {
         'The skills, at their start, and the worklog command.', 'on', values='on or off'),
     'finding_text': KeyCard(
         'keep the text of review findings',
-        'With `on`, review finding text reaches your home folder; with `off`, nothing of it is stored.',
+        'Each review finding is saved in your home folder without its text; `on` also saves the path, line, problem and fix of new findings. With `off`, `anomaly raised forget-text --write` removes stored text.',
         'The raised commands, for review findings.', 'off', values='on or off'),
 }

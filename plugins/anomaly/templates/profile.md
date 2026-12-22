@@ -98,8 +98,10 @@ models:
 # prompt_excerpts: on
 # Optional: `off` stops the stage starts from printing the `session name:` line. Core default: on.
 # session_names: off
-# Optional: `on` lets the raised commands keep the text of review findings in your home folder.
-# Core default: off, no finding text kept.
+# Optional: each review finding is saved in your home folder without its text. `on` also saves the path,
+# line, problem and fix of findings collected from then on. With the key off,
+# `anomaly raised forget-text --write` removes stored text.
+# Core default: off, no finding text saved.
 # finding_text: on
 ---
 

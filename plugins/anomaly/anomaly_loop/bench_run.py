@@ -7,6 +7,7 @@ Three layouts, found from the folder: `base/` and `change/` (two commits; the me
 set has one), `checkout/` and `unit/` (the checkout committed, the unit copied to a folder outside it), and
 `brief.md` with `SKILL.md` (rules mode, copied, no repository)."""
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import bench, files, gitrepo, paths, profile
-from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE
+from .constants import BENCH_MAX_RUNS, BENCH_RUNS_FILE, RAISED_CAUSES
 from .files import RecordError
 from .upgrade import VERSION
 
@@ -45,6 +46,7 @@ MODE_NEEDS = {'spec': ('checkout/', 'unit/'), 'tickets': ('checkout/', 'unit/'),
               'rules': ('brief.md', 'SKILL.md'), 'ticket': ('base/', 'change/'),
               'cumulative': ('base/', 'change/'), 'docs': ('base/', 'change/')}   # what a set needs for a mode that reads more than the repository
 RAW_FOLDER = 'bench-run'                     # in the data folder: the raw answer of each run
+ANSWER_FILE = 'causes.json'                  # in BENCH_FOLDER: set name -> defect id -> its accepted causes
 BASE_MESSAGE, CHANGE_MESSAGE = 'chore: base', 'chore: change'   # the commits of a set with no commits.md
 COMMIT_BLOCK = re.compile(r'^```\n(.*?)\n```$', re.M | re.S)
 SPEC_MODES = ('ticket', 'cumulative')        # the modes whose prompt names the spec and ticket files of the scratch repository
@@ -71,6 +73,43 @@ MODE_DOCS = {'rules': 'rules-mode.md', 'spec': 'plan-spec.md', 'tickets': 'plan-
 
 def mode_of(folder):
     return FOLDER_MODES.get(folder, 'ticket')
+
+
+def load_answers(source, fixture):
+    """Defect id -> its accepted causes, from ANSWER_FILE, when `source` is the defect list of a set of the plugin
+    that has an entry there; else None. An entry that does not fit `fixture` raises RecordError."""
+    sets = paths.DEFAULT_PLUGIN_ROOT.joinpath(*BENCH_FOLDER)
+    source = Path(source).resolve()
+    name = next((name for name, (folder, _) in SETS.items()
+                 if (sets / folder / 'defects.json').resolve() == source), None)
+    if name is None:
+        return None
+    answer_file = sets / ANSWER_FILE
+    text = files.read_input(answer_file)
+    try:
+        answers = json.loads(text)
+    except ValueError as error:
+        raise RecordError(f'{answer_file}: not JSON ({error})') from None
+    if not isinstance(answers, dict):
+        raise RecordError(f'{answer_file}: the answer list is a JSON object with one entry per set')
+    entry = answers.get(name)
+    if entry is None:
+        return None
+    if not isinstance(entry, dict):
+        raise RecordError(f'{answer_file}: {name}: the entry of a set is a JSON object of defect ids')
+    planted = [defect.id for defect in fixture.defects]
+    for ident, causes in entry.items():
+        if ident not in planted:
+            raise RecordError(f'{answer_file}: {name}: the set has no defect {ident}')
+        if not isinstance(causes, list) or not all(isinstance(cause, str) for cause in causes):
+            raise RecordError(f'{answer_file}: {name}: defect {ident}: the causes are a list of cause names')
+        unknown = next((cause for cause in causes if cause not in RAISED_CAUSES), None)
+        if unknown is not None:
+            raise RecordError(f'{answer_file}: {name}: defect {ident}: unknown cause {unknown}')
+    unanswered = next((ident for ident in planted if not entry.get(ident)), None)
+    if unanswered is not None:
+        raise RecordError(f'{answer_file}: {name}: no answer for the planted defect {unanswered}')
+    return entry
 
 
 def commit_messages(folder):
@@ -218,7 +257,7 @@ def last_rows(history):
 
 
 class JobPlan(NamedTuple):
-    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort and caps."""
+    """What `job_plan` hands `run_set`: the resolved agent, folders, fixture, label, mode, model word, effort, caps and answer list."""
     plugin: Path
     agent: str
     agent_file: Path
@@ -230,12 +269,13 @@ class JobPlan(NamedTuple):
     effort: str | None
     max_usd: float
     max_minutes: float
+    answers: dict | None
 
 
 def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=None, agent=None,
              max_usd=None, max_minutes=None, bench_dir=None, runs=1, fixture_dir=None):
     """Read-only: the refusals of one job in their order, then what the run needs: its label, agent, model word,
-    effort, mode, folders and fixture, and its caps. A missing cap comes from the first uncapped priced row of the
+    effort, mode, folders, fixture and answer list, and its caps. A missing cap comes from the first uncapped priced row of the
     same set, agent and model, times REPLAY_CAP_FACTOR; with none, the job is refused."""
     if runner is None:
         raise RecordError(f'bench run: no headless runner for host {host}; run the set by hand (docs/reference.md)')
@@ -259,6 +299,7 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
     if link is not None:
         raise RecordError(f'bench run: {name} holds a symlink: {link.relative_to(folder).as_posix()}')
     fixture = bench.load_fixture(str(folder / 'defects.json'))
+    answers = load_answers(folder / 'defects.json', fixture)
     label = fixture.name if fixture_dir is not None else name
     mode = mode or mode_of(set_folder)
     needs = MODE_NEEDS.get(mode)
@@ -279,7 +320,8 @@ def job_plan(name, *, host, runner, plugin=None, home, models, mode=None, model=
                 max_minutes = bench.REPLAY_CAP_FACTOR * past['minutes']
     if max_usd is None or max_minutes is None:
         raise RecordError(f'bench run: a run of {label} needs --max-usd and --max-minutes')
-    return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes)
+    return JobPlan(plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes,
+                   answers)
 
 
 def call_ids(fixture, rows):
@@ -339,7 +381,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
     plan = job_plan(name, host=host, runner=runner, plugin=plugin, home=home, models=models, mode=mode, model=model,
                     agent=agent, max_usd=max_usd, max_minutes=max_minutes, bench_dir=bench_dir, runs=runs,
                     fixture_dir=fixture_dir)
-    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes = plan
+    plugin, agent, agent_file, folder, fixture, label, mode, model, effort, max_usd, max_minutes, answers = plan
     refused = [] if refused is None else refused
     capped = [] if capped is None else capped
     call = call or datetime.now().astimezone().isoformat(timespec='seconds')
@@ -403,7 +445,7 @@ def run_set(name, *, host, runner, plugin=None, data, home, models, mode=None, m
         files.append_line(Path(home) / BENCH_RUNS_FILE, {**row, 'lost': lost, 'crashed': False})
     if any_capped:
         return [line]
-    return [*bench.render(fixture, scored), line] if rows else []
+    return [*bench.render(fixture, scored, answers), line] if rows else []
 
 
 def run_command(args, environ):

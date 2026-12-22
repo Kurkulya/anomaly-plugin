@@ -318,7 +318,7 @@ UI_CHECK_KEY = 'ui_check'            # override key: the block of APP_FACTS line
 # ---------- seeded-defect benchmark (`bench score`) ----------
 
 FINDING_SEVERITIES = ('Blocker', 'High', 'Medium', 'Low', 'Nit')   # the reviewers' scale, most severe first
-FINDING_STATES = ('observed', 'unverified')   # the last field of a finding line
+FINDING_STATES = ('observed', 'unverified')   # the state field of a finding line; only the optional cause follows it
 BENCH_FOUND_FLOOR = 'Medium'         # a finding on a planted defect counts as found at this severity or above
 BENCH_FALSE_HIGH = ('Blocker', 'High')   # a finding this severe that matches no planted defect is a false High
 BENCH_WINDOW = 3                     # a finding matches a planted range this many lines to either side
@@ -387,7 +387,8 @@ SESSION_NAME_PREFIX = 'session name: '   # the printed line that names a session
 SESSION_NAME_SEPARATOR = ' · '       # between the parts of a session name: `<unit> · <stage>` and ` · <NN>`
 SESSION_NAME_FROM = 'from '          # before the ticket number in a conduct session name: `<unit> · conduct · from <NN>`
 BACKFILL_STAMPS_FILE = 'backfill-transcripts.json'   # in the data folder, never committed: {home, transcripts: {transcript: {size, mtime, rebuilt, failed}}} of the last good run
-RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row per finding line a reviewer raised, written by `raised collect`
+RAISED_FINDINGS_FILE = 'raised-findings.jsonl'   # in home: one row without text per finding line a reviewer raised, written by `raised collect`
+RAISED_TEXT_FILE = 'raised-text.jsonl'   # in home: the path, line, problem and fix of a stored finding, by its id
 RAISED_SCAN_FILE = 'raised-scan.json'   # in home: the stamps of the transcripts the last `raised collect` read
 RAISED_LOCK_FILE = 'raised.lock'   # in home: held by a `raised collect` run from reading the stored rows to the end of its writes (ADR-0026)
 RAISED_LABELS_FILE = 'finding-labels.jsonl'   # in home: one row per label of a raised finding; a row is only appended, and only `--relabel-other` drops a model `other` cause

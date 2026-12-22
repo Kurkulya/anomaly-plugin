@@ -362,6 +362,7 @@ def collect_rows(transcripts, known, units, same):
         unit, ticket_number = map_unit(transcript, units.get(transcript['session_id'], ()))
         for round_number, report in enumerate(transcript['reports'], start=1):
             for place, line in enumerate(report.splitlines()):
+                line = line.encode('utf-8', 'replace').decode('utf-8')   # a lone surrogate cannot be hashed or written
                 match = FINDING.match(line)
                 if not match:
                     unparsed += bool(LOOKS_LIKE_FINDING.match(line))

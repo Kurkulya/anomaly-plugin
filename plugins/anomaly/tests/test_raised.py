@@ -185,6 +185,13 @@ class RaisedCollectTest(Base):
             self.assertNotIn(b'example.com', stored)
         self.assertEqual([self.count(out, label) for label in ('rows added', 'unparsed', 'refused')], [2, 0, 1])
 
+    def test_a_lone_surrogate_in_a_report_line_is_stored_as_a_replacement_character_in_both_files(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it \ud83d breaks', 'repair it'))
+        out = self.collect()
+        self.assertIn('rows added: 1', out.splitlines())
+        self.assertEqual([row['repeat'] for row in self.rows()], [fingerprint('src/a.py:3:it ? breaks')])
+        self.assertEqual([row['problem'] for row in self.text_rows()], ['it ? breaks'])
+
     def test_the_cause_at_the_end_of_a_line_is_stored_and_a_missing_or_unknown_one_is_empty(self):
         lines = [finding('High', 'src/a.py', number, 'it breaks', 'repair it') for number in (1, 2, 3)]
         self.reviewer('\n'.join([f'{lines[0]} · cause: weak-test', lines[1], f'{lines[2]} · cause: not-a-cause']))

@@ -1199,7 +1199,7 @@ class CheckSliceTest(unittest.TestCase):
         self.folder = Path(tmp.name).resolve() / 'unit'
         write_text(self.folder / 'stories.md', GOOD_STORIES)
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2'))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done'))
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human (needs a key)'))
 
     def put(self, slug, text):
@@ -1221,11 +1221,11 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(self.slice(), ([], []))
 
     def test_a_story_ac_in_no_covers_line_is_an_error_naming_the_story_line(self):
-        self.put('02-second', slice_ticket('02', covers='none', blocked='01'))
+        self.put('02-second', slice_ticket('02', covers='none', blocked='01 (uses its code)'))
         self.assert_error('stories.md:12:', 'AC-3', 'Covers:')
 
     def test_each_missing_ticket_line_is_an_error_naming_the_file_and_the_allowed_values(self):
-        for key, fragment in (('Status', 'ready-for-agent'), ('Blocked by', '01, 03'), ('Covers', 'none'),
+        for key, fragment in (('Status', 'ready-for-agent'), ('Blocked by', '01 (<reason>), 03 (<reason>)'), ('Covers', 'none'),
                               ('Tests', 'Tests:'), ('Key', 'no-ticket')):
             with self.subTest(key=key):
                 text = slice_ticket('01', covers='AC-1, AC-2')
@@ -1238,11 +1238,11 @@ class CheckSliceTest(unittest.TestCase):
         self.assert_error('01-first.md:5:', 'ready-for-agent', 'ready-for-human', 'in-progress', 'done')
 
     def test_a_blocker_with_no_ticket_file_is_an_error_on_the_blocked_by_line(self):
-        self.put('03-third', slice_ticket('03', covers='none', blocked='09'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='09 (uses its code)'))
         self.assert_error('03-third.md:4:', '09')
 
     def test_a_blocker_cycle_is_an_error_naming_the_tickets(self):
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='02'))
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='02 (uses its code)'))
         errors, _ = self.slice()
         hits = [e for e in errors if 'cycle' in e]
         self.assertTrue(hits, errors)
@@ -1376,7 +1376,7 @@ class CheckSliceTest(unittest.TestCase):
         self.assertTrue(lines[-1].startswith('slice check passed'), out)
         self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(('wave ', 'critical path:'))),
                         len(lines) - 1, out)
-        self.put('03-third', slice_ticket('03', covers='none', blocked='09'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='09 (uses its code)'))
         code, out, err = run()
         self.assertEqual((code, err), (1, ''), out)
         self.assertIn('03-third.md:4:', out)
@@ -1392,12 +1392,12 @@ class CheckSliceTest(unittest.TestCase):
         D-18's shapes. 04 clashes with the parallel 02, 06 lists no path, 01 and 05 are alone in their wave."""
         touching = lambda path: f'Touches: {path}\n'
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=touching('skills/a.md')))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                            body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/y.md')))
-        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01', body=touching('skills/x.md')))
-        self.put('05-fifth', slice_ticket('05', covers='none', blocked='04', body=touching('skills/z.md')))
-        self.put('06-sixth', slice_ticket('06', covers='none', blocked='01'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=touching('skills/y.md')))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)', body=touching('skills/x.md')))
+        self.put('05-fifth', slice_ticket('05', covers='none', blocked='04 (uses its code)', body=touching('skills/z.md')))
+        self.put('06-sixth', slice_ticket('06', covers='none', blocked='01 (uses its code)'))
         self.assertEqual(self.waves_output(), [
             'wave 1: 01',
             'wave 2: 02 03 in parallel; then 04 (shares skills/x.md with 02), 06 (lists no touched path)',
@@ -1407,16 +1407,16 @@ class CheckSliceTest(unittest.TestCase):
     def test_a_wave_with_fewer_than_two_parallel_tickets_lists_the_first_then_the_clashing_one(self):
         """AC-7: no `in parallel`, only `, then`."""
         touching = lambda path: f'Touches: {path}\n'
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01', body=touching('skills/x.md')))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', body=touching('skills/x.md')))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=touching('skills/x.md')))
         waves = self.waves_output()
         self.assertIn('wave 2: 02, then 03 (shares skills/x.md with 02)', waves)
         self.assertFalse([l for l in waves if 'in parallel' in l], waves)
 
     def test_a_critical_path_tie_goes_to_the_lower_numbers_and_a_one_ticket_unit_is_one_of_one(self):
         """AC-8."""
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01'))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01'))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)'))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)'))
         self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.waves_output())
         (self.folder / 'tickets' / '02-second.md').unlink()
         (self.folder / 'tickets' / '03-third.md').unlink()
@@ -1460,7 +1460,32 @@ class CheckSliceTest(unittest.TestCase):
 
     def test_an_unreadable_blocked_by_value_is_an_error_on_its_line(self):
         self.put('03-third', slice_ticket('03', covers='none', blocked='soon'))
-        self.assert_error('03-third.md:4:', 'soon', 'Blocked by: none | 01, 03')
+        self.assert_error('03-third.md:4:', 'soon', 'Blocked by: none | 01 (<reason>), 03 (<reason>)')
+
+    def test_a_blocker_with_no_reason_right_after_it_is_an_error_naming_the_line_and_the_shape(self):
+        shape = 'Blocked by: none | 01 (<reason>), 03 (<reason>)'
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (calls parse_x), 02 (documents its command)'))
+        self.assertEqual(self.slice(), ([], []))
+        for blocked in ('01', '01 (calls parse_x), 02', '01, 02 (documents its command)', '(calls parse_x) 01'):
+            with self.subTest(blocked=blocked):
+                self.put('03-third', slice_ticket('03', covers='none', blocked=blocked))
+                self.assert_error('03-third.md:4:', shape)
+                code, out, err = run_cli('check', 'slice', str(self.folder))
+                self.assertEqual((code, err), (1, ''), out)
+                self.assertTrue(any('03-third.md:4:' in line and shape in line for line in out.splitlines()), out)
+
+    def test_an_empty_reason_or_one_that_holds_a_parenthesis_is_an_error_naming_the_blocker(self):
+        for blocked in ('02 ()', '02 ( )', '02 (calls parse_x())', '02 (uses (the) parser)'):
+            with self.subTest(blocked=blocked):
+                value = f'01 (calls parse_x), {blocked}'
+                self.put('03-third', slice_ticket('03', covers='none', blocked=value))
+                errors, _ = self.slice()
+                hits = [e for e in errors if re.match(r'(tickets/)?03-third\.md:4:', e)]
+                # The echoed value and the shape hold numbers too, so they do not count as naming the blocker.
+                told = [e.replace(value, '').replace('01 (<reason>), 03 (<reason>)', '') for e in hits]
+                self.assertTrue(any(re.search(r'\b02\b', e) for e in told), errors)
+                code, out, err = run_cli('check', 'slice', str(self.folder))
+                self.assertEqual((code, err), (1, ''), out)
 
     def test_a_missing_stories_file_is_an_error(self):
         (self.folder / 'stories.md').unlink()
@@ -1510,7 +1535,7 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertEqual([line.split(':', 1)[0] for line in out.splitlines()],
                          ['tickets/02-second.md', 'tickets/03-third.md'], out)
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done', key_line='Story',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done', key_line='Story',
                                            key='ABC-2'))
         self.put('03-third', slice_ticket('03', covers='none', status='ready-for-human (needs a key)',
                                           key_line='Story'))
@@ -1539,7 +1564,7 @@ class CheckSliceTest(unittest.TestCase):
             with self.subTest(case=case):
                 if profile:
                     write_text(home / 'profile.md', profile)
-                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+                self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                                    body=f'Touches: plugins/x.py, {touched}\n'))
                 hits = [w for w in self.hub_warnings(home) if '02-second.md' in w and named in w]
                 self.assertTrue(hits, (case, hits))
@@ -1549,7 +1574,7 @@ class CheckSliceTest(unittest.TestCase):
         home = self.folder.parent / 'home'
         home.mkdir()
         write_text(home / 'profile.md', '---\nglossary_file: GLOSSARY.md\n---\n')
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                            body='Touches: CONTEXT.md, plugins/x.py\n'))
         self.assertEqual([w for w in self.hub_warnings(home) if '02-second.md' in w], [])
 
@@ -1558,7 +1583,7 @@ class CheckSliceTest(unittest.TestCase):
         home = self.folder.parent / 'home'
         home.mkdir()
         write_text(self.folder / 'stories.md', GOOD_STORIES.replace('- AC-3:', '- AC-3 [docs]:'))
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01', status='done',
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
                                            body='Touches: README.md, CONTEXT.md\n'))
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body='Touches: README.md\n'))
         warnings = self.hub_warnings(home)

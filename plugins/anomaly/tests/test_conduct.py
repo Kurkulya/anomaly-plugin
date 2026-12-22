@@ -233,6 +233,15 @@ class ConductNextTest(test_progress.ProgressCase):
         self.assertEqual(len(expected), 5, expected)
         self.assertEqual(found[REPORT], expected)
 
+    def test_two_blockers_with_no_reasons_hold_a_ticket_until_both_are_done(self):
+        for status, startable in (('ready-for-agent', ['03-charlie']), ('done', ['02-bravo'])):
+            with self.subTest(third=status):
+                self.unit({'01-alpha': slice_ticket('01', status='done'),
+                           '02-bravo': slice_ticket('02', blocked='01, 03'),
+                           '03-charlie': slice_ticket('03', status=status)})
+                found = self.decision()
+                self.assertEqual([entry[TICKET] for entry in found[TICKETS]], startable)
+
     def test_a_unit_with_no_worklog_line_still_prints_its_step_with_report_null_and_the_error(self):
         """AC-10: the step is the wave of the unit; the worklog is empty, so no report can be read."""
         self.write_files([])

@@ -162,6 +162,7 @@ absent, blank or still a `<placeholder>` counts as missing.
 | `adr_folder` | optional port: the repo-relative folder ADR drafts are moved to, and where `check stories` looks up `ADR-NNNN` owners (core default `docs/adr/`) |
 | `reference_source` | optional port: where the interview fetches the files of an outside reference, such as `claude-design` (core default: the user names or saves the files); the value may end with the command that renders a local page to a PNG, which the CLI stores as text and does not check. The steps of one source are in its file under `plugins/anomaly/skills/interview/reference/sources/` |
 | `mr_lines` | optional: the MR size budget in changed lines, a positive whole number (core default: see MR size budget). Slice proposes a split above it, and conduct's `MR size` line adds "over budget" past it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line (see Ports and the repo layer) |
+| `parallel_tickets` | optional: the ticket limit, the most tickets of one work unit that run at the same time, a positive whole number (core default: see Ticket limit). No step reads it yet; `ports` prints it. Read from `profile.md` only; any other value stops `ports` with one `anomaly:` line |
 | `prompt_excerpts` | optional: `on` lets `measure` keep a short redacted excerpt of each typed prompt in the prompt cache, which the digest's repeated-prompts section reads. Unset or `off` (the core default): no excerpt is kept; any other value counts as `off` |
 | `session_names` | optional: `off` stops the stage starts and `worklog name` from printing the `session name:` line (see `worklog`). Unset or `on` (the core default): the line is printed. `profile set` accepts only `on` or `off`; the rule is `session_names` in `plugins/anomaly/anomaly_loop/profile.py` |
 | `finding_text` | optional: whether the text of review findings is saved. For every user, `raised collect` saves a row without text in `raised-findings.jsonl` for each new finding, and no key turns that off (its fields: `collect_rows` and `neutral_row` in `plugins/anomaly/anomaly_loop/raised.py`). `on` also saves the path, line, problem and fix in `raised-text.jsonl`, unless the privacy check refuses the line. Text is saved only for findings collected after the key is turned on: a transcript read while the key is not `on` is marked as read, and its findings are stored without text and get none later. Unset or `off` (the core default): no new text is saved; any other value counts as `off`. Only `raised batch` and `raised hand-sample` need `on` (else they print the `raised: off` line); `raised forget-text` removes stored text and is refused while the key is `on`. `profile set` accepts only `on` or `off`; the rule is `finding_text` in `plugins/anomaly/anomaly_loop/profile.py` ([ADR-0106](adr/0106-a-raised-finding-is-stored-by-default-without-its-text.md)) |
@@ -280,6 +281,13 @@ that is not a positive whole number (`0`, `-5`, `abc`, `1.5`) stops `ports` with
 `anomaly: profile key mr_lines: ...` line that names the value. `ports` prints it as
 `budget mr_lines = <n> [core default]`, or `[profile]` when the profile sets it.
 
+**Ticket limit.** `parallel_tickets` sets the most tickets of one work unit that run at the same
+time; without it the limit is `PARALLEL_TICKETS_DEFAULT` in
+`plugins/anomaly/anomaly_loop/constants.py`. No step reads it yet. It is read from `profile.md` only
+and takes the values `mr_lines` takes; any other value stops `ports` with one
+`anomaly: profile key parallel_tickets: ...` line that names the value. `ports` prints it as
+`budget parallel_tickets = <n> [core default]`, or `[profile]`, before the `budget mr_lines` line.
+
 **Repo layer.** The commands `verify` (the full verify), `e2e`, `install` and `codegen` run from
 the repository root. `hook_path` is not a command: it is a folder relative to the repository
 root (for example a folder of hook shims), which `build` passes as
@@ -378,7 +386,7 @@ changes it; a fetch does not), else `main`. A blank or placeholder value counts 
 forward slashes); a trailing `/` matches everything under that folder. The `risk` command adds
 them to its core patterns. The core patterns have no data-access area (SQL and migration files
 already match the `input parsing and execution` area,
-`plugins/anomaly/anomaly_loop/constants.py:367`); a repo with scoped data
+`plugins/anomaly/anomaly_loop/constants.py:369`); a repo with scoped data
 adds its own data-access globs through `risk_patterns`. `cumulative` mode runs the security
 lens whether or not `risk` matches (`plugins/anomaly/skills/review/SKILL.md:31`).
 
@@ -448,6 +456,7 @@ user_stop finish_cap = ask [core default]
 user_stop open_items = ask [core default]
 host subagent_resume = true [claude]
 host nested_subagents = true [claude]
+budget parallel_tickets = 4 [core default]
 budget mr_lines = 1500 [core default]
 ```
 

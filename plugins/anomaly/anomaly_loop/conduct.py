@@ -1,11 +1,12 @@
 """conduct: the helpers of the `conduct` skill.
 
-  conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>]
+  conduct next <work unit folder> --json [--context <k>] [--running <NN,NN>] [--stopped <NN,NN>] [--red] [--inline]
                                         print the next step as one JSON object, read-only (see next_step)
 
 A ticket starts when its own blockers are done and a place is free under the ticket limit (ADR-0109): the action
 `start` lists the tickets to start now, and `wait` says why nothing can start beside the running ones (see
-start_picks). `--running` names the tickets this conduct runs.
+start_picks). `--running` names the tickets this conduct runs, `--stopped` those of them that wait for an answer;
+`--red` says the integration tip is red; `--inline` says the tickets build in the main window, one at a time.
 
 The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
@@ -40,7 +41,8 @@ FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 w
 CONTEXT_STOP = 'context_stop'   # the user stop conduct next decides (ports owns it)
 if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup
     raise RuntimeError(f'conduct next decides the user stop {CONTEXT_STOP}; constants.USER_STOPS no longer names it')
-IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other two stops it names: no user stop covers them
+IN_PROGRESS_STOP, FRONTIER_STOP = 'in_progress', 'frontier'   # the other stops it names: no user stop covers them,
+RED_TIP_STOP, STOPPED_STOP = 'red_tip', 'stopped'             # nor these
 _, ASK = USER_STOP_VALUES   # unpacked, so the words keep one owner (constants.py); a changed length fails here
 SEAMS_FILE = 'seams.md'   # the seam ledger of a unit (seams.py)
 READY_FIELD, STALE = 'ready', 'stale'   # the field of a `finish` whose mr.md Ready line is not its branch's tip (D-56)
@@ -55,14 +57,20 @@ def register(commands, common):
     following.add_argument('folder', help='the work-unit folder (holds tickets/)')
     following.add_argument('--json', action='store_true', required=True, help='print JSON (the only form)')
     following.add_argument('--context', type=records.count_option, metavar='<k>',
-                           help=f'the tokens of context in use; {CONTEXT_LIMIT} or more stops for a fresh session')
+                           help=f'the tokens of context in use; {CONTEXT_LIMIT} or more stops for a fresh session, '
+                                'once no running ticket goes on')
     following.add_argument('--running', type=running_option, default=(), metavar='<NN,NN>',
                            help='the numbers of the tickets this conduct runs; each counts as running until it is done')
+    following.add_argument('--stopped', type=running_option, default=(), metavar='<NN,NN>',
+                           help='the running tickets that wait for an answer; with one, no ticket starts')
+    following.add_argument('--red', action='store_true', help='the integration tip is red: ask the user')
+    following.add_argument('--inline', action='store_true',
+                           help='tickets build in the main window: the ticket limit is 1')
     following.set_defaults(handler=run_next, home_notice_in_report=True)   # cli.main does not print the notice
 
 
 def running_option(text):
-    """The argparse type of `--running`: ticket numbers (records.is_ticket_number) with `,` between them, each
+    """The argparse type of `--running` and `--stopped`: ticket numbers (records.is_ticket_number) with `,` between them, each
     once."""
     numbers = text.split(',')
     if not all(map(records.is_ticket_number, numbers)):
@@ -198,14 +206,18 @@ def clear_rule(repo, host=None, environ=None):
     return scans.clear_rule(repo, host=host, environ=environ)
 
 
-def step_object(folder, repo, home, context, running=(), host=None, environ=None):
-    """The step for the unit folder, without clear_rule: the context stop first (D-7), or with no `context` a
-    newest log.md line `fresh session` (D-67), then a ticket in progress that `running` does not name (`ask_user`),
-    then what the frontier gives. `running` holds ticket numbers: each named ticket that is not done counts as
-    running, whatever its status, and takes a place under the ticket limit; a number with no ticket file raises
-    RecordError before any step. The tickets that can start beside the running ones give `start` (start_picks), the
-    one with the longest chain behind it (chain_lengths) taken first and on a tie the lower number; with a running ticket and none to start the step is `wait`, its reason naming every cause. With none running,
-    every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
+def step_object(folder, repo, home, context, running=(), host=None, environ=None, stopped=(), red=False,
+                inline=False):
+    """The step for the unit folder, without clear_rule. `running` and `stopped` hold ticket numbers: each named
+    ticket that is not done counts as running, whatever its status, and takes a place under the ticket limit (1 with
+    `inline` or on a host with no nested agents). A `running` number with no ticket file, then a `stopped` number
+    that `running` does not hold, raises RecordError before any step. Then the first that applies: `red` (`ask_user`);
+    the context stop (D-7), which is `wait` while a running ticket is not stopped; with no `context` a newest log.md
+    line `fresh session` (D-67); a ticket in progress that `running` does not name (`ask_user`); a stopped ticket,
+    which starts nothing: `wait` while another running ticket goes on, else `ask_user`; then what the frontier gives.
+    The tickets that can start beside the running ones give `start` (start_picks), the one with the longest chain
+    behind it (chain_lengths) taken first and on a tie the lower number; with a running ticket and none to start the
+    step is `wait`, its reason naming every cause. With none running, every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
     its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
     another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
     before the frontier question, which adds `ready: stale` as `finish` does. With no MR to mark ready, `mr ready`
@@ -216,17 +228,27 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     unknown = [number for number in running if number not in numbers.values()]
     if unknown:
         raise files.RecordError(f'--running {", ".join(unknown)}: no ticket file in {folder / check.TICKETS_DIR}')
+    not_running = [number for number in stopped if number not in running]
+    if not_running:
+        raise files.RecordError(f'--stopped {", ".join(not_running)}: not in --running')
     resolution = ports.checked(ports.resolve(home, repo, host=host, environ=environ))
     stops = {name: setting.value for name, setting in resolution.user_stops.items()}
+    if red:
+        return question(RED_TIP_STOP, 'the integration tip is red: no ticket starts or merges until it is fixed')
+    named = [entry for entry in entries if numbers[entry.path] in running]   # entries hold no done ticket
+    halted = [entry.path.stem for entry in named if numbers[entry.path] in stopped]
     if context is not None and context >= CONTEXT_LIMIT:
         reason = f'the context is {context} tokens, {CONTEXT_LIMIT} or more'
+        going = [entry.path.stem for entry in named if entry.path.stem not in halted]
+        if going:
+            return {'schema': SCHEMA, 'action': WAIT,
+                    'reason': f'{reason}: no ticket starts, and the fresh session waits for {", ".join(going)}'}
         if stops[CONTEXT_STOP] == ASK:
             return question(CONTEXT_STOP, reason)
         return {'schema': SCHEMA, 'action': FRESH_SESSION, 'reason': reason}
     if context is None and (at := fresh_session_line(folder)) is not None:
         return {'schema': SCHEMA, 'action': FRESH_SESSION,
                 'reason': f'the newest {log.FILE_NAME} line is the {LOG_STAGE} line "{FRESH_TEXT}"', 'at': at}
-    named = [entry for entry in entries if numbers[entry.path] in running]   # entries hold no done ticket
     others = [entry for entry in entries if entry not in named]
     unnamed = [entry.path.stem for entry in others if entry.kind == frontier.RUNNING]
     if unnamed:
@@ -234,6 +256,10 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
         return question(IN_PROGRESS_STOP, f'{", ".join(unnamed)} {"are" if many else "is"} in progress: confirm no '
                                           f'other session runs {"them" if many else "it"}, then resume '
                                           f'{"them" if many else "it"}')
+    stopped_cause = (f'{", ".join(halted)} {"are" if len(halted) > 1 else "is"} stopped and '
+                     f'{"wait" if len(halted) > 1 else "waits"} for an answer')
+    if halted and len(halted) == len(named):
+        return question(STOPPED_STOP, stopped_cause)
     parsed = dict(tickets)
     stale = {}   # `ready: stale` on the finish or the frontier question of a unit whose Ready line is not on its tip
     if not named and all(entry.kind == frontier.WAITING and parsed[entry.path].status in ticket.WAITS_FOR_PERSON
@@ -254,16 +280,18 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     startable = [(entry.path.stem, parsed[entry.path].touches)
                  for entry in sorted(others, key=lambda entry: -behind[numbers[entry.path]])   # stable: a tie keeps
                  if entry.kind == frontier.START]                                              # the lower number first
-    places = int(resolution.parallel_tickets.value) - len(named)
+    nested = resolution.host.capabilities.nested_subagents
+    places = (1 if inline or not nested else int(resolution.parallel_tickets.value)) - len(named)
     chosen, held = start_picks(startable, [(entry.path.stem, parsed[entry.path].touches) for entry in named],
-                               places, ledger_owners(folder))
+                               0 if halted else places, ledger_owners(folder))   # a stopped ticket starts nothing
     if chosen:
         return {'schema': SCHEMA, 'action': START,
                 'reason': f'{len(chosen)} of {len(startable)} startable tickets start now',
                 'tickets': [{'ticket': stem, 'reason': start_reason(touched)} for stem, touched in chosen]}
     if not named:   # with nothing running, the first startable ticket is always chosen
         return question(FRONTIER_STOP, 'no ticket can start: ' + '; '.join(entry.line for entry in entries), **stale)
-    causes = ['no free place'] if places <= 0 else []
+    causes = [stopped_cause] if halted else []
+    causes += ['no free place'] if places <= 0 else []
     causes += [entry.line for entry in others if entry.kind == frontier.BLOCKED]
     causes += held
     causes += [entry.line for entry in others if entry.kind == frontier.WAITING]
@@ -282,7 +310,7 @@ def start_reason(touched):
 NO_LINES_ERROR = 'no lines for work unit'   # `report_error` of `conduct next` when the worklog has no line for the unit
 
 
-def next_step(folder, home, context, running=(), host=None, environ=None):
+def next_step(folder, home, context, running=(), host=None, environ=None, stopped=(), red=False, inline=False):
     """The object `conduct next` prints for the unit folder: its step_object, read with the repo progress.start_folder
     finds, then `report` (the wave_lines of the unit; with no worklog line for it `report` is None and `report_error`
     follows it, D-29; with a home file that is not UTF-8 `report_error` holds the error text), and then clear_rule's field as the last key (D-13)."""
@@ -291,7 +319,8 @@ def next_step(folder, home, context, running=(), host=None, environ=None):
     repo = progress.start_folder(folder)
     env = {} if environ is None else environ
     host_name = paths.resolve_host(host, env, profile.default_host(profile.load_profile(home)))
-    step = step_object(folder, repo, home, context, running, host=host_name, environ=env)
+    step = step_object(folder, repo, home, context, running, host=host_name, environ=env, stopped=stopped, red=red,
+                       inline=inline)
     try:
         report = {'report': wave_lines(folder, home, host=host_name, environ=env)}
     except worklog.NoUnitLines:
@@ -305,5 +334,6 @@ def run_next(args, environ):
     if args.home_notice:   # set by cli.main; stdout holds only the JSON
         print(args.home_notice, file=sys.stderr)
     print(json.dumps(next_step(args.folder, paths.resolve_home(args.home, environ), args.context,
-                               args.running, host=args.host, environ=environ)))
+                               args.running, host=args.host, environ=environ, stopped=args.stopped, red=args.red,
+                               inline=args.inline)))
     return 0

@@ -36,6 +36,10 @@ class PricesDataTest(unittest.TestCase):
             self.assertIn(key, constants.PRICES)
             self.assertEqual(len(constants.PRICES[key]), len(constants.PRICE_PARTS))
         self.assertIn('haiku-5-5', constants.LONG_PROMPT_PRICES)
+        for key, row in (('opus-5-6', (4, 5, 8, 0.20, 20)), ('sonnet-5-6', (2, 2.50, 4, 0.10, 10)),
+                         ('fable-5-2', (8, 10, 16, 0.20, 40))):
+            self.assertEqual(constants.PRICES.get(key), row, key)
+        self.assertEqual(constants.PRICES_DATE, '2026-12-23')
         self.assertEqual(set(constants.MODEL_FACTORS), {'haiku', 'sonnet', 'opus', 'fable'})
 
         constants_src = Path(constants.__file__).read_text(encoding='utf-8')

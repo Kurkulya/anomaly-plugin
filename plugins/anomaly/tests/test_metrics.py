@@ -301,6 +301,16 @@ class CostTest(Base):
         self.assertEqual(cost.get('unpriced_calls_by_model'),
                          {'claude-opus-4-8': 2, 'claude-sonnet-5': 1, 'claude-opus-5-50': 1})
 
+    def test_a_call_on_each_current_model_gets_its_list_price_dollars(self):
+        M = self.M
+        every_part = dict(inp=M, w5m=M, w1h=M, read=M, out=M)
+        cost = self.cost([self.call('o1', 'claude-opus-5-6', **every_part),
+                          self.call('s1', 'claude-sonnet-5-6', minute=1, **every_part),
+                          self.call('f1', 'claude-fable-5-2', minute=2, **every_part)])
+        self.assertEqual(cost.get('unpriced_calls_by_model'), {})
+        self.assertEqual(cost['by_model'], {'claude-opus-5-6': 37.2, 'claude-sonnet-5-6': 18.6,
+                                            'claude-fable-5-2': 74.2})
+
     def test_a_call_with_an_empty_cache_creation_split_prices_its_writes_at_the_5_minute_rate_and_is_counted(self):
         entry = self.call('o1', 'claude-opus-5-5', 'a-empty', w5m=self.M, split=False)
         entry['message']['usage']['cache_creation'] = {}

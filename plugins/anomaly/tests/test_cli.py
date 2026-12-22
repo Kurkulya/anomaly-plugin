@@ -4279,6 +4279,22 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the instruction-file lines\b'],
                             'no end sentence runs worklog add once after the instruction-file lines')
 
+    def test_a_rule_suggests_one_wide_tests_line_only_when_the_repo_has_repo_wide_tests(self):
+        plain = r'(?:(?!\b(?:no|not|none|nothing|without|never|lacks?)\b|n[’\']t\b)(?:[^.;]|\.(?=\S)))*?'  # one clause, not negated
+        tests = rf'(?:\brepo-wide tests?\b|\btests?\b{plain}\bread{plain}\bacross\b)'
+        when = rf'\b(?:when|if|where|for|with)\b{plain}{tests}'
+        line = (r'\b(?:suggest|print|add|show)(?:s|es)?\b' + plain + r'\b(?:one|a single)\b' + plain
+                + rf'(?:\bwide_tests\b{plain}\bline\b|\bline\b{plain}\bwide_tests\b)')
+        command = rf'(?:\b(?:with|holding|holds|naming|names|giving|gives){plain}\bcommand\b|\bcommand wide_tests\b)'
+        suggested = rf'(?:{when}{plain}{line}{plain}{command}|{line}{plain}{command}{plain}{when})'
+        no_tests = (r'(?:\bwith none\b|\bwithout (?:them|any|such)\b|\b(?:with|if|when)\b[^.;,]{0,30}?\b(?:none|no such|no tests?|not)\b'
+                    r'|\botherwise\b|\belse\b)')
+        silent = r'(?:\b(?:say|says|print|prints|mention|mentions|add|adds)\b nothing\b|\bstays? silent\b)'
+        unsaid = rf'(?:{no_tests}{CLAUSE}?{silent}|{silent}[^.;,]*?{no_tests})'
+        assert_one_sentence(self, self.sentences(), [suggested, unsaid],
+                            'no setup rule suggests one wide_tests instruction-file line with the command when the repo has '
+                            'tests that read files across the repo, and says nothing with none', re.IGNORECASE)
+
 
 class SetupGuideDocTest(unittest.TestCase):
     """Plugin-hardening ticket 10 (AC-12, AC-25; D-20, D-22, D-6): docs/setup.md and the README, key tokens inside one rule sentence."""

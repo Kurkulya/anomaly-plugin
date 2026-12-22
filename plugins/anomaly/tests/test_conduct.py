@@ -343,6 +343,19 @@ class ConductNextTest(test_progress.ProgressCase):
         result = self.run_next('--running', '01,97')
         assert_cli_error(self, result, '97')
         self.assertEqual(result[1], '')
+        for value in ('1', '01,,02'):
+            with self.subTest(value):
+                result = self.run_next('--running', value)
+                assert_cli_error(self, result, '(NN)')
+                self.assertEqual(result[1], '')
+
+    def test_a_named_ticket_that_waits_for_a_person_is_still_running_beside_a_ready_line_on_the_tip(self):
+        """A named ticket runs until it is `done`, so the unit is not finished."""
+        branch = f'feat/{self.UNIT}'
+        tip = self.commit_on(branch, 'tip')
+        self.unit({'01-alpha': self.apart('01', status='needs-info')})
+        self.write_ready(tip, branch)
+        self.assertEqual(self.decision('--running', '01')[ACTION], WAIT)
 
     def test_two_tickets_that_list_the_same_file_are_both_in_one_start(self):
         """ADR-0109: a shared file that is no owner file of a seam line does not hold a ticket back."""

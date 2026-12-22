@@ -170,7 +170,7 @@ def resolve(home, folder=None, host=None, environ=None):
     return Resolution(ports=lines, models=models, user_stops=stops, mr_lines=budget, parallel_tickets=limit,
                       home=Path(home), folder=folder, layer=layer,
                       problems=problems + model_problems + stop_problems + budget_problems + limit_problems,
-                      host=active_host, host_name=host_name, warnings=replaced_stop_warnings(values, origins))
+                      host=active_host, host_name=host_name, warnings=replaced_stop_warnings(loaded_profile.values, layer))
 
 
 def checked(resolution):
@@ -488,16 +488,17 @@ def resolve_user_stops(values, origins=None):
     return stops, tuple(problems)
 
 
-def replaced_stop_warnings(values, origins):
-    """The warning for a REPLACED_STOP line under `user_stops` of the merged values, whatever its value, naming the
-    file of the line; none without the line. It stays beside resolve_user_stops, whose pair bench and `profile set`
-    read."""
-    named, _ = frontmatter.nested(values.get(USER_STOPS_KEY, ''))
-    if REPLACED_STOP not in named:
-        return ()
-    where = origins.get((USER_STOPS_KEY, REPLACED_STOP)) or origins.get(USER_STOPS_KEY) or PROFILE
-    return (f'{where} key {USER_STOPS_KEY}: {REPLACED_STOP} is no user stop any more; '
-            f'{PARALLEL_TICKETS_KEY} replaces it',)
+def replaced_stop_warnings(values, layer):
+    """The one warning for a REPLACED_STOP line under `user_stops` in the profile `values` or the override file of
+    `layer`, whatever its value: both are read before the merge, where an override `none` removes the line. It names
+    the override file when the line is there, else the profile; none without the line. It stays beside
+    resolve_user_stops, whose pair bench and `profile set` read."""
+    for text, where in ((layer.adapters.get(USER_STOPS_KEY, ''), layer.override_path),
+                        (values.get(USER_STOPS_KEY, ''), PROFILE)):
+        if REPLACED_STOP in frontmatter.nested(text)[0]:
+            return (f'{where} key {USER_STOPS_KEY}: {REPLACED_STOP} is no user stop any more; '
+                    f'{PARALLEL_TICKETS_KEY} replaces it',)
+    return ()
 
 
 def resolve_mr_lines(values):

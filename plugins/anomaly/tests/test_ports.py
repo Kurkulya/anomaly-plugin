@@ -536,21 +536,31 @@ class UserStopsTest(PortsCase):
 
     def test_a_parallel_pick_line_is_one_warning_naming_parallel_tickets_and_prints_no_user_stop(self):
         """ADR-0109: the ticket limit replaces the stop, so an old line warns and `ports` goes on."""
-        for label, profile_value, override_value in (('profile', 'ask', None), ('override', None, 'auto'),
-                                                     ('both', 'auto', 'ask')):
+        def line(value):
+            return ('user_stops:', f'  parallel_pick: {value}')
+
+        in_profile, in_override = 'profile key', f'{self.home / "repos" / "demo.md"} key'
+        for label, profile_lines, override_lines, origin in (
+                ('profile', line('ask'), (), in_profile),
+                ('override', (), line('auto'), in_override),
+                ('both', line('auto'), line('ask'), in_override),
+                ('override none', (), line('none'), in_override),
+                ('override none over the profile', line('ask'), line('none'), in_override),
+                ('the override resets every stop', line('ask'), ('user_stops: none',), in_profile)):
             with self.subTest(label):
                 (self.home / 'profile.md').unlink(missing_ok=True)
                 (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
-                if profile_value:
-                    self.write_profile('user_stops:', f'  parallel_pick: {profile_value}')
-                if override_value:
-                    self.write_override('demo', 'user_stops:', f'  parallel_pick: {override_value}')
+                if profile_lines:
+                    self.write_profile(*profile_lines)
+                if override_lines:
+                    self.write_override('demo', *override_lines)
                 code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
                 self.assertEqual(code, 0, err)
                 self.assertNotIn('user_stop parallel_pick', out)
                 self.assertEqual(len(err.splitlines()), 1, err)
                 self.assertIn('parallel_pick', err)
                 self.assertIn('parallel_tickets', err)
+                self.assertIn(origin, err)
 
 
 class BudgetTest(PortsCase):

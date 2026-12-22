@@ -1642,7 +1642,7 @@ anomaly ticket verified   <ticket> <sha> [--repo <dir>]
 anomaly ticket green      <ticket> <sha> [--repo <dir>]
 anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 anomaly ticket red        <ticket> --changed <reason>
-anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
+anomaly ticket proof      <ticket> look <report path> | measure '<command>' '<value>'
 anomaly ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 ```
@@ -1728,10 +1728,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
 - `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
-  `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
-  `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
-  holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
-  wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  `Proof: look <report path>` (the `ui_check` report) or `Proof: measure <command> = <value>`. A ticket
+  holds one `Proof:` line per kind: a second call of a kind replaces it. An old `Proof: look wave <n>`
+  line is still read, a report path replaces it, and `--wave` is refused, naming the report-path call.
+  Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
   The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
   credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
@@ -2335,8 +2335,8 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   `ticket verified`), so its `<name>.mr.md` holds only the `MR:` line, and the two actions refuse it
   and name those commands.
 - **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
-  `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
-  `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
+  `Proof: look wave <n>` line (an old line: nothing writes it now), and names each such ticket; run that
+  ticket's UI check and record its report path first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 - **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
   `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line or cannot be read
   (`ready_units`). Only when the MR state (`view_mr`, as `show` reads it) is `merged` and the MR's

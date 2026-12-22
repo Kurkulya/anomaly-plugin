@@ -16,7 +16,7 @@ A ticket is a markdown file `.anomaly/<work-unit>/tickets/NN-<slug>.md` (or one 
   red         write `Red: <sha> · <test path>` (the first one, or a different sha, removes the earlier
               `Red-changed:` lines), or add `Red-changed: <reason>`  (additive lines)
   built       write `Built: <t>`, when the build of an in-progress ticket ended; the first time is kept
-  proof       write `Proof: look <report path>`, `Proof: look wave <n>` or `Proof: measure <command> = <value>`,
+  proof       write `Proof: look <report path>` or `Proof: measure <command> = <value>`,
               replacing the line of that kind; on a ticket with no behaviour AC it stands in for `Red:`,
               and a look or measure AC needs its `Proof:` line on any ticket
   adhoc       write `.anomaly/adhoc/<date>-<slug>.md` under the main checkout from a task text or --from a checked draft
@@ -30,6 +30,7 @@ and takes the line ending of that neighbour. Handlers never read the clock: `arg
 block are examples: they are never read as state lines or checkboxes. A leading byte order mark
 is kept on write and does not hide the first line.
 """
+import argparse
 import re
 import sys
 import unicodedata
@@ -59,7 +60,7 @@ BOM = chr(0xFEFF)   # a byte order mark; written as a code point so the file hol
 BEHAVIOUR, LOOK, MEASURE, DOCS = PROOF_KINDS  # unpacked, so the words keep one owner; a changed length fails here;
                                               # the order is behaviour, look, measure, docs
 PROOF_LINE_KINDS = (LOOK, MEASURE)          # the kinds a `Proof:` line proves: behaviour has `Red:`, docs needs no line
-PROOF_WAVE = 'wave'                         # `Proof: look wave <n>`: a look proof deferred to the wave's ui_check
+PROOF_WAVE = 'wave'                         # an old `Proof: look wave <n>` line: a look proof still open, read, never written
 
 LINE_SPLIT = re.compile(r'(\r\n|\n|\r)')
 FENCE = re.compile(r'\s{0,3}(`{3,}|~{3,})')
@@ -527,21 +528,17 @@ def proof_field(what, value):
     return value
 
 
-def record_proof(text, kind, values, wave=None):
-    """The text with one `Proof:` line of this kind, added or replaced: `look <report path>`, `look wave <n>`
-    (a look proof deferred to the wave's check, which a later report path replaces) or
-    `measure <command> = <value>`. Another kind is refused, naming the allowed ones."""
+def record_proof(text, kind, values):
+    """The text with one `Proof:` line of this kind, added or replaced: `look <report path>` (which also
+    replaces an old `look wave <n>` line) or `measure <command> = <value>`. Another kind is refused, naming
+    the allowed ones."""
     if kind not in PROOF_LINE_KINDS:
         raise RecordError(f'a proof kind is {" or ".join(PROOF_LINE_KINDS)}, got: {kind}')
     lines = split_lines(text)
     require_status(lines)
-    if wave is not None:
-        if kind != LOOK or values:
-            raise RecordError(f'--wave takes a {LOOK} proof and no report path')
-        value = f'{LOOK} {PROOF_WAVE} {wave}'
-    elif kind == LOOK:
+    if kind == LOOK:
         if len(values) != 1:
-            raise RecordError(f'a {LOOK} proof takes one report path, or --wave <n>')
+            raise RecordError(f'a {LOOK} proof takes one report path')
         value = f'{LOOK} {proof_field("the report path", values[0])}'
     else:
         if len(values) != 2:
@@ -557,8 +554,8 @@ def record_proof(text, kind, values, wave=None):
 
 
 def is_wave_proof(value):
-    """True for a `Proof:` value that is an open wave proof, `look wave <n>` as record_proof writes it; a report path
-    that holds the word `wave` is not one."""
+    """True for a `Proof:` value that is an old open wave proof, `look wave <n>`; a report path that holds the word
+    `wave` is not one."""
     return value.split()[:2] == [LOOK, PROOF_WAVE]
 
 
@@ -767,13 +764,12 @@ def register(commands, common):
     red.add_argument('paths', nargs='*', metavar='path', help='each acceptance test file of the red commit')
     red.add_argument('--repo', help=gitrepo.REPO_HELP)
     red.add_argument('--changed', help='the reason the test file changed after its red commit')
-    proof = action('proof', run_proof, 'write Proof: look <report path>, Proof: look wave <n> or '
+    proof = action('proof', run_proof, 'write Proof: look <report path> or '
                                        'Proof: measure <command> = <value>, replacing the line of that kind')
     proof.add_argument('kind', help=' or '.join(PROOF_LINE_KINDS))
     proof.add_argument('values', nargs='*', metavar='value',
                        help=f'{LOOK}: the ui_check report path; {MEASURE}: the command, then the value')
-    proof.add_argument('--wave', type=records.count_option,
-                       help=f'write {LOOK} {PROOF_WAVE} <n>: the proof waits for the wave\'s ui_check report')
+    proof.add_argument('--wave', nargs='?', const='', help=argparse.SUPPRESS)   # removed; kept so run_proof can say what to run
     amended = action('amend', run_amend, 'add one Amended <date>: <text> line per note at the end of the file, '
                                          'or below an AC-n / D-n / T-n line',
                      'path of the ticket, stories.md or decisions.md')
@@ -969,7 +965,9 @@ def run_built(args, environ):
 
 
 def run_proof(args, environ):
-    edit(args.ticket, lambda text: record_proof(text, args.kind, args.values, args.wave))
+    if args.wave is not None:
+        raise RecordError(f'--wave is removed; run the UI check, then `ticket proof <ticket> {LOOK} <report path>`')
+    edit(args.ticket, lambda text: record_proof(text, args.kind, args.values))
     return 0
 
 

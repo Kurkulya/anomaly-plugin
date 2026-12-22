@@ -940,7 +940,7 @@ def register(commands, common):
                      'is printed as a note: line. ticket red removes earlier Red-changed: lines when it\n'
                      'records the first Red: line or a different sha. A ticket with no behaviour AC needs no\n'
                      'Red: line. Every ticket needs a Proof: line (ticket proof) for each of look and measure\n'
-                     'its ACs use, a Red: line or not; Proof: look wave <n> counts. Nothing is written except the index\'s\n'
+                     'its ACs use, a Red: line or not; an old Proof: look wave <n> line counts. Nothing is written except the index\'s\n'
                      'file stats (git update-index --refresh runs first) and the objects git may add when it\n'
                      'repeats a merge; run it in the checkout that will merge.'))
     merge.add_argument('ticket', help='path of the ticket file')

@@ -318,7 +318,7 @@ UI_CHECK_KEY = 'ui_check'            # override key: the block of APP_FACTS line
 # ---------- seeded-defect benchmark (`bench score`) ----------
 
 FINDING_SEVERITIES = ('Blocker', 'High', 'Medium', 'Low', 'Nit')   # the reviewers' scale, most severe first
-FINDING_STATES = ('observed', 'unverified')   # the last field of a finding line
+FINDING_STATES = ('observed', 'unverified')   # the state field of a finding line; only the optional cause follows it
 BENCH_FOUND_FLOOR = 'Medium'         # a finding on a planted defect counts as found at this severity or above
 BENCH_FALSE_HIGH = ('Blocker', 'High')   # a finding this severe that matches no planted defect is a false High
 BENCH_WINDOW = 3                     # a finding matches a planted range this many lines to either side

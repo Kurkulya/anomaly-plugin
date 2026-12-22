@@ -44,7 +44,7 @@ anomaly worklog add --feature setup-<date> --stage setup --session <session-id>
 - A value of several lines (`implementers`, `models`, `models.<host>`, `user_stops`) is one `stack: agent` or `role: model` or `name: value` per line, with a real line break between lines. `default_host` takes one of `claude`, `antigravity`, `codex`, `cursor`, or `generic`.
 - A call with a value of several lines replaces the whole block of that key, so pass every role or stack in that one call, or the ones left out are lost.
 - `prompt_excerpts` and `session_names` take only `on` or `off`.
-- `finding_text` takes only `on` or `off`, its default is `off`, and it stores review finding text in home only when `on`.
+- `finding_text` takes only `on` or `off`, its default is `off`, and it stores review finding text in home only when `on`. With `off`, each finding is still saved without its text, and `raised forget-text --write` removes stored text.
 - A value line that is `---` or starts with `#` is refused, so never offer one.
 
 ## At the end

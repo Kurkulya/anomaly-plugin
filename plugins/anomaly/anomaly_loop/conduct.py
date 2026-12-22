@@ -132,13 +132,13 @@ def conflict_fixes(folder):
 
 
 def merged_line(folder, merged, running, step):
-    """`merged <NN-slug> · <done>/<all> done · running <NN, NN> · started <NN, NN>` for the done ticket numbered
+    """`merged <NN-slug> · <done>/<all> done · running <NN, NN> · started <NN, NN>` for the ticket numbered
     `merged`, with ` (conflict fixed)` after the slug when it needed one (conflict_fixes). `running` lists the
     numbers of `running` whose ticket is not done, in ticket order; `started` those of the tickets of the action
     `start` in `step`, in its order; an empty part is left out."""
     tickets, _ = frontier.read(folder)
     done = [path.stem for path, parsed in tickets if parsed.status == TICKET_STATUS_DONE]
-    stem = next(name for name in done if ticket_number(name) == merged)
+    stem = next(path.stem for path, _ in tickets if ticket_number(path.name) == merged)
     mark = ' (conflict fixed)' if stem in conflict_fixes(folder) else ''
     going = [ticket_number(path.name) for path, parsed in tickets
              if parsed.status != TICKET_STATUS_DONE and ticket_number(path.name) in running]

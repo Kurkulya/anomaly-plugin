@@ -4356,6 +4356,9 @@ class FindingsSkillTest(unittest.TestCase):
     def test_the_skill_says_what_is_saved_and_names_the_text_stored_line_with_its_remove_command_as_no_weak_point(self):
         self.one_sentence([r'^text stored: N findings', r'raised forget-text --write', r'\bnot a weak point\b'],
                           'no bullet of findings SKILL.md names the text stored line, its remove command and that it is no weak point')
+        self.one_sentence([r'^text stored: N findings', r'text stored: unknown, it could not be read: <error>',
+                           r'\bwith its error on to the user\b', r'raised forget-text stops on the same error'],
+                          'the text stored bullet of findings SKILL.md does not explain the line for a text that cannot be read')
         self.one_sentence([r'\bsaved without its text\b', r'finding_text: on', r'path, line, problem and fix', r'\bnew findings\b'],
                           'no block of findings SKILL.md says what is saved by default and what finding_text: on adds')
 

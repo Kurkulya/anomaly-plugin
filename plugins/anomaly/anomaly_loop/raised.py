@@ -457,7 +457,7 @@ def collect_locked(args, environ, home, host_obj, state_files, keep_text):
         transcripts = []
     else:
         raise paths.PathError(f'transcript folder not found: {root}')
-    stored = files.load_lines(out_path)
+    stored = [row for _, row in read_label_rows(out_path) if row]   # raises, so an unreadable file is never rewritten
     units = {}
     try:
         for unit_row in files.load_lines(home / WORK_UNITS_FILE):
@@ -470,10 +470,8 @@ def collect_locked(args, environ, home, host_obj, state_files, keep_text):
     set_outcomes(rows, folders)
     if keep_text:
         add_texts(text_path, texts)   # before the neutral rows, so a run that stops between the two loses no text
-    if set_outcomes(stored, folders, only_unknown=True):
+    if set_outcomes(stored, folders, only_unknown=True) or rows:   # one whole write: a torn last line takes no row
         files.write_lines(out_path, [files.dump(row) for row in stored + rows])
-    elif rows:
-        files.append_lines(out_path, rows)
     if transcripts:
         stamps.update({transcript['transcript']: transcript['stamp'] for transcript in transcripts})
         files.write_lines(state_path, [files.dump({'transcripts': stamps})])
@@ -574,8 +572,8 @@ def move_pending(labels_path, folders, ids):
 
 
 def read_label_rows(path):
-    """`(raw line, row)` for each line of a label file or of the text file, the row None when the line is no JSON
-    object; [] when the file is missing. A file that cannot be read raises OSError or RecordError."""
+    """`(raw line, row)` for each line of a label file, the text file or the findings file, the row None when the line
+    is no JSON object; [] when the file is missing. A file that cannot be read raises OSError or RecordError."""
     try:
         text = files.read_input(path, keep_bom=True)
     except FileNotFoundError:

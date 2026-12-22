@@ -308,6 +308,29 @@ class RaisedCollectTest(Base):
         assert_cli_error(self, result, 'raised-text.jsonl')
         self.assertEqual(self.stored_files(), before)
 
+    def test_a_torn_last_line_of_the_findings_file_takes_no_new_finding_with_it(self):
+        path = self.home / 'raised-findings.jsonl'
+        kept = files.dump(self.neutral(self.raised_row('a')))
+        path.write_text(kept + '\n' + kept[:20], encoding='utf-8', newline='\n')
+        self.reviewer(finding('High', 'src/b.py', 9, 'it breaks', 'repair it'))
+        self.collect()
+        self.assertEqual([row['severity'] for row in files.load_lines(path)], ['High', 'High'])
+
+    def test_a_findings_file_that_cannot_be_read_stops_the_run_and_is_not_overwritten(self):
+        path = self.home / 'raised-findings.jsonl'
+        files.write_lines(path, [files.dump(self.neutral(self.raised_row('a')))])
+        before = path.read_bytes()
+        self.reviewer(finding('High', 'src/b.py', 9, 'it breaks', 'repair it'))
+        os.chmod(path, 0o200)   # write-only: the write probe of the command passes
+        try:
+            if os.access(path, os.R_OK):
+                self.skipTest('this system lets a write-only file be read')
+            result = self.collect_with()
+        finally:
+            os.chmod(path, 0o644)
+        assert_cli_error(self, result, 'raised-findings.jsonl')
+        self.assertEqual(path.read_bytes(), before)
+
     def test_a_host_without_a_transcript_importer_still_splits_the_old_rows(self):
         self.write_old(self.raised_row('a'))
         out = self.collect(host='antigravity')

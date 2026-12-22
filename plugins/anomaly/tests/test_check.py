@@ -1617,6 +1617,16 @@ class CheckSliceTest(unittest.TestCase):
         self.assert_plan('at the start: 02, 05', ['after 05: 01'], ['01 waits for 02 (same helper: parser)'],
                          'critical path: 05 → 01 (2 of 3 tickets)')
 
+    def test_on_equal_blocker_chains_the_ticket_with_the_shorter_chain_behind_it_waits(self):
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
+        parser = 'Touches: src/parser.py\n'
+        (self.folder / 'tickets' / '01-first.md').unlink()
+        self.put('02-second', slice_ticket('02', covers='AC-1, AC-2', body=parser))
+        self.put('03-third', slice_ticket('03', covers='AC-3', body=parser))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='03 (uses its code)'))
+        self.assert_plan('at the start: 02, 03', ['after 03: 04'], ['02 waits for 03 (same helper: parser)'],
+                         'critical path: 03 → 04 (2 of 3 tickets)')
+
     def test_a_critical_path_tie_goes_to_the_lower_numbers_and_a_one_ticket_unit_is_one_of_one(self):
         """AC-8."""
         self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)'))

@@ -882,8 +882,8 @@ def plan_view(folder):
     """The lines of the build plan for a unit with no slice error, tickets of any status: `at the start:` (no
     blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
     `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
-    between the two, the one with the longer blocker chain waiting, on a tie the higher number; then a
-    `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
+    between the two, the one with the longer blocker chain waiting, on a tie the one with the shorter chain behind
+    it (conduct.chain_lengths), then the higher number; then a `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
     from . import conduct   # inside the function: conduct imports frontier, which imports this module
     folder = unit_folder(folder)
     tickets = {}
@@ -909,12 +909,13 @@ def plan_view(folder):
         names = f'{", ".join(blockers[:-1])} and {blockers[-1]}' if len(blockers) > 1 else ''.join(blockers)
         head = f'after {names}' if blockers else 'at the start'
         lines.append(f'{head}: {", ".join(sorted(groups[blockers]))}')
+    behind = conduct.chain_lengths({number: found.blockers for number, found in tickets.items()})
     for one, two in combinations(sorted(tickets), 2):
         if one in before[two] or two in before[one]:
             continue
         shared = conduct.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
         if shared:
-            first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), number))
+            first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), -behind[number], number))
             lines.append(f'{waiter} waits for {first} (same helper: {", ".join(shared)})')
     longest = min(chains.values(), key=lambda chain: (-len(chain), chain))
     lines.append(f'critical path: {" → ".join(longest)} ({len(longest)} of {len(tickets)} tickets)')

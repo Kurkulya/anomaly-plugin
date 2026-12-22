@@ -3105,7 +3105,8 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   one `<NN> waits for <NN> (same helper: <name>)` line per pair that shares a `seams.md` helper (each
   `Touches:` an owner file of its line; a shared path alone does not count) with no direct or indirect
   blocker between the two, several helpers in ledger order joined by a comma, the ticket with the longer
-  blocker chain waiting, on a tie the higher number; and a `critical path:` line (the longest
+  blocker chain waiting, on a tie the one with the shorter chain of tickets blocked behind it, then the
+  higher number; and a `critical path:` line (the longest
   `Blocked by:` chain, a tie to the lower numbers), then `slice check passed for <folder>`. With an
   error it prints no plan line and no passed line. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the

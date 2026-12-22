@@ -50,7 +50,7 @@ anomaly preflight --repo <main>
 
 ## Plan, before each start
 
-4. Steps 4 to 7 (gate, claim check, research) run for each ticket of a `start`, just before it starts. Run `ticket gate`: exit 0 runs, exit 1 waits (never built ahead), exit 2 prints the `anomaly:` or `error:` line and stops. A held ticket becomes a `-2` part (its `Base:`) only on the user's word, as a `ticket amend` line.
+4. Steps 4 to 7 (gate, claim check, research) run for each ticket of a `start`, just before it starts. Run `ticket gate`: exit 0 runs, exit 1 does not start it (never built ahead): name the printed reason and ask the user at once, as a stopped ticket (RUNS.md item 4); exit 2 prints the `anomaly:` or `error:` line and stops. A held ticket becomes a `-2` part (its `Base:`) only on the user's word, as a `ticket amend` line.
 5. Dispatch `anomaly:facts` (`explore` role: model, effort if set) to check the ticket's code claims and return only the claims that are false or moved, one line each. For a long check, say it takes minutes first; a stated tool limit cites its source and a workaround.
 6. Record each such claim with `ticket amend` (no `--after`). A claim whose fix changes scope goes to the user, and that ticket is stopped (RUNS.md item 4). When a shared format must change mid-build, `ticket amend` it in `<unit>/decisions.md` (`--after <D-n>`) and in every ticket that copies it, and tell each running agent of those tickets, with no question; when one of those tickets is merged, ask the user first.
 7. Research the ticket needs: dispatch an agent (`deep_analysis` role, effort) to write `<unit>/research/NN-slug.md`, then run `ticket amend <ticket> 'research notes: <path>'` so the ticket carries the path, not the text.

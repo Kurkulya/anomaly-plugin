@@ -3021,11 +3021,15 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   `anomaly_loop/check.py`, ADR-0092) with no reason
   (`size_warnings` in `anomaly_loop/check.py`; none for a `ready-for-human` ticket or one whose covered ACs are all
   `docs` or `look`). Exit codes and the `warning:` prefix as for `check stories`. With no
-  error it prints, after the `warning:` lines, one `wave N:` line per wave (the tickets whose
-  blockers are all in earlier waves, whatever their status; those `conduct next` marks `par` first
-  with `in parallel` when there are two or more, then each other ticket with its clash reason) and
-  a `critical path:` line (the longest `Blocked by:` chain, a tie to the lower numbers), then
-  `slice check passed for <folder>`. With an error it prints neither. Nothing is written.
+  error it prints, after the `warning:` lines, the plan, tickets of any status: `at the start: <NN, NN>`
+  (the tickets with no blocker); one line per set of blockers (`after 01: 03, 04`,
+  `after 02 and 03: 05`, `after 01, 02 and 03: 06`), fewer blockers first, then the lower numbers;
+  one `<NN> waits for <NN> (same helper: <name>)` line per pair that shares a `seams.md` helper (each
+  `Touches:` an owner file of its line; a shared path alone does not count) with no direct or indirect
+  blocker between the two, several helpers in ledger order joined by a comma, the ticket with the longer
+  blocker chain waiting, on a tie the higher number; and a `critical path:` line (the longest
+  `Blocked by:` chain, a tie to the lower numbers), then `slice check passed for <folder>`. With an
+  error it prints no plan line and no passed line. Nothing is written.
 - `check subagent-bash` reads the `PreToolUse` hook JSON of a Bash call on standard input. When the
   input has `agent_id` (a subagent or an in-process teammate), it prints `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
   "permissionDecision": "deny", "permissionDecisionReason": "..."}}` for a `tool_input.command`

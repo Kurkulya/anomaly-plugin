@@ -935,8 +935,7 @@ def result_tree(scratch, first):
              and int(gitrepo.run(scratch, 'rev-list', '--count', f'{first}..refs/heads/{name}').stdout.strip())]
 
     def contains(outer, inner):
-        return gitrepo.run(scratch, 'merge-base', '--is-ancestor', f'refs/heads/{inner}', f'refs/heads/{outer}',
-                           ok_codes=(0, 1)).returncode == 0
+        return gitrepo.is_ancestor(scratch, f'refs/heads/{inner}', f'refs/heads/{outer}')
 
     results = [name for name in ahead if all(contains(name, other) for other in ahead if other != name)]
     if len({gitrepo.resolve_commit(scratch, f'refs/heads/{name}') for name in results}) != 1:

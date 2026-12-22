@@ -420,6 +420,183 @@ class PreMergeTest(CheckTestCase):
         self.assertEqual((self.ticket.read_bytes(), self.repo.status(), self.repo.git('rev-parse', 'HEAD')), before)
 
 
+class KeptReviewTest(CheckTestCase):
+    """A review older than the head is kept when only clean merges of the integration branch came after it."""
+    SHARED = 'src/shared.py'
+    LINES = ('one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.commit_file(self.SHARED, '\n'.join(self.LINES) + '\n')
+        self.repo.git('branch', 'integration')
+        self.repo.git('switch', '-q', '-c', 'ticket')
+        self.reviewed = self.commit_file('src/ticket.py', 'ticket work\n')
+
+    def head(self):
+        return self.repo.git('rev-parse', 'HEAD').strip()
+
+    def commit_file(self, path, text):
+        self.repo.write(path, text)
+        return self.repo.commit([path], f'change {path}', date(2026, 10, 3))
+
+    def commit_on(self, branch, path, text):
+        """Commit a file on `branch`, then go back to the ticket branch; returns the commit."""
+        self.repo.git('switch', '-q', branch)
+        sha = self.commit_file(path, text)
+        self.repo.git('switch', '-q', 'ticket')
+        return sha
+
+    def merge(self, branch='integration'):
+        self.repo.git('merge', '--no-ff', '-q', '-m', f'merge {branch}', branch, when=date(2026, 10, 4))
+        return self.head()
+
+    def merge_tip(self, path, text='tip work\n'):
+        """A new commit on the integration branch, merged cleanly into the ticket branch; returns the merge."""
+        self.commit_on('integration', path, text)
+        return self.merge()
+
+    def review(self, sha=None):
+        """Record the red commit and a review of `sha` (default: the ticket's own work), before any later commit."""
+        self.record(reviewed=sha or self.reviewed, verified=None)
+
+    def green(self):
+        self.ticket_cmd('green', self.head())
+
+    def kept(self, *extra):
+        return self.check('--onto', 'integration', *extra)
+
+    def assert_passes(self, result):
+        code, out, err = result
+        self.assertEqual((code, err), (0, ''), out)
+
+    def assert_review_refused(self, result, *named):
+        lines = self.problems(result)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Reviewed:'), lines)
+        for text in named:
+            self.assertIn(text, lines[0])
+
+    def test_one_and_then_two_clean_merges_of_the_integration_branch_keep_the_review(self):
+        self.review()
+        for path in ('src/other.py', 'src/third.py'):
+            with self.subTest(path=path):
+                self.merge_tip(path)
+                self.green()
+                self.assert_passes(self.kept())
+
+    def test_a_green_or_verified_older_than_the_head_fails_though_the_review_is_kept(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        for name in ('green', 'verified'):
+            self.ticket_cmd(name, self.reviewed)
+        lines = self.problems(self.kept())
+        self.assertEqual([line.split(':')[0] for line in lines], ['Green', 'Verified'], lines)
+
+    def test_without_onto_the_branch_checked_out_in_the_repo_is_the_integration_branch(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.repo.git('switch', '-q', 'integration')
+        self.assert_passes(self.check('--head', 'ticket'))
+
+    def test_an_integration_branch_that_already_holds_the_head_refuses_the_older_review(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_passes(self.kept())
+        self.repo.git('branch', '-f', 'integration', 'ticket')
+        refused = self.kept()
+        self.assert_review_refused(refused)
+        self.assertNotIn('--onto', refused[1])
+
+    def test_without_onto_on_the_ticket_branch_the_refused_review_says_to_name_the_integration_branch(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.check(), '--onto')
+
+    def test_an_onto_branch_that_does_not_exist_is_an_error(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_passes(self.kept())
+        assert_cli_error(self, self.check('--onto', 'no-such-branch'), 'no-such-branch')
+
+    def test_a_plain_commit_after_the_review_is_refused_and_named(self):
+        self.review()
+        plain = self.commit_file('src/late.py', 'unreviewed\n')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), plain[:7])
+
+    def test_a_merge_of_another_branch_is_refused_and_named(self):
+        self.review()
+        self.repo.git('branch', 'other', 'integration')
+        self.commit_on('other', 'src/foreign.py', 'unreviewed\n')
+        foreign = self.merge('other')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), foreign[:7])
+
+    def test_a_merge_that_had_a_conflict_is_refused_and_named(self):
+        self.commit_file(self.SHARED, 'ticket version\n')
+        reviewed = self.head()
+        self.review(reviewed)
+        self.commit_on('integration', self.SHARED, 'tip version\n')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.merge()
+        conflicted = self.commit_file_in_merge(self.SHARED, 'resolved by hand\n')
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.kept(), conflicted[:7])
+
+    def commit_file_in_merge(self, path, text):
+        """End a stopped merge with this file as its resolution; returns the merge commit."""
+        self.repo.write(path, text)
+        self.repo.git('add', '--', path)
+        self.repo.git('commit', '-q', '--no-edit', when=date(2026, 10, 4))
+        return self.head()
+
+    def test_a_hand_edited_merge_between_two_clean_ones_is_refused_and_named(self):
+        self.review()
+        self.merge_tip('src/first.py')
+        self.merge_tip('src/second.py')
+        self.repo.write('src/ticket.py', 'ticket work, edited in the merge\n')
+        self.repo.git('add', '--', 'src/ticket.py')
+        self.repo.git('commit', '-q', '--amend', '--no-edit', when=date(2026, 10, 4))
+        edited = self.head()
+        self.merge_tip('src/third.py')
+        self.green()
+        self.assert_review_refused(self.kept(), edited[:7])
+
+    def test_a_merge_that_git_cannot_repeat_fails_with_the_reason_of_git(self):
+        """The merge base's copy of a file both sides changed is gone from the object store."""
+        blob = self.repo.git('rev-parse', f'{self.base}:{self.SHARED}').strip()
+        self.commit_file(self.SHARED, '\n'.join(('ticket', *self.LINES[1:])) + '\n')
+        self.review(self.head())
+        self.merge_tip(self.SHARED, '\n'.join((*self.LINES[:-1], 'tip')) + '\n')
+        self.green()
+        self.assert_passes(self.kept())
+        stored = self.repo.root / '.git' / 'objects' / blob[:2] / blob[2:]
+        stored.chmod(0o644)   # git writes objects read-only, which stops the delete on Windows
+        stored.unlink()
+        self.assert_review_refused(self.kept(), blob)
+
+    def test_a_test_file_the_merge_changed_is_not_a_failure(self):
+        self.review()
+        self.merge_tip(TEST_PATH, 'test v1\nanother ticket\n')
+        self.green()
+        self.assert_passes(self.kept())
+
+    def test_a_test_file_changed_before_the_review_still_fails_after_a_clean_merge(self):
+        self.review(self.commit_file(TEST_PATH, 'test v2\n'))
+        self.merge_tip('src/other.py')
+        self.green()
+        lines = self.problems(self.kept())
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('Test:') and TEST_PATH in lines[0], lines)
+
+
 class StatOnlyDirtyTest(CheckTestCase):
     """AC-102: `git update-index --refresh` runs before the checks, so a file that is dirty by its stat
     only (same bytes, new modification time; the line-ending case reads the same) cannot make the later

@@ -4466,5 +4466,18 @@ class ReferencesFileTest(unittest.TestCase):
                                     'step 1 of the slice skill does not read references.md in full')
 
 
+class BuildResumeReviewSkillTest(unittest.TestCase):
+    BUILD = PLUGIN / 'skills' / 'build' / 'SKILL.md'
+
+    def test_one_build_step_skips_the_review_of_a_resumed_ticket_when_check_pre_merge_accepts_an_older_reviewed_line(self):
+        text = self.BUILD.read_text(encoding='utf-8')
+        steps = '\n'.join(line for line in text.splitlines() if re.match(r'\d+\. ', line))
+        assert_one_sentence_of_text(self, steps,
+                                    [r'\bresum', r'check pre-merge', r'--onto <[^>]*integration[^>]*>', r'Reviewed:',
+                                     r'\bskip', r'\baccepts?\b|\bpass(es)?\b|\bexits? 0\b', r'\bolder\b|\bearlier\b'],
+                                    'no numbered build step says that on resume the review is skipped when check pre-merge '
+                                    '--onto <integration branch> accepts the Reviewed: line, also one that names an older commit')
+
+
 if __name__ == '__main__':
     unittest.main()

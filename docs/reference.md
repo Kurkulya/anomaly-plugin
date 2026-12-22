@@ -297,12 +297,15 @@ from. When no source below sets `hook_path`, the git setting `core.hooksPath` of
 root is the fallback (source `git config core.hooksPath`); it counts only when it is a folder
 inside the root, else `hook_path` stays unresolved. `byte_caps` prints one `<path> <cap> <size>` line per file with a byte cap, derived from the actor budgets (ADR-0050); slice runs it
 for its byte plan. It comes only from the override file, else it is unresolved: no repository
-file names it and nothing guesses it. The other commands come from three tiers; the first tier
+file names it and nothing guesses it. `wide_tests` runs tests wider than a ticket's touched ones;
+build's skill text holds what an unset or failing one means. It comes only from an instruction-file
+line or the override file, else it is unresolved: no script or target names it and nothing guesses
+it. The other commands come from three tiers; the first tier
 that names one wins, and inside a tier the sources are read in the order listed:
 
 1. **Explicit.** In `CLAUDE.md`, then `AGENTS.md`, a line `<label>: `<text>``, optionally a
-   list item, the label optionally in bold. Labels: `verify`, `e2e`, `install`, `codegen`, and
-   for the hook folder `hook path`, `hook_path`, `hook-path` or `hooks path`, in any case. No
+   list item, the label optionally in bold. Labels: `verify`, `e2e`, `install`, `codegen`,
+   `wide_tests`, and for the hook folder `hook path`, `hook_path`, `hook-path` or `hooks path`, in any case. No
    other text is read. Then a `package.json` script or a `Makefile` target named exactly
    `verify`, `e2e` or `codegen`, as `<manager> run <name>` or `make <name>`.
 2. **The override file** `<home>/repos/<repo>.md`.
@@ -337,6 +340,7 @@ install: <install command>
 codegen: <codegen command>
 hook_path: <hook folder, relative to the repository root>
 byte_caps: <command that prints one `<path> <cap> <size>` line per capped file>
+wide_tests: <command that runs the wider tests>
 base: <base branch>
 ui_check:
   port: <app port>
@@ -430,6 +434,7 @@ command install = [unresolved]
 command codegen = [unresolved]
 command hook_path = [unresolved]
 command byte_caps = [unresolved]
+command wide_tests = [unresolved]
 model explore = sonnet [core default]
 model implement = sonnet medium [core default]
 model implement_wide = sonnet [core default]
@@ -3538,7 +3543,7 @@ its name.
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
 - `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
-- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops and the MR size budget
+- `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key
 - `bench score|facts|replay|run`: score a reviewer or reader agent against a bench fixture, or replay frozen tickets headless under a plugin snapshot, or run plugin sets or a user fixture headless

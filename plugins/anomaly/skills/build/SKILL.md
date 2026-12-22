@@ -75,6 +75,8 @@ Review → verify → CI check → merge → close. For "stop before Merge" (a r
 
 With no `Tests:` line, run steps 1-2, step 3 if the area has e2e specs, and step 4 for a UI ticket. On a failure only in untouched files, re-run them alone once: green means a flake (`asks: at finish`: `held add`, kind `ask`, lens `verify`, severity Low; else `--open`), red is real (pending verdict). On a real failure, the ticket's first implementer fixes it, then run a delta round and verify again. Then run `build verify`. With the input line `full verify: at finish`, run the touched tests (step 1) and, when it applies, step 4's `ui_check` with them, start no `command verify`, and run `build verify --green` instead. With `full verify: at finish`, each verify again is the touched tests, not `command verify`.
 
+`command wide_tests`: unset runs the touched tests only; a command that cannot start, or runs longer than 10 minutes, counts as red.
+
 **CI check**. Run `ci log` (in `build verify`, or alone) on the integration tip. Exit 0 merges (say "no CI gate" if printed). Exit 1 stops. Exit 3 (running) or 5 (no pipeline) merges and says so (`build verify`'s stop line is expected). Exit 2 or 4 stops and reports, never green.
 
 **Merge**, on the integration branch:

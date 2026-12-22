@@ -21,7 +21,7 @@ Three designs were compared: units that hold child units to any depth; flat rows
 - **Dependencies.** Any row may depend on any row. An ID with no row, a duplicate ID, an empty ID and a cycle are problems.
 - **Status.** Stored in the row and set by the owner; a finished unit never sets it. The values are `STATUSES` in [`roadmap.py`](../../plugins/anomaly/anomaly_loop/roadmap.py).
 - **Start list.** A row can start when it is `idea` or `planned` and each row it depends on is `done` or `dropped`. The list is printed only when there is no problem, because a list from a broken table can name a row that cannot start.
-- **Warnings.** A warning says that a row and the state of its unit differ. It never changes the exit code, because it can be right for weeks, as for a merged row that waits for its measure.
+- **Warnings.** A warning names a finished unit that no `Unit` cell of the file names, an `in-unit` row whose units are all finished, or a unit whose `mr.md` cannot be read. It never changes the exit code, because it can be right for weeks, as for a merged row that waits for its measure.
 - **Graph.** It shows only open rows that have a link to another open row, because all open rows in one picture are hard to read. It prints no warning line, which would break the diagram text. Its node IDs are generated, because a row ID can hold characters that Mermaid reads as syntax.
 - **Writes.** The command only reads the file.
 
@@ -33,13 +33,13 @@ Three designs were compared: units that hold child units to any depth; flat rows
 
 ## Left out
 
-All of these served the order of the work or changes to the file. The hand-kept start list was already right, so none of them answers the drift that was found.
+The hand-kept start list was already right, and none of these catches the drift that was found between the file and the units.
 
 - **A parent link** between rows, with a status derived from the children.
 - **A tree view**, which needs the parent link.
 - **`roadmap frontier`** as its own command: the start list is one line of `roadmap check`.
 - **`roadmap set`**: the owner edits the file.
-- **A roadmap row as an owner.**
+- **A roadmap row as an owner**: a left-out item that names a roadmap row as its owner. It does not catch drift between the file and the units.
 
 ## Alternatives rejected
 

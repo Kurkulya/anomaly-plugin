@@ -4286,7 +4286,7 @@ class SetupSkillTest(unittest.TestCase):
         line = (r'\b(?:suggest|print|add|show)(?:s|es)?\b' + plain + r'\b(?:one|a single)\b' + plain
                 + rf'(?:\bwide_tests\b{plain}\bline\b|\bline\b{plain}\bwide_tests\b)')
         command = rf'(?:\b(?:with|holding|holds|naming|names|giving|gives){plain}\bcommand\b|\bcommand wide_tests\b)'
-        suggested = rf'(?:{when}{plain}{line}{plain}{command}|{line}{plain}{command}{plain}{when})'
+        suggested = rf'{when}{plain}{line}{plain}{command}'
         no_tests = (r'(?:\bwith none\b|\bwithout (?:them|any|such)\b|\b(?:with|if|when)\b[^.;,]{0,30}?\b(?:none|no such|no tests?|not)\b'
                     r'|\botherwise\b|\belse\b)')
         silent = r'(?:\b(?:say|says|print|prints|mention|mentions|add|adds)\b nothing\b|\bstays? silent\b)'
@@ -4294,6 +4294,11 @@ class SetupSkillTest(unittest.TestCase):
         assert_one_sentence(self, self.sentences(), [suggested, unsaid],
                             'no setup rule suggests one wide_tests instruction-file line with the command when the repo has '
                             'tests that read files across the repo, and says nothing with none', re.IGNORECASE)
+        from anomaly_loop import repolayer
+        end = self.text().split('\n## At the end', 1)[1]
+        shown = [match[1].lower() for snippet in re.findall(r'``[ ]?(.+?)[ ]?``', end)
+                 if (match := repolayer.LABEL_LINE.match(snippet))]
+        self.assertIn('wide_tests', shown, 'the suggested line is not one the repo layer reads: `wide_tests: `<command>``')
 
 
 class SetupGuideDocTest(unittest.TestCase):

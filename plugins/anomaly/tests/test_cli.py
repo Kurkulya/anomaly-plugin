@@ -4347,11 +4347,15 @@ class FindingsSkillTest(unittest.TestCase):
         text = self.text().replace('`', '')
         for shape in ('cause <key>', 'other share', 'no cause label', 'causes given by:', 'agreement cause, reviewer and hand:',
                       'agreement cause, label agent and hand:', 'cause, reviewer: labels unchecked',
-                      'cause, label agent: labels unchecked', 'origin: labels unchecked', 'text stored:',
+                      'cause, label agent: labels unchecked', 'origin: labels unchecked',
                       'tickets <cause|origin> <value>', 'subagent seconds <type>'):
             with self.subTest(shape=shape):
                 self.assertIn(shape, text)
         self.assertIn(raised.LINK_LINE, text)
+
+    def test_the_skill_names_the_text_stored_line_with_its_remove_command_as_no_weak_point(self):
+        self.one_sentence([r'^text stored: N findings', r'raised forget-text --write', r'\bnot a weak point\b'],
+                          'no bullet of findings SKILL.md names the text stored line, its remove command and that it is no weak point')
 
 
 class ReferencesFileTest(unittest.TestCase):

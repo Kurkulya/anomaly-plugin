@@ -6,7 +6,8 @@ description: Label the raised findings with causes and origins, then name the we
 
 Reviewers raise findings. This skill labels the stored findings with a cause and an origin, then reads
 the counts of `anomaly raised report` to name the weak points of the pipeline. It only reads and
-labels: it changes nothing in the plugin.
+labels: it changes nothing in the plugin. Every raised finding is saved without its text; the profile key
+`finding_text: on` also saves the path, line, problem and fix of new findings.
 
 ## Run it
 

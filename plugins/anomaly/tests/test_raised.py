@@ -185,6 +185,13 @@ class RaisedCollectTest(Base):
             self.assertNotIn(b'example.com', stored)
         self.assertEqual([self.count(out, label) for label in ('rows added', 'unparsed', 'refused')], [2, 0, 1])
 
+    def test_a_lone_surrogate_in_a_report_line_is_stored_as_a_replacement_character_in_both_files(self):
+        self.reviewer(finding('High', 'src/a.py', 3, 'it \ud83d breaks', 'repair it'))
+        out = self.collect()
+        self.assertIn('rows added: 1', out.splitlines())
+        self.assertEqual([row['repeat'] for row in self.rows()], [fingerprint('src/a.py:3:it ? breaks')])
+        self.assertEqual([row['problem'] for row in self.text_rows()], ['it ? breaks'])
+
     def test_the_cause_at_the_end_of_a_line_is_stored_and_a_missing_or_unknown_one_is_empty(self):
         lines = [finding('High', 'src/a.py', number, 'it breaks', 'repair it') for number in (1, 2, 3)]
         self.reviewer('\n'.join([f'{lines[0]} · cause: weak-test', lines[1], f'{lines[2]} · cause: not-a-cause']))
@@ -300,6 +307,29 @@ class RaisedCollectTest(Base):
             os.chmod(path, 0o644)
         assert_cli_error(self, result, 'raised-text.jsonl')
         self.assertEqual(self.stored_files(), before)
+
+    def test_a_torn_last_line_of_the_findings_file_takes_no_new_finding_with_it(self):
+        path = self.home / 'raised-findings.jsonl'
+        kept = files.dump(self.neutral(self.raised_row('a')))
+        path.write_text(kept + '\n' + kept[:20], encoding='utf-8', newline='\n')
+        self.reviewer(finding('High', 'src/b.py', 9, 'it breaks', 'repair it'))
+        self.collect()
+        self.assertEqual([row['severity'] for row in files.load_lines(path)], ['High', 'High'])
+
+    def test_a_findings_file_that_cannot_be_read_stops_the_run_and_is_not_overwritten(self):
+        path = self.home / 'raised-findings.jsonl'
+        files.write_lines(path, [files.dump(self.neutral(self.raised_row('a')))])
+        before = path.read_bytes()
+        self.reviewer(finding('High', 'src/b.py', 9, 'it breaks', 'repair it'))
+        os.chmod(path, 0o200)   # write-only: the write probe of the command passes
+        try:
+            if os.access(path, os.R_OK):
+                self.skipTest('this system lets a write-only file be read')
+            result = self.collect_with()
+        finally:
+            os.chmod(path, 0o644)
+        assert_cli_error(self, result, 'raised-findings.jsonl')
+        self.assertEqual(path.read_bytes(), before)
 
     def test_a_host_without_a_transcript_importer_still_splits_the_old_rows(self):
         self.write_old(self.raised_row('a'))
@@ -936,6 +966,13 @@ class RaisedCollectTest(Base):
                          {'lens': 'docs', 'severity': 'Low', 'round': 2, 'at': 'src/a.py:3',
                           'problem': 'problem of a', 'fix': 'fix of a'})
 
+    def test_a_cause_batch_holds_a_row_that_is_not_split_yet_and_still_holds_its_own_text(self):
+        self.batch_ready()
+        self.write_old(self.raised_row('a'))
+        code, out, err = self.batch('cause')
+        self.assertEqual((code, out.strip(), err), (0, '1', ''))
+        self.assertEqual([row['problem'] for row in self.cause_rows(self.root / 'batch.txt')], ['problem of a'])
+
     def test_a_cause_batch_holds_100_rows_and_a_limit_caps_it(self):
         self.batch_ready()
         ids = [f'r{number:03d}' for number in range(101)]
@@ -1548,6 +1585,15 @@ class RaisedCollectTest(Base):
                 self.assertIn(line.format(0), self.report().splitlines())
                 (self.home / name).unlink()
 
+    def test_the_report_prints_every_count_when_the_text_file_cannot_be_read(self):
+        self.batch_ready()
+        self.write_profile('finding_text: off')
+        self.store_rows(self.raised_row('a'))
+        (self.home / 'raised-text.jsonl').write_bytes(b'\xff\n')
+        lines = self.report().splitlines()
+        self.assertIn('rows: 1', lines)
+        self.assertRegex(lines[-1], r'^text stored: unknown, it could not be read: .*raised-text\.jsonl')
+
     def test_the_report_prints_per_cause_and_origin_the_tickets_with_median_rounds_highs_minutes_tokens_and_dollars(self):
         self.in_project()
         units = {'u': ('su', 900, 0.9), 'v': ('sv', 500, 0.5), 'w': ('sw', 9000, 9.0)}
@@ -1793,6 +1839,16 @@ class RaisedCollectTest(Base):
                 self.assertFalse((self.home / name).exists())
                 self.assertEqual(self.rows(), [self.neutral(row)])
 
+    def test_forget_text_write_removes_a_findings_line_that_is_no_json_object_and_keeps_the_rows(self):
+        self.write_profile('finding_text: off')
+        row = self.raised_row('a')
+        self.write_old(self.neutral(row))
+        with (self.home / 'raised-findings.jsonl').open('a', encoding='utf-8', newline='\n') as handle:
+            handle.write(files.dump(row)[:-1])
+        self.assertEqual(self.forget('--write'), (0, 'forget-text: removed 0 texts\n', ''))
+        self.assertEqual(self.rows(), [self.neutral(row)])
+        self.assert_no_text_in_home('problem of', 'fix of', 'src/a.py')
+
     def test_forget_text_write_removes_all_text_keeps_rows_and_labels_and_a_second_run_finds_none(self):
         self.write_profile('')
         a, b, c = self.store_text_to_forget()
@@ -1836,6 +1892,21 @@ class RaisedCollectTest(Base):
                 assert_cli_error(self, result, 'finding_text')
                 self.assertRegex(result[2], r'\boff\b')
                 self.assertEqual(self.home_files(), before)
+
+    def test_a_key_turned_on_while_forget_text_waits_for_the_lock_removes_nothing(self):
+        self.write_profile('finding_text: off')
+        self.store_text_to_forget()
+        before = self.stored_files()
+        take_lock = files.file_lock
+
+        def turned_on_during_the_wait(path, wait, stale):
+            self.write_profile('finding_text: on')
+            return take_lock(path, wait, stale)
+
+        with mock.patch.object(files, 'file_lock', turned_on_during_the_wait):
+            result = self.forget('--write')
+        assert_cli_error(self, result, 'finding_text')
+        self.assertEqual(self.stored_files(), before)
 
     def test_forget_text_runs_with_a_profile_that_cannot_be_read(self):
         self.unreadable_profile()

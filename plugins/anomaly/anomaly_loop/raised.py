@@ -193,9 +193,9 @@ def split_old_rows(out_path, text_path):
 
 def with_text(home, rows):
     """Those of the stored `rows` whose id the text file of home holds, each with the path, line, problem and fix of
-    that id."""
+    that id, and those not split yet (holds_text), which hold their own."""
     texts = {row.get('id'): row for row in files.load_lines(home / RAISED_TEXT_FILE)}
-    return [{**row, **texts[row.get('id')]} for row in rows if row.get('id') in texts]
+    return [{**row, **texts.get(row.get('id'), {})} for row in rows if row.get('id') in texts or holds_text(row)]
 
 
 def clock(value, fmt=None):
@@ -362,6 +362,7 @@ def collect_rows(transcripts, known, units, same):
         unit, ticket_number = map_unit(transcript, units.get(transcript['session_id'], ()))
         for round_number, report in enumerate(transcript['reports'], start=1):
             for place, line in enumerate(report.splitlines()):
+                line = line.encode('utf-8', 'replace').decode('utf-8')   # a lone surrogate cannot be hashed or written
                 match = FINDING.match(line)
                 if not match:
                     unparsed += bool(LOOKS_LIKE_FINDING.match(line))
@@ -456,7 +457,7 @@ def collect_locked(args, environ, home, host_obj, state_files, keep_text):
         transcripts = []
     else:
         raise paths.PathError(f'transcript folder not found: {root}')
-    stored = files.load_lines(out_path)
+    stored = [row for _, row in read_label_rows(out_path) if row]   # raises, so an unreadable file is never rewritten
     units = {}
     try:
         for unit_row in files.load_lines(home / WORK_UNITS_FILE):
@@ -469,10 +470,8 @@ def collect_locked(args, environ, home, host_obj, state_files, keep_text):
     set_outcomes(rows, folders)
     if keep_text:
         add_texts(text_path, texts)   # before the neutral rows, so a run that stops between the two loses no text
-    if set_outcomes(stored, folders, only_unknown=True):
+    if set_outcomes(stored, folders, only_unknown=True) or rows:   # one whole write: a torn last line takes no row
         files.write_lines(out_path, [files.dump(row) for row in stored + rows])
-    elif rows:
-        files.append_lines(out_path, rows)
     if transcripts:
         stamps.update({transcript['transcript']: transcript['stamp'] for transcript in transcripts})
         files.write_lines(state_path, [files.dump({'transcripts': stamps})])
@@ -573,8 +572,8 @@ def move_pending(labels_path, folders, ids):
 
 
 def read_label_rows(path):
-    """`(raw line, row)` for each line of a label file or of the text file, the row None when the line is no JSON
-    object; [] when the file is missing. A file that cannot be read raises OSError or RecordError."""
+    """`(raw line, row)` for each line of a label file, the text file or the findings file, the row None when the line
+    is no JSON object; [] when the file is missing. A file that cannot be read raises OSError or RecordError."""
     try:
         text = files.read_input(path, keep_bom=True)
     except FileNotFoundError:
@@ -954,34 +953,43 @@ def text_paths(home):
 
 
 def stored_text(home):
-    """`(rows, unsplit, ids, stored)`: the rows of the findings file, the ids of those not split yet (holds_text), the
-    ids of the findings with a text in them or in the text file, and whether home holds any text: such a row or one of
-    text_paths."""
-    rows = [row for _, row in read_label_rows(home / RAISED_FINDINGS_FILE) if row]
+    """`(rows, rewrite, ids, stored)`: the rows of the findings file; whether that file can hold text itself, so it has
+    a row not split yet (holds_text) or a non-blank line that is no JSON object; the ids of the findings with a text in
+    such a row or in the text file; and whether home holds any text: `rewrite` or one of text_paths."""
+    lines = read_label_rows(home / RAISED_FINDINGS_FILE)
+    rows = [row for _, row in lines if row]
     unsplit = {row.get('id') for row in rows if holds_text(row)}
+    rewrite = bool(unsplit) or any(row is None and raw.strip() for raw, row in lines)
     ids = unsplit | {row.get('id') for _, row in read_label_rows(home / RAISED_TEXT_FILE) if row}
-    return rows, unsplit, ids, bool(unsplit) or any(os.path.lexists(path) for path in text_paths(home))
+    return rows, rewrite, ids, rewrite or any(os.path.lexists(path) for path in text_paths(home))
+
+
+def refuse_while_text_on(home):
+    """Refuse `raised forget-text` while the profile of home has `finding_text: on`."""
+    if profile.finding_text(profile.load_profile(home)):
+        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
+                                'off first; nothing was written')
 
 
 def run_forget_text(args, environ):
     """Print how many findings have their text in home (in the text file, or still in a row not split yet) and how
     many of those have no cause from the reviewer or a label. With `--write`, under `raised.lock`, turn each such row
-    into its neutral row and remove the text file and the temporary files a stopped write leaves."""
+    into its neutral row, drop each line of the findings file that is no JSON object and remove the text file and the
+    temporary files a stopped write leaves."""
     home = paths.resolve_home(args.home, environ)
-    if profile.finding_text(profile.load_profile(home)):
-        raise files.RecordError('raised forget-text: finding_text is on, so new text would be saved again; set it to '
-                                'off first; nothing was written')
+    refuse_while_text_on(home)
     out_path, text_files = home / RAISED_FINDINGS_FILE, text_paths(home)
     with contextlib.ExitStack() as stack:
         if args.write:
             lock_path = home / RAISED_LOCK_FILE
             denied.require_writable([out_path, *text_files, lock_path])
             hold(stack, lock_path, 'raised forget-text')
-        rows, unsplit, ids, stored = stored_text(home)
+            refuse_while_text_on(home)   # again after the lock wait, so a key turned on meanwhile removes nothing
+        rows, rewrite, ids, stored = stored_text(home)
         if not stored:
             print('forget-text: no text stored')
         elif args.write:
-            if unsplit:   # never through the text file, which would hold the text once more
+            if rewrite:   # never through the text file, which would hold the text once more
                 write_neutral(out_path, rows)
             for path in text_files:
                 path.unlink(missing_ok=True)
@@ -1069,10 +1077,13 @@ def count_lines(name, counts):
 
 def reminder_lines(home):
     """The line that names `raised forget-text`, with the count it would give (stored_text), while home holds text and
-    finding_text is not on; else no line."""
+    finding_text is not on; else no line. A file of the stored text that cannot be read gives a line that says so."""
     if profile.finding_text(profile.load_profile(home)):
         return []
-    _, _, ids, stored = stored_text(home)
+    try:
+        _, _, ids, stored = stored_text(home)
+    except (OSError, files.RecordError) as error:   # only this line is lost, the report keeps its counts
+        return [f'text stored: unknown, it could not be read: {error}']
     return [f'text stored: {len(ids)} findings; remove it with: anomaly raised forget-text --write'] if stored else []
 
 

@@ -97,7 +97,8 @@ def register(commands, common):
     report = actions.add_parser('report', parents=[common],
                                 help='print counts of the stored findings, their labels, their tickets and the '
                                      'subagent seconds; a hand label beats the reviewer\'s cause, which beats a label '
-                                     'agent label')
+                                     'agent label; while finding_text is not on, also how many findings still have '
+                                     'stored text')
     report.set_defaults(handler=run_report)
     forget = actions.add_parser('forget-text', parents=[common],
                                 help='count the stored finding texts (path, line, problem and fix), and with --write '
@@ -1060,11 +1061,20 @@ def count_lines(name, counts):
     return [f'{name} {value}: {count}' for value, count in sorted(counts.items(), key=lambda item: (-item[1], str(item[0])))]
 
 
+def reminder_lines(home):
+    """The line that names `raised forget-text`, with the count it would give (stored_text), while home holds text and
+    finding_text is not on; else no line."""
+    if profile.finding_text(profile.load_profile(home)):
+        return []
+    _, _, ids, stored = stored_text(home)
+    return [f'text stored: {len(ids)} findings; remove it with: anomaly raised forget-text --write'] if stored else []
+
+
 def run_report(args, environ):
     home = paths.resolve_home(args.home, environ)
     rows = files.load_lines(home / RAISED_FINDINGS_FILE)
     if not rows:
-        print('raised report: no rows')
+        print('\n'.join(['raised report: no rows', *reminder_lines(home)]))
         return 0
     labels = report_labels(home, rows)
     ids = {row.get('id') for row in rows}
@@ -1090,6 +1100,7 @@ def run_report(args, environ):
     if unchecked(both, agree):
         lines.append('origin: labels unchecked')
     lines += ticket_lines(home, rows, folders, by_kind, measured_rows, found_files)
+    lines += reminder_lines(home)
     print('\n'.join(lines))
     return 0
 

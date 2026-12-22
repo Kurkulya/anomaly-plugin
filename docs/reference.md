@@ -1797,7 +1797,7 @@ anomaly frontier <work unit folder>
   `<ticket>: <status>, waits for a person` for `ready-for-human`, `needs-info` and `wontfix`, and
   `<ticket>: status <x> is not ready-for-agent` for any other status (a typo, no `Status:` line). It is
   neither startable nor blocked. A unit whose open tickets all wait prints those lines and exits 0
-  with nothing startable. `conduct next`'s wave counts treat such a ticket as open, unless `--stopped`
+  with nothing startable. The stop report of `conduct next` counts such a ticket as open, unless `--stopped`
   names it.
 - With no startable ticket, `frontier` prints each in-progress ticket and each blocked ticket with
   its unfinished blockers (`<ticket>: blocked by <NN> (<status>)`). It exits 1 only when nothing is
@@ -1815,9 +1815,9 @@ anomaly frontier <work unit folder>
   reads them (`- AC-n:` or `- AC-n [<proof kind>]:`), and the uncovered ACs are found by the same
   function as in `check slice`. A unit with no `stories.md` gets one `warning:` line, not an error.
 
-## Wave report
+## Stop report
 
-`conduct.wave_lines` builds the **wave report**: where a work unit stands,
+`conduct.wave_lines` builds the **stop report**: where a work unit stands,
 in six lines, reading the unit's tickets like `frontier`, the conflict lines from `log.md` and the
 cost from `worklog.cost_line` (`worklog.read_report`), writing nothing. Conduct step 13 prints those
 lines from the `report` field of `conduct next` at each stop, and on `report_error` runs
@@ -1911,7 +1911,7 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
 - `schema` is `2` and a reader checks it first. A change only adds fields after the existing ones, with
   `clear_rule` always last. A rename or a removal of a field raises `schema`. A test pins the keys of
   each action, as it does for `progress`.
-- `report` is a key of every action's object, before `clear_rule`: the six lines of the wave report
+- `report` is a key of every action's object, before `clear_rule`: the six lines of the stop report
   (done, failed, open, next, cost, conflict fixes) as a list of strings, built by `conduct.wave_lines`. When the worklog has no line for the unit,
   the step is still printed, with `"report": null` and `"report_error": "no lines for work unit"`
   (`conduct.NO_LINES_ERROR`) after it; a report that cannot be read (a home file or `log.md` that is not UTF-8) gives `"report": null` and
@@ -2123,7 +2123,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   or `metrics.jsonl` is not UTF-8.
 - `wave`: always 0, since conduct starts tickets without waves. The key stays so that an older reader
   still works.
-- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `progress` does not know
+- `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Stop report). `progress` does not know
   `--running`, so `failed` is each ticket that is `in-progress` with no `Result:` line, also one that
   runs now. A ticket that is left out of `tickets` is in no count.
 - `next`: the startable tickets as a list of `NN-slug`, in ticket order, from the same function.
@@ -2135,7 +2135,7 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   lines of `mr.md`. Each is null when its line is absent or has no value. `mr` itself is null when
   `mr.md` cannot be read; a unit with no `mr.md` gives the object with three nulls.
 - `cost`: `{"weighted_tokens", "merged", "build_minutes"}` of `worklog.read_report`, the numbers
-  behind the wave report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
+  behind the stop report's `cost:` line: the weighted tokens of the measured sessions of the unit (a float, such
   as `3000.0`), the number of merged tickets, and the minutes of all its `build` lines (a line
   without both times adds 0). Null when the unit has no work-unit line, or when `work-units.jsonl`
   or `metrics.jsonl` is not UTF-8.
@@ -3449,7 +3449,7 @@ Every pipeline skill run (`build`, `review`, the later stages) leaves one line, 
   `metrics.jsonl` by session id, treating ad-hoc units (no ticket number) as 1 merged ticket per
   `build` line, summing list-price dollars over priced sessions (`worklog.is_priced`, where
   `cost_usd.total` is present and `unpriced_calls_by_model` is empty), and subtracting gaps over
-  `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Wave report and
+  `ELAPSED_GAP_MINUTES` (`anomaly_loop/constants.py`) with no `build` line open (see Stop report and
   Progress; there is no separate CLI report action).
 
 ### log
@@ -3620,7 +3620,7 @@ its name.
 - `log add`: write a work unit's log.md
 - `frontier`: list the tickets of a work unit that can start now (exit 1 when none can)
 - `conduct next`: the helpers of the conduct skill
-- `progress`: print a work unit's stage, wave, tickets, MR gate and cost as one JSON object (writes nothing)
+- `progress`: print a work unit's stage, tickets, MR gate and cost as one JSON object (writes nothing)
 - `mr body|put|ready|show|reviewed|verified|finish|cleanup`: the helpers of the ship skill
 - `held add|close`: the held findings of a work unit (held.md)
 - `finding add|list`: the fixed findings of a work unit (findings.md)

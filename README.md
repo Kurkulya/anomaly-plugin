@@ -55,7 +55,7 @@ interview → (explore) → specify → slice → conduct → ship
 | `/anomaly:explore` | Only when the answer is found by trying: a throwaway branch until you say "settled". |
 | `/anomaly:specify` | Writes the stories and their acceptance criteria. |
 | `/anomaly:slice` | Cuts the stories into tickets, each with what it covers and what blocks it. |
-| `anomaly:conduct` | Builds all tickets in waves on one branch, then takes it to a ready pull request. |
+| `anomaly:conduct` | Builds all tickets on one branch, starting each once its blockers are done, up to the ticket limit, then takes it to a ready pull request. |
 | `anomaly:build` | Builds one ticket: a failing test, the code, a review and a verified merge. |
 | `anomaly:ship` | Opens the pull request as a draft and takes it to ready. |
 | `anomaly:review` | Sends a diff or a plan to the reviewer agents (code, feature, security). |

@@ -59,7 +59,7 @@ READ_ERRORS = (RecordError, OSError)   # a file that cannot be read, or is not U
 
 def register(commands, common):
     command = commands.add_parser('progress', parents=[common],
-                                  help="print a work unit's stage, wave, tickets, MR gate and cost as one JSON "
+                                  help="print a work unit's stage, tickets, MR gate and cost as one JSON "
                                        'object (writes nothing)')
     command.add_argument('--json', action='store_true', required=True, help='print JSON (the only form)')
     command.add_argument('--unit', help='the work-unit name: the folder under .anomaly/ (default: the unit is picked '

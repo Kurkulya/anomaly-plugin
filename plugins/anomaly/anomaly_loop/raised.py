@@ -193,9 +193,9 @@ def split_old_rows(out_path, text_path):
 
 def with_text(home, rows):
     """Those of the stored `rows` whose id the text file of home holds, each with the path, line, problem and fix of
-    that id."""
+    that id, and those not split yet (holds_text), which hold their own."""
     texts = {row.get('id'): row for row in files.load_lines(home / RAISED_TEXT_FILE)}
-    return [{**row, **texts[row.get('id')]} for row in rows if row.get('id') in texts]
+    return [{**row, **texts.get(row.get('id'), {})} for row in rows if row.get('id') in texts or holds_text(row)]
 
 
 def clock(value, fmt=None):

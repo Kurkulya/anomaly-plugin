@@ -966,6 +966,13 @@ class RaisedCollectTest(Base):
                          {'lens': 'docs', 'severity': 'Low', 'round': 2, 'at': 'src/a.py:3',
                           'problem': 'problem of a', 'fix': 'fix of a'})
 
+    def test_a_cause_batch_holds_a_row_that_is_not_split_yet_and_still_holds_its_own_text(self):
+        self.batch_ready()
+        self.write_old(self.raised_row('a'))
+        code, out, err = self.batch('cause')
+        self.assertEqual((code, out.strip(), err), (0, '1', ''))
+        self.assertEqual([row['problem'] for row in self.cause_rows(self.root / 'batch.txt')], ['problem of a'])
+
     def test_a_cause_batch_holds_100_rows_and_a_limit_caps_it(self):
         self.batch_ready()
         ids = [f'r{number:03d}' for number in range(101)]

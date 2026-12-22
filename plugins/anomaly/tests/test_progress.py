@@ -221,24 +221,15 @@ class ProgressTest(ProgressCase):
         self.unit(self.wave_tickets())
         self.assertIsNone(self.report()['stage'])
 
-    def test_wave_counts_the_conduct_log_lines_that_start_with_wave(self):
-        """AC-10: two `conduct` lines start with `wave `; a `conduct` line that starts with `waves`, a `conduct` line
-        that only mentions a wave, and a `build` line that starts with `wave ` are not counted."""
+    def test_wave_is_0_though_log_md_holds_conduct_wave_lines(self):
+        """The lines an older run wrote are not counted, and the schema stays 1."""
         self.write_files()
         self.unit(self.wave_tickets())
         write_text(self.folder / 'log.md',
                    '2026-10-01 09:00 conduct: wave 1: 03-charlie\n'
-                   '2026-10-01 10:00 build: wave 9 is not a conduct line\n'
-                   '2026-10-01 11:00 conduct: wave 2: 04-delta\n'
-                   '2026-10-01 12:00 conduct: waves are picked at run time\n'
-                   '2026-10-01 13:00 conduct: finished the last wave\n')
-        self.assertEqual(self.report()['wave'], 2)
-
-    def test_wave_is_0_when_there_is_no_log_md(self):
-        """AC-10."""
-        self.write_files()
-        self.unit(self.wave_tickets())
-        self.assertEqual(self.report()['wave'], 0)
+                   '2026-10-01 11:00 conduct: wave 2: 04-delta\n')
+        report = self.report()
+        self.assertEqual((report['schema'], report['wave']), (1, 0))
 
     def test_cost_holds_the_weighted_tokens_the_merged_tickets_and_the_build_minutes_of_the_unit(self):
         """AC-11: 3000 weighted tokens (alpha, bravo, charlie, echo; delta has no metrics row), 3 merged tickets, and
@@ -466,13 +457,14 @@ class EveryCaseTest(ProgressCase):
             self.assertTrue(any(name in warning for warning in report['warnings']), (name, report['warnings']))
 
     def assert_before_slice(self, report):
-        """AC-18: no tickets and zero counts, yet the stage, wave, MR gate and cost of the fixture files."""
+        """No tickets and zero counts, yet the stage, MR gate and cost of the fixture files; wave is 0 though the
+        `log.md` has a wave line."""
         self.assertEqual(report['unit'], self.UNIT)
         self.assertEqual(report['tickets'], [])
         self.assertEqual(report['counts'], {'done': 0, 'failed': 0, 'open': 0})
         self.assertEqual(report['next'], [])
         self.assertEqual(report['stage'], {'name': 'build', 'ended': '2026-10-01 17:03'})
-        self.assertEqual(report['wave'], 1)
+        self.assertEqual(report['wave'], 0)
         self.assertEqual(report['mr'], {'link': 'https://example.invalid/group/project/-/merge_requests/7',
                                         'reviewed': 'abc1234', 'verified': 'def5678'})
         self.assertEqual(report['cost'], {'weighted_tokens': 3000, 'merged': 3, 'build_minutes': 120})

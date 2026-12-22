@@ -51,13 +51,15 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 - Write `Size: ~<n> lines` on each ticket, with ` — <reason>` when it stays outside the band, a spike ticket included.
 - Set `Model:` to `implement_wide` when the ticket has `Restates:` or its `Touches:` names a seam another ticket owns in `seams.md` or in the seam row → ticket table of step 3; else `implement`.
 - `Out of scope:` names the sibling ticket that owns the next thing.
+- Each blocker carries its reason, as in `01 (calls parse_x)`. A valid reason is that the ticket needs another ticket's code, behaviour or measured result, or documents its finished work; editing the same file is not a reason.
+- A ticket that needs only a shared format of another ticket gets no blocker: both tickets copy the same `D-n` line with one exact example.
 - Each `T-n` term line and each ADR draft (`.anomaly/<work unit>/adr/…`, written by `specify`) lands in the first ticket that needs it. Name an ADR draft in its `Touches:`, not a `T-n` line (the glossary file is left to the finish docs pass). `Touches:` names `README.md` or the glossary file only when a `docs` AC makes it the deliverable; `check slice` warns on one with no `docs` AC.
 - Never write the lines formats.md lists as written later (`Result:` and the rest).
 - A ticket over 5 KB (not counting copied lines) is a warning: suggest a split.
 
 ## The checks and the gate
 
-1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:` lines, the `wave N:` lines, and the `critical path:` line into the handoff.
+1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:`, `at the start:`, `after`, `waits for`, `critical path:` lines in handoff.
 2. Run `anomaly:review` in mode `tickets` with the work unit folder.
 3. A Blocker stops the skill before it offers the next build step. List every other finding in the handoff. After a fix, ask `anomaly:review` for a delta round with the work unit folder, and say when this is the session's last review so `lens tally sum` runs.
 

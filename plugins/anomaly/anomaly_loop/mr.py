@@ -718,8 +718,8 @@ def run_cleanup(args, environ):
 
 
 def open_wave_proofs(folder):
-    """The names of the unit's tickets that hold an open `Proof: look wave <n>` line (`ticket proof --wave`): the full
-    value is read, since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
+    """The names of the unit's tickets that hold an old open `Proof: look wave <n>` line: the full value is read,
+    since `Ticket.proof_kinds` keeps only the kind word and a report path reads as `look` too."""
     return [path.stem for path in frontier.ticket_paths(folder / check.TICKETS_DIR)
             if any(map(ticket.is_wave_proof, ticket.values_of(ticket.split_lines(ticket.read_text(path)), 'Proof')))]
 
@@ -731,7 +731,7 @@ def write_gate(args, label):
                           f'own line: run `ticket {label.lower()} <ticket> <sha>`')
     if label == VERIFIED_LABEL and (waiting := open_wave_proofs(Path(args.target))):
         raise RecordError(f'mr verified: an open `Proof: {ticket.LOOK} {ticket.PROOF_WAVE} <n>` line in '
-                          f'{", ".join(waiting)}; the wave ui_check report path replaces it first '
+                          f'{", ".join(waiting)}; run that ticket’s UI check and record its report path first '
                           f'(`ticket proof <ticket> {ticket.LOOK} <report path>`)')
     sha = gitrepo.require_commit(gitrepo.repo_for(args.repo), args.ref)
     state = read_state(found.state)

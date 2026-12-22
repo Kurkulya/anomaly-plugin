@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import frontmatter
 from .constants import (BUILD_SKILLS, CI_ADAPTERS, DEFAULT_HOST_KEY, DEFAULT_TICKET_KEY, GLOSSARY_FILE_CORE,
-                        MR_ADAPTERS, MR_LINES_DEFAULT, PORTS, PROFILE_FILE)
+                        MR_ADAPTERS, MR_LINES_DEFAULT, PARALLEL_TICKETS_DEFAULT, PORTS, PROFILE_FILE)
 from .files import RecordError, read_input
 from .paths import DEFAULT_HOST
 
@@ -21,7 +21,7 @@ PROFILE_KEYS = ('tracker', 'glossary_file', 'ticket_key', 'branch_pattern', 'com
 OPTIONAL_KEYS = ('build_skills', 'plugin_repo', 'default_host', 'test_writers', 'conventions', 'reviewers',
                  'gather', 'ci', 'feedback', 'models', 'models.claude', 'models.antigravity', 'models.codex',
                  'models.cursor', 'models.generic', 'user_stops', 'key_line', 'adr_folder', 'mr_lines',
-                 'prompt_excerpts', 'session_names', 'finding_text', 'reference_source')
+                 'parallel_tickets', 'prompt_excerpts', 'session_names', 'finding_text', 'reference_source')
 KNOWN_KEYS = PROFILE_KEYS + OPTIONAL_KEYS
 PLACEHOLDER_LINE = re.compile(r'(?:[^:<>]+:\s*)?<[^<>]*>')
 
@@ -350,6 +350,11 @@ KEY_CARDS = {
         'the size budget of one MR, in changed lines',
         'A bigger MR is marked "over budget", and the slice skill proposes a split.',
         'The slice and conduct skills.', str(MR_LINES_DEFAULT), values='a positive whole number'),
+    'parallel_tickets': KeyCard(
+        'the ticket limit of one work unit',
+        'The most tickets of one work unit that run at the same time.',
+        'The conduct next command, which starts no ticket above it, and the ports command, which prints it.',
+        str(PARALLEL_TICKETS_DEFAULT), values='a positive whole number'),
     'prompt_excerpts': KeyCard(
         'keep a short excerpt of each prompt',
         'With `on`, the measure command keeps a short, redacted excerpt of each typed prompt.',

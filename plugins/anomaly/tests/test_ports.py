@@ -15,7 +15,7 @@ LINE = re.compile(r'(\S+) (\S+) = (.*?) ?\[([^\[\]]*)\]')
 PORT_NAMES = {'implementer', 'test_writer', 'conventions', 'reviewers', 'gather', 'tracker', 'issue_source',
               'ci', 'mr', 'commit', 'branch', 'ui_check', 'feedback', 'key_line', 'adr_folder',
               'reference_source'}
-COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # byte_caps: autopilot-runner ticket 09, AC-29
+COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps', 'wide_tests')   # byte_caps: autopilot-runner ticket 09, AC-29
 IMPLEMENTER_DEFAULT = 'anomaly:implement agent with the build brief'   # the core default of the implementer port
 TEST_WRITER_DEFAULT = 'anomaly:test-writer agent with the test-writer brief, never the implementer'   # of the test_writer port
 LENSES = 'anomaly:code, anomaly:feature, anomaly:security'
@@ -27,11 +27,12 @@ EFFORT_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 OVERRIDING_ENV = ('CLAUDE_CODE_SUBAGENT_MODEL_FORCE', 'CLAUDE_CODE_EFFORT_LEVEL')
 ORCHESTRATE = 'orchestrate'   # the build runner's model role; where `ports` prints it is the implementation's choice
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'
-USER_STOPS = (('parallel_pick', 'auto'), ('context_stop', 'auto'), ('last_ticket', 'auto'),
+USER_STOPS = (('context_stop', 'auto'), ('last_ticket', 'auto'),
               ('observe_offer', 'auto'), ('amend_facts', 'auto'), ('high_cap', 'ask'),
               ('outward_confirm', 'ask'), ('finish_cap', 'ask'), ('open_items', 'ask'))   # (name, core default)
 USER_STOP_LINE = 'user_stop {name} = {value} [{source}]'   # the printed line of one user stop
 BUDGET_LINE = 'budget mr_lines = {value} [{source}]'   # the printed line of the MR size budget
+PARALLEL_LINE = 'budget parallel_tickets = {value} [{source}]'   # the printed line of the ticket limit
 TEMPLATE = Path(__file__).resolve().parent.parent / 'templates' / 'profile.md'
 
 
@@ -300,7 +301,7 @@ class ProfileKeysTest(unittest.TestCase):
         self.assertLessEqual(new, set(profile.OPTIONAL_KEYS))
         template = profile.parse_profile(TEMPLATE.read_text(encoding='utf-8'))
         self.assertLessEqual(new, set(template))
-        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY}   # not port keys; commented there
+        commented = {constants.USER_STOPS_KEY, constants.MR_LINES_KEY, constants.PARALLEL_TICKETS_KEY}   # not port keys; commented there
         self.assertLessEqual(commented, set(profile.OPTIONAL_KEYS))
         for key in commented:
             self.assertIn(key, TEMPLATE.read_text(encoding='utf-8'))   # commented or not
@@ -455,19 +456,19 @@ class UserStopsTest(PortsCase):
         return [line for line in out.splitlines() if line.startswith('user_stop ')]
 
     def expected(self, **chosen):
-        """The nine printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
+        """The eight printed lines in USER_STOPS order; `chosen` maps a name to (value, source), the rest are core defaults."""
         return [USER_STOP_LINE.format(name=name, value=chosen.get(name, (default, 'core default'))[0],
                                       source=chosen.get(name, (default, 'core default'))[1])
                 for name, default in USER_STOPS]
 
-    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_and_open_items_ask_and_the_other_five_auto_all_from_the_core_default(self):
+    def test_no_key_gives_high_cap_outward_confirm_and_finish_cap_and_open_items_ask_and_the_other_four_auto_all_from_the_core_default(self):
         self.assertEqual(self.printed(), self.expected())   # AC-15, AC-14, AC-17
         self.assertIn('user_stop finish_cap = ask [core default]', self.printed())   # AC-17
 
     def test_the_profile_key_sets_each_name_it_names_and_leaves_the_others_on_the_core_default(self):
-        self.write_profile('user_stops:', '  parallel_pick: ask', '  high_cap: auto', '  amend_facts: ask',
+        self.write_profile('user_stops:', '  context_stop: ask', '  high_cap: auto', '  amend_facts: ask',
                            '  finish_cap: auto')
-        self.assertEqual(self.printed(), self.expected(parallel_pick=('ask', 'profile'), high_cap=('auto', 'profile'),
+        self.assertEqual(self.printed(), self.expected(context_stop=('ask', 'profile'), high_cap=('auto', 'profile'),
                                                        amend_facts=('ask', 'profile'),
                                                        finish_cap=('auto', 'profile')))   # AC-14, AC-17
 
@@ -514,7 +515,7 @@ class UserStopsTest(PortsCase):
 
     def test_an_unknown_name_or_a_bad_value_is_one_error_line_listing_the_valid_names_and_values(self):
         for where in ('profile', 'override'):
-            for line in ('  bogus_stop: auto', '  parallel_pick: maybe'):
+            for line in ('  bogus_stop: auto', '  context_stop: maybe'):
                 with self.subTest(where=where, line=line):
                     (self.home / 'profile.md').unlink(missing_ok=True)   # only one file holds the bad line
                     (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
@@ -533,16 +534,68 @@ class UserStopsTest(PortsCase):
                     self.assertIn('ask', err)
                     self.assertIn(line.split(':')[0].strip(), err)   # the refused name is named
 
+    def test_a_parallel_pick_line_is_one_warning_naming_parallel_tickets_and_prints_no_user_stop(self):
+        """ADR-0109: the ticket limit replaces the stop, so an old line warns and `ports` goes on."""
+        def line(value):
+            return ('user_stops:', f'  parallel_pick: {value}')
+
+        in_profile, in_override = 'profile key', f'{self.home / "repos" / "demo.md"} key'
+        for label, profile_lines, override_lines, origin in (
+                ('profile', line('ask'), (), in_profile),
+                ('override', (), line('auto'), in_override),
+                ('both', line('auto'), line('ask'), in_override),
+                ('override none', (), line('none'), in_override),
+                ('override none over the profile', line('ask'), line('none'), in_override),
+                ('the override resets every stop', line('ask'), ('user_stops: none',), in_profile)):
+            with self.subTest(label):
+                (self.home / 'profile.md').unlink(missing_ok=True)
+                (self.home / 'repos' / 'demo.md').unlink(missing_ok=True)
+                if profile_lines:
+                    self.write_profile(*profile_lines)
+                if override_lines:
+                    self.write_override('demo', *override_lines)
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 0, err)
+                self.assertNotIn('user_stop parallel_pick', out)
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertIn('parallel_pick', err)
+                self.assertIn('parallel_tickets', err)
+                self.assertIn(origin, err)
+
 
 class BudgetTest(PortsCase):
     """AC-48, D-15, D-69: the `mr_lines` key of the profile sets the MR size budget; the line is BUDGET_LINE."""
     shared_repo = True
 
-    def printed(self):
+    def printed(self, name='mr_lines'):
         code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
         self.assertEqual(code, 0, err)
         parse(out)
-        return [line for line in out.splitlines() if line.startswith('budget ')]
+        return [line for line in out.splitlines() if line.startswith(f'budget {name} ')]
+
+    def test_the_ticket_limit_is_4_from_the_core_default_when_the_key_is_absent_or_empty(self):
+        for lines in ((), ('parallel_tickets:',)):
+            with self.subTest(lines=lines):
+                self.write_profile(*lines)
+                self.assertEqual(self.printed('parallel_tickets'),
+                                 [PARALLEL_LINE.format(value='4', source='core default')])
+
+    def test_a_profile_value_of_the_ticket_limit_is_printed_with_the_source_profile(self):
+        for value in ('1', '6'):
+            with self.subTest(value=value):
+                self.write_profile(f'parallel_tickets: {value}')
+                self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value=value, source='profile')])
+
+    def test_a_ticket_limit_that_is_not_a_whole_number_of_1_or_more_is_one_error_line_naming_key_and_value(self):
+        for value in ('0', '-5', 'abc', '1.5'):
+            with self.subTest(value=value):
+                self.write_profile(f'parallel_tickets: {value}')
+                code, out, err = run_cli('ports', '--home', str(self.home), '--repo', str(self.repo.root))
+                self.assertEqual(code, 2)
+                self.assertEqual(out, '')
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith('anomaly: profile key parallel_tickets'), err)
+                self.assertIn(repr(value), err)
 
     def test_no_key_prints_1500_from_the_core_default(self):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
@@ -554,10 +607,12 @@ class BudgetTest(PortsCase):
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
 
     def test_only_the_profile_sets_it_an_override_file_value_changes_nothing(self):
-        self.write_override('demo', 'mr_lines: 2000')
+        self.write_override('demo', 'mr_lines: 2000', 'parallel_tickets: 9')
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='1500', source='core default')])
-        self.write_profile('mr_lines: 900')
+        self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value='4', source='core default')])
+        self.write_profile('mr_lines: 900', 'parallel_tickets: 6')
         self.assertEqual(self.printed(), [BUDGET_LINE.format(value='900', source='profile')])
+        self.assertEqual(self.printed('parallel_tickets'), [PARALLEL_LINE.format(value='6', source='profile')])
 
     def test_a_value_that_is_not_a_positive_whole_number_is_one_error_line_naming_the_profile_key(self):
         for value in ('0', '-5', 'abc', '1.5'):
@@ -666,6 +721,20 @@ class RepoLayerTest(PortsCase):
         self.assertEqual(found['codegen'], ('tool gen --all', 'AGENTS.md'))
         self.assertEqual(found['hook_path'], ('.githooks', 'AGENTS.md'))
         self.assertEqual(found['install'], ('npm install --ignore-scripts', 'guessed from package.json'))
+
+    def test_wide_tests_is_read_from_an_instruction_file_line_and_from_the_override_file(self):
+        self.write_override('demo', 'wide_tests: override-wide')
+        self.assertEqual(self.commands()['wide_tests'], ('override-wide', 'override'))
+        for name in ('CLAUDE.md', 'AGENTS.md'):
+            with self.subTest(file=name):
+                self.repo.write(name, '- wide_tests: `run-wide`\n')
+                self.assertEqual(self.commands()['wide_tests'], ('run-wide', name))
+                (self.repo.root / name).unlink()
+
+    def test_wide_tests_is_never_guessed_from_a_package_json_script_or_a_make_target(self):
+        self.repo.write('package.json', json.dumps({'scripts': {'wide_tests': 'y', 'test:wide': 'z'}}))
+        self.repo.write('Makefile', 'wide_tests:\n\t./wide.sh\n')
+        self.assertEqual(self.commands()['wide_tests'], ('', 'unresolved'))
 
     def test_every_hook_path_label_spelling_is_read(self):
         for label in ('hook path', 'Hook_path', 'hook-path', 'hooks path', 'HOOKS_PATH'):

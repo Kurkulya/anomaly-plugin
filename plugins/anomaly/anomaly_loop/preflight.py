@@ -8,7 +8,7 @@
 
 Each probe file is removed (one `probe left behind: <kind> <file name> — delete it` line when that fails); a `.git/worktrees` folder the probe had to make is removed too. The tools are `git`,
 `python3` and the first word of the `mr` and `ci` port values (a port on its core default names no tool). The resolved
-`verify`, `e2e`, `install` and `codegen` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
+`verify`, `e2e`, `install`, `codegen` and `wide_tests` lines are each compared whole as text (a compound line is not split) with the deny rules of `scans.settings_files`
 (the console cache included); a source that is missing or not a JSON object is `not checked`. The repo's
 own commands are never run. In no git repository the project probe uses the folder itself (`--repo`, else the
 current one), and the worktrees probe and the repo-command deny check print `not checked: worktrees` and
@@ -26,7 +26,7 @@ DASH = '—'
 VERSION_TIMEOUT = 10   # seconds a `--version` run may take before the tool is called denied
 FIXED_TOOLS = ('git', 'python3')
 TOOL_PORTS = ('mr', 'ci')
-DENY_COMMANDS = ('verify', 'e2e', 'install', 'codegen')
+DENY_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'wide_tests')
 
 
 def register(commands, common):

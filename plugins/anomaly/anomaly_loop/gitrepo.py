@@ -280,6 +280,36 @@ def commit_count(repo, path, since, until):
     return sum(1 for day in commit_dates(repo, path) if since <= day <= until)
 
 
+def is_ancestor(repo, commit, of):
+    """True when `commit` is the commit `of` or an ancestor of it."""
+    return run(repo, 'merge-base', '--is-ancestor', commit, of, ok_codes=(0, 1)).returncode == 0
+
+
+class LineCommit(NamedTuple):
+    """A commit of a first-parent line: its id, the id of its tree and the ids of its parents."""
+    sha: str
+    tree: str
+    parents: tuple
+
+
+def first_parent_line(repo, after, head):
+    """The commits on the first-parent line that leads from the commit `after` (not listed) to `head`, oldest
+    first, or None when `after` is not on the first-parent line of `head` or is `head` itself."""
+    done = run(repo, 'rev-list', '--first-parent', '--no-commit-header', '--format=%H %T %P', head, f'^{after}')
+    commits = [LineCommit(sha, tree, tuple(parents))
+               for sha, tree, *parents in (line.split() for line in reversed(done.stdout.splitlines()))]
+    return commits if commits and commits[0].parents[:1] == (after,) else None
+
+
+def merged_tree(repo, first, second):
+    """The id of the tree git gets when it merges the commit `second` into the commit `first`, or None when that
+    merge has a conflict. The index and the working folder are not touched; git may add the objects of the result
+    to its object store. A merge git cannot do at all (for example a missing object) is a GitError, and so is every
+    call on a git older than 2.38, which has no `merge-tree --write-tree`."""
+    done = run(repo, 'merge-tree', '--write-tree', first, second, ok_codes=(0, 1))
+    return done.stdout.split('\n', 1)[0] if done.returncode == 0 else None
+
+
 class NotAncestor(Exception):
     """commits_since of a commit that HEAD does not hold, so there is no count of commits since it."""
 
@@ -291,7 +321,7 @@ def commits_since(repo, sha, paths):
     commit = resolve_commit(repo, sha)
     if commit is None:
         return None
-    if run(repo, 'merge-base', '--is-ancestor', commit, 'HEAD', ok_codes=(0, 1)).returncode == 1:
+    if not is_ancestor(repo, commit, 'HEAD'):
         raise NotAncestor(commit)
     specs = relative_specs(repo, paths)
     return int(run(repo, 'rev-list', '--count', '--no-merges', f'{commit}..HEAD', '--', *specs).stdout.strip())

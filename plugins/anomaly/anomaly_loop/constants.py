@@ -280,7 +280,6 @@ OVERRIDING_ENV = (                   # (variable, the warning's consequence): th
 SPAWN_DEPTH_ENV = 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'   # `ports` warns when it is an integer below MIN_SPAWN_DEPTH
 MIN_SPAWN_DEPTH = 2                  # the build runner is a subagent that dispatches subagents of its own
 USER_STOPS = (                       # (name, core default), in the order `ports` prints them (ADR-0035)
-    ('parallel_pick', 'auto'),
     ('context_stop', 'auto'),
     ('last_ticket', 'auto'),
     ('observe_offer', 'auto'),
@@ -293,7 +292,9 @@ USER_STOPS = (                       # (name, core default), in the order `ports
 USER_STOP_VALUES = ('auto', 'ask')
 MR_LINES_KEY = 'mr_lines'            # profile key only (not in OVERRIDE_KEYS): the MR size budget in changed lines
 MR_LINES_DEFAULT = 1500              # core default of MR_LINES_KEY
-REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps')   # hook_path: a folder, not a command
+PARALLEL_TICKETS_KEY = 'parallel_tickets'   # profile key only: the most tickets of one work unit that run at once
+PARALLEL_TICKETS_DEFAULT = 4         # core default of PARALLEL_TICKETS_KEY
+REPO_COMMANDS = ('verify', 'e2e', 'install', 'codegen', 'hook_path', 'byte_caps', 'wide_tests')   # hook_path: a folder, not a command
 INSTRUCTION_FILES = ('CLAUDE.md', 'AGENTS.md')   # a line `<label>: `<text>`` names a command explicitly
 EXPLICIT_SCRIPTS = ('verify', 'e2e', 'codegen')  # package.json scripts and Makefile targets named like the command
 GUESSED_SCRIPTS = (('verify', 'test'), ('e2e', 'test:e2e'), ('codegen', 'generate'))   # guessed, below the override

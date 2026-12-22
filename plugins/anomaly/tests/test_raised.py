@@ -1585,6 +1585,15 @@ class RaisedCollectTest(Base):
                 self.assertIn(line.format(0), self.report().splitlines())
                 (self.home / name).unlink()
 
+    def test_the_report_prints_every_count_when_the_text_file_cannot_be_read(self):
+        self.batch_ready()
+        self.write_profile('finding_text: off')
+        self.store_rows(self.raised_row('a'))
+        (self.home / 'raised-text.jsonl').write_bytes(b'\xff\n')
+        lines = self.report().splitlines()
+        self.assertIn('rows: 1', lines)
+        self.assertRegex(lines[-1], r'^text stored: unknown, it could not be read: .*raised-text\.jsonl')
+
     def test_the_report_prints_per_cause_and_origin_the_tickets_with_median_rounds_highs_minutes_tokens_and_dollars(self):
         self.in_project()
         units = {'u': ('su', 900, 0.9), 'v': ('sv', 500, 0.5), 'w': ('sw', 9000, 9.0)}

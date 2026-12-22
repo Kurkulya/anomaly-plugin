@@ -1077,10 +1077,13 @@ def count_lines(name, counts):
 
 def reminder_lines(home):
     """The line that names `raised forget-text`, with the count it would give (stored_text), while home holds text and
-    finding_text is not on; else no line."""
+    finding_text is not on; else no line. A file of the stored text that cannot be read gives a line that says so."""
     if profile.finding_text(profile.load_profile(home)):
         return []
-    _, _, ids, stored = stored_text(home)
+    try:
+        _, _, ids, stored = stored_text(home)
+    except (OSError, files.RecordError) as error:   # only this line is lost, the report keeps its counts
+        return [f'text stored: unknown, it could not be read: {error}']
     return [f'text stored: {len(ids)} findings; remove it with: anomaly raised forget-text --write'] if stored else []
 
 

@@ -1914,7 +1914,9 @@ anomaly conduct next <work unit folder> --json [--context <k>] [--running <NN,NN
 - `start` lists the tickets to start now, as `tickets`: one `{ticket, reason}` each, `ticket` being the
   `NN-slug` stem. The places are the ticket limit (see Ticket limit) minus the running tickets. The
   startable tickets (the `start` entries of `frontier.classify`) that `--running` does not name are taken
-  in ticket order while a place is free. One that shares a helper with a running or already chosen
+  while a place is free, the one with the longest chain of unfinished tickets behind it first
+  (`conduct.chain_lengths`: the length of the chain, not the number of tickets that wait), and on a tie the
+  lower number. One that shares a helper with a running or already chosen
   ticket is left out. One with no touched path is chosen only when nothing runs and nothing is chosen
   yet, and then nothing else is; while a running ticket has no touched path, nothing starts.
 - The `reason` of `wait` holds every cause that applies, joined with `; `: `no free place` (the running

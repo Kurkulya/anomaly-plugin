@@ -136,10 +136,22 @@ def shared_helpers(touched, other_touched, ledger):
             if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
 
 
+def chain_lengths(blockers):
+    """{number: the length of the longest chain of unfinished tickets behind it}; `blockers` maps the number of each
+    unfinished ticket to its blockers. The rounds are bounded by the number of tickets, so a blocker cycle ends."""
+    lengths = dict.fromkeys(blockers, 0)
+    for _ in blockers:
+        for number, waits_on in blockers.items():
+            for blocker in waits_on:
+                if blocker in lengths:
+                    lengths[blocker] = max(lengths[blocker], lengths[number] + 1)
+    return lengths
+
+
 def start_picks(startable, running, places, ledger):
     """(chosen, held): the startable tickets to start now beside the running ones, and why each held one cannot.
-    Both lists are [(stem, touched paths)] in ticket order; `places` is what the ticket limit leaves free. A ticket
-    is chosen, in that order, while a place is free and it shares no helper (shared_helpers) with a running or
+    Both lists are [(stem, touched paths)], `startable` in the order to take them and `running` in ticket order;
+    `places` is what the ticket limit leaves free. A ticket is chosen, in that order, while a place is free and it shares no helper (shared_helpers) with a running or
     chosen ticket. One with no touched path is chosen only when nothing runs or is chosen, and then nothing else is;
     while a running one has no touched path nothing is chosen. `held` names those causes, not the lack of a place."""
     held = [f'{stem} is running and lists no path in Touches:, so nothing starts beside it'
@@ -191,8 +203,8 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
     newest log.md line `fresh session` (D-67), then a ticket in progress that `running` does not name (`ask_user`),
     then what the frontier gives. `running` holds ticket numbers: each named ticket that is not done counts as
     running, whatever its status, and takes a place under the ticket limit; a number with no ticket file raises
-    RecordError before any step. The tickets that can start beside the running ones give `start` (start_picks);
-    with a running ticket and none to start the step is `wait`, its reason naming every cause. With none running,
+    RecordError before any step. The tickets that can start beside the running ones give `start` (start_picks), the
+    one with the longest chain behind it (chain_lengths) taken first and on a tie the lower number; with a running ticket and none to start the step is `wait`, its reason naming every cause. With none running,
     every ticket done is `done` when mr.md has a `Merged:` line equal to its `Ready:` line (`mr cleanup`, D-26) or
     its `Ready:` line names the tip of its branch (D-56), else `finish`, with `ready: stale` when the line names
     another commit or a missing branch; with the tickets left all waiting for a person, that line gives `done` too,
@@ -238,7 +250,10 @@ def step_object(folder, repo, home, context, running=(), host=None, environ=None
         stale = {} if ready is None else {READY_FIELD: STALE}
         if not entries:
             return {'schema': SCHEMA, 'action': FINISH, 'reason': settled, **stale}
-    startable = [(entry.path.stem, parsed[entry.path].touches) for entry in others if entry.kind == frontier.START]
+    behind = chain_lengths({numbers[entry.path]: parsed[entry.path].blockers for entry in entries})
+    startable = [(entry.path.stem, parsed[entry.path].touches)
+                 for entry in sorted(others, key=lambda entry: -behind[numbers[entry.path]])   # stable: a tie keeps
+                 if entry.kind == frontier.START]                                              # the lower number first
     places = int(resolution.parallel_tickets.value) - len(named)
     chosen, held = start_picks(startable, [(entry.path.stem, parsed[entry.path].touches) for entry in named],
                                places, ledger_owners(folder))

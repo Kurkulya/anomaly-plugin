@@ -59,7 +59,7 @@ Write each `tickets/NN-slug.md` with Write, from 01, in dependency order, in the
 
 ## The checks and the gate
 
-1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:` lines, the `wave N:` lines, and the `critical path:` line into the handoff.
+1. Run `check slice`. Exit 1 stops the skill before the review: fix each error line. Put `warning:`, `at the start:`, `after`, `waits for`, `critical path:` lines in handoff.
 2. Run `anomaly:review` in mode `tickets` with the work unit folder.
 3. A Blocker stops the skill before it offers the next build step. List every other finding in the handoff. After a fix, ask `anomaly:review` for a delta round with the work unit folder, and say when this is the session's last review so `lens tally sum` runs.
 

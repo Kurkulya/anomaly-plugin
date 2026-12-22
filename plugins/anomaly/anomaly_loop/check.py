@@ -12,8 +12,8 @@
               a missing line, a bad Status:, a bad Model:, a blocker with no reason, no file or in a
               cycle, a path:NN anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
               Touches: names README.md or the glossary file with no docs AC in its Covers:, or whose Size: line is missing, in another shape or outside 100-400 with no reason. Prints as
-              `stories` does (`slice check passed`); with no error the `wave N:` lines and a
-              `critical path:` line print after the warnings, before the passed line.
+              `stories` does (`slice check passed`); with no error the plan (`at the start:`, `after`,
+              `waits for` and `critical path:` lines) prints after the warnings, before the passed line.
   subagent-bash  the PreToolUse hook check (ADR-0022): reads the hook JSON on standard input and
               prints a deny when a subagent's Bash command writes a file through the shell; exit 0
               always, and no output for anything else (it fails open)
@@ -48,6 +48,7 @@ import json
 import re
 import shlex
 import sys
+from itertools import combinations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from . import files, gitrepo, log, paths, ports, profile, ticket
@@ -830,23 +831,11 @@ def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     return errors, warnings
 
 
-def wave_line(number, wave, tickets, ledger, conduct):
-    """The `wave N:` line (D-18) of one wave: the tickets conduct.wave_step marks `par` first, then the others
-    with the clash reason conduct gives."""
-    step = conduct.wave_step([(found, tickets[found].touches) for found in wave], ledger)
-    picked = step['tickets']
-    if step['mode'] == conduct.PARALLEL:
-        head = ' '.join(pick['ticket'] for pick in picked if pick['pick'] == conduct.PAR) + ' in parallel'
-        rest, joiner = [pick for pick in picked if pick['pick'] != conduct.PAR], '; then '
-    else:
-        head, rest, joiner = picked[0]['ticket'], picked[1:], ', then '
-    tail = ', '.join(f'{pick["ticket"]} ({pick["reason"]})' for pick in rest)
-    return f'wave {number}: {head}{joiner + tail if tail else ""}'
-
-
-def waves_view(folder):
-    """The lines of the planned waves and the critical path for a unit with no slice error: one `wave N:` line per
-    wave (a wave holds the tickets whose blockers are all in earlier waves, whatever their status), then a
+def plan_view(folder):
+    """The lines of the build plan for a unit with no slice error, tickets of any status: `at the start:` (no
+    blocker); one `after <blockers>:` line per set of blockers, fewer blockers first, then the lower numbers; one
+    `waits for` line per pair that shares a seam helper (conduct.shared_helpers) with no direct or indirect blocker
+    between the two, the one with the longer blocker chain waiting, on a tie the higher number; then a
     `critical path:` line (the longest `Blocked by:` chain, a tie going to the lower numbers)."""
     from . import conduct   # inside the function: conduct imports frontier, which imports this module
     folder = unit_folder(folder)
@@ -858,15 +847,28 @@ def waves_view(folder):
     if not tickets:
         return []
     ledger = conduct.ledger_owners(folder)
-    lines, placed, pending, chains = [], set(), sorted(tickets), {}
+    pending, chains, before, groups = sorted(tickets), {}, {}, {}
     while pending:
-        wave = [number for number in pending if all(blocker in placed for blocker in tickets[number].blockers)]
-        lines.append(wave_line(len(lines) + 1, wave, tickets, ledger, conduct))
-        for number in wave:
-            behind = [chains[blocker] for blocker in tickets[number].blockers]
+        ready = [number for number in pending if all(blocker in chains for blocker in tickets[number].blockers)]
+        for number in ready:
+            blockers = tuple(sorted(set(tickets[number].blockers)))
+            behind = [chains[blocker] for blocker in blockers]
             chains[number] = min(behind, key=lambda chain: (-len(chain), chain), default=[]) + [number]
-        placed.update(wave)
-        pending = [number for number in pending if number not in placed]
+            before[number] = set(blockers).union(*(before[blocker] for blocker in blockers))
+            groups.setdefault(blockers, []).append(number)
+        pending = [number for number in pending if number not in chains]
+    lines = []
+    for blockers in sorted(groups, key=lambda found: (len(found), found)):
+        names = f'{", ".join(blockers[:-1])} and {blockers[-1]}' if len(blockers) > 1 else ''.join(blockers)
+        head = f'after {names}' if blockers else 'at the start'
+        lines.append(f'{head}: {", ".join(sorted(groups[blockers]))}')
+    for one, two in combinations(sorted(tickets), 2):
+        if one in before[two] or two in before[one]:
+            continue
+        shared = conduct.shared_helpers(tickets[one].touches, tickets[two].touches, ledger)
+        if shared:
+            first, waiter = sorted((one, two), key=lambda number: (len(chains[number]), number))
+            lines.append(f'{waiter} waits for {first} (same helper: {", ".join(shared)})')
     longest = min(chains.values(), key=lambda chain: (-len(chain), chain))
     lines.append(f'critical path: {" → ".join(longest)} ({len(longest)} of {len(tickets)} tickets)')
     return lines
@@ -948,10 +950,11 @@ def register(commands, common):
                      'Warnings: a ticket over 5 KB, copied lines not counted; a ticket whose Touches: names\n'
                      'README.md or the glossary file (the profile\'s glossary_file, CONTEXT.md when unset) and covers no docs AC; a ticket whose Size: line is missing, not ~<n> lines, or outside 100-400 with no reason.\n'
                      'Each is one line on stdout; exit 1 on any error, 0 otherwise; an error (a folder that is\n'
-                     'not there) is one anomaly: line and exit 2. With no error it then prints one wave N: line\n'
-                     'per wave (tickets whose blockers are all in earlier waves, parallel ones first, then the\n'
-                     'ones that clash, as conduct next marks them) and a critical path: line (the longest\n'
-                     'Blocked by: chain), before the passed line.'))
+                     'not there) is one anomaly: line and exit 2. With no error it then prints the plan: at the\n'
+                     'start: (no blocker), one after <blockers>: line per set of blockers, one <NN> waits for <NN>\n'
+                     '(same helper: <names>) line per pair that shares a seams.md helper with no direct or indirect\n'
+                     'blocker between them, and a critical path: line (the longest Blocked by: chain), before the\n'
+                     'passed line.'))
     check_slice.add_argument('folder', help='the work-unit folder (holds stories.md and tickets/)')
     check_slice.set_defaults(handler=run_slice)
     actions.add_parser(
@@ -994,7 +997,7 @@ def run_slice(args, environ):
     glossary = profile.load_profile(home).values.get('glossary_file')
     glossary_file = profile.one_line(glossary) if profile.is_set(glossary) else GLOSSARY_FILE_CORE
     errors, warnings = slice(args.folder, key_line, glossary_file)
-    return print_check('slice', errors, warnings, args.folder, [] if errors else waves_view(args.folder))
+    return print_check('slice', errors, warnings, args.folder, [] if errors else plan_view(args.folder))
 
 
 def run_subagent_bash(args, environ):

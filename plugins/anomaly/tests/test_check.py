@@ -1370,58 +1370,85 @@ class CheckSliceTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ''), out)
         self.assertIn('warning: ', out)
         lines = out.splitlines()
-        first_wave = next((i for i, l in enumerate(lines) if l.startswith('wave 1:')), None)
-        self.assertIsNotNone(first_wave, out)
-        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith('warning: ')), first_wave, out)
+        plan = ('at the start: ', 'after ', 'critical path:')
+        first_plan = next((i for i, l in enumerate(lines) if l.startswith('at the start: ')), None)
+        self.assertIsNotNone(first_plan, out)
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith('warning: ')), first_plan, out)
         self.assertTrue(lines[-1].startswith('slice check passed'), out)
-        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(('wave ', 'critical path:'))),
-                        len(lines) - 1, out)
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith(plan)), len(lines) - 1, out)
         self.put('03-third', slice_ticket('03', covers='none', blocked='09 (uses its code)'))
         code, out, err = run()
         self.assertEqual((code, err), (1, ''), out)
         self.assertIn('03-third.md:4:', out)
-        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+        self.assertFalse([l for l in out.splitlines() if l.startswith(plan)], out)
 
-    def waves_output(self):
+    def plan_output(self):
+        """Every stdout line that is not a warning or the passed line."""
         code, out, err = run_cli('check', 'slice', str(self.folder))
         self.assertEqual((code, err), (0, ''), out)
-        return [l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))]
+        return [l for l in out.splitlines() if not l.startswith(('warning: ', 'slice check passed'))]
 
-    def test_the_waves_view_lists_each_wave_with_its_parallel_tickets_first_then_the_clashing_ones_and_the_critical_path(self):
-        """AC-6, AC-7, AC-8: a wave holds the tickets whose blockers are in earlier waves, whatever their status;
-        D-18's shapes. 04 clashes with the parallel 02, 06 lists no path, 01 and 05 are alone in their wave."""
-        touching = lambda path: f'Touches: {path}\n'
-        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=touching('skills/a.md')))
+    def assert_plan(self, start, after, waits, critical):
+        """The four parts in this order; the `after` lines in the order given, the order of the `waits for` lines
+        is free."""
+        lines = self.plan_output()
+        split = 1 + len(after)
+        self.assertEqual([lines[:1], lines[1:split], sorted(lines[split:-1]), lines[-1:]],
+                         [[start], after, sorted(waits), [critical]], lines)
+
+    def test_the_plan_lists_one_line_per_set_of_one_two_or_three_blockers_and_a_shared_file_alone_makes_no_wait(self):
+        """02 and 03 list the same file and share no seam helper."""
+        same_file = 'Touches: skills/x.md\n'
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
         self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', status='done',
-                                           body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=touching('skills/y.md')))
-        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)', body=touching('skills/x.md')))
-        self.put('05-fifth', slice_ticket('05', covers='none', blocked='04 (uses its code)', body=touching('skills/z.md')))
-        self.put('06-sixth', slice_ticket('06', covers='none', blocked='01 (uses its code)'))
-        self.assertEqual(self.waves_output(), [
-            'wave 1: 01',
-            'wave 2: 02 03 in parallel; then 04 (shares skills/x.md with 02), 06 (lists no touched path)',
-            'wave 3: 05',
-            'critical path: 01 → 04 → 05 (3 of 6 tickets)'])
+                                           body=same_file))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=same_file))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)'))
+        self.put('05-fifth', slice_ticket(
+            '05', covers='none', blocked='01 (uses its code), 02 (uses its code), 03 (uses its code)'))
+        self.put('06-sixth', slice_ticket('06', covers='none', blocked='02 (uses its code), 03 (uses its code)'))
+        self.assert_plan('at the start: 01',
+                         ['after 01: 02, 03, 04', 'after 02 and 03: 06', 'after 01, 02 and 03: 05'],
+                         [], 'critical path: 01 → 02 → 05 (3 of 6 tickets)')
 
-    def test_a_wave_with_fewer_than_two_parallel_tickets_lists_the_first_then_the_clashing_one(self):
-        """AC-7: no `in parallel`, only `, then`."""
-        touching = lambda path: f'Touches: {path}\n'
-        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', body=touching('skills/x.md')))
-        self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)', body=touching('skills/x.md')))
-        waves = self.waves_output()
-        self.assertIn('wave 2: 02, then 03 (shares skills/x.md with 02)', waves)
-        self.assertFalse([l for l in waves if 'in parallel' in l], waves)
+    def test_a_pair_with_shared_helpers_and_no_blocker_chain_gets_one_waits_line_naming_them_in_ledger_order(self):
+        """01, 02 and 03 share `cache` and are ordered by blockers, 01 and 03 only through 02. 04 and 05 share two
+        helpers, `parser` through two owner files, and have chains of one length."""
+        write_text(self.folder / 'seams.md',
+                   '- writer · `src/writer.py` (`write`) · replaces nothing (ticket 01)\n'
+                   '- parser · `src/parser.py` (`parse`), `src/lexer.py` (`lex`) · replaces nothing (ticket 01)\n'
+                   '- cache · `src/cache.py` (`get`) · replaces nothing (ticket 01)\n')
+        cache = 'Touches: src/cache.py\n'
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', body=cache))
+        self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)', body=cache))
+        self.put('03-third', slice_ticket('03', covers='none', blocked='02 (uses its code)', body=cache))
+        self.put('04-fourth', slice_ticket('04', covers='none', blocked='01 (uses its code)',
+                                           body='Touches: src/parser.py, src/writer.py\n'))
+        self.put('05-fifth', slice_ticket('05', covers='none', blocked='01 (uses its code)',
+                                          body='Touches: src/lexer.py, src/writer.py\n'))
+        self.assert_plan('at the start: 01', ['after 01: 02, 04, 05', 'after 02: 03'],
+                         ['05 waits for 04 (same helper: writer, parser)'],
+                         'critical path: 01 → 02 → 03 (3 of 5 tickets)')
+
+    def test_the_ticket_with_the_longer_blocker_chain_waits_even_when_its_number_is_lower(self):
+        write_text(self.folder / 'seams.md', '- parser · `src/parser.py` (`parse`) · replaces nothing (ticket 01)\n')
+        parser = 'Touches: src/parser.py\n'
+        (self.folder / 'tickets' / '03-third.md').unlink()
+        self.put('01-first', slice_ticket('01', covers='AC-1, AC-2', blocked='05 (uses its code)', body=parser))
+        self.put('02-second', slice_ticket('02', covers='AC-3', body=parser))
+        self.put('05-fifth', slice_ticket('05', covers='none'))
+        self.assert_plan('at the start: 02, 05', ['after 05: 01'], ['01 waits for 02 (same helper: parser)'],
+                         'critical path: 05 → 01 (2 of 3 tickets)')
 
     def test_a_critical_path_tie_goes_to_the_lower_numbers_and_a_one_ticket_unit_is_one_of_one(self):
         """AC-8."""
         self.put('02-second', slice_ticket('02', covers='AC-3', blocked='01 (uses its code)'))
         self.put('03-third', slice_ticket('03', covers='none', blocked='01 (uses its code)'))
-        self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.waves_output())
+        self.assertIn('critical path: 01 → 02 (2 of 3 tickets)', self.plan_output())
         (self.folder / 'tickets' / '02-second.md').unlink()
         (self.folder / 'tickets' / '03-third.md').unlink()
         self.put('01-first', slice_ticket('01', covers='AC-1, AC-2, AC-3'))
-        self.assertEqual(self.waves_output()[-1], 'critical path: 01 (1 of 1 tickets)')
+        self.assertEqual(self.plan_output()[-1], 'critical path: 01 (1 of 1 tickets)')
 
     def test_a_unit_with_no_ticket_files_and_no_story_acs_prints_only_the_passed_line(self):
         for path in (self.folder / 'tickets').glob('*.md'):
@@ -1430,7 +1457,7 @@ class CheckSliceTest(unittest.TestCase):
         code, out, err = run_cli('check', 'slice', str(self.folder))
         self.assertEqual((code, err), (0, ''), out)
         self.assertTrue(out.startswith('slice check passed'), out)
-        self.assertFalse([l for l in out.splitlines() if l.startswith(('wave ', 'critical path:'))], out)
+        self.assertEqual(len(out.splitlines()), 1, out)
 
     def test_a_line_anchor_in_a_fenced_block_or_a_copied_decision_line_is_not_an_error(self):
         body = '\n- D-3: x. Why: y. Source: a.py:3\n```\na.py:10\n```\nSee ticket.py:199 here.\n'

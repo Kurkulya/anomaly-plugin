@@ -114,6 +114,13 @@ def touched_owners(owners, touched):
     return [owner for owner in owners if any(same_path(owner, path) for path in touched)]
 
 
+def shared_helpers(touched, other_touched, ledger):
+    """The names of the seam lines whose owner files both lists of touched paths touch (the same file or two), in
+    ledger order. A shared path that is no owner file does not count."""
+    return [name for name, owners in ledger
+            if touched_owners(owners, touched) and touched_owners(owners, other_touched)]
+
+
 def clash(ticket_touches, other, ledger):
     """Why a ticket cannot run beside `other`, one text each; none when it can. Both are (stem, touched paths). They
     clash on a shared path, and on a seam line when each touches an owner file of it (the same file or two)."""

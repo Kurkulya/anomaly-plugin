@@ -258,6 +258,17 @@ class ProjectsTest(PathsBase):
         self.assertEqual(paths.resolve_projects(None, {'ANOMALY_PROJECTS': str(self.root / 'p')}), self.root / 'p')
         self.assertEqual(paths.resolve_projects(None, {}), self.root / '.claude' / 'projects')
         self.assertEqual(paths.resolve_projects('${projects}', {}), self.root / '.claude' / 'projects')
+        env = {'CLAUDE_CONFIG_DIR': str(self.root / 'cfg')}
+        self.assertEqual(paths.resolve_projects(None, env), self.root / 'cfg' / 'projects')
+        self.assertEqual(paths.resolve_projects('${projects}', env), self.root / 'cfg' / 'projects')
+        self.assertEqual(paths.resolve_projects('~/t', env), self.root / 't')
+        both = {**env, 'ANOMALY_PROJECTS': str(self.root / 'p')}
+        self.assertEqual(paths.resolve_projects(None, both), self.root / 'p')
+        self.assertEqual(paths.resolve_projects('~/t', both), self.root / 't')
+        for unset in ('', '  ', '${CLAUDE_CONFIG_DIR}'):
+            with self.subTest(config_dir=unset):
+                self.assertEqual(paths.resolve_projects(None, {'CLAUDE_CONFIG_DIR': unset}),
+                                 self.root / '.claude' / 'projects')
 
 
 class UserConfigTest(PathsBase):

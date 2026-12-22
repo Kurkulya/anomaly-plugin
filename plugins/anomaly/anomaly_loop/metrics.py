@@ -258,7 +258,7 @@ def register(commands, common):
                                   help='scan transcripts into per-session metrics under home')
     measure.add_argument('--full', action='store_true', help='re-read every session, not only changed ones')
     measure.add_argument('--projects', help='transcript root (default: env ANOMALY_PROJECTS, '
-                                            f'then {paths.DEFAULT_PROJECTS})')
+                                            f'then $CLAUDE_CONFIG_DIR/projects, then {paths.DEFAULT_PROJECTS})')
     measure.add_argument('--quiet', action='store_true',
                          help='print nothing on success (no summary, warning or home notice); '
                               'errors still go to stderr')

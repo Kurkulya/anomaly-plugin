@@ -134,7 +134,11 @@ def resolve_input(source, option, environ, home):
 
 
 def resolve_projects(option, environ):
-    return expand(first_value(option, environ.get(PROJECTS_ENV), DEFAULT_PROJECTS))
+    """The transcript root: `option`, env ANOMALY_PROJECTS, `projects` under env CLAUDE_CONFIG_DIR (where Claude
+    Code keeps the transcripts when it is set), then DEFAULT_PROJECTS."""
+    config = first_value(environ.get('CLAUDE_CONFIG_DIR'))
+    default = DEFAULT_PROJECTS if config is None else Path(config) / 'projects'
+    return expand(first_value(option, environ.get(PROJECTS_ENV), default))
 
 
 def resolve_user_config(option, environ):

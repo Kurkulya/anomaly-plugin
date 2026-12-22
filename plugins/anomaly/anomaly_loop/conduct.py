@@ -36,7 +36,7 @@ SCHEMA = 2
 CONTEXT_LIMIT = 300000   # tokens: at this many or more the context stop applies (D-7)
 START, WAIT, FRESH_SESSION = 'start', 'wait', 'fresh_session'   # the actions of `conduct next`,
 ASK_USER, FINISH, DONE = 'ask_user', 'finish', 'done'           # these three too
-LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`); progress reads it too
+LOG_STAGE = 'conduct'   # the stage of conduct's log.md lines (`log add --stage conduct`)
 FRESH_TEXT = 'fresh session'   # the text of the log.md line conduct's step 15 writes
 CONTEXT_STOP = 'context_stop'   # the user stop conduct next decides (ports owns it)
 if CONTEXT_STOP not in dict(USER_STOPS):   # a rename in constants.USER_STOPS fails here, not at a lookup

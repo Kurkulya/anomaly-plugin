@@ -2098,8 +2098,8 @@ The keys come in this order. `schema` is first, so a reader checks it before it 
   tie: the later line in `work-units.jsonl`). A line whose `ended` is not a time is skipped. Null
   when no line has an `ended` time, when the unit has no work-unit line, or when `work-units.jsonl`
   or `metrics.jsonl` is not UTF-8.
-- `wave`: the number of `log.md` lines of the unit with stage `conduct` whose text starts with
-  `wave `. It is 0 when the unit has no `log.md` or when it cannot be read.
+- `wave`: always 0, since conduct starts tickets without waves. The key stays so that an older reader
+  still works.
 - `counts`: `{"done", "failed", "open"}`, three numbers from `conduct.wave_counts` (see Wave report). `failed` keeps that meaning: a ticket that is `in-progress`
   with no `Result:` line. A ticket that is left out of `tickets` is in no count.
 - `next`: the startable tickets as a list of `NN-slug`, in ticket order, from the same function.

@@ -58,7 +58,7 @@ class SkillFileTest(unittest.TestCase):
             'skills/conduct/RUNS.md', 'skills/conduct/RUNNER.md', 'skills/conduct/LOOK.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
-            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
+            'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/roadmap/SKILL.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
             'skills/specify/SKILL.md', 'skills/specify/ADR-DRAFT.md', 'skills/tests/SKILL.md', 'docs/boundaries.md', 'docs/formats.md')]},
         'runner': {'budget': 54163, 'files': [PLUGIN / name for name in (
             'agents/runner.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
@@ -4883,6 +4883,17 @@ class BuildResumeReviewSkillTest(unittest.TestCase):
                                      r'\bskip', r'\baccepts?\b|\bpass(es)?\b|\bexits? 0\b', r'\bolder\b|\bearlier\b'],
                                     'no numbered build step says that on resume the review is skipped when check pre-merge '
                                     '--onto <integration branch> accepts the Reviewed: line, also one that names an older commit')
+
+
+class RoadmapSkillTest(unittest.TestCase):
+    """The all-skills checks (250-character description, folder set, actor budget coverage) and the `allowed-tools`
+    check of test_pipeline_files.py cover the folder through ALLOWED_TOOLS_SKILLS and SkillFileTest.ACTOR_BUDGETS."""
+    SKILL = PLUGIN / 'skills' / 'roadmap' / 'SKILL.md'
+
+    def test_the_roadmap_skill_is_named_roadmap(self):
+        self.assertTrue(self.SKILL.is_file(), 'skills/roadmap/SKILL.md is missing')
+        fields = frontmatter.split(self.SKILL.read_text(encoding='utf-8'))[0]
+        self.assertEqual(fields.get('name'), 'roadmap')
 
 
 if __name__ == '__main__':

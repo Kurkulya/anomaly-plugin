@@ -82,7 +82,7 @@ When a step names `command wide_tests`: unset runs the touched tests only; a com
 **Merge**, on the integration branch:
 1. Run `check pre-merge`. A failed line or exit 2 blocks the merge.
 2. Run `git merge --no-ff -F <msg file> <ticket branch>`, subject `chore(<scope>): merge <NN-slug>`.
-3. On a conflict (after `git merge --abort`, if one ran) or at a merge turn that misses the tip, the ticket's first implementer merges the integration tip into its branch; run the touched tests and `command wide_tests`. After a conflict or red test, `ticket red --changed` first when a `Red:` test file changed, then the review's conflict-merge round (naming the conflicted files). Run `command verify`, then `build verify` on the new tip (with `full verify: at finish`, the touched tests, not `command verify`, and `build verify --green`); return to step 1, or with "stop before Merge" hand back the new tip.
+3. On a conflict (after `git merge --abort`, if one ran) or at a merge turn that misses the tip, the ticket's first implementer merges the integration tip into its branch; run the touched tests and `command wide_tests`. After a conflict or red test, `ticket red --changed` first when a `Red:` test file changed, then the review's conflict-merge round (naming the conflicted files or the fix). Run `command verify`, then `build verify` on the new tip (with `full verify: at finish`, the touched tests, not `command verify`, and `build verify --green`); return to step 1, or with "stop before Merge" hand back the new tip.
 4. If a lockfile changed, name each new dependency to the user, then run `command install`. If codegen inputs changed, run `command codegen` (pending verdict).
 5. Run `git branch -d <ticket branch>`. Never push.
 

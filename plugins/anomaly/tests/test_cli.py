@@ -2474,6 +2474,12 @@ class MergeTurnSkillTest(RuleDocsCase):
                          'no RUNNER.md rule merges the integration tip into an existing ticket branch before an inline build',
                          self.blocks((BuildRunnerTest.RUNNER_DOC,)))
 
+    def test_the_conflict_merge_round_of_a_red_test_after_a_clean_tip_merge_names_the_fix_commit_and_its_files(self):
+        self.assert_rule([r'\bconflict-merge round\b',
+                          r'\bafter a clean tip merge with a red test, name the fix commit and its files\b'],
+                         'no delta-rounds.md rule names what a round reviews when a clean tip merge left a red test',
+                         self.blocks((PLUGIN / 'skills' / 'review' / 'delta-rounds.md',)))
+
     def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
         self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
                                                  'branch, after the tip merge and before its own merge')

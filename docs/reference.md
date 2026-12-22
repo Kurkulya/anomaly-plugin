@@ -2556,7 +2556,10 @@ A row of the bench history holds these keys: `call` (the start time of the comma
 rows of one call), `host`, `set`, `agent`, `model`, `effort` (null when none), `plugin` (the
 plugin version), `sha` (null outside git), `dirty`, `fixture_sha` (a hash of the set folder; a
 nested set is left out), `runs`, `mode`, `prompt_sha`, `agent_sha`, `date`, `run`, `capped`,
-`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes` and
+`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`, `lost`, `usd`, `minutes`,
+`model_ids` (the sorted exact model ids of the run's transcript, subagent files included, priced or
+not; empty when it holds no model call, null when measure gives no row for the run; `model` is the word
+that was asked for) and
 `crashed`. The score keys (`found`, `missed`, `false_high`, `found_ids`, `recall`, `precision`) are
 null in a capped row. `lost` is null when the call has no compare, else a list (empty when none is
 lost); every row of one set in a call holds the same `lost`. `crashed` is true on the rows written before a run
@@ -2670,7 +2673,7 @@ and prints the result. The frozen tickets, the snapshots and the bench home stay
 repository. It dispatches through the
 active host's plug-5 `ReplayRunner` (`host.replay`, currently `hosts/claude/replay.py`); hosts with
 `host.replay is None` (any non-Claude host) are refused before any scratch repository is created
-([`bench.py:1119`](../plugins/anomaly/anomaly_loop/bench.py#L1119), exit 2).
+([`bench.py:1125`](../plugins/anomaly/anomaly_loop/bench.py#L1125), exit 2).
 
 ```
 anomaly bench replay <config.json>

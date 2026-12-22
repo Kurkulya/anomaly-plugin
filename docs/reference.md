@@ -97,7 +97,7 @@ Runtime paths, host selection, and session identity are resolved in `plugins/ano
 | `temp` (`scratch`) | `anomaly scratch <name>` (per-session skill input/batch files; never under plugins folder) | `<temp>/anomaly` |
 | `host` (`--host`) | `--host` → `ANOMALY_HOST` → live AI env vars (`ANTIGRAVITY_AGENT`, `CLAUDECODE`, `CLAUDE_PLUGIN_ROOT`, `CODEX_SANDBOX`, `CODEX_CI`, `CURSOR_TRACE_ID`) → `profile.md` `default_host:` | `claude` |
 | `session` (`--session`) | `--session` → `ANOMALY_SESSION_ID` → `ANTIGRAVITY_CONVERSATION_ID` → `CLAUDE_SESSION_ID` → `CLAUDE_CODE_SESSION_ID` | `None` (`worklog start` / `build start` / `review start` mint `session: <uuid>`) |
-| `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` | `~/.claude/projects` |
+| `projects` (`--projects`) | `--projects` → `ANOMALY_PROJECTS` → `$CLAUDE_CONFIG_DIR/projects` (when `CLAUDE_CONFIG_DIR` is set) | `~/.claude/projects` |
 | `user_config` (`--user-config`) | `--user-config` → `ANOMALY_USER_CONFIG` | `~/.claude` |
 | `plugin_root` | option → `CLAUDE_PLUGIN_ROOT` | package root (`plugins/anomaly`) |
 

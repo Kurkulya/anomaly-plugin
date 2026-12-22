@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, upgrade, worklog
+from anomaly_loop import addenda, cli, conduct, constants, frontmatter, gitrepo, lens, mr, paths, raised, records, repolayer, upgrade, worklog
 from tests.fixtures import NOW, PLUGIN, SID, assert_cli_error, assistant, run_cli, ts, user, write_jsonl
 from tests.test_pipeline_files import ALLOWED_TOOLS_SKILLS, refused
 
@@ -4278,6 +4278,26 @@ class SetupSkillTest(unittest.TestCase):
         end = self.text().split('\n## At the end', 1)[1]
         assert_one_sentence(self, rule_sentences(end.replace('`', '')), [r'\bworklog add\b', r'\bonce\b', r'\bafter the instruction-file lines\b'],
                             'no end sentence runs worklog add once after the instruction-file lines')
+
+    def test_a_rule_suggests_one_wide_tests_line_only_when_the_repo_has_repo_wide_tests(self):
+        plain = r'(?:(?!\b(?:no|not|none|nothing|without|never|lacks?)\b|n[’\']t\b)(?:[^.;]|\.(?=\S)))*?'  # one clause, not negated
+        tests = rf'(?:\brepo-wide tests?\b|\btests?\b{plain}\bread{plain}\bacross\b)'
+        when = rf'\b(?:when|if|where|for|with)\b{plain}{tests}'
+        line = (r'\b(?:suggest|print|add|show)(?:s|es)?\b' + plain + r'\b(?:one|a single)\b' + plain
+                + rf'(?:\bwide_tests\b{plain}\bline\b|\bline\b{plain}\bwide_tests\b)')
+        command = rf'(?:\b(?:with|holding|holds|naming|names|giving|gives){plain}\bcommand\b|\bcommand wide_tests\b)'
+        suggested = rf'{when}{plain}{line}{plain}{command}'
+        no_tests = (r'(?:\bwith none\b|\bwithout (?:them|any|such)\b|\b(?:with|if|when)\b[^.;,]{0,30}?\b(?:none|no such|no tests?|not)\b'
+                    r'|\botherwise\b|\belse\b)')
+        silent = r'(?:\b(?:say|says|print|prints|mention|mentions|add|adds)\b nothing\b|\bstays? silent\b)'
+        unsaid = rf'(?:{no_tests}{CLAUSE}?{silent}|{silent}[^.;,]*?{no_tests})'
+        assert_one_sentence(self, self.sentences(), [suggested, unsaid],
+                            'no setup rule suggests one wide_tests instruction-file line with the command when the repo has '
+                            'tests that read files across the repo, and says nothing with none', re.IGNORECASE)
+        end = self.text().split('\n## At the end', 1)[1]
+        shown = [match[1].lower() for snippet in re.findall(r'``[ ]?(.+?)[ ]?``', end)
+                 if (match := repolayer.LABEL_LINE.match(snippet))]
+        self.assertIn('wide_tests', shown, 'the suggested line is not one the repo layer reads: `wide_tests: `<command>``')
 
 
 class SetupGuideDocTest(unittest.TestCase):

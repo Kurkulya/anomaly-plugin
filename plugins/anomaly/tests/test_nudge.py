@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -20,6 +21,8 @@ HOOKS_FILE = Path(__file__).resolve().parents[1] / 'hooks' / 'hooks.json'
 PLUGIN_FILE = Path(__file__).resolve().parents[1] / '.claude-plugin' / 'plugin.json'
 MONDAY, TUESDAY, NEXT_WEEK = date(2026, 10, 5), date(2026, 10, 6), date(2026, 10, 12)
 REVIEW = 'Say "calibrate" to review.'
+READ_RULE = ('Open files in the plugin folder with Read, cat or head, never sed: '
+             'some policy hooks block other commands there.')
 
 
 class NudgeCase(unittest.TestCase):
@@ -341,6 +344,15 @@ class NudgeCommandTest(NudgeCase):
                                          '--host', host, now=NOW)
                 self.assertEqual((code, out, err), (0, '', ''))
 
+    def test_subagent_note_prints_the_read_rule_on_claude_and_nothing_on_a_host_without_hooks(self):
+        code, out, err = run_cli('subagent-note', '--host', 'claude', now=NOW)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out), {'hookSpecificOutput': {'hookEventName': 'SubagentStart',
+                                                                  'additionalContext': READ_RULE}})
+        for host in ('antigravity', 'generic'):
+            with self.subTest(host=host):
+                self.assertEqual(run_cli('subagent-note', '--host', host, now=NOW), (0, '', ''))
+
     def test_on_claude_a_resume_adds_the_session_title_beside_the_session_context(self):
         """AC-19, D-32: source `resume` adds `sessionTitle` to the output that holds `anomaly session:`; `startup` does not."""
         name = 'u · interview'
@@ -356,7 +368,7 @@ class NudgeCommandTest(NudgeCase):
                 self.assertEqual((code, err), (0, ''))
                 hook_out = json.loads(out)['hookSpecificOutput']
                 self.assertEqual(hook_out['hookEventName'], 'SessionStart')
-                self.assertEqual(hook_out['additionalContext'], f'anomaly session: {SID}')
+                self.assertEqual(hook_out['additionalContext'], f'anomaly session: {SID}\n{READ_RULE}')
                 self.assertEqual(hook_out.get('sessionTitle'), expected)
         hook_input = {'source': 'resume', 'transcript_path': str(transcript)}
         with self.subTest(session_id=None), mock.patch('sys.stdin', io.StringIO(json.dumps(hook_input))):
@@ -377,7 +389,8 @@ class NudgeCommandTest(NudgeCase):
                                      '--host', 'claude', now=NOW)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(json.loads(out)['hookSpecificOutput'],
-                         {'hookEventName': 'SessionStart', 'additionalContext': f'anomaly session: {SID}'})
+                         {'hookEventName': 'SessionStart',
+                          'additionalContext': f'anomaly session: {SID}\n{READ_RULE}'})
 
     def test_parse_session_id_rejects_invalid_values_and_deep_json(self):
         from anomaly_loop.hosts.claude import hooks as claude_hooks
@@ -415,7 +428,7 @@ class NudgeCommandTest(NudgeCase):
                                          '--host', 'claude', now=NOW)
         self.assertEqual((code, err), (0, ''))
         payload = json.loads(out)
-        self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}')
+        self.assertEqual(payload['hookSpecificOutput']['additionalContext'], f'anomaly session: {SID}\n{READ_RULE}')
 
     DOCTOR_LINES = [f'version: {upgrade.VERSION}', 'fix: one', 'fix: two', 'not checked: the home option']
     NOTICE = f'{PINNED_HEAD} 2 problems on this install: run "anomaly doctor".'
@@ -964,7 +977,19 @@ class HookFileTest(unittest.TestCase):
     def test_a_nudge_only_group_runs_on_clear_and_compact_too_while_measure_and_backfill_stay_on_startup_and_resume(self):
         """AC-1 (adhoc), AC-20, AC-11, D-7: the nudge group matches startup|resume|clear|compact so ANOMALY_HOME and the session id return after /clear and compact; measure, backfill and raised collect stay async on startup|resume; PreToolUse guards subagent Bash."""
         groups = self.config['hooks']['SessionStart']
-        self.assertEqual(sorted(self.config['hooks']), ['PreToolUse', 'SessionStart', 'UserPromptSubmit'])
+        self.assertEqual(sorted(self.config['hooks']),
+                         ['PreToolUse', 'SessionStart', 'SubagentStart', 'UserPromptSubmit'])
+        notes = self.config['hooks']['SubagentStart']
+        self.assertEqual(len(notes), 1)
+        for agent_type, matches in (('anomaly:test-writer', True), ('general-purpose', False),
+                                    ('other-anomaly:reviewer', False)):
+            with self.subTest(agent_type=agent_type):
+                self.assertEqual(bool(re.search(notes[0]['matcher'], agent_type)), matches)
+        self.assertEqual(len(notes[0]['hooks']), 1)
+        note = notes[0]['hooks'][0]
+        self.assertEqual((note['type'], note['command']), ('command', 'python'))
+        self.assertEqual(note['args'], ['${CLAUDE_PLUGIN_ROOT}/scripts/anomaly.py', 'subagent-note'])
+        self.assertNotIn('async', note)
         self.assertIn('measure', self.config['description'])
         self.assertEqual(len(groups), 2)
         self.assertEqual(groups[0]['matcher'], 'startup|resume|clear|compact')

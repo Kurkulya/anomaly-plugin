@@ -123,6 +123,9 @@
 | **edge table** | The five trigger rows of spec-gate check 10, each with the outcome a `behaviour` AC must state. `plugins/anomaly/skills/review/plan-spec.md` owns the rows (ADR-0096). | failure cases, edge cases list |
 | **edge decision** | A `D-n` line with the prefix `Edge:` that answers one row of the **edge table** for one AC (ADR-0096). | failure case line |
 | **raised finding** | One finding line of a reviewer's report, whatever happened to it later, stored as one row of `raised-findings.jsonl` without its text; the text is saved only with `finding_text: on`, in `raised-text.jsonl`, and `raised forget-text --write` removes it (ADR-0099, ADR-0106). | fixed finding (that is a line of `findings.md`), held finding |
+| **neutral row** | One row of `raised-findings.jsonl`: the facts of a raised finding with no text, path or code (ADR-0106). | anonymous row, stripped row |
+| **finding text** | The path, line, problem and fix of a raised finding, stored apart and only on request (ADR-0106). | finding details, raw finding |
+| **fingerprint** | A hash of a finding's place that lets two records be compared without showing the place (ADR-0106). | id, checksum |
 | **cause** | The kind of defect a raised finding shows, one value of a fixed list (`RAISED_CAUSES` in `anomaly_loop/constants.py`), given by the reviewer, the label agent or the owner's hand (ADR-0100, ADR-0107). | defect class (that is a check group of a reviewer lens, ADR-0086), group |
 | **origin** | The step that could have stopped a finding before review, stored as one label of the finding, one value of a fixed list (`RAISED_ORIGINS` in `anomaly_loop/constants.py`; ADR-0100). | stage (that is a pipeline step), escape, missed at |
 | **reference** | A file saved in the unit folder that an AC can name, made by explore or copied from outside. | design file, mockup, attachment |

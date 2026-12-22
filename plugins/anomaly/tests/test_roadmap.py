@@ -1,7 +1,8 @@
 """Tests for the roadmap table reader (`anomaly_loop.roadmap.read_rows`) and `roadmap check`.
 Two layers, one per behaviour: the cell and column rules are proved on the reader alone with file text, and the
 command is proved through the CLI against a temporary git repository (the missing file, the main checkout from a
-linked worktree, the summary line, the problem lines, the `can start:` line and the `--graph` diagram)."""
+linked worktree, the summary line, the problem lines, the warning lines, the `can start:` line and the `--graph`
+diagram)."""
 import re
 import tempfile
 import unittest
@@ -143,15 +144,18 @@ class RoadmapCheckTest(CheckCase):
 
     def test_a_linked_worktree_reads_the_roadmap_of_the_main_checkout(self):
         """The worktree has no `.anomaly/roadmap.md` of its own (the folder is git-excluded); the main checkout's
-        file has two rows."""
+        file has two rows, and its finished unit that no row names gives the warning."""
         self.repo.write('README', 'x\n')
         self.repo.commit(['README'], 'init', date(2026, 10, 1))
+        self.unit('u-lost', 'Ready')
         self.roadmap(HEADER + '| A-1 | One | — | done | — |\n| A-2 | Two | A-1 | planned | — |\n')
         linked = self.repo.root.parent / 'linked'
         self.repo.git('worktree', 'add', '-q', str(linked), '-b', 'side')
         self.assertFalse((linked / ROADMAP_FILE).exists())
-        self.assertEqual(self.check(linked),
-                         (0, 'can start: A-2\nroadmap check: 2 rows, 0 problems, 0 warnings\n', ''))
+        self.assertEqual(self.check(linked), (0, (
+            'warning: unit u-lost is finished, but no roadmap row names it\n'
+            'can start: A-2\n'
+            'roadmap check: 2 rows, 0 problems, 1 warnings\n'), ''))
 
     def test_a_status_outside_the_five_and_a_wrong_cell_count_are_problems_with_file_and_line(self):
         """Lines: 1 header, 2 rule, 3 good row, 4 bad status, 5 one cell short, 6 one cell too many."""
@@ -317,7 +321,7 @@ class RoadmapCheckTest(CheckCase):
 
     def test_a_finished_unit_that_no_unit_cell_names_is_a_warning(self):
         """Finished is a `Ready` or a `Merged` line. A `Unit` cell of any table names a unit, a table with no `ID`
-        column included; a title or plain text does not. `adhoc` is not a unit."""
+        column or no alignment row included; a title or plain text does not. `adhoc` is not a unit."""
         self.unit('u-ready', 'Ready')
         self.unit('u-merged', 'Merged')
         self.unit('u-prose', 'Ready')
@@ -326,8 +330,10 @@ class RoadmapCheckTest(CheckCase):
         self.unit('adhoc', 'Ready')
         self.unit('u-gated', 'MR', 'Reviewed', 'Verified')
         self.unit('u-bare')
+        self.unit('u-unaligned', 'Ready')
         self.roadmap('Prose about u-prose.\n\n' + HEADER + '| Ka | u-prose | — | done | u-row |\n\n'
-                     '| Work | Unit |\n|---|---|\n| outside the rows | `.anomaly/u-listed/` |\n')
+                     '| Work | Unit |\n|---|---|\n| outside the rows | `.anomaly/u-listed/` |\n\n'
+                     '| Work | Unit |\n| no alignment row | u-unaligned |\n')
         self.assertEqual(self.check_lines(), (0, [
             'warning: unit u-merged is finished, but no roadmap row names it',
             'warning: unit u-prose is finished, but no roadmap row names it',

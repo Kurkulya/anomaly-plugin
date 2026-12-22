@@ -454,6 +454,16 @@ class CausesTest(ScoreCase):
             with self.subTest(case=case):
                 path = self.plugin_set(planted, {'code': entry})
                 self.assert_error(self.score(path, self.write_run(finding('High', 'a.py', 11))), 'causes.json', ident)
+        shapes = (('not_json', '{"code":', 'not JSON'),
+                  ('top_level_not_an_object', '[]', 'the answer list'),
+                  ('set_entry_not_an_object', '{"code": []}', 'code'),
+                  ('causes_not_a_list', '{"code": {"QX-7": "weak-test"}}', 'QX-7: the causes are a list'),
+                  ('a_cause_not_a_string', '{"code": {"QX-7": [["weak-test"]]}}', 'QX-7: the causes are a list'))
+        for case, text, named in shapes:
+            with self.subTest(case=case):
+                path = self.plugin_set(one, {})
+                write_text(self.sets / 'causes.json', text)
+                self.assert_error(self.score(path, self.write_run(finding('High', 'a.py', 11))), 'causes.json', named)
 
 
 class MedianTest(ScoreCase):

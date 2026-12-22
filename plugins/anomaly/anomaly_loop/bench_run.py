@@ -85,13 +85,24 @@ def load_answers(source, fixture):
     if name is None:
         return None
     answer_file = sets / ANSWER_FILE
-    entry = json.loads(files.read_input(answer_file)).get(name)
+    text = files.read_input(answer_file)
+    try:
+        answers = json.loads(text)
+    except ValueError as error:
+        raise RecordError(f'{answer_file}: not JSON ({error})') from None
+    if not isinstance(answers, dict):
+        raise RecordError(f'{answer_file}: the answer list is a JSON object with one entry per set')
+    entry = answers.get(name)
     if entry is None:
         return None
+    if not isinstance(entry, dict):
+        raise RecordError(f'{answer_file}: {name}: the entry of a set is a JSON object of defect ids')
     planted = [defect.id for defect in fixture.defects]
     for ident, causes in entry.items():
         if ident not in planted:
             raise RecordError(f'{answer_file}: {name}: the set has no defect {ident}')
+        if not isinstance(causes, list) or not all(isinstance(cause, str) for cause in causes):
+            raise RecordError(f'{answer_file}: {name}: defect {ident}: the causes are a list of cause names')
         unknown = next((cause for cause in causes if cause not in RAISED_CAUSES), None)
         if unknown is not None:
             raise RecordError(f'{answer_file}: {name}: defect {ident}: unknown cause {unknown}')

@@ -908,6 +908,9 @@ class ConductWorktreePlaceTest(unittest.TestCase):
         with self.subTest(file='agents/runner.md'):
             self.assert_sentence('agents/runner.md', (r'isolation: "worktree"', switch, r'\bexists\b', r'command install'),
                                  'no sentence that switches to an existing ticket branch and runs command install under isolation: "worktree"')
+        with self.subTest(file='agents/runner.md', block='Branch tip'):
+            self.assert_sentence('agents/runner.md', (r'branch tip', r'merge conflict', switch),
+                                 'the Branch tip block does not switch to the ticket branch past the worktree that still holds it')
         with self.subTest(file='run loop docs'):
             self.assert_loop_sentence((r'first command', switch, r'\bexists\b'),
                                       'no sentence that switches to an existing ticket branch past the worktree that still holds it')

@@ -92,20 +92,22 @@ def head_problem(repo, key, value, head, what='merged', fix=None, why=''):
 
 def review_kept(repo, reviewed, head, onto, onto_name):
     """(kept, why) for a `Reviewed:` commit that is not the head. It is kept when every commit on the first-parent
-    line from it to the head is a merge of the integration branch (the commit `onto`, called `onto_name` in
-    messages) that git can repeat without a conflict to the same tree (ADR-0111), unless that branch already
-    holds the head. `why` says what is wrong for the refused line; '' when the reviewed commit is not on that
-    line, so there is nothing to add."""
+    line from it to the head is a merge of the integration branch (the commit `onto`; `onto_name` is its `--onto`
+    value, None when not given and the branch is HEAD) that git can repeat without a conflict to the same tree
+    (ADR-0111), unless that branch already holds the head. `why` says what is wrong for the refused line; '' when
+    the reviewed commit is not on that line, so there is nothing to add."""
+    name = onto_name or 'HEAD'
     try:
         commits = gitrepo.first_parent_line(repo, reviewed, head)
         if commits is None:
             return False, ''
         if gitrepo.is_ancestor(repo, head, onto):
-            return False, f'; {onto_name} already holds the head, so it cannot show which merges came after the review'
+            hint = '' if onto_name else '; name the integration branch with --onto <branch>'
+            return False, f'; {name} already holds the head, so it cannot show which merges came after the review{hint}'
         for commit in commits:
             refused = f'; the review is not kept: {gitrepo.short(commit.sha)}'
             if len(commit.parents) != 2 or not gitrepo.is_ancestor(repo, commit.parents[1], onto):
-                return False, f'{refused} is not a two-parent merge of a commit on {onto_name}'
+                return False, f'{refused} is not a two-parent merge of a commit on {name}'
             tree = gitrepo.merged_tree(repo, *commit.parents)
             if tree is None:
                 return False, f'{refused} is a merge that had a conflict'
@@ -175,8 +177,8 @@ def test_file_result(repo, red, path, commit, red_changed, reasons, target, repo
 
 def pre_merge(repo, parsed, head, target, onto, onto_name, repo_arg=None):
     """(problems, notes) for a ticket (the reference `target` as given), the head being merged and the integration
-    branch (the commit `onto`, called `onto_name` in messages). A fix command ends with ` --repo <repo_arg>` when
-    the check got one."""
+    branch (the commit `onto`; `onto_name` is its `--onto` value, None when not given). A fix command ends with
+    ` --repo <repo_arg>` when the check got one."""
     def checked(key, value, why=''):
         return head_problem(repo, key, value, head,
                             fix=f'ticket {key.lower()} {shlex.quote(target)} <sha>{repo_option(repo_arg)}', why=why)
@@ -1067,10 +1069,9 @@ def run_pre_merge(args, environ):
     parsed = ticket.parse(ticket.read_text(path), slug=Path(path).stem)
     repo = gitrepo.repo_for(args.repo)
     head = gitrepo.require_commit(repo, args.head)
-    onto_name = 'HEAD' if args.onto is None else args.onto
-    onto = gitrepo.require_commit(repo, onto_name)
+    onto = gitrepo.require_commit(repo, 'HEAD' if args.onto is None else args.onto)
     gitrepo.refresh_index(repo)
-    problems, notes = pre_merge(repo, parsed, head, args.ticket, onto, onto_name, args.repo)
+    problems, notes = pre_merge(repo, parsed, head, args.ticket, onto, args.onto, args.repo)
     if problems:
         for line in problems:
             print(line)

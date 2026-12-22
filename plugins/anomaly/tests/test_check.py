@@ -505,7 +505,15 @@ class KeptReviewTest(CheckTestCase):
         self.green()
         self.assert_passes(self.kept())
         self.repo.git('branch', '-f', 'integration', 'ticket')
-        self.assert_review_refused(self.kept())
+        refused = self.kept()
+        self.assert_review_refused(refused)
+        self.assertNotIn('--onto', refused[1])
+
+    def test_without_onto_on_the_ticket_branch_the_refused_review_says_to_name_the_integration_branch(self):
+        self.review()
+        self.merge_tip('src/other.py')
+        self.green()
+        self.assert_review_refused(self.check(), '--onto')
 
     def test_an_onto_branch_that_does_not_exist_is_an_error(self):
         self.review()

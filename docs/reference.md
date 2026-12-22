@@ -1634,6 +1634,7 @@ file; both exit 2.
 anomaly ticket show       <ticket>
 anomaly ticket gate       <ticket>
 anomaly ticket set-status <ticket> <status>
+anomaly ticket built      <ticket>
 anomaly ticket open       <ticket> <items>
 anomaly ticket result     <ticket> --branch <branch> [--merge <ref>] [--open <items>] [--ac AC-n ...] [--suites <n>] [--type-checks <n>] [--reviewer-passes <n>] [--high <n>] [--fix-rounds <n>] [--changed-lines <n>] [--repo <dir>]
 anomaly ticket reviewed   <ticket> <sha> [--repo <dir>]
@@ -1641,7 +1642,7 @@ anomaly ticket verified   <ticket> <sha> [--repo <dir>]
 anomaly ticket green      <ticket> <sha> [--repo <dir>]
 anomaly ticket red        <ticket> <sha> <test path>... [--repo <dir>]
 anomaly ticket red        <ticket> --changed <reason>
-anomaly ticket proof      <ticket> look <report path> | look --wave <n> | measure '<command>' '<value>'
+anomaly ticket proof      <ticket> look <report path> | measure '<command>' '<value>'
 anomaly ticket adhoc      <task text> | --from <draft> [--slug <slug>] [--repo <dir>]
 anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 ```
@@ -1650,13 +1651,13 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   by:` and `Model:` included. An edit changes only the lines it names, in the shape each line already has;
   every other byte stays, line endings and a missing final newline included. A line that is not
   there yet is added as a plain line after the nearest line that comes before it in the order
-  `Status`, `Metrics`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
+  `Status`, `Metrics`, `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`, `Result`. Lines inside a
   fenced code block (three backticks or tildes) are examples and are never read or changed. A
   byte order mark at the start of a file does not hide the first line, and stays on write. Every
   action that writes a state line refuses a file with no `Status:` line: it is not a ticket (a wrong path).
 - `ticket show` prints the state lines that exist (`Status`, `Blocked by`, `Covers`, the key line
   (under the name it has in the ticket), `Tests`, `Model` (always printed, as `Model: implement` when
-  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
+  the ticket has no line), `Repro`, `Base` (the integration branch, which `build` reads here), `Built`, `Reviewed`, `Verified`, `Green`, `Red`, `Red-changed`, `Proof`) and a `warning:` line when
   the ticket has no `Blocked by:` line or its value is not only two-digit ticket numbers (see
   `ticket gate`).
 - `ticket gate` exits 1 for a ticket that waits (`ticket.waits`, the rule `frontier` uses): only a
@@ -1683,6 +1684,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
 - `ticket set-status` rewrites `Status:`. For `in-progress` it also writes
   `Metrics: started <date time>` from the clock; a ticket that already has a start time keeps it
   (a resumed ticket).
+- `ticket built` writes `Built: <date time>` from the clock: when the ticket's build ended, apart from
+  the merge time of `Metrics:`, which holds the wait for its turn to merge. A second call keeps the first
+  time, writes nothing, prints a line that says so and exits 0. A ticket that is not `in-progress` is
+  refused. `conduct` runs it at the branch hand-back.
 - `ticket open` rewrites only the `Open:` items of a done ticket's `Result:` line (the branch and the
   merge stay); a ticket that is not done is refused. `conduct`'s finish fix branch runs it for each
   ticket whose items it fixed, so `mr body` lists only what is still open. An item the finish itself
@@ -1723,10 +1728,10 @@ anomaly ticket amend      <file> [--after AC-n|D-n|T-n] '<text>'...
   earlier `Red-changed:` lines; the same sha again (a short id and a full id of one commit are the
   same, in either order) keeps them.
 - `ticket proof` records the proof of a `look` or `measure` AC, which a red step cannot give (ADR-0029):
-  `Proof: look <report path>` (the `ui_check` report), `Proof: measure <command> = <value>`, or
-  `Proof: look wave <n>` with `--wave <n>` (a look proof that waits for the wave's `ui_check`). A ticket
-  holds one `Proof:` line per kind: a second call of a kind replaces it, so a report path replaces the
-  wave line. Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
+  `Proof: look <report path>` (the `ui_check` report) or `Proof: measure <command> = <value>`. A ticket
+  holds one `Proof:` line per kind: a second call of a kind replaces it. An old `Proof: look wave <n>`
+  line is still read, a report path replaces it, and `--wave` is refused, naming the report-path call.
+  Any kind other than `look` and `measure` is refused, naming both, and the ticket stays as it was.
   The report path, the command and the value each pass the privacy check of `ticket amend` (no email address,
   credential or opaque token); a refused one leaves the ticket as it was.
 - `ticket adhoc` writes `.anomaly/adhoc/<date>-<slug>.md` under the top folder of the main
@@ -2330,8 +2335,8 @@ anomaly mr cleanup  [<work unit folder>] [--repo <dir>] [--home <dir>]
   `ticket verified`), so its `<name>.mr.md` holds only the `MR:` line, and the two actions refuse it
   and name those commands.
 - **Open wave proof.** `verified` refuses, writing nothing, while a ticket of the unit holds an open
-  `Proof: look wave <n>` line (`ticket proof --wave`), and names each such ticket; the wave's
-  `ui_check` report path replaces the line first (`open_wave_proofs` in `anomaly_loop/mr.py`).
+  `Proof: look wave <n>` line (an old line: nothing writes it now), and names each such ticket; run that
+  ticket's UI check and record its report path first (`open_wave_proofs` in `anomaly_loop/mr.py`).
 - **cleanup.** Prints one line per unit: the target, or with no target each unit folder in
   `.anomaly/` of the main checkout whose `mr.md` has a `Ready:` line or cannot be read
   (`ready_units`). Only when the MR state (`view_mr`, as `show` reads it) is `merged` and the MR's
@@ -3488,7 +3493,7 @@ python plugins/anomaly/scripts/anomaly.py preflight [--home <dir>] [--repo <fold
 
 Prints the fence card, one line per result, and saves no file: what the sandbox lets a command
 write (home, the project, the temp folder, git's worktrees folder), the version of each tool the
-pipeline calls, and each of the repo's `verify`, `e2e`, `install` and `codegen` commands that a
+pipeline calls, and each of the repo's `verify`, `e2e`, `install`, `codegen` and `wide_tests` commands that a
 readable deny rule matches as text. It runs no command of the repo. In no git repository it still
 runs: the project probe uses the folder, and the worktrees probe and the repo-command check print
 `not checked:`. The lines, the probes, the
@@ -3601,7 +3606,7 @@ its name.
 - `nudge`: print the backfill line, the upgrade notice, the once-a-week reminder and the `bench stale` lines as a user-only message (for the hook)
 - `session-name`: the UserPromptSubmit hook: print the session title the transcript wants (reads the hook JSON on stdin)
 - `calibrate plan|effort|declare|fix|verify|decide|close|merge|drop|usage`: plan, declare, fix and verify experiments for the weekly review
-- `ticket show|gate|set-status|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
+- `ticket show|gate|set-status|built|result|open|reviewed|verified|green|red|proof|amend|adhoc`: read and edit .anomaly tickets: the one writer of ticket lines
 - `ports`: print the adapter of every port, the repo-layer commands, the model roles, the user stops, the MR size budget and the ticket limit
 - `host install`: install host-ready skills and agents for an AI runtime host
 - `profile set|explain`: write the profile one key at a time, or explain a key

@@ -9,7 +9,7 @@ start_picks). `--running` names the tickets this conduct runs, `--stopped` those
 `--red` says the integration tip is red; `--inline` says the tickets build in the main window, one at a time;
 `--merged` names the ticket just merged and adds the field `merged_line` (see merged_line).
 
-The wave report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
+The stop report (`wave_lines`, included in `conduct next`'s `report` field) is, in this order (the label opens each line):
 
   done: <N>                            tickets with `Status: done`
   failed: <N> (<ticket>, ...)          tickets in progress with no `Result:` line (a run that stopped without a
@@ -105,7 +105,7 @@ def ticket_number(name):
 
 
 def wave_counts(tickets, entries, running=(), stopped=()):
-    """The wave counts as data, from what `frontier.read` returns: `done` is a number; `failed`, `open` and `next`
+    """The ticket counts as data, from what `frontier.read` returns: `done` is a number; `failed`, `open` and `next`
     are lists of `NN-slug` stems in ticket order. `running` and `stopped` hold ticket numbers: a ticket that is not
     done counts as `failed` when `stopped` names it and as `open` when only `running` does, and neither is in
     `next`."""
@@ -150,7 +150,7 @@ def merged_line(folder, merged, running, step):
 
 
 def wave_lines(folder, home, host=None, environ=None, running=(), stopped=()):
-    """The six lines of the wave report for the unit folder, `running` and `stopped` as in wave_counts; an error
+    """The six lines of the stop report for the unit folder, `running` and `stopped` as in wave_counts; an error
     raises RecordError."""
     folder = Path(folder)
     tickets, entries = frontier.read(folder)

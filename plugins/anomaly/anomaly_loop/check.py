@@ -9,8 +9,8 @@
               docs/formats.md, or an AC names a missing reference/ or explore/ file, or references.md
               breaks its shape, order or files; oversize files and a bad D-n cite only warn
   slice       exit 1 when the tickets of a work unit cannot be run by build (an AC in no Covers:,
-              a missing line, a bad Status:, a bad Model:, a blocker with no file or in a cycle, a path:NN
-              anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
+              a missing line, a bad Status:, a bad Model:, a blocker with no reason, no file or in a
+              cycle, a path:NN anchor, a missing reference/ or explore/ file an AC names); a ticket over 5 KB (copied lines not counted) only warns, and so does one whose
               Touches: names README.md or the glossary file with no docs AC in its Covers:, or whose Size: line is missing, in another shape or outside 100-400 with no reason. Prints as
               `stories` does (`slice check passed`); with no error the `wave N:` lines and a
               `critical path:` line print after the warnings, before the passed line.
@@ -540,7 +540,7 @@ def line_anchor(body):
 
 # The shapes below are the exact text of the Ticket block in docs/formats.md.
 STATUS_SHAPE = 'Status: ready-for-agent | ready-for-human (<why>)'
-BLOCKED_SHAPE = 'Blocked by: none | 01, 03'
+BLOCKED_SHAPE = 'Blocked by: none | 01 (<reason>), 03 (<reason>)'
 COVERS_SHAPE = 'Covers: AC-2, AC-5 | none'
 SIZE_LINE = re.compile(r'~(\d+) lines(?: — (.+))?')   # the value of `Size:` (shape: plugins/anomaly/docs/formats.md); group 2: the reason
 SIZE_MIN, SIZE_MAX = 100, 400   # the band of the `Size:` number, both ends inside
@@ -590,9 +590,36 @@ def status_errors(lines, parsed):
     return []
 
 
-def blocked_errors(lines, parsed, empty_is_error=False):
+def reason_problems(value):
+    """The problem of each blocker number in a `Blocked by:` value that has no good reason: a `(...)` group
+    right after the number, not blank and with no parenthesis inside. A number inside a group is not a blocker."""
+    groups, opened = {}, []   # groups: where each outermost closed group starts -> where it ends
+    for index, char in enumerate(value):
+        if char == '(':
+            opened.append(index)
+        elif char == ')' and opened:
+            start = opened.pop()
+            if not opened:
+                groups[start] = index
+    problems = []
+    for match in ticket.BLOCKER_NUMBER.finditer(value):
+        if any(start < match.start() < end for start, end in groups.items()):
+            continue
+        number, start = match.group(1), len(value) - len(value[match.end():].lstrip())
+        end = groups.get(start)
+        if end is None:
+            problems.append(f'blocker {number} has no reason in parentheses right after it')
+        elif not value[start + 1:end].strip():
+            problems.append(f'the reason of blocker {number} is empty')
+        elif any(char in '()' for char in value[start + 1:end]):
+            problems.append(f'the reason of blocker {number} holds a parenthesis')
+    return problems
+
+
+def blocked_errors(lines, parsed, empty_is_error=False, need_reasons=False):
     """(line number, message) pairs for a missing or unreadable `Blocked by:` line. With `empty_is_error`
-    an empty value is reported as empty, not as unreadable."""
+    an empty value is reported as empty, not as unreadable. With `need_reasons` each blocker of a readable
+    line also needs its reason (reason_problems)."""
     if not parsed.has_blocked_line:
         return [(1, f'no Blocked by: line ({BLOCKED_SHAPE})')]
     if empty_is_error and not parsed.blocked_by.strip():
@@ -600,6 +627,9 @@ def blocked_errors(lines, parsed, empty_is_error=False):
     if parsed.blockers_unreadable:
         return [(where(lines, 'Blocked by'), f'Blocked by: "{parsed.blocked_by}" {ticket.BLOCKED_UNREADABLE} '
                                              f'({BLOCKED_SHAPE})')]
+    if need_reasons and parsed.blockers:
+        return [(where(lines, 'Blocked by'), f'Blocked by: {problem} ({BLOCKED_SHAPE})')
+                for problem in reason_problems(parsed.blocked_by)]
     return []
 
 
@@ -626,12 +656,12 @@ def model_errors(lines, parsed):
 
 
 def ticket_errors(name, text, parsed, folder, graph, key_line=KEY_LINE_CORE):
-    """Errors for one ticket file: the missing or wrong lines, an unresolved blocker, a line anchor.
-    The key line is the `key_line` line.
+    """Errors for one ticket file: the missing or wrong lines, a blocker with no good reason, an unresolved
+    blocker, a line anchor. The key line is the `key_line` line.
     Fills `graph` with the resolved blockers of the ticket, keyed by its number."""
     lines = ticket.split_lines(text)
     errors = [f'{name}:{number}: {message}'
-              for number, message in status_errors(lines, parsed) + blocked_errors(lines, parsed)]
+              for number, message in status_errors(lines, parsed) + blocked_errors(lines, parsed, need_reasons=True)]
     if parsed.has_blocked_line and not parsed.blockers_unreadable:
         number = TICKET_NUMBER.match(name.rsplit('/', 1)[-1]).group(1)
         graph[number] = []
@@ -760,7 +790,7 @@ def size_warnings(name, lines, parsed, light):
 def slice(folder, key_line=KEY_LINE_CORE, glossary_file=GLOSSARY_FILE_CORE):
     """(errors, warnings) for the tickets of a work-unit folder (`tickets/NN-slug.md`) and its
     stories.md: an AC in no ticket's Covers:, a missing Status:, Blocked by:, Covers:, Tests: or key
-    line (the `key_line` line), a Status: that is no status word, a blocker with no ticket file or in a cycle, a `path:NN`
+    line (the `key_line` line), a Status: that is no status word, a blocker with no good reason, with no ticket file or in a cycle, a `path:NN`
     line anchor (fenced code blocks, copied `- D-n:` and `- T-n:` lines and the indented Amended lines under them are not checked), an AC that names a missing `reference/<file>` or `explore/<file>` path (named_reference_errors). A ticket over 5 KB, copied lines not counted, only warns; so does a ticket whose `Touches:` names
     `README.md` or the glossary file (`glossary_file`: the profile's file name, CONTEXT.md by default) with no `docs` AC in its `Covers:` (hub_warnings). A ticket's `Size:` line only warns (size_warnings): a number outside 100-400 with no reason, no line, or a line not in the SIZE_LINE shape."""
     folder = unit_folder(folder)
@@ -904,7 +934,9 @@ def register(commands, common):
                      'in no ticket\'s Covers:, a ticket with no Status:, Blocked by:, Covers:, Tests: or key line\n'
                      '(the line the key_line port names: the override file in --home of the folder\'s repo,\n'
                      'over the profile),\n'
-                     'a Status: that is no status word, a blocker with no ticket file or in a cycle, a path:NN\n'
+                     'a Status: that is no status word, a blocker with no ticket file or in a cycle, a blocker\n'
+                     'with no reason in parentheses right after it, or with a blank one or one that holds a\n'
+                     'parenthesis, a path:NN\n'
                      'line anchor (not in a fenced block or a copied - D-n: or - T-n: line and the indented Amended lines under it; a host:port after :// or @\n'
                      'is not one, a bare example.com:8080 is; a path right after @ such as @check.py:42, or in a\n'
                      'URL path right after the host (no port) such as https://host/x/check.py:42, is skipped\n'

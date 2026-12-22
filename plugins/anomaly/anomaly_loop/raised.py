@@ -4,8 +4,9 @@ privacy check refuses the line. A stored row that holds its text is split over t
 The host's transcript importer reads the reports and the collector never guesses the fields of a line that breaks the
 shape. `raised label` stores the label rows of a labeller in home, or in the project's pending file when home is
 read-only, and `raised collect` moves the pending rows home.
-`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); it and
-`raised hand-sample` need the text, so they run only with the key on.
+`raised batch` writes the rows that have no model label of a kind as a file (cause) or ticket packets (origin); a cause
+batch leaves out a row whose reviewer gave a cause unless it has a hand label of the cause. It and `raised hand-sample`,
+which takes the rows with a reviewer cause first, need the text, so they run only with the key on.
 `raised report` prints counts only. `raised forget-text` counts the stored text and with `--write` removes it from home,
 only with the key not on."""
 import contextlib
@@ -79,7 +80,8 @@ def register(commands, common):
     label.set_defaults(handler=run_label)
     batch = actions.add_parser('batch', parents=[common],
                                help='write the stored findings that have no model label of a kind as a file of rows '
-                                    '(cause) or a folder of ticket packets (origin) for a labeller; prints the count')
+                                    '(cause) or a folder of ticket packets (origin) for a labeller; cause leaves out a '
+                                    'finding with a reviewer cause and no hand label of it; prints the count')
     batch.add_argument('kind', choices=sorted(LABEL_VALUES), help='the kind of label the batch is for')
     batch.add_argument('--out', required=True, help='the file (cause) or the new or empty folder (origin) to write')
     batch.add_argument('--limit', help='rows or packets at most (a whole number of 1 or more; default: '
@@ -88,7 +90,8 @@ def register(commands, common):
     batch.set_defaults(handler=run_batch)
     sample = actions.add_parser('hand-sample', parents=[common],
                                 help=f'write {HAND_FILE} with at most {HAND_SAMPLE_LIMIT} stored findings that have a ticket '
-                                     'file and no hand label, for the owner to fill in; prints the count')
+                                     'file and no hand label, those with a reviewer cause first, for the owner to fill in; '
+                                     'prints the count')
     sample.set_defaults(handler=run_hand_sample)
     apply = actions.add_parser('hand-apply', parents=[common],
                                help=f'store the filled {HAND_FILE} as hand rows in finding-labels.jsonl (the pending '
@@ -733,11 +736,13 @@ def sample_order(name):
 def waiting_rows(home, kind):
     """`(rows, by_hand)`: the stored rows that have their text (with_text) and no model label of `kind` in home or in
     the project's pending file, in `sample_order`, except that a row with a hand label of `kind` comes first; and the
-    ids of the hand labels."""
+    ids of the hand labels. For `cause`, a row with a reviewer cause and no hand label of it is left out too."""
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = model_keys(labels)
     by_hand = {id_ for id_, label_kind in model_keys(labels, 'hand') if label_kind == kind}
     rows = [row for row in files.load_lines(home / RAISED_FINDINGS_FILE) if (row.get('id'), kind) not in labelled]
+    if kind == 'cause':
+        rows = [row for row in rows if not row.get('cause') or row.get('id') in by_hand]
     order = sorted(rows, key=lambda row: (row.get('id') not in by_hand, sample_order(row.get('id'))))
     return with_text(home, order), by_hand
 
@@ -835,7 +840,8 @@ def run_hand_sample(args, environ):
     labels = valid_rows(read_label_rows(home / RAISED_LABELS_FILE) + read_label_rows(pending_file(Path.cwd())))
     labelled = {id_ for id_, _ in model_keys(labels, 'hand')}
     folders, blocks = session_folders(home), []
-    stored = sorted(files.load_lines(home / RAISED_FINDINGS_FILE), key=lambda row: sample_order(row.get('id')))
+    stored = sorted(files.load_lines(home / RAISED_FINDINGS_FILE),
+                    key=lambda row: (not row.get('cause'), sample_order(row.get('id'))))   # a reviewer cause first
     for row in with_text(home, stored):
         if len(blocks) == HAND_SAMPLE_LIMIT:
             break

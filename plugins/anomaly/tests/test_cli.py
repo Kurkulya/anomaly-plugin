@@ -2213,8 +2213,6 @@ class ConductSkillTest(unittest.TestCase):
                             'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool after the git switch of step 3')
         assert_one_sentence(self, sentences, [r'writable: worktrees — no', r"enter-worktree tool.*Merge step 1.*exit-worktree tool.*after Merge step 5, before build's Close"],
                             "no sentence on writable: worktrees — no that enters before build's Merge step 1 and leaves after Merge step 5, before build's Close")
-        assert_one_sentence(self, sentences, [r'writable: worktrees — no', r'Merge step 3 conflict.*git merge --abort.*exit-worktree tool|exit-worktree tool.*Merge step 3 conflict.*git merge --abort'],
-                            'no sentence on writable: worktrees — no that leaves the worktree with the exit-worktree tool on a Merge step 3 conflict after git merge --abort')
 
 
 class MeasureSkillTest(unittest.TestCase):
@@ -2412,9 +2410,27 @@ class MergeTurnSkillTest(RuleDocsCase):
         conflict = r'\bconflict\b(?!-)'
         self.assert_rule([rf'(?:{conflict}[^.;]*\b(?:or|and)\b[^.;]*\bred\b|\bred\b[^.;]*\b(?:or|and)\b[^.;]*{conflict})',
                           r'\b(?:tip merge|merg\w+ (?:of )?(?:the )?(?:integration )?tip)\b',
-                          rf'(?:(?:\bred\b|{conflict}){CLAUSE}\b(?:gets?|takes?|runs?|needs?)\b{CLAUSE}\bconflict-merge\b[^.;]*\bround\b'
-                          rf'|\bconflict-merge\b[^.;]*\bround\b{CLAUSE}\b(?:for|after)\b{CLAUSE}(?:\bred\b|{conflict}))'],
-                         'no rule gives a conflict fix or a red test after a tip merge the conflict-merge review round')
+                          rf'(?:(?:\bred\b|{conflict}){CLAUSE}\b(?:gets?|takes?|runs?|needs?)\b'
+                          rf'(?:(?!\b(?:no|not|never|without)\b)(?:[^.;]|\.(?=\S)))*?\bconflict-merge\b[^.;]*\bround\b'
+                          rf'|\bconflict-merge\b[^.;]*\bround\b{CLAUSE}\b(?:for|after)\b{CLAUSE}(?:\bred\b|{conflict}))',
+                          r'\bclean green tip merge (?:gets|takes|needs) no (?:review )?round\b'],
+                         'no rule gives a conflict fix or a red test after a tip merge the conflict-merge review round, and a clean '
+                         'green tip merge none')
+
+    def test_a_turn_that_starts_without_the_tip_runs_the_merge_tree_check_again(self):
+        self.assert_rule([r'\bwhen the (?:merge )?turn starts\b[^.;]*\btip not in the branch\b[^.;]*\brun\b[^.;]*\bmerge-tree\b'
+                          r'[^.;]*\bagain\b, with (?:its|the) log line and the other ticket(?:’s|\'s) text\b'],
+                         'no rule runs merge-tree again, with its log line and the other ticket’s text, when a turn starts without the tip')
+
+    def test_each_turn_message_carries_the_ticket_files_merged_since_the_branch_took_the_tip(self):
+        self.assert_rule([r'\b(?:each|every) (?:merge[- ])?turn message carries\b[^.;]*\bticket files\b[^.;]*\bmerged since\b'
+                          r'[^.;]*\bbranch took the tip\b[^.;]*\bgit log\b'],
+                         'no rule sends the other tickets’ files with each merge-turn message')
+
+    def test_a_conflict_or_turn_message_carries_the_failed_tries_and_a_fresh_runner_the_counts(self):
+        self.assert_rule([r'\bconflict or turn message carries (?:the ticket\'s )?failed tries so far\b[^.;]*\bfresh runner\b'
+                          r'[^.;]*\bcounts\b'],
+                         'no rule sends the failed tries, and a fresh runner the counts, with a conflict or turn message')
 
     def test_before_that_round_and_after_a_look_fix_a_changed_red_test_file_gets_ticket_red_changed(self):
         self.assert_rule([r'\bticket red --changed\b', r'\breason\b',
@@ -2433,6 +2449,8 @@ class MergeTurnSkillTest(RuleDocsCase):
     def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
         self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
                                                  'branch, after the tip merge and before its own merge')
+        self.assert_rule([*LOOK_AT_THE_MERGE_TURN, r'\balso with the tip already in the branch\b'],
+                         'no conduct rule runs the check also when the tip was already in the branch')
 
     def test_an_unmet_look_check_is_one_failed_try_fixed_by_the_same_agent_with_a_delta_round_and_the_touched_tests(self):
         unmet, failed = r'\b(?:not met|unmet)\b', r'\b(?:one|a) failed try\b'
@@ -2524,10 +2542,22 @@ class LookDocTest(RuleDocsCase):
         held = [r'\bdifference', r'held add', r'\bkind fix\b', r'\blens look\b', r'\bLow\b']
         self.assert_rule(held, 'no LOOK.md rule of the merge turn check holds each difference line with held add, kind fix, lens look, Low',
                          [block for block in self.look_blocks() if 'finish' not in block.lower()])
-        self.assert_look([*held, r'\bfinish\b', r'FINISH\.md'],
+        self.assert_rule([*held, r'\bticket\'s agent\b[^.;]*\bholds? each difference line once: held add\b'],
+                         'no LOOK.md rule has the ticket’s agent hold each difference line once', self.look_blocks())
+        self.assert_look([*held, r'\bfinish\b', r'FINISH\.md',
+                          r'--ticket the highest-numbered done ticket that lists that look AC\b'],
                          'no LOOK.md rule holds each finish difference line with held add, kind fix, lens look, Low, pointing to FINISH.md')
         self.assert_look([r'\bdifference', r'held close', r'\bfixed\b', r'(?:--dropped\b[^.;]*\bask\b|\bask\b[^.;]*--dropped\b)'],
                          'no LOOK.md rule ends each finish difference line with held close, fixed, or --dropped when held as ask')
+
+    def test_an_old_proof_fix_round_merges_then_gets_a_warm_delta_round_one_verify_and_a_new_check(self):
+        self.assert_look([r'\bmerged --no-ff\b.*\bThen anomaly:review delta\b[^;]*\bwarm\b[^;]*\bone command verify\b[^;]*\ba new check\b'],
+                         'no LOOK.md rule orders the fix round as merge, warm delta review, one command verify, new check')
+
+    def test_the_old_proof_check_stands_in_step_2_before_finish_and_any_start(self):
+        start = self.CONDUCT.read_text(encoding='utf-8').split('\n## Start', 1)[1].split('\n## ', 1)[0]
+        step = next(block for block in rule_sentences(start.replace('`', '')) if block.startswith('Run frontier'))
+        self.assertRegex(step, r'(?i)\bbefore Finish or any start\b[^;]*?\bcheck old proofs \(LOOK\.md item 5\).*\bgo to Finish\b')
 
     def test_the_finish_check_runs_on_the_final_tip_with_its_own_report_and_screenshot_folder(self):
         self.assert_look([UI_CHECK_WORD, r'\bfinal tip\b', r'<unit>/proof/finish-look\.md', r'<unit>/proof/finish-look/'],
@@ -2784,6 +2814,16 @@ class ParallelRunnersTest(unittest.TestCase):
         self.assert_item(items, 'runner.md does not hand build its own worktree as the checkout', r'run anomaly:build',
                          r'\bworktree\b[^.;]*\bas the checkout\b|\bcheckout\b[^.;]*\byour (?:own )?worktree\b')
 
+    def test_the_runner_defines_one_failed_try_stops_after_2_and_hands_back_the_tries_with_those_sent(self):
+        self.assert_item(self.items(self.RUNNER), 'no runner.md block defines a failed try, stops after 2 and hands back the tries',
+                         r'\bfailed try: a tip merge whose conflict or test fix does not end green, or a look check not met\b',
+                         r'\bafter 2\b[^.;]*\bhand back stop: <question>', r'\bhand back the new tip with the failed tries\b',
+                         r'\btries and counts include those sent to you\b')
+
+    def test_the_runner_runs_the_look_check_only_at_the_merge_turn(self):
+        self.assert_item(self.items(self.RUNNER), 'no runner.md block limits the look check to the merge turn',
+                         r'\bmerge step 3\b', r'\bthe look check only at the merge turn\b')
+
     def test_build_has_a_stop_before_merge_entry_that_runs_start_to_verify_and_the_ci_check_then_hands_back_the_branch_tip_without_merging(self):
         """AC-12, D-49: one paragraph of build's SKILL.md, inside or beside the Shared close, says all of it."""
         text = self.BUILD.read_text(encoding='utf-8').replace('`', '')
@@ -2941,6 +2981,33 @@ class BuildStopsTest(unittest.TestCase):
                                      r'\b(?:cannot|does not) start\b', r'\b10 minutes\b', r'\bred\b'],
                                     'build SKILL.md: no one paragraph, bullet or step says `command wide_tests` unset runs the '
                                     'touched tests only, and no start or more than 10 minutes counts as red')
+
+    def merge_step(self):
+        return self.BUILD.read_text(encoding='utf-8').split('**Merge**', 1)[1].split('**Close**', 1)[0]
+
+    def test_a_standalone_build_runs_command_verify_after_the_tip_merge_and_before_build_verify(self):
+        assert_one_sentence_of_text(self, self.merge_step(),
+                                    [r'\bconflict\b.*\bmerges the integration tip into its branch\b.*(?<!not )(?<!never )'
+                                     r'\bruns? command verify\b[^.;]*\bbuild verify\b[^.;]*\bnew tip\b'],
+                                    'Merge step 3: no rule runs `command verify` after the tip merge and before `build verify`')
+
+    def test_at_a_merge_turn_that_misses_the_tip_the_implementer_merges_it_tests_and_hands_back(self):
+        assert_one_sentence_of_text(self, self.merge_step(),
+                                    [rf'\bmerge turn\b{CLAUSE}\bmisses the tip\b{CLAUSE}\bimplementer merges the integration tip '
+                                     r'into its branch[;,] (?:then )?runs? the touched tests and command wide_tests\b.*'
+                                     r'\bstop before Merge\b[^.;]*\bhand back the new tip\b'],
+                                    'Merge step 3: no rule merges a missing tip at the merge turn, runs the touched tests and '
+                                    '`command wide_tests` and hands back the new tip')
+
+    def test_an_unmet_look_ac_is_one_failed_try_with_red_changed_before_the_delta_round_and_a_finish_recheck(self):
+        routes = (PLUGIN / 'skills' / 'build' / 'ROUTES.md').read_text(encoding='utf-8')
+        assert_one_sentence_of_text(self, routes,
+                                    [r'\bnot met\b', r'\bfirst implementer fixes it\b', r'\bfor look: one failed try\b',
+                                     r'\bbefore the delta round, ticket red --changed with the reason when a test file of the Red: '
+                                     r'line differs from the one at the Red: commit, whoever changed it\b',
+                                     r'\bthe finish checks every look AC again\b'],
+                                    'ROUTES.md: no one bullet says an unmet look AC is one failed try, with `ticket red --changed` '
+                                    'before the delta round and a finish re-check')
 
     def test_close_passes_suites_zero_under_the_input(self):
         """Lighter-build ticket 06, AC-12, D-23: a ticket closed under the input gets `full suites 0` in its Metrics line."""

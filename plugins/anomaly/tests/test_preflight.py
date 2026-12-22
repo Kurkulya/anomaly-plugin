@@ -203,14 +203,14 @@ class PreflightTest(unittest.TestCase):
         self.assertIn('sandbox: none', lines)
         self.assertEqual([l for l in lines if l.startswith(('writable:', 'tool:'))], [])
 
-    def deny_setup(self, cache):
-        """A verify command that would make a marker file if run, and the console cache text (None: no cache)."""
+    def deny_setup(self, cache, command='verify'):
+        """A repo command that would make a marker file if run, and the console cache text (None: no cache)."""
         managed = {platform: self.root / 'managed' / platform for platform in settings_scan.MANAGED_DIRS}
         patcher = mock.patch.dict(settings_scan.MANAGED_DIRS, managed)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.marker = self.root / 'ran'
-        write_text(self.home / 'repos' / 'demo.md', f'---\nverify: touch {self.marker}\n---\n')
+        write_text(self.home / 'repos' / 'demo.md', f'---\n{command}: touch {self.marker}\n---\n')
         if cache is not None:
             write_text(self.root / 'user' / '.claude' / 'remote-settings.json', cache)
 
@@ -224,6 +224,16 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(len(denied), 1)
         self.assertTrue(denied[0].endswith(' (rule Bash(touch *))'), denied[0])
         self.assertFalse(any('remote-settings.json' in l for l in lines if l.startswith('not checked: ')))
+        self.assertFalse(self.marker.exists())
+
+    def test_a_deny_rule_that_matches_the_wide_tests_command_prints_denied_and_runs_nothing(self):
+        if sys.platform == 'win32':
+            self.skipTest('run_preflight prints the full card only off Windows')
+        self.deny_setup('{"permissions": {"deny": ["Bash(touch *)"]}}', command='wide_tests')
+        _, lines, _ = self.preflight()
+        denied = [l for l in lines if l.startswith('denied: ')]
+        self.assertEqual(len(denied), 1, lines)
+        self.assertTrue(denied[0].endswith(' (rule Bash(touch *))'), denied[0])
         self.assertFalse(self.marker.exists())
 
     def test_a_rule_in_two_sources_prints_one_denied_line(self):

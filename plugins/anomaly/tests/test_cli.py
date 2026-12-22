@@ -55,7 +55,7 @@ class SkillFileTest(unittest.TestCase):
         'main': {'budget': 186132, 'files': [PLUGIN / name for name in (
             'skills/architecture/SKILL.md', 'skills/build/SKILL.md', 'skills/build/BRIEFS.md', 'skills/build/LIGHT-PATH.md', 'skills/build/ROUTES.md', 'skills/build/TEST-WRITER.md',
             'skills/build/UI-CHECK.md', 'skills/build/WORKTREE.md', 'skills/conduct/SKILL.md', 'skills/conduct/DOCS-PASS.md', 'skills/conduct/FINISH.md', 'skills/conduct/KICKOFF.md',
-            'skills/conduct/RUNS.md', 'skills/conduct/RUNNER.md', 'skills/conduct/WAVES.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
+            'skills/conduct/RUNS.md', 'skills/conduct/RUNNER.md', 'skills/conduct/LOOK.md', 'skills/decide/SKILL.md', 'skills/diagnose/SKILL.md',
             'skills/explore/SKILL.md', 'skills/interview/SKILL.md', 'skills/research/SKILL.md', 'skills/review/SKILL.md',
             'skills/review/AMENDED.md', 'skills/review/BRIEFS.md', 'skills/review/delta-rounds.md', 'skills/review/plan-spec.md', 'skills/review/plan-tickets.md',
             'skills/review/READ-FAILS.md', 'skills/review/rules-mode.md', 'skills/setup/SKILL.md', 'skills/ship/SKILL.md', 'skills/ship/DOCS-GATE.md', 'skills/slice/SKILL.md', 'skills/slice/KINDS.md',
@@ -346,11 +346,12 @@ class SkillFileTest(unittest.TestCase):
                 assert_one_sentence(self, sentences, [phrase, self.role_mention(role).pattern, r'(?i)\beffort\b'],
                                     f'no {skill} sentence dispatches {role} with the effort')
 
-    def test_build_conduct_and_waves_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
+    def test_build_conduct_and_look_dispatch_the_ui_check_walkthrough_as_the_ui_check_agent_on_the_browse_role(self):
         """AC-14, D-10: one rule sentence of each file names `anomaly:ui-check` and the `browse` role."""
         for path in (PLUGIN / 'skills' / 'build' / 'SKILL.md', PLUGIN / 'skills' / 'conduct' / 'FINISH.md',
-                     PLUGIN / 'skills' / 'conduct' / 'WAVES.md'):
+                     PLUGIN / 'skills' / 'conduct' / 'LOOK.md'):
             with self.subTest(file=path.relative_to(PLUGIN).as_posix()):
+                self.assertTrue(path.is_file(), f'{path.name} is missing')
                 assert_one_sentence(self, rule_sentences(path.read_text(encoding='utf-8')),
                                     [re.escape('`anomaly:ui-check`'), re.escape('`browse`'), r'(?i)\beffort\b'],
                                     'no sentence names `anomaly:ui-check`, the `browse` role and the effort')
@@ -588,13 +589,15 @@ class SkillFileTest(unittest.TestCase):
                             for s in self.routes_sentences()),
                         'no rule retakes the look and measure proofs after a conflict merge')
 
-    def test_routes_give_a_parallel_look_ticket_the_wave_proof_and_no_ui_check_of_its_own(self):
-        """Workflow-routes ticket 06, AC-25 and its Amended line (2026-10-23), D-30: build/SKILL.md is at its cap, so the
-        `--wave` rule sits in ROUTES.md: a look ticket of a parallel wave gets `Proof: look wave <n>` through `--wave`, not its own `ui_check`."""
-        sentences = rule_sentences(self.BUILD_ROUTES.read_text(encoding='utf-8'))
-        self.assertTrue(any(re.search(r'(?i)\bparallel\b', s) and '--wave' in s
-                            and re.search(r'(?i)\b(?:no|not|never|without|skip)\b[^.;]{0,60}`?ui_check`?|\bown `?ui_check`?', s) for s in sentences),
-                        'no ROUTES.md rule gives a parallel look ticket the --wave proof and no ui_check of its own')
+    def test_build_gives_a_look_ticket_its_ui_check_at_its_merge_turn_and_names_no_wave(self):
+        """ROUTES.md or build's SKILL.md puts the check after the tip merge and before the ticket's own merge."""
+        texts = [self.BUILD_ROUTES.read_text(encoding='utf-8'), self.BUILD_SKILL.read_text(encoding='utf-8')]
+        assert_one_sentence(self, rule_sentences('\n\n'.join(texts).replace('`', '')), LOOK_AT_THE_MERGE_TURN,
+                            'no build rule puts the UI check of a look ticket at its merge turn, on its branch, after the tip merge '
+                            'and before its own merge', re.IGNORECASE)
+        for name, text in zip(('ROUTES.md', 'SKILL.md'), texts):
+            with self.subTest(file=name):
+                self.assertNotRegex(text, r'(?i)\bwave\b')
 
     def test_the_ui_doc_compares_each_look_ac_with_its_explore_reference_file_when_explore_md_exists_and_otherwise_runs_the_walkthrough(self):
         """Workflow-routes ticket 06, AC-23 and its Amended line (2026-10-22): the reference files are the `Reference:` lines
@@ -2327,135 +2330,231 @@ def assert_start_shows_mr_cleanup_lines(case, text):
                         'no Start sentence shows the `mr cleanup` lines and says its exit code never stops the start')
 
 
-class LookWavesTest(unittest.TestCase):
-    """Workflow-routes ticket 06 (AC-24, AC-25, AC-33 conduct half, AC-34 conduct half; the `ui_check` and ROUTES.md halves
-    of AC-23, AC-25 and AC-33 are in SkillFileTest). Key words only, so the wording stays free. Conduct's SKILL.md is at its
-    byte cap, so SKILL.md holds one pointer line to WAVES.md in Run and one in Finish, and the wave rules may sit in any doc
-    of the conduct folder (WAVES.md, RUNS.md)."""
+CLAUSE = r'(?:[^.;]|\.(?=\S))*'   # the rest of one clause: the dot of a file name does not end it
+HAND_BACK = r'\bhand(?:s|ed|ing)?(?:[- ]back|(?: [\w<>’\'-]+){1,4} back)\b'
+UI_CHECK_WORD = r'\b(?:ui_check|UI check)\b'
+TICKET_AGENT = (r'\b(?:(?:that|the|the same) ticket(?:’s|\'s) (?:own )?(?:agent|runner)|(?:its|that|the same) (?:own )?(?:agent|runner)'
+                r'|(?:agent|runner) of (?:that|the) ticket)\b')
+NEXT_TAKES_THE_TURN = (rf'(?:\bmerge turn\b{CLAUSE}\b(?:goes|passes|moves)\b{CLAUSE}\bnext ready\b'
+                       rf'|\bnext ready\b{CLAUSE}\b(?:gets|takes|has)\b{CLAUSE}\bmerge turn\b)')
+LOOK_AT_THE_MERGE_TURN = (   # who is checked, when, where and in which order
+    r'\blook\b',
+    rf'(?:{UI_CHECK_WORD}{CLAUSE}\bat (?:its|the) (?:ticket(?:’s|\'s) )?merge turn\b|\bat (?:its|the) merge turn\b{CLAUSE}{UI_CHECK_WORD})',
+    r'\bon (?:its|that|the ticket(?:’s|\'s)) (?:own )?branch\b',
+    r'\bafter (?:the |its )?(?:(?:integration )?tip merge\b|merg\w+ (?:of )?(?:the )?(?:integration )?tip\b|(?:integration )?tip is merged\b)',
+    r'\bbefore (?:its (?:own )?merge\b|the ticket(?:’s|\'s) (?:own )?merge\b|it (?:is )?merge[sd]\b|its (?:own )?branch (?:is )?merge[sd]\b)')
+
+
+class RuleDocsCase(unittest.TestCase):
+    """One block of conduct's docs holds each rule (backticks removed, any case); where it sits is free."""
     CONDUCT = ConductSkillTest.SKILL
-    WAVES = CONDUCT.parent / 'WAVES.md'
+    LOOK = CONDUCT.parent / 'LOOK.md'
     FINISH = CONDUCT.parent / 'FINISH.md'
+    DOCS = (CONDUCT, ConductSkillTest.RUNS, LOOK)
 
-    def conduct_text(self):
-        """Every doc of the conduct folder as one text: where a wave rule sits is free."""
-        return '\n\n'.join(path.read_text(encoding='utf-8') for path in sorted(self.CONDUCT.parent.glob('*.md')))
+    def blocks(self, paths=None):
+        text = '\n\n'.join(path.read_text(encoding='utf-8') for path in paths or self.DOCS if path.is_file())
+        return rule_sentences(text.replace('`', ''))
 
-    def any_sentence(self, patterns, message):
-        """Fails with `message` unless one sentence of the conduct docs matches every pattern."""
-        assert_one_sentence(self, rule_sentences(self.conduct_text()), patterns, message)
+    def assert_rule(self, patterns, message, blocks=None):
+        assert_one_sentence(self, self.blocks() if blocks is None else blocks, patterns, message, re.IGNORECASE)
 
-    def test_the_skill_points_to_waves_md_once_in_run_and_once_in_finish(self):
-        """AC-24, AC-25 and the Amended lines (2026-10-23, user): two pointer lines, Run (waves) and Finish, each saying it is
-        for `look` tickets or ACs."""
-        self.assertTrue(self.WAVES.is_file(), 'skills/conduct/WAVES.md is missing')
+    def assert_no_block(self, pattern, message):
+        self.assertEqual([block for block in self.blocks() if re.search(pattern, block, re.IGNORECASE)], [], message)
+
+
+class MergeTurnSkillTest(RuleDocsCase):
+    """What conduct does between a branch hand-back and its merge."""
+
+    def test_ticket_built_runs_at_the_branch_hand_back_and_not_after_the_merge(self):
+        self.assert_rule([rf'(?:\b(?:at|on|after|when|once|with)\b{CLAUSE}{HAND_BACK}{CLAUSE}\bticket built\b'
+                          rf'|\bticket built\b{CLAUSE}\b(?:at|on|after|when|once|as soon as)\b{CLAUSE}{HAND_BACK})'],
+                         'no rule runs ticket built at the branch hand-back')
+        after = r'\bafter (?:the|its|each|every|that) merge\b'
+        self.assert_no_block(rf'\bticket built\b{CLAUSE}{after}|{after}{CLAUSE}\bticket built\b', 'ticket built runs after the merge')
+
+    def test_at_the_hand_back_merge_tree_sends_a_conflict_to_that_tickets_agent_at_once_with_the_other_tickets_text(self):
+        tip = r'\b(?:integration (?:branch )?tip|tip of the integration branch)\b'
+        conflict, once = r'\bconflict\w*\b', r'\b(?:at once|immediately|right away|straight away|without waiting)\b'
+        self.assert_rule([rf'(?:{HAND_BACK}{CLAUSE}\bmerge-tree\b|\bmerge-tree\b{CLAUSE}\b(?:at|on|after|when|once)\b{CLAUSE}{HAND_BACK})',
+                          rf'(?:\bmerge-tree\b{CLAUSE}{tip}|{tip}{CLAUSE}\bmerge-tree\b)',
+                          '|'.join(CLAUSE.join(order) for order in ((conflict, TICKET_AGENT, once), (conflict, once, TICKET_AGENT),
+                                                                    (once, conflict, TICKET_AGENT), (TICKET_AGENT, conflict, once),
+                                                                    (once, TICKET_AGENT, conflict))),
+                          r'(?:\btext\b[^.;]*\bother ticket\b|\bother ticket(?:’s|\'s)? (?:text|file)\b)'],
+                         'no rule runs git merge-tree against the integration tip at the hand-back and sends a conflict to that '
+                         'ticket\'s agent at once with the other ticket\'s text')
+
+    def test_log_add_writes_a_conflict_line_for_a_conflict(self):
+        conflict = r'\bconflict(?:s|ed)?\b(?! <NN)'
+        self.assert_rule([r'\blog add\b', r'\bconflict <NN-slug>',
+                          rf'(?:\b(?:on|when|after|if|for|at|each|every)\b[^.;]*{conflict}|{conflict}{CLAUSE}\b(?:log add|conflict <NN-slug>))'],
+                         'no rule writes conflict <NN-slug> with log add when there is a conflict')
+
+    def test_the_lowest_number_of_the_tickets_ready_to_merge_has_the_merge_turn(self):
+        self.assert_rule([r'\b(?:ready to merge|ready (?:ticket|one|branch)\w*|handed back)\b',
+                          rf'(?:\blowest\b{CLAUSE}\b(?:has|have|gets|takes|holds)\b{CLAUSE}\bmerge turn\b'
+                          rf'|\bmerge turn\b{CLAUSE}\b(?:goes to|is|belongs to)\b{CLAUSE}\blowest\b)'],
+                         'no rule gives the merge turn to the lowest number of the tickets ready to merge')
+
+    def test_the_agent_merges_a_missing_tip_into_its_branch_tests_it_and_hands_back_and_tests_nothing_when_it_is_there(self):
+        self.assert_rule([rf'(?:\btip\b{CLAUSE}\bnot (?:yet |already )?in\b{CLAUSE}\bbranch\b'
+                          rf'|\bbranch\b{CLAUSE}\b(?:lacks|does not (?:hold|contain|have)|is missing|misses)\b{CLAUSE}\btip\b)',
+                          rf'\b(?:agent|runner)\b{CLAUSE}\bmerges?\b{CLAUSE}\btip\b{CLAUSE}\binto\b{CLAUSE}\bbranch\b',
+                          rf'\bruns?\b{CLAUSE}(?:\btouched tests\b{CLAUSE}\bcommand wide_tests\b|\bcommand wide_tests\b{CLAUSE}\btouched tests\b)',
+                          r'\binto\b.*\btouched tests\b.*\bhands?\b[^.;]*\bnew tip\b',
+                          rf'\balready\b{CLAUSE}(?:\bno tests?\b{CLAUSE}\b(?:runs?|again|rerun)\b|\bruns? no tests?\b'
+                          r'|\btests? (?:do(?:es)? not|are not) (?:run|rerun)\b|\bskips? the tests\b)'],
+                         'no rule has the agent merge a missing tip into its branch, run the touched tests and command wide_tests '
+                         'and hand back the new tip, with no test again when the tip is there')
+
+    def test_a_conflict_fix_or_a_red_test_after_a_tip_merge_gets_the_conflict_merge_review_round(self):
+        conflict = r'\bconflict\b(?!-)'
+        self.assert_rule([rf'(?:{conflict}[^.;]*\b(?:or|and)\b[^.;]*\bred\b|\bred\b[^.;]*\b(?:or|and)\b[^.;]*{conflict})',
+                          r'\b(?:tip merge|merg\w+ (?:of )?(?:the )?(?:integration )?tip)\b',
+                          rf'(?:(?:\bred\b|{conflict}){CLAUSE}\b(?:gets?|takes?|runs?|needs?)\b{CLAUSE}\bconflict-merge\b[^.;]*\bround\b'
+                          rf'|\bconflict-merge\b[^.;]*\bround\b{CLAUSE}\b(?:for|after)\b{CLAUSE}(?:\bred\b|{conflict}))'],
+                         'no rule gives a conflict fix or a red test after a tip merge the conflict-merge review round')
+
+    def test_before_that_round_and_after_a_look_fix_a_changed_red_test_file_gets_ticket_red_changed(self):
+        self.assert_rule([r'\bticket red --changed\b', r'\breason\b',
+                          rf'(?:\bbefore\b{CLAUSE}\bround\b|\bbefore it\b)',
+                          r'(?:\blook\b[- ](?:check )?fix\b|\bfix\w*\b[^.;]*\blook\b|\blook\b[^.;]*\bfix\b)',
+                          r'(?:\b(?:differs?|(?<!-)changed|not the same)\b[^.;]*\bRed:|\bRed:[^.;]*\b(?:differs?|(?<!-)changed|not the same)\b)',
+                          r'\b(?:whoever|any(?:one|body)|no matter who|regardless of who)\b'],
+                         'no conduct rule runs ticket red --changed with the reason before the review round, and after a look fix, '
+                         'when a test file of the Red: line differs, whoever changed it')
+
+    def test_after_2_failed_tries_conduct_asks_the_user_and_the_next_ready_ticket_takes_the_merge_turn(self):
+        self.assert_rule([r'\b(?:(?:2|two) failed (?:tries|attempts)|second failed (?:try|attempt)|failed (?:twice|two times))\b',
+                          r'\bticket\b', rf'\bstops?\b{CLAUSE}\basks?\b{CLAUSE}\buser\b', NEXT_TAKES_THE_TURN],
+                         'no rule stops and asks the user after 2 failed tries on one ticket and passes the merge turn on')
+
+    def test_a_look_ticket_gets_its_ui_check_at_its_merge_turn_on_its_branch_after_the_tip_merge_and_before_its_merge(self):
+        self.assert_rule(LOOK_AT_THE_MERGE_TURN, 'no conduct rule puts the UI check of a look ticket at its merge turn, on its '
+                                                 'branch, after the tip merge and before its own merge')
+
+    def test_an_unmet_look_check_is_one_failed_try_fixed_by_the_same_agent_with_a_delta_round_and_the_touched_tests(self):
+        unmet, failed = r'\b(?:not met|unmet)\b', r'\b(?:one|a) failed try\b'
+        self.assert_rule([r'\blook\b', rf'(?:{unmet}{CLAUSE}\b(?:is|counts as) {failed}|{failed}{CLAUSE}{unmet})',
+                          r'\b(?:same (?:agent|runner|implementer)|(?:that|its) (?:ticket(?:’s|\'s) )?(?:agent|runner))\b',
+                          r'\bdelta round\b', r'\btouched tests\b'],
+                         'no rule counts an unmet look check as one failed try, fixed by the same agent with a delta round and the touched tests')
+
+    def test_the_finish_checks_every_look_ac_again(self):
+        finish, every = r'\b(?:finish|step 19)\b', r'\b(?:every|all|each) look ACs?\b'
+        self.assert_rule([rf'(?:{finish}{CLAUSE}{every}|{every}{CLAUSE}{finish})', r'\b(?:again|final tip)\b'],
+                         'no rule checks every look AC again at the finish')
+
+    def test_a_look_check_that_cannot_judge_or_does_not_finish_stops_the_ticket_and_the_next_ready_one_takes_the_turn(self):
+        self.assert_rule([rf'(?:\blook\b|{UI_CHECK_WORD})', r'\b(?:cannot|can not) (?:be )?judged?\b',
+                          r'\b(?:(?:do(?:es)? not|never) (?:finish|end|complete)\w*|unfinished|not finished)\b',
+                          r'(?:\bstops?\b[^.;]*\bquestion\b|\bquestion\b[^.;]*\bstops?\b)', NEXT_TAKES_THE_TURN],
+                         'no rule stops the ticket with a question for a look check that cannot judge or does not finish, and passes the turn on')
+
+    def test_a_done_ticket_with_an_old_wave_proof_gets_its_ui_check_before_any_new_ticket_starts(self):
+        start = r'\bbefore (?:any|a|the next) (?:new |next )?ticket (?:is )?starts?\b'
+        self.assert_rule([r'Proof: look wave', r'\bticket show\b', r'\bdone\b',
+                          rf'(?:{UI_CHECK_WORD}{CLAUSE}{start}|{start}{CLAUSE}{UI_CHECK_WORD}'
+                          rf'|\bno (?:new )?ticket starts?\b{CLAUSE}\b(?:until|before)\b{CLAUSE}{UI_CHECK_WORD})'],
+                         'no rule runs the UI check of a done ticket with Proof: look wave <n>, read from ticket show, before any new ticket starts')
+
+    def test_the_ticket_worktree_is_removed_after_the_merge_turns_work_and_before_build_enters_at_merge(self):
+        work = rf'(?:\bmerge turn\b|{UI_CHECK_WORD})'
+        self.assert_rule([r'\bworktree remove\b',
+                          rf'(?:\b(?:after|once)\b{CLAUSE}{work}{CLAUSE}\bremove\b|\bremove\w*\b{CLAUSE}\b(?:after|once)\b{CLAUSE}{work})',
+                          r'(?:\bworktree remove\b.*\benter at Merge\b|\bremove\w*\b[^;]*\bbefore\b[^.;]*\b(?:enter|anomaly:build|build)'
+                          r'|\bbefore\b[^.;]*\b(?:enters? at Merge|anomaly:build)\b.*\bworktree remove\b)'],
+                         'no rule removes the ticket worktree after the merge turn\'s work and before build enters at Merge')
+
+
+class LookDocTest(RuleDocsCase):
+    """LOOK.md: the look check at the merge turn and at the finish, and no wave."""
+
+    def look_blocks(self):
+        self.assertTrue(self.LOOK.is_file(), 'skills/conduct/LOOK.md is missing')
+        return self.blocks((self.LOOK,))
+
+    def assert_look(self, patterns, message):
+        self.assert_rule(patterns, message, self.look_blocks())
+
+    def test_the_skill_points_to_look_md_in_run_and_once_in_finish(self):
+        self.assertTrue(self.LOOK.is_file(), 'skills/conduct/LOOK.md is missing')
         fields, body = frontmatter.split(self.CONDUCT.read_text(encoding='utf-8'))
-        self.assertNotIn(self.WAVES.name, ' '.join(str(value) for value in fields.values()))
-        self.assertEqual(body.count(self.WAVES.name), 1, 'SKILL.md does not name WAVES.md on exactly one line (the Finish moved to FINISH.md, D-36)')
-        self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
-        for heading, section in (('Run', body.split('\n## Run', 1)[1].split('\n## ', 1)[0]), ('Finish', self.FINISH.read_text(encoding='utf-8'))):
-            named = [line for line in section.splitlines() if self.WAVES.name in line]
+        self.assertNotIn(self.LOOK.name, ' '.join(str(value) for value in fields.values()))
+        run = body.split('\n## Run', 1)[1].split('\n## ', 1)[0]
+        for heading, section in (('Run', run), ('Finish', self.FINISH.read_text(encoding='utf-8'))):
+            named = [line for line in section.splitlines() if self.LOOK.name in line]
             with self.subTest(section=heading):
-                self.assertEqual(len(named), 1, f'{heading} does not name WAVES.md on one line')
+                self.assertEqual(len(named), 1, f'{heading} does not name LOOK.md on one line')
                 self.assertRegex(named[0], r'\blook\b')
 
-    def test_each_difference_line_of_a_look_report_is_held_as_a_low_fix_of_lens_look(self):
-        """p1-19 ticket 05, AC-8 (conduct half), D-4, D-30."""
-        blocks = rule_sentences(self.WAVES.read_text(encoding='utf-8').replace('`', ''))
-        wave_step = [block for block in blocks if block.startswith('Met:')]
-        finish_step = [block for block in blocks if block.startswith("Step 19's")]
-        assert_one_sentence(self, wave_step, [r'\bdifference', r'held add', r'\bfix\b', r'lens look', r'\bLow\b',
-                                              r'highest-numbered done ticket'],
-                            'no WAVES.md step 3 rule records each difference line with held add, kind fix, lens look, severity Low, on the highest-numbered done ticket that lists that look AC', re.IGNORECASE)
-        assert_one_sentence(self, finish_step, [r'\bdifference', r'held add', r'kind fix', r'lens look', r'\bLow\b', r'FINISH\.md'],
-                            'no WAVES.md step 6 rule holds each finish difference line with held add, kind fix, lens look, severity Low, and points to FINISH.md', re.IGNORECASE)
-        assert_one_sentence(self, finish_step, [r'\bdifference', r'held close', r'\bfixed\b', r'--dropped', r'\bask\b'],
-                            'no WAVES.md step 6 rule ends each finish difference line with held close, fixed or --dropped when it is held as ask', re.IGNORECASE)
+    def test_waves_md_is_gone_and_no_skill_or_agent_text_names_it_or_holds_the_wave_call(self):
+        self.assertFalse((self.CONDUCT.parent / 'WAVES.md').exists(), 'skills/conduct/WAVES.md is still there')
+        files = [*(PLUGIN / 'skills').rglob('*.md'), *(PLUGIN / 'agents').glob('*.md')]
+        for gone in ('WAVES.md', '--wave', 'proof/wave-', 'wave-<n>-look'):
+            with self.subTest(gone=gone):
+                self.assertEqual([path.relative_to(PLUGIN).as_posix() for path in files if gone in path.read_text(encoding='utf-8')], [])
 
-    def test_the_finish_points_to_the_screenshot_doc_before_the_ship_step(self):
-        """AC-24: the final screenshot step comes before `anomaly:ship`."""
-        self.assertTrue(self.FINISH.is_file(), 'skills/conduct/FINISH.md is missing')
+    def test_the_check_gets_the_absolute_report_path_and_the_explore_and_references_paths_when_they_exist(self):
+        self.assert_look([r'\bpass\b', r'\babsolute\b', r'<unit>/proof/<[^>]+>-look\.md', r'explore\.md', r'references\.md',
+                          r'\b(?:when|if)\b[^.;]*\bexists?\b'],
+                         'no LOOK.md rule passes the absolute report path and the explore.md and references.md paths when they exist')
+        self.assert_look([r'\bscreenshots?\b', r'<unit>/proof/<[^>]+>-look/'], 'no LOOK.md rule names the screenshot folder beside the report')
+
+    def test_the_dev_server_starts_before_the_check_and_stops_after_it(self):
+        self.assert_look([r'(?:\bstart\w*\b[^.;]*\bdev server\b[^.;]*\bbefore\b|\bbefore\b[^.;]*\bstart\w*\b[^.;]*\bdev server\b'
+                          r'|\bdev server\b[^.;]*\bstarted\b[^.;]*\bbefore\b)',
+                          r'(?:\bstop\w* (?:it|the (?:dev )?server)\b[^.;]*\bafter\b|\bafter\b[^.;]*\bstop\w* (?:it|the (?:dev )?server)\b'
+                          r'|\bstopped after\b)'],
+                         'no LOOK.md rule starts the dev server before the check and stops it after it')
+
+    def test_the_ticket_takes_the_relative_report_path_only_when_every_look_ac_is_met_and_the_call_parses(self):
+        every = r'\b(?:every|all|each) look ACs?\b'
+        self.assert_look([r'ticket proof \S+ look \.anomaly/\S*proof/\S*look\.md', r'\brelative\b',
+                          rf'(?:\bonly\b{CLAUSE}{every}{CLAUSE}\bmet\b|{every}{CLAUSE}\bmet\b{CLAUSE}\bonly\b)'],
+                         'no LOOK.md rule writes the relative report path only when every look AC of the report is met')
+        text = self.LOOK.read_text(encoding='utf-8')
+        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', text)]
+        self.assertTrue(calls, 'LOOK.md holds no `ticket proof` call')
+        parser = cli.build_parser()
+        self.assertEqual([call for call in calls if refused(parser, call)], [])
+
+    def test_each_difference_line_is_held_as_a_low_fix_of_lens_look(self):
+        held = [r'\bdifference', r'held add', r'\bkind fix\b', r'\blens look\b', r'\bLow\b']
+        self.assert_rule(held, 'no LOOK.md rule of the merge turn check holds each difference line with held add, kind fix, lens look, Low',
+                         [block for block in self.look_blocks() if 'finish' not in block.lower()])
+        self.assert_look([*held, r'\bfinish\b', r'FINISH\.md'],
+                         'no LOOK.md rule holds each finish difference line with held add, kind fix, lens look, Low, pointing to FINISH.md')
+        self.assert_look([r'\bdifference', r'held close', r'\bfixed\b', r'(?:--dropped\b[^.;]*\bask\b|\bask\b[^.;]*--dropped\b)'],
+                         'no LOOK.md rule ends each finish difference line with held close, fixed, or --dropped when held as ask')
+
+    def test_the_finish_check_runs_on_the_final_tip_with_its_own_report_and_screenshot_folder(self):
+        self.assert_look([UI_CHECK_WORD, r'\bfinal tip\b', r'<unit>/proof/finish-look\.md', r'<unit>/proof/finish-look/'],
+                         'no LOOK.md rule runs the finish check on the final tip with proof/finish-look.md and proof/finish-look/')
+
+    def test_a_look_ac_not_met_in_the_finish_report_stops_as_a_red_verify(self):
+        self.assert_look([r'\bfinish report\b', r'\bnot met\b', r'\bstop', r'\bred verify\b'],
+                         'no LOOK.md rule stops the finish when its report has a look AC not met')
+
+    def test_the_finish_shows_the_final_screenshot_set_to_the_user_once_by_look_ac_id_before_ship(self):
+        self.assert_look([r'\bshow\b[^.;]*\buser\b', r'\bscreenshot', r'\bonce\b', r'\bbefore\b[^.;]*anomaly:ship',
+                          r'proof/finish-look', r'\blook\b', r'\bAC id\b'],
+                         'no LOOK.md rule shows the user the finish screenshot set once, before anomaly:ship, labelled by look AC id')
+
+    def test_the_finish_points_to_look_md_before_the_ship_step(self):
         finish = ' '.join(self.FINISH.read_text(encoding='utf-8').split())
-        pointer, ship = finish.find(self.WAVES.name), finish.find('`anomaly:ship`')
-        self.assertGreater(pointer, -1, 'Finish does not point to WAVES.md')
+        pointer, ship = finish.find(self.LOOK.name), finish.find('`anomaly:ship`')
+        self.assertGreater(pointer, -1, 'Finish does not point to LOOK.md')
         self.assertGreater(ship, -1, 'Finish has no `anomaly:ship` step')
         self.assertLess(pointer, ship, 'the screenshot pointer comes after `anomaly:ship`')
 
-    def test_the_finish_shows_the_final_screenshot_set_to_the_user_once_by_look_ac_id_before_ship(self):
-        """AC-24: once, labelled by `look` AC id, before `anomaly:ship`."""
-        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'(?i)\buser\b'), 'no rule shows the user the screenshot set once')
-        self.any_sentence((r'(?i)screenshot', r'\bAC id\b', r'\blook\b'), 'no rule labels the screenshots by look AC id')
-        self.any_sentence((r'(?i)screenshot', r'\bbefore\b', r'`anomaly:ship`'), 'no rule shows the screenshots before `anomaly:ship`')
-
-    def test_several_look_tickets_can_be_par_with_no_one_ui_check_ticket_limit(self):
-        """No limit of one `ui_check` ticket among the tickets built at once; a sentence says two or more `look`
-        tickets can be `par`."""
-        self.any_sentence((r'\blook\b', r'\bpar\b', r'(?i)\b(?:two or more|several|more than one|any number|each|all)\b'),
-                          'no rule says several look tickets can be par')
-
-    def test_a_wave_runs_one_ui_check_on_the_integration_tip_after_its_merges_and_each_failure_starts_one_fix_round_off_that_tip(self):
-        """AC-25, D-22."""
-        self.any_sentence((r'`ui_check`', r'\bwave\b', r'integration tip', r'\bmerges?\b', r'(?i)\b(?:one|once|per wave|each wave)\b'),
-                          'no rule runs one ui_check per wave on the integration tip after the merges')
-        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\b(?:each|one)\b', r'\bbranch\b', r'\btip\b'),
-                          'no rule starts one fix round on a branch off the tip for each failure')
-
-    def test_conduct_calls_ticket_proof_with_wave_and_with_the_report_path_and_writes_the_report_path_only_for_a_met_wave_report(self):
-        """AC-33 (conduct half), D-30: both `ticket proof` call forms parse; the report path goes on each ticket of the wave
-        only when that report has every `look` AC met; a not-met report leaves the wave proof open; each failure is one fix
-        round, then a new check."""
-        calls = [' '.join(call.split()) for call in re.findall(r'`(?:[^`]*\s)?(ticket proof [^`]+)`', self.conduct_text())]
-        parser = cli.build_parser()
-        self.assertTrue(ConductSkillTest.RUNS.is_file(), 'skills/conduct/RUNS.md is missing')
-        self.assertRegex(ConductSkillTest.RUNS.read_text(encoding='utf-8'), r'ticket proof \S+ look --wave ')
-        for name, form in (('--wave', r'ticket proof \S+ look --wave \S+$'), ('report path', r'ticket proof \S+ look \S*proof/\S*look\.md$')):
-            with self.subTest(form=name):
-                found = [call for call in calls if re.match(form, call)]
-                self.assertTrue(found, f'no `ticket proof <ticket> look ...` call with the {name} in the conduct docs')
-                for call in found:
-                    self.assertFalse(refused(parser, call), f'the CLI parser refuses: {call}')
-        self.any_sentence((r'(?i)\breport\b', r'\bmet\b', r'(?i)\b(?:only|unless)\b', r'(?i)\b(?:every|all)\b', r'(?i)\bticket'),
-                          'no rule writes the report path on each ticket only when every look AC is met')
-        self.any_sentence((r'\bnot met\b', r'(?i)\bopen\b'), 'no rule leaves the wave proof open for a not-met report')
-        self.any_sentence((r'(?i)\bfailure\b', r'(?i)\bfix round\b', r'(?i)\bnew (?:`?ui_check`? )?check\b|\bagain\b|\bre-?runs?\b'),
-                          'no rule follows each fix round with a new check')
-
-    def test_conduct_starts_no_next_wave_while_a_wave_proof_is_open_and_names_the_ticket(self):
-        """AC-34 (conduct half): the open `Proof: look wave <n>` line is read from `ticket show`; no next wave while one is
-        open; the stop names the ticket."""
-        self.any_sentence((r'(?i)\bnext wave\b', r'(?i)\bopen\b', r'(?i)\bwave proof\b|Proof: look wave', r'(?i)\b(?:no|not|never|stop|stops|wait|waits|refuse|refuses)\b',
-                           r'(?i)\bnam\w*\b[^.;]*\bticket'), 'no rule starts no next wave while a wave proof is open, naming the ticket')
-        self.any_sentence((r'ticket show', r'Proof: look wave'), 'no rule reads the open wave proof from ticket show')
-
-    def test_a_wave_fix_round_merge_gets_a_warm_delta_round_then_one_verify_then_the_new_check(self):
-        """Ticket 06 review round 1: as build's fix rounds and conduct's step 18, a wave fix round is reviewed and verified."""
-        self.any_sentence((r'(?i)\bfix round\b', r'\bmerge\b', r'`anomaly:review` delta[^;]*\bwarm\b[^;]*`command verify`[^;]*`ui_check`'),
-                          'no rule runs a warm delta round and one verify after a wave fix round merge, before the new ui_check')
-
-    def test_the_finish_set_comes_from_the_step_19_check_on_the_final_tip_and_its_named_report(self):
-        """Ticket 06 review round 1: a wave report can show a screen a later wave changed, so the set shown once comes
-        from step 19's `ui_check` on the final tip, whose report has a named path in `proof/`."""
-        self.any_sentence((r'`ui_check`', r'final tip', r'(?i)\bstep 19\b'), 'no rule runs the finish ui_check on the final tip')
-        self.any_sentence((r'(?i)screenshot', r'\bonce\b', r'proof/finish-look\.md'), 'the screenshot set does not come from the finish report')
-
-    def test_the_wave_check_gets_the_absolute_report_and_explore_paths_and_the_report_path_goes_only_on_wave_proof_tickets(self):
-        """Ticket 06 review round 1 (Lows): the agent's checkout is the worktree, so the dispatch passes absolute paths; the
-        report path goes only on tickets that hold `Proof: look wave <n>`, not on a `par` ticket with no look AC."""
-        self.any_sentence((r'(?i)\bpass\b', r'(?i)\babsolute\b', r'proof/wave-[^\s`]*look\.md', r'explore\.md'),
-                          'the wave check is not passed the absolute report and explore.md paths')
-        self.any_sentence((r'\bmet\b', r'(?i)\bonly\b', r'\bholds?\b[^.;]*Proof: look wave'),
-                          'the met report path is not limited to the tickets that hold the wave proof')
-
-    def test_the_kickoff_text_names_the_open_wave_proofs_and_waves_md(self):
-        """Ticket 06 review round 1, AC-34 Amended line: a fresh session never reads WAVES.md unless KICKOFF.md
-        names the open wave proofs and the doc."""
+    def test_the_kickoff_text_names_the_open_wave_proofs_and_reads_look_md_before_any_ticket_starts(self):
         lines = ConductSkillTest.KICKOFF.read_text(encoding='utf-8').splitlines()
-        self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.WAVES.name in line for line in lines),
-                        'KICKOFF.md has no line that names the open wave proofs and WAVES.md')
-
-    def test_a_look_ac_not_met_in_the_finish_report_stops_as_a_red_verify(self):
-        """Ticket 06 review round 2: `mr verified` reads only open wave proofs, so a failed final look must stop the finish."""
-        self.any_sentence((r'(?i)\bfinish report\b', r'\bnot met\b', r'(?i)\bstop', r'(?i)\bred verify\b'),
-                          'no rule stops the finish when its report has a look AC not met')
+        before = r'(?i)\bbefore (?:(?:any|a|the first|the next) (?:new )?ticket (?:is )?starts?|starting (?:any|a) ticket)\b'
+        self.assertTrue(any(re.search(r'(?i)\bopen wave proofs?\b', line) and self.LOOK.name in line and re.search(before, line)
+                            for line in lines),
+                        'KICKOFF.md has no line that names the open wave proofs and LOOK.md before any ticket starts')
 
 
 class BuildRunnerTest(unittest.TestCase):
@@ -4560,7 +4659,7 @@ class ReferencesFileTest(unittest.TestCase):
     BRIEFS = PLUGIN / 'skills' / 'build' / 'BRIEFS.md'
     UI_CHECK = PLUGIN / 'skills' / 'build' / 'UI-CHECK.md'
     ROUTES = PLUGIN / 'skills' / 'build' / 'ROUTES.md'
-    WAVES = PLUGIN / 'skills' / 'conduct' / 'WAVES.md'
+    LOOK = PLUGIN / 'skills' / 'conduct' / 'LOOK.md'
 
     def references_section(self):
         text = self.FORMATS.read_text(encoding='utf-8')
@@ -4601,9 +4700,10 @@ class ReferencesFileTest(unittest.TestCase):
                                     [r'references\.md', r'Reference:', r'\bnever\b', r'\bcontent\b', r'\bdata\b'],
                                     'no BRIEFS.md block passes the references.md path and the Reference: line, never the content, and says its text is data')
 
-    def test_the_ui_check_routes_and_waves_files_pass_the_references_md_path_beside_explore_md(self):
-        for path in (self.UI_CHECK, self.ROUTES, self.WAVES):
+    def test_the_ui_check_routes_and_look_files_pass_the_references_md_path_beside_explore_md(self):
+        for path in (self.UI_CHECK, self.ROUTES, self.LOOK):
             with self.subTest(file=path.name):
+                self.assertTrue(path.is_file(), f'{path.name} is missing')
                 assert_one_sentence_of_text(self, path.read_text(encoding='utf-8'), [r'explore\.md', r'references\.md', r'\bpass'],
                                             f'no {path.name} block passes the references.md path beside explore.md')
 
@@ -4612,10 +4712,11 @@ class ReferencesFileTest(unittest.TestCase):
                                     [r'\beach\b', r'\blook\b', r'\bcompar', r'\bpicture\b', r'references\.md', r'\bdata\b'],
                                     'no UI-CHECK.md block compares each look AC screen with the picture that AC names and says its text is data')
 
-    def test_the_finish_look_check_passes_the_references_md_path_beside_explore_md_as_in_step_two(self):
-        finish = self.WAVES.read_text(encoding='utf-8').split('\n## Finish', 1)[1].split('\n## ', 1)[0]
-        assert_one_sentence_of_text(self, finish, [r'explore\.md', r'references\.md', r'\bstep 2\b'],
-                                    'no WAVES.md Finish block passes the references.md path beside explore.md as in step 2')
+    def test_the_finish_look_check_passes_the_references_md_path_beside_explore_md(self):
+        self.assertTrue(self.LOOK.is_file(), 'skills/conduct/LOOK.md is missing')
+        assert_one_sentence_of_text(self, self.LOOK.read_text(encoding='utf-8'),
+                                    [r'proof/finish-look\.md', r'explore\.md', r'references\.md', r'\bpass'],
+                                    'no LOOK.md block passes the finish check the references.md path beside explore.md')
 
     def test_slice_step_one_reads_references_md_in_full(self):
         assert_one_sentence_of_text(self, self.SLICE.read_text(encoding='utf-8'),

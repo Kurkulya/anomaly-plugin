@@ -7,13 +7,13 @@ import os
 import re
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
 from anomaly_loop import check, cli, privacy, ticket
 from anomaly_loop.constants import MODEL_ROLES, PROOF_KINDS, TICKET_TITLE_MAX_CHARS
-from tests.fixtures import GitFixture, assert_cli_error, run_cli, write_text
+from tests.fixtures import NOW, GitFixture, assert_cli_error, run_cli, write_text
 
 NOW_DATE = date(2026, 10, 4)
 SHARED_COMMITS = 3   # real commits of the one repository every test reads (no test changes it)
@@ -88,7 +88,7 @@ class TicketTestCase(unittest.TestCase):
 
 class RegistryTest(TicketTestCase):
     def test_ticket_is_registered_and_lists_every_action(self):
-        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'green', 'adhoc', 'red', 'proof', 'amend')
+        actions = ('show', 'gate', 'set-status', 'result', 'open', 'reviewed', 'verified', 'green', 'adhoc', 'red', 'proof', 'amend', 'built')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['ticket', '--help'], environ={})
@@ -716,9 +716,10 @@ class ReviewedVerifiedTest(TicketTestCase):
         (one, two), repo = self.commits(2)
         self.run_ticket('verified', str(path), two, *repo)
         self.run_ticket('reviewed', str(path), one, *repo)
+        self.run_ticket('built', str(path))
         self.assertEqual(self.read(path), text.replace(
             'Metrics: started 2026-10-04 11:00',
-            f'Metrics: started 2026-10-04 11:00\nReviewed: {one}\nVerified: {two}'))
+            f'Metrics: started 2026-10-04 11:00\nBuilt: 2026-10-04 12:00\nReviewed: {one}\nVerified: {two}'))
 
     def test_green_goes_directly_after_verified_in_the_line_order(self):
         text = TICKET_TEXT.replace('Status: ready-for-agent',
@@ -896,6 +897,32 @@ class RedTest(TicketTestCase):
         self.assertEqual(self.read(path), TICKET_TEXT)
 
 
+class BuiltTest(TicketTestCase):
+    """`ticket built` records when the build of an in-progress ticket ended."""
+    STARTED = TICKET_TEXT.replace('Status: ready-for-agent', 'Status: in-progress\nMetrics: started 2026-10-04 11:00')
+
+    def test_built_writes_the_time_once_keeps_it_on_a_second_call_and_show_prints_it(self):
+        path = self.ticket_path(self.STARTED)
+        code, out, err = self.run_ticket('built', str(path))
+        self.assertEqual((code, err), (0, ''), out)
+        built = self.STARTED.replace('started 2026-10-04 11:00', 'started 2026-10-04 11:00\nBuilt: 2026-10-04 12:00')
+        self.assertEqual(self.read(path), built)
+        self.assertIn('Built: 2026-10-04 12:00', self.run_ticket('show', str(path))[1].splitlines())
+        code, out, err = run_cli('ticket', 'built', str(path), '--home', str(self.home), now=NOW + timedelta(hours=1))
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(self.read(path), built)
+        self.assertTrue(any('2026-10-04 12:00' in line and re.search(r'(?i)\b(?:kept|keeps?|keeping|already)\b', line)
+                            for line in out.splitlines()), f'no line says the first time is kept: {out!r}')
+
+    def test_built_on_a_ticket_that_is_not_in_progress_is_refused_and_writes_nothing(self):
+        for status in ('ready-for-agent', 'done'):
+            with self.subTest(status=status):
+                text = TICKET_TEXT.replace('Status: ready-for-agent', f'Status: {status}')
+                path = self.ticket_path(text)
+                self.assert_error(self.run_ticket('built', str(path)), status, 'in-progress')
+                self.assertEqual(self.read(path), text)
+
+
 class ProofTest(TicketTestCase):
     """AC-16, AC-33 (CLI half): `ticket proof` writes the `Proof:` lines that stand in for `Red:` on a ticket
     with no `behaviour` AC."""
@@ -912,11 +939,25 @@ class ProofTest(TicketTestCase):
         self.assertEqual(self.read(path).replace('Proof: look reports/ui.md\n', '').replace(
             'Proof: measure wc -l ticket.py = 412\n', ''), TICKET_TEXT)
 
-    def test_wave_writes_a_deferred_look_line_that_a_report_path_later_replaces(self):
+    NEW_CALL = 'ticket proof <ticket> look <report path>'
+
+    def test_wave_is_refused_naming_the_report_path_call_and_the_ticket_is_unchanged(self):
         path = self.ticket_path()
-        self.assertEqual(self.run_ticket('proof', str(path), 'look', '--wave', '3')[::2], (0, ''))
-        self.assertEqual(self.proof_lines(path), ['Proof: look wave 3'])
-        self.assertIn('Proof: look wave 3', self.run_ticket('show', str(path))[1].splitlines())   # an open wave proof shows
+        for argv in (('look', '--wave', '3'), ('look', 'reports/ui.md', '--wave', '3'), ('measure', '--wave', '3')):
+            with self.subTest(argv=argv):
+                self.assert_error(self.run_ticket('proof', str(path), *argv), self.NEW_CALL)
+                self.assertEqual(self.read(path), TICKET_TEXT)
+
+    def test_proof_help_offers_no_wave(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cli.main(['ticket', 'proof', '--help'], environ={})
+        self.assertNotRegex(out.getvalue(), r'(?i)\bwave\b')
+
+    def test_an_old_wave_line_still_shows_and_a_report_path_replaces_it(self):
+        path = self.ticket_path(TICKET_TEXT.replace('Status: ready-for-agent',
+                                                    'Status: ready-for-agent\nProof: look wave 3'))
+        self.assertIn('Proof: look wave 3', self.run_ticket('show', str(path))[1].splitlines())
         self.assertEqual(self.run_ticket('proof', str(path), 'look', 'reports/wave-3.md')[::2], (0, ''))
         self.assertEqual(self.proof_lines(path), ['Proof: look reports/wave-3.md'])
 
@@ -927,13 +968,14 @@ class ProofTest(TicketTestCase):
                 self.assert_error(self.run_ticket('proof', str(path), kind, 'reports/ui.md'), 'look', 'measure')
                 self.assertEqual(self.read(path), TICKET_TEXT)
 
-    def test_a_wave_off_look_or_a_wrong_number_of_values_is_refused_and_the_ticket_is_unchanged(self):
+    def test_a_wrong_number_of_values_is_refused_and_the_ticket_is_unchanged(self):
         path = self.ticket_path()
-        for argv, fragment in ((('measure', '--wave', '3'), '--wave'), (('look', 'reports/ui.md', '--wave', '3'), '--wave'),
-                               (('look',), 'report path'), (('look', 'a', 'b'), 'report path'),
+        for argv, fragment in ((('look',), 'report path'), (('look', 'a', 'b'), 'report path'),
                                (('measure', 'wc -l x'), 'the value')):
             with self.subTest(argv=argv):
-                self.assert_error(self.run_ticket('proof', str(path), *argv), fragment)
+                result = self.run_ticket('proof', str(path), *argv)
+                self.assert_error(result, fragment)
+                self.assertNotIn('--wave', result[2])
                 self.assertEqual(self.read(path), TICKET_TEXT)
 
     def test_a_command_value_or_report_path_that_fails_the_privacy_check_is_refused_and_the_ticket_is_unchanged(self):
@@ -1438,7 +1480,7 @@ class DraftCheckTest(unittest.TestCase):
                 self.assertEqual(self.check(draft_text(hypotheses=section)), [])
 
     def test_a_line_the_cli_writes_later_is_refused(self):
-        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Green: g', 'Red: e', 'Red-changed: f', 'Proof: look g'):
+        for line in ('Result: a', 'Metrics: b', 'Reviewed: c', 'Verified: d', 'Green: g', 'Red: e', 'Red-changed: f', 'Proof: look g', 'Built: h'):
             with self.subTest(line=line):
                 problems = self.check(draft_text(extra=line + '\n'))
                 self.assertEqual(len(problems), 1, problems)

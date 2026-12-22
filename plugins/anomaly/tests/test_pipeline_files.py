@@ -572,6 +572,8 @@ class CliCallTest(TempPluginTest):
     def test_every_cli_call_in_the_pipeline_text_parses(self):
         self.assertLessEqual({f'skills/{skill}/SKILL.md' for skill in ALLOWED_TOOLS_SKILLS},
                              {name for name, _, _ in cli_calls(PLUGIN)})
+        self.assertIn(('skills/conduct/SKILL.md', 'ticket built <unit>/NN'),
+                      {(name, call.strip()) for name, _, call in cli_calls(PLUGIN)})
         self.assertEqual(cli_parse_hits(PLUGIN), [])
 
 

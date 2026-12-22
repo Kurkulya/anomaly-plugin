@@ -1298,9 +1298,10 @@ REPLAY_TICKET = '\n'.join(['# {n}: a ticket', 'Status: {status}', 'Metrics: star
                            'Blocked by: none', 'Reviewed: 2026-10-25 · clean', 'Verified: 2026-10-25 · ok',
                            'Green: 2026-10-25 · touched',
                            'Red: abc123 · test_x', 'Red-changed: a flaky check', 'Proof: look report.md',
-                           'Result: done · merged', 'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
+                           'Result: done · merged', 'Built: 2026-10-25 11:30',
+                           'Key: no-ticket', '', '- [x] AC-1 [behaviour]: a done criterion',
                            '- [ ] AC-2 [behaviour]: an open criterion', ''])
-DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Green:', 'Red:', 'Red-changed:', 'Proof:', 'Result:')
+DROPPED_LINES = ('Metrics:', 'Reviewed:', 'Verified:', 'Green:', 'Red:', 'Red-changed:', 'Proof:', 'Result:', 'Built:')
 
 
 class ReplayCase(SharedRepoMixin, unittest.TestCase):

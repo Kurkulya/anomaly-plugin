@@ -88,7 +88,7 @@ One file per ticket, `tickets/NN-slug.md`. `slice` writes these lines:
 ```
 # NN: <title>
 Status: ready-for-agent | ready-for-human (<why>)
-Blocked by: none | 01, 03
+Blocked by: none | 01 (<reason>), 03 (<reason>)
 Covers: AC-2, AC-5 | none
 Tests: <levels>
 Key: <key> | no-ticket

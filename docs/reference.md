@@ -3003,7 +3003,9 @@ anomaly seams add       <ledger> --name <name> --owner <owner file> --replaces <
   repository; it accepts any word for now, see ADR-0017, Revisit); an empty `Model:` or one other
   than `implement` or `implement_wide`; a `Status:` that is not a triage word or run state of
   `formats.md`, or `ready-for-human` without `(<why>)`; a blocker with no `NN-*.md` file or in a
-  cycle; a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
+  cycle; a blocker number with no reason in parentheses right after it, or with a blank reason or one
+  that holds a parenthesis (`Blocked by: none | 01 (<reason>), 03 (<reason>)`; only `check slice`
+  asks for a reason, so `ticket gate`, `frontier` and `conduct next` still read `01, 03`); a path with a line number (`check.py:42`) outside fenced code blocks and copied `- D-n:` and `- T-n:`
   lines and the indented `Amended` lines under them (a host:port after `://` or `@` is not one; a
   bare one such as `example.com:8080` is; a path right after `@`, such as `@check.py:42`, or in a
   URL path right after the host (no port), such as `https://host/x/check.py:42`, is skipped too); an
